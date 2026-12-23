@@ -10,6 +10,7 @@ import { Loading, Problem } from "./Shell";
 import type { Catalog, Product } from "./Shop";
 import { AdminStoreFees } from "./AdminStoreFees";
 import { AdminShopHides } from "./AdminShopHides";
+import { placeLine } from "./shop-delivery";
 
 // Admin > Shop (M-057): where the official shop sells, delivery and pickup, FLAIROC
 // links, and the orders that need a staff step (delivery quotes, dispatch, pickup).
@@ -21,11 +22,14 @@ const variableCount = (products: Product[]) => {
   return variable.length ? ` (${variable.length} with options, ${variable.reduce((sum, p) => sum + (p.variations?.length ?? 0), 0)} variations)` : "";
 };
 type Settings = Catalog["settings"];
-type Order = { id: string; accountId: string; displayName: string; stage: string; method: string; area: string; lines: { title: string; quantity: number }[]; goods: number; quote: number | null; simulated: boolean; wooOrderId: number | null; note: string | null; createdAt: string; backend?: string; orderNumber?: string | null; phone?: string | null; address?: string | null; readyAt?: string | null; refunded?: number; checkingPayment?: boolean; paymentRefusal?: string | null };
+type Order = { id: string; accountId: string; displayName: string; stage: string; method: string; area: string; lines: { title: string; quantity: number }[]; goods: number; quote: number | null; simulated: boolean; wooOrderId: number | null; note: string | null; createdAt: string; backend?: string; orderNumber?: string | null; phone?: string | null; address?: string | null; readyAt?: string | null; refunded?: number; checkingPayment?: boolean; paymentRefusal?: string | null; payment?: string | null; momoSubmittedAt?: string | null; deliveryOption?: { code: string; name: string } | null };
 type View = { settings: Settings; updated: { by: string | null; at: string } | null; products: Product[]; source: string; reason: string | null; payments: { mode: string; simulated: boolean; woocommerce: string | null }; orders: Order[] };
 const csv = (list: string[]) => list.join(", ");
 const parse = (value: string) => value.split(/[\s,]+/).map(item => item.trim()).filter(Boolean);
 const STAGE: Record<string, string> = { "awaiting-payment": "Waiting for payment", "awaiting-quote": "Needs a delivery quote", "quote-ready": "Quote sent", "delivery-due": "Delivery payment due", "quote-expired": "Quote expired", "ready-to-dispatch": "Paid · to dispatch", dispatched: "Dispatched", pickup: "Paid · to prepare for pickup", collected: "Collected", "refund-pending": "Refund in WooCommerce", refunded: "Refunded", cancelled: "Cancelled", "needs-review": "Needs a person" };
+
+/** M-151: the member says they paid by MoMo; only Medusa has the proof, so staff check it there. */
+const momoToCheck = (order: Order) => order.stage === "awaiting-payment" && Boolean(order.momoSubmittedAt);
 
 export default function AdminShop() {
   return <AccountRequired><AdminShopContent /></AccountRequired>;
@@ -87,7 +91,7 @@ function AdminShopContent() {
   const step = (order: Order, action: string, extra: Record<string, unknown> = {}) => run(`/api/admin/shop/orders/${encodeURIComponent(order.id)}/steps`, "POST", { action, ...extra }, "Order updated.");
   const field = (key: string, label: string, hint?: string) => <label className="ct-field">{label}<input value={String(draft[key])} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />{hint && <small className="ap-hint">{hint}</small>}</label>;
   const toggle = (key: string, label: string) => <label className="ap-switch"><input type="checkbox" checked={draft[key] === true} onChange={event => setDraft({ ...draft, [key]: event.target.checked })} /> {label}</label>;
-  const open = view.orders.filter(o => ["needs-review", "awaiting-quote", "quote-expired", "ready-to-dispatch", "pickup", "refund-pending"].includes(o.stage) || Boolean(o.checkingPayment && o.paymentRefusal));
+  const open = view.orders.filter(o => ["needs-review", "awaiting-quote", "quote-expired", "ready-to-dispatch", "pickup", "refund-pending"].includes(o.stage) || momoToCheck(o) || Boolean(o.checkingPayment && o.paymentRefusal));
 
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Shop</h1>
@@ -110,10 +114,11 @@ function AdminShopContent() {
         <thead><tr><th scope="col">Member</th><th scope="col">Order</th><th scope="col">Stage</th><th scope="col">Step</th></tr></thead>
         <tbody>{open.map(order => <tr key={order.id}>
           <td><strong>{order.displayName}</strong><small>{new Date(order.createdAt).toLocaleDateString()}{order.simulated ? " · simulated" : ""}</small></td>
-          <td>{order.lines.map(l => `${l.quantity} × ${l.title}`).join(", ")}<small>GHS {order.goods} · {order.method === "pickup" ? "Pickup" : "Delivery to " + [order.address, order.area].filter(Boolean).join(", ")}{order.phone ? ` · ${order.phone}` : ""}{order.orderNumber ? ` · Medusa No. ${order.orderNumber}` : ""}{order.refunded ? ` · GHS ${order.refunded} refunded` : ""}{order.wooOrderId ? ` · WooCommerce ${order.wooOrderId}` : ""}</small></td>
-          <td><span className="ct-admin-badge">{order.stage === "pickup" && order.readyAt ? "Ready · waiting to be collected" : order.stage === "refund-pending" && order.backend === "medusa" ? "Refund in Medusa" : STAGE[order.stage] ?? order.stage}</span>{order.checkingPayment && order.paymentRefusal ? <small>Medusa could not place this order: {order.paymentRefusal} Check Paystack for a payment and refund it there if there is one.</small> : order.note && <small>{order.note}</small>}</td>
+          <td>{order.lines.map(l => `${l.quantity} × ${l.title}`).join(", ")}<small>GHS {order.goods} · {order.method === "pickup" ? "Pickup" : (order.deliveryOption?.name ?? "Delivery") + ": " + placeLine({ ...order, method: "delivery", phone: null })}{order.phone ? ` · ${order.phone}` : ""}{order.orderNumber ? ` · Medusa No. ${order.orderNumber}` : ""}{order.refunded ? ` · GHS ${order.refunded} refunded` : ""}{order.wooOrderId ? ` · WooCommerce ${order.wooOrderId}` : ""}</small></td>
+          <td><span className="ct-admin-badge">{momoToCheck(order) ? "MoMo payment to check" : order.stage === "pickup" && order.readyAt ? "Ready · waiting to be collected" : order.stage === "refund-pending" && order.backend === "medusa" ? "Refund in Medusa" : STAGE[order.stage] ?? order.stage}</span>{order.checkingPayment && order.paymentRefusal ? <small>Medusa could not place this order: {order.paymentRefusal} Check Paystack for a payment and refund it there if there is one.</small> : order.note && <small>{order.note}</small>}</td>
           <td><div className="ct-admin-plan-form">
             {(order.stage === "awaiting-quote" || order.stage === "quote-expired") && <><input aria-label="Delivery quote in GHS" type="number" min={0} step="0.01" placeholder="GHS" value={quotes[order.id] ?? ""} onChange={event => setQuotes({ ...quotes, [order.id]: event.target.value })} /><button className="ct-button" type="button" disabled={busy || !quotes[order.id]} onClick={() => void step(order, "issue-quote", { amount: Number(quotes[order.id]) })}>Send quote</button></>}
+            {momoToCheck(order) && <small>Check it in Medusa, under MoMo payments. This updates by itself within five minutes.</small>}
             {order.stage === "ready-to-dispatch" && <button className="ct-button" type="button" disabled={busy} onClick={() => void step(order, "dispatch")}>Mark dispatched</button>}
             {order.stage === "pickup" && !order.readyAt && <button className="ct-button" type="button" disabled={busy} onClick={() => void step(order, "ready")}>Ready to collect</button>}
             {order.stage === "needs-review" && order.backend === "medusa" && <><button className="ct-button" type="button" disabled={busy} onClick={() => void step(order, "resume")}>Paid, continue order</button><small>Or refund it in Medusa; this updates by itself.</small></>}
@@ -143,7 +148,7 @@ function AdminShopContent() {
       </div>
       {toggle("pickupEnabled", "Offer pickup")}
       <div className="ap-rules">{field("pickupDesk", "Pickup desk")}{field("quoteValidityHours", "Delivery quote valid for (hours)", "1 to 720. After it the member asks again, picks up or cancels for a full refund.")}{field("feedGroupEvery", "Feed product group after every … posts", "4 to 50, or 0 to show no group in the feed.")}</div>
-      <label className="ct-field">Delivery areas (one per line)<textarea rows={6} value={String(draft.deliveryAreas)} onChange={event => setDraft({ ...draft, deliveryAreas: event.target.value })} /><small className="ap-hint">Where connected stores deliver. Members choose from this list. Leave it empty to offer pickup only. Delivery prices are set in Medusa.</small></label>
+      <label className="ct-field">Delivery areas (one per line)<textarea rows={6} value={String(draft.deliveryAreas)} onChange={event => setDraft({ ...draft, deliveryAreas: event.target.value })} /><small className="ap-hint">Where connected stores deliver in Greater Accra. Members choose from this list. Sending to a bus station takes any town. Leave the list empty to offer pickup only. Delivery prices are set in Medusa.</small></label>
       <label className="ct-field">Shopping countries (one per line, CODE=Name)<textarea rows={3} value={String(draft.countries)} onChange={event => setDraft({ ...draft, countries: event.target.value })} /></label>
     </section>
 

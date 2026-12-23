@@ -240,3 +240,49 @@
 .shp-compare thead a { display: grid; gap: var(--space-2); color: inherit; text-decoration: none; }
 .shp-compare thead :is(img, .shp-nophoto) { width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--radius-lg); object-fit: cover; }
 .ms-shop .shp-compare thead button { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--target-min); }
+
+/* Delivery and payment choices, and the MoMo page (M-151) */
+.shp-choices { display: grid; gap: var(--space-2); min-width: 0; margin: 0 0 var(--space-5); padding: 0; border: 0; }
+.shp-choices legend { padding: 0; margin-bottom: var(--space-2); font-size: var(--text-base); font-weight: var(--weight-bold); }
+.shp-choices p { margin: 0; }
+.ms-shop .shp-choices label { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--space-3); align-items: start; padding: var(--space-3); border: 1px solid var(--color-border-field); border-radius: var(--radius-lg); background: var(--color-bg-surface); font-size: var(--text-md); cursor: pointer; }
+.ms-shop .shp-choices label:has(:checked) { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.shp-choices input { width: 20px; height: 20px; margin: 0; accent-color: var(--color-accent); }
+.shp-choices label > span { display: grid; gap: var(--space-1); min-width: 0; }
+.shp-choices small { font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: 1.4; }
+.shp-choice-head { display: flex; justify-content: space-between; gap: var(--space-3); }
+.shp-choice-head b { white-space: nowrap; }
+.shp-bag .ms-fields { grid-template-columns: 1fr; margin: 0 0 var(--space-5); }
+.shp-summary > div:last-child { padding-top: var(--space-2); border-top: 1px solid var(--color-border); font-size: var(--text-lg); font-weight: var(--weight-bold); }
+
+.shp-momo { display: grid; gap: var(--space-5); max-width: 620px; }
+.shp-momo > * { margin: 0; min-width: 0; }
+.ms-shop .shp-momo h1 { margin: var(--space-1) 0 0; font-size: clamp(1.8rem, 5vw, 2.4rem); line-height: 1.1; }
+.ms-shop .shp-momo h2 { margin: 0 0 var(--space-3); font-size: var(--text-xl); }
+.shp-momo-message { font-size: var(--text-base); overflow-wrap: anywhere; }
+.shp-momo-time { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-subtle); }
+.shp-momo-time[data-short="true"] { border-color: var(--warning-line); background: var(--warning-surface); }
+.shp-momo-time p { display: flex; align-items: center; gap: var(--space-3); margin: 0; }
+.shp-momo-time strong { flex: none; min-width: 2.7em; font-size: 1.75rem; font-variant-numeric: tabular-nums; }
+.shp-momo-time > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.shp-momo-time > div:empty { display: none; }
+.shp-momo-pay dl { margin: 0 0 var(--space-3); border-top: 1px solid var(--color-border); }
+.shp-momo-pay dl > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-4); min-height: var(--target-min); padding: var(--space-1) 0; border-bottom: 1px solid var(--color-border); }
+.shp-momo-pay dt { color: var(--color-text-secondary); }
+.shp-momo-pay dd { margin: 0; font-size: var(--text-lg); overflow-wrap: anywhere; }
+.ms-shop .shp-momo-pay .ms-linkish { min-height: var(--target-min); font-size: var(--text-sm); }
+.shp-momo-pay p { margin: 0; }
+.shp-momo-proof { display: grid; gap: var(--space-4); padding: var(--space-4); border-radius: var(--radius-xl); background: var(--color-bg-subtle); }
+.shp-momo-proof h2, .shp-momo-proof > p { margin: 0; }
+.shp-momo-proof input { width: 100%; min-width: 0; min-height: 48px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-field); border-radius: var(--radius-md); background: var(--color-bg-surface); color: var(--color-text-primary); font: inherit; font-size: var(--text-base); }
+.shp-momo-proof input[aria-invalid="true"] { border-color: var(--color-danger); }
+.ms-shop .shp-momo-proof .shp-line-issue { color: var(--color-danger); font-weight: var(--weight-bold); }
+.shp-momo-proof input[type="file"] { color: transparent; }
+.shp-momo-proof input[type="file"]::file-selector-button { min-height: 32px; padding: 0 var(--space-4); border: 1px solid var(--color-accent); border-radius: var(--radius-pill); background: none; color: var(--color-accent); font: inherit; font-weight: var(--weight-bold); }
+.shp-momo-shot { display: flex; align-items: center; gap: var(--space-3); }
+.shp-momo-shot img { flex: none; width: 72px; height: 96px; border: 1px solid var(--color-border); border-radius: var(--radius-md); object-fit: cover; }
+.shp-momo-shot label { flex: 1; min-width: 0; }
+.shp-momo-proof .ms-primary { min-height: 48px; }
+.shp-momo-next { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* The clock is running: the install card waits until the payment is done. */
+body:has(.shp-momo) .mn-install { display: none; }

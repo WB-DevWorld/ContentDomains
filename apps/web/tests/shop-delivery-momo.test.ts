@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { NO_DETAILS, checkoutOptionsPath, deliveryBody, detailsFrom, missingDetail, placeLine, type DeliveryChoice } from "../src/features/connected/shop-delivery.ts";
+import { EMPTY_DRAFT, clock, isTransactionId, keepDraft, nextAsk, readDraft } from "../src/features/connected/shop-momo.ts";
+
+// M-151: delivery choices in the bag and the MoMo page.
+const choice = (kind: DeliveryChoice["kind"], price = 80): DeliveryChoice => ({ code: kind === "pickup" ? "pickup" : "delivery-" + kind, kind, method: kind === "pickup" ? "pickup" : "delivery", title: kind, description: "", price });
+const full = { area: "Labone", address: "12 Palm Street", town: "Tamale", station: "VIP, Circle", phone: "024 123 4567" };
+
+test("prices are asked again after every change to the bag, and not for the same bag in another order", () => {
+  const a = { productId: "med-cetech-variant_A", quantity: 1 }; const b = { productId: "med-cetech-variant_B", quantity: 2 };
+  assert.equal(checkoutOptionsPath("cetech", [a, b]), checkoutOptionsPath("cetech", [b, a]));
+  assert.notEqual(checkoutOptionsPath("cetech", [a, b]), checkoutOptionsPath("cetech", [{ ...a, quantity: 2 }, b]));
+  assert.notEqual(checkoutOptionsPath("cetech", [a, b]), checkoutOptionsPath("cetech", [a]));
+});
+
+test("each choice asks only for what it needs, and says what is missing", () => {
+  assert.match(missingDetail(undefined, full, ["Labone"]), /Choose how/);
+  for (const kind of ["same-day", "next-day", "station", "pickup"] as const) assert.equal(missingDetail(choice(kind), full, ["Labone"]), "");
+  assert.equal(missingDetail(choice("pickup"), NO_DETAILS, []), "", "a pickup needs nothing");
+  assert.match(missingDetail(choice("pickup"), { ...NO_DETAILS, phone: "12" }, []), /leave it empty/);
+  assert.match(missingDetail(choice("same-day"), { ...full, area: "Tamale" }, ["Labone"]), /area/);
+  assert.equal(missingDetail(choice("station"), { ...full, area: "" }, []), "", "any town, listed or not");
+  assert.match(missingDetail(choice("station"), { ...full, station: "" }, []), /bus station/);
+});
+
+test("checkout sends the choice, the price shown and only its own details", () => {
+  assert.deepEqual(deliveryBody(choice("station", 30), full), { method: "delivery", country: "GH", deliveryOption: "delivery-station", deliveryPrice: 30, accept: true, area: "Tamale", address: "VIP, Circle", phone: "024 123 4567" });
+  assert.equal("address" in deliveryBody(choice("pickup", 0), full), false);
+});
+
+test("a repeat order starts from the last one, keeping a station apart from a street", () => {
+  const read = detailsFrom([
+    { method: "delivery", area: "Tamale", address: "VIP, Circle", phone: "+233241234567", deliveryOption: { code: "delivery-station", name: "" } },
+    { method: "delivery", area: "Labone", address: "12 Palm Street", phone: "+233200000000" }]);
+  assert.equal(read.choice, "delivery-station");
+  assert.deepEqual(read.details, { area: "Labone", address: "12 Palm Street", town: "Tamale", station: "VIP, Circle", phone: "+233241234567" });
+  assert.match(placeLine({ method: "delivery", area: "Tamale", address: "VIP, Circle", phone: "+233241234567", deliveryOption: { code: "delivery-station", name: "" } }), /VIP, Circle station to Tamale · The station calls/);
+  assert.equal(placeLine({ method: "delivery", area: "Labone", address: "12 Palm Street" }), "12 Palm Street, Labone");
+});
+
+test("the MoMo clock and when the page asks again", () => {
+  assert.equal(clock(845), "14:05"); assert.equal(clock(-3), "0:00");
+  assert.equal(nextAsk("awaiting_payment", 900), 30_000);
+  assert.equal(nextAsk("awaiting_payment", 305), 6_000, "just after five minutes left, when more time can be added");
+  assert.equal(nextAsk("awaiting_payment", 4), 5_000); assert.equal(nextAsk("awaiting_payment", 0), 10_000);
+  assert.equal(nextAsk("submitted", 0), 30_000); assert.equal(nextAsk("confirmed", 0), null);
+  assert.equal(isTransactionId(" 1234 567 "), true); assert.equal(isTransactionId("12345"), false);
+});
+
+test("the form is kept in this tab until it is sent, and a broken store never breaks the page", () => {
+  const kept = new Map<string, string>();
+  Object.assign(globalThis, { sessionStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } } });
+  const draft = { transactionId: "123", screenshot: "data:image/jpeg;base64,AA", name: "a.png" };
+  keepDraft("o1", draft); assert.deepEqual(readDraft("o1"), draft); assert.deepEqual(readDraft("o2"), EMPTY_DRAFT);
+  keepDraft("o1", EMPTY_DRAFT); assert.equal(kept.size, 0);
+  kept.set("matlao:momo:o3", JSON.stringify({ screenshot: "https://elsewhere.example/x.png" })); assert.equal(readDraft("o3").screenshot, "");
+  Object.assign(globalThis, { sessionStorage: { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("full"); } } });
+  keepDraft("o1", draft); assert.deepEqual(readDraft("o1"), EMPTY_DRAFT);
+});

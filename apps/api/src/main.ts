@@ -63,6 +63,8 @@ if (cluster.isPrimary && processes > 1) {
   app.use('/api/client-errors',json({limit:'8kb',type:()=>true}),clientErrors());
   const database=app.get(DatabaseService);
   app.use('/api/metrics',metricsHandler(metrics,sql=>database.query(sql)));
+  // M-151: a MoMo payment screenshot, already shrunk by the page, is the one large body a member sends.
+  app.use('/api/shop/orders/:id/momo/proof',json({limit:'2mb',type:'application/json'}));
   app.use(json({limit:'128kb',type:'application/json'}));
   app.use((req:any,res:any,next:any)=>{
     res.setHeader('X-Content-Type-Options','nosniff');
