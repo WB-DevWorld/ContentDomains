@@ -9,6 +9,7 @@ import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooCon
 import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-settings.js';
 import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
+import { plainText } from './plain-text.js';
 import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaStoreKey, medusaVariantId, productFromMedusa, type ShippingOption } from './medusa.js';
 import { DELIVERY_OPTION, deliveryKind, deliveryOptions, hasNamedDelivery, type DeliveryOption } from './delivery-options.js';
 import { MOMO_PROVIDER, momoView, parseMomoProof, type MedusaMomo, type MomoView } from './momo.js';
@@ -118,17 +119,6 @@ export const SAMPLE_PRODUCTS: Product[] = [
 ];
 
 const plain = (html: string | undefined) => (html ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#8217;/g, '’').replace(/\s+/g, ' ').trim().slice(0, 400);
-const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#8217': '’', '#8216': '‘', '#8220': '“', '#8221': '”', '#8211': '–', '#8212': '—', '#8230': '…' };
-/** WooCommerce HTML as plain text with paragraph breaks kept; never rendered as HTML. */
-export function plainText(html: string | undefined, max: number): string {
-  return (html ?? '')
-    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h[1-6])>/gi, '\n').replace(/<li[^>]*>/gi, '• ')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&(#?[a-z0-9]+);/gi, (all, name: string) => ENTITIES[name.toLowerCase()] ?? all)
-    .split('\n').map((line) => line.replace(/[ \t\r\f\v]+/g, ' ').trim()).filter(Boolean).join('\n')
-    .slice(0, max).trim();
-}
 const shortText = (value: unknown, max: number) => (typeof value === 'string' ? plainText(value, max) : '');
 const iso = (value: Date | string | null) => (value === null ? null : new Date(value).toISOString());
 const round = (value: number) => Math.round(value * 100) / 100;

@@ -3,7 +3,8 @@ import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { ShopService, discoverProducts, parseDiscovery, plainText } from '../dist/shop/shop.service.js';
+import { ShopService, discoverProducts, parseDiscovery } from '../dist/shop/shop.service.js';
+import { plainText } from '../dist/shop/plain-text.js';
 import { DEFAULT_SHOP_SETTINGS } from '../dist/shop/shop-settings.js';
 
 // M-075: product pages and shop discovery, read from WooCommerce as plain text.
