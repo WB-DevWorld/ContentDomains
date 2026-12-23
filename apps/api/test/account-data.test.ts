@@ -83,9 +83,16 @@ test('deleting waits 30 days, can be cancelled, then removes the member and noth
 
   // Nothing happens before the 30 days pass.
   assert.deepEqual(await purgeDueAccounts(database as any), []);
+  // They and a friend hold seats in an organisation (M-146).
+  for (const person of [member, friend]) await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'viewer')", [person.identityId, org.accountId]);
+  for (const person of [member, friend]) {
+    await sql.query("INSERT INTO push_subscriptions(id,account_id,identity_id,endpoint,p256dh,auth) VALUES(gen_random_uuid(),$1,$2,$3,repeat('a',87),repeat('b',22))", [org.accountId, person.identityId, 'https://push.test/' + person.identityId]);
+  }
   assert.equal((await sql.query("SELECT status FROM posts WHERE id=$1", [ownPost])).rows[0].status, 'published');
   await sql.query("UPDATE account_deletions SET requested_at=requested_at-interval '31 days',due_at=due_at-interval '31 days' WHERE account_id=$1 AND completed_at IS NULL AND cancelled_at IS NULL", [member.accountId]);
   const done = await purgeDueAccounts(database as any);
+  assert.deepEqual((await sql.query('SELECT identity_id FROM account_memberships WHERE account_id=$1', [org.accountId])).rows, [{ identity_id: friend.identityId }]);
+  assert.deepEqual((await sql.query('SELECT identity_id FROM push_subscriptions WHERE account_id=$1', [org.accountId])).rows, [{ identity_id: friend.identityId }]);
   assert.deepEqual(done.map((d) => d.accountId), [member.accountId]);
   assert.deepEqual(done[0].keys.map((k) => k.Key).sort(), ['original/' + ownAsset, 'upload/' + ownAsset]);
   assert.deepEqual((await sql.query('SELECT display_name,handle,bio FROM accounts WHERE id=$1', [member.accountId])).rows[0], { display_name: DELETED_NAME, handle: null, bio: '' });
@@ -121,13 +128,17 @@ test('the purge ends the deleted account\'s Matlao sessions only', async () => {
     await sql.query(`INSERT INTO auth_sessions(${keys.join(',')}) VALUES(${keys.map((_, i) => '$' + (i + 1)).join(',')})`, keys.map((k) => values[k]));
     return values.id as string;
   };
-  const gone = await session(leaving), kept = await session(staying);
+  const gone = await session(leaving), kept = await session(staying), acting = await session(leaving), theirs = await session(staying);
+  await sql.query('UPDATE auth_sessions SET active_account_id=$1 WHERE id=ANY($2::uuid[])', [org.accountId, [acting, theirs]]);
   await data.requestDeletion(leaving, { confirm: 'DELETE' });
   await sql.query("UPDATE account_deletions SET requested_at=requested_at-interval '31 days',due_at=due_at-interval '31 days' WHERE account_id=$1", [leaving.accountId]);
   await purgeDueAccounts(database as any);
   const revoked = async (id: string) => (await sql.query('SELECT revoked_at FROM auth_sessions WHERE id=$1', [id])).rows[0].revoked_at;
   assert.ok(await revoked(gone));
   assert.equal(await revoked(kept), null);
+  // Also the one that was acting for an organisation, but not a colleague's.
+  assert.ok(await revoked(acting));
+  assert.equal(await revoked(theirs), null);
 });
 
 // M-079: shop orders, the bag and Promote campaigns in the download and in the purge.

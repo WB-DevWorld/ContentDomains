@@ -7,7 +7,7 @@ import type { SqlClient } from '../database.js';
 //   it pays for Promote only, is never cashed out and lapses at the end of each calendar month.
 //   Only plans that are paid for (an active or grace subscription) receive it.
 // - extraSeatMinor: monthly price of one extra team seat. Shown on the plans page; not charged
-//   until team seats are enforced.
+//   until extra seats are sold (the plan's own seats are enforced, M-146).
 
 export const CREDIT_PLANS = ['Pro', 'Max', 'Ultra'] as const;
 export type CreditPlan = (typeof CREDIT_PLANS)[number];

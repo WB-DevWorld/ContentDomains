@@ -9,7 +9,7 @@ import type { SqlClient } from '../database.js';
 import { readAuthConfig, AuthConfigurationError, type AuthConfig } from './auth.config.js';
 import { loginBudgets } from './login-budget.js';
 import {
-  cookie, cookieValue, csrfToken, equalSecret, flowCookieName, hash, randomToken,
+  accountCsrfToken, cookie, cookieValue, csrfToken, equalSecret, flowCookieName, hash, randomToken,
   safeReturnTo, seal, sessionCookieName, signedOutCookieName, SIGNED_OUT_SECONDS, unseal,
 } from './auth.crypto.js';
 import {
@@ -19,6 +19,7 @@ import { dutiesOf } from './staff-duties.js';
 import { deviceName } from './device-name.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
 import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
+import { allowance, loadSettings } from '../billing/plan-settings.js';
 import { loadCountrySettings, networkCountry, signupRule, type SignupRule } from '../countries/country-settings.js';
 
 export interface AuthRequest {
@@ -146,11 +147,18 @@ export class AuthService {
     if (req.headers.origin !== config.origin) throw new ForbiddenException('This request must originate from Matlao');
     if (req.headers['sec-fetch-site'] === 'cross-site') throw new ForbiddenException('Cross-site action refused');
   }
-  private assertCsrf(req: AuthRequest, token: string, config: AuthConfig): void {
+  /**
+   * The token also names the account a page was opened for, so a page left open while the session
+   * moved to another account cannot write as that one. Signing out needs no account.
+   */
+  private assertCsrf(req: AuthRequest, token: string, config: AuthConfig, session?: SessionRow): void {
     this.assertOrigin(req, config);
     const supplied = req.headers['x-csrf-token'];
-    if (typeof supplied !== 'string' || !equalSecret(supplied, csrfToken(token, config.encryptionKey))) {
+    if (typeof supplied !== 'string' || !equalSecret(supplied.split('.')[0]!, csrfToken(token, config.encryptionKey))) {
       throw new ForbiddenException('Reload the page before trying this action');
+    }
+    if (session && !equalSecret(supplied, accountCsrfToken(token, config.encryptionKey, session.active_account_id, session.home_account_id))) {
+      throw new ForbiddenException('This page was opened for another account. Reload it before you try again.');
     }
   }
 
@@ -364,7 +372,9 @@ export class AuthService {
     }
     const { config, client } = this.provider();
     const token = this.token(req, config);
-    const row = (await this.db.query<SessionRow>(SESSION_SQL, [hash(token)])).rows[0];
+    const read = async () => (await this.db.query<SessionRow>(SESSION_SQL, [hash(token)])).rows[0];
+    let row = await read();
+    if (!row) { await this.leaveFreedSeat(token); row = await read(); }
     this.assertCurrentSession(row, config);
     // An organisation context exists only through openOrganization, after a live AccessLobby
     // membership check, and is rechecked in authenticate. Never inferred from a posted ID.
@@ -372,6 +382,18 @@ export class AuthService {
       throw new ForbiddenException('Organization sign-in is not enabled in this release');
     }
     return { session: row, token, config, client };
+  }
+
+  /**
+   * A session acting for an organisation in which the person no longer has a seat (M-146) goes
+   * back to their own account. Pages opened for the organisation cannot write as the person:
+   * their request token names the organisation (assertCsrf).
+   */
+  private async leaveFreedSeat(token: string) {
+    await this.db.query(
+      `UPDATE auth_sessions s SET active_account_id=i.account_id FROM identities i, accounts o
+       WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND i.id=s.identity_id AND o.id=s.active_account_id AND o.kind='organization'
+         AND NOT EXISTS (SELECT 1 FROM account_memberships m WHERE m.identity_id=s.identity_id AND m.account_id=s.active_account_id)`, [hash(token)]);
   }
 
   /** True only when this browser's own session ran out on time: not signed out, not ended
@@ -493,7 +515,7 @@ export class AuthService {
     let forceFresh = requireFresh;
     for (let pass = 0; pass < 3; pass++) {
       const { session, token, config, client } = await this.localSession(req);
-      if (mutation) this.assertCsrf(req, token, config);
+      if (mutation) this.assertCsrf(req, token, config, session);
       const checkedAt = time(session.last_verified_at);
       const started = Date.now();
       const renew = this.renewalDue(session, config, started);
@@ -535,6 +557,8 @@ export class AuthService {
       // No late response can revive logout or a changed local membership.
       const current = await this.localSession(req);
       if (current.session.id !== session.id) throw new UnauthorizedException('Your session changed');
+      // The account may have changed while AccessLobby answered.
+      if (mutation) this.assertCsrf(req, token, config, current.session);
       if (current.session.credential_generation !== session.credential_generation + (renewed ? 1 : 0)) {
         forceFresh = true; continue;
       }
@@ -670,6 +694,7 @@ export class AuthService {
       await this.db.transaction(async tx => {
         await tx.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1 AND active_account_id=$3', [session.id, session.home_account_id, session.active_account_id]);
         await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
+        await tx.query('DELETE FROM push_subscriptions WHERE identity_id=$1 AND account_id=$2', [session.identity_id, session.active_account_id]);
         await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
           [randomUUID(), session.identity_id, session.active_account_id, 'organization.membership_ended', session.active_account_id, '{}']);
       });
@@ -744,12 +769,66 @@ export class AuthService {
         await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
           [randomUUID(), session.identity_id, account, 'organization.account_created', account, JSON.stringify({ organizationId })]);
       }
+      // Team seats (M-146): someone new needs a free one. People already in stay when a plan
+      // gets smaller, and an owner always gets in. The lock above keeps two from sharing the last.
+      const seats = await this.teamSeats(tx, account);
+      if (membership.role !== 'owner' && seats.used >= seats.limit && !seats.people.some(person => person.id === session.identity_id)) {
+        throw new ForbiddenException('All of this organisation’s team seats are taken. Ask an owner to free one, or to choose a bigger plan for the organisation.');
+      }
       await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,$3) ON CONFLICT(identity_id,account_id) DO UPDATE SET role=excluded.role', [session.identity_id, account, role]);
       await tx.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1', [session.id, account]);
       await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
         [randomUUID(), session.identity_id, account, 'organization.switch_in', account, JSON.stringify({ from: session.active_account_id, role: membership.role })]);
       rememberOrganizationCheck(session.id + ':' + account, role);
       return { accountId: account, organizationId, role: membership.role };
+    });
+  }
+
+  /** Everyone who has opened the organisation in Matlao holds one of its plan's team seats. */
+  private async teamSeats(client: Pick<SqlClient, 'query'>, accountId: string) {
+    const [{ plans }, account, people] = [await loadSettings(client),
+      await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1', [accountId]),
+      await client.query<{ id: string; display_name: string; role: string }>(
+        `SELECT i.id,home.display_name,m.role FROM account_memberships m JOIN identities i ON i.id=m.identity_id JOIN accounts home ON home.id=i.account_id
+         WHERE m.account_id=$1 ORDER BY (m.role='owner') DESC,(m.role='editor') DESC,home.display_name,i.id`, [accountId])];
+    return { limit: allowance(plans, account.rows[0]?.plan ?? 'Free', 'organizationSeats'), used: people.rows.length, people: people.rows };
+  }
+
+  private async asOrganizationOwner(req: AuthRequest, mutation: boolean): Promise<SessionRow> {
+    const { session } = await this.authenticate(req, mutation, true);
+    if (session.kind !== 'organization') throw new BadRequestException('Switch to the organisation first.');
+    if (session.role !== 'owner') throw new ForbiddenException('Only an owner of the organisation can manage its team seats.');
+    return session;
+  }
+
+  /** Who holds a team seat, for the organisation's owners (M-146). */
+  async organizationSeats(req: AuthRequest) {
+    const session = await this.asOrganizationOwner(req, false);
+    const seats = await this.teamSeats(this.db, session.active_account_id);
+    return { limit: seats.limit, used: seats.used, people: seats.people.map(person => ({
+      id: person.id, name: person.display_name, role: person.role, you: person.id === session.identity_id })) };
+  }
+
+  /**
+   * Frees someone else's seat. AccessLobby still decides who belongs to the organisation, so
+   * the person can take a free seat again until they are removed there. That includes another
+   * owner's: roles here are as last seen, and a real owner always gets back in. Their sessions
+   * leave at their next request (leaveFreedSeat).
+   */
+  async freeOrganizationSeat(req: AuthRequest, person: unknown) {
+    const session = await this.asOrganizationOwner(req, true);
+    if (typeof person !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(person)) throw new BadRequestException('Choose a person.');
+    if (person.toLowerCase() === session.identity_id) throw new BadRequestException('You can’t free your own seat.');
+    const account = session.active_account_id;
+    return this.db.transaction(async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['organization\n' + session.organization_id]);
+      const held = (await tx.query<{ role: string }>('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2 RETURNING role', [person, account])).rows[0];
+      if (held) {
+        await tx.query('DELETE FROM push_subscriptions WHERE identity_id=$1 AND account_id=$2', [person, account]);
+        await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+          [randomUUID(), session.identity_id, account, 'organization.seat_freed', person, JSON.stringify({ role: held.role })]);
+      }
+      return { freed: Boolean(held) };
     });
   }
 
@@ -806,7 +885,7 @@ export class AuthService {
       account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan, ...(managed ? { managed: true } : {}),
         ...(session.kind === 'organization' ? { role: session.role, organizationType: organizationTypeView(session.organization_type, session.organization_business_category) } : {}) },
       user: { id: session.identity_id, displayName: session.user_display_name },
-      csrfToken: csrfToken(token, config.encryptionKey),
+      csrfToken: accountCsrfToken(token, config.encryptionKey, session.active_account_id, session.home_account_id),
       capabilities: {
         publishing: ['owner', 'editor'].includes(session.role),
         media: ['B2_ENDPOINT', 'B2_REGION', 'B2_BUCKET', 'B2_ACCESS_KEY_ID', 'B2_SECRET_ACCESS_KEY'].every(key => Boolean(process.env[key])),

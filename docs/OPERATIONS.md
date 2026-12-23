@@ -107,13 +107,12 @@ not latest. Set APP_REVISION to the source SHA. Pin POSTGRES_IMAGE to a tested
 PostgreSQL 17 digest before production. Record all three image identities.
 
 Plan allowances live in Admin > Plans (M-052): storage, active products and
-services, services attached to others' posts, biography length and monthly video
-publications are enforced from there. MEDIA_STORAGE_QUOTA_BYTES, when set, is a
+services, services attached to others' posts, organisation team seats, biography
+length and the monthly numbers of articles, narration minutes and videos are enforced from there. MEDIA_STORAGE_QUOTA_BYTES, when set, is a
 server-wide storage ceiling below any plan (compose keeps 1 GiB by default; raise
 or clear it when larger plans should get their full storage). The old
-MATLAO_ATTACHMENT_LIMIT_* variables are no longer read. Article generations,
-narration minutes and organisation seats are shown to members but not yet
-enforced. Video use currently counts a UTC calendar month.
+MATLAO_ATTACHMENT_LIMIT_* variables are no longer read. Extra seats cannot be
+bought yet. Months are UTC calendar months.
 
 ## Backblaze provisioning
 
