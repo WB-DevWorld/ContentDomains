@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 13:38 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 13:40 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 13:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -42,7 +42,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 |---|---|
 | PR 269 (clearer sign-in and join links, M-153) | Passed its independent review. Goes into the release only if merged and checked on staging by the cut-off |
 | PR 271 (easier wallet, own profile and membership pages, M-154) | Open, not yet reviewed. Goes after PR 269 |
-| Faster shop list (PR 272) | Final review under way, then needs the owner's yes |
+| Faster shop list (PR 272) | Passed its independent review at `cc6d52c`; checks running. Waits for the owner |
 
 **Cut-off for the matlao.com release: Thu 24 Dec, 10:00.** After that only launch fixes are merged until the shop is open.
 
@@ -57,7 +57,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Waiting for the owner
 
-- A yes to PR 269 (`01103ad`), and to the faster shop list (PR 272) once its review is done.
+- A yes to PR 269 (`01103ad`), and to PR 272 (`cc6d52c`).
 - Signed-in checks of the new sign-in on staging.
 - Which 5 to 20 products to sell, and pickup hours and contact.
 - Who checks returns, sends refunds and answers disputes within the promised times.
@@ -69,7 +69,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 |---|---|
 | Medusa | Staging proven to run the `staging` branch, with the seed. The owner has these steps |
 | Medusa | Its MoMo fix (`e66780f`, merged) running on staging and production. Until then, staff use only Confirm on the MoMo page |
-| Medusa | PR 263 is now on our staging. Keep the flat GHS 30 option until a signed-in checkout there has shown the new choices. **New rule since PR 263:** as soon as Medusa offers any option coded `cb-delivery-…`, Matlao stops selling the flat one. Every named option needs a price, and its code may use only letters and hyphens |
+| Medusa | PR 263 is now on our staging. **Staging:** switch the flat GHS 30 option off only after the new delivery options are live on staging Medusa; the other way round, buyers would have only pickup or nothing. **Production:** keep it until matlao.com runs a version with PR 263. **New rule since PR 263:** as soon as Medusa offers any option coded `cb-delivery-…`, Matlao stops selling the flat one. Every named option needs a price, and its code may use only letters and hyphens |
 | Medusa | For plans on staging: the plan company, the plan products and the three `MATLAO_PLANS_*` settings, which the owner sets in Dokploy. Its plan address still answered 503 at 11:11 |
 | ERPNext, PIM, Bridge | Launch products, prices and stock in production Medusa |
 | AccessLobby | Confirm that used renewal tokens are refused before we turn on longer sign-ins |
@@ -101,6 +101,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 13:40.** For Medusa: when the flat GHS 30 delivery option can go is now split by staging and production (see "What we need from other teams"). PR 272 (faster shop list) passed its review and waits for the owner.
 - **23 Dec, 13:38.** PR 270 is merged as `c2a14a4` on the owner's yes. On the owner's yes, we are also deleting Matlao's own old releases from the staging server (about 6.8 GB). Nothing of any other team is touched.
 - **23 Dec, 13:32.** PR 267 (three-step bag) is merged as `d95e905`. Staging takes it once its checks pass. The staging server has 11.3 GB free (13:29) and all of our containers there are healthy.
 - **23 Dec, 13:28.** The staging server has space again (11.4 GB free at 13:07, by the ERPNext team), so our merges go on: PR 267 first, then PR 269 and PR 271. PR 270 waits for the owner and can go in at any point. ERPNext put six prepared launch products in the PIM on staging; they wait for approval there.
