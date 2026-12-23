@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 11:32 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 11:44 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 11:32
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested with the real Medusa. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -30,21 +30,21 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Email library update, which clears 20 known security advisories (PR 245, `52b57c5`) | Merged 10:52. Mail delivered to a local test server. On staging (health check shows this commit). No real mail sent |
 | Delivery choices, manual MoMo and product picture addresses (PR 263, `e29f904`, migration 0119) | Merged 11:07 on the owner's yes. **Not on staging yet.** Tried only against a stand-in Medusa |
 | Hiding a person suspended in AccessLobby until they are admitted again (PR 262, `1b92290`, migration 0117) | Merged 11:18 on the owner's yes. Not on staging yet. Never tried with a real suspension |
+| Returns, delivery, Buyer Protection, shop terms, terms of service and privacy pages (PR 254, `04f5fc9`, M-152) | Merged 11:38. Not on staging yet |
 | Release rehearsal: production's recorded version up to `main` with PRs 262 and 263 included (68 to 98 migrations), a repeat run and the role check | Test database (PostgreSQL 16) with made-up data, 23 Dec. Not on the production server |
 
 ## In progress
 
 | What | State |
 |---|---|
-| PR 254: returns, hair returns, delivery, Buyer Protection, shop terms, terms of service and privacy pages | The owner approved the drafts for use on 23 Dec. Returns: 14 days for a change of mind, hair only if unopened, and wrong, faulty or late items covered even when opened. Reviewed at `076a529`, checks running, not merged |
-| PR 267: the bag, delivery and payment as three short steps (web only) | In review. Goes in after PR 254 |
-| PR 268 (easier pages, M-154) and PR 269 (clearer sign-in and join links, M-153) | Open. Each goes into the release only if merged and checked on staging by the cut-off |
+| PR 267: the bag, delivery and payment as three short steps (web only) | In review. PR 254 is in, so it goes next |
+| PR 268 (easier pages, M-154) and PR 269 (clearer sign-in and join links, M-153) | Both passed their independent review. Each goes into the release only if merged and checked on staging by the cut-off |
 
 **Cut-off for the matlao.com release: Thu 24 Dec, 10:00.** After that only launch fixes are merged until the shop is open.
 
 ## Outstanding, in order
 
-1. Merge PR 254 (policy pages). Test delivery choices and MoMo on staging with the real Medusa.
+1. Get staging releasing again (see Risks), then test delivery choices and MoMo there with the real Medusa.
 2. Test plans on staging, once Medusa's plan set-up has run there.
 3. Dry run on the production server for the final commit.
 4. Release matlao.com with the shop closed (planned Thu 24 Dec), with the owner's typed approval. Check first that production sells only through Medusa and has no products in the older shop catalogue, whose checkout says delivery is quoted separately.
@@ -84,6 +84,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Risks
 
+0. **Staging is not taking new versions.** It still runs `2617dd5`, although `e29f904` (11:19) and `1b92290` (11:30) passed all checks. Nothing merged since is on staging. We are reading the server's log now.
 1. **Time.** Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices, MoMo and plans have only met stand-ins or a pretend Paystack.
@@ -95,6 +96,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 11:44.** PR 254 (policy and legal pages) is merged as `04f5fc9`. **Staging has not taken a new version since `2617dd5`**, so delivery choices and MoMo can't be tested yet; cause being looked for.
 - **23 Dec, 11:32.** All checks on `1b92290` are green, so staging should take it next. Read the other repositories: Medusa rehearsed its production update again and put the refund deadlines in its staff guide; ERPNext's production update still waits for the owner's Deploy.
 - **23 Dec, 11:30.** We can now reach matlao.com: it runs `84a21e7`, with no products and payments off. Found: the shop list on staging takes about 14 seconds, and joining on matlao.com does not ask for the invite code first until the next release.
 - **23 Dec, 11:27.** PR 254 (policy pages) passed its review and goes in first; PR 267 (three-step bag) follows. Staging still runs `2617dd5`; the checks for `1b92290` are running.
