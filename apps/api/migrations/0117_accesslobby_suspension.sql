@@ -21,3 +21,9 @@ CREATE TRIGGER media_placement_mark AFTER UPDATE OF portrait_asset_id, profile_s
   FOR EACH ROW WHEN (OLD.portrait_asset_id IS DISTINCT FROM NEW.portrait_asset_id OR OLD.profile_status IS DISTINCT FROM NEW.profile_status
     OR OLD.plan IS DISTINCT FROM NEW.plan OR OLD.deactivated_at IS DISTINCT FROM NEW.deactivated_at)
   EXECUTE FUNCTION media_placement_mark();
+
+-- Accounts deactivated before this release: check the copies they still have once.
+INSERT INTO media_placement_checks(asset_id)
+  SELECT DISTINCT p.asset_id FROM media_placements p JOIN accounts a ON a.id = p.account_id
+  WHERE p.removed_at IS NULL AND a.deactivated_at IS NOT NULL
+  ON CONFLICT (asset_id) DO UPDATE SET queued_at = now(), next_at = now(), attempts = 0;
