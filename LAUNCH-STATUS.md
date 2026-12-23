@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 11:44 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 11:52 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 11:32
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested with the real Medusa. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -53,6 +53,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Waiting for the owner
 
+- A yes to PR 270 (`8dd01cf`), and then to freeing disk space on the staging server.
 - Signed-in checks of the new sign-in on staging.
 - Which 5 to 20 products to sell, and pickup hours and contact.
 - Who checks returns, sends refunds and answers disputes within the promised times.
@@ -84,18 +85,19 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Risks
 
-0. **Staging is not taking new versions.** It still runs `2617dd5`, although `e29f904` (11:19) and `1b92290` (11:30) passed all checks. Nothing merged since is on staging. We are reading the server's log now.
+0. **Staging is not taking new versions.** It still runs `2617dd5`; nothing merged after 11:13 is there. Our release script stops by chance after its backup, now that there are many backups. Fixed in PR 270, which waits for the owner. The shared staging server's disk was also 99% full at 11:45 (868 MB free), which concerns every team that uses it: please don't build large images there until space is freed.
 1. **Time.** Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices, MoMo and plans have only met stand-ins or a pretend Paystack.
 4. **Production.** matlao.com runs `84a21e7` (19 Dec), the version our release rehearsal started from. Its shop has no products and payments are off. We can see its public pages only, not its settings or server.
-5. **Slow shop on staging.** The shop list took about 14 seconds at 11:30. The cause is being looked for; production has no connected store yet, so check this before the practice order.
+5. **Slow shop on staging.** The first shop list after a quiet minute takes about 14 seconds, because the FLAIROC store's product list is slow. A fix is being built. Production has no connected store yet.
 6. **Sign-in length.** Until step 5 is done, people on matlao.com are signed out after about 15 minutes.
 7. **Legal pages.** The owner approved them for use. No lawyer's review has been reported, and Ghana's 14-day return right may not allow the unopened-hair rule.
 8. **One test can fail by chance** (`write-limits.test.ts`, when the clock passes a whole minute during it). It passed on three repeats. A red check there is not a launch fault, but it does need a re-run.
 
 ## Updates
 
+- **23 Dec, 11:52.** Found why staging stopped: a fault in our release script (PR 270, reviewed, waits for the owner). No migration failed. The shared staging server's disk is 99% full.
 - **23 Dec, 11:44.** PR 254 (policy and legal pages) is merged as `04f5fc9`. **Staging has not taken a new version since `2617dd5`**, so delivery choices and MoMo can't be tested yet; cause being looked for.
 - **23 Dec, 11:32.** All checks on `1b92290` are green, so staging should take it next. Read the other repositories: Medusa rehearsed its production update again and put the refund deadlines in its staff guide; ERPNext's production update still waits for the owner's Deploy.
 - **23 Dec, 11:30.** We can now reach matlao.com: it runs `84a21e7`, with no products and payments off. Found: the shop list on staging takes about 14 seconds, and joining on matlao.com does not ask for the invite code first until the next release.
