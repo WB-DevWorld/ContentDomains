@@ -59,8 +59,9 @@ export function profileSignInReturn(next: string | null | undefined, supplied: b
   return safeReturnTo(next);
 }
 
-export function postPath(id: string) {
-  return "/post/?id=" + encodeURIComponent(id);
+/** `key` opens a post shared by link only; keep it wherever a visitor returns to the post. */
+export function postPath(id: string, key?: string) {
+  return "/post/?id=" + encodeURIComponent(id) + (key ? "&key=" + encodeURIComponent(key) : "");
 }
 
 export function profilePath(id: string) {

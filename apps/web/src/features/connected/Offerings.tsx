@@ -169,6 +169,7 @@ function areaKey(place: Place) { return place.id || place.name; }
  */
 export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?: string; onCount?: (count: number) => void }) {
   const { session, status } = useSession();
+  const here = postPath(post.id, linkKey) + "#services";
   const selectId = useId();
   const [areaId, setAreaId] = useState("");
   const attachments = useResource<Page<Attachment>>(postAttachmentsPath(post.id, linkKey), session?.account.id ?? "guest");
@@ -204,17 +205,17 @@ export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?
             {outside && <small>Outside your selected area · {desired!.name}</small>}
           </span>
         </a>
-        <div id="original-service"><PostOfferCard offering={own.offering} postId={post.id} original /></div>
+        <div id="original-service"><PostOfferCard offering={own.offering} postId={post.id} original returnTo={here} /></div>
       </>}
       {matches.length > 0 ? <div className="ld-alternative-offers">
         <h3>{desired ? "Other providers in " + desired.name : "Other providers"}</h3>
         <p className="ld-alternative-intro">These providers offer a similar service. Ask to see their own work. The post stays credited to {post.author.displayName}.</p>
-        <ul className="ld-offerlist">{matches.map(item => <li key={item.id}><PostOfferCard offering={item.offering} postId={post.id} attachmentId={item.id} /></li>)}</ul>
+        <ul className="ld-offerlist">{matches.map(item => <li key={item.id}><PostOfferCard offering={item.offering} postId={post.id} attachmentId={item.id} returnTo={here} /></li>)}</ul>
       </div> : <div className="ld-empty" role="status">
         {desired ? <>No other providers on this post list {desired.name} as a service area. <button className="ld-link-button" type="button" onClick={() => setAreaId("")}>Show all service areas</button></>
           : own ? "No other providers have attached a service to this post yet." : "No products or services are attached to this post yet. Nothing here is required to enjoy the post."}
       </div>}
-      {status === "guest" && (own || matches.length > 0) && <GuestCreate to={postPath(post.id) + "#services"} />}
+      {status === "guest" && (own || matches.length > 0) && <GuestCreate to={here} />}
     </>}
   </section></BookingOptions>;
 }
@@ -241,7 +242,7 @@ export function PostOfferCard({ offering, postId, attachmentId, original, return
     <div className="ld-offer-actions">
       <BookButton offering={offering} />
       <EnquiryButton offering={offering} postId={postId} returnTo={returnTo} />
-      {attachmentId && postId && <ReportPost postId={postId} attachmentId={attachmentId} label={"Report " + offering.name} />}
+      {attachmentId && postId && <ReportPost postId={postId} attachmentId={attachmentId} label={"Report " + offering.name} returnTo={returnTo} />}
     </div>
     <OfferingReviews offeringId={offering.id} sellerId={offering.accountId} />
     <ModerationPanel kind="offering" id={offering.id} />

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { headerReturn, safeReturnTo, signInPath, signupPath } from "../src/features/connected/mode.ts";
+import { headerReturn, postPath, safeReturnTo, signInPath, signupPath } from "../src/features/connected/mode.ts";
 import { showsOffer } from "../src/features/connected/install-rules.ts";
 
 const dir = new URL("../src/features/connected/", import.meta.url);
@@ -50,15 +50,22 @@ test("Create an account always comes with the terms", () => {
 });
 
 test("commenting, enquiring and buying data offer Create an account, once per area and back to the same place", () => {
-  assert.match(source("Discussion.tsx"), /Sign in to comment[\s\S]*<GuestCreate to=\{postPath\(postId\) \+ "#comments"\} \/>/);
+  assert.match(source("Discussion.tsx"), /Sign in to comment[\s\S]*<GuestCreate to=\{here\} \/>/);
   assert.match(source("Intelligence.tsx"), /<GuestCreate to="\/intelligence\/" \/>/);
   const offerings = source("Offerings.tsx");
-  assert.match(offerings, /<GuestCreate to=\{postPath\(post\.id\) \+ "#services"\} \/>/);
-  assert.match(offerings, /returnTo=\{here\}/);
-  assert.match(offerings, /<GuestCreate to=\{here\} \/>/);
+  assert.equal(offerings.match(/<GuestCreate to=\{here\} \/>/g)?.length, 2);
   // The terms belong under the list, not on every card.
   const button = offerings.slice(offerings.indexOf("export function EnquiryButton"), offerings.indexOf("export function ProfileOfferings"));
   assert.doesNotMatch(button, /GuestCreate/);
+});
+
+test("a post shared by link only keeps its key through sign-in", () => {
+  assert.equal(postPath("1"), "/post/?id=1");
+  assert.equal(signInPath(postPath("1", "k/2") + "#comments"), "/api/auth/login?returnTo=%2Fpost%2F%3Fid%3D1%26key%3Dk%252F2%23comments");
+  assert.match(source("Discussion.tsx"), /const here = postPath\(postId, linkKey\) \+ "#comments"/);
+  assert.match(source("Offerings.tsx"), /const here = postPath\(post\.id, linkKey\) \+ "#services"/);
+  assert.match(source("Safety.tsx"), /signInPath\(postPath\(postId, linkKey\)\)/);
+  assert.match(source("Post.tsx"), /<PostSafety compact postId=\{post\.id\} linkKey=/);
 });
 
 test("the install card stays off the pages for joining and signing in", () => {

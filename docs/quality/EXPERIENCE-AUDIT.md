@@ -157,6 +157,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-126 | Join | States | The button stayed grey with no reason for a mistyped code; a visitor from a closed country was shown a code form that could not work; on phones the install card covered the waitlist. | S2 | Fixed in source 23 Dec (M-153). Open: the waitlist does not know the country, so an automatic invite can reach someone whose country is still closed. |
 | EA-127 | Feed at 1024 px | Responsive | The page is 3 px wider than the screen. | S4 | Open, seen on staging 23 Dec. |
 | EA-128 | Comments, enquiries, Data & Intelligence plans | Journey | "Sign in to comment", "Sign in to enquire" and "Sign in to buy" gave a newcomer no way to create an account there. | S3 | Fixed in source 23 Dec (M-153 addendum): one "New to Matlao? Create an account" line with the terms per area, back to the same place. |
+| EA-129 | Posts shared by link only | Journey | Signing in to comment, reply, enquire or report led back to the post without its link key, so the post would not open. | S2 | Fixed in source 23 Dec (M-153 addendum): the key is kept, as the header and Save already did. Read in code and tested; not tried with a real link-only post. |
 
 ## Design decisions recorded here
 
@@ -180,7 +181,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | 22 Dec 2026 | Promote, all six pages, against a stand-in API at 320, 390, 834 and 1440 px, with keyboard-only and payment failure runs; then an independent code review | No sideways scroll or page errors. Not checked: a screen reader, a real payment, staging. |
 | 23 Dec 2026 | Bag, MoMo payment page, orders and Admin › Shop at 390, 834 and 1440 px, bag and payment page also at 320 px; production build with a stand-in Medusa (M-151) | No sideways scroll or page errors. Checked: free delivery from GHS 10,000, empty form, reload and sign-in with the form kept, more time, used transaction ID, unreadable picture, time run out, Medusa not answering, arrow keys on the choices, 640 px for 200% zoom, axe for WCAG 2.2 AA. Not checked: the real Medusa, a real phone, a screen reader. |
 | 23 Dec 2026 | Policy pages, shelf, product, bag and orders at 320, 390, 834 and 1440 px; production build with a stand-in API (M-152) | No sideways scroll or page errors. The long pages now open with the short answer, wide tables become cards on phones, and links in the small checkout text are underlined. Not checked: a screen reader, and staging with real orders. |
-| 23 Dec 2026 | Every sign-in and create-account control, signed out: 99 addresses on staging and 93 on production at 390 and 1440 px, main controls pressed through to AccessLobby; then the fixed build at 320, 390, 834, 1024 and 1440 px with staging data | Every control pressed reached AccessLobby or `/join/`. Found EA-121 to EA-128. Not checked: completing a sign-in or a sign-up, a screen reader. |
+| 23 Dec 2026 | Every sign-in and create-account control, signed out: 99 addresses on staging and 93 on production at 390 and 1440 px, main controls pressed through to AccessLobby; then the fixed build at 320, 390, 834, 1024 and 1440 px with staging data | Every control pressed reached AccessLobby or `/join/`. Found EA-121 to EA-129. Not checked: completing a sign-in or a sign-up, a screen reader. |
 
 ## Next action
 

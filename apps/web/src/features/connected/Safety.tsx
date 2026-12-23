@@ -25,7 +25,7 @@ export async function setBlocked(accountId: string, blocked: boolean, csrfToken:
  * (compact) or a text button. Like v10's ReportButton it opens in place, under the
  * actions, never as a popup: the report reasons and the block switch.
  */
-export function PostSafety({ postId, author, title, compact, onBlocked }: { postId: string; author: { id: string; displayName: string }; title: string; compact?: boolean; onBlocked?: () => void }) {
+export function PostSafety({ postId, linkKey, author, title, compact, onBlocked }: { postId: string; linkKey?: string; author: { id: string; displayName: string }; title: string; compact?: boolean; onBlocked?: () => void }) {
   const { session, status } = useSession();
   const fieldsId = useId();
   const [open, setOpen] = useState(false);
@@ -45,7 +45,7 @@ export function PostSafety({ postId, author, title, compact, onBlocked }: { post
   const label = compact ? "•••" : "Report or block";
   if (!session) {
     if (status === "loading") return null;
-    return <div className={compact ? "ac-report ac-compact" : "ac-report"}><a className="ac-sub" href={signInPath(postPath(postId))} aria-label={"Sign in to report or block " + title}>{label}</a></div>;
+    return <div className={compact ? "ac-report ac-compact" : "ac-report"}><a className="ac-sub" href={signInPath(postPath(postId, linkKey))} aria-label={"Sign in to report or block " + title}>{label}</a></div>;
   }
   async function report(event: FormEvent) {
     event.preventDefault();

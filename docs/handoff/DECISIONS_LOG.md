@@ -1795,11 +1795,11 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 
 - **Sign in is visible in the header of every page** for a visitor. It takes the place of the word "Guest"; the menu beside it is unchanged. On phones the Saved bookmark makes room, because Saved is in the bar below.
 - **Create an account keeps the page a person came from**, also when they must enter an invite code first: `/join/` carries it as `next`, checked on the server and in the page so that it can only be a Matlao address.
-- **Join, sign-in problem and sign-in complete are never where a sign-in ends.** A member who opens an invite link is told they are already a member.
+- **Join, sign-in problem and sign-in complete are never where a sign-in from the header or menu ends.** (The "Sign in again in this window" link on the sign-in complete page does return there, because the first window waits for it.) A member who opens an invite link is told they are already a member.
 - **Each page that needs an account says what it is**, in one place (`guest-prompt.tsx`). Staff pages offer sign-in only. Plans mention no prices to visitors, as before.
 - **The owner's invite-only wording (13 December) is unchanged.**
 - No migration. No new request on any page; Account makes one fewer.
 
 ### M-153 addendum · 23 December 2026 · Create an account beside comment, enquire and buy
 
-The comment box, the products and services on a post and on a profile, and the Data & Intelligence plans now offer "New to Matlao? Create an account" under their sign-in button. It appears once per area, not on every card, because the terms go with it (`GuestCreate` in `guest-prompt.tsx`), and only to a visitor, not to a member whose session ended. Agent's choice, open to change. No migration and no new request.
+The comment box, the products and services on a post and on a profile, and the Data & Intelligence plans now offer "New to Matlao? Create an account" under their sign-in button. It appears once per area, not on every card, because the terms go with it (`GuestCreate` in `guest-prompt.tsx`), and only to a visitor, not to a member whose session ended. Agent's choice, open to change. No migration and no new request. On a post shared by link only, these links and Reply, Report and the "•••" menu now keep the link key, so the post opens again after signing in.
