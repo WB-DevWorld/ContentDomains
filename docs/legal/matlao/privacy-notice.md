@@ -25,7 +25,7 @@ When you sign in, AccessLobby tells Matlao:
 - whether your sign-in is still active, so we can sign you out when it ends;
 - the organisations you belong to, if you choose to act for one.
 
-Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is needed for the app to work. If you arrive by a member's link, an invite or a tagged campaign link, a second cookie, `matlao_src`, remembers that link for up to 30 days (see section 11). We do not use advertising cookies or third-party trackers.
+Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is needed for the app to work. If you arrive by a member's link, an invite or a tagged campaign link, a second cookie, `matlao_src`, remembers that link for up to 30 days (see section 11). Two more cookies only help you sign in and out safely: one lasts up to 10 minutes while you sign in, and one lasts about 30 days after you sign out, so that the next sign-in asks for your password. We do not use advertising cookies or third-party trackers.
 
 ## 3. What we collect and why
 
@@ -47,7 +47,11 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 | Notifications and your notification choices | To tell you about activity. If you turn on phone or computer notifications, we keep the address your browser gives us for them. |
 | Membership, invoices and payments | To run paid plans when billing is on (see section 6). |
 | Shop orders: what you bought, the price, your phone number and, for a delivery, your area and address | To process orders, delivery, pickup, returns and refunds (see section 7). |
-| Visits to our pages | We may count page visits with a statistics tool on our own server. It sets no cookies. |
+| Posts and profiles you view, and your searches: the words, the place and the topic | To count views, show members how their posts do, and learn what people look for. While you are signed in, these are linked to your account. While you are signed out, they are linked only to a code that changes every day. |
+| Shop products, promotions and adverts shown to you, and what you tap | To count views and taps for reports and for the people who pay for them, who see only totals. |
+| Shop products you save, and the alerts you ask for | To keep them for you, and to tell you when an item is back or its price drops. |
+| Answers to our short questions in the app | To improve Matlao. |
+| Page visits | We may count these with a statistics tool on our own server. It sets no cookies. |
 | Technical records | Your IP address, browser details and times of requests, to run the service, stop abuse and fix problems. For each sign-in we keep a short device name, such as “Chrome on Android”, so you can see and end your sign-ins. Staff actions are recorded so changes can be checked later. |
 | Install counts | We count how often the "install Matlao" offer is shown and used. The network address is turned into a code that is kept in memory only and never stored. |
 
@@ -86,8 +90,6 @@ If you pay for a shop order by sending MoMo yourself, we send your transaction I
 
 **When you book,** the provider sees your name, the service, the time and any note you write. Please do not put health details in a note unless the provider needs them.
 
-**Identity checks,** if you ask to be verified, are done by ZeroTrust Verify. Matlao receives the result, not your identity document.
-
 ## 8. When other members promote your posts
 
 Other members can pay to show your public posts to more people. This is on when you join. Your post stays as you wrote it, you are always credited, and it is labelled as promoted.
@@ -105,7 +107,6 @@ We do not sell your personal information. We share it only with:
 - **Paystack**, for payments, refunds and paying providers;
 - **Consolidated Businesses**, **Medusa** and, where still used, **WooCommerce**, for shop orders and payments in sections 6 and 7;
 - couriers and bus stations, to deliver and collect orders;
-- **ZeroTrust Verify**, for identity checks;
 - our email provider, to send emails;
 - browser notification services (for example Google, Apple or Mozilla), only if you turn on notifications;
 - the company that hosts our servers;
@@ -129,8 +130,10 @@ Our providers may store or process your data outside Ghana, for example in the U
 | --- | --- |
 | Your account and content | Until you delete it, or until your account is deleted. |
 | After you ask to delete your account | Everything stays for 30 days so you can change your mind. Then your posts, photos, videos, recordings, comments, reviews, collections, saves, likes, follows, notifications and profile are removed. |
-| Kept after deletion | Enquiry messages (shown as "Deleted account"), reports, moderation records, billing records and staff audit records, because other people or the law rely on them. Bookings, Ads sponsorships and issued invoices keep their amounts and dates under "Deleted account", without your notes, payout details or email address; open bookings are cancelled and the other person is told. We keep them for as long as they are needed for that, and money records for as long as tax and accounting law requires. |
-| Delivery address and phone number of a shop order | With the order, or until your account is deleted. |
+| Kept after deletion | Enquiry messages (shown as "Deleted account"), reports, moderation records, billing records, shop orders you paid for and staff audit records, because other people or the law rely on them. Bookings, Ads sponsorships and issued invoices keep their amounts and dates under "Deleted account", without your notes, payout details or email address; open bookings are cancelled and the other person is told. We keep them for as long as they are needed for that, and money records for as long as tax and accounting law requires. |
+| Views, searches and what you tap | Views of posts and profiles, and searches, for 5 years and 3 months, or until your account is deleted. Deleting your account also removes the link between you and your shop and promotion views. |
+| Delivery address and phone number of a shop order | Matlao removes its copy when your account is deleted, or when an order that is still open then is finished. |
+| The shop’s own records | Consolidated Businesses keeps its record of your order, with your name, contact details, address and any MoMo proof, for as long as it needs it for the order, returns, refunds and tax records. Deleting your Matlao account does not delete that record. Write to us if you want to ask about it. |
 | Messages you send through Contact Matlao | Until 24 months after we answer or close them, or until your account is deleted. A visitor's email address is kept with the message for the same time. |
 | Backups | Deleted data can stay in our backups for a time, until newer backups replace them. |
 | Server logs | A short time. New entries replace the oldest ones. |

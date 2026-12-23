@@ -12,7 +12,7 @@
 
 ## 1. About these terms
 
-These terms apply when you use Matlao, on the website or in the installed app. By creating an account or using Matlao you agree to them. Please also read our [privacy notice](privacy-notice.md) and our [community rules](community-rules.md). The community rules are part of these terms.
+These terms apply when you use Matlao, on the website or in the installed app. By creating an account or using Matlao you agree to them. Please also read our [privacy notice](privacy-notice.md) and our [community rules](community-rules.md). The community rules are still a draft. They become part of these terms on the date they come into force, which their page will show. Until then we use them as a guide to what these terms allow.
 
 ## 2. What Matlao is
 

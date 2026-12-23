@@ -26,7 +26,7 @@ You pay when you order, and your payment confirms the order. If we do not delive
 
 - **Send money only to the account shown on your order’s own payment page in Matlao.** Check the account name and the amount before you confirm.
 - We keep your items for the time shown on that page. Add your transaction ID and a screenshot before it runs out.
-- The shop checks the payment before it packs. Checking hours are 8:30 am to 5:00 pm, Monday to Saturday.
+- The shop checks the payment before it packs. Your payment page says when to expect the answer.
 - If you sent the wrong amount, or sent it too late, tell us the transaction ID. We match the money to your order if we still can, or send it back.
 
 **We never ask you to pay in a chat, to pay a rider for your goods, or to share a PIN or one-time code.** If someone does, do not pay. Tell us through [Contact Matlao](/help/contact/). In Ghana you can also call or text the Cyber Security Authority on 292. See [fraud and misuse](fraud-rules.md).
@@ -54,7 +54,7 @@ The rider may call the phone number on your order. You never owe the rider anyth
 
 ### Outside Greater Accra, by bus
 
-We take your order to the Accra bus station you choose. The station then calls you with its own fare to your town, and you pay that fare to the station. It is not part of the price you paid us. If you do not agree with the station’s fare, tell us: we take the goods back and refund you.
+We take your order to the Accra bus station you choose. The station then calls you with its own fare to your town, and you pay that fare to the station. It is not part of the price you paid us. If you do not agree with the station’s fare, tell us: we take the goods back and refund you in full, including what you paid us for delivery.
 
 ### When it arrives
 
@@ -95,7 +95,7 @@ Tell us within 7 days if you can. Check with your household, neighbours or secur
 | --- | --- |
 | The rider did not come, or came at the wrong time | We try again free. |
 | You were not reachable | We call and message, then try once more free. |
-| Still not reachable after two attempts | We keep the order for 7 days. Pay a new delivery fee, collect it, or cancel. |
+| Still not reachable after two attempts | We keep the order for 7 days. Pay a new delivery fee, collect it free, or cancel. If you cancel, we refund everything you paid, less the courier’s cost of bringing it back. |
 | The address or phone number was wrong | We help you fix it. You pay a new delivery fee if the first rider had already travelled. |
 | You refuse an undamaged order that is on time | This is a change of mind. We refund everything you paid, less the courier’s cost of bringing it back. |
 

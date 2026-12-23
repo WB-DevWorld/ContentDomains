@@ -1,6 +1,6 @@
 # Hair and beauty returns
 
-You have 14 days to change your mind about hair and beauty products, as long as the product pack is still sealed. If something is wrong, damaged or faulty, you are covered even after you open it.
+You have 14 days to change your mind about hair and beauty products, as long as the product pack is still sealed. If something is wrong, damaged or faulty, or it arrived late, you are covered even after you open it.
 
 | | |
 | --- | --- |
@@ -12,7 +12,7 @@ These rules add to the [returns policy](shop-returns.md). They cover wigs, bundl
 ## In short
 
 - **Still sealed?** You can return it for any reason within 14 days.
-- **Opened?** You can return it if it is wrong, damaged, faulty or not as described.
+- **Opened?** You can return it if it is wrong, damaged, faulty or not as described. If it arrived late, you can return it opened but unused.
 - **Check before you break the seal.** Look at the colour, length and texture through the pack.
 
 ## The sealed pack
@@ -21,7 +21,7 @@ The pack is the sealed bag, box or bottle the product itself comes in, inside th
 
 **You can do this and still change your mind:** open the delivery parcel, take out the sealed pack, and check the colour, length, texture and label through it. You can take photos and ask us or your stylist.
 
-**Breaking the seal counts as opening it.** After that you cannot return it for a change of mind. You can still return it if it is wrong, damaged, faulty or not as described.
+**Breaking the seal counts as opening it.** After that you cannot return it for a change of mind. You can still return it if it is wrong, damaged, faulty or not as described. If it arrived [late](shop-delivery.md#if-your-order-is-late), you can also return it opened, as long as it is unused.
 
 If your item came without a seal, we do not refuse your return because a seal is missing. It must be unused, as in the [returns policy](shop-returns.md).
 
@@ -30,11 +30,11 @@ If your item came without a seal, we do not refuse your return because a seal is
 | Item and condition | Changed your mind | Wrong, faulty or not as described |
 | --- | --- | --- |
 | Wig, bundles, closure, frontal, clip-ins or ponytail, pack sealed | Yes, 14 days | Yes |
-| The same, pack opened, not worn | No | Yes |
+| The same, pack opened, not worn | No, unless it arrived late | Yes |
 | Wig or hair tried on, installed, worn, glued, sewn in or washed | No | Yes, if the fault was not caused by use |
 | Wig or hair cut, coloured, bleached or heat styled | No | Yes, if the change did not cause the fault |
 | Braiding hair, pack sealed | Yes, 14 days | Yes |
-| Braiding hair, pack opened | No | Yes |
+| Braiding hair, pack opened, not used | No, unless it arrived late | Yes |
 | Shampoo, oil, skincare or make-up, sealed | Yes, 14 days | Yes |
 | Shampoo, oil, skincare or make-up, seal broken | No | Yes, including a skin reaction. See below. |
 | Wig caps, lashes, glue, brushes, sealed | Yes, 14 days | Yes |
@@ -47,7 +47,7 @@ If your item came without a seal, we do not refuse your return because a seal is
 
 ## When hair is faulty
 
-Tell us within 30 days of delivery. These are faults when the hair has been cared for as its care instructions say:
+Tell us within 30 days of delivery. The same 30 days apply to haircare and beauty products; hair tools have 90 days. These are faults when the hair has been cared for as its care instructions say:
 
 - heavy shedding or wefts coming apart
 - matting or tangling from the root after gentle washing

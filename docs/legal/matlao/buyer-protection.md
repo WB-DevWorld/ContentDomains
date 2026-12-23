@@ -10,7 +10,7 @@ If you pay inside the Matlao Shop and your order does not come, or is not what w
 ## In short
 
 - **It is free and automatic** for every order you pay for inside the Matlao Shop.
-- **Did not arrive, wrong, faulty or not genuine?** We put it right or refund you.
+- **Did not arrive, wrong or faulty?** You choose a replacement or a full refund.
 - **If you disagree with us,** someone else looks at it again.
 - **Your legal rights stay.** You can go to a court, a public authority or your bank at any time.
 
@@ -18,11 +18,11 @@ If you pay inside the Matlao Shop and your order does not come, or is not what w
 
 | Problem | What we do |
 | --- | --- |
-| Your order never arrives | Send another, or refund you in full including delivery |
+| Your order never arrives | Send another or refund you in full including delivery. You choose. |
 | It has not arrived by its delivery time | You can cancel for a full refund including delivery |
-| Wrong item, or something is missing | Replace it, complete it or refund you. We pay the return. |
-| Damaged or faulty | Replace it or refund you. We pay the return. |
-| Clearly different from its description or photos | Replace it or refund you. We pay the return. |
+| Wrong item, or something is missing | Replace it, complete it or refund you. You choose, and we pay the return. |
+| Damaged or faulty | Replace it or refund you. You choose, and we pay the return. |
+| Clearly different from its description or photos | Replace it or refund you. You choose, and we pay the return. |
 | Not genuine | Refund you in full and remove the product |
 | We agreed a refund and it has not been sent | We check the payment record and send it |
 

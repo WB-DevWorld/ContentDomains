@@ -5,12 +5,12 @@ import Link from "next/link";
 
 /** The returns rule in one breath. The sealed-hair part is never left to the linked page alone. */
 export function ReturnsPromise() {
-  return <><strong>14 days to change your mind.</strong> Hair and beauty items must still be sealed. Wrong, damaged or faulty? You’re covered even after opening. <Link href="/shop/returns/">Returns and refunds</Link></>;
+  return <><strong>14 days to change your mind.</strong> Hair and beauty items must still be sealed. Wrong, late or faulty? You’re covered even after opening. <Link href="/shop/returns/">Returns and refunds</Link></>;
 }
 
-/** Above the Pay button: what paying means. */
+/** Above the Pay button: what paying means. The links open apart, so what was typed is not lost. */
 export function PayingMeans() {
-  return <p className="ms-fine shp-paying">Your payment confirms your order. You have 14 days after it arrives to change your mind; hair and beauty items must still be sealed. By paying, you agree to the <Link href="/shop/terms/">Shop terms</Link> and <Link href="/shop/returns/">returns policy</Link>.</p>;
+  return <p className="ms-fine shp-paying">Your order is confirmed once your payment is. You have 14 days after it arrives to change your mind; hair and beauty items must still be sealed. By paying, you agree to the <a href="/shop/terms/" target="_blank" rel="noopener">Shop terms<span className="sf-sr"> (opens in a new tab)</span></a> and <a href="/shop/returns/" target="_blank" rel="noopener">returns policy<span className="sf-sr"> (opens in a new tab)</span></a>.</p>;
 }
 
 /** On a paid order: where to go when something is wrong or no longer wanted. */

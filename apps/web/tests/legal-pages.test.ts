@@ -93,13 +93,18 @@ test("the shop's rules agree with each other and with what the owner approved (M
   assert.match(returns, /Tell us within 14 days/);
   assert.match(returns, /within 5 working days of receiving it/);
   assert.match(returns, /within 2 working days after we approve it/);
-  assert.match(returns, /Within 30 days for hair, 90 days for other goods/);
+  assert.match(returns, /Within 30 days for hair, haircare and beauty products, 90 days for hair tools and other goods/);
   assert.match(returns, /never replace a refund you are owed with store credit/);
   assert.match(hairReturns, /as long as the product pack is still sealed/);
   assert.match(hairReturns, /covered even after you open it/);
   assert.match(delivery, /We do not offer cash on delivery/);
   assert.match(delivery, /no later than 14 days after your payment is confirmed/);
   assert.match(protection, /We decide within 10 working days/);
+  // One appeal period, and one rule for a pack opened after a late delivery, on every page that says it.
+  for (const text of [returns, protection, legalSources.fraud]) assert.match(text, /You have 14 days to disagree|appeal( once,)? within 14 days/);
+  assert.match(delivery, /An opened hair pack is fine in this case/);
+  assert.match(hairReturns, /opened, not worn \| No, unless it arrived late/);
+  for (const text of [returns, shopTerms]) assert.match(text, /the one that is better for you applies/);
   for (const text of [returns, shopTerms]) assert.match(text, /Consolidated Businesses/);
   for (const text of [returns, hairReturns, delivery, protection, shopTerms, legalSources.fraud]) assert.match(text, /\/help\/contact\/|WhatsApp|reference number/);
 });
@@ -154,7 +159,7 @@ test("the returns rule is said where people decide: product, bag, checkout and o
   const promise = read("features/connected/ShopPromise.tsx");
   // Hair's sealed-pack rule is on the page itself, never only behind the link.
   assert.equal(promise.match(/[Hh]air and beauty items must still be sealed/g)?.length, 2);
-  assert.match(promise, /By paying, you agree to the <Link href="\/shop\/terms\/">/);
+  assert.match(promise, /By paying, you agree to the <a href="\/shop\/terms\/" target="_blank"/);
   assert.match(read("features/connected/ShopParts.tsx"), /<ReturnsPromise \/>/);
   assert.match(read("features/connected/ShopProduct.tsx"), /!redirect && <p><ReturnsPromise \/>/);
   const shop = read("features/connected/Shop.tsx");

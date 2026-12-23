@@ -9,7 +9,7 @@ We protect honest buyers and honest sellers. This page says what we do not allow
 
 ## Protect yourself
 
-- Pay only on the Paystack page that opens from Matlao, or to the MoMo account shown on your order’s own payment page in Matlao.
+- Pay only on the secure payment page that opens from Matlao, or to the MoMo account shown on your order’s own payment page in Matlao.
 - Never send money to a number someone gives you in a chat, or to a rider.
 - Never share your Mobile Money PIN, your password or a one-time code. We never ask for them.
 - If someone says they are from Matlao and hurries you, stop and use [Contact Matlao](/help/contact/).

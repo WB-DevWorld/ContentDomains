@@ -109,7 +109,7 @@ function WalletContent() {
           <strong>Before you top up</strong>
           <ul>{data.rules.map(rule => <li key={rule}>{rule}</li>)}</ul>
         </div>
-        <label className="wl-accept"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} /> <span>I understand that this money normally can’t be withdrawn or refunded. <Link href="/wallet/rules/">Wallet rules</Link></span></label>
+        <label className="wl-accept"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} /> <span>I understand that this money normally can’t be withdrawn or refunded. <a href="/wallet/rules/" target="_blank" rel="noopener">Wallet rules<span className="sf-sr"> (opens in a new tab)</span></a></span></label>
         <button type="submit" className="ct-button" disabled={busy || !accepted || !amount.trim()}>{busy ? "Working…" : t.simulated ? "Top up (simulated)" : "Top up by card or mobile money"}</button>
       </form>}
       {data.pending.map(top => <div key={top.id} className="wl-pending">

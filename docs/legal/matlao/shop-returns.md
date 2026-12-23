@@ -18,7 +18,7 @@ You have 14 days after your order arrives to change your mind. If we got somethi
 
 This policy covers products you order and pay for inside the Matlao Shop. The seller is Consolidated Businesses. Matlao is run by BPA CETECH GLOBAL LTD, No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana.
 
-- **Hair, wigs and beauty products** also follow the [hair returns rules](hair-returns.md). Where the two differ, the hair rules apply.
+- **Hair, wigs and beauty products** also follow the [hair returns rules](hair-returns.md), which add the sealed-pack rule. If two pages ever disagree, the one that is better for you applies.
 - **Products marked as sold on another shop’s website** follow that shop’s own policy. You pay them, not us, so check their returns page first.
 - **Service bookings** follow the booking rules, not this page.
 
@@ -32,7 +32,7 @@ You do not have to give a reason.
 2. **Send it back within 7 days** after we give you the return details, or bring it to our pickup desk.
 3. **We refund you** once we have checked it.
 
-You may open the box and look at the product, as you would in a shop. **Hair and beauty products are different: their own pack must stay sealed.** To get a full refund, send it back:
+You may open the box and look at the product, as you would in a shop. **Hair and beauty products are different: their own pack must stay sealed, unless we delivered late.** To get a full refund, send it back:
 
 - unused, undamaged and unaltered
 - with every part, accessory and free gift that came with it
@@ -61,7 +61,7 @@ This means the item is damaged, faulty, incomplete, not what you ordered, not ge
 | Wrong item, size or colour | Within 48 hours if you can | The right item or full refund |
 | Something is missing | Within 48 hours if you can | The missing part, part refund, or full refund if the item is no use without it |
 | Different from the description or photos | Within 14 days | Replacement, full refund, or keep it for an agreed part refund |
-| A fault shows up later | Within 30 days for hair, 90 days for other goods | Replacement or full refund |
+| A fault shows up later | Within 30 days for hair, haircare and beauty products, 90 days for hair tools and other goods | Replacement or full refund |
 | Not genuine | Any time | Full refund. Do not send it back until we ask. |
 
 **The 48 hours is a request, not a cut-off.** Early reports help us claim from the courier. We still look at later ones, and the longer periods above are our own promise. Your legal rights may last longer.
@@ -99,7 +99,7 @@ We open and check every return within 5 working days of receiving it. We photogr
 - **A small loss, such as a missing accessory:** we may refund you less that loss. We show you the photos and the sum first.
 - **Used, altered, damaged or a different item:** we may refuse the refund. We show you the photos and our record.
 
-You have 7 days to disagree and send your own evidence. A person who did not make the first decision looks at it again. See [Buyer Protection](buyer-protection.md).
+You have 14 days to disagree and send your own evidence. A person who did not make the first decision looks at it again. See [Buyer Protection](buyer-protection.md).
 
 We do not hold you responsible for:
 
