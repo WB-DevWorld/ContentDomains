@@ -1,12 +1,12 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 22:43 Ghana time (UTC)
-**Other teams' repositories last read:** 23 Dec 2026, 22:28
+**Last updated:** 23 Dec 2026, 22:58 Ghana time (UTC)
+**Other teams' repositories last read:** 23 Dec 2026, 22:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
 
-**Production is on hold.** We release nothing to matlao.com until the AccessLobby team confirms that two jobs are finished or moved: maintenance on the production hosting, and its own sign-in change. matlao.com may drop briefly during the maintenance. ERPNext's production update has been under way since 21:58 (its record); we stay off production until that is finished too.
+**Production is on hold.** We release nothing to matlao.com until the AccessLobby team confirms that two jobs are finished or moved: maintenance on the production hosting, and its own sign-in change. matlao.com may drop briefly during the maintenance. ERPNext's production update did not happen on 23 Dec and gets a new try on 24 Dec (its record); that and our release take turns too. We have asked AccessLobby whether our release can go before the maintenance.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, until the launch. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
 
@@ -76,7 +76,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Medusa | **Done:** staging runs its launch version with the seed, and the MoMo fix (`e66780f`) with it. Still to come on production, on the new servers |
 | Medusa | PR 263 is now on our staging. **Staging:** switch the flat GHS 30 option off only after the new delivery options are live on staging Medusa; the other way round, buyers would have only pickup or nothing. **Production:** keep it until matlao.com runs a version with PR 263. **New rule since PR 263:** as soon as Medusa offers any option coded `cb-delivery-…`, Matlao stops selling the flat one. Every named option needs a price, and its code may use only letters and hyphens |
 | Medusa | For plans on staging: the plan secret, which the owner types. Until then its plan address answers 503 |
-| Medusa | Tell us when the move to the new servers starts and ends. Our shop stays closed until then |
+| Medusa | Tell us when production Medusa answers again at its address on the new servers (it has not since 22:45, by its record). matlao.com is not affected: its shop is closed, and its pages opened normally at 22:58. Our shop stays closed until the move is finished |
 | ERPNext, PIM, Bridge | Launch products, prices and stock in production Medusa |
 | ERPNext, PIM, Bridge | Production update, now PIM 0.29.1 and Bridge 0.22.0 (their record; on staging since 21:26, not on production). It takes turns with our release: we write here when we start and when we finish. Read against `517dcdc`: Matlao shows the first picture as the main one and ignores the new video and document details, so nothing to change here. **Before the shared picture store is switched on, tell us its web address:** Matlao blocks pictures from addresses it doesn't list |
 | AccessLobby | Tell us when the hosting maintenance and its sign-in change on production are finished or moved. Its change can go before our release: the version on matlao.com now already sends the client secret (read in the code). A sign-in check right after it, please. Used renewal tokens are refused (from its source and local tests, not tried on production) |
@@ -109,6 +109,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 22:58.** Read the other repositories. Production Medusa does not answer while its address moves to the new servers; matlao.com is not affected (checked). ERPNext's production update did not happen tonight. We asked AccessLobby whether our release can go before the hosting maintenance.
 - **23 Dec, 22:43.** No change to the launch. A new library update (PR 278) replaces PR 244 and waits until after the launch.
 - **23 Dec, 22:28.** Read the other repositories. ERPNext is updating production, so we keep off it. matlao.com answers normally. Medusa merged its test-or-real field for plan payments. No change on our side.
 - **23 Dec, 22:13.** PR 277 passed its independent review and waits for the owner's yes. No other change on our side.
