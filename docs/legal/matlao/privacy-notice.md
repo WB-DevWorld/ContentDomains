@@ -74,7 +74,9 @@ AI is not used to make decisions about your account, such as removing content or
 
 ## 6. Payments
 
-Paid plans and the shop are off until the owner switches them on. When they are on, payments go through WooCommerce at headless.matlao.com, including manual mobile money (MoMo). Matlao receives the order number, amount and payment status. Matlao does not store card numbers or mobile money PINs. **[OWNER TO CONFIRM: who hosts WooCommerce and which payment providers it uses.]**
+Paid plans and the shop are off until the owner switches them on. When they are on, payments go through Medusa, the shop system, and Paystack, which takes cards and mobile money (MoMo). Matlao receives the order number, amount and payment status. Matlao does not store card numbers or mobile money PINs.
+
+When you order from the shop, we send the shop system your name, phone number and delivery details, so that the order can be packed and delivered. If you pay by sending MoMo to the shop's number, we also send it your transaction ID and the screenshot of your payment, so that staff can check it. **[OWNER TO CONFIRM: how long payment screenshots are kept.]** Some payments may still go through WooCommerce at headless.matlao.com.
 
 ## 7. Who helps us run Matlao
 
@@ -84,7 +86,7 @@ We do not sell your personal information. We share it only with:
 - **Backblaze B2**, which stores photos, videos and recordings **[OWNER TO CONFIRM: storage region]**;
 - **Cloudflare**, which carries traffic to Matlao and protects it from attacks;
 - **OpenAI** and **Anthropic**, for the AI work in section 5;
-- **WooCommerce**, for payments in section 6;
+- **Medusa**, **Paystack** and, where still used, **WooCommerce**, for orders and payments in section 6;
 - browser notification services (for example Google, Apple or Mozilla), only if you turn on notifications;
 - our server host **[OWNER TO CONFIRM: name and country]**;
 - authorities, when the law requires it, or to protect people from harm.

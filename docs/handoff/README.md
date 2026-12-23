@@ -39,6 +39,7 @@ These are supporting guides. Maintain one current status in [implementation stat
 
 - [Workspace setup](../../README.md), [architecture](../ARCHITECTURE.md), [API contract](../API-CONTRACT.md), [web](../../apps/web/README.md) and the [v10 prototype](../PROTOTYPE-V10-INTEGRATION.md).
 - [Plans and billing through WooCommerce](../BILLING-WOOCOMMERCE.md) (M-052), including the shop's variable products and the operator steps for them (M-077).
+- [Plan payments through Medusa](../BILLING-MEDUSA.md) (M-150, owner 23 December): how plans will be paid from now on, settings, switching on and the staging acceptance list. Off until chosen.
 - [Plan payments through Paystack](../BILLING-PAYSTACK.md) (M-119): hosted checkout, keys per mode, webhook and callback, test-mode steps. The provider is chosen with `MATLAO_BILLING_PROVIDER`; WooCommerce stays available.
 - [FLAIROC channel](../commerce/FLAIROC.md) (M-073) and [revenue reporting](../commerce/REVENUE-REPORTING.md) (M-074).
 - [Analytics event dictionary](../analytics/EVENTS.md) (M-125): Matlao's own `analytics_events` record, privacy rules, member and admin Insights; the chosen stack (Umami, Grafana and Prometheus, GlitchTip, Metabase later, Promote grown into Matlao Ads, no Revive) is in the owner's [stack doc](https://claude.ai/artifact/G4bzxshKD85JxmNYp9Qi9u).
