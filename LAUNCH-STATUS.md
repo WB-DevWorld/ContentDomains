@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 11:18 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 11:27 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 11:14
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested with the real Medusa. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -36,7 +36,8 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| PR 254: returns, hair returns, delivery, Buyer Protection, shop terms, terms of service and privacy pages | The owner approved the drafts for use on 23 Dec. Returns: 14 days for a change of mind, hair only if unopened, and wrong, faulty or late items covered even when opened. Being built, not merged |
+| PR 254: returns, hair returns, delivery, Buyer Protection, shop terms, terms of service and privacy pages | The owner approved the drafts for use on 23 Dec. Returns: 14 days for a change of mind, hair only if unopened, and wrong, faulty or late items covered even when opened. Reviewed at `076a529`, checks running, not merged |
+| PR 267: the bag, delivery and payment as three short steps (web only) | In review. Goes in after PR 254 |
 
 **Cut-off for the matlao.com release: Thu 24 Dec, 10:00.** After that only launch fixes are merged until the shop is open.
 
@@ -45,7 +46,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 1. Merge PR 254 (policy pages). Test delivery choices and MoMo on staging with the real Medusa.
 2. Test plans on staging, once Medusa's plan set-up has run there.
 3. Dry run on the production server for the final commit.
-4. Release matlao.com with the shop closed (planned Thu 24 Dec), with the owner's typed approval.
+4. Release matlao.com with the shop closed (planned Thu 24 Dec), with the owner's typed approval. Check first that production sells only through Medusa and has no products in the older shop catalogue, whose checkout says delivery is quoted separately.
 5. Turn on longer sign-ins with AccessLobby, step by step.
 6. One practice order on production, then open the shop on the owner's go.
 
@@ -53,6 +54,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 - Signed-in checks of the new sign-in on staging.
 - Which 5 to 20 products to sell, and pickup hours and contact.
+- Who checks returns, sends refunds and answers disputes within the promised times.
 - Later: the production release and the live payment settings.
 
 ## What we need from other teams
@@ -92,6 +94,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 11:27.** PR 254 (policy pages) passed its review and goes in first; PR 267 (three-step bag) follows. Staging still runs `2617dd5`; the checks for `1b92290` are running.
 - **23 Dec, 11:18.** PR 262 is merged as `1b92290` on the owner's yes.
 - **23 Dec, 11:17.** PR 266 (small billing fix) is merged as `364f9e7`. Matlao's staging is ready for the plan test; it waits for the plan set-up on staging Medusa. PR 262 has all checks green and waits for the owner.
 - **23 Dec, 11:13.** Read the other repositories: Medusa merged its MoMo fix; ERPNext's production update still waits for the owner's Deploy; staging Medusa is not switched over yet, so the staging test can't start. PR 262 passed its final review and waits for the owner.
