@@ -8,7 +8,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { useStillHere, useViewerKey } from "./use-viewer-key";
-import { BillingNameField, useBillingName } from "./BillingName";
+import { useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { useProductImpressions } from "./product-impressions";
 import { DEFAULT_FILTERS, filtersFromSearch, productPath, shopQuery, type ShopFilters, type ShopOption, type ShopVariation } from "./shop-helpers";
@@ -282,6 +282,7 @@ function ShopFor({ view }: { view: ShopView }) {
   const arrived = useRef(false);
   /** Paystack's page is opening. */
   const [leaving, setLeaving] = useState(false);
+  const left = useRef(false);
   const billing = useBillingName();
   // M-117/M-124: a bag can hold items from several shops; one checkout covers one shop.
   const [seller, setSeller] = useState("");
@@ -312,8 +313,10 @@ function ShopFor({ view }: { view: ShopView }) {
     if (view !== "bag") return;
     const read = () => { setStep(stepFromSearch(location.search)); setSeller(sellerFromSearch(location.search)); setTried(false); };
     read();
-    window.addEventListener("popstate", read);
-    return () => window.removeEventListener("popstate", read);
+    // Back while Paystack is still opening: the order exists by then, so show it.
+    const back = () => { if (left.current) location.replace("/shop/orders/"); else read(); };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
   }, [view]);
   // Older links pointed at the bag and orders on this page.
   useEffect(() => {
@@ -482,7 +485,7 @@ function ShopFor({ view }: { view: ShopView }) {
         const pay = payNow(order, due);
         if (!pay) return router.push(order.payment === "momo" ? "/shop/pay/?order=" + order.id : "/shop/orders/?placed=1");
         // The member has just agreed to this total, so nothing else stands before Paystack. Coming back lands on the order.
-        setLeaving(true);
+        left.current = true; setLeaving(true);
         history.replaceState(null, "", "/shop/orders/");
         window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); }, { once: true });
         location.assign(pay);
@@ -656,7 +659,7 @@ function ShopFor({ view }: { view: ShopView }) {
                   ? <p role="status">Delivery to this destination is unavailable. Choose an eligible destination or pickup.</p>
                   : <p>Today covers the goods. Delivery is quoted separately. Declining cancels the order and starts a full goods refund. Dispatch waits for both payments.</p>}
               </>}
-              {!simulated && <BillingNameField billing={billing} disabled={busy} />}
+              {!simulated && <ReceiptName billing={billing} disabled={busy} tried={tried} />}
               <label className="ms-consent"><input type="checkbox" checked={accept} onChange={event => setAccept(event.target.checked)} required /> {method === "delivery" ? "I understand the separate delivery quote." : `I’ll collect at ${settings?.pickupDesk ?? "the pickup desk"}.`}</label>
             </> : at === "delivery" ? <>
               <DeliveryChoices options={offer} value={choice?.code ?? ""} onChange={code => { setPicked(code); setTried(false); }} busy={offerRead.loading} error={offerRead.error} retry={offerRead.reload} />
@@ -670,7 +673,7 @@ function ShopFor({ view }: { view: ShopView }) {
           </div>
           <aside className="shp-side" aria-label="Order summary">
             {at === "bag" && sellers.length > 1 && <label>Check out items from
-              <select value={sellerGroup} onChange={event => { setSeller(event.target.value); setAccept(false); }}>
+              <select value={sellerGroup} onChange={event => { setSeller(event.target.value); setAccept(false); history.replaceState(null, "", stepPath("bag", event.target.value)); }}>
                 {sellers.map(([group, label]) => <option key={group} value={group}>{label}</option>)}
               </select>
               <small className="ms-fine">Each shop is paid separately. The other items stay in your bag.</small>
