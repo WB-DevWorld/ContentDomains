@@ -29,7 +29,7 @@ If Medusa's message is lost, the worker still finds it: closed invoices are aske
 
 **Renewals** are paid by the member after the usual reminders. Each is a new invoice and a new order. No card is charged automatically.
 
-**Refunds** are made in Medusa Admin, on the order whose number Admin › Plans shows. Once staff have resolved a payment that had arrived, later refunds of the same order are not reported again, so finish the refund before resolving. A `refused` payment has no Medusa order, so refund it in Paystack.
+**Refunds** are made in Medusa Admin, on the order whose number Admin › Plans shows. Once staff have resolved a payment that had arrived, later refunds of the same order are not reported again, so finish the refund before resolving. After an outage, a payment that staff settled by hand can come back once as "Paid after it was replaced or cancelled": check the member's plan on Admin › Users before refunding it, because the plan may already have been given. The earlier note is only in the database (`admin.invoice_resolved` in `audit_events`); no page shows it yet. A `refused` payment has no Medusa order, so refund it in Paystack.
 
 ## Settings (API and worker)
 
@@ -52,7 +52,7 @@ A missing or wrong setting keeps plan checkout closed, logs `medusa_plans_refuse
 
 **To switch off:** untick *Let members buy plans* on Admin › Plans. It works at once, and payments already started still finish. Keep the address and the secret until they have.
 
-**Shop first, plans later.** The shop needs `MATLAO_BILLING_MODE=live` on production, and that same setting serves plans. To keep plans closed until their own yes, leave `PAYSTACK_SECRET_KEY` and the `WOOCOMMERCE_*` settings empty, leave `MATLAO_BILLING_PROVIDER` unset and keep *Let members buy plans* unticked. The first two also keep wallet top-ups, bookings and Data & Intelligence payments closed.
+**Shop first, plans later.** The shop needs `MATLAO_BILLING_MODE=live` on production, and that same setting serves plans. To keep plans closed until their own yes, leave `PAYSTACK_SECRET_KEY` and the `WOOCOMMERCE_*` settings empty, leave `MATLAO_BILLING_PROVIDER` unset, keep *Let members buy plans* unticked on Admin › Plans, and untick *Members can pay for plans from the wallet* on Admin › Wallet: the wallet does not follow the first tick, so a member with wallet money could still buy a plan. The empty Paystack and WooCommerce settings also keep wallet top-ups, bookings and Data & Intelligence payments closed.
 
 ## Accept on staging, with Paystack's test card
 
@@ -67,4 +67,4 @@ Pass needs every line:
 
 ## Tests
 
-`apps/api/test/medusa-plans.test.ts` plays Medusa. On 23 December Matlao was also run against the Medusa team's own code (`72ff383`) on one machine, with a pretend Paystack: purchase, upgrade, renewal with every message lost, wrong amount, late payment, part and full refund, wrong secret. **No plan has been paid through the real Paystack yet, not even in test mode.**
+`apps/api/test/medusa-plans.test.ts` plays Medusa. On 23 December Matlao was also run against the Medusa team's own code (`72ff383`) on one machine, with a pretend Paystack: purchase, upgrade, renewal with every message lost, wrong amount, late payment, part and full refund, wrong secret. The whole run was repeated on the reviewed commit `b956fb0`; Medusa's plan code has not changed since (its PR 34 is merged as `18c88d1`). **No plan has been paid through the real Paystack yet, not even in test mode.**

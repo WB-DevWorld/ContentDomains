@@ -1,5 +1,6 @@
 import type { Fetcher } from '../billing/woocommerce.js';
 import { isPaystackCheckoutUrl } from '../billing/paystack.js';
+import type { MedusaMomo } from './momo.js';
 import type { Product, ProductAttribute, ProductVariation } from './shop.service.js';
 
 // CETECH's Medusa commerce core as the Matlao shop's catalogue, cart and payment authority
@@ -131,7 +132,7 @@ export type MedusaCart = { id: string; total?: number; shipping_total?: number; 
 export type MedusaOrder = { id: string; display_id?: number; total?: number; currency_code?: string };
 /** M-143: the parts of a placed order Matlao reads back. Medusa works out both statuses itself. */
 export type MedusaPlacedOrder = MedusaOrder & {
-  status?: string; payment_status?: string; fulfillment_status?: string;
+  email?: string | null; status?: string; payment_status?: string; fulfillment_status?: string;
   payment_collections?: { captured_amount?: number | null; refunded_amount?: number | null }[] | null;
 };
 export type MedusaOrderState = { paid: boolean; cancelled: boolean; refunded: boolean; capturedMinor: number; refundedMinor: number; fulfilment: 'none' | 'packed' | 'shipped' | 'delivered' };
@@ -153,7 +154,8 @@ export function medusaOrderState(order: MedusaPlacedOrder): MedusaOrderState {
     fulfilment: f === 'delivered' ? 'delivered' : f === 'shipped' ? 'shipped' : f === 'fulfilled' ? 'packed' : 'none',
   };
 }
-export type ShippingOption = { id: string; name: string; amount: number; code: string };
+/** description (M-151) carries the timing and what happens next, in the shop's own words. */
+export type ShippingOption = { id: string; name: string; amount: number; code: string; description: string };
 /** Shop orders the bridge can read back: cart, then order once paid. */
 export class MedusaError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -163,12 +165,12 @@ export class MedusaError extends Error {
 export class MedusaClient {
   constructor(private readonly config: MedusaConfig, private readonly fetcher: Fetcher = fetch) {}
 
-  private async call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  private async call<T>(path: string, init: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
     const response = await this.fetcher(this.config.baseUrl + path, {
       method: init.method ?? 'GET',
       headers: { 'content-type': 'application/json', accept: 'application/json', 'x-publishable-api-key': this.config.publishableKey },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(init.timeoutMs ?? 15_000),
     });
     const raw = await response.text();
     let parsed: unknown = null;
@@ -196,18 +198,37 @@ export class MedusaClient {
     return products.slice(0, cap);
   }
 
-  async createCart(input: { regionId: string; email: string; items: { variantId: string; quantity: number; metadata?: Record<string, string> }[]; address: { firstName: string; address: string; city: string; phone?: string }; metadata: Record<string, string> }): Promise<MedusaCart> {
+  async createCart(input: { regionId: string; email?: string; items: { variantId: string; quantity: number; metadata?: Record<string, string> }[]; address?: { firstName: string; address: string; city: string; phone?: string }; metadata: Record<string, string> }): Promise<MedusaCart> {
     const { cart } = await this.call<{ cart: MedusaCart }>('/store/carts', { method: 'POST', body: {
-      region_id: input.regionId, email: input.email, metadata: input.metadata,
+      region_id: input.regionId, ...(input.email ? { email: input.email } : {}), metadata: input.metadata,
       items: input.items.map((item) => ({ variant_id: item.variantId, quantity: item.quantity, ...(item.metadata ? { metadata: item.metadata } : {}) })),
-      shipping_address: { first_name: input.address.firstName, address_1: input.address.address, city: input.address.city, country_code: 'gh', ...(input.address.phone ? { phone: input.address.phone } : {}) },
+      shipping_address: { country_code: 'gh', ...(input.address ? { first_name: input.address.firstName, address_1: input.address.address, city: input.address.city, ...(input.address.phone ? { phone: input.address.phone } : {}) } : {}) },
     } });
     return cart;
   }
 
   async shippingOptions(cartId: string): Promise<ShippingOption[]> {
-    const { shipping_options } = await this.call<{ shipping_options: { id: string; name: string; amount?: number; calculated_price?: { calculated_amount?: number }; type?: { code?: string } }[] }>(`/store/shipping-options?cart_id=${encodeURIComponent(cartId)}`);
-    return shipping_options.map((o) => ({ id: o.id, name: o.name, amount: Number(o.amount ?? o.calculated_price?.calculated_amount ?? NaN), code: o.type?.code ?? '' }));
+    const { shipping_options } = await this.call<{ shipping_options: { id: string; name: string; amount?: number; calculated_price?: { calculated_amount?: number }; type?: { code?: string; description?: string | null } }[] }>(`/store/shipping-options?cart_id=${encodeURIComponent(cartId)}`);
+    return shipping_options.map((o) => ({ id: o.id, name: o.name, amount: Number(o.amount ?? o.calculated_price?.calculated_amount ?? NaN), code: o.type?.code ?? '', description: text(o.type?.description, 600) }));
+  }
+
+  /** M-151: the ids of the payment methods Medusa offers in a region. Manual MoMo appears only once the shop has set its account. */
+  async paymentProviders(regionId: string): Promise<string[]> {
+    const { payment_providers } = await this.call<{ payment_providers: { id: string }[] }>(`/store/payment-providers?region_id=${encodeURIComponent(regionId)}`);
+    return payment_providers.map((p) => p.id);
+  }
+
+  /** M-151: where a manual MoMo payment stands. The order's own email is the key; another one is a 404. */
+  async momo(orderId: string, email: string): Promise<MedusaMomo> {
+    return (await this.call<{ momo: MedusaMomo }>(`/store/momo/${encodeURIComponent(orderId)}?email=${encodeURIComponent(email)}`)).momo;
+  }
+  /** The one extra 15 minutes. */
+  async extendMomo(orderId: string, email: string): Promise<MedusaMomo> {
+    return (await this.call<{ momo: MedusaMomo }>(`/store/momo/${encodeURIComponent(orderId)}/extend`, { method: 'POST', body: { email } })).momo;
+  }
+  /** "I have made payment": the transaction ID and the screenshot, for staff to check. */
+  async sendMomoProof(orderId: string, email: string, proof: { transactionId: string; screenshot: string }): Promise<MedusaMomo> {
+    return (await this.call<{ momo: MedusaMomo }>(`/store/momo/${encodeURIComponent(orderId)}/proof`, { method: 'POST', timeoutMs: 25_000, body: { email, transaction_id: proof.transactionId, screenshot: proof.screenshot } })).momo;
   }
 
   async addShippingMethod(cartId: string, optionId: string): Promise<MedusaCart> {
