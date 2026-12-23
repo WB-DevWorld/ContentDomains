@@ -7,6 +7,7 @@ import type { Page } from "./contracts";
 import { MentionPicker } from "./MentionPicker";
 import { MAX_MENTIONS, mentionBeingTyped, mentionParts, mentionsFull, withMention } from "./mentions";
 import { postPath, profilePath, signInPath } from "./mode";
+import { GuestCreate } from "./guest-prompt";
 import { useResource } from "./resource";
 import { postCommentsPath } from "./page-paths";
 import { useSession } from "./session";
@@ -128,7 +129,10 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
       {typing && !busy && (mentionsFull(body, typing) ? <p className="ma-mention-full" role="status">A comment can mention up to {MAX_MENTIONS} people.</p> : <MentionPicker query={typing.query} onPick={mention} />)}
       <div className="ma-compose-foot"><small>Be kind. Comments are public on public posts. Type @ to mention someone.</small><button className="ma-post-comment" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : replyTo ? "Post reply" : "Post comment"}</button></div>
       {issue ? <Problem message={issue} /> : <span className={posted ? "ma-social-feedback" : "ma-social-sr"} role="status" aria-live="polite">{posted}</span>}
-    </form> : status !== "loading" && <a className="ma-follow ct-comment-signin" href={signInPath(postPath(postId) + "#comments")}>{replyTo ? "Sign in to reply" : "Sign in to comment"}</a>}
+    </form> : status !== "loading" && <>
+      <a className="ma-follow ct-comment-signin" href={signInPath(postPath(postId) + "#comments")}>{replyTo ? "Sign in to reply" : "Sign in to comment"}</a>
+      {status === "guest" && <GuestCreate to={postPath(postId) + "#comments"} />}
+    </>}
   </section>;
 }
 

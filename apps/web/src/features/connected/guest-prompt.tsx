@@ -40,3 +40,14 @@ export function GuestActions({ to, signInLabel = "Sign in", create = true }: { t
     {create && <SignupConsent />}
   </>;
 }
+
+/**
+ * The line for a visitor beside a "Sign in to …" button that sits inside a page: one per comment box
+ * or list, never one per item, because it carries the terms.
+ */
+export function GuestCreate({ to }: { to: string }) {
+  return <div className="ct-guest-create">
+    <p>New to Matlao? <a className="ct-text-link" href={signupPath(to)}>Create an account</a></p>
+    <SignupConsent />
+  </div>;
+}

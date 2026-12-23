@@ -151,6 +151,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-111 | Shop orders, saved products, booking | Journey | Sign in was offered without a way to create an account. | S3 | Fixed in source 23 Dec (M-153). |
 | EA-112 | Join | States | The button stayed grey with no reason for a mistyped code; a visitor from a closed country was shown a code form that could not work; on phones the install card covered the waitlist. | S2 | Fixed in source 23 Dec (M-153). Open: the waitlist does not know the country, so an automatic invite can reach someone whose country is still closed. |
 | EA-113 | Feed at 1024 px | Responsive | The page is 3 px wider than the screen. | S4 | Open, seen on staging 23 Dec. |
+| EA-114 | Comments, enquiries, Data & Intelligence plans | Journey | "Sign in to comment", "Sign in to enquire" and "Sign in to buy" gave a newcomer no way to create an account there. | S3 | Fixed in source 23 Dec (M-153 addendum): one "New to Matlao? Create an account" line with the terms per area, back to the same place. |
 
 ## Design decisions recorded here
 

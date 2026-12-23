@@ -49,6 +49,18 @@ test("Create an account always comes with the terms", () => {
   }
 });
 
+test("commenting, enquiring and buying data offer Create an account, once per area and back to the same place", () => {
+  assert.match(source("Discussion.tsx"), /Sign in to comment[\s\S]*<GuestCreate to=\{postPath\(postId\) \+ "#comments"\} \/>/);
+  assert.match(source("Intelligence.tsx"), /<GuestCreate to="\/intelligence\/" \/>/);
+  const offerings = source("Offerings.tsx");
+  assert.match(offerings, /<GuestCreate to=\{postPath\(post\.id\) \+ "#services"\} \/>/);
+  assert.match(offerings, /returnTo=\{here\}/);
+  assert.match(offerings, /<GuestCreate to=\{here\} \/>/);
+  // The terms belong under the list, not on every card.
+  const button = offerings.slice(offerings.indexOf("export function EnquiryButton"), offerings.indexOf("export function ProfileOfferings"));
+  assert.doesNotMatch(button, /GuestCreate/);
+});
+
 test("the install card stays off the pages for joining and signing in", () => {
   const state = { now: 1, standalone: false, installedAt: null, hiddenUntil: null, online: true };
   for (const pathname of ["/join/", "/account/", "/signin-problem/", "/auth-complete/"]) assert.equal(showsOffer({ ...state, pathname }), false, pathname);

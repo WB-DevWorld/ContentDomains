@@ -1786,3 +1786,7 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Each page that needs an account says what it is**, in one place (`guest-prompt.tsx`). Staff pages offer sign-in only. Plans mention no prices to visitors, as before.
 - **The owner's invite-only wording (13 December) is unchanged.**
 - No migration. No new request on any page; Account makes one fewer.
+
+### M-153 addendum · 23 December 2026 · Create an account beside comment, enquire and buy
+
+The comment box, the products and services on a post and on a profile, and the Data & Intelligence plans now offer "New to Matlao? Create an account" under their sign-in button. It appears once per area, not on every card, because the terms go with it (`GuestCreate` in `guest-prompt.tsx`), and only to a visitor, not to a member whose session ended. Agent's choice, open to change. No migration and no new request.
