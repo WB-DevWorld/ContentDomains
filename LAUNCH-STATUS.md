@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 12:13 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 12:24 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 11:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -31,7 +31,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Delivery choices, manual MoMo and product picture addresses (PR 263, `e29f904`, migration 0119) | Merged 11:07 on the owner's yes. ****On staging since about 12:05** (health check and picture addresses checked; checkout needs a signed-in test). The Delivery Engine team ran our shop code against a real local Medusa at about 11:35: 29 of 29 checks passed, with a pretend Paystack |
 | Hiding a person suspended in AccessLobby until they are admitted again (PR 262, `1b92290`, migration 0117) | Merged 11:18 on the owner's yes. On staging. Never tried with a real suspension |
 | Returns, delivery, Buyer Protection, shop terms, terms of service and privacy pages (PR 254, `04f5fc9`, M-152) | Merged 11:38. On staging: all nine pages open there signed out |
-| Easier pages across Matlao (PR 268, `8c6e902`, M-154, web only) | Merged. Not on staging yet |
+| Easier pages across Matlao (PR 268, `8c6e902`, M-154, web only) | Merged. On staging since 12:21 |
 | Release rehearsal: production's recorded version up to `main` with PRs 262 and 263 included (68 to 98 migrations), a repeat run and the role check | Test database (PostgreSQL 16) with made-up data, 23 Dec. Not on the production server |
 
 ## In progress
@@ -87,7 +87,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Risks
 
-0. **Staging releases can stop by chance.** Staging moved to `04f5fc9` at about 12:05 after being stuck since 11:13, but it can stick again. Our release script stops by chance after its backup, now that there are many backups. Fixed in PR 270, which waits for the owner. **Urgent for every team on the shared staging server:** 453 MB of disk was free at 12:07, and one of our releases uses about 414 MB. Please don't build or pull images there until space is freed. Our automatic releases are still switched on; pausing them waits for the owner. The same fault stopped last night's staging backup before its restore check; the backup file itself was made. The backup made at 12:00 today passed its test restore.
+0. **Staging releases can stop by chance.** Staging moved to `04f5fc9` at 12:01 and `8c6e902` at 12:21 after being stuck since 11:13, but it can stick again. Our release script stops by chance after its backup, now that there are many backups. Fixed in PR 270, which waits for the owner. **Urgent for every team on the shared staging server:** 381 MB of disk was free at 12:24. Our last two releases used about 414 MB and 71 MB. Please don't build or pull images there until space is freed. Our automatic releases are still switched on, but nothing is waiting to release while merges to `main` are on hold. The same fault stopped last night's staging backup before its restore check; the backup file itself was made. The backup made at 12:00 today passed its test restore.
 1. **Time.** Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
@@ -99,6 +99,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 12:24.** Staging runs `8c6e902` (the newest `main`) and is healthy. The shared server has 381 MB of disk left. Merges stay on hold, in this order: PR 267, PR 270, PR 269.
 - **23 Dec, 12:13.** All merges to `main` are on hold until the staging server has disk space. Order after that: PR 270 (if the owner has said yes), PR 267, PR 269. Staging is healthy on `04f5fc9`; matlao.com is unchanged. `8c6e902`, merged before the hold, may still release to staging by itself.
 - **23 Dec, 12:08.** **The shared staging server has only 453 MB of disk left.** Please don't build or pull images there. The release of `04f5fc9` passed its backup restore, migrations 0117 and 0119 and the role check, and its containers are healthy.
 - **23 Dec, 12:07.** **Staging now runs `04f5fc9`**: delivery choices, MoMo, picture addresses, the suspension change and the policy pages are there. The pages open signed out; checkout still needs a signed-in test. PR 270 is still needed, because the release fault comes and goes.
