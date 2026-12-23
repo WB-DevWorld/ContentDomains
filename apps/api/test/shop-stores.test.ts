@@ -295,6 +295,10 @@ test('EA-131: ERPNext descriptions arrive as HTML and are shown as words, never 
   assert.deepEqual([show({ description: null }).description, show({ description: null }).details], ['', '']);
   const long = show({ description: `<p>${'sturdy '.repeat(60)}</p>` });
   assert.ok(long.description.length <= 220 && long.description.endsWith('sturdy…'));
+  const wrapped = show({ description: '<p>One two\nwrapped line.</p>\n<p>4 &times; 50&deg; &ndash; Fits pipes <50 mm and >20 mm</p>' });
+  assert.deepEqual([wrapped.description, wrapped.details], ['One two wrapped line.', 'One two wrapped line.\n4 × 50° – Fits pipes <50 mm and >20 mm']);
+  assert.equal(show({ description: 'Fits pipes <50 mm and >20 mm wide' }).description, 'Fits pipes <50 mm and >20 mm wide');
+  assert.equal(show({ description: '&lt;script&gt; <script>alert(1)</script>words' }).details, '<script> words');
   assert.equal(show({ subtitle: 'Short line', description: '<p>Longer words.</p>' }).description, 'Short line');
 });
 
