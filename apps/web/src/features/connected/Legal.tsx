@@ -1,13 +1,13 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { pageBlocks, parseLegal, type Block, type Inline, type LegalDocument } from "./legal-markdown";
+import { inForce, legalLayout, pageBlocks, parseLegal, type Block, type Inline, type LegalDocument } from "./legal-markdown";
 import { legalSources, type LegalKey } from "./legal-sources";
-import { LegalLinks } from "./legal-links";
+import { isShopPolicy, LegalLinks } from "./legal-links";
 
 /**
- * Terms, privacy notice, community rules and help (M-069). The text comes from
- * docs/legal/matlao through legal-sources.ts; every page says it is a draft until a
- * lawyer has reviewed it and the owner has filled the placeholders.
+ * Terms, privacy, community rules and help (M-069), and the shop, wallet and fraud policies
+ * (M-152). The text comes from docs/legal/matlao through legal-sources.ts. A page says it is a
+ * draft until its "In force from" row holds a date, which only the owner decides.
  */
 const parsed = new Map<LegalKey, LegalDocument>();
 export function legalDocument(key: LegalKey) {
@@ -36,10 +36,16 @@ function BlockView({ block }: { block: Block }): ReactNode {
       return block.ordered ? <ol>{items}</ol> : <ul>{items}</ul>;
     }
     case "quote": return <div className="ct-legal-quote">{block.paragraphs.map((item, index) => <p key={index}><InlineText parts={item} /></p>)}</div>;
-    case "table": return <div className="ct-legal-table"><table>
-      {block.head && <thead><tr>{block.head.map((cell, index) => <th key={index} scope="col"><InlineText parts={cell} /></th>)}</tr></thead>}
-      <tbody>{block.rows.map((row, index) => <tr key={index}>{row.map((cell, column) => column === 0 && !block.head ? <th key={column} scope="row"><InlineText parts={cell} /></th> : <td key={column}><InlineText parts={cell} /></td>)}</tr>)}</tbody>
-    </table></div>;
+    case "table": {
+      // Three columns or more do not fit a phone: there each row becomes a card, and every cell
+      // carries its column's name. The roles keep it a table for screen readers either way.
+      const wide = (block.head?.length ?? 0) > 2;
+      const names = block.head?.map(cell => cell.map(part => part.text).join("")) ?? [];
+      return <div className={"ct-legal-table" + (wide ? " is-wide" : "")}><table role="table">
+        {block.head && <thead role="rowgroup"><tr role="row">{block.head.map((cell, index) => <th key={index} role="columnheader" scope="col"><InlineText parts={cell} /></th>)}</tr></thead>}
+        <tbody role="rowgroup">{block.rows.map((row, index) => <tr key={index} role="row">{row.map((cell, column) => column === 0 && (!block.head || wide) ? <th key={column} role="rowheader" scope="row"><InlineText parts={cell} /></th> : <td key={column} role="cell">{wide && <span className="ct-legal-column" aria-hidden="true">{names[column]}</span>}<span><InlineText parts={cell} /></span></td>)}</tr>)}</tbody>
+      </table></div>;
+    }
   }
 }
 
@@ -53,19 +59,22 @@ export function DraftNotice({ doc }: { doc: LegalDocument }) {
 
 export default function LegalPage({ page }: { page: LegalKey }) {
   const doc = legalDocument(page);
-  const blocks = pageBlocks(doc);
+  const { lead, short, blocks } = legalLayout(pageBlocks(doc), inForce(doc));
   const sections = blocks.filter(block => block.kind === "heading" && block.level === 2);
   return <article className="ct-page ct-narrow ct-legal">
     <header className="ct-legal-heading">
-      <span className="ct-eyebrow">{page === "help" ? "Help" : "Matlao policies"}</span>
+      <span className="ct-eyebrow">{page === "help" ? "Help" : isShopPolicy(page) ? "Matlao Shop" : "Matlao policies"}</span>
       <h1>{doc.title}</h1>
     </header>
     {page === "help" && <aside className="ct-legal-contact" aria-label="Contact Matlao">
       <div><strong>Need us?</strong><p>The contact form is the fastest way to reach our team. You get a reference number and can follow the answer in Matlao.</p></div>
       <Link className="ct-button" href="/help/contact/">Contact Matlao</Link>
     </aside>}
-    <DraftNotice doc={doc} />
-    {sections.length > 3 && <nav className="ct-legal-contents" aria-label="On this page"><strong>On this page</strong><ol>{sections.map(block => block.kind === "heading" && <li key={block.id}><a href={"#" + block.id}>{block.text.replace(/^\d+\.\s*/, "")}</a></li>)}</ol></nav>}
+    {!inForce(doc) && <DraftNotice doc={doc} />}
+    {lead.length > 0 && <div className="ct-legal-body ct-legal-lead">{lead.map((block, index) => <BlockView key={index} block={block} />)}</div>}
+    {inForce(doc) && <p className="ct-legal-dates">In force from {doc.effective} · Version {doc.version}</p>}
+    {short.length > 0 && <section className="ct-legal-short" aria-labelledby="in-short"><h2 id="in-short">In short</h2><div className="ct-legal-body">{short.map((block, index) => <BlockView key={index} block={block} />)}</div></section>}
+    {sections.length > 3 && <nav className="ct-legal-contents" aria-label="On this page"><strong>On this page</strong><ol>{sections.map(block => block.kind === "heading" && <li key={block.id}><a href={"#" + block.id}>{block.text}</a></li>)}</ol></nav>}
     <div className="ct-legal-body">{blocks.map((block, index) => <BlockView key={index} block={block} />)}</div>
     <LegalLinks current={page} />
   </article>;

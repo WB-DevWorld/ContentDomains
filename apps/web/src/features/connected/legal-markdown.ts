@@ -1,5 +1,5 @@
 /**
- * A small reader for the legal and help drafts in docs/legal/matlao (M-069). It understands
+ * A small reader for the legal and help pages in docs/legal/matlao (M-069). It understands
  * only what those files use: ## and ### headings, paragraphs, - and 1. lists, tables, block
  * quotes, **bold**, `code` and links. Anything else is shown as plain text, never as HTML.
  */
@@ -18,12 +18,19 @@ export type Block =
 
 export type LegalDocument = { title: string; version: string; date: string; effective: string; blocks: Block[] };
 
-/** Links between the draft files become links between their app pages. */
+/** Links between the files become links between their app pages. */
 const PAGES: Record<string, string> = {
   "terms-of-service.md": "/terms/",
   "privacy-notice.md": "/privacy/",
   "community-rules.md": "/rules/",
   "help.md": "/help/",
+  "shop-terms.md": "/shop/terms/",
+  "shop-returns.md": "/shop/returns/",
+  "hair-returns.md": "/shop/returns/hair/",
+  "shop-delivery.md": "/shop/delivery/",
+  "buyer-protection.md": "/shop/protection/",
+  "wallet-rules.md": "/wallet/rules/",
+  "fraud-rules.md": "/trust/fraud/",
 };
 
 export const PLACEHOLDER = "[OWNER TO CONFIRM";
@@ -139,6 +146,29 @@ export function parseLegal(markdown: string): LegalDocument {
   const table = blocks.find(block => block.kind === "table");
   if (table?.kind === "table") for (const row of table.rows) if (row.length >= 2) facts.set(plain(row[0]).toLowerCase(), plain(row[1]));
   return { title, version: facts.get("version") ?? "", date: facts.get("date of this draft") ?? "", effective: facts.get("in force from") ?? "", blocks };
+}
+
+/** A page applies once its "In force from" row holds a real date. Until then it is a draft. */
+export function inForce(doc: LegalDocument) {
+  return /^\d{1,2} [A-Z][a-z]+ \d{4}$/.test(doc.effective);
+}
+
+/**
+ * What a reader needs first (M-152): a policy in force opens with its opening lines, then its
+ * "In short" list, before the contents and the full text. Its version and date become one line,
+ * so a table that holds nothing else is left out. A draft keeps its order.
+ */
+export function legalLayout(all: Block[], applies: boolean): { lead: Block[]; short: Block[]; blocks: Block[] } {
+  if (!applies) return { lead: [], short: [], blocks: all };
+  const first = all.findIndex(block => block.kind === "heading");
+  const opening = first < 0 ? all : all.slice(0, first);
+  const onlyDates = (block: Block) => block.kind === "table" && !block.head && block.rows.every(row => ["version", "in force from"].includes(plain(row[0]).toLowerCase()));
+  const lead = opening.filter(block => !onlyDates(block));
+  const rest = first < 0 ? [] : all.slice(first);
+  const heading = rest[0];
+  if (heading?.kind !== "heading" || heading.id !== "in-short") return { lead, short: [], blocks: rest };
+  const next = rest.findIndex((block, index) => index > 0 && block.kind === "heading");
+  return { lead, short: rest.slice(1, next < 0 ? undefined : next), blocks: next < 0 ? [] : rest.slice(next) };
 }
 
 /** The page shows its own draft notice, so the file's opening "Draft" box is left out there. */

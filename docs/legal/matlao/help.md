@@ -59,3 +59,6 @@ Some place names come from [GeoNames](https://www.geonames.org/), used under the
 - [Community rules](community-rules.md)
 - [Terms of service](terms-of-service.md)
 - [Privacy notice](privacy-notice.md)
+- [Shop returns and refunds](shop-returns.md), [hair returns](hair-returns.md), [delivery and cancelling](shop-delivery.md), [Buyer Protection](buyer-protection.md) and [Shop terms](shop-terms.md)
+- [Wallet rules](wallet-rules.md)
+- [Fraud and misuse](fraud-rules.md)
