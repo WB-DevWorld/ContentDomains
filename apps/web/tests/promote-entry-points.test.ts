@@ -5,7 +5,7 @@ import { test } from "node:test";
 const read = (file: string) => readFileSync(new URL("../src/features/connected/" + file, import.meta.url), "utf8");
 
 test("Promote can be found from the account menu, settings, membership and every public post", () => {
-  assert.match(read("Shell.tsx"), /href="\/promote\/"[^\n]*Promote a post/);
+  assert.match(read("menu-groups.ts"), /href: "\/promote\/", label: "Promote a post"/);
   assert.match(read("Account.tsx"), /<strong>Promotions<\/strong>[^\n]*href="\/promote\/"/);
   assert.match(read("Membership.tsx"), /aria-label="Post tools"[^\n]*href="\/promote\/">Promotions/);
   const post = read("Post.tsx");

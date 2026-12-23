@@ -18,6 +18,7 @@ import ShopLooks from "./ShopLooks";
 import { RecentlyViewed, ShopBar, ShopCard, ShopToast, useGuestBag, useGuestBagMove } from "./ShopParts";
 import { BackInStock, SaveProduct, useShopSaves } from "./ShopSaves";
 import { isSavedMessage } from "./shop-saves";
+import { ReturnsPromise } from "./ShopPromise";
 import { deliverySentence, lengthInches, lookTag, pricedBeforePayment } from "./shop-journey";
 import { rememberSeen, setGuestQuantity } from "./shop-local";
 import "./v10-shop.css";
@@ -195,6 +196,7 @@ function ProductFor() {
             {pickup ? <p><strong>Pickup</strong> at {settings.pickupDesk}, once the shop says your order is ready.</p> : <p><strong>Pickup</strong> is not offered for this item.</p>}
             {!payments.simulated && pricedBeforePayment(product) && <p><strong>Pay by card or Mobile Money</strong> on Paystack’s secure page.</p>}
           </>}
+          {!redirect && <p><ReturnsPromise /></p>}
           <p>Question about this item, or something wrong with an order? <Link href="/help/contact/">Contact Matlao</Link></p>
         </section>
         <div className="shp-keep"><SaveProduct product={product} saves={saves} word /><CompareProduct product={product} say={setStatus} /><button type="button" className="ms-share" onClick={() => void share()}>Share</button></div>

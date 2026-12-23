@@ -53,7 +53,7 @@ export default function JoinMatlao() {
     <h1 id="join-heading">{name ? `${name} invited you to Matlao.` : open ? "Join Matlao." : closed ? "Matlao isn’t open in your country yet." : "Matlao is invite only for now."}</h1>
     <p>Share the looks you love, keep your ideas together and follow the people behind them.</p>
     {closed && <p role="status">{name ? "Matlao isn’t open to new members in your country yet, so an invite can’t be used there. " : ""}{search.has("closed") ? "Nothing was changed. " : ""}Leave your email below and we’ll let you know when it opens.</p>}
-    {search.has("needed") && <p role="status">To create a Matlao profile you need an invite code from a member that hasn’t been used yet. Your AccessLobby account is fine and nothing was changed.</p>}
+    {!closed && search.has("needed") && <p role="status">To create a Matlao profile you need an invite code from a member that hasn’t been used yet. Your AccessLobby account is fine and nothing was changed.</p>}
     {closed ? null : open
       ? <div className="ct-actions"><a className="ct-button" href={signupPath(next)}>Create an account</a></div>
       : <form className="ct-confirm" onSubmit={event => { event.preventDefault(); if (valid) location.assign(signupPath(next, valid)); else setCodeIssue(code.trim() ? "That doesn’t look like an invite code. It has 10 letters and numbers, like the one in your invite." : "Enter your invite code."); }}>

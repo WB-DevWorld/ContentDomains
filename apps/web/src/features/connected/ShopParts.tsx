@@ -12,6 +12,7 @@ import { addable, productPath, type ShopVariation } from "./shop-helpers";
 import { clearSeen, guestBagRaw, moveGuestBag, movedMessage, parseGuestBag, parseSeen, seenRaw, setGuestQuantity, subscribeShopLocal, type GuestLine } from "./shop-local";
 import { choicesLine, deliverySentence, isNew, lowStock, pricedBeforePayment } from "./shop-journey";
 import { SaveProduct, type ShopSaves } from "./ShopSaves";
+import { ReturnsPromise } from "./ShopPromise";
 import "./shop-front.css";
 
 const none = () => "";
@@ -61,6 +62,7 @@ export function ShopFacts({ catalog, products }: { catalog: Catalog; products: P
     {paystack && <li><Icon name="check" size={18} /><span><strong>Pay by card or Mobile Money</strong> on Paystack’s secure page.</span></li>}
     {delivery && <li><Icon name="pin" size={18} /><span><strong>{delivery.split(". ")[0]}.</strong> {delivery.split(". ").slice(1).join(". ")}</span></li>}
     {pickup && <li><Icon name="bag" size={18} /><span><strong>Pickup at {settings.pickupDesk}</strong> once the shop says your order is ready.</span></li>}
+    {products.some(p => p.store?.mode !== "redirect") && <li><Icon name="check" size={18} /><span><ReturnsPromise /></span></li>}
     <li><Icon name="info" size={18} /><span><strong>Not sure what to choose?</strong> <Link href="/help/contact/">Ask Matlao</Link></span></li>
   </ul>;
 }

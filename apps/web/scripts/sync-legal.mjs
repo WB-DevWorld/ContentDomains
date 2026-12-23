@@ -1,9 +1,10 @@
-// Copies the legal and help drafts from docs/legal/matlao into the web app (M-069).
+// Copies the policies and help pages from docs/legal/matlao into the web app (M-069).
 // The web image is built from apps/web only, so the app keeps its own copy.
 // Run from anywhere: node apps/web/scripts/sync-legal.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 
-export const LEGAL_FILES = { terms: "terms-of-service.md", privacy: "privacy-notice.md", rules: "community-rules.md", help: "help.md" };
+export const LEGAL_FILES = { terms: "terms-of-service.md", privacy: "privacy-notice.md", rules: "community-rules.md", help: "help.md",
+  shopTerms: "shop-terms.md", returns: "shop-returns.md", hairReturns: "hair-returns.md", delivery: "shop-delivery.md", protection: "buyer-protection.md", wallet: "wallet-rules.md", fraud: "fraud-rules.md" };
 const source = new URL("../../../docs/legal/matlao/", import.meta.url);
 const target = new URL("../src/features/connected/legal-sources.ts", import.meta.url);
 
