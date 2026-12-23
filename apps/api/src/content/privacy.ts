@@ -117,16 +117,20 @@ export function privacyView(row: { visibility: string; link_token?: string | nul
   };
 }
 
+const ownerActiveSql = (row: string) => `NOT EXISTS(SELECT 1 FROM accounts gone WHERE gone.id=${row}.account_id AND gone.deactivated_at IS NOT NULL)`;
+
 /**
  * SQL that is true when the viewer may see post `p`. `viewer` and `key` are SQL
  * expressions (usually $n parameters). A post that follows its collection also opens
- * with the collection's link.
+ * with the collection's link. While its owner is deactivated only the owner sees it: public
+ * posts were made private then, so this matters for posts shared by link or with chosen people.
  */
 export function postSeenSql(viewer: string, key: string | null = null) {
   const link = key ? ` OR (p.visibility='link' AND ${key} IS NOT NULL AND (p.link_token=${key}
     OR (p.privacy_from='collection' AND EXISTS(SELECT 1 FROM collections pc WHERE pc.id=p.collection_id AND pc.link_token=${key}))))` : '';
   return `(p.visibility='public' OR p.account_id=${viewer}
-    OR (p.visibility='person' AND EXISTS(SELECT 1 FROM post_shares ps WHERE ps.post_id=p.id AND ps.account_id=${viewer}))${link})`;
+    OR (((p.visibility='person' AND EXISTS(SELECT 1 FROM post_shares ps WHERE ps.post_id=p.id AND ps.account_id=${viewer}))${link})
+      AND ${ownerActiveSql('p')}))`;
 }
 
 /** SQL that is true when library file `m` may show to the viewer inside a post or listing. */
@@ -136,7 +140,7 @@ export function assetSeenSql(viewer: string) {
 }
 
 export function collectionSeenSql(viewer: string, key: string) {
-  return `(c.visibility='public' OR c.account_id=${viewer}
+  return `(c.account_id=${viewer} OR ((c.visibility='public'
     OR (c.visibility='person' AND EXISTS(SELECT 1 FROM collection_shares cs WHERE cs.collection_id=c.id AND cs.account_id=${viewer}))
-    OR (c.visibility='link' AND c.link_token=${key}))`;
+    OR (c.visibility='link' AND c.link_token=${key})) AND ${ownerActiveSql('c')}))`;
 }

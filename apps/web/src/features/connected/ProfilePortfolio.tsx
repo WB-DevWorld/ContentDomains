@@ -347,15 +347,16 @@ function ProfileMenu({ id, name, onBlocked }: { id: string; name: string; onBloc
 
 /**
  * M-100: what everyone else sees for a deactivated account. A self-deactivation reads as the
- * owner's choice; a moderation deactivation names the rules and the possible review.
+ * owner's choice; a moderation deactivation names the rules and the possible review. An account
+ * suspended in AccessLobby (M-149) is only "unavailable": visitors are not told why.
  */
 function DeactivatedProfile({ notice }: { notice: NonNullable<PublicProfile["deactivated"]> }) {
-  const moderation = notice.by === "moderation";
+  const moderation = notice.by === "moderation", unavailable = notice.by === "unavailable";
   return <div className="ct-page"><section className={"dz-deactivated" + (moderation ? " dz-deactivated-moderation" : "")} role="status" aria-labelledby="dz-deactivated-title">
     <span className="dz-deactivated-mark" aria-hidden="true">{moderation ? "!" : "–"}</span>
-    <h1 id="dz-deactivated-title">{moderation ? "Account deactivated by Matlao" : "Account deactivated"}</h1>
-    <p>{notice.message}</p>
-    {moderation
+    <h1 id="dz-deactivated-title">{moderation ? "Account deactivated by Matlao" : unavailable ? "Account unavailable" : "Account deactivated"}</h1>
+    <p>{unavailable ? "This profile and its posts can’t be seen right now." : notice.message}</p>
+    {unavailable ? null : moderation
       ? <p className="ct-muted">Its posts and profile are hidden while it is under review. See the <Link href="/rules/">community rules</Link>.</p>
       : <p className="ct-muted">Its owner chose to hide it. They can bring it back at any time.</p>}
     <Link className="ct-button ct-button-soft" href="/explore/">Explore Matlao</Link>

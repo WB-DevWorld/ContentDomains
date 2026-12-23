@@ -190,6 +190,11 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.match(firstKey, /^[A-Za-z0-9_-]{32,64}$/);
     await assert.rejects(media.content(req(), response(), narration), NotFoundException);
     assert.equal((await media.content(req(), response(), narration, undefined, undefined, undefined, firstKey)).status, 302);
+    // M-149: the link stops while the owner is deactivated, and works again afterwards.
+    await db.query('UPDATE accounts SET deactivated_at=now() WHERE id=$1', [owner]);
+    await assert.rejects(media.content(req(), response(), narration, undefined, undefined, undefined, firstKey));
+    await db.query('UPDATE accounts SET deactivated_at=NULL WHERE id=$1', [owner]);
+    assert.equal((await media.content(req(), response(), narration, undefined, undefined, undefined, firstKey)).status, 302);
     const renewed = await media.setVisibility(req(owner), narration, { visibility: 'link', newLink: true });
     assert.notEqual(renewed.media.privacy.linkKey, firstKey);
     await assert.rejects(media.content(req(), response(), narration, undefined, undefined, undefined, firstKey), NotFoundException);
