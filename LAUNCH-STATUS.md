@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 17:08 Ghana time (UTC)
+**Last updated:** 23 Dec 2026, 17:13 Ghana time (UTC)
 **Other teams' repositories last read:** 23 Dec 2026, 16:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -36,7 +36,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Staging release script fix (PR 270, `c2a14a4`) | Merged 13:38 on the owner's yes, installed on the staging server 13:39 |
 | Faster shop list (PR 272, `c49f4a0`) | Merged 16:46 on the owner's yes. On staging since about 16:57 |
 | Clearer sign-in and join links (PR 269, `0e87f6a`, M-153) | Merged 16:47 on the owner's yes. On staging |
-| Easier wallet, own profile and membership pages (PR 271, `517dcdc`, M-154, web only) | Merged 16:57. Not on staging yet |
+| Easier wallet, own profile and membership pages (PR 271, `517dcdc`, M-154, web only) | Merged 16:57. On staging since about 17:10; pages checked signed out |
 | Release rehearsal: production's recorded version up to `main` with PRs 262 and 263 included (68 to 98 migrations), a repeat run and the role check | Test database (PostgreSQL 16) with made-up data, 23 Dec. Not on the production server |
 
 ## In progress
@@ -102,6 +102,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 17:13.** Staging runs `517dcdc`, the planned matlao.com release. Its main pages open signed out. PR 273 (link-only posts) waits until after that release.
 - **23 Dec, 17:08.** The dry run of `517dcdc` on the production server passed, and the fixed scripts are installed there. matlao.com is unchanged. The release waits for the owner's typed approval.
 - **23 Dec, 17:01.** The six launch products now show in our shop on staging, with prices, stock and picture addresses from Medusa. The first practice order can start; it needs someone signed in. The shop list answers in 0.3 to 0.8 seconds.
 - **23 Dec, 16:58.** The shop list on staging now takes about half a second instead of about 15 (PR 272). PR 273 (taking part in link-only posts) is open and reviewed; it has no migration and does not block the release.
