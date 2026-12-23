@@ -826,7 +826,10 @@ export class BillingService {
       const method = order.payment_method_title || order.payment_method || null;
       if (invoice.status === 'void') {
         // Money arrived for a replaced or cancelled invoice. Staff credit or refund it in WooCommerce.
-        await client.query("UPDATE billing_invoices SET status='needs_review',payment_method=$2,paid_at=now(),note='Paid after it was replaced or cancelled. Credit or refund it.',updated_at=now() WHERE id=$1", [invoiceId, method]);
+        // Staff may already have settled it by hand while the provider was down, so their note stays in view.
+        const settled = invoice.note?.startsWith(RESOLVED) ? invoice.note.slice(RESOLVED.length) : null;
+        const note = settled ? `Paid after staff closed it. Check what was done before crediting or refunding it. Staff wrote: ${settled}` : 'Paid after it was replaced or cancelled. Credit or refund it.';
+        await client.query("UPDATE billing_invoices SET status='needs_review',payment_method=$2,paid_at=now(),note=$3,updated_at=now() WHERE id=$1", [invoiceId, method, note]);
         return 'needs_review';
       }
       const sub = await client.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1 FOR UPDATE', [invoice.account_id]);
