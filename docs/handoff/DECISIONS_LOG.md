@@ -1776,6 +1776,19 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Fields that are not open are short cards on phones.** The picture is hidden and the examples move into "Ideas & details". All 20 fields and their shortlist button remain, and page titles keep their v10 wording.
 - **Left alone on purpose:** shop, membership, wallet, sign-in, organisations, own profile and policy pages, which other work is changing before the 26 December launch.
 
+### M-151 addendum · 23 December 2026 · Checkout in three steps
+
+**Authority:** on 23 December 2026 the owner asked for a deep review and redesign of an over-long page, tested by whether a 16-year-old could use it alone, and asked that the structure be changed where it is wrong. No page was named; the agent took it to be the bag and checkout page and said so. The choices below are the agent's and open to change.
+
+- **One page, three steps: Bag, Delivery, Pay.** The step is in the address (`/shop/bag/?step=delivery`), so the phone's Back button goes back one step and a finished step can be opened again. Nobody reaches Pay before delivery is settled, and only the button moves a member forward. With several shops in the bag, the one being paid is in the address too, so a refresh cannot switch it.
+- **A member whose last order already settles delivery goes from the bag straight to Pay**, with the address shown and a Change link.
+- **Every delivery choice shows its name and price; its full description shows once chosen.** Medusa's words are not changed or cut.
+- **The main button is never greyed out for a missing detail.** Pressing it says what is missing, under that field, and moves there.
+- **Paystack opens directly after Pay now**, when the order asks for exactly the total the member agreed to. Before, members met a second page with a second pay button. If the total differs, or there is no payment page, the order's own page opens first, as before. The browser's Back button from Paystack lands on the order. Where Paystack sends people after paying is set in Medusa.
+- The four facts under the bag are gone there, because each one is now said where it is needed. The shelf keeps them. The install card stays away while someone is buying.
+- The older WooCommerce checkout keeps its own form and words, as the step after the bag.
+- The approved returns and terms wording (M-152) stands above the Pay button. On phones, where that button is always in view, a short line with both links sits right above it.
+
 ## M-153 · 23 December 2026 · Every way in for a visitor
 
 **Authority:** the owner, 23 December 2026, asked that every sign-in and create-account button and link, and the words around them, be checked and made right. The choices below are the agent's and open to change.
