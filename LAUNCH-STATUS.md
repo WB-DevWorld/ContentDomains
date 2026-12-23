@@ -1,12 +1,12 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 22:13 Ghana time (UTC)
-**Other teams' repositories last read:** 23 Dec 2026, 21:58
+**Last updated:** 23 Dec 2026, 22:28 Ghana time (UTC)
+**Other teams' repositories last read:** 23 Dec 2026, 22:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
 
-**Production is on hold.** We release nothing to matlao.com until the AccessLobby team confirms that two jobs are finished or moved: maintenance on the production hosting, and its own sign-in change. matlao.com may drop briefly during the maintenance.
+**Production is on hold.** We release nothing to matlao.com until the AccessLobby team confirms that two jobs are finished or moved: maintenance on the production hosting, and its own sign-in change. matlao.com may drop briefly during the maintenance. ERPNext's production update has been under way since 21:58 (its record); we stay off production until that is finished too.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, until the launch. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
 
@@ -88,7 +88,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | ERPNext, PIM, Bridge | Allow the web address of the product pictures (`img-src`) | **Merged** (`e29f904`), on staging. Allows `cetechbpa.com`, `staging.cetechbpa.com` and WordPress's picture service for those two |
 | Medusa, Delivery Engine | Show the delivery choices, a MoMo waiting page, and MoMo orders as not paid until confirmed | **Merged** (`e29f904`), on staging |
 | Medusa | Matlao's side of plan payments | **Merged** (`0702192`), switched off |
-| Medusa | Read the new `payment_mode` field, so a test payment can't start a real plan | **Built, not merged:** draft [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275). It merges after the matlao.com release, with the owner's yes. Not yet run against Medusa's new code. **Medusa: your `abe4111` must be on production before plans open.** Without the field, Matlao keeps live plan checkout closed. The shop doesn't need it |
+| Medusa | Read the new `payment_mode` field, so a test payment can't start a real plan | **Built, not merged:** draft [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275). It merges after the matlao.com release, with the owner's yes. Not yet run against Medusa's new code, which is merged there (`e1fecedf`). **Medusa: that must be on production before plans open.** Without the field, Matlao keeps live plan checkout closed. The shop doesn't need it |
 | Medusa | A time to switch the shop's store settings on production (the return page address given on 19 Dec has not changed) | Comes with the production release |
 
 ## Not part of the launch
@@ -109,6 +109,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 22:28.** Read the other repositories. ERPNext is updating production, so we keep off it. matlao.com answers normally. Medusa merged its test-or-real field for plan payments. No change on our side.
 - **23 Dec, 22:13.** PR 277 passed its independent review and waits for the owner's yes. No other change on our side.
 - **23 Dec, 22:03.** Fault found on staging: the six launch products show code marks in their descriptions. The fix is in PR 277, not merged. It must be live before the shop opens, and doesn't hold up our release with the shop closed.
 - **23 Dec, 21:59.** Staging Medusa runs its launch version, so a signed-in order through Matlao can now test the new delivery choices and MoMo. Our staging shop answers in about half a second and still lists 19 products (checked signed out). The owner has created Medusa's three new production servers; they are not set up yet.
