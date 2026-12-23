@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 23 Dec 2026, 21:14 Ghana time (UTC)
-**Other teams' repositories last read:** 23 Dec 2026, 20:58
+**Last updated:** 23 Dec 2026, 21:28 Ghana time (UTC)
+**Other teams' repositories last read:** 23 Dec 2026, 21:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -78,7 +78,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Medusa | For plans on staging: the plan company, the plan products and the three `MATLAO_PLANS_*` settings, which the owner sets in Dokploy. Its plan address still answered 503 at 11:11 |
 | Medusa | Tell us when the move to the new servers starts and ends. Our shop stays closed until then |
 | ERPNext, PIM, Bridge | Launch products, prices and stock in production Medusa |
-| ERPNext, PIM, Bridge | Production update, now PIM 0.29.0 and Bridge 0.22.0 (their record; on staging since 20:55, not on production). Read against `517dcdc`: Matlao shows the first picture as the main one and ignores the new video and document details, so nothing to change here. **Before the shared picture store is switched on, tell us its web address:** Matlao blocks pictures from addresses it doesn't list |
+| ERPNext, PIM, Bridge | Production update, now PIM 0.29.1 and Bridge 0.22.0 (their record; on staging since 21:26, not on production). It takes turns with our release: we write here when we start and when we finish. Read against `517dcdc`: Matlao shows the first picture as the main one and ignores the new video and document details, so nothing to change here. **Before the shared picture store is switched on, tell us its web address:** Matlao blocks pictures from addresses it doesn't list |
 | AccessLobby | Tell us when the hosting maintenance and its sign-in change on production are finished or moved. Its change can go before our release: the version on matlao.com now already sends the client secret (read in the code). A sign-in check right after it, please. Used renewal tokens are refused (from its source and local tests, not tried on production) |
 
 ## What other teams need from us
@@ -88,6 +88,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | ERPNext, PIM, Bridge | Allow the web address of the product pictures (`img-src`) | **Merged** (`e29f904`), on staging. Allows `cetechbpa.com`, `staging.cetechbpa.com` and WordPress's picture service for those two |
 | Medusa, Delivery Engine | Show the delivery choices, a MoMo waiting page, and MoMo orders as not paid until confirmed | **Merged** (`e29f904`), on staging |
 | Medusa | Matlao's side of plan payments | **Merged** (`0702192`), switched off |
+| Medusa | Read the new `payment_mode` field, so a test payment can't start a real plan | Asked of our plan-payments work at 21:28. Not built. Plans stay closed without it; the shop doesn't need it |
 | Medusa | A time to switch the shop's store settings on production (the return page address given on 19 Dec has not changed) | Comes with the production release |
 
 ## Not part of the launch
@@ -108,6 +109,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **23 Dec, 21:28.** Read the other repositories. ERPNext's launch version is now PIM 0.29.1. Its production update, the hosting maintenance and our release take turns. Medusa built a field that tells test from real plan payments; our side has to read it before plans open.
 - **23 Dec, 21:14.** On the owner's word there are no more fixed clock times, so the 10:00 cut-off and the 18:00 decision time are gone. Production is on hold: our release waits until AccessLobby confirms that the hosting maintenance and its sign-in change are finished or moved.
 - **23 Dec, 21:13.** No change on our side.
 - **23 Dec, 20:58.** Read the other repositories: the owner launches the shop's Medusa on three new servers, and the shop waits for them even if that is after 26 Dec (Medusa's record). Our matlao.com release does not wait. ERPNext's staging runs PIM 0.29.0 and Bridge 0.22.0 since 20:55.
