@@ -90,8 +90,8 @@ function MembershipContent() {
   // M-100: the Matlao wallet can pay for a plan, with no payment service needed.
   const wallet = useResource<{ currency: string; balanceMinor: number; payPlans: boolean; canSpend: boolean }>(session ? "/api/wallet" : null, viewerScope(session));
   const waiting = data?.invoices.find(invoice => invoice.status === "awaiting_payment") ?? null;
-  // Staff are checking money that has already arrived: asking for it again would take it twice.
-  const checking = data?.invoices[0]?.status === "needs_review";
+  // Staff are checking this payment. The member is warned, never locked out: they may choose again (M-150).
+  const checking = data?.invoices.find(invoice => invoice.status === "needs_review") ?? null;
 
   // An open payment holds the page on its plan, also after it settles.
   useEffect(() => { if (waiting) setPaymentSeen(true); }, [waiting]);
@@ -248,13 +248,13 @@ function MembershipContent() {
       <details><summary>View {plan} allowances</summary>
         <dl className="mb-rows">{data.allowances.map(row => <div key={row.key}><dt>{ALLOWANCE_LABEL[row.key] ?? row.label}</dt><dd>{(entry.allowances[row.key] ?? 0).toLocaleString()}</dd></div>)}</dl>
       </details>
-      {data.canManage && !waiting?.confirming && !checking && quote?.action === "pay" && wallet.data?.payPlans && <div className="mb-wallet-pay">
+      {data.canManage && !waiting?.confirming && checking && quote?.action === "pay" && <p className="mb-checking" role="note"><strong>Matlao staff are checking your {checking.plan} payment of {date(checking.createdAt)}.</strong> Please do not pay for it again. <Link href="/help/contact/">Ask about this payment</Link></p>}
+      {data.canManage && !waiting?.confirming && quote?.action === "pay" && wallet.data?.payPlans && <div className="mb-wallet-pay">
         <button type="button" className="ct-button" onClick={() => void payFromWallet()} disabled={busy || wallet.data.balanceMinor < Math.round(quote.amount * 100)}>Pay {money(data.currency, quote.amount)} from wallet</button>
         <small className="mb-fine">Wallet balance {money(wallet.data.currency, wallet.data.balanceMinor / 100)}{wallet.data.balanceMinor < Math.round(quote.amount * 100) ? <> · <Link href="/wallet/">Top up your wallet</Link></> : " · the plan starts at once"}</small>
       </div>}
       {!data.canManage ? <p className="ct-muted">{data.manageReason}</p>
         : waiting?.confirming ? <p className="ct-muted">You can change your plan once this payment is confirmed.</p>
-        : quote?.action === "pay" && checking ? <p className="ct-muted">Matlao staff are checking your last payment. Please do not pay again. We will let you know.</p>
         : quote?.action === "pay" && !data.checkout.available ? <p className="ct-muted">{data.checkout.reason}</p>
         : action ? <>
           {quote?.action === "pay" && <p>{quote.kind === "upgrade" ? `The difference for the rest of this period. ${plan} starts as soon as the payment is confirmed.` : quote.kind === "reactivation" ? `The rest of the current period, through ${date(quote.periodEnd)}. No missed periods are charged.` : `Access through ${date(quote.periodEnd)}.`}</p>}

@@ -40,7 +40,8 @@ test("an open payment, or coming back from the payment page, keeps the page on t
   const page = read("Membership.tsx");
   assert.match(page, /if \(waiting\) setPaymentSeen\(true\)/, "a payment that settles while the page is open keeps holding it");
   assert.match(page, /if \(!state\) return;\s+setPaymentSeen\(true\)/);
-  assert.equal(page.match(/!checking|&& checking/g)?.length, 2, "no pay button while staff check money that has arrived");
+  assert.match(page, /checking && quote\?\.action === "pay" && <p className="mb-checking"/, "a payment staff are checking is named beside the pay buttons");
+  assert.doesNotMatch(page, /!checking/, "but it never locks the member out (M-150)");
 });
 
 test("paying keeps the page on the plan that was paid for, so a second tap cannot buy the next one", () => {
@@ -67,4 +68,9 @@ test("your own profile leads with your work, and the links to your other pages f
   const profile = read("ProfilePortfolio.tsx");
   assert.ok(profile.indexOf('className="ct-albums"') < profile.indexOf('className="mn-me-links ct-me-links"'));
   assert.ok(profile.indexOf("<ProfileEditor profile") < profile.indexOf('className="ct-portfolio-counts"'), "the editor opens beside its button");
+});
+
+test("a product's price and buy button stay in reach while the install card would cover them", () => {
+  assert.match(read("ShopProduct.tsx"), /rootMargin: "0px 0px -190px 0px", threshold/);
+  assert.match(read("shop-front.css"), /body:has\(\.shp-buybar\) \.mn-install \{ display: none; \}/);
 });

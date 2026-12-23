@@ -402,6 +402,8 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .mb-rows div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: .87rem; }
 .mb-rows dd { margin: 0; font-weight: 650; }
 .mb-fine { display: block; color: var(--muted); font-size: .8rem; margin-top: 8px; }
+.mb-checking { margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control, 8px); background: var(--soft-plum); }
+.mb-checking a { text-decoration: underline; }
 .mb-notice { color: var(--plum); font-weight: 620; }
 .mb-history { list-style: none; margin: 0; padding: 0; }
 .mb-history li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .85rem; }

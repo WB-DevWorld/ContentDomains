@@ -229,7 +229,8 @@ function BuyBar({ watch, children }: { watch: RefObject<HTMLDivElement | null>; 
   const [away, setAway] = useState(false);
   useEffect(() => {
     if (!watch.current || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(entries => setAway(!entries[entries.length - 1].isIntersecting));
+    // The phone's bottom bar and the install card cover the lowest part of the screen: buttons under them count as away.
+    const observer = new IntersectionObserver(entries => setAway(entries[entries.length - 1].intersectionRatio < 1), { rootMargin: "0px 0px -190px 0px", threshold: [0, .5, 1] });
     observer.observe(watch.current);
     return () => observer.disconnect();
   }, [watch]);
