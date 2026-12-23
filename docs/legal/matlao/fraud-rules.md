@@ -22,7 +22,7 @@ We protect honest buyers and honest sellers. This page says what we do not allow
 | --- | --- |
 | Using a card, wallet or account without permission | Taking payment outside Matlao for a shop order or booking on Matlao |
 | Claiming that a delivered order never came | Selling fake, stolen or unsafe goods |
-| Sending back a different, swapped or worn item | Marking an order as sent when it was not |
+| Sending back a different or swapped item, or a worn item as if it were unused | Marking an order as sent when it was not |
 | Asking for a refund and a bank reversal for the same loss | False photos, descriptions or hair types |
 | Opening new accounts to get around a limit | Fake orders, reviews, likes or enquiries |
 | Threatening staff, riders or sellers | Asking buyers for PINs, codes or extra money |

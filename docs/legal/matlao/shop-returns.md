@@ -32,7 +32,7 @@ You do not have to give a reason.
 2. **Send it back within 7 days** after we give you the return details, or bring it to our pickup desk.
 3. **We refund you** once we have checked it.
 
-You may open the box and look at the product, as you would in a shop. **Hair and beauty products are different: their own pack must stay sealed, unless we delivered late.** To get a full refund, send it back:
+You may open the box and look at the product, as you would in a shop. **Hair and beauty products are different: their own pack must stay sealed.** Hair that arrived late is the one exception: it can come back opened but unused. To get a full refund, send it back:
 
 - unused, undamaged and unaltered
 - with every part, accessory and free gift that came with it
@@ -59,7 +59,7 @@ This means the item is damaged, faulty, incomplete, not what you ordered, not ge
 | --- | --- | --- |
 | Damaged in delivery | Within 48 hours if you can | Replacement or full refund |
 | Wrong item, size or colour | Within 48 hours if you can | The right item or full refund |
-| Something is missing | Within 48 hours if you can | The missing part, part refund, or full refund if the item is no use without it |
+| Something is missing | Within 48 hours if you can | The missing part, an agreed part refund, or a full refund when you send the item back |
 | Different from the description or photos | Within 14 days | Replacement, full refund, or keep it for an agreed part refund |
 | A fault shows up later | Within 30 days for hair, haircare and beauty products, 90 days for hair tools and other goods | Replacement or full refund |
 | Not genuine | Any time | Full refund. Do not send it back until we ask. |

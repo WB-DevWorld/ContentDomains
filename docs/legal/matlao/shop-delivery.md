@@ -10,7 +10,7 @@ You pay when you order, and your payment confirms the order. If we do not delive
 ## In short
 
 - **You pay first.** We do not offer cash on delivery.
-- **Before we send it,** you can cancel for a full refund, for any reason.
+- **Before we send it,** you can cancel for a full refund, for any reason. Made-to-order items are different once work has started.
 - **If it is late,** you can cancel for a full refund, including delivery.
 - **Until it reaches you,** loss and damage are our responsibility.
 
@@ -103,7 +103,7 @@ Tell us within 7 days if you can. Check with your household, neighbours or secur
 
 | When | What you get |
 | --- | --- |
-| Before we send it | Full refund, for any reason, with no fee |
+| Before we send it, except made-to-order items | Full refund, for any reason, with no fee |
 | After it is sent, before it arrives | Refuse it at the door, or return it under the [returns policy](shop-returns.md) |
 | After its delivery time, not yet arrived | Full refund including delivery |
 | Made-to-order items, before work starts | Full refund |

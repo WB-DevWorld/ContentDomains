@@ -1,6 +1,6 @@
 # Hair and beauty returns
 
-You have 14 days to change your mind about hair and beauty products, as long as the product pack is still sealed. If something is wrong, damaged or faulty, or it arrived late, you are covered even after you open it.
+You have 14 days to change your mind about hair and beauty products, as long as the product pack is still sealed. If something is wrong, damaged or faulty, you are covered even after you open it.
 
 | | |
 | --- | --- |
@@ -12,7 +12,7 @@ These rules add to the [returns policy](shop-returns.md). They cover wigs, bundl
 ## In short
 
 - **Still sealed?** You can return it for any reason within 14 days.
-- **Opened?** You can return it if it is wrong, damaged, faulty or not as described. If it arrived late, you can return it opened but unused.
+- **Opened?** You can return it if it is wrong, damaged, faulty or not as described. Hair that arrived late can come back opened but unused.
 - **Check before you break the seal.** Look at the colour, length and texture through the pack.
 
 ## The sealed pack
@@ -21,7 +21,7 @@ The pack is the sealed bag, box or bottle the product itself comes in, inside th
 
 **You can do this and still change your mind:** open the delivery parcel, take out the sealed pack, and check the colour, length, texture and label through it. You can take photos and ask us or your stylist.
 
-**Breaking the seal counts as opening it.** After that you cannot return it for a change of mind. You can still return it if it is wrong, damaged, faulty or not as described. If it arrived [late](shop-delivery.md#if-your-order-is-late), you can also return it opened, as long as it is unused.
+**Breaking the seal counts as opening it.** After that you cannot return it for a change of mind. You can still return it if it is wrong, damaged, faulty or not as described. Hair that arrived [late](shop-delivery.md#if-your-order-is-late) can also come back opened, as long as it is unused.
 
 If your item came without a seal, we do not refuse your return because a seal is missing. It must be unused, as in the [returns policy](shop-returns.md).
 

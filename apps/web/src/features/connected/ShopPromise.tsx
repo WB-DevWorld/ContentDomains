@@ -5,7 +5,7 @@ import Link from "next/link";
 
 /** The returns rule in one breath. The sealed-hair part is never left to the linked page alone. */
 export function ReturnsPromise() {
-  return <><strong>14 days to change your mind.</strong> Hair and beauty items must still be sealed. Wrong, late or faulty? You’re covered even after opening. <Link href="/shop/returns/">Returns and refunds</Link></>;
+  return <><strong>14 days to change your mind.</strong> Hair and beauty items must still be sealed. Wrong, damaged or faulty? You’re covered even after opening. <Link href="/shop/returns/">Returns and refunds</Link></>;
 }
 
 /** Above the Pay button: what paying means. The links open apart, so what was typed is not lost. */
