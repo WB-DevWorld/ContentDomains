@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { NO_REFINE, facetsOf, refineFromSearch, refineProducts, withRefine } from "../src/features/connected/shop-refine.ts";
 import { guestBagRaw, moveGuestBag, movedMessage, parseGuestBag, parseSeen, rememberSeen, seenRaw, setGuestQuantity } from "../src/features/connected/shop-local.ts";
-import { choicesLine, deliverySentence, isNew, lengthInches, lengthPlace, lookTag, lowStock, orderSteps } from "../src/features/connected/shop-journey.ts";
+import { checkedMessage, choicesLine, deliverySentence, isNew, lengthInches, lengthPlace, lookTag, lowStock, orderSteps } from "../src/features/connected/shop-journey.ts";
 import { fetchShareProduct, productMetadata } from "../src/features/connected/link-preview.ts";
 
 // M-144: the shop's shelf, bag, orders and product pages.
@@ -77,8 +77,8 @@ test("recently viewed keeps the newest first, once each, and at most twelve", ()
 test("delivery wording matches how each shop really charges", () => {
   const settings = { deliveryCountries: ["GH"], pickupEnabled: true, pickupDesk: "Osu", countries: { GH: "Ghana" } };
   assert.match(deliverySentence([{ store: { mode: "sell" } }], settings), /before you pay/);
-  assert.match(deliverySentence([{ store: { mode: "sell" } }], settings), /selected areas in Ghana/, "GET /api/shop/products/:id sends no areas");
-  assert.match(deliverySentence([{ store: { mode: "sell" } }], { ...settings, deliveryAreas: ["Osu", "Labone"] }), /2 areas in Ghana/);
+  assert.match(deliverySentence([{ store: { mode: "sell" } }], settings), /^Delivery in Ghana\. Your bag shows the choices/, "never limited to the listed areas: a bus station serves the rest (M-151)");
+  assert.match(deliverySentence([{ store: { mode: "sell" } }], { ...settings, deliveryAreas: ["Osu", "Labone"] }), /^Delivery in Ghana\./);
   assert.match(deliverySentence([{}], settings), /pay for the goods, then approve/);
   assert.equal(deliverySentence([{ store: { mode: "redirect" } }], settings), "");
   assert.equal(deliverySentence([{ store: { mode: "sell" } }], { ...settings, deliveryAreas: [] }), "", "no listed area means pickup only");
@@ -143,4 +143,11 @@ test("order progress shows only what the shop has confirmed", () => {
 test("the shop's styles never touch another page's classes", () => {
   const css = read("src/features/connected/shop-front.css");
   assert.doesNotMatch(css, /\.sf-/, "sf- belongs to the feed, which loads this file through its shop rail");
+});
+
+test("a closed order is never announced as paid (M-151)", () => {
+  assert.equal(checkedMessage(["awaiting-payment"]), "");
+  assert.match(checkedMessage(["cancelled", "awaiting-payment"]), /closed without a confirmed payment/);
+  assert.match(checkedMessage(["needs-review"]), /checking a payment/);
+  assert.match(checkedMessage(["cancelled", "pickup"]), /Payment confirmed/);
 });

@@ -1669,6 +1669,23 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Known limit:** Medusa's answer does not say whether it used Paystack's test or live key, so `MATLAO_BILLING_MODE` must be set to match by hand.
 - **Migration 0118** allows the provider `medusa` and adds the payment reference, the Medusa order and the last check to `billing_invoices`.
 
+## M-151 · 23 December 2026 · The shop's delivery choices and manual MoMo
+
+**Authority:** the owner passed on the Medusa and Delivery Engine teams' note on 23 December 2026, with both items wanted before 26 December. Prices, wording and time limits are Medusa's. The other choices below are the agent's and open to change.
+
+- **Medusa decides the choices.** The bag shows the names, descriptions and prices Medusa gives for exactly that bag: same day, next day, bus station and pickup. They are read again after every bag change. If a price moves or a choice goes away before the order is placed, checkout stops, keeps the bag and shows the new price.
+- **The old flat delivery option is hidden as soon as Medusa offers a named one**, and used when it is the only one, so either side can be released first.
+- **The bus station option takes any town.** It asks for the town, the Accra station and a phone number. The delivery areas in Admin > Shop still limit same-day and next-day delivery.
+- **Pay with MoMo on your phone appears only when Medusa offers it.** The order has its own page, `/shop/pay/?order=`, with the account, the amount, the time left and the form. Both the transaction ID and a screenshot are required. Medusa's own message is shown for every status, so its checking hours are not written in Matlao.
+- **Sending proof is not payment.** Matlao marks a MoMo order paid only when Medusa reports the full amount captured after staff check it. Until then the bag, orders, notices and Admin say it is being checked, and it cannot be dispatched. The database refuses a paid MoMo order without that check, because the previous release, after a rollback, would take a placed order for a paid one.
+- **One unpaid MoMo order at a time** for each account, because each one holds stock.
+- **Proof is kept only in Medusa.** Matlao passes it on and stores only when it was sent. What the member typed is kept on their device until it is sent, so it is still there after signing in again.
+- **The tick box above the order button is gone for the connected shop.** The button names the exact total Medusa charges, which is the same agreement with one step less. If the total differs when the order is made, nothing is placed.
+- **The pickup desk becomes CETECH Ghana, School Junction, Ashaley Botwe**, only where the first example text was never changed.
+- Deleting an account does not cancel a MoMo order whose proof was already sent, because money may have moved.
+- Not in this change: warning that same-day delivery has closed for the day (Medusa's description gives the time), and who checks MoMo payments, which the owner still has to name.
+- **Product photos from cetechbpa.com are allowed** (and its staging site, and WordPress's picture service for those two only), because the ERPNext team's launch products use them. Only pictures: no script or data from there.
+
 ## M-147 · 22 December 2026 · Shop returns, delivery and buyer protection policies (proposed)
 
 **Status:** proposed. Drafts are written; nothing is published and no code changed. The owner decides the rules and a Ghana lawyer reviews them first.
@@ -1719,3 +1736,15 @@ Ten FLAIROC wigs were listed, but priced in USD and shown as "GHS", with no phot
 - **Depends on.** The owner's 22 December request that "Let others promote my posts" is on by default, built in its own thread. The privacy text describes it and must not be published before it is live.
 - **Owner to decide.** Top-ups before legal advice, wallet refunds, deleting an account with a balance, refund approval limits, the country order, and the order of the contact inbox.
 - **Update, same day.** Shop products now have reviews from people who received them (M-146 addendum, PR 255), so the notes above that say they have none, and that the reviews page waits for reviews to be built, are out of date. The drafts are corrected to match.
+
+## M-152 · 23 December 2026 · The shop policies, terms and privacy notice are in force from the shop's launch
+
+**Authority:** the owner, 23 December 2026. Asked whether the returns draft could be the launch-day refund rule, the owner answered "approved go ahead and use it". Asked then whether a lawyer had seen the returns, terms and privacy drafts, the owner answered "I said its approved and that you should use it". This is read as approval of M-147 part 1 (returns, delivery, Buyer Protection) and part 4 (shop terms, wallet, fraud, privacy and terms), for use without waiting for a lawyer. It replaces "proposed" for those two parts. Parts 2 and 3 stay proposed.
+
+- **Legal review is still outstanding.** No page says or suggests that a lawyer has reviewed it; a test checks this. The first question for a lawyer is whether hair must still be sealed for a change of mind (Act 772, section 49).
+- **Nine pages carry version 1.0 and "In force from 26 December 2026":** `/terms/`, `/privacy/`, `/shop/terms/`, `/shop/returns/`, `/shop/returns/hair/`, `/shop/delivery/`, `/shop/protection/`, `/wallet/rules/` and `/trust/fraud/`. A page shows the draft notice until its date row holds a real date. The community rules and help page were not in the approval and stay drafts.
+- **A page in force has no blanks.** Facts nobody has given (Data Protection Commission number, server company and country, storage region, how long backups are kept) are left out, not guessed. The owner still has to supply them.
+- **The agent fitted the approved text to what the shop does today:** the seller is Consolidated Businesses; manual MoMo goes only to the account on the order's own payment page and is refunded by hand to the number that paid; "late" is counted from the time shown beside the delivery choice, or 14 days after payment when it shows none; the bus station's own fare is paid to the station, and a buyer who does not agree with it is refunded; the reference number from Contact Matlao serves as the return number. Promises that need things the shop does not have yet were dropped: numbered seals, photographing every item, handing over to a courier within two working days, a deliver-by date on the order. Where the shop has no clear record, the buyer is believed on that point.
+- **The rule is said where people decide:** the product page, the shelf and bag, above the Pay button and on paid orders. The sealed-hair part is on those pages, not only behind a link.
+- **Not decided:** refunds of plan payments when a member changes their mind. The terms cover double and wrong charges only.
+- **Known mismatch:** the wallet's rule list comes from the API and says money "is not refunded", while the wallet rules now list five cases when it is. The API wording is an owner path and is left for a later change. Real-money wallet top-ups should wait for legal advice on Act 987, as M-147 recommends.

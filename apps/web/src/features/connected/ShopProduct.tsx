@@ -193,7 +193,7 @@ function ProductFor() {
           <h2>Getting your order</h2>
           {redirect ? <p>{product.store?.label} sells, delivers and supports this product on its own site.</p> : <>
             {delivery && <p><strong>{delivery.split(". ")[0]}.</strong> {pricedBeforePayment(product) ? delivery.split(". ").slice(1).join(". ") : "You pay for the goods first; the shop then quotes delivery, which you pay separately. Nothing is dispatched until both are paid, and declining the quote cancels the order with a full goods refund."}</p>}
-            {pickup ? <p><strong>Pickup</strong> at the {settings.pickupDesk}, once the shop says your order is ready.</p> : <p><strong>Pickup</strong> is not offered for this item.</p>}
+            {pickup ? <p><strong>Pickup</strong> at {settings.pickupDesk}, once the shop says your order is ready.</p> : <p><strong>Pickup</strong> is not offered for this item.</p>}
             {!payments.simulated && pricedBeforePayment(product) && <p><strong>Pay by card or Mobile Money</strong> on Paystack’s secure page.</p>}
           </>}
           {!redirect && <p><ReturnsPromise /></p>}

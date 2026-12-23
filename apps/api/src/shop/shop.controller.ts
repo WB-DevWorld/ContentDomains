@@ -56,6 +56,22 @@ export class ShopController {
   @Put('shop/bag/:productId')
   async setQuantity(@Req() request: Request, @Param('productId') productId: string, @Body() body: unknown) { return this.shop.setQuantity(await this.auth.assertMutation(request), productId, body); }
 
+  /** M-151: delivery choices, prices and payment methods for the bag's items from one shop. */
+  @Get('shop/checkout-options')
+  async checkoutOptions(@Req() request: Request, @Query('seller') seller?: string) { return this.shop.checkoutOptions(await this.auth.requireAccount(request), seller); }
+
+  /** M-151: manual MoMo. Where the payment stands, the one extension, and "I have made payment". */
+  @Get('shop/orders/:id/momo')
+  async momo(@Req() request: Request, @Param('id') id: string) { return this.shop.momo(await this.auth.requireAccount(request), id); }
+
+  @Post('shop/orders/:id/momo/extend')
+  @HttpCode(200)
+  async extendMomo(@Req() request: Request, @Param('id') id: string) { return this.shop.extendMomo(await this.auth.assertMutation(request), id); }
+
+  @Post('shop/orders/:id/momo/proof')
+  @HttpCode(200)
+  async momoProof(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.shop.sendMomoProof(await this.auth.assertMutation(request), id, body); }
+
   @Post('shop/checkout')
   @HttpCode(200)
   async checkout(@Req() request: Request, @Body() body: unknown) { return this.shop.checkout(await this.auth.assertMutation(request), body); }
