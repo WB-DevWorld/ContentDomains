@@ -1,12 +1,12 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 18:46 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 18:56 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 18:46
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
 
-**Our production release is finished (24 Dec, 13:23), and AccessLobby's sign-in change too (16:04).** The owner's sign-ins on matlao.com before and after it worked. Next: longer sign-ins there, which the owner approved at 18:18, right after tonight's hosting maintenance (from 18:45).
+**Our production release is finished (24 Dec, 13:23), and AccessLobby's sign-in change too (16:04).** The owner's sign-ins on matlao.com before and after it worked. Longer sign-ins are on there since 18:56; the first real renewal still has to be seen.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, with no end date (the owner, 24 Dec, 10:07), and the owner's local project folder holds a copy that refreshes from GitHub every 15 minutes while that computer is on. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
 
@@ -66,7 +66,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | Blocked | By |
 |---|---|
-| Longer sign-ins on matlao.com | AccessLobby's change is finished (24 Dec, 16:04). The change on our side is prepared; the owner said yes (18:18). It is made right after tonight's hosting maintenance |
+| Longer sign-ins on matlao.com | **Turned on 24 Dec, 18:56**, after the hosting maintenance finished at 18:49. Still to see: a sign-in that renews itself after 15 minutes |
 | Practice order on production and opening the shop | Our release, then products with prices and stock (ERPNext's production update is done, its page, 10:44) |
 | Test of plans on staging | The plan secret, which the owner types into staging Medusa |
 
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 18:56.** Tonight's hosting maintenance finished at 18:49 and matlao.com stayed up. Longer sign-ins were turned on there at 18:56 with the owner's approval; the first real renewal still has to be seen. Staging has 8.7 GB free (18:52), under the shared 10 GB rule, so the product page merges (295, 294) wait for space.
 - **24 Dec, 18:46.** Hosting maintenance window has started; both sites answer normally at 18:46. The product page catch-up has two pull requests in checks (294 server, 295 pages); both wait for the end of the maintenance. ERPNext's next staging version is built and waits for the same, and for space on the shared staging server.
 - **24 Dec, 18:32.** The owner asked for the product page catch-up now (18:23): specifications, units, sale prices and condition from the shop system. Its first pull request is open (PR 294) and in checks. Nothing merges until tonight's hosting maintenance is over, and matlao.com stays on its present version. Both sites healthy.
 - **24 Dec, 18:18.** The owner approved longer sign-ins on matlao.com (18:18); we turn them on right after tonight's hosting maintenance. All repositories read: the other teams also merge and release nothing from 18:40. ERPNext prepares its next staging release for tonight after 20:00, if the shared staging server has room (8.9 GB free at 18:00, by its reading).
