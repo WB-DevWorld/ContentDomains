@@ -188,6 +188,9 @@ export class MedusaError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
+/** M-130: Medusa refuses a basket holding a product that has left the Matlao shop. */
+export const notSoldHere = (error: unknown): error is MedusaError => error instanceof MedusaError && error.status < 500 && /not sold in this shop/i.test(error.message);
+
 /** A small Store API client. Every call carries the publishable key; nothing uses an admin key. */
 export class MedusaClient {
   constructor(private readonly config: MedusaConfig, private readonly fetcher: Fetcher = fetch) {}
@@ -292,6 +295,8 @@ export class MedusaClient {
       const result = await this.call<{ type: 'order' | 'cart'; order?: MedusaOrder; error?: { message?: string } }>(`/store/carts/${encodeURIComponent(cartId)}/complete`, { method: 'POST', body: {} });
       return result.type === 'order' && result.order ? { order: result.order, error: null } : { order: null, error: text(result.error?.message, 300) || 'Payment not confirmed yet.' };
     } catch (error) {
+      // Medusa's usual answer for a payment page that was left: not paid, which is no refusal (M-158).
+      if (error instanceof MedusaError && error.status === 400 && /was not authorized with the provider/i.test(error.message)) return { order: null, error: 'Payment not confirmed yet.' };
       if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message, ...([401, 409, 429].includes(error.status) ? { busy: true } : { refused: true }) };
       throw error;
     }

@@ -24,7 +24,7 @@ import { OrderHelp, PayingMeans, ReturnsPromise } from "./ShopPromise";
 import { isSavedMessage } from "./shop-saves";
 import { canReview, checkedMessage, orderSteps } from "./shop-journey";
 import { CheckoutSteps, DeliveryChoices, DeliveryChosen, DeliveryFields, PaymentChoices, ReceiptName, type PayWith } from "./ShopCheckout";
-import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, stepFromSearch, stepPath, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
+import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
 import { MOMO_REVIEW, afterPayment } from "./shop-momo";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
@@ -386,6 +386,12 @@ function ShopFor({ view }: { view: ShopView }) {
   const simulated = data?.payments.simulated === true;
   // M-151: a connected store's delivery choices, priced for exactly this bag and read again after every change to it.
   const offerRead = useResource<CheckoutOptions>(view === "bag" && session && pricedNow && checkoutLines.length && !unavailableLines ? checkoutOptionsPath(sellerGroup, checkoutLines) : null, viewerScope(session));
+  // An item that has left the shop: say which, and read the bag again so that it is marked there. The rest can still be bought.
+  const leftShop = soldNoLonger(offerRead, checkoutLines);
+  useEffect(() => {
+    if (leftShop) setStatus(leftShop);
+    if (leftShop || offerRead.error) reloadBag();
+  }, [leftShop, offerRead.error, reloadBag]);
   const lastOffer = useRef<{ seller: string; offer: CheckoutOptions } | null>(null);
   if (offerRead.data) lastOffer.current = { seller: sellerGroup, offer: offerRead.data };
   // While new prices load the earlier choices stay in place; continuing waits for the new ones. If

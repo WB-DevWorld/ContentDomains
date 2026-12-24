@@ -20,6 +20,17 @@ export type DeliveryDetails = { area: string; address: string; town: string; sta
 export const NO_DETAILS: DeliveryDetails = { area: "", address: "", town: "", station: "", phone: "" };
 
 /**
+ * M-158: what to say when something in the bag has left the shop: the shop refused it, or priced the
+ * bag without it because its list was read again meanwhile. Empty when everything is still sold.
+ */
+export function soldNoLonger(read: { data: CheckoutOptions | null; error: string }, lines: { productId: string; title: string }[]): string {
+  if (/no longer sold here/.test(read.error)) return read.error;
+  const priced = read.data?.lines;
+  const names = priced ? lines.filter(line => !priced.some(l => l.productId === line.productId)).map(line => line.title) : [];
+  return names.length ? `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} no longer sold here. You can still buy the rest of your bag.` : "";
+}
+
+/**
  * The address of the choices for exactly this bag. The bag is part of it, so any change of item or
  * number asks for the prices again (delivery is free from an amount the shop decides).
  */

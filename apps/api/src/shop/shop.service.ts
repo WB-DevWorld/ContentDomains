@@ -10,7 +10,7 @@ import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-s
 import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
 import { plainText } from './plain-text.js';
-import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaLineAmounts, medusaStoreKey, medusaVariantId, productFromMedusa, type ShippingOption } from './medusa.js';
+import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaLineAmounts, medusaStoreKey, medusaVariantId, notSoldHere, productFromMedusa, type ShippingOption } from './medusa.js';
 import { DELIVERY_OPTION, deliveryKind, deliveryOptions, hasNamedDelivery, type DeliveryOption } from './delivery-options.js';
 import { MOMO_PROVIDER, momoView, parseMomoProof, type MedusaMomo, type MomoView } from './momo.js';
 import { StoreBilling } from './store-billing.js';
@@ -637,7 +637,15 @@ export class ShopService implements OnApplicationBootstrap {
       answer.catch(() => this.quotes.delete(key));
     }
     let found: Awaited<typeof quote.answer>;
-    try { found = await quote.answer; } catch { throw new ServiceUnavailableException('The shop did not answer. Please try again in a moment.'); }
+    try { found = await quote.answer; } catch (error) {
+      // As at checkout: the list is forgotten, so the bag marks the item the next time it is read.
+      if (notSoldHere(error)) {
+        this.storeCache.delete(store.key);
+        const names = [...error.message.matchAll(/"([^"]+)"/g)].map(([, name]) => name);
+        throw new ConflictException(`${names.length ? names.join(' and ') : 'An item in your bag'} ${names.length > 1 ? 'are' : 'is'} no longer sold here. Remove ${names.length > 1 ? 'them' : 'it'} from your bag to continue.`);
+      }
+      throw new ServiceUnavailableException('The shop did not answer. Please try again in a moment.');
+    }
     const delivers = settings.deliveryCountries.includes('GH') && settings.deliveryAreas.length > 0;
     return {
       options: deliveryOptions(found.shipping, company, { delivery: delivers, station: delivers, pickup: settings.pickupEnabled && items.every(({ item }) => item!.pickup) }, settings.pickupDesk),
@@ -878,7 +886,7 @@ export class ShopService implements OnApplicationBootstrap {
       // M-130: Medusa refuses a product taken out of the Matlao channel (CM-026, "Not sold in
       // this shop"). Nothing was charged: put the items back in the bag, forget the store's
       // cached list so the product drops out now, and say which step to take.
-      if (error instanceof MedusaError && error.status < 500 && /not sold in this shop/i.test(error.message)) {
+      if (notSoldHere(error)) {
         this.storeCache.delete(store.key);
         await cancelBeforePayment('An item is no longer sold in this shop (Medusa).');
         throw new ConflictException('An item in your bag is no longer sold here. Nothing was charged. Your items are back in your bag: remove the one marked no longer offered, then check out again.');

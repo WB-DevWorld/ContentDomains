@@ -27,7 +27,7 @@ const W = `variant_${'C'.padEnd(26, '0')}`; const OTHER = `med-cetech-${W}`;
 const second = { ...product, id: `prod_${'D'.padEnd(26, '0')}`, title: 'Satin scarf', variants: [{ ...product.variants[0], id: W }] };
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 
-let carts = 0; let named = true; let flat = true; let momoOn = true; let soldOut = false; let orderDown = false; let dayPrice = 80; let quoteCarts = 0; let unit = 1000; let lowerEmails = false; let odd = false; let bulk = 0; let split = false;
+let carts = 0; let named = true; let flat = true; let momoOn = true; let soldOut = false; let orderDown = false; let dayPrice = 80; let quoteCarts = 0; let unit = 1000; let lowerEmails = false; let odd = false; let bulk = 0; let split = false; let gone = ''; let lists = 0;
 const basket = new Map<string, any>(); const orders = new Map<string, any>(); const momos = new Map<string, any>(); const sent: any[] = [];
 const goodsOf = (cart: any) => cart.items.reduce((sum: number, i: any) => sum + lineOf(i), 0);
 /** Medusa's quantity price: from three of the same, each costs `bulk` less. */
@@ -52,6 +52,8 @@ const view = (id: string) => {
 const fetcher = async (url: string, init: any = {}) => {
   const at = new URL(url); const path = at.pathname; const body = init.body ? JSON.parse(init.body) : null;
   if (path === '/store/regions') return Response.json({ regions: [{ id: 'reg', currency_code: 'ghs' }] });
+  if (path === '/store/products') lists++;
+  if (path === '/store/carts' && gone) return Response.json({ type: 'not_allowed', message: gone }, { status: 400 });
   if (path === '/store/products') return Response.json({ products: [product, second], count: 2 });
   if (path === '/store/payment-providers') return Response.json({ payment_providers: [{ id: 'pp_paystack_paystack' }, ...(momoOn ? [{ id: 'pp_momo_momo' }] : [])] });
   if (path === '/store/carts') { const id = `cart_${++carts}`; basket.set(id, body); if (body.metadata.matlao_quote) quoteCarts++; return Response.json({ cart: { id, total: goodsOf(body), ...itemsOf(body) } }); }
@@ -117,7 +119,7 @@ before(async () => {
   for (const name of [...all, '0119_shop_delivery_options_momo.sql']) await pg.exec(await readFile(new URL(name, dir), 'utf8'));
   await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
 });
-beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; unit = 1000; lowerEmails = false; odd = false; bulk = 0; split = false; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
+beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; unit = 1000; lowerEmails = false; odd = false; bulk = 0; split = false; gone = ''; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
 
 test('the migration moves the pickup desk only where it was still the first example', async () => {
   const desk = async () => (await sql.query("SELECT value->>'pickupDesk' AS d FROM commercial_settings WHERE key='shop'")).rows[0].d;
@@ -184,6 +186,17 @@ test('M-158: line amounts are rounded to add up, and refused when they do not ma
   assert.equal(medusaLineAmounts(cart([{ variant_id: 'a', quantity: 2, total: 20 }]), [want[0]], 20), null, 'another number than the bag');
   assert.equal(medusaLineAmounts(cart([{ variant_id: 'z', quantity: 3, total: 20 }]), [want[0]], 20), null);
   assert.equal(medusaLineAmounts({ id: 'c' }, want, 20), null);
+});
+
+test('M-158: an item that left the shop is named, and the shop list is read again', async () => {
+  const who = await buyer(); gone = 'Not sold in this shop: "Body wave bundle". Remove it from your basket to continue.';
+  const before = lists;
+  await assert.rejects(shop.checkoutOptions(who, 'cetech'), (e: any) => e.getStatus() === 409 && e.message === 'Body wave bundle is no longer sold here. Remove it from your bag to continue.');
+  await shop.bag(who); assert.equal(lists, before + 1, 'the old list is forgotten');
+  gone = 'Not sold in this shop: "Body wave bundle", "Satin scarf". Remove them from your basket to continue.';
+  await assert.rejects(shop.checkoutOptions(who, 'cetech'), /Body wave bundle and Satin scarf are no longer sold here\. Remove them/);
+  gone = 'Not sold in this shop'; await assert.rejects(shop.checkoutOptions(who, 'cetech'), /An item in your bag is no longer sold here/);
+  gone = 'Something else'; await assert.rejects(shop.checkoutOptions(who, 'cetech'), (e: any) => e.getStatus() === 503);
 });
 
 test('prices are read again when the bag changes, and drop to zero from GHS 10,000', async () => {
