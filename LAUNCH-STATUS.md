@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 04:19 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 04:02
+**Last updated:** 24 Dec 2026, 04:33 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 04:32
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -147,6 +147,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 04:33.** Staging runs 27e41a1, with PR 281. We are rehearsing it for matlao.com in place of fdbbec5, so that one release is enough before the shop opens. PR 284 (help and wallet pages) is merged. PR 282 (team seats, switched off) is in its checks.
 - **24 Dec, 04:19.** PR 280 (two currencies and named sellers, switched off) is merged as 22228d6.
 - **24 Dec, 04:19.** Staging runs 39a76d1 (fdbbec5 plus notes). PR 280 (two currencies, switched off) is in its last check. The first matlao.com release waits for the owner.
 - **24 Dec, 04:03.** PR 281 is merged: bag lines at Medusa's own amounts, and Medusa's two points of 02:54. It must be on matlao.com before the shop opens, in a second release. Read the other repositories: Medusa 2.24.3 passes 29 of 29 with fdbbec5; ERPNext now plans one production update. No change for the first release.
