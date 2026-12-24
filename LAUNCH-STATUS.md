@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 22:01 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 22:03 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 21:51
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -49,7 +49,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| **Merge queue** (the owner, 24 Dec, 21:35: merge the pending pull requests until 05:35 on 25 Dec) | All of it is now one package, [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), so that staging needs one release: 295 and 294 (specifications, units, sale prices and condition on product pages), 296 (the "made with AI" mark on photos), 297 and 292 (documents), 298 (page visits in the shared Umami) and our containers starting again after a Docker crash. **Counting stays off** until one repair found in review is in and the owner approves the privacy wording |
+| **Merge queue** (the owner, 24 Dec, 21:35: merge the pending pull requests until 05:35 on 25 Dec) | All of it is now one package, [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), so that staging needs one release: 295 and 294 (specifications, units, sale prices and condition on product pages), 296 (the "made with AI" mark on photos), 297 and 292 (documents), 298 (page visits in the shared Umami) and our containers starting again after a Docker crash. The fault the review found is repaired in the package (302). **Counting stays off** until the owner approves the privacy wording |
 | When it reaches staging | On our turn on the shared staging server, with 10 GB free or more (AccessLobby issue 367): tonight if there is room, otherwise after about 00:30 |
 | matlao.com | Stays on `27e41a1`. None of this goes there without the owner's typed approval of a named commit |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
@@ -177,6 +177,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 22:03.** The merge package (PR 299) now includes the repair of the visit-counting fault. Review and owner approval are recorded; it waits for GitHub's checks, whose queue is busy, and for its turn on the shared staging server.
 - **24 Dec, 22:01.** Both sites healthy. The checks of the merge package (PR 299) are queued at GitHub.
 - **24 Dec, 21:56.** The merge queue is now one tested package (PR 299); its independent review passed and its checks are running. The review found one fault to repair before visit counting may ever be switched on; counting is off. All repositories read at 21:51. ERPNext: work for its update before the opening closes on 25 December, 20:00.
 - **24 Dec, 21:40.** The oldest updates moved out of this page into its history on GitHub, because the page had almost reached GitHub's size limit. The copy on the owner's computer was checked at 21:39 and refreshes every 15 minutes.
