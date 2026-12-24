@@ -453,27 +453,45 @@ a scrubbed message, the stack, route pattern, method, status, request id and rev
 At most one report a minute per error and place; a failed delivery logs
 `error_report_failed`. An unusable DSN is ignored and the API logs `error_dsn_ignored`. The app also posts uncaught browser errors to `POST /api/client-errors` (at most 5 a page load, each message once, none from extensions or other sites' scripts); the API passes them on as `source: web` with the page path pattern (ids replaced), at most 30 a minute from everyone, and answers 204 whether GlitchTip is set up or not.
 
-**Umami's containers.** `ops/compose.analytics.yml` runs Umami with its own Postgres as
-the Compose project `matlao-analytics`, joined to Matlao's internal network
-(`MATLAO_NETWORK`, default `matlao_internal`; production is `matlao-prod_internal`):
+**Site analytics (shared Umami, M-164).** Matlao counts page views in the one Umami that
+serves all of the owner's sites, at `https://visits.cetechbpa.com` (Monitoring-Stack, its
+`visits` part). Matlao runs no Umami of its own and has no Umami settings file. Its two
+websites already exist there; their ids are not secret:
 
-```sh
-sudo install -m 600 /dev/null /etc/matlao/analytics.env   # then fill it, see below
-docker compose -p matlao-analytics -f ops/compose.analytics.yml --env-file /etc/matlao/analytics.env up -d
-```
+| Environment | `UMAMI_WEBSITE_ID` in that server's Matlao env file |
+|---|---|
+| staging | `34a59d24-e1f9-4036-9557-3d8539690faa` |
+| production | `d7d17294-2875-4dec-a6a0-66923d1848d5` |
 
-`analytics.env` holds `UMAMI_IMAGE` (pinned by digest) and optionally `MATLAO_NETWORK`.
-Secrets go in the root-only file `/etc/matlao/umami.env` (`POSTGRES_PASSWORD`,
-`DATABASE_URL` for `umami-db:5432/umami` with that password, `APP_SECRET`). Umami's
-dashboard listens on 127.0.0.1:3300 only: open it through an SSH tunnel.
+Setting the id and recreating web turns counting on; unset means an empty loader and no
+counting. Do not set it before the privacy notice names the counting (section 3) and the
+owner has said when counting starts. Pages load `/stats-loader/`, which first defines a
+filter and then adds Umami's tracker from `/stats/script.js` (a build-time rewrite to
+`UMAMI_INTERNAL_ORIGIN`, by default the shared address, set in `ops/Dockerfile.web`).
+Page views post to `/stats/api/send`. The `stats-send` route passes on only page views for
+this server's own website id, runs the same filter again (a visitor can skip the browser one),
+removes anything the visitor claims about their address or device, and sets the visitor's
+address itself: in the page view's `ip` field, which Umami reads before any header, and in
+`X-Visitor-Ip`, which the shared Umami is reported to read first (Monitoring-Stack PR 4; not
+checked from this repository). If the shared Umami takes the country from Cloudflare's headers
+instead, every visit would show the server's country: the two-network check below catches it.
+That address is `CF-Connecting-IP` when `AUTH_TRUST_CF_CONNECTING_IP=true` (only behind
+Cloudflare, as for the API), otherwise the last `X-Forwarded-For` hop, which the server's own
+proxy adds. So the security policy is unchanged, no cookie is set, search strings and
+#hashes are left out and Do Not Track is respected. The filter drops every page that can
+hold an order, a person or a private link (account, settings, orders, payment, wallet,
+bookings, staff pages, share links and others, listed in `site-stats.ts`) and any path with
+an id or code in it, never sends the page title (it can hold a member's name), replaces a maker's name with a pattern, and keeps only the site of a
+referrer. Umami keeps no cookie, gives a visitor a number that changes every day, and keeps
+data 25 months.
 
-**Site analytics (Umami).** In Umami add the website (domain of this server) and copy its
-website id into the Matlao env file as `UMAMI_WEBSITE_ID`; recreate web. Pages then load
-`/stats-loader/`, which adds Umami's tracker from `/stats/script.js`; visits post to
-`/stats/api/send`. Both are rewrites to `matlao-umami:3000` on the private network, so
-the security policy is unchanged, the Umami dashboard has no public route, no cookie is
-set, search strings and #hashes are left out and Do Not Track is respected. Unset means
-an empty loader and no tracking.
+To check on staging: open a public page from two different networks (for example Wi-Fi and
+mobile data), and one `/profile/` page, then in the shared Umami the staging website shows two visitors
+with the right country, no page title or member name anywhere, and `docker ps` on the staging server shows no Umami container.
+
+Earlier servers may still run the `matlao-analytics` Compose project from before M-164
+(`docker compose -p matlao-analytics ls`); stop and remove it only with the owner's yes,
+because its database holds any visits counted there.
 
 Sources:
 [Docker network aliases](https://docs.docker.com/reference/compose-file/services/#aliases),

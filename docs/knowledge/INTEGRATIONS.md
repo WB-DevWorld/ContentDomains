@@ -16,7 +16,7 @@ Every outside service, what passes between us, and what happens when it fails. R
 | **Browser push services** | Notices on devices | A short notice, encrypted | The notice is still in the app | `apps/api/src/push/` |
 | **GeoNames, CountryStateCity** | Weekly place list | Nothing about members | The old list stays. Staff approve each import | `apps/api/src/places/` |
 | **OpenFreeMap** | Map drawing in the area picker | The browser asks for map tiles | The person picks the area by name | [web config](../../apps/web/next.config.ts) |
-| **Umami, Prometheus, GlitchTip** | Visits, health figures, error reports | Page patterns, counts, cleaned error text | Nothing for members | [Operations](../OPERATIONS.md#metrics-error-tracking-and-site-analytics-m-125) |
+| **Umami, Prometheus, GlitchTip** | Visits (the owner's shared Umami, M-164), health figures, error reports | Public page addresses with the country, city, device and language of each view; counts; cleaned error text | Nothing for members | [Operations](../OPERATIONS.md#metrics-error-tracking-and-site-analytics-m-125) |
 | **GitHub** | Code, checks, images | | No new release. The running app is not affected | [Delivery](../DELIVERY.md) |
 
 ## Behind the shop
