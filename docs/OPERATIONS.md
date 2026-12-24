@@ -273,14 +273,17 @@ check or build) is given up after three attempts (`deploy-attempts`). A commit w
 checks at all shows `ci=none` in the status file and waits for the next merge; fix the cause, then retry by hand with `--sha`. After a
 successful release the script keeps the three newest build folders and Matlao image tags
 (`MATLAO_KEEP_RELEASES`, at least 2, always including the running and previous release).
-Blobs in the local registry are not garbage-collected; watch free disk space.
+Blobs in the local registry are not garbage-collected; watch free disk space, and see
+[Storage on the servers](STORAGE.md) before removing anything there or running Docker commands by hand (M-160).
 A release does not start with less than `MATLAO_MIN_FREE_MB` (4,000) free; the status file
 then says "waiting for disk space", and the timer tries again by itself once there is room.
 
 `matlao-backup.timer` runs [backup-nightly.sh](../scripts/backup-nightly.sh) at 02:30 UTC:
 dump, checksum, restore check and, once `MATLAO_BACKUP_COPY_CMD` is set, an off-host copy.
 Nothing is deleted until `MATLAO_BACKUP_KEEP_DAYS` (at least 7) is set (M-039). Until an
-off-host copy exists, backups live only on the staging host.
+off-host copy exists, backups live only on the staging host. Leave it unset on staging until
+rule 4 in [Storage on the servers](STORAGE.md) is met: it deletes by age alone, and would also remove the
+backup that belongs to a kept release.
 
 Install or update, as root on the staging host, from the reviewed checkout:
 
