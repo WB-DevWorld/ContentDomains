@@ -1,0 +1,91 @@
+# Known issues and technical debt
+
+What was weak, unproven or unfinished on 23 December 2026 at `4c40f91`. Part of the [retrospective](README.md). Small page faults are kept in the [experience audit](../quality/EXPERIENCE-AUDIT.md) and are not all copied here. For the state today check the code and the [implementation status](../handoff/IMPLEMENTATION_STATUS.md).
+
+**How to use it.** Keep each TD number. When something is fixed, move its row to [Fixed](#fixed) with the pull request. "Now" means before or during the pilot.
+
+## Not proven yet
+
+These are gaps in evidence. The code may be right.
+
+| ID | What has not been shown | Why it matters | Evidence | When |
+| --- | --- | --- | --- | --- |
+| TD-01 | A signed-in order on the launch versions: bag, delivery, payment, stock, dispatch, refund | It is the launch. Earlier versions took test orders ([history](PROJECT_HISTORY.md#test-orders-that-did-work)) | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) | Now |
+| TD-02 | A plan paid through Medusa | Plans cannot open that way before it passes | M-150 | Now |
+| TD-03 | Manual Mobile Money, including a rejected payment and a large screenshot through the web server | A size limit could refuse real proof | M-151 | Now |
+| TD-04 | Bookings, ads, surveys and data plans used by a signed-in person | They were tested by code only | EA-039, M-132 to M-135 | Before each is promoted |
+| TD-05 | A real waitlist email from request to arrival, and mail after the library upgrade ([PR 245](https://github.com/WB-DevWorld/ContentDomains/pull/245)) | Invitations depend on it | M-104 | Now |
+| TD-06 | A real suspension arriving from AccessLobby | Safety | [PR 262](https://github.com/WB-DevWorld/ContentDomains/pull/262) | Now |
+| TD-07 | A first-time person, a cheap phone, a screen reader, 200% text | The standard asks for it | EA-029, EA-030, EA-045, EA-047 | Now |
+| TD-08 | Capacity on the real server | Figures are from a local copy | M-116 | Before opening sign-up |
+
+## Delivery and running
+
+| ID | Issue | Effect | Suggested fix | When |
+| --- | --- | --- | --- | --- |
+| TD-10 | No browser journey tests | Faults reach staging and wait for a person | Five journeys in CI and after each staging release | Now |
+| TD-11 | No automation identity on staging | Signed-in checks wait for the owner | Ask AccessLobby for a staging-only one | Now |
+| TD-12 | GitHub does not enforce the merge rules: no ruleset, auto-merge off. The `Governance` and `Dependency auto-merge` workflows end in `startup_failure` every time: 23 of 23 and 12 of 12 in the latest 100 runs on 24 December | Owner approval and second review are not checked by any machine | The owner's two steps in [DELIVERY.md](../DELIVERY.md#switching-it-on), in that order | Now |
+| TD-13 | No alert when a release or backup fails, or when none has succeeded; no outside check that the site is up | Failures were found by chance ([PR 253](https://github.com/WB-DevWorld/ContentDomains/pull/253), [PR 270](https://github.com/WB-DevWorld/ContentDomains/pull/270)) | Alerts, plus "no success in N hours" | Now |
+| TD-14 | Staging builds from source; production uses finished images | Staging does not prove the exact production package | Release the same image to both | Later |
+| TD-15 | Migrations are not checked for long locks | A large table could block members | A check in CI, and a rehearsal on production-sized data | Later |
+| TD-16 | Staging's backups are kept only on that server | Loss of the server loses them. Production's are copied elsewhere | Copy off the server, or accept in writing that staging can be lost | Later |
+| TD-17 | The status page and decision log are about 630 KB, with 109 rows still "In review" | Slow starts, wrong statements, conflicts | [R-05](RECOMMENDATIONS.md#r-05) | After the release |
+
+## Shop and money
+
+| ID | Issue | Effect | Suggested fix | When |
+| --- | --- | --- | --- | --- |
+| TD-22 | The server does not compare the price shown with the price charged when a sponsorship is booked, and cannot recognise a repeated request | Wrong or double charge from credit | Expected price and request key (EA-078) | Before real charging |
+| TD-23 | The wallet keeps the agreement tick when one valid amount is changed to another | Consent is not tied to the amount | Clear it on every change (EA-133) | Before real charging |
+| TD-24 | Who bears refunds of split payments is not confirmed by the provider | Possible loss on each refund | Written answer from the provider | Before bookings with money |
+| TD-25 | The shop reads at most 1,000 products from each Medusa store | Later products would not appear | Paging and search at the source (`apps/api/src/shop/medusa.ts`) | Before a large catalogue |
+| TD-26 | Same-day delivery can be chosen after closing time | A promise that cannot be kept | Medusa says when an option is closed (EA-093) | Now |
+| TD-27 | Hiding a product waits for every connected store | Slow staff action | Hide first, refresh afterwards | Later |
+| TD-28 | Cards do not renew by themselves; extra seats are not charged | Members must act each month | Build after plans are proven | Later |
+
+## Product and content
+
+| ID | Issue | Effect | Suggested fix | When |
+| --- | --- | --- | --- | --- |
+| TD-30 | "Hair" is written into the article prompt, the ready list and shop defaults | A second subject would get hair articles | Per-subject settings and a readiness list; review `feat/content-domains-extension` | Before a second subject |
+| TD-31 | Rankings have no researched, published lists | An empty promise on a main menu item | Publish a few well-sourced lists, or say "coming" | Now |
+| TD-32 | Data plans describe reports that do not exist | Trust | Keep checkout closed | Before selling |
+| TD-33 | Policies are in force without a lawyer's review. The owner accepted this on 23 December (M-152) | Legal risk, especially on returns | One review of all texts, when the owner chooses | Later |
+
+## Code
+
+| ID | Issue | Effect | Suggested fix | When |
+| --- | --- | --- | --- | --- |
+| TD-40 | Very large files: `content.service.ts` 2,332 lines, `shop.service.ts` 1,799, `promotion.service.ts` 1,219 | Conflicts and slow review | Split by journey when next changed | Later |
+| TD-41 | 37 style files, 495 hard-coded colours, unused old styles (EA-010, EA-012) | Inconsistent look, surprises from order | Tokens, one file per part, delete unused | Later |
+| TD-42 | Most database tests run in an in-process database (49 of 71 API test files mention it) | Rights and version differences can hide | Run persistence tests on PostgreSQL 17 as the runtime role | Now for new tests |
+| TD-43 | Some web tests only look for words in source files | They pass while the page is wrong | Replace with tests that act, starting with money pages | Later |
+| TD-44 | `write-limits.test.ts` can fail when the clock passes a minute | False alarms | Pass the time in | Now, small |
+| TD-45 | Library updates wait: [PR 243](https://github.com/WB-DevWorld/ContentDomains/pull/243) and [PR 278](https://github.com/WB-DevWorld/ContentDomains/pull/278) | Slow drift | After the release. Keep the test database at the servers' major version | Later |
+
+## Privacy and safety
+
+| ID | Issue | Effect | Suggested fix | When |
+| --- | --- | --- | --- | --- |
+| TD-50 | Git history still holds operational details removed from current files (M-141) | Public knowledge | Treat them as public; change what depends on them being secret | Now |
+| TD-51 | New tables must be added by hand to account deletion and download | Missed data | A test that lists every such table (L-16) | Now |
+| TD-53 | Deleting an account or a post leaves some text behind: article versions, the caption and article of deleted posts, the body of deleted comments, the details of archived offerings and a few old account numbers (M-152) | The privacy notice says so, but members expect it gone | Erase them, clean existing rows, then shorten the notice. Owner path | Now |
+| TD-52 | No rule for how long original uploads are kept, and the storage clean-up for downgraded plans only records | Cost and privacy | The owner's rule, then a job with a dry run | Later |
+
+## Conflicts found in the notes
+
+| ID | Conflict | What we did |
+| --- | --- | --- |
+| TD-60 | EA-131 named two different findings: the wallet tick in [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276) and shop descriptions in [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277) | Settled on 24 December: the shop keeps EA-131 and the wallet finding is EA-133 |
+| TD-61 | EA-028 says the browser security policy only reports. `apps/web/next.config.ts` enforces it (M-085, [PR 110](https://github.com/WB-DevWorld/ContentDomains/pull/110)) | Corrected in the audit with this folder |
+| TD-62 | The status page still pointed at [PR 1](https://github.com/WB-DevWorld/ContentDomains/pull/1) and 11 December as the current state | Corrected with this folder |
+| TD-64 | The parity report of 12 December ([Document 6](../design/06-V10-PARITY-RECHECK-2026-12-12.md)) was written before most of the later work merged and is still easy to quote | Read it as history. A fresh comparison on staging has not been recorded as complete |
+| TD-63 | [AGENTS.md](../../AGENTS.md) and [DELIVERY.md](../DELIVERY.md) say agents turn on auto-merge; the repository setting is off | Listed as TD-12. The rule itself is unchanged |
+
+## Fixed
+
+| ID | Fixed by |
+| --- | --- |
+| TD-20, launch products showed code marks in their descriptions | [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277), 24 December. Not yet looked at on staging for this record |
+| TD-21, a plan could start from a test payment if modes were mixed | [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275), 24 December |

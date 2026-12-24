@@ -1848,3 +1848,13 @@ A member who opened a post with its link can now comment, like and report there,
 - **Sixteen lessons, XL-009 to XL-024,** are in [CROSS-APP-LEARNING.md](../quality/CROSS-APP-LEARNING.md), each marked tested, fault found and fixed, fault found and partly fixed (XL-018: the wallet keeps the tick between two valid amounts, EA-133), or judgement. The wording and the marks are the agent's.
 - **The private Chameleon master has a new edition of 23 December** with these lessons as chapter 9. The 21 December edition is kept. The Constitution, its 20 pillars and 34 requirements are unchanged.
 - **Nothing is made a portfolio-wide rule by this.** Each product adapts the lessons and records its own result. The agent suggests sharing a pattern as standard only after a second product succeeds with it (ACT-13 in the private Chameleon master, a proposal).
+
+## M-155 · 23 December 2026 · A retrospective in the repository, updated every three days
+
+**Authority:** the owner's two requests of 23 December 2026: a full retrospective and knowledge transfer for this repository, with an adapted version in the shared storefront repository, and then to repeat it every three days, adding new findings to this repository so that other projects and teams can learn from them.
+
+- **Decision.** [docs/retrospective](../retrospective/README.md) holds the project's history, retrospective, lessons (L), what we would do differently, a second look at technical decisions, known issues (TD), recommendations (R) and an AI agent guide. It explains and links; this log, the status and AGENTS.md stay the authority.
+- **Every three days from 23 December** the new work is reviewed and only new findings are added. When there is nothing worth adding, nothing is added. Numbers are never reused.
+- **What stays out.** Names, private conversations, keys, server details and the owner's private design files. Lessons that only fit Matlao are not copied to other repositories; general ones are.
+- **Agent's choices, open to change.** The folder and file names inside it. Ease-of-use lessons stay in the cross-app record and are linked, not repeated.
+- **Alternatives.** Adding everything to this log and the status (rejected: both are already too long, see TD-17). A private document (rejected: other teams could not learn from it).

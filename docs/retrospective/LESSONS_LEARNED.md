@@ -1,0 +1,299 @@
+# Lessons learned
+
+Each lesson comes from something that happened in Matlao. Part of the [retrospective](README.md). Ease-of-use lessons are in the [cross-app record](../quality/CROSS-APP-LEARNING.md) and are not repeated. Numbers from XL-009 up arrived there with [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276) on 24 December.
+
+- [Main lessons](#main-lessons), L-01 to L-31, each with what happened and what to do.
+- [Lessons thread by thread](#lessons-thread-by-thread), one row for each of the project's 59 threads.
+
+Numbers are never reused. New lessons are added at the end of the main list.
+
+## Main lessons
+
+### Proof and testing
+
+### L-01
+
+**"Merged" is five steps away from "it works for a member".**
+- *What happened:* most of the shop was merged between 12 and 23 December, but no signed-in order had gone through the launch versions of Matlao, Medusa, Paystack and ERPNext together. Earlier versions had taken test orders ([history](PROJECT_HISTORY.md#test-orders-that-did-work)), which made it easy to believe the new ones worked too. The owner asked several times whether everything was complete, and the answer needed explaining each time.
+- *Do this:* use one word for one fact: planned, built, merged, on staging, tested by a person, live. Keep one row per member journey (not per feature) with the last date somebody finished it.
+
+### L-02
+
+**Make a test person for automation on the first day.**
+- *What happened:* agents may not type passwords, staging had an extra access wall until 18 December, and the agents' workspace could not reach staging until about 23 December. Signed-in checks waited for the owner again and again (EA-039, EA-047).
+- *Do this:* ask the identity team for a staging-only test identity that can sign in without a typed password, cannot exist on production, and can be a buyer, a seller or staff. Note that staff-managed sample accounts may not sell (EA-027), so make a normal seller too.
+
+### L-03
+
+**Test with the rights the live app really has.**
+- *What happened:* the sample-data loader wrote to a table the live role may not change. Tests passed, staging refused ([PR 118](https://github.com/WB-DevWorld/ContentDomains/pull/118)). A week later a new database function had no permission for that role, and every list of posts on staging failed ([PR 224](https://github.com/WB-DevWorld/ContentDomains/pull/224)).
+- *Do this:* connect to a real PostgreSQL as the runtime role in every database test. Add grants in the same migration that adds the table or function. `scripts/database-acceptance.mjs` now checks part of this.
+
+### L-08
+
+**Load a copy with the amount of data you hope to have.**
+- *What happened:* with 1 million posts and 100,000 members on a local copy, the feed managed 4 opens a second and search ran into its 15-second limit. Nothing had shown this before. After the fix the feed managed 72 (M-116, [PR 180](https://github.com/WB-DevWorld/ContentDomains/pull/180)).
+- *Do this:* keep a seeding script and run it before any launch and after any change to feed, search or lists. Say clearly that the result is from a copy.
+
+### L-11
+
+**Tests that depend on the clock or on luck will stop everyone.**
+- *What happened:* a test that failed about once in 100 runs blocked a staging release ([PR 177](https://github.com/WB-DevWorld/ContentDomains/pull/177)). Another compared fixed dates with the real clock and turned every pull request red on 15 December ([PR 188](https://github.com/WB-DevWorld/ContentDomains/pull/188)). The same kind of fault had stopped everyone two days earlier, from 18:05 on 13 December ([PR 112](https://github.com/WB-DevWorld/ContentDomains/pull/112)). `write-limits.test.ts` can still fail when a minute passes during the run.
+- *Do this:* pass the time in as a value. When a test fails by chance, repair it that day; never skip it.
+
+### L-12
+
+**Use the real page, on the real kind of phone.**
+- *What happened:* recordings made in the app failed ([PR 135](https://github.com/WB-DevWorld/ContentDomains/pull/135)), iPhone voice memos were refused ([PR 96](https://github.com/WB-DevWorld/ContentDomains/pull/96)) and the camera was blocked by our own setting ([PR 114](https://github.com/WB-DevWorld/ContentDomains/pull/114)). Every automated test had passed.
+- *Do this:* keep small sample files from real phones in the test set, and try record, upload and play by hand before calling a media feature tested.
+
+### Partners and money
+
+### L-04
+
+**Write money rules as worked examples and get a yes before you build.**
+- *What happened:* the booking fee changed about four times in the afternoon after it was built: a maximum was removed, the base became the service price instead of the booking fee, percentages differed by service, and a list of what sellers owe was added ([PR 221](https://github.com/WB-DevWorld/ContentDomains/pull/221), [PR 227](https://github.com/WB-DevWorld/ContentDomains/pull/227)). Who pays for a refund on a split payment was discovered only after building.
+- *Do this:* before the migration, show a small table: price, who pays what, when, what happens on cancellation by each side, and on refund. Use at least five real-looking amounts, including the smallest. Then ask for one yes. The same habit caught a promotion price where the price per view and the price per thousand did not match.
+
+### L-05
+
+**List the needs before comparing platforms.**
+- *What happened:* returns, several currencies, company accounts and other sellers came out one by one in conversation, so three shop designs were recommended within about two hours (M-117). The chosen one moved to another repository four days later (M-122).
+- *Do this:* first agree who sells, who is paid, who owns each product, how returns work, which currencies, and who runs the system. Only then compare.
+
+### L-09
+
+**A slow partner must never hold up your page.**
+- *What happened:* the shop waited for every connected store. One needed 10 to 15 seconds, so about once a minute a visitor waited 15 to 18 seconds. Now the last list is shown at once, a new one is fetched behind it, and the shop shelf waits at most 4 seconds. Some product pages, and the original WooCommerce shop, can still take longer (M-117 addendum, [PR 272](https://github.com/WB-DevWorld/ContentDomains/pull/272)).
+- *Do this:* for each partner decide the longest wait, what to show meanwhile, and which steps must have fresh facts. Price and stock are checked again before payment.
+
+### L-13
+
+**"Authorised", "completed" and "paid" are different words in every payment system.**
+- *What happened:* a manual Mobile Money order is "authorised" in Medusa at once, before anyone has seen the money (M-151). A refund accepted by Paystack stayed "requested" for ever, because nothing listened for the final answer (XL-003). A payment that arrived after 24 hours was never noticed (EA-058). Matlao could not tell test money from real money ([PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275)).
+- *Do this:* count an order as paid only when the full amount has been captured and read back from the provider. Keep looking for late payments. Carry a test-or-live mark with every payment and refuse a mismatch.
+
+### L-14
+
+**Never ask the buyer to prove a payment that your system can check.**
+- *What happened:* a stray dot in a webhook address left a paid order "waiting for payment". An "I've paid, check now" button had been the way out. It was removed, and Matlao now asks the provider by itself ([PR 199](https://github.com/WB-DevWorld/ContentDomains/pull/199), [PR 200](https://github.com/WB-DevWorld/ContentDomains/pull/200)).
+- *Do this:* treat the webhook as a hint and a scheduled check as the guarantee. After any change of address, place one test payment and close the browser before it returns.
+
+### L-15
+
+**Put the rule where the shared fact is kept.**
+- *What happened:* Matlao stopped offering two old delivery options, but an order placed directly in Medusa still used them and was split between two companies. A first version of one checkout also dropped the tag saying who owns each product (M-124, [PR 212](https://github.com/WB-DevWorld/ContentDomains/pull/212)).
+- *Do this:* the system that owns a fact also enforces its rule. For selling, "upstream can say no, Matlao can say no, only upstream can say yes" (M-130). Put an owner on every product and order line from the first day.
+
+### Data and people
+
+### L-16
+
+**A new table with personal data is not finished until deletion and download know about it.**
+- *What happened:* bookings, payouts, ads and invoices were added after deletion and download were written, and were missed ([PR 240](https://github.com/WB-DevWorld/ContentDomains/pull/240), XL-005). It nearly happened again with later tables.
+- *Do this:* add a test that lists every table with an account column and fails when one is in neither the deletion nor the "kept, because" list.
+
+### L-17
+
+**Match people by the identity provider's own number, never by email, and plan for a change of provider address.**
+- *What happened:* when staging moved to a new AccessLobby address, each person got a new, empty account. The administrator would have lost their role and been stopped by the invitation page ([plan](../ACCESSLOBBY-NEW-STAGING-SWITCH.md)).
+- *Do this:* that behaviour is right for safety. Before such a change, prepare an invitation code and a recorded way to give the first administrator their role back.
+
+### L-18
+
+**One browser can hold two people.**
+- *What happened:* after someone signed in with another account in a second tab, an open bag page kept the first person's address and phone (EA-071, found in review of [PR 251](https://github.com/WB-DevWorld/ContentDomains/pull/251)). It took four rounds of review to close every path.
+- *Do this:* tie everything on screen to the current account, and clear it when the account changes. Test with two accounts and two tabs.
+
+### Working together
+
+### L-06
+
+**Look at everything already supplied before you say it does not exist.**
+- *What happened:* an agent said organisation types had never been designed; they were in the owner's files. A place list was built from an older document ([PR 126](https://github.com/WB-DevWorld/ContentDomains/pull/126)) although a fuller decision existed ([PR 134](https://github.com/WB-DevWorld/ContentDomains/pull/134)). A status answer on rankings missed planned work because only the code was checked.
+- *Do this:* search the supplied files, the decision log, open branches and the code, and say which ones you searched.
+
+### L-07
+
+**Agree the merge order first, review the final commit, and ask for approval last.**
+- *What happened:* approvals belong to one exact commit. [PR 131](https://github.com/WB-DevWorld/ContentDomains/pull/131) lost the race to merge four times. [PR 263](https://github.com/WB-DevWorld/ContentDomains/pull/263) and [PR 269](https://github.com/WB-DevWorld/ContentDomains/pull/269) needed a new approval because other work, even notes, merged first and the branch had to take it in.
+- *Do this:* tell the others which files you change, test the merge with `git merge-tree --write-tree`, bring in `main`, finish the review, and only then ask the owner.
+
+### L-10
+
+**A status that is also a diary goes stale.**
+- *What happened:* 109 rows say "In review" although only 6 pull requests were open. Agents repeated old notes as facts, for example that a merged camera feature was missing.
+- *Do this:* replace the live status, do not extend it. Before you repeat a note, check the pull request. Close your own row after your merge.
+
+### L-19
+
+**Check the other team's own record before you say they are blocking you.**
+- *What happened:* a team's production service was reported as not live when it had been live for three days, and a task was handed to a thread that could not do it.
+- *Do this:* read the owning team's status page and date, then ask one exact question. Between teams, public status pages and "what we need from you" lists worked well on 23 December.
+
+### L-20
+
+**Check for yourself before asking the owner.**
+- *What happened:* the owner was asked for a storage key already saved, a key change that was not needed, and a DNS record already set.
+- *Do this:* test it, read the exact error, then ask only for what nobody else can do. Give one step at a time and say how you will know it worked.
+
+### Running the system
+
+### L-21
+
+**Small shell habits stop releases.**
+- *What happened:* in a script that stops on errors, `ls … | head -1` failed by chance once there were 188 backups. Releases stopped just after the backup, and the backup check stopped too ([PR 270](https://github.com/WB-DevWorld/ContentDomains/pull/270)). The disk was also 99% full.
+- *Do this:* avoid cutting a pipe short in scripts with `pipefail`. Check free space before building. Delete old build files. Test scripts with hundreds of files, not three.
+
+### L-22
+
+**If nobody is told, nobody knows.**
+- *What happened:* staging did not take [PR 253](https://github.com/WB-DevWorld/ContentDomains/pull/253), and the backup check had stopped, until somebody looked.
+- *Do this:* send an alert when a release or backup fails, and also when no success has been seen for a set time. After your own merge, check that staging shows your commit.
+
+### L-23
+
+**Decide which files are public, and give those a lasting address.**
+- *What happened:* every photo view made a new private link, so nothing could be cached and a daily provider limit blanked staging ([PR 189](https://github.com/WB-DevWorld/ContentDomains/pull/189), M-118).
+- *Do this:* keep originals private. Give finished public pictures names that never change and let the network cache them. Stop serving them when a post stops being public. Watch provider limits.
+
+### L-24
+
+**A shared server and a public repository both need care that a private project does not.**
+- *What happened:* signing out of an image store on a shared server removed a login other apps used. Handoff notes in this public repository contained operational details that Git history still keeps (M-141).
+- *Do this:* change only your own files, containers and settings on a shared machine. Keep operations notes private, and scan documents as well as code before every push. Give people a file to type a secret into; never repeat it in a chat or a log.
+
+### L-25
+
+**Let teams tell each other directly, in public, instead of through the owner.**
+- *What happened:* for days the owner copied messages by hand between the Matlao, AccessLobby, ERPNext and Medusa teams. On 23 December the owner pointed out that every team has a repository and could post its status there. The public status pages began that day.
+- *Do this:* on the first day give each team one public page: what is live, what is next, what we need from whom. Send the owner only decisions.
+
+### L-26
+
+**A check that never starts is not a check.**
+- *What happened:* the workflows that should enforce the owner's approval and the second review were merged on 21 December and have ended in `startup_failure` in every run we looked at. GitHub blocks their trigger in public repositories unless a setting allows it ([DELIVERY.md](../DELIVERY.md#switching-it-on)). The other checks were green, so it was easy to miss.
+- *Do this:* after adding a check, open a pull request that must fail it, and see it fail. Look again after a change at the provider.
+
+### L-27
+
+**Do not let one computer be the only way in.**
+- *What happened:* some staging work stopped whenever one person's computer was not available.
+- *Do this:* let the servers fetch their own releases (as staging now does, M-038), and give automation its own limited access. Keep people for the steps only they may do.
+
+### L-28
+
+**Read the advice you already have before you ask for more.**
+- *What happened:* the release review of 8 December already said to prove one real account and one real post first, to keep simulated evidence apart from real evidence, to use separate words for committed, built, deployed and accepted, and to test with a second person. The same lessons were learned again two weeks later (L-01, L-02).
+- *Do this:* turn a review's advice into rows with an owner and a finish line, or write down why it is not followed. A review nobody tracks is lost.
+
+### L-29
+
+**The approved design is the target. What the system cannot do yet is work, not a reason to change it.**
+- *What happened:* an early instruction said to match the prototype "as closely as the existing real API allows", and the owner refused it: build the missing parts. Before that, prototype v8 changed the brand colours without being asked and looked too much like one well-known app; v9 then felt like a directory. v10 brought the approved mark and colours back.
+- *Do this:* list what was approved and may not change. After a redesign, show the differences yourself, including the ones nobody asked for.
+
+### L-30
+
+**The browser may ask twice.**
+- *What happened:* the installed app's background worker sent each sign-in visit a second time. The one-time answer had been used, so people who had signed in correctly saw "This sign-in expired". The cause was a speed setting called navigation preload.
+- *Do this:* keep sign-in, payment returns and other one-time addresses out of the background worker, and test them with the app installed.
+
+### L-31
+
+**Many merges in a row can stop every release.**
+- *What happened:* on 13 December each merge cancelled the checks of the one before, so no version was ever fully checked and staging stood still for about 40 minutes while work went on ([PR 140](https://github.com/WB-DevWorld/ContentDomains/pull/140)). Each release also left the site without a web server for about 17 seconds; changing the order cut that to under 0.6.
+- *Do this:* never cancel a run on the main branch. Release the newest version that passed. Measure the gap during a release.
+
+## Lessons thread by thread
+
+What each thread set out to do, the main difficulty, and the advice that follows. How fully each was read is in the [coverage table](README.md#threads). The last column names the main lesson it supports.
+
+### Building and reviewing the product
+
+| Thread | Task | Difficulty | Practical advice | See |
+| --- | --- | --- | --- | --- |
+| Review and fix Matlao web app | Take over the prototype, review it, finish the connected app | First review contained 11 errors; two versions of each screen doubled the work | Mark each finding "confirmed" or "possible" with a file and line. Remove the second version first | L-06 |
+| Audit v10 against staging and set design standards | Compare the prototype with staging | Features thought "off on purpose" were left out, so the result looked too good. Later parts were merged before anyone tried them on staging | List every feature from the source first, and let the owner decide what to leave out | L-06, L-29 |
+| Audit Matlao staging against v10 | Click through every page | About 26 faults that tests had not shown | Do a full click-through after the first ten merges, not after a hundred | L-01 |
+| Fix last staging audit leftovers | Close the remaining faults | A note called a merged feature missing; a late-loading style undid a fix | Check the current code before fixing. Give styles a clear order | L-10 |
+| Review Matlao before first users | Judge readiness | Verdict: not ready for open sign-ups; a pilot of 10 to 20 people | Agree the pilot's size and entry rules before building for everyone | L-01 |
+| Get Matlao ready for real users | Finish sign-in, staging and first use | Small faults appeared only in a full journey as staff and member | Walk one whole journey in each role before polishing pages | L-02 |
+| Match post page and popups to v10 | Match one important page, remove popups | "Matches" was judged by memory at first | Put both versions side by side at four widths and list the differences | L-12 |
+| Redesign Community pages and Studio | Better pages and posting steps | iPhone voice memos were refused | Test uploads with files from real phones | L-12 |
+| Redesign the Rankings page | Show the ranked list at once, with pictures | Only 2 of 10 places had a photo with real sample data | Design for missing pictures; label a similar one honestly | L-12 |
+| Make Admin and Rankings tabs scale | Arrows for long tab rows, then many countries | The owner asked about 120 countries; a hidden limit of 200 lists would have dropped some | Ask "what if there are 100 times more?" before building a list | L-08 |
+| Improve Matlao admin and set its principles | Order 21 staff tabs | Another change to the same tab row was waiting; a one-word "yes" could mean three things | Group by job. When an answer is unclear, ask once with clear choices | L-07 |
+| Improve member names, handles and staff controls | Let people change names; give staff safe controls | A page suggested that name changes carried over when they did not; three clashes with `main` | Store where a value came from, so a refresh never overwrites a person's own choice | L-15 |
+| Finish locations in Studio posting | Let people post from any area | Built from an older document; the import then copied 50 places | Read all sources first. After an import, look for duplicates | L-06 |
+| Complete every unfinished Matlao feature | Work through 95 features | One change merged before its last checks; one release silently did not happen | Wait for every check. Confirm the commit on staging after each merge | L-22 |
+| Turn on every switched-off Matlao feature | Switch staging features on | Some were off because an outside account or decision was missing | Record for each switch who can turn it on and what it needs | L-20 |
+
+### Design, quality and ease
+
+| Thread | Task | Difficulty | Practical advice | See |
+| --- | --- | --- | --- | --- |
+| Make Matlao's quality standard permanent | One standard for every change | The first check only counted ticked boxes; three people pages were nearly the same | Check stable question numbers, and have a person or second agent judge the answers | XL-001 |
+| Review Chameleon UI-UX files and plan | Read the owner's design standard and use it | A claim of full coverage missed four requirements | Compare by number, one by one, before saying "all" | L-06 |
+| Improve Matlao shop design and customer journey | Clear shelf, product, bag and orders | Review found five blocking faults and a privacy fault between two accounts | Plan review time for money and personal data. Test two accounts in two tabs | L-18 |
+| Make the Promote page simple to use | Turn a long form into three steps | Cutting words was not enough; several jobs shared one page | Give each job its own page (XL-009 to XL-012) | XL-009 |
+| Check every sign-in and join link | Make each way in clear | The approval was lost twice because other work merged first and had to be taken in | Agree the order first. Keep the person's place through sign-in | L-07 |
+| Maximise Matlao app installs on every device | Offer installing on each phone type | The staging access wall blocked the install files; the card covered buttons | Test install outside any access wall. Never cover the work | XL-015 |
+
+### Shop, payments and income
+
+| Thread | Task | Difficulty | Practical advice | See |
+| --- | --- | --- | --- | --- |
+| Build plans and WooCommerce billing | Plans, prices and payments | A late Mobile Money renewal got stuck | List every date a payment can arrive: early, on time, late, twice | L-13 |
+| Build Matlao's shop, ads and revenue features | Shop, promotion, wallet and reports | Refund and permission rules changed several times | Agree examples before building | L-04 |
+| Build CETECH's Medusa shop for Matlao | A proper shop backend | Three designs in one evening; stock was one minute behind | List the needs first. Check stock again when the order is placed | L-05 |
+| Hand off Matlao Medusa shop to CETECH_Medusa | Move the shop backend to its own team | Matlao still depended on it | Move Git history, write down every call used, keep server details out of the public repository | L-24 |
+| Write ERPNext, PIM and commerce handover | Give another team a complete start | Two agents worked in the same repository, and notes disagreed about what was installed | Say who owns what. Mark claims "read in code" or "told" | L-19 |
+| Audit the ERPNext, PIM and commerce ecosystem | Read-only check of all systems | No enforced product owner, no returns, no single price engine | Fix ownership first; everything else depends on it | L-15 |
+| Move Matlao shop to one checkout | One payment for a mixed bag | The first version narrowed too far and lost owner tags; direct orders avoided the rule | Repeat the rule back in one sentence before building. Enforce it in the shared system | L-15 |
+| Fix Matlao shop order and delivery gaps | Follow an order after payment | No phone number, no refund step, late payments ignored | Trace one order to delivery and to refund before calling checkout done | L-13 |
+| Add new delivery options and manual MoMo | Real delivery choices and payment by hand | "Authorised" looked like "paid"; one slow store held up the shop | Only captured money is paid. Limit every wait | L-09 |
+| Take Matlao plan payments through Medusa | Third payment route for plans | Tested only with a pretend provider; test and real money looked the same | Keep the old route until the new one has passed. Carry a test-or-live mark | L-13 |
+| Create Matlao's trust and returns policies | Returns, delivery and protection rules | Legal research changed the first advice on opened hair | Read the law before writing the promise, and say when no lawyer has reviewed it | L-04 |
+| Build bookings with deposits and fees | Appointments with a fee | Fee rules changed about four times after building | Worked examples and one yes first | L-04 |
+| Build Matlao Ads sponsorships and native ads | Sponsored places and honest reach figures | A missing database permission broke all post lists on staging | Test as the live role. After each release open the feed signed out | L-03 |
+| Rank Matlao's ways to make money | Compare ways to earn | Time was guessed in months before the code was read; one price did not add up | Read the code before estimating. Do the sum out loud | L-04 |
+| Launch Data and Intelligence plans | Sell research and data | The page sells reports that do not exist yet | Keep checkout closed until the first report is ready | L-01 |
+| Ready Matlao for global users and payments | Countries and currencies | The local payment account cannot charge in dollars | Show other currencies as a guide and say what will be charged | L-13 |
+| Learn from leading commerce and social platforms | What to copy and avoid | A wallet that pays out, or holding sellers' money, may need a licence | Ask the legal question before the feature. Let a licensed provider hold the money | L-05 |
+| Choose email providers for the ecosystem | One plan for all apps | New accounts have low daily limits | Check limits against the first campaign. Keep the sender behind one interface | L-09 |
+
+### Running, speed and data
+
+| Thread | Task | Difficulty | Practical advice | See |
+| --- | --- | --- | --- | --- |
+| Plan Matlao's next work and cleanup | Clean up and open matlao.com | A stray dot in a webhook address, a key asked for twice, a shared login removed | Check yourself first. Touch only your own things on a shared server | L-20 |
+| Get Matlao ready for 26 December | Bring five teams to one launch | Fixed clock times kept slipping | Agree an order of steps, each with a pass condition. Keep a public status page | L-19 |
+| Review Matlao fully before taking over | Full independent review | About 200 pull requests in two weeks, no browser tests, rules nobody enforced | Turn on the checks and protections before scaling up the number of agents | L-01 |
+| Speed up pages with many API calls | Fewer requests | Pages loaded data before and again after sign-in was known. A wrong rule was saved in shared notes | Count on staging before and after. Let the author check the lesson | L-08 |
+| Check Matlao can handle 20,000 daily users | Find the limits | Faults appeared only with a million posts | Seed first, then measure, then fix the slowest thing | L-08 |
+| Design Matlao's media storage and delivery | Affordable, fast photos | A shared storage project was still empty | Build behind an interface now; do not wait | L-23 |
+| Fix missing images on Matlao staging | Bring photos back | A daily limit, not a code fault; the fix waited two days to merge | Read the provider's exact error. Use standing permission when it covers the case | L-23 |
+| Assess a server for Matlao production | Size a server | The choice changed five days later; two old points were reported as open | Date every assessment and close it when the decision changes | L-10 |
+| Move Matlao staging to new AccessLobby | Change sign-in address | Everyone would get a new account, and staff would lose access | Prepare the first administrator's way back before the change | L-17 |
+| Accept AccessLobby's new token format | Check one changed field | It already worked, but nothing proved it | Pin both forms in a test before the other side changes ([PR 174](https://github.com/WB-DevWorld/ContentDomains/pull/174)) | L-19 |
+| Seed staging with test accounts and posts | Sample data for each feature | Live role refused it; sample accounts cannot sell | Test as the live role. Include one normal buyer and one normal seller | L-03 |
+| Design Matlao's data, analytics and ads stack | Choose data tools | An error tracker was built, then removed, because one already ran | Ask what already runs. Record decisions in your own database first | L-05 |
+| Set up analytics and hide token on staging | Two server settings | The thread could not reach what it needed, and it stalled | Keep access instructions in one private, current place | L-24 |
+
+### Members, growth and content
+
+| Thread | Task | Difficulty | Practical advice | See |
+| --- | --- | --- | --- | --- |
+| Make invites prominent and build referrals | Invitations and their source | Lost the merge race four times; no email could be sent yet | Hold other merges for a large change. Check the whole path, including the email | L-07 |
+| Gather Matlao marketing and adoption plans | Plan the first members | Open choices: how many staff-made posts, how AI use is shown to search engines | Settle these before seeding content, not after | L-20 |
+| Add light surveys across Matlao | Short questions in the app | Two places belonged to pages that did not exist yet | Build the question with the page it belongs to | L-01 |
+| Design how Matlao adds content domains | Open more subjects than hair | Writer, shop and rankings assume hair | Search for the first subject's name in code and prompts before promising a second | L-15 |
+| Complete and perfect Matlao Rankings | Report what is missing | The page is complete, the content is not | Count published real lists, not finished screens | L-01 |
+| Add hair brand rankings per country | Rank brands with sources | A pasted AI list counted one brand twice and measured nothing | Treat pasted AI research as leads. Verify each item and say what was measured | L-06 |
+
+### Knowledge
+
+| Thread | Task | Difficulty | Practical advice | See |
+| --- | --- | --- | --- | --- |
+| Preserve Matlao's lessons for every team | This retrospective | 59 threads and 650 KB of notes are slow to read | Write lessons every few days while they are fresh | L-10 |
