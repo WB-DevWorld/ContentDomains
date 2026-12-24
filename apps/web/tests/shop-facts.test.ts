@@ -13,7 +13,18 @@ test("the chosen version's facts win; before a choice a fact that differs says s
   assert.deepEqual(shown(factsFor(product, big)), ["lift=35 m", "body=Steel", "outlet=2 inch"]);
   assert.deepEqual(shown(factsFor(product, product.variations[0])), ["lift=20 m", "float=Yes", "body=Steel"]);
   assert.deepEqual(shown(factsFor(product, null)), [`lift=${DEPENDS}`, `float=${DEPENDS}`, "body=Steel", `outlet=${DEPENDS}`]);
+  // Two facts that share a name are both shown in Compare.
+  assert.deepEqual(compareRows([{ attributes: [{ ...fact("net", "5 kg"), name: "Weight" }, { ...fact("gross", "9 kg"), name: "Weight" }] }]), [{ name: "Weight", values: ["5 kg; 9 kg"] }]);
   assert.deepEqual(compareRows([product]).map(row => row.values[0]), ["1 hp, 2 hp", DEPENDS, DEPENDS, "Steel", DEPENDS]);
+});
+
+test("versions that agree are not said to differ", () => {
+  const every = { variable: true, variations: [{ facts: [fact("condition", "New"), fact("ram", "4 GB")] }, { facts: [fact("condition", "New"), fact("ram", "8 GB")] }] };
+  assert.deepEqual(shown(factsFor(every, null)), ["condition=New", `ram=${DEPENDS}`]);
+  assert.equal(conditionOf(factsFor(every, null)), null);
+  // Said by one version only, or the same as the product says.
+  assert.deepEqual(shown(factsFor({ variable: true, attributes: [fact("ram", "4 GB")], variations: [{ facts: [fact("ram", "4 GB")] }, {}] }, null)), ["ram=4 GB"]);
+  assert.deepEqual(shown(factsFor({ variable: true, variations: [{ facts: [fact("ram", "4 GB")] }, {}] }, null)), [`ram=${DEPENDS}`]);
 });
 
 test("a product without the new fields shows nothing new", () => {
@@ -43,6 +54,9 @@ test("goods that are not new, or have a fault, say so beside the price", () => {
   assert.equal(say("New", null, null), null);
   assert.match(say(DEPENDS, DEPENDS, null)!.label, /depends on the version/);
   assert.equal(conditionBadge({ attributes: [fact("condition", "Open box")] }), "Open box");
+  assert.equal(conditionBadge({ attributes: [fact("condition", "New"), fact("known_faults", "Cracked screen")] }), "Known faults");
+  assert.equal(conditionBadge({ attributes: [fact("known_faults", "None found")] }), "");
+  assert.equal(conditionBadge({ variations: [{ facts: [fact("known_faults", "Dent")] }, {}] }), "Some have known faults");
   assert.equal(conditionBadge({ attributes: [fact("condition", "New")], variations: [{}, { facts: [fact("condition", "Used")] }] }), "Not all new");
   assert.equal(conditionBadge({ variations: [{ facts: [fact("condition", "New")] }] }), "");
 });

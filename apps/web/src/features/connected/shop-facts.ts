@@ -14,12 +14,17 @@ type Described = { price: number; was?: number; unit?: string; variable?: boolea
 export const DEPENDS = "Depends on the version you choose";
 const CONDITION = ["condition", "condition_grade", "known_faults"];
 
-/** The coded facts that hold for the chosen version. Before one is chosen, a fact that differs says so. */
+/** The coded facts that hold for the chosen version. Before one is chosen, a fact says so only when versions really differ. */
 export function factsFor(product: WithFacts, chosen: VersionFacts | null): Fact[] {
   const shared = (product.attributes ?? []).filter(fact => fact.code);
   const versions = product.variable ? chosen ? [chosen] : product.variations ?? [] : [];
   const own = new Map<string, Fact>();
-  for (const version of versions) for (const fact of version.facts ?? []) if (fact.code && !own.has(fact.code)) own.set(fact.code, chosen ? fact : { ...fact, options: [DEPENDS] });
+  for (const fact of versions.flatMap(version => version.facts ?? [])) {
+    if (!fact.code || own.has(fact.code)) continue;
+    const base = shared.find(other => other.code === fact.code);
+    const values = new Set(versions.map(version => (version.facts?.find(other => other.code === fact.code) ?? base)?.options.join("\n") ?? ""));
+    own.set(fact.code, values.size === 1 ? fact : { ...fact, options: [DEPENDS] });
+  }
   return [...shared.map(fact => own.get(fact.code!) ?? fact), ...[...own.values()].filter(fact => !shared.some(other => other.code === fact.code))].filter(fact => fact.options.length);
 }
 
@@ -38,13 +43,16 @@ export function conditionOf(facts: Fact[]): { label: string; grade: string; faul
   const used = Boolean(label) && !isNew(label);
   const faulty = Boolean(faults) && !noFaults(faults);
   if (label === DEPENDS || !label && (grade === DEPENDS || faults === DEPENDS)) return { label: "The condition depends on the version you choose", grade: "", faults: "" };
-  return used || faulty ? { label: label || "Known faults", grade: used ? grade : "", faults } : null;
+  return used || faulty ? { label: label || "Known faults", grade, faults } : null;
 }
-/** For a card: "Used", or "Some versions are used" when only some are. */
+/** For a card: "Used" or "Known faults"; "Not all new" or "Some have known faults" when only some versions do. */
 export function conditionBadge(product: WithFacts): string {
   const shared = (product.attributes ?? []).find(fact => fact.code === "condition")?.options[0] ?? "";
   if (shared && !isNew(shared)) return shared;
-  return product.variations?.some(version => version.facts?.some(fact => fact.code === "condition" && fact.options[0] && !isNew(fact.options[0]))) ? "Not all new" : "";
+  const said = (fact: Fact) => Boolean(fact.options[0]) && (fact.code === "condition" ? !isNew(fact.options[0]) : fact.code === "known_faults" && !noFaults(fact.options[0]));
+  if (product.attributes?.some(said)) return "Known faults";
+  const some = (product.variations ?? []).flatMap(version => version.facts ?? []).filter(said);
+  return some.some(fact => fact.code === "condition") ? "Not all new" : some.length ? "Some have known faults" : "";
 }
 
 /** " per yard" after a price; empty for goods sold by the piece, or while versions differ and none is chosen. */
