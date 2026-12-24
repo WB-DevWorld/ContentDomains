@@ -336,10 +336,9 @@ class Server:
 
     def folder_items(self):
         mounts = [os.path.realpath(m['Source']) for box in self.containers for m in (box['mounts'] or []) if m.get('Source')]
-        # A container can also use the whole build folder. A monitor that sees the whole disk is not
+        # A container can also use a folder above. Only a monitor that sees the whole disk is not
         # counted, because it would keep every folder forever.
-        top = os.path.realpath(self.build_root)
-        mounts = [m for m in mounts if m == top or m.startswith(top + '/')]
+        mounts = [m for m in mounts if m != '/']
         folders = []
         for entry in os.scandir(self.build_root):
             match = SRC.match(entry.name)
@@ -447,13 +446,14 @@ class Server:
         created = {t: i['date'] for i in self.images if i['date'] for t in (i['tags'] or [])}
         rows, needed, sizes = [], set(), []
         for repo in ('matlao-api', 'matlao-web'):
-            full, entries = f'{self.registry}/{repo}', []
+            full, entries, unread = f'{self.registry}/{repo}', [], False
             for tag in get(f'{repo}/tags/list')[0].get('tags') or []:
                 try:
                     manifest, digest = get(f'{repo}/manifests/{tag}', accept)
                     parts = blobs(repo, manifest)
                 except Refused:
-                    self.warnings.append(f'{repo}:{tag} could not be read in the registry, so it stays and the space others would free is a guess')
+                    self.warnings.append(f'{repo}:{tag} could not be read in the registry, so every version of {repo} stays')
+                    unread = True
                     rows.append(self.item('registry-version', f'{full}:{tag}', f'{repo}:{tag}', 'unknown', 'unknown', 0, None,
                                           'keep', 'it could not be read'))
                     continue
@@ -478,6 +478,9 @@ class Server:
                     reason = 'its age is not known'
                 if not reason and not running:
                     reason = 'the running version is not in the registry'
+                # The damaged version may share this digest or a part of it, and that cannot be known.
+                if not reason and unread:
+                    reason = 'another version could not be read'
                 reason = reason or self.release_rule([tag], stamp, self.place(stamp, dates, running))
                 if reason:
                     by_digest[digest] = reason
@@ -490,6 +493,12 @@ class Server:
                     needed.update(parts)
                 else:
                     sizes.append((row, parts))
+        # A version can also be one part of a kept version for several kinds of machine.
+        while inside := [pair for pair in sizes if pair[0]['id'] in needed]:
+            for row, parts in inside:
+                row.update(decision='keep', reason='part of a version that stays')
+                needed.update(parts)
+            sizes = [pair for pair in sizes if pair not in inside]
         counted = set()
         for row, parts in sizes:  # only bytes that no kept version shares, each counted once
             row['bytes'] = sum(size for digest, size in parts.items() if digest not in needed and digest not in counted)
@@ -585,9 +594,9 @@ def history(server):
             for line in handle:
                 try:
                     row = json.loads(line)
-                except ValueError:
+                except (ValueError, RecursionError):
                     row = None
-                rows.append(row if isinstance(row, dict) else {'broken': True})
+                rows.append(row if isinstance(row, dict) and line.endswith('\n') else {'broken': True})
     return path, rows
 
 

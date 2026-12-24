@@ -32,11 +32,12 @@ problem itself. Limits are in [policy.json](../ops/storage/policy.json).
 ### What always stays
 
 - Any image or volume that a container uses, running or stopped, and any release folder it uses, whole or in part. A
-  monitor that can see the whole disk does not count as using every folder.
+  monitor that can see the whole disk (`/`) does not count as using every folder.
 - The running release, the earlier releases recorded as its way back (2 on staging, 4 on production), and any
   release newer than the running one. A failed release leaves a record too; it takes no place here.
 - The newest releases up to the running one (3 on staging, 5 on production), and anything younger than the minimum age.
-- A registry version whose image a container uses.
+- A registry version whose image a container uses. If one version in the registry cannot be read, every version of
+  that image stays and the report warns.
 - A commit listed in `$MATLAO_STATE_DIR/storage-pins.txt`, one full commit on each line.
 - Every volume, settings copy and build cache.
 - Every database backup, until a copy off the server is proven for it. A backup that did not finish is listed for a

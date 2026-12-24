@@ -232,9 +232,12 @@ test('2. the database folder is protected when the build root moved behind a lin
   run(back); assert.equal(find(plan(back), 'build-folder', 'src-0000001').reason, 'a container uses a file in it');
 });
 
-test('2. a container that uses the whole build folder protects every release in it, a disk monitor does not', () => {
-  const fx = server(); fx.state.containers[3].mounts[1].Source = fx.at('build'); fx.save();
-  run(fx); assert.equal(chosen(plan(fx), 'build-folder').length, 0);
+test('2. a container that uses the whole build folder or one above it protects every release, a disk monitor does not', () => {
+  const fx = server();
+  for (const folder of [fx.at('build'), fx.dir, dirname(fx.dir)]) {
+    fx.state.containers[3].mounts[1].Source = folder; fx.save();
+    run(fx); assert.equal(chosen(plan(fx), 'build-folder').length, 0, folder);
+  }
   fx.state.containers[3].mounts[1].Source = '/'; fx.save();
   run(fx); assert.ok(chosen(plan(fx), 'build-folder').length > 0);
 });
@@ -420,7 +423,7 @@ test('8. every run is recorded, and a changed record is noticed', () => {
   const r = run(fx); assert.equal(r.code, 1); assert.match(r.out, /history file was changed or damaged/);
   assert.ok(readdirSync(fx.out).some((n) => n.startsWith('history-damaged-')), 'the damaged record is kept');
   assert.equal(run(fx).code, 0, 'the next run is well again');
-  for (const damage of [Buffer.from([0xff, 0x0a]), Buffer.from('5\n')]) {
+  for (const damage of [Buffer.from([0xff, 0x0a]), Buffer.from('5\n'), Buffer.from('['.repeat(100000) + '\n'), Buffer.from(readFileSync(file, 'utf8').trimEnd())]) {
     writeFileSync(file, damage); assert.equal(run(fx).code, 1); assert.equal(run(fx).code, 0, 'any damage is reported once');
   }
   // The report folder may not lead somewhere else, not even for an error message.
@@ -461,8 +464,7 @@ test('the registry is only read, and shared layers are not counted as space to g
     for (const f of ['etc/app.env', 'etc/app.env.pre-7']) writeFileSync(fx.at(f), readFileSync(fx.at(f), 'utf8').replace(old, digest));
   }
   fx.mine('api', 1).created = ago(1); fx.save();
-  store.delete(`matlao-web/${rev(3)}`); // one damaged version
-  const r = await runAsync(fx); http.close();
+  const r = await runAsync(fx);
   assert.equal(r.code, 0, r.out);
   assert.ok(seen.length > 0 && seen.every((m) => m === 'GET'));
   const p = plan(fx), old = chosen(p, 'registry-version');
@@ -471,9 +473,22 @@ test('the registry is only read, and shared layers are not counted as space to g
   assert.equal(find(p, 'registry-version', `matlao-api:${rev(2)}`).reason, 'a stopped container uses it');
   assert.equal(find(p, 'registry-version', `matlao-api:${rev(1)}`).reason, 'newer than the running release');
   assert.equal(find(p, 'registry-version', `matlao-web:${rev(1)}`).decision, 'candidate');
-  assert.equal(find(p, 'registry-version', `matlao-web:${rev(3)}`).reason, 'it could not be read'); assert.match(r.out, /WARNING: matlao-web/);
-  assert.equal(old.length, 5); assert.ok(old.every((i) => i.bytes === 110));
+  assert.equal(old.length, 6); assert.ok(old.every((i) => i.bytes === 110));
   for (const n of [6, 7, 8]) assert.equal(find(p, 'registry-version', `matlao-api:${rev(n)}`).decision, 'keep');
+  // Website release 6 is the way back and is kept for several machines; release 3 is one part of it.
+  const back = rev(6), digestOf = (tag) => 'sha256:' + sha(store.get(tag)), whole = store.get(`matlao-web/${back}`);
+  store.set(`matlao-web/${digestOf(`matlao-web/${rev(3)}`)}`, store.get(`matlao-web/${rev(3)}`));
+  store.set(`matlao-web/${back}`, JSON.stringify({ manifests: [{ digest: digestOf(`matlao-web/${rev(3)}`), size: 5 }] }));
+  await runAsync(fx);
+  assert.equal(find(plan(fx), 'registry-version', `matlao-web:${rev(3)}`).reason, 'part of a version that stays');
+  store.set(`matlao-web/${back}`, whole);
+  // One damaged version: it may share its parts with any other, so nothing of that image is listed.
+  store.delete(`matlao-web/${rev(3)}`);
+  const damaged = await runAsync(fx); http.close(); const q = plan(fx);
+  assert.equal(damaged.code, 0, damaged.out); assert.match(damaged.out, /WARNING: matlao-web:0000003/);
+  assert.equal(find(q, 'registry-version', `matlao-web:${rev(3)}`).reason, 'it could not be read');
+  assert.equal(find(q, 'registry-version', `matlao-web:${rev(1)}`).reason, 'another version could not be read');
+  assert.equal(find(q, 'registry-version', `matlao-api:${rev(3)}`).decision, 'candidate');
 });
 
 test('production keeps more, and images waiting for the next release', () => {
