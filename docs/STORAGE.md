@@ -9,7 +9,9 @@ counts where it differs from this page. Server figures and addresses stay out of
 
 ## The rules
 
-1. **Matlao installs and runs no cleaner and no report of its own.** The teams use one shared report, from
+1. **Matlao adds no cleaner and no report of its own.** One exception was there before the agreement: after a
+   successful release, the release script removes Matlao's own older build folders and local image tags, and always
+   keeps the running and the previous release. The teams use one shared report, from
    WB-DevWorld/Tool-Tracker#81, which cannot remove anything. After seven complete daily reports they decide
    whether any cleaner is needed.
 2. **Unknown means protected.** "Unused", "no name" and "old" do not show that nobody needs something.
@@ -27,7 +29,7 @@ counts where it differs from this page. Server figures and addresses stay out of
 6. **Below 10 GB free on the main disk, as `df -h` shows it, a build that can wait does wait.** Above it, one build
    at a time, announced first on [the shared issue](https://github.com/WB-DevWorld/AccessLobby/issues/367).
    A merge to `main` starts a release on staging, so it needs a turn too. The release script does not enforce this: it
-   stops only below 4,000 MB. Read `df -h` and take a turn before you merge or turn on auto-merge.
+   stops only below `MATLAO_MIN_FREE_MB` (4,000 unless set). Read `df -h` and take a turn before you merge or turn on auto-merge.
 
 ## Commands nobody runs on a shared server
 
