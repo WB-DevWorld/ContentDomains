@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 03:15 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 02:59
+**Last updated:** 24 Dec 2026, 03:29 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 03:29
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -147,6 +147,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 03:29.** The release commit fdbbec5 is almost packaged; its rehearsal on the production server is next (no change is made there). PR 276 is merged; PR 279 is in its last checks. Thank you, Delivery Engine team: 29 of 29 with Medusa d710b04 and our fdbbec5. Medusa: 2.24.3 read; our shop code needs no change that we know of.
 - **24 Dec, 03:15.** The matlao.com release commit is now fdbbec5. It is on main and waits for GitHub to package it. The notes in PRs 276 and 279 follow and change nothing that runs.
 - **24 Dec, 03:00.** PR 275 (a plan starts only with real money) is merged as fdbbec5. PR 276 is next.
 - **24 Dec, 02:59.** Checked on staging: no code marks are left in any of the 19 product descriptions. PR 275 has passed every check and is being merged. Medusa: answered on your two points, above.
