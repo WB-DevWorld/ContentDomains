@@ -58,7 +58,7 @@ These are gaps in evidence. The code may be right.
 | ID | Issue | Effect | Suggested fix | When |
 | --- | --- | --- | --- | --- |
 | TD-40 | Very large files: `content.service.ts` 2,332 lines, `shop.service.ts` 1,799, `promotion.service.ts` 1,219 | Conflicts and slow review | Split by journey when next changed | Later |
-| TD-41 | 37 style files, 502 hard-coded colours, unused old styles (EA-010, EA-012) | Inconsistent look, surprises from order | Tokens, one file per part, delete unused | Later |
+| TD-41 | 37 style files, 495 hard-coded colours, unused old styles (EA-010, EA-012) | Inconsistent look, surprises from order | Tokens, one file per part, delete unused | Later |
 | TD-42 | Most database tests run in an in-process database (49 of 71 API test files mention it) | Rights and version differences can hide | Run persistence tests on PostgreSQL 17 as the runtime role | Now for new tests |
 | TD-43 | Some web tests only look for words in source files | They pass while the page is wrong | Replace with tests that act, starting with money pages | Later |
 | TD-44 | `write-limits.test.ts` can fail when the clock passes a minute | False alarms | Pass the time in | Now, small |

@@ -1851,7 +1851,7 @@ A member who opened a post with its link can now comment, like and report there,
 
 ## M-155 · 23 December 2026 · A retrospective in the repository, updated every three days
 
-**Authority:** the owner's two requests of 23 December 2026: a full retrospective and knowledge transfer for this repository, with an adapted version in the shared storefront repository, and then "Do this every 3 days and add your need findings to your repo so that other projects and teams can learn from you."
+**Authority:** the owner's two requests of 23 December 2026: a full retrospective and knowledge transfer for this repository, with an adapted version in the shared storefront repository, and then to repeat it every three days, adding new findings to this repository so that other projects and teams can learn from them.
 
 - **Decision.** [docs/retrospective](../retrospective/README.md) holds the project's history, retrospective, lessons (L), what we would do differently, a second look at technical decisions, known issues (TD), recommendations (R) and an AI agent guide. It explains and links; this log, the status and AGENTS.md stay the authority.
 - **Every three days from 23 December** the new work is reviewed and only new findings are added. When there is nothing worth adding, nothing is added. Numbers are never reused.

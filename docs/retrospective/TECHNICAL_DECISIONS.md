@@ -30,7 +30,7 @@ A short guide to the choices that shape Matlao: what was chosen, what else was p
 | Shop on CETECH's Medusa, run by its own team | WooCommerce; selling straight from ERPNext; a marketplace inside Matlao | **Keep.** The move out of this repository was right. Starting there would have been better | M-057, M-117, M-122 |
 | One payment for the whole bag, with owner and source kept on each line | A checkout for each company | **Keep.** The tags are what makes a later marketplace possible | M-124 |
 | Upstream decides what may be sold; Matlao can only hide | Two places that can switch a product on | **Keep** | M-130 |
-| Only captured money counts as paid. For manual Mobile Money orders the database refuses anything else | Trusting the state "authorised" | **Keep** | M-151 |
+| For manual Mobile Money orders only captured money counts as paid, and the database refuses anything else. Paystack orders in connected shops still accept "authorised" or "captured" from Medusa | Trusting the state "authorised" | **Keep** | M-151 |
 | Matlao is the only plan scheduler; the payment service is replaceable | Subscriptions held by the payment service | **Keep.** It survived two changes of provider | M-052, M-119, M-150 |
 | Plans paid through Medusa | Paystack directly | **Too early to judge.** One place for money is simpler for the books; it also makes Medusa a dependency of plans. Keep the Paystack route until it has passed | M-150 |
 | Prepaid promotion with counted views and a ledger; no separate ad server | Revive or another ad server | **Keep.** One set of money records | M-058, M-125, M-132 |

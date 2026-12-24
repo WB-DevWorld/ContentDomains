@@ -34,7 +34,7 @@ Matlao is a social web app where people discover looks, hear the creator explain
 | 22 Dec | Shop order gaps closed (M-143), shop pages redesigned (M-144), a list of 95 features worked through (M-146), Promote redesigned (M-148) |
 | 23 Dec | AccessLobby contracts (M-149), plans through Medusa (M-150), delivery choices and manual Mobile Money (M-151), policies in force (M-152), clearer sign-in links and pages (M-153, M-154), staging releases repaired ([PR 270](https://github.com/WB-DevWorld/ContentDomains/pull/270)) |
 
-**Where it stood at the end of 23 December.** matlao.com runs `84a21e7`, by invitation, with the shop empty and payments off. The next release, `517dcdc`, waits for a signed-in check on staging and the owner's typed approval. The shop waits for new Medusa servers and for a full test order.
+**Where it stood at the end of 23 December.** matlao.com ran `84a21e7`, by invitation, with the shop empty and payments off. The release then planned, `517dcdc`, was waiting for a signed-in check on staging and the owner's typed approval, and the shop for new Medusa servers and a full test order. For today see [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264).
 
 ### Test orders that did work
 
@@ -86,7 +86,7 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 - **Approach.** [PR 3](https://github.com/WB-DevWorld/ContentDomains/pull/3) removed about 24,000 lines. Then the prototype and staging were compared, first page by page, then feature by feature ([parity report](../design/02-V10-STAGING-PARITY.md), [recheck](../design/06-V10-PARITY-RECHECK-2026-12-12.md)).
 - **Challenges.** The first comparison left out features the agent assumed were off on purpose. A deeper one of 145 features found about 60% present. The first click-through of staging, after about 100 merged pull requests, found 1 serious, 10 medium and about 15 small faults that the tests had not.
 - **Result.** Most v10 pages exist on real data. Design rules and tokens are written down ([design system](../design/03-DESIGN-SYSTEM.md)).
-- **Left.** 502 hard-coded colours outside the tokens (EA-010) and unused old styles (EA-012).
+- **Left.** 495 hard-coded colours outside the tokens (EA-010) and unused old styles (EA-012).
 
 ### 4. Moderation, staff accounts and AI articles (11–13 Dec)
 
@@ -119,7 +119,7 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 - **What and why.** Paid plans, with every number editable by staff (M-050, M-052).
 - **Approach.** Matlao alone decides when a plan starts and ends. The payment service can be changed by a setting.
 - **Where.** `apps/api/src/billing`, guides for [WooCommerce](../BILLING-WOOCOMMERCE.md), [Paystack](../BILLING-PAYSTACK.md) and [Medusa](../BILLING-MEDUSA.md).
-- **Challenges.** The route changed twice: WooCommerce, then Paystack (M-119), then Medusa (M-150). Only the adapter changed each time. A Mobile Money renewal paid after its due date got stuck ([PR 95](https://github.com/WB-DevWorld/ContentDomains/pull/95)). A test payment could have started a real plan ([PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275), open).
+- **Challenges.** The route changed twice: WooCommerce, then Paystack (M-119), then Medusa (M-150). Only the adapter changed each time. A Mobile Money renewal paid after its due date got stuck ([PR 95](https://github.com/WB-DevWorld/ContentDomains/pull/95)). A test payment could have started a real plan ([PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275), fixed on 24 December).
 - **Result.** Paystack with a test card passed from checkout to an active plan on staging on 19 December. The Medusa route is merged and switched off.
 - **Left.** No plan has been paid through Medusa on staging. Cards do not renew by themselves.
 
@@ -227,7 +227,7 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 
 - **What and why.** Five teams have to release in the right order.
 - **Approach.** Each team keeps a public status page and says what it needs from the others. Clock times were dropped for an order of steps. A rehearsal took a copy of production's database version through all the new migrations.
-- **Challenges.** Merges while others waited for approval cancelled those approvals. For that evening nothing was merged to `main`; the hold ended early on 24 December.
+- **Challenges.** Merges while others waited could force their branches to take in `main`, which needed new approvals. For that evening nothing was merged to `main`; the hold ended early on 24 December.
 - **Left.** The release itself, and everything in the [live status](https://github.com/WB-DevWorld/ContentDomains/issues/264).
 
 ## Things that were tried and dropped

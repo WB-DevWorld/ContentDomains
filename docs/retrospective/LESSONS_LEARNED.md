@@ -116,7 +116,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-07
 
 **Agree the merge order first, review the final commit, and ask for approval last.**
-- *What happened:* approvals belong to one exact commit. [PR 131](https://github.com/WB-DevWorld/ContentDomains/pull/131) lost the race to merge four times. [PR 263](https://github.com/WB-DevWorld/ContentDomains/pull/263) and [PR 269](https://github.com/WB-DevWorld/ContentDomains/pull/269) needed a new approval because other work, even notes, merged first.
+- *What happened:* approvals belong to one exact commit. [PR 131](https://github.com/WB-DevWorld/ContentDomains/pull/131) lost the race to merge four times. [PR 263](https://github.com/WB-DevWorld/ContentDomains/pull/263) and [PR 269](https://github.com/WB-DevWorld/ContentDomains/pull/269) needed a new approval because other work, even notes, merged first and the branch had to take it in.
 - *Do this:* tell the others which files you change, test the merge with `git merge-tree --write-tree`, bring in `main`, finish the review, and only then ask the owner.
 
 ### L-10
@@ -237,7 +237,7 @@ What each thread set out to do, the main difficulty, and the advice that follows
 | Review Chameleon UI-UX files and plan | Read the owner's design standard and use it | A claim of full coverage missed four requirements | Compare by number, one by one, before saying "all" | L-06 |
 | Improve Matlao shop design and customer journey | Clear shelf, product, bag and orders | Review found five blocking faults and a privacy fault between two accounts | Plan review time for money and personal data. Test two accounts in two tabs | L-18 |
 | Make the Promote page simple to use | Turn a long form into three steps | Cutting words was not enough; several jobs shared one page | Give each job its own page (XL-009 to XL-012) | XL-009 |
-| Check every sign-in and join link | Make each way in clear | The approval was withdrawn twice because other work merged first | Agree the order first. Keep the person's place through sign-in | L-07 |
+| Check every sign-in and join link | Make each way in clear | The approval was lost twice because other work merged first and had to be taken in | Agree the order first. Keep the person's place through sign-in | L-07 |
 | Maximise Matlao app installs on every device | Offer installing on each phone type | The staging access wall blocked the install files; the card covered buttons | Test install outside any access wall. Never cover the work | XL-015 |
 
 ### Shop, payments and income
@@ -279,7 +279,7 @@ What each thread set out to do, the main difficulty, and the advice that follows
 | Accept AccessLobby's new token format | Check one changed field | It already worked, but nothing proved it | Pin both forms in a test before the other side changes ([PR 174](https://github.com/WB-DevWorld/ContentDomains/pull/174)) | L-19 |
 | Seed staging with test accounts and posts | Sample data for each feature | Live role refused it; sample accounts cannot sell | Test as the live role. Include one normal buyer and one normal seller | L-03 |
 | Design Matlao's data, analytics and ads stack | Choose data tools | An error tracker was built, then removed, because one already ran | Ask what already runs. Record decisions in your own database first | L-05 |
-| Set up analytics and hide token on staging | Two server settings | Nobody could name the working server login in that thread, and it stalled | Keep access instructions in one private, current place | L-24 |
+| Set up analytics and hide token on staging | Two server settings | The thread could not reach what it needed, and it stalled | Keep access instructions in one private, current place | L-24 |
 
 ### Members, growth and content
 
