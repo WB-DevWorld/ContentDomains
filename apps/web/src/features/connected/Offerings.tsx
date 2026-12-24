@@ -205,12 +205,12 @@ export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?
             {outside && <small>Outside your selected area · {desired!.name}</small>}
           </span>
         </a>
-        <div id="original-service"><PostOfferCard offering={own.offering} postId={post.id} original returnTo={here} /></div>
+        <div id="original-service"><PostOfferCard offering={own.offering} postId={post.id} original returnTo={here} linkKey={linkKey} /></div>
       </>}
       {matches.length > 0 ? <div className="ld-alternative-offers">
         <h3>{desired ? "Other providers in " + desired.name : "Other providers"}</h3>
         <p className="ld-alternative-intro">These providers offer a similar service. Ask to see their own work. The post stays credited to {post.author.displayName}.</p>
-        <ul className="ld-offerlist">{matches.map(item => <li key={item.id}><PostOfferCard offering={item.offering} postId={post.id} attachmentId={item.id} returnTo={here} /></li>)}</ul>
+        <ul className="ld-offerlist">{matches.map(item => <li key={item.id}><PostOfferCard offering={item.offering} postId={post.id} attachmentId={item.id} returnTo={here} linkKey={linkKey} /></li>)}</ul>
       </div> : <div className="ld-empty" role="status">
         {desired ? <>No other providers on this post list {desired.name} as a service area. <button className="ld-link-button" type="button" onClick={() => setAreaId("")}>Show all service areas</button></>
           : own ? "No other providers have attached a service to this post yet." : "No products or services are attached to this post yet. Nothing here is required to enjoy the post."}
@@ -221,7 +221,7 @@ export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?
 }
 
 /** One offering on a post, in v10's provider card: who and where, what, Enquire and Report. */
-export function PostOfferCard({ offering, postId, attachmentId, original, returnTo, hideOwner }: { offering: Offering; postId?: string; attachmentId?: string; original?: boolean; returnTo?: string; hideOwner?: boolean }) {
+export function PostOfferCard({ offering, postId, attachmentId, original, returnTo, linkKey, hideOwner }: { offering: Offering; postId?: string; attachmentId?: string; original?: boolean; returnTo?: string; linkKey?: string; hideOwner?: boolean }) {
   const image = offering.media.find(item => item.kind === "image");
   const source = safeMediaUrl(image?.smallUrl ?? image?.url);
   const where = [offering.place?.name, ...offering.serviceAreas.map(place => place.name)].filter((name, index, all) => name && all.indexOf(name) === index).join(", ");
@@ -242,7 +242,7 @@ export function PostOfferCard({ offering, postId, attachmentId, original, return
     <div className="ld-offer-actions">
       <BookButton offering={offering} />
       <EnquiryButton offering={offering} postId={postId} returnTo={returnTo} />
-      {attachmentId && postId && <ReportPost postId={postId} attachmentId={attachmentId} label={"Report " + offering.name} returnTo={returnTo} />}
+      {attachmentId && postId && <ReportPost postId={postId} attachmentId={attachmentId} label={"Report " + offering.name} returnTo={returnTo} linkKey={linkKey} />}
     </div>
     <OfferingReviews offeringId={offering.id} sellerId={offering.accountId} />
     <ModerationPanel kind="offering" id={offering.id} />

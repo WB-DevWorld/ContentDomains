@@ -1828,6 +1828,49 @@ The comment box, the products and services on a post and on a profile, and the D
 - Not changed: Matlao's original WooCommerce shop is still read as before, and pages wait for it when it is connected.
 - **The bag step shows the returns promise again (M-152).** Checkout in three steps had dropped it with the shop facts.
 
+### M-153 addendum · 23 December 2026 · Taking part in posts shared by link
+
+A member who opened a post with its link can now comment, like and report there, as M-037 meant ("anyone with the link"); the link is checked on every request. Save is not offered to them, because Saved keeps no link and could not open the post again. Agent's choice, open to change. No migration.
+
+### M-150 addendum · 23 December 2026 · Only real money starts a real plan
+
+**Authority:** a gap the Medusa team found before launch. The behaviour is the agents' choice. The owner allowed the pending pull requests, this one (PR 275) among them, to be merged on 24 December at 02:19 UTC.
+
+- **The gap.** Medusa did not say whether a payment was made with Paystack's test or live key, so in live mode a test payment for the exact amount would have started a real plan. Nobody was affected: plans are closed on matlao.com.
+- **Now** Medusa sends `payment_mode` with each payment. In live mode Matlao shows a payment page and starts a plan only for `live`. Otherwise checkout is refused before anyone pays, and a payment already made goes to staff. In test mode it needs `test`, and still accepts a Medusa that does not send the field.
+- **A plan that has already started** is sent to staff only in live mode, when Medusa clearly says it was test money, and is never changed automatically.
+- **No fixed time for plans.** The first M-150 entry mentions a proposed yes or no on 24 December at 18:00. The launch work reported on 23 December that the owner no longer wants set times; plans are decided once one has been paid on staging with a test card.
+
+### M-140 addendum · 23 December 2026 · The ease-of-use lessons join Chameleon
+
+**Authority:** on 23 December 2026 the owner asked for the lessons from the Promote redesign and the platform-wide pass after it to be included in Chameleon, for the owner's Chameleon folder to be updated, and for the other projects and repositories to be told.
+
+- **Sixteen lessons, XL-009 to XL-024,** are in [CROSS-APP-LEARNING.md](../quality/CROSS-APP-LEARNING.md), each marked tested, fault found and fixed, fault found and partly fixed (XL-018: the wallet keeps the tick between two valid amounts, EA-133), or judgement. The wording and the marks are the agent's.
+- **The private Chameleon master has a new edition of 23 December** with these lessons as chapter 9. The 21 December edition is kept. The Constitution, its 20 pillars and 34 requirements are unchanged.
+- **Nothing is made a portfolio-wide rule by this.** Each product adapts the lessons and records its own result. The agent suggests sharing a pattern as standard only after a second product succeeds with it (ACT-13 in the private Chameleon master, a proposal).
+
+## M-155 · 23 December 2026 · A retrospective in the repository, updated every three days
+
+**Authority:** the owner's two requests of 23 December 2026: a full retrospective and knowledge transfer for this repository, with an adapted version in the shared storefront repository, and then to repeat it every three days, adding new findings to this repository so that other projects and teams can learn from them.
+
+- **Decision.** [docs/retrospective](../retrospective/README.md) holds the project's history, retrospective, lessons (L), what we would do differently, a second look at technical decisions, known issues (TD), recommendations (R) and an AI agent guide. It explains and links; this log, the status and AGENTS.md stay the authority.
+- **Every three days from 23 December** the new work is reviewed and only new findings are added. When there is nothing worth adding, nothing is added. Numbers are never reused.
+- **What stays out.** Names, private conversations, keys, server details and the owner's private design files. Lessons that only fit Matlao are not copied to other repositories; general ones are.
+- **Agent's choices, open to change.** The folder and file names inside it. Ease-of-use lessons stay in the cross-app record and are linked, not repeated.
+- **Alternatives.** Adding everything to this log and the status (rejected: both are already too long, see TD-17). A private document (rejected: other teams could not learn from it).
+
+### M-158 · 24 December 2026 · Bag and order lines use Medusa's own amounts
+
+**Authority:** the CETECH shop team wants quantity prices on the shared Medusa, and the project's coordinator asked for this fix first. The details are the agent's and open to change.
+
+- **What would go wrong.** Each line in the bag, and each line stored with an order, used the price for one times the number. With a quantity price, the lines would add up to more than the total Medusa charges. The total itself was already Medusa's.
+- **The checkout options now carry Medusa's amount for each line,** from the same basket that prices delivery, so there is no extra request. The bag shows it, and the price of each when it shares out exactly.
+- **A stored order line keeps `amount`, what Medusa charged for the whole line.** `unitPrice` is then that amount shared out, rounded to the pesewa, so use `amount` for sums. Older orders have no `amount`: their lines cost the number times `unitPrice`.
+- **The amounts are used only when they match the bag and add up to the goods total to the pesewa.** Otherwise the listed prices stay, as before. When staff continue an order whose total in Medusa differed (M-143), its goods total becomes Medusa's while its lines stay as they were at checkout.
+- **Emails and notices** name only totals, never lines, and those were already Medusa's.
+- **Not switched on:** whether Matlao members get quantity prices is the owner's decision. Until then the product page, a visitor's bag, and items from a shop not chosen for checkout show the price for one.
+- **Two Medusa answers are read correctly** (CETECH Medusa's status record, 24 December). A checkout left unpaid answers 400 "was not authorized with the provider": that is an unpaid order, no longer a refused payment on the staff list. Real refusals, such as sold out, still reach staff. A payment of another amount than asked would most likely read as unpaid here too; Medusa's own reconcile job reports it. A basket with a product that has left the shop now names it at the delivery step and the bag marks it, instead of "The shop did not answer".
+
 ### M-124 addendum · 24 December 2026 · Two currencies and several sellers: how Matlao would show them (proposed, not built)
 
 **Authority:** the owner's decision of 24 December 2026, passed on by the ERPNext, PIM and Bridge team: on Matlao, Consolidated Businesses sells in cedis and a second company sells in US dollars; anyone anywhere may buy from either; the currency decides the seller, not the country; CETECH Ghana may also sell directly; one product can have several sellers in one shop. Everything below is the agent's proposal in answer to that team's question. Nothing is built until they send the exact fields. The 26 December opening does not change: cedis, Consolidated Businesses.

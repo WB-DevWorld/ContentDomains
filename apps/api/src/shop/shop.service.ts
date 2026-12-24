@@ -10,7 +10,7 @@ import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-s
 import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
 import { plainText } from './plain-text.js';
-import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaStoreKey, medusaVariantId, productFromMedusa, type ShippingOption } from './medusa.js';
+import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaLineAmounts, medusaStoreKey, medusaVariantId, notSoldHere, productFromMedusa, type ShippingOption } from './medusa.js';
 import { DELIVERY_OPTION, deliveryKind, deliveryOptions, hasNamedDelivery, type DeliveryOption } from './delivery-options.js';
 import { MOMO_PROVIDER, momoView, parseMomoProof, type MedusaMomo, type MomoView } from './momo.js';
 import { StoreBilling } from './store-billing.js';
@@ -73,9 +73,11 @@ type WooShopProduct = WooProduct & { sku?: string; date_created_gmt?: string; at
 /**
  * An order line. M-124 addendum: owner and ownerName name the business that owns the goods,
  * source the connected store they came from ("woo" for the original store), so a single
- * checkout still records who owns each line and where it came from.
+ * checkout still records who owns each line and where it came from. M-158: amount is what the
+ * whole line cost in Medusa, which may be less than the number times the listed price; unitPrice
+ * is then that amount shared out. Orders without it cost the number times unitPrice.
  */
-type Line = { productId: string; title: string; quantity: number; unitPrice: number; options?: string; company?: string; companyName?: string; /** M-157: the seller, while the shop names sellers. companyName on orders before M-124 is the supplier. */ soldBy?: string; owner?: string; ownerName?: string; source?: string };
+type Line = { productId: string; title: string; quantity: number; unitPrice: number; amount?: number; options?: string; company?: string; companyName?: string; /** M-157: the seller, while the shop names sellers. companyName on orders before M-124 is the supplier. */ soldBy?: string; owner?: string; ownerName?: string; source?: string };
 type OrderRow = {
   id: string; account_id: string; stage: Stage; method: 'pickup' | 'delivery'; country: string; area: string; lines: unknown;
   goods_total: string | number; currency: string; simulated: boolean; goods_woo_order_id: string | number | null; goods_payment_url: string | null;
@@ -376,7 +378,7 @@ export class ShopService implements OnApplicationBootstrap {
   private readonly storeFailed = new Map<string, number>();
   private readonly browseWaitMs: number;
   /** M-151: delivery prices by basket, and the email each open MoMo order was placed with. Memory only. */
-  private readonly quotes = new Map<string, { at: number; answer: Promise<{ shipping: ShippingOption[]; momo: boolean; goods: number | null }> }>();
+  private readonly quotes = new Map<string, { at: number; answer: Promise<{ shipping: ShippingOption[]; momo: boolean; goods: number | null; lines: { productId: string; quantity: number; amount: number }[] | null }> }>();
   private readonly momoEmails = new Map<string, string>();
   /** M-151: when the worker first saw a MoMo order confirmed without its money, or unknown to Medusa. */
   private readonly momoDoubts = new Map<string, { of: 'unknown' | 'unfunded'; at: number }>();
@@ -643,7 +645,7 @@ export class ShopService implements OnApplicationBootstrap {
    * basket, so it is asked with a basket that names nobody and is never paid. The page asks again
    * after every bag change, because delivery becomes free from an amount Medusa decides.
    */
-  async checkoutOptions(account: ActingAccount, sellerValue: unknown): Promise<{ options: DeliveryOption[]; momo: boolean; goods: number | null }> {
+  async checkoutOptions(account: ActingAccount, sellerValue: unknown): Promise<{ options: DeliveryOption[]; momo: boolean; goods: number | null; lines: { productId: string; quantity: number; amount: number }[] | null }> {
     const { settings } = await loadShopSettings(this.db);
     if (!settings.officialEnabled) throw new ConflictException('The official shop is closed.');
     const store = typeof sellerValue === 'string' && !sellerValue.includes(':') ? this.store(sellerValue) : null;
@@ -661,12 +663,17 @@ export class ShopService implements OnApplicationBootstrap {
     if (!quote || Date.now() - quote.at > QUOTE_MS) {
       const answer = (async () => {
         const region = await medusa.region();
+        const wanted = items.map(({ item, quantity }) => ({ variantId: medusaVariantId(item!.id)!, quantity }));
         const [cart, providers] = await Promise.all([
-          medusa.createCart({ regionId: region.id, items: items.map(({ item, quantity }) => ({ variantId: medusaVariantId(item!.id)!, quantity })), metadata: { matlao_quote: 'yes', matlao_environment: this.environment() } }),
+          medusa.createCart({ regionId: region.id, items: wanted, metadata: { matlao_quote: 'yes', matlao_environment: this.environment() } }),
           medusa.paymentProviders(region.id),
         ]);
         const goods = Number(cart.total);
-        return { shipping: await medusa.shippingOptions(cart.id), momo: providers.includes(MOMO_PROVIDER), goods: Number.isFinite(goods) && goods > 0 ? round(goods) : null };
+        const amounts = medusaLineAmounts(cart, wanted, goods);
+        return {
+          shipping: await medusa.shippingOptions(cart.id), momo: providers.includes(MOMO_PROVIDER), goods: Number.isFinite(goods) && goods > 0 ? round(goods) : null,
+          lines: goods > 0 && amounts ? items.map(({ item, quantity }, at) => ({ productId: item!.id, quantity, amount: amounts.get(wanted[at].variantId)! })) : null,
+        };
       })();
       quote = { at: Date.now(), answer };
       for (const [old, kept] of this.quotes) if (this.quotes.size >= 200 || Date.now() - kept.at > QUOTE_MS) this.quotes.delete(old);
@@ -674,7 +681,16 @@ export class ShopService implements OnApplicationBootstrap {
       answer.catch(() => this.quotes.delete(key));
     }
     let found: Awaited<typeof quote.answer>;
-    try { found = await quote.answer; } catch { throw new ServiceUnavailableException('The shop did not answer. Please try again in a moment.'); }
+    try { found = await quote.answer; } catch (error) {
+      // The list is read again for the bag, which then marks the item; the old one is kept in case the shop does not answer.
+      if (notSoldHere(error)) {
+        const listed = this.storeCache.get(store.key);
+        if (listed) listed.at = 0;
+        const names = [...new Set(items.map(({ item }) => item!.title).filter((title) => error.message.includes(`"${title}"`)))];
+        throw new ConflictException(`${names.length ? names.join(' and ') : 'An item in your bag'} ${names.length > 1 ? 'are' : 'is'} no longer sold here. Remove ${names.length > 1 ? 'them' : 'it'} from your bag to continue.`);
+      }
+      throw new ServiceUnavailableException('The shop did not answer. Please try again in a moment.');
+    }
     const delivers = settings.deliveryCountries.includes('GH') && settings.deliveryAreas.length > 0;
     return {
       options: deliveryOptions(found.shipping, company, { delivery: delivers, station: delivers, pickup: settings.pickupEnabled && items.every(({ item }) => item!.pickup) }, settings.pickupDesk),
@@ -682,6 +698,8 @@ export class ShopService implements OnApplicationBootstrap {
       momo: found.momo && this.mode() !== 'simulate',
       // What Medusa charges for the items, so the page's total is the one the order gets.
       goods: found.goods,
+      // M-158: and what it charges for each line, so the lines add up to that.
+      lines: found.lines,
     };
   }
 
@@ -895,8 +913,10 @@ export class ShopService implements OnApplicationBootstrap {
       const { url } = await medusa.startPayment(cart.id, momo ? MOMO_PROVIDER : simulated ? 'pp_system_default' : store.medusa!.paymentProvider, prepared.email);
       if (!simulated && !momo && !url) return await fail('Paystack did not open a payment page.', 'The payment page did not open. Nothing was charged and your items are still in your bag. Please try again in a few minutes.');
       // Medusa's prices win and are shown before payment, never hidden.
-      await this.db.query('UPDATE shop_orders SET goods_total=$2,delivery_quote=$3,goods_payment_url=$4,delivery_option_name=$5,updated_at=now() WHERE id=$1',
-        [prepared.id, round(total - shipping), round(shipping), momo ? null : url, deliveryOptions([option], company, { delivery: true, station: true, pickup: true }, settings.pickupDesk)[0]?.title ?? null]);
+      const amounts = medusaLineAmounts(priced, prepared.lines.map((line) => ({ variantId: medusaVariantId(line.productId)!, quantity: line.quantity })), total - shipping);
+      const lines = amounts ? prepared.lines.map((line) => { const amount = amounts.get(medusaVariantId(line.productId)!)!; return { ...line, unitPrice: round(amount / line.quantity), amount }; }) : prepared.lines;
+      await this.db.query('UPDATE shop_orders SET goods_total=$2,delivery_quote=$3,goods_payment_url=$4,delivery_option_name=$5,lines=$6::jsonb,updated_at=now() WHERE id=$1',
+        [prepared.id, round(total - shipping), round(shipping), momo ? null : url, deliveryOptions([option], company, { delivery: true, station: true, pickup: true }, settings.pickupDesk)[0]?.title ?? null, JSON.stringify(lines)]);
       if (momo) {
         // M-151: the order is placed at once, so its goods are held; its payment is only promised,
         // never paid, until staff confirm it in Medusa.
@@ -911,7 +931,7 @@ export class ShopService implements OnApplicationBootstrap {
       // M-130: Medusa refuses a product taken out of the Matlao channel (CM-026, "Not sold in
       // this shop"). Nothing was charged: put the items back in the bag, forget the store's
       // cached list so the product drops out now, and say which step to take.
-      if (error instanceof MedusaError && error.status < 500 && /not sold in this shop/i.test(error.message)) {
+      if (notSoldHere(error)) {
         this.storeCache.delete(store.key);
         await cancelBeforePayment('An item is no longer sold in this shop (Medusa).');
         throw new ConflictException('An item in your bag is no longer sold here. Nothing was charged. Your items are back in your bag: remove the one marked no longer offered, then check out again.');

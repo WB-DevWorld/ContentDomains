@@ -59,6 +59,11 @@ export function profileSignInReturn(next: string | null | undefined, supplied: b
   return safeReturnTo(next);
 }
 
+/** Added to a request about a post that was opened with its link (M-037). */
+export function keyQuery(key?: string) {
+  return key ? "?key=" + encodeURIComponent(key) : "";
+}
+
 /** `key` opens a post shared by link only; keep it wherever a visitor returns to the post. */
 export function postPath(id: string, key?: string) {
   return "/post/?id=" + encodeURIComponent(id) + (key ? "&key=" + encodeURIComponent(key) : "");

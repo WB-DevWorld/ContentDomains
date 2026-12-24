@@ -317,18 +317,18 @@ export class ContentController {
   }
 
   @Post('posts/:id/comments')
-  async comment(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
-    return this.engagement.createComment(await this.auth.assertMutation(request), id, body);
+  async comment(@Req() request: Request, @Param('id') id: string, @Body() body: unknown, @Query('key') key?: string) {
+    return this.engagement.createComment(await this.auth.assertMutation(request), id, body, key);
   }
 
   @Post('posts/:id/like')
-  async like(@Req() request: Request, @Param('id') id: string) {
-    return this.engagement.setLike(await this.auth.assertMutation(request), id, true);
+  async like(@Req() request: Request, @Param('id') id: string, @Query('key') key?: string) {
+    return this.engagement.setLike(await this.auth.assertMutation(request), id, true, key);
   }
 
   @Delete('posts/:id/like')
-  async unlike(@Req() request: Request, @Param('id') id: string) {
-    return this.engagement.setLike(await this.auth.assertMutation(request), id, false);
+  async unlike(@Req() request: Request, @Param('id') id: string, @Query('key') key?: string) {
+    return this.engagement.setLike(await this.auth.assertMutation(request), id, false, key);
   }
 
   @Post('posts/:id/save')
@@ -342,13 +342,13 @@ export class ContentController {
   }
 
   @Post('posts/:id/reports')
-  async report(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
-    return this.engagement.report(await this.auth.assertMutation(request), id, body);
+  async report(@Req() request: Request, @Param('id') id: string, @Body() body: unknown, @Query('key') key?: string) {
+    return this.engagement.report(await this.auth.assertMutation(request), id, body, key);
   }
 
   @Post('comments/:id/reports')
-  async reportComment(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
-    return this.engagement.reportMember(await this.auth.assertMutation(request), 'comment', id, body);
+  async reportComment(@Req() request: Request, @Param('id') id: string, @Body() body: unknown, @Query('key') key?: string) {
+    return this.engagement.reportMember(await this.auth.assertMutation(request), 'comment', id, body, key);
   }
 
   @Post('accounts/:id/reports')

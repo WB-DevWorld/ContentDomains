@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { reportReasons } from "./comment-model";
-import { postPath, profilePath, signInPath } from "./mode";
+import { keyQuery, postPath, profilePath, signInPath } from "./mode";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
@@ -55,7 +55,7 @@ export function PostSafety({ postId, linkKey, author, title, compact, onBlocked 
     if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
     setBusy(true); setIssue("");
     try {
-      await api("/api/posts/" + encodeURIComponent(postId) + "/reports", { method: "POST", csrfToken: session.csrfToken, body: { ...value, clientRequestId: request.current.id } });
+      await api("/api/posts/" + encodeURIComponent(postId) + "/reports" + keyQuery(linkKey), { method: "POST", csrfToken: session.csrfToken, body: { ...value, clientRequestId: request.current.id } });
       setReceipt(true); setReason(""); setDetails(""); request.current = null; setOpen(false);
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
