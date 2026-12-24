@@ -58,7 +58,7 @@ export function mediaCaching(publicPhoto:boolean){
 
 export interface Asset {
  id:string;account_id:string;kind:'image'|'video'|'audio';status:string;file_name:string;object_key:string;original_version_id?:string|null;upload_key:string;derivative_key:string|null;content_type:string;rendered_content_type:string|null;byte_length:string|number;duration_seconds:string|number|null;upload_expires_at:Date;
- visibility?:string;shared_with_account_id?:string|null;link_token?:string|null;privacy_from?:string;
+ visibility?:string;shared_with_account_id?:string|null;link_token?:string|null;privacy_from?:string;source?:string|null;
 }
 type OwnedAsset=Asset&{created_at:Date|string;has_processing_history:boolean;used_as_narration:boolean};
 const linkParam=linkKey;

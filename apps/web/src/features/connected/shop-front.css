@@ -325,3 +325,12 @@ body:has(.shp-checkout) .mn-install { display: none; }
 .shp-momo-next { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* The clock is running: the install card waits until the payment is done. */
 body:has(.shp-momo) .mn-install { display: none; }
+
+/* M-161: what a shopper must know before buying. */
+.shp-was { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.shp-condition-live:empty { position: absolute; }
+.shp-condition { margin-top: var(--space-3); padding: var(--space-3); border-left: 3px solid var(--color-warning); border-radius: var(--radius-sm); background: var(--color-bg-subtle); overflow-wrap: anywhere; }
+.shp-condition p { margin: var(--space-1) 0 0; }
+.shp-facts-list h3 { margin: var(--space-5) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--color-border); font-size: var(--text-base); }
+.shp-facts-list h3 + .ms-specs { margin-top: var(--space-2); padding-top: 0; border-top: 0; }
+.shp-facts-list dd { overflow-wrap: anywhere; }

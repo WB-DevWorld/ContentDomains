@@ -1980,6 +1980,34 @@ The owner asked for everything that does not need them to be finished. These are
 - **Standards are read as "in place", "partly" or "missing", with evidence.** The project claims no certificate and no compliance.
 - **Releases are a short list named by commit.** Version numbers and a long changelog were rejected: members always have the newest version, and the merged pull requests already hold the detail.
 
+## M-161 · 24 December 2026 · What a product page needs, and what Matlao may be sent
+
+**Authority:** the owner asked for the research and for agreement between the teams, and on 24 December 2026 asked to start the catch-up on Matlao's side, build it and merge it. The data rules are agreed in writing by the ERPNext, PIM and Bridge team, the Medusa team, the storefront team and Matlao ([CETECH-ERPNext issue 157](https://github.com/WB-DevWorld/CETECH-ERPNext/issues/157), [Complicated-Storefront issue 124](https://github.com/WB-DevWorld/Complicated-Storefront/issues/124)). The Delivery Engine team has not answered yet, so its points are open.
+
+- **Agreed: one list.** The PIM's kinds of product and its details are the only list. Matlao reads them by `code` and keeps none of its own.
+- **Agreed: a version carries only what differs.** Its value wins over the product's for the same `code`. `"value": null` means that the detail does not apply to it. An empty list means that nothing differs.
+- **Agreed: a product reaches a shop only if the shop can sell its sort honestly.** Medusa refuses it otherwise.
+- **Proposed, waiting for the owner: which goods Matlao takes.** The suggestion is new goods sold by the piece, and nothing used, sold by length or weight, a service, a download or with a lowest age until its page is ready. This is a business choice.
+- **Built first: reading what Medusa sends.** Specifications, each version's own facts, the choice of a product with one version, every value of a choice instead of the first 40, the unit, and the price before a sale. No price, stock, order or payment rule changed, and no migration.
+- **Specifications stay out of lists.** They would make the shelf grow with every fact staff enter. Search still finds them. A condition other than new and a known fault are the exception, because a card can sell in one tap.
+- **An earlier price is shown only when Medusa itself says that a sale price list set today's price.** Matlao never works one out.
+- **Left for later:** keeping condition and faults on the order as sold, and clear words for each refusal, because they touch order code while practice orders run.
+
+## M-162 · 24 December 2026 · Photos keep the mark "made with AI", and nothing else of their metadata
+
+**Authority:** the owner asked on 24 December 2026 that Matlao's part of [DonLoft issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122) be done. Its proposal PF7 asks every app that makes picture sizes to keep this mark; [Google asks shops for it](https://support.google.com/merchants/answer/6324350?hl=en). How Matlao does it is the agent's choice and open to change.
+
+- **What was wrong (VERIFIED with the code's own ffmpeg calls).** All three photo sizes lost IPTC's `DigitalSourceType`. Pages say "Made with AI", but a saved or shared copy of the file did not.
+- **Every size of a photo now carries that one value** when the uploaded file says so, in its XMP or in its Content Credentials (C2PA), or when Matlao recorded that the photo was made with AI.
+- **Nothing else survives, as before.** The value is written from a fixed list of four words, never copied as text, so a place, camera or name cannot come along. A camera photo gains nothing.
+- **Content Credentials themselves cannot survive a new size:** they are signed for the original file. Only what they say about AI is kept, as the plain IPTC value. The POII and DonLoft teams asked for this on issue 122.
+- **A picture format the code cannot read stays as it was,** and the photo still becomes ready. A full disk still stops the attempt, as it does for every size.
+- **Not covered:** photos prepared before this change; a mark that exists only in a PNG's compressed XMP; video; a large photo that Data Saver makes smaller on the phone, because the browser removes the mark before the upload (`photo-shrink.ts`, read in the code); and a photo whose recorded source staff change after its sizes were made.
+- **A wrong mark is possible in narrow cases:** a picture partly made with AI can be marked as fully made with AI when it lists such a part first, and a camera picture whose own metadata lists an AI picture as one of its parts is marked too.
+- Left out: a new library for this (the format is small and tested), and showing "Made with AI" on a page because of a member's file. That would change what members see and is a separate choice.
+
+**DonLoft issue 122, Matlao's answers** ([comment](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043128212)): the Commerce Bridge's picture store alone publishes product pictures and PDFs for shops, and no Matlao page depends on DonLoft. By the evening of 24 December every team had answered, and DonLoft's page (its pull request 123) records the result. It is agreement between the teams, not the owner's approval. Reading the picture store's sizes, documents and videos in Matlao's shop is work for after the opening and is not built.
+
 ## M-165 · 24 December 2026 · Containers come back when Docker alone crashes
 
 **Authority:** the agent's proposal after the staging outage of 24 December. The change is under `ops/`, so it needs the owner's yes on the exact commit. Changing the running containers on matlao.com needs its own yes.
