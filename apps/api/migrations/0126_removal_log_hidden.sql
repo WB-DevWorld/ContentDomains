@@ -27,11 +27,14 @@ BEGIN
   IF TG_TABLE_NAME = 'posts' THEN
     -- A deactivation hides posts and shows them again by itself. That is noted once, for the account:
     -- as a note on the post it would look like a choice the member made about it.
-    IF NEW.status = 'deleted' OR NEW.hidden_by_deactivation <> OLD.hidden_by_deactivation THEN RETURN NULL; END IF;
+    IF NEW.status = 'deleted' OR (NEW.hidden_by_deactivation AND NOT OLD.hidden_by_deactivation)
+      OR (OLD.hidden_by_deactivation AND NOT NEW.hidden_by_deactivation AND NEW.visibility = 'public') THEN RETURN NULL; END IF;
     -- Or the same setting with another link, taken out of the collection's setting (which may open
-    -- later without it), or with the collection's list of people in place of its own.
+    -- later without it), with the collection's list of people in place of its own, or closed by the
+    -- member during a deactivation, whose end must not open it.
     IF OLD.visibility <> NEW.visibility OR (NEW.visibility = 'link' AND NEW.link_token IS NOT NULL AND OLD.link_token IS DISTINCT FROM NEW.link_token)
       OR (NEW.visibility <> 'public' AND OLD.privacy_from = 'collection' AND NEW.privacy_from = 'own')
+      OR (OLD.hidden_by_deactivation AND NOT NEW.hidden_by_deactivation)
       OR (NEW.visibility = 'person' AND OLD.privacy_from = 'own' AND NEW.privacy_from = 'collection') THEN
       INSERT INTO removal_log(kind, subject_id, state, detail) VALUES ('post_privacy', NEW.id, NEW.visibility, jsonb_build_object('from', NEW.privacy_from));
     END IF;
@@ -81,7 +84,7 @@ $fn$;
 
 DROP TRIGGER IF EXISTS removal_log_add_hidden ON posts;
 CREATE TRIGGER removal_log_add_hidden AFTER UPDATE OF visibility, link_token, privacy_from ON posts
-  FOR EACH ROW WHEN (OLD.visibility <> NEW.visibility OR OLD.link_token IS DISTINCT FROM NEW.link_token OR OLD.privacy_from <> NEW.privacy_from) EXECUTE FUNCTION removal_log_add_hidden();
+  FOR EACH ROW WHEN (OLD.hidden_by_deactivation <> NEW.hidden_by_deactivation OR OLD.visibility <> NEW.visibility OR OLD.link_token IS DISTINCT FROM NEW.link_token OR OLD.privacy_from <> NEW.privacy_from) EXECUTE FUNCTION removal_log_add_hidden();
 DROP TRIGGER IF EXISTS removal_log_add_hidden ON collections;
 CREATE TRIGGER removal_log_add_hidden AFTER UPDATE OF visibility, link_token ON collections
   FOR EACH ROW WHEN (OLD.visibility <> NEW.visibility OR OLD.link_token IS DISTINCT FROM NEW.link_token) EXECUTE FUNCTION removal_log_add_hidden();

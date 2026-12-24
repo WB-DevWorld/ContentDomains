@@ -364,3 +364,15 @@ test('a member cannot undo a staff decision that the restored copy did not know 
   assert.equal((await account(old, unknown)).deactivated_by, 'moderation');
   assert.equal((await account(old, known)).deactivated_by, null, 'staff lifted it on the copy, and they decide');
 });
+
+test('a post closed during a deactivation stays closed when the restored copy ends it (M-166)', async () => {
+  const db = await backup({ pg: base }), { store } = storage(), data = new AccountDataService(db), owner = await person(db, 'Owner'), p = await post(db, owner);
+  await data.deactivate(owner);
+  await tick(db, store);
+  const old = await backup(db);
+  await db.query("UPDATE posts SET visibility='private',privacy_from='own',hidden_by_deactivation=false WHERE id=$1", [p.id]);
+  await tick(db, store);
+  await tick(old, store);
+  await new AccountDataService(old).reactivate(owner);
+  assert.equal(await seen(old, p.id), 'private');
+});
