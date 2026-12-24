@@ -35,17 +35,22 @@ function readRows(lines: string[]): string[] {
 
 /** A shop's HTML (WooCommerce, or ERPNext's through Medusa) as plain text with paragraph breaks kept; never rendered as HTML. */
 export function plainText(html: string | undefined, max: number): string {
-  const lines = (html ?? '').slice(0, 100_000).replace(/[\u0001-\u0003]/g, '')
+  const whole = html ?? '';
+  // Nobody reads past this length. A tag that the cut opened is dropped, or its insides would show.
+  const source = whole.length > 100_000 ? whole.slice(0, 100_000).replace(/<[^<>]*$/, '') : whole;
+  const lines = source.replace(/[\u0001-\u0003]/g, '').replace(/<(?![a-z/!])/gi, '&lt;')
     .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    // Bold words and links sit inside a sentence: a space in their place would part a word from its comma.
+    // They go first, because a bold "10³" arrives with the bold inside the power.
+    .replace(/<\/?(strong|b|em|i|u|a)(\s[^<>]*)?>/gi, '')
     // "cm²" and "10⁻³" keep their meaning; "1 1/2" keeps its space, or it would read as eleven halves.
-    .replace(/<sup>([-−–]?)(\d+)<\/sup>/gi, (_, minus: string, number: string) => (minus ? '⁻' : '') + small(RAISED, number))
-    .replace(/<sub>(\d+)<\/sub>/gi, (_, number: string) => small(LOWERED, number)).replace(/<su[bp]>(?=\s*[\d-])/gi, ' ')
+    .replace(/<sup\b[^<>]*>\s*([-−–]?)(\d+)\s*<\/sup>/gi, (_, minus: string, number: string) => (minus ? '⁻' : '') + small(RAISED, number))
+    .replace(/<sub\b[^<>]*>\s*(\d+)\s*<\/sub>/gi, (_, number: string) => small(LOWERED, number)).replace(/<su[bp]\b[^<>]*>(?=\s*[-−–+]?\d)/gi, ' ')
     // Each cell ends where the next one starts, so a table without closing tags reads the same.
     .replace(/<t([dh])\b[^>]*>((?:(?!<\/?t[dhr]\b|<\/?(?:table|thead|tbody|tfoot)\b)[\s\S])*)(?:<\/t[dh]>\s*)?/gi, cellWords)
     .replace(/<\/?table\b[^>]*>/gi, `\n${EDGE}\n`).replace(/<\/?(tr|caption|blockquote)\b[^>]*>/gi, '\n')
     .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h[1-6])>/gi, '\n').replace(/<li[^>]*>/gi, '\n• ')
-    // Bold words and links sit inside a sentence: a space in their place would part a word from its comma.
-    .replace(/<\/?(strong|b|em|i|u|a|sub|sup)(\s[^>]*)?>/gi, '')
+    .replace(/<\/?su[bp]\b[^<>]*>/gi, '')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&(#?[a-z0-9]+);/gi, (all, name: string) => ENTITIES[name.toLowerCase()] ?? all)
     .split('\n').map((line) => line.replace(/[ \t\r\f\v]+/g, ' ').trim()).filter(Boolean);

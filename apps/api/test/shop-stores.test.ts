@@ -319,6 +319,7 @@ test('EA-154: headings, lists and tables in a description still read as words', 
   assert.equal(show('<h2>Uses</h2><ul><li>Painting</li><li>Cleaning</li></ul>').description, 'Painting');
   const words = (description: string) => show(description).details;
   assert.equal(words('<p>1<sup>1/2</sup> inch, 10<sup>-3</sup> mm, H<sub>2</sub>O, the 5<sup>th</sup></p>'), '1 1/2 inch, 10⁻³ mm, H₂O, the 5th');
+  assert.equal(words('<p><strong>10</strong><sup><strong>3</strong></sup> pieces, 1<sup><strong>1/2</strong></sup> inch, 10<sup><em>-3</em></sup>, 10<sup class="a">3</sup>, 10<sup>+3</sup></p>'), '10³ pieces, 1 1/2 inch, 10⁻³, 10³, 10 +3');
   assert.equal(words('<table><tr><th>Care</th><td><blockquote>Hand wash</blockquote>Never bleach</td><td>All year</td></tr></table>'), 'Care · Hand wash, Never bleach · All year');
   assert.equal(words('<p>Wrap it in a <td> cell</p>'), 'Wrap it in a cell');
   assert.equal(words('<table><tr><td>Colours</td><td><ul><li>Red</li><li>Blue</li></ul></td></tr><tr><td>Size</td><td><p>&nbsp;</p><strong>5<br></strong></td></tr></table>'), 'Colours: Red, Blue\nSize: 5');
