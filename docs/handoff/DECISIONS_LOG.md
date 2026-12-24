@@ -1993,9 +1993,14 @@ The owner asked for everything that does not need them to be finished. These are
 - **From the first independent review:** notes made when 0125 ran carry one old, fixed time, so an old backup's own state never looks newer than the files; accounts are deleted before single posts, so their text goes too; the app gets its rights inside the migration; a second request on the restored copy does not block the check.
 - **Rejected:** a list kept only in the database (lost with it); the backup bucket (the app has no key for it, and should not); asking the storage for a list of files (needs one more right on the key, so files are read by date).
 - **Not covered:** posts made private, hidden or cleared profiles, deactivated accounts and shop products staff hid after the backup, and erasures done by hand. The recovery page lists them.
-- **Second part, same day (migration 0126, its own pull request on top of the first): what was hidden stays hidden.** Who may see a post, collection or file, people taken off a share list, accounts deactivated by the member or staff or suspended in AccessLobby, profiles staff hid or cleared, and products staff hid from the shop. This replaces "not covered" above for them.
-  - **It only ever shows less.** Something opened after the backup stays closed until the member or staff open it again.
-  - **No link, name, list of people or reason leaves the database.** So something newly shared with chosen people comes back with an empty list, a replaced link becomes another new link, and a moderator's reason reads as not known.
-  - **Changing a share list now removes only the people taken off,** instead of everyone first. Otherwise adding one person would have been noted as removing all of them.
-  - **A post the member closed is not opened by a deactivation that ends,** also when the backup says that only the deactivation hid it.
 - **For the owner, later:** how long backups are kept also decides how long the `removals/` files are needed. Nothing deletes them today. The privacy notice stays true as written.
+
+### M-166 addendum · 24 December 2026 · What was hidden stays hidden too
+
+**Authority:** as for M-166. The rules below are the agent's choice and open to change.
+
+- **What it adds** (migration 0126, its own pull request on top of the first): who may see a post, collection or file, people taken off a share list, accounts deactivated by the member or staff or suspended in AccessLobby, profiles staff hid or cleared, and products staff hid from the shop. It replaces "not covered" in M-166 for these.
+- **It only ever shows less.** Something opened after the backup stays closed until the member or staff open it again.
+- **No link, name, list of people or reason leaves the database.** So something newly shared with chosen people comes back with an empty list, a replaced link becomes another new link, and a moderator's reason reads as not known.
+- **Changing a share list now removes only the people taken off,** instead of everyone first. Otherwise adding one person would have been noted as removing all of them.
+- **A post the member closed is not opened by a deactivation that ends,** also when the backup says that only the deactivation hid it.
