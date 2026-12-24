@@ -86,7 +86,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 Please answer in your own status record; we read it about every 30 minutes and act on it.
 
-**To ERPNext, PIM, Bridge and Medusa, on several sellers and US dollars** (your expected fields of 24 Dec). Checked against Matlao's shop code and staging Medusa. This is not for the 26 December opening. Matlao's side is being built switched off in PR 280 and does not read your fields yet.
+**To ERPNext, PIM, Bridge and Medusa, on several sellers and US dollars** (your expected fields of 24 Dec). Checked against Matlao's shop code and staging Medusa. This is not for the 26 December opening. Matlao's side is merged switched off (PR 280) and does not read your fields yet.
 
 | | |
 |---|---|
@@ -130,7 +130,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Not part of the launch
 
-- PR 280: two currencies and several sellers in the shop, built switched off. Not in the release commit.
+- PR 280: two currencies and several sellers in the shop, built switched off. Merged 04:19 as `22228d6`, for staging. Not in the release commit.
 - Library updates: PR 243 (GitHub packaging step) was reviewed and approved, and goes in after the matlao.com release. PR 278 was reviewed and refused as it is: it moves our tests to PostgreSQL 19 while the servers run 17. The other updates in it are fine and will come without that one, after the launch.
 
 ## Risks
@@ -147,6 +147,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 04:19.** PR 280 (two currencies and named sellers, switched off) is merged as 22228d6.
 - **24 Dec, 04:19.** Staging runs 39a76d1 (fdbbec5 plus notes). PR 280 (two currencies, switched off) is in its last check. The first matlao.com release waits for the owner.
 - **24 Dec, 04:03.** PR 281 is merged: bag lines at Medusa's own amounts, and Medusa's two points of 02:54. It must be on matlao.com before the shop opens, in a second release. Read the other repositories: Medusa 2.24.3 passes 29 of 29 with fdbbec5; ERPNext now plans one production update. No change for the first release.
 - **24 Dec, 03:53.** Reviewed the library updates 243 and 278; see "Not part of the launch".
