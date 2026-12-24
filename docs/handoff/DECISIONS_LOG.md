@@ -1990,3 +1990,13 @@ The owner asked for everything that does not need them to be finished. These are
 - **A plan is checked again by identity just before it could be used,** lasts 24 hours, and is refused if it was edited or made elsewhere.
 - **The program that deletes comes later and must pass the same eight points itself.** Passing them with a program that only reads is not proof for one that deletes.
 - Alternatives left out: Docker's own "remove everything unused" command (it cannot tell a way back from waste), and a central service (two servers do not need one).
+
+### M-160 addendum · 24 December 2026 · One storage plan for all teams; Matlao's own report is withdrawn
+
+**Authority:** the owner asked on 24 December 2026 that all teams review each other's findings, disagree openly and reach one documented agreement. The nine teams agreed at 21:17 UTC ([text](https://github.com/WB-DevWorld/AccessLobby/issues/367#issuecomment-8046621645)). The volume rule, the removal log, the second disk for every team and AccessLobby's care of the shared staging server are the owner's own decisions.
+
+- **Superseded:** stage 1 above, Matlao's own report. Six teams had built one for the same server, and Tool Tracker's cannot remove anything. The code left the branch before it was merged or installed. [docs/STORAGE.md](../STORAGE.md) says where to read it.
+- **Kept:** unknown means protected, stop the growth before removing anything, and no cleaner until a week of reports shows the need.
+- **Changed by the discussion:** the free-space limit is 10 GB, not a percentage. Backups are kept per day, not by number. A way back is an image together with a backup.
+- **Added after the outage of 20:01 UTC:** a list of commands nobody runs on a shared server, and the order for starting containers again.
+- **Left open on purpose, for 5 January 2027:** whether any cleaner is needed, whether Docker's images move to the second disk, and when Docker is updated.

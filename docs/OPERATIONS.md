@@ -274,7 +274,7 @@ checks at all shows `ci=none` in the status file and waits for the next merge; f
 successful release the script keeps the three newest build folders and Matlao image tags
 (`MATLAO_KEEP_RELEASES`, at least 2, always including the running and previous release).
 Blobs in the local registry are not garbage-collected; watch free disk space, and see
-[Storage lifecycle](STORAGE.md) for the read-only report (M-160).
+[Storage on the servers](STORAGE.md) before removing anything there or running Docker commands by hand (M-160).
 A release does not start with less than `MATLAO_MIN_FREE_MB` (4,000) free; the status file
 then says "waiting for disk space", and the timer tries again by itself once there is room.
 

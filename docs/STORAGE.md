@@ -1,102 +1,90 @@
-# Storage lifecycle
+# Storage on the servers
 
-How Matlao decides what to keep and what may go on its servers (M-160). The goal is a lasting
-way to manage storage, not a one-time cleanup. Server figures stay out of this public
-repository; the owner has them in the private project documents.
+What Matlao keeps, what may go, and what nobody runs on a shared server (M-160). On 24 December 2026
+the nine teams that share the staging server agreed on one plan.
+[The full agreement](https://github.com/WB-DevWorld/AccessLobby/issues/367#issuecomment-8046621645)
+counts where it differs from this page. Server figures and addresses stay out of this public repository.
 
-## Where this stands
+**Agreed does not mean done.** Every change on a shared server still needs the owner's yes.
 
-**Stage 1: discovery and a dry-run report. No program here can delete anything.** It is built and
-tested, and is installed on no server yet.
+## The rules
 
-| Stage | What it adds | Before it may start |
+1. **Matlao installs no cleaner and no report of its own.** The teams use one shared report, from
+   WB-DevWorld/Tool-Tracker#81, which cannot remove anything. After seven complete daily reports they decide
+   whether any cleaner is needed.
+2. **Unknown means protected.** "Unused", "no name" and "old" do not show that nobody needs something.
+3. **No volume is removed** without the owner's written yes that names it, the word of the team that owns it, and
+   an entry in the removal log: project, who, time, exact command, each volume with its size and copy, the yes, the
+   result. All but the result is written before the command runs. One exception: a volume that a test
+   made itself in the same run.
+4. **A backup job deletes old copies only after a new one has succeeded.** It keeps the newest copy of each of the
+   last 7 days that have one, and the backup made just before each release that is kept as a way back. Until one copy
+   is off the server and one has been restored as a test, nobody shortens how long backups stay.
+5. **A way back is a pair:** the old image, and a backup made just before the update. A stopped container or an image
+   that exists only on the server is not one, because the nightly job (below) removes both.
+6. **Below 10 GB free on the main disk, as `df -h` shows it, a build that can wait does wait.** Above it, one build
+   at a time, announced first on [the shared issue](https://github.com/WB-DevWorld/AccessLobby/issues/367).
+   A merge to `main` starts a release on staging, so it needs a turn too.
+
+## Commands nobody runs on a shared server
+
+- `docker buildx history`, in any form. On 24 December at 20:01 UTC `docker buildx history ls` crashed Docker 28.5.0
+  on staging and stopped the apps of every team.
+- `docker volume prune` and `docker system prune --volumes`.
+- `docker compose down` with `-v` or `--volumes`, without the yes in rule 3.
+- The buttons in Dokploy that clean Docker, unless the owner's written yes names what goes.
+
+Docker's `live-restore` setting stays off: with Swarm on, Docker 28.5.0 refuses to start.
+
+Safe to read: `docker ps`, `inspect`, `image ls`, `volume ls`, `network ls`, `service ls`, `info`, `version`, and `df`.
+`docker system df` is heavy, so at most twice a day.
+
+## After Docker has crashed
+
+Containers with `unless-stopped` stay down after such a crash. Bring back Matlao's own containers only:
+
+1. Read which ones ran before the crash. The finished `migrate` container stays stopped.
+2. Get the owner's yes, unless the shared helper has already started them.
+3. Run `docker start` on the existing containers: database first, until it is healthy, then the image registry, API,
+   worker, web and tunnel. No new deployment, no rebuild and no clean-up.
+4. Check the site, the API and the database's row counts against the last backup.
+
+**The nightly job must not run while an app is down.** Dokploy's own clean-up runs each night. It removes stopped
+containers, images without a container, unused networks and build cache, but not volumes.
+
+## The second disk on staging
+
+It holds backups and exports only, one folder for each team. No databases.
+
+- Before every write, check that the marker file `.new-disk` is in the folder. The server also starts without the
+  disk, and the files would then fill the main disk.
+- Copy, compare checksums, and only then remove the original.
+- A copy there does not count as "off the server".
+
+Matlao's older staging backups moved there on 24 December. The release script still writes new ones to the main disk,
+and nothing moves them by itself. A rollback note of an older release may name the old folder.
+
+## What Matlao still has to do
+
+| Step | By | Done when |
 | --- | --- | --- |
-| 1. Report | Lists what uses the disk, who owns it, why it stays, and what could go | Review of this change |
-| 2. Less waste at the source | Smaller releases, log limits, copies of staging's backups off the server | Two weeks of reports; build times measured before |
-| 3. Staging cleanup | Removes old Matlao versions from the staging registry, inside the release lock | The eight points below shown again for the program that deletes; it holds the release lock and does not trust an image's date alone; the owner's yes |
-| 4. Production | A list a person approves each time | 30 days on staging without a wrong deletion; the owner's yes |
+| A size limit on every container's log | 5 January 2027 | No Matlao container is without one |
+| Version 3 of the shared test list | 5 January 2027 | It includes the crash and the list of safe commands |
+| Packages in an image layer of their own | 9 January 2027 | A small change adds about 6 MB instead of about 192 MB (measured on a test machine) |
+| Staging downloads images built in GitHub | 9 January 2027 | Nothing of Matlao is built on the server, and each healthy release has a mark the report can read |
+| Staging backups copied off the server | 9 January 2027 | One copy is restored as a test |
+| Going back one release on staging | 9 January 2027 | Shown to work, or reported as failed |
 
-## The report
+On 5 January the teams go through the results, and decide on moving Docker's images and on updating Docker.
 
-[matlao-storage.py](../ops/storage/matlao-storage.py) needs only Python 3 and Docker.
+## The report Matlao built and withdrew
 
-```bash
-matlao-storage.py report    # writes report.txt, plan.json, history.jsonl and last-status.txt
-matlao-storage.py verify    # checks the saved plan against the server as it is now
-```
+Matlao wrote a read-only report on 24 December and tested it, but never installed it. Six teams had done the same that
+day, so it was withdrawn. The program and its 29 tests stay readable at commit
+[`5996724`](https://github.com/WB-DevWorld/ContentDomains/tree/5996724d499fef61073328bb92e2a605370df2ed/ops/storage).
+Its lessons went into the shared list of 35 tests:
 
-The files go to `$MATLAO_STATE_DIR/storage`, readable by root only. `plan.json` and `report.txt` are
-replaced on every run, and `history.jsonl` gains one line, so the report does not become a storage
-problem itself. Limits are in [policy.json](../ops/storage/policy.json).
-
-### What always stays
-
-- Any image or volume that a container uses, running or stopped, and any release folder it uses, whole or in part. A
-  monitor that can see the whole disk (`/`) does not count as using every folder.
-- The running release, the earlier releases recorded as its way back (2 on staging, 4 on production), and any
-  release newer than the running one. A failed release leaves a record too; it takes no place here.
-- The newest releases up to the running one (3 on staging, 5 on production), and anything younger than the minimum age.
-- A registry version whose image a container uses. If one version in the registry cannot be read, every version of
-  that image stays and the report warns.
-- A commit listed in `$MATLAO_STATE_DIR/storage-pins.txt`, one full commit on each line.
-- Every volume, settings copy and build cache.
-- Every database backup, until a copy off the server is proven for it. A backup that did not finish is listed for a
-  person, and never counts as the newest good one.
-- Everything that belongs to another team, or that the program does not recognise.
-
-It makes no plan at all when it cannot read the running release, the way back, the containers, the release lock or
-the pins. A server with no earlier release recorded therefore gets no plan yet. An image without a date stays, and does not stop the report. While a release or backup runs the timed
-report waits up to ten minutes (`--wait 600`), then leaves it to the next run. A report started by hand does not wait.
-
-### The owner's eight safety points
-
-Each is shown by tests in [storage.test.mjs](../scripts/test/storage.test.mjs), which run with every
-pull request. [storage-docker.test.mjs](../scripts/test/storage-docker.test.mjs) repeats 1 to 4 and
-part of 7 against a real Docker, with an app writing data and a build in progress. It is run by hand.
-
-| Point | How stage 1 keeps it |
-| --- | --- |
-| 1. Running apps are not affected | Six read-only Docker commands are allowed, and no others |
-| 2. App data is protected | Volumes and backups are never candidates |
-| 3. Builds and releases are protected | It stops while a release runs and keeps every version a release needs |
-| 4. Shared caches are kept | The build cache is measured only |
-| 5. People's own data cannot be deleted | It knows no database or media bucket, and follows no links |
-| 6. Ownership and permissions | Only images with Matlao's names alone count as Matlao's; secrets are never read into a report |
-| 7. No unsafe races | A plan lasts 24 hours and is checked again, item by item, by identity and not by name |
-| 8. Monitored, audited, interruptible | A status file, a linked history that shows changes, and whole files after a stop |
-
-**The limit of this evidence:** it covers a program that only reads. The program of stage 3 will
-delete, so it must pass the same eight points, with real deletions on a test machine, before it is used.
-
-## Install
-
-After the owner's yes for that server, as root, from the reviewed checkout. First check that `MATLAO_REGISTRY` is a
-loopback address, because the service may reach nothing else. The measuring of Docker's totals happens inside Docker, so
-the service's own limits do not slow it; watch the load during the first run. Staging:
-
-```bash
-install -d -m 0755 /usr/local/lib/matlao-storage
-install -d -m 0700 /opt/matlao/staging/storage
-install -m 0755 ops/storage/matlao-storage.py /usr/local/lib/matlao-storage/
-install -m 0644 ops/storage/policy.json /usr/local/lib/matlao-storage/
-install -m 0644 ops/systemd/matlao-storage-report.* /etc/systemd/system/
-systemctl daemon-reload
-systemctl start matlao-storage-report.service && cat /opt/matlao/staging/storage/report.txt
-systemctl enable --now matlao-storage-report.timer
-```
-
-Production uses `ops/systemd/matlao-prod-storage-report.*` and `/opt/matlao-prod/state/storage`.
-To stop it, run `systemctl disable --now` with the timer's name. Nothing else depends on it.
-
-## Other cleaners on the servers
-
-Check these before adding one, because two cleaners do not know about each other:
-
-- **Dokploy's Docker cleanup** (its own setting, for the whole server) removes stopped containers, every
-  image without a container and all build cache. It does not respect Matlao's release lock.
-- **The staging release script** keeps the newest build folders and local images. It never removes versions from
-  the staging registry.
-- **The nightly backup** deletes old local backups only when `MATLAO_BACKUP_KEEP_DAYS` is set.
-
-So a way back must not depend on a local image. Production can fetch its images from GitHub's registry and
-staging from its own registry, and any registry cleanup must keep the versions a way back names.
+- After two failed releases, a count of "the newest three" removes the real way back. Count back from the running
+  release, and leave failed ones out.
+- A release waiting to go live has no container, so "unused" is not "unneeded".
+- A list made earlier must be checked again by identity just before anything is removed.

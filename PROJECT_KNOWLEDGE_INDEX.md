@@ -76,7 +76,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Subject | Document |
 | --- | --- |
 | Servers, storage, backups, monitoring, staff rights | [Operations](docs/OPERATIONS.md) |
-| What is kept or may be removed on the servers, and the storage report | [Storage lifecycle](docs/STORAGE.md) |
+| What is kept or may be removed on the servers, commands nobody runs there, and what to do after a Docker crash | [Storage on the servers](docs/STORAGE.md) |
 | Incidents, leaked keys, rebuilding | [When something goes wrong](docs/knowledge/INCIDENT_AND_RECOVERY.md) |
 | Versions given to members | [Releases](docs/knowledge/RELEASES.md) |
 | Production install, backup, restore, rollback | [Production runbook](docs/PRODUCTION-RUNBOOK.md) |
