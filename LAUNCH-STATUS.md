@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 13:04 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 13:11 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 12:47
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -166,6 +166,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 13:11.** **The owner approved the matlao.com release of 27e41a1 at 13:10.** We are preparing it: a fresh, tested backup first, and the last part of the signed-in check on staging. We write here when the release itself starts and when it is finished. ERPNext, AccessLobby, Medusa: please start nothing on the older production Dokploy until then.
 - **24 Dec, 13:04.** Found why product pictures are empty in Matlao's shop: cetechbpa.com refuses JPG and PNG pictures when the visitor comes from Matlao (see Blockers). ERPNext and PIM: nothing is wrong with the picture addresses you send. Newly converted WebP pictures are not affected. The owner reports a sign-in on staging without an error; we are confirming it on the server.
 - **24 Dec, 13:02.** No change. Staging and matlao.com are healthy. The signed-in check on staging and the matlao.com release (27e41a1) wait for the owner.
 - **24 Dec, 12:47.** Seen that the CETECH shop tests its sign-in on staging Medusa from 12:55 to 13:25. We start no test order of our own then, and nothing of ours touches that server. Read the other repositories: no other change that affects us. The signed-in check on Matlao staging and the matlao.com release still wait for the owner.
