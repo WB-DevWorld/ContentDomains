@@ -129,7 +129,8 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
   };
 }
 
-export type MedusaCart = { id: string; total?: number; shipping_total?: number; currency_code?: string; region_id?: string };
+export type MedusaCartItem = { variant_id?: string | null; quantity?: number; unit_price?: number; total?: number };
+export type MedusaCart = { id: string; items?: MedusaCartItem[] | null; total?: number; shipping_total?: number; currency_code?: string; region_id?: string };
 export type MedusaOrder = { id: string; display_id?: number; total?: number; currency_code?: string };
 /** M-143: the parts of a placed order Matlao reads back. Medusa works out both statuses itself. */
 export type MedusaPlacedOrder = MedusaOrder & {
@@ -155,12 +156,40 @@ export function medusaOrderState(order: MedusaPlacedOrder): MedusaOrderState {
     fulfilment: f === 'delivered' ? 'delivered' : f === 'shipped' ? 'shipped' : f === 'fulfilled' ? 'packed' : 'none',
   };
 }
+/**
+ * M-158: what Medusa charges for each variant in a cart, so lines add up to its total even when a
+ * number of the same thing costs less than that many times one. Null when Medusa's lines cannot be
+ * matched to the basket or do not make up its goods total: the listed prices then stay.
+ */
+export function medusaLineAmounts(cart: MedusaCart, wanted: { variantId: string; quantity: number }[], goods: number): Map<string, number> | null {
+  const found = new Map<string, { quantity: number; amount: number }>();
+  for (const item of cart.items ?? []) {
+    const quantity = Number(item?.quantity); const amount = Number(item?.total ?? Number(item?.unit_price ?? NaN) * quantity);
+    if (!item?.variant_id || !Number.isFinite(quantity) || !Number.isFinite(amount) || amount < 0) return null;
+    const known = found.get(item.variant_id) ?? { quantity: 0, amount: 0 };
+    found.set(item.variant_id, { quantity: known.quantity + quantity, amount: known.amount + amount });
+  }
+  if (found.size !== wanted.length || wanted.some((line) => found.get(line.variantId)?.quantity !== line.quantity)) return null;
+  // Rounded so that the pesewas of the lines are exactly the pesewas of the goods.
+  const amounts = new Map<string, number>(); let sum = 0; let shown = 0;
+  for (const [variantId, { amount }] of found) {
+    sum += amount;
+    const upTo = Math.round(Number((sum * 100).toFixed(4)));
+    amounts.set(variantId, (upTo - shown) / 100);
+    shown = upTo;
+  }
+  return shown === Math.round(goods * 100) ? amounts : null;
+}
+
 /** description (M-151) carries the timing and what happens next, in the shop's own words. */
 export type ShippingOption = { id: string; name: string; amount: number; code: string; description: string };
 /** Shop orders the bridge can read back: cart, then order once paid. */
 export class MedusaError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
+
+/** M-130: Medusa refuses a basket holding a product that has left the Matlao shop. */
+export const notSoldHere = (error: unknown): error is MedusaError => error instanceof MedusaError && error.status < 500 && /not sold in this shop/i.test(error.message);
 
 /** A small Store API client. Every call carries the publishable key; nothing uses an admin key. */
 export class MedusaClient {
@@ -266,6 +295,8 @@ export class MedusaClient {
       const result = await this.call<{ type: 'order' | 'cart'; order?: MedusaOrder; error?: { message?: string } }>(`/store/carts/${encodeURIComponent(cartId)}/complete`, { method: 'POST', body: {} });
       return result.type === 'order' && result.order ? { order: result.order, error: null } : { order: null, error: text(result.error?.message, 300) || 'Payment not confirmed yet.' };
     } catch (error) {
+      // Medusa's usual answer for a payment page that was left: not paid, which is no refusal (M-158).
+      if (error instanceof MedusaError && error.status === 400 && /was not authorized with the provider/i.test(error.message)) return { order: null, error: 'Payment not confirmed yet.' };
       if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message, ...([401, 409, 429].includes(error.status) ? { busy: true } : { refused: true }) };
       throw error;
     }

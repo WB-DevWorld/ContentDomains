@@ -1858,3 +1858,15 @@ A member who opened a post with its link can now comment, like and report there,
 - **What stays out.** Names, private conversations, keys, server details and the owner's private design files. Lessons that only fit Matlao are not copied to other repositories; general ones are.
 - **Agent's choices, open to change.** The folder and file names inside it. Ease-of-use lessons stay in the cross-app record and are linked, not repeated.
 - **Alternatives.** Adding everything to this log and the status (rejected: both are already too long, see TD-17). A private document (rejected: other teams could not learn from it).
+
+### M-158 · 24 December 2026 · Bag and order lines use Medusa's own amounts
+
+**Authority:** the CETECH shop team wants quantity prices on the shared Medusa, and the project's coordinator asked for this fix first. The details are the agent's and open to change.
+
+- **What would go wrong.** Each line in the bag, and each line stored with an order, used the price for one times the number. With a quantity price, the lines would add up to more than the total Medusa charges. The total itself was already Medusa's.
+- **The checkout options now carry Medusa's amount for each line,** from the same basket that prices delivery, so there is no extra request. The bag shows it, and the price of each when it shares out exactly.
+- **A stored order line keeps `amount`, what Medusa charged for the whole line.** `unitPrice` is then that amount shared out, rounded to the pesewa, so use `amount` for sums. Older orders have no `amount`: their lines cost the number times `unitPrice`.
+- **The amounts are used only when they match the bag and add up to the goods total to the pesewa.** Otherwise the listed prices stay, as before. When staff continue an order whose total in Medusa differed (M-143), its goods total becomes Medusa's while its lines stay as they were at checkout.
+- **Emails and notices** name only totals, never lines, and those were already Medusa's.
+- **Not switched on:** whether Matlao members get quantity prices is the owner's decision. Until then the product page, a visitor's bag, and items from a shop not chosen for checkout show the price for one.
+- **Two Medusa answers are read correctly** (CETECH Medusa's status record, 24 December). A checkout left unpaid answers 400 "was not authorized with the provider": that is an unpaid order, no longer a refused payment on the staff list. Real refusals, such as sold out, still reach staff. A payment of another amount than asked would most likely read as unpaid here too; Medusa's own reconcile job reports it. A basket with a product that has left the shop now names it at the delivery step and the bag marks it, instead of "The shop did not answer".

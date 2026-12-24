@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { NO_DETAILS, checkoutOptionsPath, deliveryBody, detailsFrom, missingPart, openStep, payNow, placeLine, sellerFromSearch, stepFromSearch, stepPath, type DeliveryChoice } from "../src/features/connected/shop-delivery.ts";
+import { NO_DETAILS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, type DeliveryChoice } from "../src/features/connected/shop-delivery.ts";
 import { EMPTY_DRAFT, afterPayment, clearDrafts, clock, isTransactionId, keepDraft, nextAsk, readDraft } from "../src/features/connected/shop-momo.ts";
 
 // M-151: delivery choices in the bag and the MoMo page.
@@ -117,4 +117,22 @@ test("only the button moves checkout forward: the page takes the earlier step as
   // which moved members on to Pay at the fifth letter of their address.
   const shop = readFileSync(new URL("../src/features/connected/Shop.tsx", import.meta.url), "utf8");
   assert.match(shop, /if \(at === step\) return;\s+setStep\(at\);\s+history\.replaceState\(null, "", stepPath\(at, from\)\)/);
+});
+
+test("M-158: a bag line shows the shop's own amount, only for the number it was priced for", () => {
+  const offer = { options: [], momo: false, goods: 2700, lines: [{ productId: "a", quantity: 3, amount: 2700 }, { productId: "b", quantity: 3, amount: 20 }] };
+  assert.deepEqual(linePrice(offer, { productId: "a", quantity: 3, unitPrice: 1000 }), { amount: 2700, each: 900 });
+  assert.deepEqual(linePrice(offer, { productId: "b", quantity: 3, unitPrice: 7 }), { amount: 20, each: null }, "GHS 20 for three has no exact price each");
+  assert.deepEqual(linePrice(offer, { productId: "a", quantity: 2, unitPrice: 1000 }), { amount: 2000, each: 1000 }, "while new prices load");
+  assert.deepEqual(linePrice(null, { productId: "a", quantity: 2, unitPrice: 1000 }), { amount: 2000, each: 1000 });
+});
+
+test("M-158: an item that left the shop is named, whether the shop refused it or priced the bag without it", () => {
+  const lines = [{ productId: "a", title: "Drill" }, { productId: "b", title: "Scarf" }];
+  const offer = (ids: string[]) => ({ options: [], momo: false, lines: ids.map(productId => ({ productId, quantity: 1, amount: 5 })) });
+  assert.equal(soldNoLonger({ data: null, error: "Scarf is no longer sold here. Remove it from your bag to continue." }, lines), "Scarf is no longer sold here. Remove it from your bag to continue.");
+  assert.equal(soldNoLonger({ data: offer(["a"]), error: "" }, lines), "Scarf is no longer sold here. You can still buy the rest of your bag.");
+  assert.equal(soldNoLonger({ data: offer(["a", "b"]), error: "" }, lines), "");
+  assert.equal(soldNoLonger({ data: { options: [], momo: false, lines: null }, error: "" }, lines), "", "a shop that names no lines says nothing about them");
+  assert.equal(soldNoLonger({ data: null, error: "The shop did not answer." }, lines), "");
 });
