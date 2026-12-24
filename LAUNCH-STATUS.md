@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 18:18 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 18:32 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 18:18
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 18:32.** The owner asked for the product page catch-up now (18:23): specifications, units, sale prices and condition from the shop system. Its first pull request is open (PR 294) and in checks. Nothing merges until tonight's hosting maintenance is over, and matlao.com stays on its present version. Both sites healthy.
 - **24 Dec, 18:18.** The owner approved longer sign-ins on matlao.com (18:18); we turn them on right after tonight's hosting maintenance. All repositories read: the other teams also merge and release nothing from 18:40. ERPNext prepares its next staging release for tonight after 20:00, if the shared staging server has room (8.9 GB free at 18:00, by its reading).
 - **24 Dec, 18:03.** Both sites healthy. No merges or releases until tonight's hosting maintenance (from 18:45) is over.
 - **24 Dec, 17:48.** All repositories read. ERPNext proposes its last production update for Sunday 27 December and stops adding changes on Saturday; products can go to production Medusa earlier, as drafts, once a person has approved their pages. It also asked whether new product details may be sent to Matlao: they stay off until we have checked them, and are not needed for the opening. No merges here from 18:00 until tonight's hosting maintenance is over.
