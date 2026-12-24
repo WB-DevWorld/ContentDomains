@@ -2,14 +2,14 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
-import { postPath, profilePath, signInPath } from "./mode";
+import { keyQuery, postPath, profilePath, signInPath } from "./mode";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { useViewerKey } from "./use-viewer-key";
 import "./pending-action.css";
 import { productPath } from "./shop-helpers";
 import { savePath } from "./shop-saves";
-import { aboutProduct, clearPending, readPending, rememberPending, type PendingAction, type PendingKind } from "./pending-store";
+import { aboutProduct, clearPending, pendingLinkKey, readPending, rememberPending, type PendingAction, type PendingKind } from "./pending-store";
 
 // A visitor's action that needs an account (M-136 EA-043, Chameleon ACT-09). Before sign-in
 // the page remembers which post or person and what they meant to do, in this tab only. After
@@ -61,7 +61,7 @@ function Prompt() {
         const result = await api<{ following: boolean; followerCount: number }>("/api/accounts/" + encodeURIComponent(pending.id) + "/follow", { method: "POST", csrfToken: session.csrfToken });
         window.dispatchEvent(new CustomEvent("matlao:follow", { detail: { scope, accountId: pending.id, following: result.following, followerCount: result.followerCount } }));
       } else if (pending.kind === "like") {
-        const result = await api<{ liked: boolean; likeCount: number }>("/api/posts/" + encodeURIComponent(pending.id) + "/like", { method: "POST", csrfToken: session.csrfToken });
+        const result = await api<{ liked: boolean; likeCount: number }>("/api/posts/" + encodeURIComponent(pending.id) + "/like" + keyQuery(pendingLinkKey(pending)), { method: "POST", csrfToken: session.csrfToken });
         window.dispatchEvent(new CustomEvent("matlao:like", { detail: { scope, postId: pending.id, liked: result.liked, likeCount: result.likeCount } }));
       } else {
         const result = await api<{ saved: boolean }>("/api/posts/" + encodeURIComponent(pending.id) + "/save", { method: "POST", csrfToken: session.csrfToken });
@@ -72,7 +72,7 @@ function Prompt() {
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  const open = aboutProduct(pending.kind) ? productPath(pending.id) : pending.kind === "follow" ? profilePath(pending.id) : postPath(pending.id);
+  const open = aboutProduct(pending.kind) ? productPath(pending.id) : pending.kind === "follow" ? profilePath(pending.id) : postPath(pending.id, pendingLinkKey(pending));
   return <aside className="pa-prompt" aria-label="Finish what you started">
     {done ? <>
       <p role="status" ref={heading} tabIndex={-1}>{done}</p>

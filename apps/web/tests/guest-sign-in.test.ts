@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { headerReturn, postPath, safeReturnTo, signInPath, signupPath } from "../src/features/connected/mode.ts";
+import { headerReturn, keyQuery, postPath, safeReturnTo, signInPath, signupPath } from "../src/features/connected/mode.ts";
+import { pendingLinkKey } from "../src/features/connected/pending-store.ts";
 import { showsOffer } from "../src/features/connected/install-rules.ts";
 
 const dir = new URL("../src/features/connected/", import.meta.url);
@@ -72,4 +73,15 @@ test("the install card stays off the pages for joining and signing in", () => {
   const state = { now: 1, standalone: false, installedAt: null, hiddenUntil: null, online: true };
   for (const pathname of ["/join/", "/account/", "/signin-problem/", "/auth-complete/"]) assert.equal(showsOffer({ ...state, pathname }), false, pathname);
   assert.equal(showsOffer({ ...state, pathname: "/" }), true);
+});
+
+test("taking part in a post shared by link only sends its key", () => {
+  assert.equal(keyQuery(), "");
+  assert.equal(keyQuery("k/2"), "?key=k%2F2");
+  assert.equal(pendingLinkKey({ id: "1", path: "/post/?id=1&key=abc#comments" }), "abc");
+  assert.equal(pendingLinkKey({ id: "1", path: "/post/?id=2&key=abc" }), undefined);
+  assert.equal(pendingLinkKey({ id: "1", path: "/" }), undefined);
+  assert.match(source("Discussion.tsx"), /"\/comments" \+ keyQuery\(linkKey\)/);
+  assert.match(source("PostActions.tsx"), /"\/like" \+ keyQuery\(linkKey\)/);
+  assert.match(source("Safety.tsx"), /"\/reports" \+ keyQuery\(linkKey\)/);
 });
