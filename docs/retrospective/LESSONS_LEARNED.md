@@ -2,7 +2,7 @@
 
 Each lesson comes from something that happened in Matlao. Part of the [retrospective](README.md). Ease-of-use lessons are in the [cross-app record](../quality/CROSS-APP-LEARNING.md) and are not repeated. Numbers from XL-009 up arrived there with [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276) on 24 December.
 
-- [Main lessons](#main-lessons), L-01 to L-31, each with what happened and what to do.
+- [Main lessons](#main-lessons), L-01 to L-34. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
 - [Lessons thread by thread](#lessons-thread-by-thread), one row for each of the project's 59 threads.
 
 Numbers are never reused. New lessons are added at the end of the main list.
@@ -204,6 +204,26 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **Many merges in a row can stop every release.**
 - *What happened:* on 13 December each merge cancelled the checks of the one before, so no version was ever fully checked and staging stood still for about 40 minutes while work went on ([PR 140](https://github.com/WB-DevWorld/ContentDomains/pull/140)). Each release also left the site without a web server for about 17 seconds; changing the order cut that to under 0.6.
 - *Do this:* never cancel a run on the main branch. Release the newest version that passed. Measure the gap during a release.
+
+### Added on 24 December
+
+### L-32
+
+**Make lists from the code, not from memory.**
+- *What happened:* when every setting the app reads was listed by a script for the first time, 36 were missing from the settings template ([PR 289](https://github.com/WB-DevWorld/ContentDomains/pull/289)). The written list of API addresses had also fallen behind.
+- *Do this:* let a script write the lists of addresses, pages, tables and settings, and let CI refuse a change that leaves them old. Keep people for the reasons, which no script knows.
+
+### L-33
+
+**Prefer "unknown" to a likely guess, above all about who may see something.**
+- *What happened:* the first generated list marked several public addresses as "signed in only". The person who wrote it had checked samples. An independent reviewer found one kind of case, then four more in the next round ([PR 289](https://github.com/WB-DevWorld/ContentDomains/pull/289)).
+- *Do this:* when a tool or a person works something out from patterns, say so on the page. After one wrong case, search for the whole kind, not only the case.
+
+### L-34
+
+**Old pages do not say that they are old.**
+- *What happened:* on 24 December the production runbook still said that none of it had been run, six days after matlao.com opened. The operations page still called data download and account deletion unfinished, which had been built.
+- *Do this:* change the page in the same pull request as the work. Put a dated line at the top of a page that is no longer kept, with a link to the one that replaced it.
 
 ## Lessons thread by thread
 

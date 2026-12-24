@@ -1,6 +1,6 @@
 # Known issues and technical debt
 
-What was weak, unproven or unfinished on 23 December 2026 at `4c40f91`. Part of the [retrospective](README.md). Small page faults are kept in the [experience audit](../quality/EXPERIENCE-AUDIT.md) and are not all copied here. For the state today check the code and the [implementation status](../handoff/IMPLEMENTATION_STATUS.md).
+What was weak, unproven or unfinished on 23 December 2026 at `4c40f91`, brought up to date on 24 December. Part of the [retrospective](README.md). Small page faults are kept in the [experience audit](../quality/EXPERIENCE-AUDIT.md) and are not all copied here. For the state today check the code and the [implementation status](../handoff/IMPLEMENTATION_STATUS.md).
 
 **How to use it.** Keep each TD number. When something is fixed, move its row to [Fixed](#fixed) with the pull request. "Now" means before or during the pilot.
 
@@ -31,18 +31,22 @@ These are gaps in evidence. The code may be right.
 | TD-15 | Migrations are not checked for long locks | A large table could block members | A check in CI, and a rehearsal on production-sized data | Later |
 | TD-16 | Staging's backups are kept only on that server | Loss of the server loses them. Production's are copied elsewhere | Copy off the server, or accept in writing that staging can be lost | Later |
 | TD-17 | The status page and decision log are about 630 KB, with 109 rows still "In review" | Slow starts, wrong statements, conflicts | [R-05](RECOMMENDATIONS.md#r-05) | After the release |
+| TD-70 | The database backup does not hold uploaded originals, and nothing else copies them | A lost bucket loses every original | Version history at the provider, or a second copy | Before opening sign-up |
+| TD-71 | GitHub's secret scanning, push protection and Dependabot alerts are off (read from the settings, 24 December) | A leaked key or a new weakness is noticed late | The owner turns them on ([steps](../SECURITY.md#repository-settings-owner-to-enable)) | Now |
+| TD-72 | The public code has no licence file | Nobody else may reuse it, which may not be what is meant | The owner decides; say it in the README | Later |
+| TD-73 | The incident and recovery plan has never been practised | The first time would be the real one | One practice rebuild ([plan](../knowledge/INCIDENT_AND_RECOVERY.md)) | Before opening sign-up |
 
 ## Shop and money
 
 | ID | Issue | Effect | Suggested fix | When |
 | --- | --- | --- | --- | --- |
 | TD-22 | The server does not compare the price shown with the price charged when a sponsorship is booked, and cannot recognise a repeated request | Wrong or double charge from credit | Expected price and request key (EA-078) | Before real charging |
-| TD-23 | The wallet keeps the agreement tick when one valid amount is changed to another | Consent is not tied to the amount | Clear it on every change (EA-133) | Before real charging |
 | TD-24 | Who bears refunds of split payments is not confirmed by the provider | Possible loss on each refund | Written answer from the provider | Before bookings with money |
 | TD-25 | The shop reads at most 1,000 products from each Medusa store | Later products would not appear | Paging and search at the source (`apps/api/src/shop/medusa.ts`) | Before a large catalogue |
 | TD-26 | Same-day delivery can be chosen after closing time | A promise that cannot be kept | Medusa says when an option is closed (EA-093) | Now |
 | TD-27 | Hiding a product waits for every connected store | Slow staff action | Hide first, refresh afterwards | Later |
-| TD-28 | Cards do not renew by themselves; extra seats are not charged | Members must act each month | Build after plans are proven | Later |
+| TD-28 | Cards do not renew by themselves. Extra seats can be bought but are switched off ([PR 282](https://github.com/WB-DevWorld/ContentDomains/pull/282)) | Members must act each month | Build after plans are proven | Later |
+| TD-74 | While payments are switched off (`MATLAO_BILLING_MODE` empty), a booking that was already paid can be marked expired, and is not looked at again when payments come back (`booking.service.ts`, read in the code, not tried) | Someone paid and has no booking | Treat "not connected" as "try later", with a test | Before bookings take real money |
 
 ## Product and content
 
@@ -89,3 +93,4 @@ These are gaps in evidence. The code may be right.
 | --- | --- |
 | TD-20, launch products showed code marks in their descriptions | [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277), 24 December. Not yet looked at on staging for this record |
 | TD-21, a plan could start from a test payment if modes were mixed | [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275), 24 December |
+| TD-23, the wallet kept the agreement tick when the amount changed | [PR 284](https://github.com/WB-DevWorld/ContentDomains/pull/284), 24 December |

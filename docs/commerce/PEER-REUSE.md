@@ -1,6 +1,6 @@
 # Peer applications and code donors for Matlao commerce
 
-**13 December 2026.** What each peer (brief §17.1) and donor (§17.2) can actually give Matlao's commerce today, and the boundary Matlao keeps. No code was imported. Evidence: a read-only GitHub search of the `WB-DevWorld` organisation on 13 December 2026 (14 repositories) and the owner's reuse register of 7 December (project folder, `Peers-Apps-GitHub-Reuse-Register-2026-12-07.md`, inspected commits listed there). This session could not read other repositories' READMEs (the GitHub connection is limited to ContentDomains), so maturity below comes from the register, repository metadata and Matlao's own docs. Related: [commerce audit](COMMERCE-AUDIT.md), [architecture](../ARCHITECTURE.md#evolution-into-peer-capabilities).
+**13 December 2026.** What each peer (brief §17.1) and donor (§17.2) can actually give Matlao's commerce today, and the boundary Matlao keeps. No code was imported. Evidence: a read-only GitHub search of the `WB-DevWorld` organisation on 13 December 2026 (14 repositories) and the owner's reuse register of 7 December (project folder, `Peers-Apps-GitHub-Reuse-Register-2026-12-07.md`, inspected commits listed there). This session could not read other repositories' READMEs (the GitHub connection is limited to ContentDomains), so maturity below comes from the register, repository metadata and Matlao's own docs. Related: [commerce audit](COMMERCE-AUDIT.md), [architecture](../archive/ARCHITECTURE-2026-12-09.md#evolution-into-peer-capabilities).
 
 ## Peers (brief §17.1)
 

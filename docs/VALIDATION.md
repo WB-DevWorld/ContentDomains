@@ -1,5 +1,7 @@
 # Validation record — 9 December 2026
 
+> **HISTORICAL.** Tests of 9 December 2026. For what is tested now read [Contributing](../CONTRIBUTING.md#tests) and the [implementation status](handoff/IMPLEMENTATION_STATUS.md).
+
 This record distinguishes local verification from external operational acceptance.
 It does not certify an installed production release.
 

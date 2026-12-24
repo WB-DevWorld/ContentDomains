@@ -230,6 +230,14 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 - **Challenges.** Merges while others waited could force their branches to take in `main`, which needed new approvals. For that evening nothing was merged to `main`; the hold ended early on 24 December.
 - **Left.** The release itself, and everything in the [live status](https://github.com/WB-DevWorld/ContentDomains/issues/264).
 
+### 22. The night and day before launch (24 Dec)
+
+- **What and why.** Finish what waited, so that the launch version could be fixed.
+- **Done, all merged to `main` and none yet on matlao.com.** Link-only posts that people with the link can take part in ([PR 273](https://github.com/WB-DevWorld/ContentDomains/pull/273)), plans that start only on real money in live mode ([PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275)), clean product descriptions ([PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277)), bag amounts taken from Medusa ([PR 281](https://github.com/WB-DevWorld/ContentDomains/pull/281)), shorter Help and a wallet tick tied to one amount ([PR 284](https://github.com/WB-DevWorld/ContentDomains/pull/284), [PR 286](https://github.com/WB-DevWorld/ContentDomains/pull/286)), and reports made only from real numbers ([PR 285](https://github.com/WB-DevWorld/ContentDomains/pull/285), [PR 287](https://github.com/WB-DevWorld/ContentDomains/pull/287)).
+- **Built but switched off.** Prices in dollars and the seller's name ([PR 280](https://github.com/WB-DevWorld/ContentDomains/pull/280), [PR 283](https://github.com/WB-DevWorld/ContentDomains/pull/283), [PR 288](https://github.com/WB-DevWorld/ContentDomains/pull/288), M-157) and extra team seats ([PR 282](https://github.com/WB-DevWorld/ContentDomains/pull/282), M-156).
+- **Knowledge.** The retrospective ([PR 279](https://github.com/WB-DevWorld/ContentDomains/pull/279)) and this knowledge base ([PR 289](https://github.com/WB-DevWorld/ContentDomains/pull/289), M-159).
+- **Left.** The release to matlao.com, which waits for a signed-in practice order and the owner's approval.
+
 ## Things that were tried and dropped
 
 | What | Why it ended |

@@ -1,5 +1,7 @@
 # Matlao operating guide
 
+> **Checked on 11 December 2026.** Local setup is now in the [README](../../README.md#quick-start), staging releases by itself ([delivery](../DELIVERY.md)) and production has its [runbook](../PRODUCTION-RUNBOOK.md). The [diagnosis table](#diagnose-by-symptom) is still the place to start with a fault.
+
 Start with the [mandatory instructions for the next AI agent](README.md#mandatory-instructions-for-the-next-ai-agent) and use the [tracker](IMPLEMENTATION_STATUS.md) for current acceptance evidence, blockers and the next task.
 
 These procedures were checked against the repository at `ee24f1f`. Commands use Bash from the repository root. The examples describe how to run checks. Only record a pass once the command or journey has actually succeeded against the intended revision and environment.

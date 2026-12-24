@@ -52,7 +52,7 @@ The diagram shows the main links only.
 | `matlao_migrator` | Change the structure | The migration step of a release |
 | `matlao_runtime` | Read and write rows. It cannot change staff rights, the migration history or past audit entries | The API and the worker |
 
-The API and worker check their own rights when they start and refuse to run with too many. [ops/migrate-and-grant.mjs](../ops/migrate-and-grant.mjs) gives the rights again after every migration.
+In the containers, the API and worker check their own rights when they start and refuse to run with too many ([check-database-roles.mjs](../ops/check-database-roles.mjs)). Started by hand on a developer's computer, they do not. [ops/migrate-and-grant.mjs](../ops/migrate-and-grant.mjs) gives the rights again after every migration.
 
 ## Rules for a change
 
