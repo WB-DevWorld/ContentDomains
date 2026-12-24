@@ -22,6 +22,7 @@ export function AdminIntelligenceReports() {
   const [openId, setOpenId] = useState("");
   const [unsaved, setUnsaved] = useState(false);
   const [leavingFor, setLeavingFor] = useState<string | null>(null);
+  useEffect(() => { if (!unsaved) setLeavingFor(null); }, [unsaved]);
   const show = (id: string) => { if (unsaved) { setLeavingFor(id); return; } setLeavingFor(null); setUnsaved(false); setOpenId(id); };
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
@@ -50,13 +51,15 @@ export function AdminIntelligenceReports() {
         <div><strong>{report.title}</strong><small>{report.period} · {report.status === "draft" ? "Draft" : "Published"}</small></div>
         <button type="button" className="ct-text-button" aria-expanded={openId === report.id} onClick={() => show(openId === report.id ? "" : report.id)}>{openId === report.id ? "Close" : "Open"}<span className="sf-sr"> {report.title}</span></button>
       </li>)}</ul>}
-    {leavingFor !== null && <p role="alert">Your changes aren’t saved. <button type="button" className="ct-text-button" onClick={() => { setLeavingFor(null); setUnsaved(false); setOpenId(leavingFor); }}>Close without saving</button> <button type="button" className="ct-text-button" onClick={() => setLeavingFor(null)}>Keep editing</button></p>}
+    {leavingFor !== null && unsaved && <p role="alert">Your changes aren’t saved. <button type="button" className="ct-text-button" onClick={() => { setLeavingFor(null); setUnsaved(false); setOpenId(leavingFor); }}>Close without saving</button> <button type="button" className="ct-text-button" onClick={() => setLeavingFor(null)}>Keep editing</button></p>}
     {view.data?.reports.filter(report => report.id === openId).map(report => <Editor key={report.id} report={report} minimumGroup={view.data!.minimumGroup} reload={view.reload} onUnsaved={setUnsaved} onDeleted={() => { setOpenId(""); setNote("Draft deleted."); requestAnimationFrame(() => noteRef.current?.focus()); }} />)}
   </section>;
 }
 
-function Editor({ report, minimumGroup, reload, onUnsaved, onDeleted }: { report: Report; minimumGroup: number; reload: () => void; onUnsaved: (unsaved: boolean) => void; onDeleted: () => void }) {
+function Editor({ report: given, minimumGroup, reload, onUnsaved, onDeleted }: { report: Report; minimumGroup: number; reload: () => void; onUnsaved: (unsaved: boolean) => void; onDeleted: () => void }) {
   const { session } = useSession();
+  // The server's answer to a save is the report as it is now, so nothing waits for the list behind it.
+  const [report, setReport] = useState(given);
   const [title, setTitle] = useState(report.title);
   const [summary, setSummary] = useState(report.summary);
   const [leftOut, setLeftOut] = useState(report.leftOut);
@@ -70,16 +73,12 @@ function Editor({ report, minimumGroup, reload, onUnsaved, onDeleted }: { report
   const draft = report.status === "draft";
   const dirty = JSON.stringify([title, summary, leftOut, findings]) !== JSON.stringify([report.title, report.summary, report.leftOut, report.findings]);
   useEffect(() => { onUnsaved(draft && dirty); return () => onUnsaved(false); }, [draft, dirty, onUnsaved]);
-  // What the server stored, after a save or a new count.
-  const { version } = report;
-  const stored = useRef(report);
-  stored.current = report;
-  useEffect(() => { const now = stored.current; setTitle(now.title); setSummary(now.summary); setLeftOut(now.leftOut); setFindings(now.findings); }, [version]);
+  const adopt = (now: Report) => { setReport(now); setTitle(now.title); setSummary(now.summary); setLeftOut(now.leftOut); setFindings(now.findings); };
   const path = `/api/admin/intelligence/reports/${encodeURIComponent(report.id)}`;
   async function send(name: string, to: string, method: "POST" | "PUT" | "DELETE", message: string, body?: unknown) {
     if (!session || busy) return;
     setBusy(name); setIssue(""); setDone("");
-    try { await api(to, { method, csrfToken: session.csrfToken, ...(body === undefined ? {} : { body }) }); reload(); if (name === "delete") return onDeleted(); setDone(message); requestAnimationFrame(() => result.current?.focus()); }
+    try { const now = await api<Report>(to, { method, csrfToken: session.csrfToken, ...(body === undefined ? {} : { body }) }); reload(); if (name === "delete") return onDeleted(); adopt(now); setDone(message); requestAnimationFrame(() => result.current?.focus()); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(""); }
   }
