@@ -32,7 +32,7 @@ In two weeks a prototype became a working product with real accounts, publishing
 | **Merge friction** | [PR 131](https://github.com/WB-DevWorld/ContentDomains/pull/131) lost the race to merge four times. [PR 263](https://github.com/WB-DevWorld/ContentDomains/pull/263) and [PR 269](https://github.com/WB-DevWorld/ContentDomains/pull/269) needed approval again because something else merged first | Everyone appends to the end of the same files, and approvals belong to one commit |
 | **Notes that went stale** | 109 rows still say "In review"; the title of the status page still said 11 December at the time of this review | The status file is also the diary. Nobody owns closing a row after merge |
 | **Answers given too early** | Said to be missing or blocked when it was not: organisation types, a production sign-in service, storage keys, a DNS record | The agent looked in one place, or repeated an older note |
-| **The owner carried the messages** | The owner copied notes between four teams by hand for days, and repeated approvals for single steps | No shared public status until 23 December, and work that depended on the owner's own computer |
+| **The owner carried the messages** | The owner copied notes between four teams by hand for days, and repeated approvals for single steps | No shared public status until 23 December, and work that only one person could unblock |
 | **Early advice not followed up** | The 8 December review named the main weakness of this project two weeks before we did | Advice was filed, not turned into tracked work |
 | **Found late** | Slow shop, missing phone number at checkout, three nearly identical people pages | No one walked through the whole journey as a buyer or a new member until late |
 

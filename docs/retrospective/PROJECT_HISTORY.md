@@ -11,9 +11,9 @@ Matlao is a social web app where people discover looks, hear the creator explain
 | Commits on `main` | 716, of which 485 on 12 and 13 December |
 | Pull requests | 277: 257 merged, 14 closed without merging, 6 open |
 | Database migrations | 98 files, up to `0119` |
-| API source | 169 files, about 31,900 lines |
+| API source | 168 files, about 31,900 lines |
 | Web source | 340 files, about 33,700 lines, of which about 9,300 are CSS |
-| Tests | 72 files for the API, 73 for the web app. No browser journey tests |
+| Tests | 71 files for the API, 73 for the web app. No browser journey tests |
 
 ## Timeline
 
@@ -94,7 +94,7 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 - **Approach.** Posts go live before their article. AI writing is recorded as the AI's. Staff can run "curated" accounts with every switch recorded. One moderation system covers posts, products, comments and profiles.
 - **Where.** `apps/api/src/admin`, `apps/api/src/enrichment`, [PR 5](https://github.com/WB-DevWorld/ContentDomains/pull/5) to [PR 19](https://github.com/WB-DevWorld/ContentDomains/pull/19).
 - **Challenges.** An article could take longer than the worker's hold on the job, so it could run and be paid for twice: the hold is now renewed while the job runs (M-071, [PR 94](https://github.com/WB-DevWorld/ContentDomains/pull/94)). A proposal for one moderation contract across all apps was accepted only in part (M-036, [PR 32](https://github.com/WB-DevWorld/ContentDomains/pull/32)).
-- **Result.** Merged, with the AI keys and budgets managed in Admin ([PR 47](https://github.com/WB-DevWorld/ContentDomains/pull/47), M-032).
+- **Result.** Merged, with the AI keys and budgets managed in Admin ([PR 47](https://github.com/WB-DevWorld/ContentDomains/pull/47), M-032 and M-046).
 - **Left.** The article writer's instructions are written for hair only.
 
 ### 5. Staying signed in and identity (12–23 Dec)
@@ -130,7 +130,7 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 - **Where.** `apps/api/src/shop`, `apps/web/src/features/connected/Shop*.tsx`, [Medusa notes](../commerce/MEDUSA.md).
 - **Challenges.** One checkout per company became one checkout for the whole bag (M-124), and the first version of that lost the tag saying who owns each product, until the owner corrected it ([PR 212](https://github.com/WB-DevWorld/ContentDomains/pull/212)). Orders lacked a phone number, late payments were not noticed and there was no refund step ([PR 247](https://github.com/WB-DevWorld/ContentDomains/pull/247)). A payment webhook address with a stray dot left a paid order "waiting for payment". One slow store delayed the whole shop by 15 to 18 seconds ([PR 272](https://github.com/WB-DevWorld/ContentDomains/pull/272)).
 - **Result.** The shop, bag, three-step checkout, delivery choices, saved products and reviews are merged. Signed out, they were seen working on staging.
-- **Left.** A signed-in order with real test money on the launch versions. Product descriptions show code marks until [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277) merges.
+- **Left.** A signed-in order with real test money on the launch versions. Product descriptions showed code marks until [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277) (24 December).
 
 ### 9. Promote, wallet and ads (13–23 Dec)
 
@@ -227,7 +227,7 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 
 - **What and why.** Five teams have to release in the right order.
 - **Approach.** Each team keeps a public status page and says what it needs from the others. Clock times were dropped for an order of steps. A rehearsal took a copy of production's database version through all the new migrations.
-- **Challenges.** Merges while others waited for approval cancelled those approvals. Matlao does not merge to `main` until the release is out.
+- **Challenges.** Merges while others waited for approval cancelled those approvals. For that evening nothing was merged to `main`; the hold ended early on 24 December.
 - **Left.** The release itself, and everything in the [live status](https://github.com/WB-DevWorld/ContentDomains/issues/264).
 
 ## Things that were tried and dropped

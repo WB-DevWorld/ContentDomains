@@ -30,7 +30,7 @@ If Matlao started again from nothing with what we know now. Part of the [retrosp
 ## 3. Development workflow
 
 - **Could be better:** up to a few dozen threads worked in parallel, and merges raced each other.
-- **Why the first way fell short:** each merge moved `main`, reset approvals and could cancel a release ([PR 131](https://github.com/WB-DevWorld/ContentDomains/pull/131), [PR 140](https://github.com/WB-DevWorld/ContentDomains/pull/140), [PR 269](https://github.com/WB-DevWorld/ContentDomains/pull/269)).
+- **Why the first way fell short:** each merge moved `main`, could force a waiting branch to take it in (which needs new approvals) and could cancel a release ([PR 131](https://github.com/WB-DevWorld/ContentDomains/pull/131), [PR 140](https://github.com/WB-DevWorld/ContentDomains/pull/140), [PR 269](https://github.com/WB-DevWorld/ContentDomains/pull/269)).
 - **Better way:** at most three or four changes waiting to merge, one person who sets the order, small pull requests from fresh `main`, and GitHub's own merge queue if the plan allows it.
 - **Benefit:** the owner approves once, and `main` is always releasable.
 - **When:** now.
@@ -77,7 +77,7 @@ If Matlao started again from nothing with what we know now. Part of the [retrosp
 
 ## 9. Testing and quality
 
-- **Could be better:** 145 test files and no browser journey test.
+- **Could be better:** 144 test files and no browser journey test.
 - **Why the first way fell short:** every staff page broke on the first staging release ([PR 36](https://github.com/WB-DevWorld/ContentDomains/pull/36)), and the first click-through of staging found about 26 faults.
 - **Better way:** five browser journeys that run in CI and again on staging after each release: join, post, find it as someone else, buy, and refund. Add keyboard and accessibility checks to the same run.
 - **Benefit:** "merged" gets much closer to "works".
@@ -102,7 +102,7 @@ If Matlao started again from nothing with what we know now. Part of the [retrosp
 ## 12. Working together
 
 - **Could be better:** the owner was asked similar things several times and by several threads.
-- **Why the first way fell short:** answers lived in one conversation, approvals expired when `main` moved, and the owner carried messages between teams by hand until public status pages began on 23 December.
+- **Why the first way fell short:** answers lived in one conversation, approvals were lost when a branch had to take in `main`, and the owner carried messages between teams by hand until public status pages began on 23 December.
 - **Better way:** a public status page for every team from the first day, one list of open questions, each with a recommendation and a default. Check yourself before asking. Ask for approval last. Show money rules as examples with real amounts.
 - **Benefit:** fewer interruptions, and decisions that hold.
 - **When:** now.

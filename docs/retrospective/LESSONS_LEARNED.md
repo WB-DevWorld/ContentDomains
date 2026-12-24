@@ -1,6 +1,6 @@
 # Lessons learned
 
-Each lesson comes from something that happened in Matlao. Part of the [retrospective](README.md). Ease-of-use lessons are in the [cross-app record](../quality/CROSS-APP-LEARNING.md) and are not repeated. Numbers from XL-009 up arrive there with [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276), still open on 23 December.
+Each lesson comes from something that happened in Matlao. Part of the [retrospective](README.md). Ease-of-use lessons are in the [cross-app record](../quality/CROSS-APP-LEARNING.md) and are not repeated. Numbers from XL-009 up arrived there with [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276) on 24 December.
 
 - [Main lessons](#main-lessons), L-01 to L-31, each with what happened and what to do.
 - [Lessons thread by thread](#lessons-thread-by-thread), one row for each of the project's 59 threads.
@@ -64,7 +64,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-09
 
 **A slow partner must never hold up your page.**
-- *What happened:* the shop waited for every connected store. One needed 10 to 15 seconds, so about once a minute a visitor waited 15 to 18 seconds. Now the last list is shown at once, a new one is fetched behind it, and no page waits more than 4 seconds for a list (M-117 addendum, [PR 272](https://github.com/WB-DevWorld/ContentDomains/pull/272)).
+- *What happened:* the shop waited for every connected store. One needed 10 to 15 seconds, so about once a minute a visitor waited 15 to 18 seconds. Now the last list is shown at once, a new one is fetched behind it, and the shop shelf waits at most 4 seconds. Some product pages, and the original WooCommerce shop, can still take longer (M-117 addendum, [PR 272](https://github.com/WB-DevWorld/ContentDomains/pull/272)).
 - *Do this:* for each partner decide the longest wait, what to show meanwhile, and which steps must have fresh facts. Price and stock are checked again before payment.
 
 ### L-13
@@ -178,8 +178,8 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-27
 
 **Do not let one computer be the only way in.**
-- *What happened:* staging work stopped whenever the owner's computer slept or restarted, because the server key was locked again, and the browser sign-in for staff ended after an hour.
-- *Do this:* let the servers fetch their own releases (as staging now does, M-038), and give automation its own limited access. Keep the owner's computer for things only the owner may do.
+- *What happened:* some staging work stopped whenever one person's computer was not available.
+- *Do this:* let the servers fetch their own releases (as staging now does, M-038), and give automation its own limited access. Keep people for the steps only they may do.
 
 ### L-28
 

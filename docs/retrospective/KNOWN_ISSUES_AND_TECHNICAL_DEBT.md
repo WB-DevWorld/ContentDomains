@@ -36,10 +36,8 @@ These are gaps in evidence. The code may be right.
 
 | ID | Issue | Effect | Suggested fix | When |
 | --- | --- | --- | --- | --- |
-| TD-20 | Launch products show code marks in their descriptions | Looks broken | [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277), open | Before the shop opens |
-| TD-21 | A plan can start from a test payment if modes are mixed | Free plans in live use | [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275), open | Before plans open |
 | TD-22 | The server does not compare the price shown with the price charged when a sponsorship is booked, and cannot recognise a repeated request | Wrong or double charge from credit | Expected price and request key (EA-078) | Before real charging |
-| TD-23 | The wallet keeps the agreement tick when one valid amount is changed to another | Consent is not tied to the amount | Clear it on every change (described in [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276)) | Before real charging |
+| TD-23 | The wallet keeps the agreement tick when one valid amount is changed to another | Consent is not tied to the amount | Clear it on every change (EA-133) | Before real charging |
 | TD-24 | Who bears refunds of split payments is not confirmed by the provider | Possible loss on each refund | Written answer from the provider | Before bookings with money |
 | TD-25 | The shop reads at most 1,000 products from each Medusa store | Later products would not appear | Paging and search at the source (`apps/api/src/shop/medusa.ts`) | Before a large catalogue |
 | TD-26 | Same-day delivery can be chosen after closing time | A promise that cannot be kept | Medusa says when an option is closed (EA-093) | Now |
@@ -61,7 +59,7 @@ These are gaps in evidence. The code may be right.
 | --- | --- | --- | --- | --- |
 | TD-40 | Very large files: `content.service.ts` 2,332 lines, `shop.service.ts` 1,799, `promotion.service.ts` 1,219 | Conflicts and slow review | Split by journey when next changed | Later |
 | TD-41 | 37 style files, 502 hard-coded colours, unused old styles (EA-010, EA-012) | Inconsistent look, surprises from order | Tokens, one file per part, delete unused | Later |
-| TD-42 | Most database tests run in an in-process database (49 of 72 API test files mention it) | Rights and version differences can hide | Run persistence tests on PostgreSQL 17 as the runtime role | Now for new tests |
+| TD-42 | Most database tests run in an in-process database (49 of 71 API test files mention it) | Rights and version differences can hide | Run persistence tests on PostgreSQL 17 as the runtime role | Now for new tests |
 | TD-43 | Some web tests only look for words in source files | They pass while the page is wrong | Replace with tests that act, starting with money pages | Later |
 | TD-44 | `write-limits.test.ts` can fail when the clock passes a minute | False alarms | Pass the time in | Now, small |
 | TD-45 | Library updates wait: [PR 243](https://github.com/WB-DevWorld/ContentDomains/pull/243) and [PR 278](https://github.com/WB-DevWorld/ContentDomains/pull/278) | Slow drift | After the release. Keep the test database at the servers' major version | Later |
@@ -72,14 +70,14 @@ These are gaps in evidence. The code may be right.
 | --- | --- | --- | --- | --- |
 | TD-50 | Git history still holds operational details removed from current files (M-141) | Public knowledge | Treat them as public; change what depends on them being secret | Now |
 | TD-51 | New tables must be added by hand to account deletion and download | Missed data | A test that lists every such table (L-16) | Now |
-| TD-53 | Deleting an account or a post leaves some text behind: article versions, the caption of deleted posts, the body of deleted comments and a few old account numbers (M-152) | The privacy notice says so, but members expect it gone | Erase them, clean existing rows, then shorten the notice. Owner path | Now |
+| TD-53 | Deleting an account or a post leaves some text behind: article versions, the caption and article of deleted posts, the body of deleted comments, the details of archived offerings and a few old account numbers (M-152) | The privacy notice says so, but members expect it gone | Erase them, clean existing rows, then shorten the notice. Owner path | Now |
 | TD-52 | No rule for how long original uploads are kept, and the storage clean-up for downgraded plans only records | Cost and privacy | The owner's rule, then a job with a dry run | Later |
 
 ## Conflicts found in the notes
 
 | ID | Conflict | What we did |
 | --- | --- | --- |
-| TD-60 | EA-131 names two different findings: the wallet tick in [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276), and shop descriptions in [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277) | Reported here. Whichever merges second should take the next free number |
+| TD-60 | EA-131 named two different findings: the wallet tick in [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276) and shop descriptions in [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277) | Settled on 24 December: the shop keeps EA-131 and the wallet finding is EA-133 |
 | TD-61 | EA-028 says the browser security policy only reports. `apps/web/next.config.ts` enforces it (M-085, [PR 110](https://github.com/WB-DevWorld/ContentDomains/pull/110)) | Corrected in the audit with this folder |
 | TD-62 | The status page still pointed at [PR 1](https://github.com/WB-DevWorld/ContentDomains/pull/1) and 11 December as the current state | Corrected with this folder |
 | TD-64 | The parity report of 12 December ([Document 6](../design/06-V10-PARITY-RECHECK-2026-12-12.md)) was written before most of the later work merged and is still easy to quote | Read it as history. A fresh comparison on staging has not been recorded as complete |
@@ -89,4 +87,5 @@ These are gaps in evidence. The code may be right.
 
 | ID | Fixed by |
 | --- | --- |
-| None yet | |
+| TD-20, launch products showed code marks in their descriptions | [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277), 24 December. Not yet looked at on staging for this record |
+| TD-21, a plan could start from a test payment if modes were mixed | [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275), 24 December |

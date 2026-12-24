@@ -6,7 +6,7 @@ How to be useful in this repository quickly, and the traps earlier agents fell i
 
 ## Your first half hour
 
-1. Read AGENTS.md and the three files it names. They are long. In the [status](../handoff/IMPLEMENTATION_STATUS.md) read the top and the entries about your task; search the [decision log](../handoff/DECISIONS_LOG.md) for your subject and read those entries fully, including their addenda.
+1. Read AGENTS.md and the three files it names, as it requires. They are long. Then go back to the entries about your task in the [status](../handoff/IMPLEMENTATION_STATUS.md), and to your subject in the [decision log](../handoff/DECISIONS_LOG.md) with every addendum.
 2. Look at reality: `git fetch origin main`, `git log -10 origin/main`, the open pull requests, and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) while the launch is on.
 3. Ask what else is under way in the same files. Agree on a contract (fields, addresses, wording) by message before two people build.
 4. Get a decision number and a migration number from the coordinator. Check again just before merging: numbers have collided several times.

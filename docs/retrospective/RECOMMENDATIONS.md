@@ -16,8 +16,8 @@ What to do next, in order, with a clear finish for each. Part of the [retrospect
 
 ### R-03
 
-**Merge the waiting money and shop fixes before opening either.** [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275) before plans, [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277) before the shop.
-*Closes:* TD-20, TD-21.
+**Look at the last money and shop fixes on staging before opening either.** [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275) for plans, [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277) for the six launch products. Both merged on 24 December.
+*Finished when:* a person has looked at both and written the date.
 
 ## Next: make proof cheap
 
