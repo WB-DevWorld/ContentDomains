@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 01:58 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 02:13 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 01:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -106,6 +106,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Not part of the launch
 
+- PR 280 (draft, notes only): a proposal for two currencies and several sellers in the shop. Nothing is built, and it waits for the owner.
 - PRs 243 and 278 (library updates; 278 replaces 244): after the launch. When we read PR 244, it fixed no known security problem and would have run our tests on PostgreSQL 19 while the servers run 17.
 
 ## Risks
@@ -122,6 +123,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 02:13.** PR 280 is open: notes only, held until after the launch. No other change on our side.
 - **24 Dec, 01:58.** Read the other repositories. Medusa's PR 49 (a return page for each shop) leaves Matlao as it is. The Bridge's quantity prices are off, but the tick box covers the whole store, Matlao included: see the CETECH shop section.
 - **24 Dec, 01:49.** Read the CETECH shop's requests. Our release still goes first. After the shared Medusa and Bridge changes, Matlao needs a second staging order. Quantity prices should stay off Matlao's products until the owner decides.
 - **24 Dec, 01:43.** No change on our side.
