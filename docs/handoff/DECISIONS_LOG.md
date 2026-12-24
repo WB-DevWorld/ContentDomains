@@ -1896,3 +1896,13 @@ A member who opened a post with its link can now comment, like and report there,
 - **Not built:** reading `cetech_sellers`, a bag and checkout in dollars, a second seller on one page, dollar delivery, the shop terms for a second seller. The feed, saved products and comparing stay in cedis. Staff can hide a dollar product by its owner, but one priced only in dollars cannot be hidden by itself; close that before dollars go live.
 - **Evidence.** `apps/api/test/shop-currency.test.ts` and `apps/web/tests/shop-currency.test.ts`. Looked at 320, 390, 834 and 1440 px with a stand-in API, and 390 and 1440 px with the switch off. Not tried against a Medusa with a dollar region: staging has none.
 - **Answers from the other teams, 24 December (their plans, not tried here).** ERPNext: each item has one seller for each currency in a shop, so no second Medusa product and no "which seller first" are needed on Matlao; this replaces those two proposals in the M-124 addendum. Channel ids go in Matlao's settings; `metadata.company` stays until Matlao switches. Medusa: pick the region by `currency_code`; its own address step will take a delivery country outside the basket's region; manual rates and dollar payment wait for the owner. Still the owner's: whether two sellers in one bag are paid separately, and how dollar orders are paid.
+
+### M-154 addendum · 24 December 2026 · Help in one tap, and one agreement per amount
+
+The owner asked for everything that does not need them to be finished. These are the small items the ease-of-use pass had left. Agent's choices, within M-154:
+
+- **Help is a list of questions.** Contacting us, the WhatsApp hours, the email addresses and the emergency number always show. Eight questions open with one tap. The facts and rules are unchanged; the text is shorter and the policy links appear once, at the foot.
+- **Help's draft label moved to its foot.** The large notice told people the help "does not apply yet", which is confusing on a help page. The version line still says it is a draft; only the owner ends that. The community rules keep the full notice.
+- **The wallet tick belongs to one exact amount (EA-133, XL-018).** Any change of amount clears it.
+- **Staff pages no longer show decision numbers.**
+- **The shop front and orders pages were looked at and left alone.** They were already clear, and another change to the shop pages (M-157) was under way.

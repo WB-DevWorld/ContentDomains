@@ -538,7 +538,7 @@ fieldset.ct-form-section > legend + * { clear: both; }
 
 /* Help, rules, terms and privacy (M-069). Reading pages use the reading width and semantic tokens. */
 .ct-problem-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
-.ct-problem-actions .ct-text-link { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.ct-problem-actions .ct-text-link { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ct-legal { max-width: var(--reading-max); color: var(--color-text-primary); }
 .ct-legal-heading h1 { font: var(--type-title-editorial); letter-spacing: var(--tracking-title-display); margin: var(--space-3) 0 var(--space-6); }
 .ct-legal-draft { display: grid; gap: var(--space-1); padding: var(--space-4) var(--space-5); border: 1px solid var(--warning-line); border-radius: var(--radius-md); background: var(--warning-surface); color: var(--color-warning); margin-bottom: var(--space-8); }
@@ -598,7 +598,7 @@ fieldset.ct-form-section > legend + * { clear: both; }
 
 /* Screen-size polish (13 Dec 2026). WCAG 2.2 2.5.8: standalone links and text buttons get a
    24px-tall target; inline links in sentences keep their line. Text never goes below --text-xs. */
-:is(.sf-collection, .sf-hashtag, .ct-ex-collection, .ct-ex-place, .ct-portfolio-back, .ct-saved-explore, .md-text-link, .md-breadcrumb a, .ct-portfolio-place a, .ct-account-more .ct-text-link, li > .ct-text-link:only-child, .ct-text-button) {
+:is(.sf-collection, .sf-hashtag, .ct-ex-collection, .ct-ex-place, .ct-portfolio-back, .ct-saved-explore, .md-text-link, .md-breadcrumb a, .ct-portfolio-place a, .ct-account-more .ct-text-link, li > .ct-text-link:only-child, .ct-notice-list .ct-text-link, .ct-receipt p > .ct-text-link:only-child, .ct-text-button) {
   min-height: 24px; display: inline-flex; align-items: center;
 }
 details > summary { min-height: 24px; }
@@ -1051,6 +1051,15 @@ img[data-media-failed] { visibility: hidden; }
 .ct-legal-contact { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; margin: 0 0 20px; padding: 16px 18px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-accent-soft); }
 .ct-legal-contact p { margin: 4px 0 0; color: var(--color-text-secondary); }
 .ct-legal-contact > div { flex: 1 1 240px; }
+.ct-help-topic { border-top: 1px solid var(--color-border); }
+.ct-help-topic:last-of-type { border-bottom: 1px solid var(--color-border); }
+.ct-help-topic > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--target-min); padding: var(--space-2) 0; cursor: pointer; list-style: none; }
+.ct-help-topic > summary::-webkit-details-marker { display: none; }
+.ct-help-topic > summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.ct-help-topic > summary::after { content: "+"; content: "+" / ""; flex: none; color: var(--color-accent); font-size: var(--text-xl); line-height: 1; }
+.ct-help-topic[open] > summary::after { content: "–"; content: "–" / ""; }
+.ct-help-topic > summary h3 { margin: 0; font-size: var(--text-base); }
+.ct-help-topic + .ct-legal-dates, .ct-legal-body + .ct-legal-dates { margin-top: var(--space-6); }
 
 /* Sign-in prompts (M-153): full-size buttons on staff pages too, and links with room for a thumb. */
 .ct-shell .ct-guest-actions .ct-button { min-height: var(--target-min); padding: 12px 19px; font-size: .9rem; border-radius: 8px; }
