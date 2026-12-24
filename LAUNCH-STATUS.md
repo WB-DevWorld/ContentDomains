@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 11:17 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 11:02
+**Last updated:** 24 Dec 2026, 11:32 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 11:32
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -154,7 +154,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 ## Risks
 
 0. **Staging server.** Our release script used to stop by chance after its backup; the fixed one (PR 270) was installed at 13:39 and waits when less than 4 GB is free. The disk had 14.0 GB free at 13:55 (other builds used about 1.7 GB in eight minutes), after the ERPNext team and we each cleared our own files on the owner's yes. The backup check that stopped last night was run again and passed. Staging backups are kept only on that server.
-1. **Time.** Medusa's three new servers run its launch version and passed their crash tests again on 24 Dec (its record, 09:56), but there are no products on them yet. ERPNext's production update is done, and its first 29 products are being loaded for approval, without prices yet. Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
+1. **Time.** Medusa's three new servers run its launch version and passed their crash tests again on 24 Dec (its record, 09:56), but there are no products on them yet. ERPNext's production update is done, and its first 29 products are in the production PIM since 11:17. They still need a second person's approval, prices and counted stock. Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
 4. **Production.** Looked at on the server, read-only, 23 Dec 16:45 on the owner's yes: healthy, enough disk space, last night's backup passed its test restore and was copied off the server. It runs `84a21e7` with 68 migrations, exactly where our release rehearsal started. Payments, plans and the shop are off, joining is by invitation, and the older shop catalogue is empty. Its release and backup scripts still have the fault PR 270 fixes, so the fixed ones were installed at 16:52 on the owner's yes; the 18:16 backup is their first real use. There are no posts there yet.
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 11:32.** Staging runs main (e79e6c4, the knowledge index) and is healthy. The first 29 launch products are in the production PIM and wait for a second person's approval (ERPNext's page, 11:18). The matlao.com release (27e41a1) waits for the owner's approval.
 - **24 Dec, 11:17.** Staging and matlao.com are healthy. The matlao.com release (27e41a1) can start as soon as the owner approves it. PR 290 (rest of the knowledge base, documents only) waits for its checks.
 - **24 Dec, 11:02.** Seen that ERPNext's production update is finished (10:44) and that its Dokploy is free. The matlao.com release (27e41a1) is the last of the three production updates and can start as soon as the owner approves it. PR 289 (knowledge index) is merged and on its way to staging; its second part, PR 290, is reviewed and waits for its checks.
 - **24 Dec, 10:47.** Nothing of ours has started on production. ERPNext's update is still running (its page, 10:36). Staging and matlao.com are healthy. PR 289 (knowledge index) waits for its checks.
