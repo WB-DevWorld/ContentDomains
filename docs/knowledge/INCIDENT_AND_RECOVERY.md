@@ -21,8 +21,8 @@ A plan for the first hour and for the worst day. RECOMMENDED: put together on 24
 | To stop | Smallest step |
 | --- | --- |
 | New shop orders | Untick "Official shop open" in Admin › Shop |
-| New plan payments | Untick "Let members buy plans" in Admin › Plans and save. Plans paid from the wallet, Promote, ads, bookings, top-ups and data plans go on |
-| Every new Paystack or plan payment | The operator empties `MATLAO_BILLING_MODE` in the server's settings and recreates the API and worker. Payments already made are then not confirmed until it is set again, so put it back soon. The shop has its own switch above |
+| New plan payments | Untick "Let members buy plans" in Admin › Plans and save. Payment pages already open can still be paid. Plans paid from the wallet, Promote, ads, bookings, top-ups and data plans go on |
+| Every new card or Mobile Money payment that Matlao starts, the shop too | The operator notes the present value, empties `MATLAO_BILLING_MODE` in the server's settings and recreates the API and worker. The shop then shows no products of its own and takes no orders. **Spending from the wallet goes on** (plans, Promote, ads), so switch the wallet off in Admin › Wallet too. A payment page that is already open can still be paid. Plans, top-ups and data plans are checked again when the value is put back. **A booking paid meanwhile may be marked expired and not looked at again** (TD-74): compare Paystack's list with the bookings by hand. Put the value back soon |
 | AI writing or cost | Switch the feature off in the AI settings in Admin |
 | One bad product, post or person | Hide the product, or use moderation |
 | New people joining | Matlao is already by invitation, which still lets in anyone with a code. In Admin › Countries set "When the country is unknown", and each country people join from, to "Not open yet". Untick automatic invite emails in Admin › Invites. There is no single switch |
@@ -54,7 +54,7 @@ More: [diagnose by symptom](../handoff/OPERATING_GUIDE.md#diagnose-by-symptom).
 | Key | Take care |
 | --- | --- |
 | AI keys | A key saved in Admin wins over the server's file. Change it in Admin |
-| Other partner keys | Change the server's protected file, then recreate the API and worker |
+| Other partner keys | Change the server's protected file, then recreate the API and worker. A secret shared with Medusa, such as `MATLAO_PLANS_SECRET`, is changed on both sides together |
 | Database passwords | The file sets them only when the database is first made. Change the password inside PostgreSQL **and** in the file, or the app is locked out |
 | `AUTH_ENCRYPTION_KEY` | End all sessions in the database at the same time. Otherwise people who are signed in see errors until their session runs out ([operations](../OPERATIONS.md)) |
 | `MATLAO_SETTINGS_ENCRYPTION_KEY` | AI keys saved in Admin must be typed again. Device notices stop without an error, because the push identity was sealed with the old key: an operator must remove it so that a new one is made, and members must turn notices on again |
@@ -72,7 +72,7 @@ Stop it, keep the evidence, and tell the owner immediately. Our [privacy notice]
 | Database, production | Encrypted, in a separate storage bucket | About six hours | VERIFIED in the scripts; the nightly restore test was recorded as passing on 19 December |
 | Database, staging | Only on that server | Everything, if the server is lost | VERIFIED (TD-16) |
 | Original uploads | The storage provider only | Everything, if the bucket is lost | VERIFIED: not part of our backups |
-| Public copies on R2 | Can be made again from the cleaned files on B2 | Nothing for good | INFERRED. It does not happen by itself: the database still lists the lost copies as made, so an operator must clear that list first. Never tried |
+| Public copies on R2 | Can be made again from the cleaned files on B2 | Nothing for good | INFERRED. It does not happen by itself: the database still lists the lost copies as made, so an operator must clear that list, and the record that the first copying is finished. Never tried |
 | Code and images | GitHub, and every clone | Nothing | VERIFIED |
 | Settings and keys | The server and the owner's private record | | UNKNOWN: the private record was not checked |
 | The password that opens the backups | Must be kept away from the server **and** away from the backups | Everything, if it is lost | UNKNOWN |
@@ -83,7 +83,7 @@ An unencrypted copy of recent production backups also stays on the server for so
 
 1. Write down the name of the last good backup, and keep a second copy of it.
 2. Use the **old** backup password, and the old encryption keys if they are safe. The runbook's step 4 makes new ones, which cannot open the old backup.
-3. Restore into an empty database, not one that the migrations have already filled. Then run the migration step, which also gives the rights again.
+3. Restore into an empty database, not one that the migrations have already filled. The two app logins and `matlao_migrator` must exist first, and the restored tables must belong to `matlao_migrator`. The restore test's command drops ownership, so do not copy it unchanged. Then run the migration step, which also gives the rights again.
 4. Do not switch on the backup timers (step 6) before the data is back. Otherwise the newest backup is a copy of an empty database.
 5. Check the counts of accounts, posts and orders, then run the smoke check, and only then open the site.
 6. Look for payments made after the backup at Medusa and Paystack, and for uploads with no record. Keep the old server untouched if it still exists.

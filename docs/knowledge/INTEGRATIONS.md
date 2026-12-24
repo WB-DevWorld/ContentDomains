@@ -45,8 +45,8 @@ Matlao speaks only to Medusa. It never writes to ERPNext or the PIM. A product a
 | Manual Mobile Money: transaction ID and screenshot | Pass through, not kept | Medusa |
 | A booking provider's bank or Mobile Money account | Passes through; we keep the last four digits | Paystack |
 | Photos, video | B2; public ones also on R2 | |
-| Voice notes, captions, private extra context | B2 and our database | OpenAI or Anthropic, if articles are on |
-| Private messages | Our database. Staff see a message that is reported | The start of a new enquiry goes, encrypted, through the browser's notice service if the receiver turned notices on |
+| Voice notes, captions, private extra context | B2 and our database; public voice notes also on R2 | OpenAI or Anthropic, if articles are on |
+| Private messages | Our database. Staff see a message that is reported | About the first 120 characters of each enquiry and reply go, encrypted, through the browser's notice service if the receiver turned notices on |
 | What people look at | Our database, without names for visitors | Cloudflare and Umami may count page visits |
 | Everything in the database | Encrypted backups | The backup storage provider, which cannot read them |
 
