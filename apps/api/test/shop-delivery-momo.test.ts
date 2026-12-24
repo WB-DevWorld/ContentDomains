@@ -189,12 +189,14 @@ test('M-158: line amounts are rounded to add up, and refused when they do not ma
 });
 
 test('M-158: an item that left the shop is named, and the shop list is read again', async () => {
-  const who = await buyer(); gone = 'Not sold in this shop: "Body wave bundle". Remove it from your basket to continue.';
+  const who = await buyer(); await shop.setQuantity(who, OTHER, { quantity: 1 }); gone = 'Not sold in this shop: "Body wave bundle". Remove it from your basket to continue.';
   const before = lists;
   await assert.rejects(shop.checkoutOptions(who, 'cetech'), (e: any) => e.getStatus() === 409 && e.message === 'Body wave bundle is no longer sold here. Remove it from your bag to continue.');
   await shop.bag(who); assert.equal(lists, before + 1, 'the old list is forgotten');
   gone = 'Not sold in this shop: "Body wave bundle", "Satin scarf". Remove them from your basket to continue.';
   await assert.rejects(shop.checkoutOptions(who, 'cetech'), /Body wave bundle and Satin scarf are no longer sold here\. Remove them/);
+  gone = 'Not sold in this shop: "Body wave bundle" (Red) and "Body wave bundle" (18"). Remove them from your basket to continue.';
+  await assert.rejects(shop.checkoutOptions(who, 'cetech'), /^ConflictException: Body wave bundle is no longer sold here\./, 'named once, whatever Medusa adds to the title');
   gone = 'Not sold in this shop'; await assert.rejects(shop.checkoutOptions(who, 'cetech'), /An item in your bag is no longer sold here/);
   gone = 'Something else'; await assert.rejects(shop.checkoutOptions(who, 'cetech'), (e: any) => e.getStatus() === 503);
 });

@@ -638,10 +638,11 @@ export class ShopService implements OnApplicationBootstrap {
     }
     let found: Awaited<typeof quote.answer>;
     try { found = await quote.answer; } catch (error) {
-      // As at checkout: the list is forgotten, so the bag marks the item the next time it is read.
+      // The list is read again for the bag, which then marks the item; the old one is kept in case the shop does not answer.
       if (notSoldHere(error)) {
-        this.storeCache.delete(store.key);
-        const names = [...error.message.matchAll(/"([^"]+)"/g)].map(([, name]) => name);
+        const listed = this.storeCache.get(store.key);
+        if (listed) listed.at = 0;
+        const names = [...new Set(items.map(({ item }) => item!.title).filter((title) => error.message.includes(`"${title}"`)))];
         throw new ConflictException(`${names.length ? names.join(' and ') : 'An item in your bag'} ${names.length > 1 ? 'are' : 'is'} no longer sold here. Remove ${names.length > 1 ? 'them' : 'it'} from your bag to continue.`);
       }
       throw new ServiceUnavailableException('The shop did not answer. Please try again in a moment.');
