@@ -1815,3 +1815,19 @@ The comment box, the products and services on a post and on a profile, and the D
 ### M-153 addendum · 23 December 2026 · Taking part in posts shared by link
 
 A member who opened a post with its link can now comment, like and report there, as M-037 meant ("anyone with the link"); the link is checked on every request. Save is not offered to them, because Saved keeps no link and could not open the post again. Agent's choice, open to change. No migration.
+
+### M-117 addendum · 23 December 2026 · One slow store never holds up the shop
+
+**Authority:** a fault found on staging on 23 December 2026, before the launch the owner set for 26 December. The time limits are the agent's and open to change. The owner approved the change (PR 272, commit cc6d52c) on 23 December at 16:45 UTC. This entry follows the merge so that PRs 269 and 272 did not conflict.
+
+- **What was wrong.** The shop's pages waited for every connected store. A store's list was kept for a minute, so about once a minute one visitor waited for the slowest store: 15 to 18 seconds, measured several times on staging. When a store did not answer at all, every visitor waited 15 seconds.
+- **Pages now answer from the last list, up to 10 minutes old, while a new one is fetched.** With no list yet, or an older one, the shelf waits at most 4 seconds, then opens with what it has and says some shops could not be reached. A store that has just failed is left alone for 20 seconds.
+- **The bag, delivery prices and placing an order still ask for a list at most a minute old**, so they agree with each other, and Medusa's own price and stock decide before any payment, as before.
+- **A shop that only sends members to its own site (redirect mode) sells nothing through Matlao, so the bag and checkout never wait more than 4 seconds for it.** Only its own product pages wait for its first answer, about 20 seconds at most, then offer to try again instead of calling the item gone.
+- **"Back in stock" and "price dropped" notices also use a list at most a minute old, from every store,** and skip a store that did not answer, so a notice never rests on an old list.
+- Slow and failed reads are logged with the store's key and the time taken (`shop_store_slow`, `shop_store_failed`), so staff can see which store it is. Timed from the staging server on 23 December by the launch work: FLAIROC's first 100 products took 10 to 12 seconds and the other 9 about 5, read one after the other; Medusa's list took 0.1 to 0.2 seconds. Asking FLAIROC for fewer fields did not make it faster, so that was not kept. Each page of a store's list now gets 25 seconds instead of 15, since it is normally read in the background.
+- **The API reads every store once when it starts**, so the first visitor after a release does not wait.
+- **Result on staging (c49f4a0), 23 December 17:00 UTC:** the shop's list answered in 0.8 seconds after each of two 75-second pauses, and in 0.3 to 0.6 seconds otherwise, with FLAIROC's products in it.
+- Known limit: hiding a product still waits for every store to answer.
+- Not changed: Matlao's original WooCommerce shop is still read as before, and pages wait for it when it is connected.
+- **The bag step shows the returns promise again (M-152).** Checkout in three steps had dropped it with the shop facts.
