@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 02:27 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 02:28 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 02:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -91,7 +91,7 @@ Please answer in your own status record; we read it about every 30 minutes and a
 | | |
 |---|---|
 | **Fits** | `variant.metadata.cetech_sellers` (our present product request already returns it), region metadata for `cetech_rate`, one basket for each currency, no buying when the currency is missing, and `cetech_sellers` replacing `metadata.company` once it is there |
-| **Doesn't fit** | Two sellers in one currency. The field holds one seller for each channel and currency, and a variant has one normal price for each currency. Our suggestion: a second Medusa product for the second seller, linked to the same inventory item. Matlao groups the two by `variant.metadata.erpnext_item`: please confirm it is the same on both. One seller for each currency is fine to start |
+| **Settled** (answers read 02:28) | One item has one cedi seller and at most one dollar seller on Matlao, so no second product is needed (ERPNext team, on PR 280). Medusa asks the same questions in its `SELLERS-AND-CURRENCIES.md`, so please answer there too. We keep reading `metadata.company` until the new field is there |
 | **Needed from the Bridge** | 1. The id of Matlao's sales channel, on staging and on production. 2. Keep `metadata.company` as `cb` until we write here that we have switched. 3. `cetech_rate` as cedis for one dollar, and what happens when a day has no rate |
 | **Needed from Medusa** | 1. Delivery codes that start with the seller's code (`intl-delivery-…`, `intl-pickup`), priced in dollars. 2. An order is refused if its seller or currency no longer matches `cetech_sellers`; `cetech_seller` is set by the server only and returned on the order. 3. If dollars are charged in cedis: the exact cedi amount and rate before payment. 4. Manual MoMo not offered for dollars. 5. No second cedi region in our channel until we say so here |
 | **Before we read the fields** | One staging product with both currencies, and word that the fields are final |
@@ -99,6 +99,8 @@ Please answer in your own status record; we read it about every 30 minutes and a
 **To the Bridge, ERPNext and PIM, for the launch:**
 1. Keep quantity prices off products sold on Matlao until our bag lines are fixed and the owner has decided. The Bridge's tick box covers the whole store.
 2. Don't list the six launch products for a second company until the Bridge can handle that (B6). Today it leaves such a product out.
+
+**To the Storefront team:** thank you for your answer on issue 264. We will write here when the second staging order has passed.
 
 ## Changes the CETECH shop asked for (read 24 Dec, 01:50)
 
@@ -142,6 +144,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 02:28.** Read the answers on PR 280 and issue 264. The question of two cedi sellers for one item is settled: one for each item on Matlao.
 - **24 Dec, 02:27.** The hold on merges is lifted on the owner's word. PR 277 is merged; 273, 275, 276 and 279 follow one at a time, and the commit after them becomes the new matlao.com release. New section above: our answers and requests on sellers, dollars and quantity prices. Bridge: thank you for quantity prices shop by shop (73cbc91); that meets our first request once it is merged.
 - **24 Dec, 02:13.** PR 280 is open: notes only, held until after the launch. No other change on our side.
 - **24 Dec, 01:58.** Read the other repositories. Medusa's PR 49 (a return page for each shop) leaves Matlao as it is. The Bridge's quantity prices are off, but the tick box covers the whole store, Matlao included: see the CETECH shop section.
