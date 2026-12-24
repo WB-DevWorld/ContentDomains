@@ -104,7 +104,8 @@ The first only counts. The second removes the same things again and must end wit
 
 - **If it is forgotten, the worker does the same when it starts,** and also when a database is put back under a running worker. It sends an alert. But the site may show removed things until it is done, so run the command first.
 - **Nobody's account is deleted while the files cannot be read.** Deletions wait and are done later. After ten failed minutes there is an alert.
-- **Not covered, do these by hand:** removals in the last minute or so before the server was lost; posts made private, profiles hidden or cleared by staff, and accounts deactivated after the backup; anything staff erased by hand on request (repeat it from the request).
+- **Not covered, do these by hand:** removals in the last minute or so before the server was lost; posts made private, profiles hidden or cleared by staff, and accounts deactivated after the backup; shop products staff hid (Admin › Shop); anything staff erased by hand on request (repeat it from the request).
+- **A backup from before this record existed** (made before migration 0125 ran) is covered for what was gone when it ran. Reviews that members deleted and blocks they undid between that backup and the migration left no trace.
 - **Something put back after the backup** (a hidden post that staff showed again) stays as the backup has it. If it is hidden there, show it again.
 - **Practising:** use a machine without the production storage settings. A worker there would act on the real files.
 - **Do not delete the `removals/` files** while a backup from before their day still exists. Nothing deletes them by itself.

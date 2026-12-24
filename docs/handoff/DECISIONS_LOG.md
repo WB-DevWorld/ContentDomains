@@ -1985,11 +1985,12 @@ The owner asked for everything that does not need them to be finished. These are
 **Authority:** the owner, 24 December 2026, asked for everything that does not need them to be built. The gap was found in the product information debate (M-163). How it is closed is the agent's choice and open to change.
 
 - **The fault.** Removals were kept only inside the database. A backup up to six hours old, put back, would show removed posts and deleted accounts again, against the privacy notice. It would also forget a cancelled account deletion, and the worker would then delete an account its owner chose to keep.
-- **Every removal is noted by database triggers** (migration 0125, `removal_log`), so no path through the code can miss it: posts, products and services, comments, reviews, reported messages, collections, files, blocks and account deletions. Undoing one is noted too.
+- **Every removal is noted by database triggers** (migration 0125, `removal_log`), so no path through the code to these can miss it: posts, products and services, comments, reviews, reported messages, collections, files, blocks and account deletions. Undoing one is noted too.
 - **The worker copies the notes to the private file storage each minute,** one file a day, with ids, states and times only. Up to about a minute can still be lost with the server.
 - **A database that is older than the files is noticed by itself** and the same things are removed again. No account is deleted until that check has worked. An operator command does it before the site opens.
 - **The last state counts, and doubt hides.** Something put back after the backup is not shown again automatically. A choice made after the restore wins over an older note.
 - **An account that was already deleted is deleted again even if the old copy shows wallet money:** its wallet was empty when it was deleted.
+- **From the first independent review:** notes made when 0125 ran carry one old, fixed time, so an old backup's own state never looks newer than the files; accounts are deleted before single posts, so their text goes too; the app gets its rights inside the migration; a second request on the restored copy does not block the check.
 - **Rejected:** a list kept only in the database (lost with it); the backup bucket (the app has no key for it, and should not); asking the storage for a list of files (needs one more right on the key, so files are read by date).
-- **Not covered:** posts made private, hidden or cleared profiles and deactivated accounts after the backup, and erasures done by hand. The recovery page lists them.
+- **Not covered:** posts made private, hidden or cleared profiles, deactivated accounts and shop products staff hid after the backup, and erasures done by hand. The recovery page lists them.
 - **For the owner, later:** how long backups are kept also decides how long the `removals/` files are needed. Nothing deletes them today. The privacy notice stays true as written.

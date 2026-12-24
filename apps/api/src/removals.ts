@@ -92,15 +92,22 @@ export async function missingRemovals(db: Pick<Database, 'query'>, store: Remova
 }
 
 const subjectKey = (item: Pick<Removal, 'kind' | 'subject' | 'other'>) => `${item.kind}|${item.subject}|${item.other ?? ''}`;
-/** Posts before the collections that held them; a cancelled deletion before a new request for the same account. */
-const rank = (item: Removal) => item.kind === 'account_deletion' ? (item.state === 'cancelled' ? 2 : 3) : item.kind === 'collection' ? 1 : 0;
+/**
+ * Cancelled deletions first, so that none is carried out and a new request finds no open one. Then
+ * deleted accounts: that clears everything they wrote, which removing post by post does not. Then the
+ * rest, with collections after the posts they held.
+ */
+const rank = (item: Removal) => item.kind === 'account_deletion' ? ['cancelled', 'completed'].indexOf(item.state) + (item.state === 'requested' ? 3 : 0) : item.kind === 'collection' ? 4 : 3;
+/** Two notes with the same time (everything noted when 0125 ran has one): the more final one counts. */
+const FINAL = ['back', 'blocked', 'requested', 'archived', 'returned', 'hidden', 'removed', 'cancelled', 'deleted', 'completed'];
+const later = (a: Removal, b: Removal) => a.at !== b.at ? a.at > b.at : FINAL.indexOf(a.state) > FINAL.indexOf(b.state);
 
 /** Applies the last known state of each thing, then remembers the rows. Safe to run again. */
 export async function applyRemovals(db: Database, missing: readonly Removal[]): Promise<CaughtUp> {
   const last = new Map<string, Removal>();
   for (const item of missing) {
     const seen = last.get(subjectKey(item));
-    if (!seen || seen.at < item.at) last.set(subjectKey(item), item);
+    if (!seen || later(item, seen)) last.set(subjectKey(item), item);
   }
   const result: CaughtUp = { missing: missing.length, applied: 0, alreadySo: 0, failed: 0 };
   const failed = new Set<string>();
@@ -205,14 +212,17 @@ async function applyAccountDeletion(client: SqlClient, item: Removal): Promise<b
     await client.query('UPDATE account_deletions SET cancelled_at=$2 WHERE id=$1', [request, cancelledAt]);
     return true;
   }
+  // The member may have asked again on the restored copy; one open request is enough.
   const added = await client.query(`INSERT INTO account_deletions(id,account_id,requested_at,due_at,cancelled_at)
-    SELECT $1::uuid,a.id,$3::timestamptz,$4::timestamptz,$5::timestamptz FROM accounts a WHERE a.id=$2`, [request, account, detail.requestedAt, detail.dueAt, cancelledAt]);
+    SELECT $1::uuid,a.id,$3::timestamptz,$4::timestamptz,$5::timestamptz FROM accounts a WHERE a.id=$2
+      AND ($5::timestamptz IS NOT NULL OR NOT EXISTS (SELECT 1 FROM account_deletions o WHERE o.account_id=a.id AND o.cancelled_at IS NULL AND o.completed_at IS NULL))`, [request, account, detail.requestedAt, detail.dueAt, cancelledAt]);
   return (added.rowCount ?? 0) > 0;
 }
 
 /** Deletes an account that was already deleted once. True when it was still there. */
 async function purgeAgain(db: Database, item: Removal): Promise<boolean> {
-  const open = await db.query('SELECT 1 FROM account_deletions WHERE id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [item.other]);
+  const open = await db.query(`SELECT 1 FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE id=$2 AND (cancelled_at IS NOT NULL OR completed_at IS NOT NULL))`, [item.subject, item.other]);
   if (!open.rows.length) return false;
   const done = await purgeDueAccounts(db, 1, item.subject);
   for (const { keys } of done) await db.transaction((client) => queueFiles(client, keys));

@@ -678,8 +678,8 @@ async function runWorker() {
  const requestedPoll=Number(process.env.WORKER_POLL_MS||2000);
  const poll=Number.isSafeInteger(requestedPoll)?Math.max(250,Math.min(10000,requestedPoll)):2000;
  // M-166: removals are copied outside the database, and a database put back from an older backup
- // removes them again before anything else runs. Until that has worked, no account is deleted:
- // an old copy does not know that a member cancelled it.
+ // removes them again. It is tried once before the jobs start; if the storage is down the worker
+ // goes on, but deletes no account until it has worked: an old copy does not know who cancelled.
  const removals=storageConfigured()?new RemovalKeeper(db,removalStore(storageClient(),process.env.B2_BUCKET!,process.env.APP_ORIGIN),result=>{
   logEvent({level:result.failed?'error':'warn',event:'removals_applied_again',...result,revision:revision()});
   void defaultAlerts().send('removals:applied',`Matlao worker: this database is older than the record of removals, so it looks like a restored backup. Removed again: ${result.applied}. Not possible: ${result.failed}. Revision ${revision()}.`);

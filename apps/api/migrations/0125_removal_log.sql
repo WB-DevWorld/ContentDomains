@@ -11,6 +11,9 @@
 --   exported_at when the copy outside the database was written
 -- Additive: the previous release does not know the tables. Rollback: DROP FUNCTION removal_log_add()
 -- CASCADE (it takes the triggers with it), then DROP TABLE removal_log, removal_log_state.
+-- Rather stop the release than make members wait behind these locks.
+SET LOCAL lock_timeout = '5s';
+
 CREATE TABLE IF NOT EXISTS removal_log (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   kind text NOT NULL CHECK (kind IN ('post', 'offering', 'comment', 'review', 'product_review', 'message', 'collection', 'media', 'block', 'account_deletion')),
@@ -26,30 +29,20 @@ CREATE INDEX IF NOT EXISTS removal_log_waiting ON removal_log (at) WHERE exporte
 CREATE INDEX IF NOT EXISTS removal_log_subject ON removal_log (subject_id, at DESC);
 
 -- One row: up to when this copy of the database is known to agree with the storage. It starts at
--- the first day the copy outside can exist, so a backup older than this migration is covered too.
+-- the first day the copy outside can exist, so a backup older than this migration is read from there.
 CREATE TABLE IF NOT EXISTS removal_log_state (
   only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row),
   checked_at timestamptz NOT NULL
 );
 INSERT INTO removal_log_state(checked_at) VALUES ('2026-12-24T00:00:00Z') ON CONFLICT (only_row) DO NOTHING;
 
--- What is already gone, for the backups made before this migration. Skipped when run again.
-INSERT INTO removal_log(kind, subject_id, other_id, state, detail)
-SELECT * FROM (
-  SELECT 'post', id, NULL::uuid, status, '{}'::jsonb FROM posts WHERE status IN ('deleted', 'removed', 'hidden', 'returned')
-  UNION ALL SELECT 'offering', id, NULL, status, '{}' FROM content_offerings WHERE status IN ('archived', 'removed', 'hidden', 'returned')
-  UNION ALL SELECT 'comment', id, NULL, status, '{}' FROM post_comments WHERE status IN ('deleted', 'removed', 'hidden')
-  UNION ALL SELECT 'review', id, NULL, status, '{}' FROM offering_reviews WHERE status IN ('removed', 'hidden')
-  UNION ALL SELECT 'product_review', id, NULL, status, '{}' FROM shop_product_reviews WHERE status IN ('removed', 'hidden')
-  UNION ALL SELECT 'message', id, NULL, status, '{}' FROM enquiry_messages WHERE status IN ('removed', 'hidden')
-  UNION ALL SELECT 'collection', id, NULL, 'deleted', '{}' FROM collections WHERE deleted_at IS NOT NULL
-  UNION ALL SELECT 'media', id, NULL, 'deleted', '{}' FROM media_assets WHERE status = 'deleted'
-  UNION ALL SELECT 'block', blocker_account_id, blocked_account_id, 'blocked', '{}' FROM account_blocks
-  UNION ALL SELECT 'account_deletion', account_id, id,
-    CASE WHEN completed_at IS NOT NULL THEN 'completed' WHEN cancelled_at IS NOT NULL THEN 'cancelled' ELSE 'requested' END,
-    jsonb_build_object('requestedAt', requested_at, 'dueAt', due_at) FROM account_deletions
-) AS gone
-WHERE NOT EXISTS (SELECT 1 FROM removal_log);
+-- The triggers write as the app. ops/migrate-and-grant.mjs gives its rights only after the last
+-- migration; without these, every removal would fail until then, or for good if a later step failed.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'matlao_runtime') THEN
+    GRANT SELECT, INSERT, UPDATE ON removal_log, removal_log_state TO matlao_runtime;
+  END IF;
+END $$;
 
 -- One function for every table. Like media_placement_mark (0071) it needs no EXECUTE grant: only
 -- triggers call it. TG_ARGV[0] is the kind for the tables that keep their state in "status".
@@ -115,3 +108,23 @@ CREATE TRIGGER removal_log_add AFTER INSERT OR DELETE ON account_blocks
 DROP TRIGGER IF EXISTS removal_log_add ON account_deletions;
 CREATE TRIGGER removal_log_add AFTER INSERT OR UPDATE OF cancelled_at, completed_at ON account_deletions
   FOR EACH ROW EXECUTE FUNCTION removal_log_add();
+
+-- What is already gone, for the backups made before this migration. Skipped when run again. After
+-- the triggers, so nothing removed meanwhile is missed. All of it gets one old, fixed time: an old
+-- backup runs this too, and its older states must never look newer than what the files say.
+INSERT INTO removal_log(kind, subject_id, other_id, state, detail, at)
+SELECT gone.*, '2026-12-24T00:00:00Z'::timestamptz FROM (
+  SELECT 'post', id, NULL::uuid, status, '{}'::jsonb FROM posts WHERE status IN ('deleted', 'removed', 'hidden', 'returned')
+  UNION ALL SELECT 'offering', id, NULL, status, '{}' FROM content_offerings WHERE status IN ('archived', 'removed', 'hidden', 'returned')
+  UNION ALL SELECT 'comment', id, NULL, status, '{}' FROM post_comments WHERE status IN ('deleted', 'removed', 'hidden')
+  UNION ALL SELECT 'review', id, NULL, status, '{}' FROM offering_reviews WHERE status IN ('removed', 'hidden')
+  UNION ALL SELECT 'product_review', id, NULL, status, '{}' FROM shop_product_reviews WHERE status IN ('removed', 'hidden')
+  UNION ALL SELECT 'message', id, NULL, status, '{}' FROM enquiry_messages WHERE status IN ('removed', 'hidden')
+  UNION ALL SELECT 'collection', id, NULL, 'deleted', '{}' FROM collections WHERE deleted_at IS NOT NULL
+  UNION ALL SELECT 'media', id, NULL, 'deleted', '{}' FROM media_assets WHERE status = 'deleted'
+  UNION ALL SELECT 'block', blocker_account_id, blocked_account_id, 'blocked', '{}' FROM account_blocks
+  UNION ALL SELECT 'account_deletion', account_id, id,
+    CASE WHEN completed_at IS NOT NULL THEN 'completed' WHEN cancelled_at IS NOT NULL THEN 'cancelled' ELSE 'requested' END,
+    jsonb_build_object('requestedAt', requested_at, 'dueAt', due_at) FROM account_deletions
+) AS gone
+WHERE NOT EXISTS (SELECT 1 FROM removal_log);

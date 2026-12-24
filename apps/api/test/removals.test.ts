@@ -112,6 +112,8 @@ test('an account deleted after the backup is deleted again, even if its old wall
   const data = new AccountDataService(db);
   const leaving = await person(db, 'Leaving member'), staying = await person(db, 'Staying member');
   const theirs = await post(db, leaving), other = await post(db, staying);
+  await db.query("UPDATE posts SET article='MY ARTICLE' WHERE id=$1", [theirs.id]);
+  const comment = (await new ContentEngagementService(db, new ContentService(db)).createComment(leaving, other.id, { message: 'MY COMMENT', clientRequestId: randomUUID() }) as any).comment.id;
   await new RemovalKeeper(db, store).tick();
   const beforeRequest = await backup(db);
   await data.requestDeletion(leaving, { confirm: 'DELETE' });
@@ -129,6 +131,8 @@ test('an account deleted after the backup is deleted again, even if its old wall
     assert.deepEqual(after, { display_name: DELETED_NAME, deactivated_at: null });
     assert.equal(await status(copy, 'posts', theirs.id), 'deleted');
     assert.equal(await status(copy, 'posts', other.id), 'published');
+    assert.deepEqual((await copy.query('SELECT caption,article,private_context FROM posts WHERE id=$1', [theirs.id])).rows[0], { caption: '', article: null, private_context: '' });
+    assert.equal((await copy.query('SELECT body FROM post_comments WHERE id=$1', [comment])).rows[0].body, '[deleted]');
     assert.equal((await copy.query('SELECT 1 FROM account_deletions WHERE account_id=$1 AND completed_at IS NOT NULL', [leaving.accountId])).rows.length, 1);
     assert.deepEqual(await purgeDueAccounts(copy), []);
   }
@@ -227,4 +231,42 @@ test('a choice made after the restore wins over the older record (M-166)', async
   await db.query("UPDATE posts SET status='published' WHERE id=$1", [one.id]);
   await new RemovalKeeper(db, store).tick();
   assert.equal(await status(db, 'posts', one.id), 'published');
+});
+
+test('an old state noted by the migration never looks newer than the files (M-166)', async () => {
+  const db = open(await beforeLog.clone()), { store } = storage();
+  const data = new AccountDataService(db), content = new ContentService(db), later = files.filter(name => name >= '0125');
+  const [before, after] = [await person(db, 'Cancels before the migration'), await person(db, 'Cancels after it')];
+  const hidden = await post(db, before);
+  await db.query("UPDATE posts SET status='hidden' WHERE id=$1", [hidden.id]);
+  for (const who of [before, after]) { await data.requestDeletion(who, { confirm: 'DELETE' }); await makeDue(db, who); }
+  const old = await backup(db);
+  await data.cancelDeletion(before);
+  await migrate(db.pg, later);
+  await data.cancelDeletion(after);
+  await content.deletePost(before, hidden.id);
+  await new RemovalKeeper(db, store).tick();
+  // Put back twice: the first copy also writes its own old notes to the files.
+  for (const copy of [old, await backup(old)]) {
+    await migrate(copy.pg, later);
+    await new RemovalKeeper(copy, store).tick();
+    assert.deepEqual(await purgeDueAccounts(copy), []);
+    assert.deepEqual((await copy.query('SELECT status,private_context FROM posts WHERE id=$1', [hidden.id])).rows[0], { status: 'deleted', private_context: '' });
+  }
+});
+
+test('a member who asks again on the restored copy does not block the check (M-166)', async () => {
+  const db = await backup({ pg: base }), { store } = storage();
+  const data = new AccountDataService(db), [waiting, gone] = [await person(db, 'Still waiting'), await person(db, 'Already gone')];
+  await new RemovalKeeper(db, store).tick();
+  const old = await backup(db);
+  for (const who of [waiting, gone]) await data.requestDeletion(who, { confirm: 'DELETE' });
+  await makeDue(db, gone);
+  assert.equal((await purgeDueAccounts(db)).length, 1);
+  await new RemovalKeeper(db, store).tick();
+  for (const who of [waiting, gone]) await new AccountDataService(old).requestDeletion(who, { confirm: 'DELETE' });
+  await new RemovalKeeper(old, store).tick();
+  const names = (await old.query('SELECT id,display_name FROM accounts')).rows;
+  assert.equal(names.find((row: any) => row.id === waiting.accountId).display_name, 'Still waiting');
+  assert.equal(names.find((row: any) => row.id === gone.accountId).display_name, DELETED_NAME);
 });
