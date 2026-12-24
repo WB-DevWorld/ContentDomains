@@ -65,10 +65,20 @@ export function verifyMedusaSignature(raw: Buffer, timestamp: string | undefined
 
 export const PLAN_PAYMENT_STATUSES = ['awaiting_payment', 'confirming', 'paid', 'refused', 'partially_refunded', 'refunded', 'cancelled'] as const;
 export type PlanPaymentStatus = (typeof PLAN_PAYMENT_STATUSES)[number];
+/** Test or real money. Null when Medusa does not know, undefined when it is too old to say. */
+export type PlanPaymentMode = 'test' | 'live' | null | undefined;
 export type PlanPayment = {
   invoiceId: string; status: PlanPaymentStatus; amountMinor: number; currency: string; paymentUrl: string | null; reference: string | null;
-  order: { id: string; displayId: number | null } | null; capturedMinor: number; refundedMinor: number;
+  order: { id: string; displayId: number | null } | null; capturedMinor: number; refundedMinor: number; paymentMode: PlanPaymentMode;
 };
+
+/**
+ * Whether a payment may start a plan here: only real money in live mode, and never real money in test
+ * mode. A Medusa too old to say is accepted in test mode only, so a test payment can never pass as real.
+ */
+export function paymentModeFits(paymentMode: PlanPaymentMode, mode: 'test' | 'live'): boolean {
+  return paymentMode === mode || (paymentMode === undefined && mode === 'test');
+}
 
 /** No usable answer: whether the payment exists is not known. Asking again is safe. */
 export class MedusaPlansUnavailable extends Error {}
@@ -89,6 +99,7 @@ function paymentFrom(value: unknown, invoiceId: string): PlanPayment {
     paymentUrl: typeof row.payment_url === 'string' ? row.payment_url : null, reference: typeof row.reference === 'string' ? row.reference : null,
     order: order ? { id: (order.id as string).slice(0, 100), displayId: Number.isSafeInteger(order.display_id) ? order.display_id as number : null } : null,
     capturedMinor: row.captured_minor, refundedMinor: row.refunded_minor,
+    paymentMode: row.payment_mode === undefined ? undefined : row.payment_mode === 'test' || row.payment_mode === 'live' ? row.payment_mode : null,
   };
 }
 
