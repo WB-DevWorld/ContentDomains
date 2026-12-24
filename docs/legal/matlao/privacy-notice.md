@@ -51,7 +51,7 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 | Shop products, promotions and adverts shown to you, and what you tap | To count views and taps for reports and for the people who pay for them, who see only totals. |
 | Shop products you save, and the alerts you ask for | To keep them for you, and to tell you when an item is back or its price drops. |
 | Answers to our short questions in the app | To improve Matlao. |
-| Page visits | We may count these with a statistics tool on our own server. It sets no cookies. |
+| Page visits | We count visits to Matlao's public pages with Umami, a statistics tool on a server our company runs. For each page view it records the page (without anything after `?` or `#`), the country and city worked out from your network address, your kind of device, browser and system, your language and the site you came from. It sets no cookie and does not keep your network address. To count visitors it gives you a number that changes every day, so a visit today cannot be linked to one tomorrow. Pages about your account, orders, payments, wallet, bookings and private links are never counted, and nothing is counted if your browser asks sites not to track you. |
 | Technical records | Your IP address, browser details and times of requests, to run the service, stop abuse and fix problems. For each sign-in we keep a short device name, such as “Chrome on Android”, so you can see and end your sign-ins. Staff actions are recorded so changes can be checked later. |
 | Install counts | We count how often the "install Matlao" offer is shown and used. The network address is turned into a code that is kept in memory only and never stored. |
 
@@ -109,6 +109,7 @@ We do not sell your personal information. We share it only with:
 - couriers and bus stations, to deliver and collect orders;
 - our email provider, to send emails;
 - browser notification services (for example Google, Apple or Mozilla), only if you turn on notifications;
+- **Umami**, the statistics tool in section 3, which runs on a server our company controls and counts page visits for our company's websites;
 - the company that hosts our servers;
 - authorities, when the law requires it, or to protect people from harm.
 
@@ -135,6 +136,7 @@ Our providers may store or process your data outside Ghana, for example in the U
 | Views, searches, answers to short questions and what you tap | Views of posts and profiles, searches and answers for 5 years and 3 months, or until your account is deleted. Records of the shop products, promotions, adverts and featured members shown to you, and what you tapped, are kept longer, for counts and payments. After you delete your account they no longer show your name, but some keep your old account number. |
 | Delivery address and phone number of a shop order | Matlao removes its copy when your account is deleted, or when an order that is still open then is finished. |
 | The shop’s own records | Consolidated Businesses keeps its record of your order, with your name, contact details, address and any MoMo proof, for as long as it needs it for the order, returns, refunds and tax records. Deleting your Matlao account does not delete that record. Write to us if you want to ask about it. |
+| Page visit counts (Umami, section 3) | 25 months. |
 | Your email on the waitlist | Until you ask us to remove it. |
 | Messages you send through Contact Matlao | Until 24 months after we answer or close them, or until your account is deleted. A visitor's email address is kept with the message for the same time. |
 | Backups | Deleted data can stay in our backups for a time, until newer backups replace them. |
