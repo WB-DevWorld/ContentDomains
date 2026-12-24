@@ -2,7 +2,7 @@
 
 > **Generated from the code. Do not edit.** Run `node scripts/docs/generate-reference.mjs` after a change. Part of the [reference](README.md).
 
-Every address the web app has. "Answer" means it returns data, not a page. A part in square brackets stands for a value.
+Every page and answer in the app folder. The web server also passes on `/api/` and `/stats/` and serves the files in `public`; see [next.config.ts](../../apps/web/next.config.ts). "Answer" means it returns data, not a page. A part in square brackets stands for a value.
 
 | Address | Kind | Code |
 | --- | --- | --- |

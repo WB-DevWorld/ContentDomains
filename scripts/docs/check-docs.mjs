@@ -1,6 +1,6 @@
 // Checks the project's documents: links and headings resolve, every document can be reached from
 // PROJECT_KNOWLEDGE_INDEX.md, the generated reference matches the code, every setting is in
-// .env.example, and nothing that must stay out of a public repository was written down.
+// .env.example, and nothing that looks private was written down. That last part is a net, not a guarantee.
 // Run: node scripts/docs/check-docs.mjs   (needs pnpm install; no server, network or secrets)
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -20,11 +20,12 @@ export const slug = heading => heading.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').r
   .replace(/[^\p{L}\p{N}\p{M}\p{Pc}\- ]/gu, '').replaceAll(' ', '-');
 
 /** The text without code blocks and inline code, where a link is only an example. */
-const prose = text => text.replace(/^(```|~~~)[\s\S]*?^\1.*$/gm, '').replace(/`[^`\n]*`/g, '');
+const withoutBlocks = text => text.replace(/^ *(`{3,}|~{3,})[\s\S]*?^ *\1.*$/gm, '');
+const prose = text => withoutBlocks(text).replace(/`[^`\n]*`/g, '');
 
 export function anchorsIn(text) {
   const seen = new Map(), anchors = new Set();
-  for (const line of text.replace(/^(```|~~~)[\s\S]*?^\1.*$/gm, '').split('\n')) {
+  for (const line of withoutBlocks(text).split('\n')) {
     const heading = /^#{1,6} +(.*?)#*$/.exec(line);
     if (heading) {
       const name = slug(heading[1]), count = seen.get(name) ?? 0;
@@ -37,19 +38,20 @@ export function anchorsIn(text) {
 }
 
 export function linksIn(text) {
-  return [...prose(text).matchAll(/\]\(<?([^)\s>]+)>?(?: "[^"]*")?\)/g)].map(match => match[1]).filter(target => !/^[a-z][a-z+.-]*:/i.test(target));
+  return [...prose(text).matchAll(/\]\(<?((?:[^()\s>]|\([^()\s]*\))+)>?(?: "[^"]*")?\)/g)].map(match => match[1]).filter(target => !/^[a-z][a-z+.-]*:/i.test(target));
 }
 
 const PRIVATE = [
   ['a payment key', /\b[sp]k_(?:live|test)_[A-Za-z0-9]{16,}/],
-  ['an access token', /\b(?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}|\bAKIA[0-9A-Z]{16}\b|\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{24,}/],
+  ['an access token', /\b(?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}|\bAKIA[0-9A-Z]{16}\b|\bwhsec_[A-Za-z0-9]{16,}|\bxox[abprs]-[A-Za-z0-9-]{16,}|\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{24,}/],
   ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
-  ['a computer’s folder path', /\b[A-Z]:\\(?:Users|Tech)|\/Users\/[a-z]/],
+  ['a database password', /\bpostgres(?:ql)?:\/\/[^\s:/]+:(?!CHANGE_ME|REPLACE_ME|local-development-only|test-only|<|\*|\$|\[)[^\s@]+@/],
+  ['a computer’s folder path', /\b[A-Z]:\\(?:Users|Tech)|(?:^|[\s`"'(])\/(?:Users|home)\/[A-Za-z]/m],
 ];
 const LOCAL_ADDRESS = /^(?:0|10|127|169\.254|172\.(?:1[6-9]|2\d|3[01])|192\.168|192\.0\.2|198\.51\.100|203\.0\.113)\./;
 export function privateDetails(text) {
   const found = PRIVATE.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
-  const addresses = text.match(/(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.]*\d)/g) ?? [];
+  const addresses = text.match(/(?<![\w.]|(?:section|version) )(?:\d{1,3}\.){3}\d{1,3}(?![\w.]*\d)/g) ?? [];
   if (addresses.some(address => address.split('.').every(part => Number(part) < 256) && !LOCAL_ADDRESS.test(address))) found.push('a server address');
   return found;
 }
@@ -61,11 +63,13 @@ export function documentProblems(documents, read, exists) {
     const text = read(file), targets = [];
     for (const detail of privateDetails(text)) problems.push(`${file}: looks like ${detail}; this repository is public`);
     for (const target of MEMBER_PAGES.test(file) ? [] : linksIn(text)) {
-      const [path, anchor] = target.split('#');
+      let path, anchor;
+      try { [path, anchor] = target.split('#').map(part => decodeURIComponent(part.split('?')[0])); }
+      catch { problems.push(`${file}: ${target} is not a valid address`); continue; }
       if (path.startsWith('/')) { problems.push(`${file}: use a relative link instead of ${target}`); continue; }
-      const goal = path ? normalize(join(dirname(file), decodeURI(path))).replace(/\/$/, '') : file;
+      const goal = path ? normalize(join(dirname(file), path)).replace(/\/$/, '') : file;
       if (!exists(goal)) { problems.push(`${file}: ${target} does not exist`); continue; }
-      if (anchor && goal.endsWith('.md') && !anchorsIn(read(goal)).has(decodeURIComponent(anchor))) problems.push(`${file}: ${target} has no such heading`);
+      if (anchor && !/^L\d+/.test(anchor) && goal.endsWith('.md') && !anchorsIn(read(goal)).has(anchor)) problems.push(`${file}: ${target} has no such heading`);
       targets.push(goal);
     }
     links.set(file, targets);
@@ -83,6 +87,7 @@ export async function repositoryProblems() {
   const problems = documentProblems(files.filter(file => file.endsWith('.md') && !NOT_OURS.test(file)), read,
     path => !relative(root, join(root, path)).startsWith('..') && existsSync(join(root, path)));
   for (const file of await staleReference()) problems.push(`${file}: out of date; run node scripts/docs/generate-reference.mjs`);
+  for (const detail of privateDetails(read('.env.example'))) problems.push(`.env.example: looks like ${detail}; this repository is public`);
   const template = templateSettings(read('.env.example'));
   for (const [name, users] of settingsRead()) if (!template.has(name)) problems.push(`.env.example: add ${name}, which ${[...users][0]} reads`);
   return problems;

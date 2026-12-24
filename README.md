@@ -60,6 +60,8 @@ INTERNAL_API_ORIGIN=http://127.0.0.1:3001 pnpm dev:web
 
 Open `http://localhost:3000`. You see Matlao as a signed-out visitor, with no posts. Sign-in, uploads, payments and AI need their own settings ([list](docs/reference/SETTINGS.md), [how to add them](docs/handoff/OPERATING_GUIDE.md#enable-only-the-integrations-under-test)). Without them the feature says it is unavailable. Nothing is imitated in the browser: there is no preview mode (M-016).
 
+`pnpm dev:web` rewrites `apps/web/AGENTS.md` and `apps/web/next-env.d.ts`. Do not commit those two changes.
+
 ## Check your work
 
 ```bash

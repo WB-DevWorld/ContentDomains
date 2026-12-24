@@ -2,7 +2,7 @@
 
 > **Generated from the code. Do not edit.** Run `node scripts/docs/generate-reference.mjs` after a change. Part of the [reference](README.md).
 
-Every address the API answers. "Who" is the check made in the request handler itself. The service behind it adds the rest: ownership, plan, blocks and, for `/api/admin` addresses, the staff role. "Decided in the service" means the whole request is handed on and checked there. "No member check" means public, or protected another way such as a signature or a token: read the code. What each one accepts and returns is in the [API contract](../API-CONTRACT.md).
+Every address the API answers. "Who" is the check made in the request handler itself. The service behind it adds the rest: ownership, plan, blocks and, for `/api/admin` addresses, the staff role. "Decided in the service" means the whole request is handed on; the service decides, and some of these are public. "No member check" means public, or protected another way such as a signature or a token: read the code. What each one accepts and returns is in the [API contract](../API-CONTRACT.md).
 
 | Method | Address | Who | Code |
 | --- | --- | --- | --- |
@@ -212,6 +212,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/bookings/seller` | Signed in | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | DELETE | `/api/bookings/services/:offeringId` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | PUT | `/api/bookings/services/:offeringId` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| Any | `/api/client-errors` | No member check | [main.ts](../../apps/api/src/main.ts) |
 | GET | `/api/collections` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/collections` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | DELETE | `/api/collections/:id` | Signed in, password just entered | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
@@ -221,19 +222,20 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/collections/public` | Anyone; knows a signed-in viewer | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | DELETE | `/api/comments/:id` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/comments/:id/reports` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
-| POST | `/api/commerce/events` | No member check | [commerce.controller.ts](../../apps/api/src/commerce/commerce.controller.ts) |
+| POST | `/api/commerce/events` | Anyone; knows a signed-in viewer | [commerce.controller.ts](../../apps/api/src/commerce/commerce.controller.ts) |
 | POST | `/api/contact` | Signed in, allowed to change | [contact.controller.ts](../../apps/api/src/contact/contact.controller.ts) |
 | GET | `/api/contact/mine` | Signed in | [contact.controller.ts](../../apps/api/src/contact/contact.controller.ts) |
 | GET | `/api/contact/topics` | No member check | [contact.controller.ts](../../apps/api/src/contact/contact.controller.ts) |
 | GET | `/api/content-domains` | No member check | [content-domains.ts](../../apps/api/src/content/content-domains.ts) |
 | GET | `/api/countries` | No member check | [countries.ts](../../apps/api/src/countries/countries.ts) |
+| Any | `/api/csp-report` | No member check | [main.ts](../../apps/api/src/main.ts) |
 | GET | `/api/enquiries` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/enquiries` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | GET | `/api/enquiries/:id` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/enquiries/:id/close` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/enquiries/:id/messages/:messageId/report` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/enquiries/:id/replies` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
-| POST | `/api/events` | No member check | [analytics.controller.ts](../../apps/api/src/analytics/analytics.controller.ts) |
+| POST | `/api/events` | Anyone; knows a signed-in viewer | [analytics.controller.ts](../../apps/api/src/analytics/analytics.controller.ts) |
 | GET | `/api/featured` | Anyone; knows a signed-in viewer | [featured.controller.ts](../../apps/api/src/content/featured.controller.ts) |
 | POST | `/api/featured/activate` | Signed in, allowed to change | [featured.controller.ts](../../apps/api/src/content/featured.controller.ts) |
 | POST | `/api/featured/appearances` | Signed in, allowed to change | [featured.controller.ts](../../apps/api/src/content/featured.controller.ts) |
@@ -279,12 +281,13 @@ Every address the API answers. "Who" is the check made in the request handler it
 | PATCH | `/api/media/:id/visibility` | Decided in the service | [media.ts](../../apps/api/src/media.ts) |
 | POST | `/api/media/uploads` | Decided in the service | [media.ts](../../apps/api/src/media.ts) |
 | GET | `/api/media/usage` | Decided in the service | [media.ts](../../apps/api/src/media.ts) |
+| Any | `/api/metrics` | No member check | [main.ts](../../apps/api/src/main.ts) |
 | GET | `/api/my/posts` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | GET | `/api/notification-settings` | Signed in | [push.controller.ts](../../apps/api/src/push/push.controller.ts) |
 | PUT | `/api/notification-settings` | Signed in, allowed to change | [push.controller.ts](../../apps/api/src/push/push.controller.ts) |
 | GET | `/api/notifications` | Signed in | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | PATCH | `/api/notifications/:id/read` | Signed in, allowed to change | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
-| GET | `/api/offerings` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| GET | `/api/offerings` | Anyone for some requests, otherwise signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/offerings` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | GET | `/api/offerings/:id` | Anyone; knows a signed-in viewer | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | PATCH | `/api/offerings/:id` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
@@ -292,7 +295,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/offerings/:id/reviews` | Anyone; knows a signed-in viewer | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/offerings/:id/reviews` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/offerings/:id/unarchive` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
-| GET | `/api/out/flairoc/:id` | No member check | [commerce.controller.ts](../../apps/api/src/commerce/commerce.controller.ts) |
+| GET | `/api/out/flairoc/:id` | Anyone; knows a signed-in viewer | [commerce.controller.ts](../../apps/api/src/commerce/commerce.controller.ts) |
 | GET | `/api/out/store/:id` | Signed in | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/people` | Anyone; knows a signed-in viewer | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | GET | `/api/people/share-search` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
@@ -378,7 +381,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/studio/draft` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | PUT | `/api/studio/draft` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/surveys/answers` | Signed in, allowed to change | [surveys.controller.ts](../../apps/api/src/surveys/surveys.controller.ts) |
-| GET | `/api/surveys/next` | No member check | [surveys.controller.ts](../../apps/api/src/surveys/surveys.controller.ts) |
+| GET | `/api/surveys/next` | Anyone; knows a signed-in viewer | [surveys.controller.ts](../../apps/api/src/surveys/surveys.controller.ts) |
 | GET | `/api/surveys/results` | No member check | [surveys.controller.ts](../../apps/api/src/surveys/surveys.controller.ts) |
 | GET | `/api/surveys/settings` | Signed in | [surveys.controller.ts](../../apps/api/src/surveys/surveys.controller.ts) |
 | PUT | `/api/surveys/settings` | Signed in, allowed to change | [surveys.controller.ts](../../apps/api/src/surveys/surveys.controller.ts) |

@@ -24,22 +24,32 @@ export function routesIn(source, file) {
   const marks = [...source.matchAll(/@(Get|Post|Put|Patch|Delete)\((?:'([^']*)')?\)/g)];
   marks.forEach((mark, index) => {
     const prefix = controllers.filter(item => item.index < mark.index).at(-1)?.[1] ?? '';
-    const body = source.slice(mark.index, marks[index + 1]?.index ?? source.length);
+    // Up to the next address, or the class's own helpers after its last one.
+    const body = source.slice(mark.index, marks[index + 1]?.index ?? source.length).split(/\n\s*(?:private|protected|static) /)[0];
     const who = body.includes('assertRecentPassword(') ? 'Signed in, password just entered'
       : body.includes('assertMutation(') ? 'Signed in, allowed to change'
+      : body.includes('optionalAccount(') && /require(?:Fresh)?Account\(/.test(body) ? 'Anyone for some requests, otherwise signed in'
       : body.includes('requireFreshAccount(') ? 'Signed in, checked with AccessLobby now'
       : body.includes('requireAccount(') ? 'Signed in'
-      : body.includes('optionalAccount(') ? 'Anyone; knows a signed-in viewer'
+      : /\boptionalAccount\(|\bvisitor\(/.test(body) ? 'Anyone; knows a signed-in viewer'
       : /this\.\w+\.\w+\(req(uest)?[,)]/.test(body) ? 'Decided in the service' : 'No member check';
     found.push({ method: mark[1].toUpperCase(), path: '/api/' + [prefix, mark[2]].filter(Boolean).join('/'), who, file });
   });
   return found;
 }
 
+/** Addresses the API answers before its controllers: `app.use` with a handler, not only a body reader. */
+export function directRoutes(source, file) {
+  return [...source.matchAll(/app\.use\('(\/api\/[^']+)',(.*)\);/g)]
+    .filter(([, , rest]) => rest.replace(/^(?:json|raw)\(\{.*?\}\),?/, '').trim())
+    .map(([, path]) => ({ method: 'Any', path, who: 'No member check', file }));
+}
+
 function apiRoutes() {
-  const routes = files('apps/api/src', name => name.endsWith('.ts')).flatMap(file => routesIn(read(file), file))
+  const main = 'apps/api/src/main.ts';
+  const routes = [...directRoutes(read(main), main), ...files('apps/api/src', name => name.endsWith('.ts')).flatMap(file => routesIn(read(file), file))]
     .sort((a, b) => byText(a.path, b.path) || byText(a.method, b.method));
-  return page('API addresses', 'Every address the API answers. "Who" is the check made in the request handler itself. The service behind it adds the rest: ownership, plan, blocks and, for `/api/admin` addresses, the staff role. "Decided in the service" means the whole request is handed on and checked there. "No member check" means public, or protected another way such as a signature or a token: read the code. What each one accepts and returns is in the [API contract](../API-CONTRACT.md).',
+  return page('API addresses', 'Every address the API answers. "Who" is the check made in the request handler itself. The service behind it adds the rest: ownership, plan, blocks and, for `/api/admin` addresses, the staff role. "Decided in the service" means the whole request is handed on; the service decides, and some of these are public. "No member check" means public, or protected another way such as a signature or a token: read the code. What each one accepts and returns is in the [API contract](../API-CONTRACT.md).',
     table(['Method', 'Address', 'Who', 'Code'], routes.map(route => [route.method, '`' + route.path + '`', route.who, link(route.file)])));
 }
 
@@ -48,7 +58,7 @@ function webPages() {
     const address = '/' + file.slice('apps/web/src/app/'.length).split('/').slice(0, -1).filter(part => !/^\(.*\)$/.test(part)).join('/');
     return [address, /page\.tsx$/.test(file) ? 'Page' : 'Answer', `[code](../../${file})`];
   }).sort((a, b) => byText(a[0], b[0]) || byText(a[1], b[1]));
-  return page('Web pages', 'Every address the web app has. "Answer" means it returns data, not a page. A part in square brackets stands for a value.',
+  return page('Web pages', 'Every page and answer in the app folder. The web server also passes on `/api/` and `/stats/` and serves the files in `public`; see [next.config.ts](../../apps/web/next.config.ts). "Answer" means it returns data, not a page. A part in square brackets stands for a value.',
     table(['Address', 'Kind', 'Code'], rows.map(([address, kind, code]) => ['`' + address + '`', kind, code])));
 }
 
@@ -70,7 +80,7 @@ export function settingsRead() {
   const used = new Map();
   const add = (name, file) => { if (!NOT_SETTINGS.has(name)) used.set(name, (used.get(name) ?? new Set()).add(file)); };
   const code = [...files('apps/api/src', name => name.endsWith('.ts')), ...files('apps/web/src', name => /\.tsx?$/.test(name)), 'apps/web/next.config.ts'];
-  for (const file of code) for (const match of read(file).matchAll(/\benv\.([A-Z][A-Z0-9_]+)\b/g)) add(match[1], file);
+  for (const file of code) for (const match of read(file).matchAll(/(?:\benv\.|\bvalue\(')([A-Z][A-Z0-9_]+)\b/g)) add(match[1], file);
   for (const file of files('ops', name => name.endsWith('.yml'))) for (const match of read(file).matchAll(/(?<!\$)\$\{([A-Z][A-Z0-9_]+)/g)) add(match[1], file);
   return used;
 }
@@ -99,7 +109,7 @@ async function database() {
   const links = (await db.query(`SELECT DISTINCT c.relname AS "table", f.relname AS target FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_class f ON f.oid=k.confrelid WHERE k.contype='f'`)).rows;
   const names = (await tables()).sort(byText);
   await db.close();
-  return page('Database tables', 'Every table after all [migrations](../../apps/api/migrations), read from a database built from them. A star marks a column that must have a value. How the tables fit together and the rules for changing them are in [Database design](../DATABASE.md).',
+  return page('Database tables', 'Every table after all [migrations](../../apps/api/migrations), read from a database built from them. The migration runner itself adds `schema_migrations`. A star marks a column that must have a value. How the tables fit together and the rules for changing them are in [Database design](../DATABASE.md).',
     table(['Table', 'Made by', 'Points to', 'Columns'], names.map(name => ['`' + name + '`', link(born.get(name)),
       links.filter(item => item.table === name).map(item => '`' + item.target + '`').sort(byText).join(', ') || 'Nothing',
       columns.filter(item => item.table === name).map(item => `\`${item.name}\` ${item.type}${item.required ? '*' : ''}`).join(', ')])));

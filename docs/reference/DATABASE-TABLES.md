@@ -2,7 +2,7 @@
 
 > **Generated from the code. Do not edit.** Run `node scripts/docs/generate-reference.mjs` after a change. Part of the [reference](README.md).
 
-Every table after all [migrations](../../apps/api/migrations), read from a database built from them. A star marks a column that must have a value. How the tables fit together and the rules for changing them are in [Database design](../DATABASE.md).
+Every table after all [migrations](../../apps/api/migrations), read from a database built from them. The migration runner itself adds `schema_migrations`. A star marks a column that must have a value. How the tables fit together and the rules for changing them are in [Database design](../DATABASE.md).
 
 | Table | Made by | Points to | Columns |
 | --- | --- | --- | --- |

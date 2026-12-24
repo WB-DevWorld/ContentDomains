@@ -49,9 +49,9 @@ If none applies, say so in the pull request.
 - a document that cannot be reached from the [index](PROJECT_KNOWLEDGE_INDEX.md);
 - a generated list that no longer matches the code;
 - a setting the app reads that is missing from `.env.example`;
-- text that looks like a key, a server address or a folder path from someone's computer.
+- text that looks like a key, a server address or a folder path from someone's computer. This is a net for common mistakes, not a guarantee.
 
-After a merge to `main` it only reports, so that two good changes that meet cannot stop a release to staging. The next pull request then puts it right with one command.
+After a merge to `main` it only reports, so that two good changes that meet cannot stop a release to staging. Until a list is put right, the check fails on **every** open pull request that runs again, whoever caused it. Put it right at once: bring in `main` and run `node scripts/docs/generate-reference.mjs`.
 
 It cannot tell whether a sentence is true. The reviewer reads the changed pages against the code.
 

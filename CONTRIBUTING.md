@@ -16,13 +16,13 @@ For anyone about to change this repository. AI agents read [AGENTS.md](AGENTS.md
 4. Change the documents in the same pull request ([rules](DOCUMENTATION_MAINTENANCE.md)).
 5. Run the checks below, open the pull request and fill in its form honestly. "Not checked" is a good answer. A wrong "done" is not.
 
-A change to migrations, money, sign-in, staff rights, CI, deployment or backups waits for the owner's yes. Everything else merges after green checks and a second, independent review of the exact final commit. [How changes reach members](docs/DELIVERY.md) has the full path.
+A change to migrations, money, sign-in, staff rights, deleting or exporting personal data, CI, deployment or backups waits for the owner's yes. Everything else merges after green checks and a second, independent review of the exact final commit. [How changes reach members](docs/DELIVERY.md) has the full path.
 
 ## How the code is written
 
 - TypeScript throughout. Match the file you are in.
 - **The server decides.** Ownership, plan, blocks and staff rights are checked in the API. What the page hides is only a courtesy.
-- Every signed-in write calls `assertMutation`, which checks the session, the origin and a token against forged requests. Sensitive writes also call `assertRecentPassword`.
+- Every signed-in write checks the session, the origin and a token against forged requests, usually through `assertMutation`. Sensitive writes also call `assertRecentPassword`.
 - SQL is written by hand with parameters (`$1`), never by joining text.
 - Page data goes through `useResource`. A first screen needs about five reads at most, in one or two rounds ([the rules](AGENTS.md#api-requests-m-111)).
 - No list without a limit. No wait on a partner without a time limit.
