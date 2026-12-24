@@ -51,7 +51,7 @@ const PRIVATE = [
 const LOCAL_ADDRESS = /^(?:0|10|127|169\.254|172\.(?:1[6-9]|2\d|3[01])|192\.168|192\.0\.2|198\.51\.100|203\.0\.113)\./;
 export function privateDetails(text) {
   const found = PRIVATE.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
-  const addresses = text.match(/(?<![\w.]|(?:section|version) )(?:\d{1,3}\.){3}\d{1,3}(?![\w.]*\d)/g) ?? [];
+  const addresses = text.match(/(?<![\w.]|[Ss]ection |[Vv]ersion |^#{1,6} )(?:\d{1,3}\.){3}\d{1,3}(?![\w.]*\d)/gm) ?? [];
   if (addresses.some(address => address.split('.').every(part => Number(part) < 256) && !LOCAL_ADDRESS.test(address))) found.push('a server address');
   return found;
 }

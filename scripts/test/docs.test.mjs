@@ -33,7 +33,7 @@ test('headings get the address GitHub gives them', () => {
 test('documentation addresses and placeholders are not taken for private details', () => {
   assert.deepEqual(privateDetails('127.0.0.1 10.0.0.4 192.0.2.10 version 16.5.3 sk_live_ REPLACE_ME'), []);
   assert.deepEqual(privateDetails('sk_live_' + 'a'.repeat(24)), ['a payment key']);
-  assert.deepEqual(privateDetails('see /Users/' + 'Someone/x and section 4.1.2.3'), ['a computer’s folder path']);
+  assert.deepEqual(privateDetails('see /Users/' + 'Someone/x and Section 4.1.2.3'), ['a computer’s folder path']);
   assert.deepEqual(privateDetails('postgresql://matlao:CHANGE_ME@postgres/matlao'), []);
 });
 
@@ -43,6 +43,11 @@ test('the lists read a controller and the settings template', () => {
   assert.match(JSON.stringify(routes[0]), /\/api\/things\/:id/);
   const mixed = routesIn("@Controller('x')\nclass X {\n @Get()\n async a(){ if(id) return this.optionalAccount(r); return this.auth.requireAccount(r); }\n private async optionalAccount(){}\n}", 'x.ts');
   assert.equal(mixed[0].who, 'Anyone for some requests, otherwise signed in');
+  for (const caught of ['let a=null; try { a = (await this.auth.requireAccount(r)).accountId; } catch { a = null; }',
+    'try { a = await this.auth.assertMutation(r); }\n catch (error) { if (!(error instanceof UnauthorizedException)) throw error; }',
+    'const viewer = await this.auth.requireAccount(r).catch(() => null);']) {
+    assert.equal(routesIn(`@Controller()\nclass X {\n @Get('x')\n async a(){ ${caught} return 1; }\n}`, 'x.ts')[0].who, 'Anyone; knows a signed-in viewer');
+  }
   assert.deepEqual(directRoutes("app.use('/api/a',raw({limit:'1kb',type:()=>true}));\napp.use('/api/b',json({limit:'1kb'}),report());", 'main.ts').map(route => route.path), ['/api/b']);
   assert.equal(templateSettings('# A note.\nONE=\n').get('ONE'), 'A note.');
 });

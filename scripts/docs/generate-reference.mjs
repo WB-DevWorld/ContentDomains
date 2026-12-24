@@ -25,7 +25,10 @@ export function routesIn(source, file) {
   marks.forEach((mark, index) => {
     const prefix = controllers.filter(item => item.index < mark.index).at(-1)?.[1] ?? '';
     // Up to the next address, or the class's own helpers after its last one.
-    const body = source.slice(mark.index, marks[index + 1]?.index ?? source.length).split(/\n\s*(?:private|protected|static) /)[0];
+    const body = source.slice(mark.index, marks[index + 1]?.index ?? source.length).split(/\n\s*(?:private|protected|static) /)[0]
+      // A check whose refusal is caught lets a visitor through: `try { … } catch` or `.catch(…)`.
+      .replace(/(\btry\s*\{[^}]*?)\b(?:requireFreshAccount|requireAccount|assertMutation)\(/g, '$1optionalAccount(')
+      .replace(/\b(?:requireFreshAccount|requireAccount|assertMutation)\((?=[^()]*\)\.catch\()/g, 'optionalAccount(');
     const who = body.includes('assertRecentPassword(') ? 'Signed in, password just entered'
       : body.includes('assertMutation(') ? 'Signed in, allowed to change'
       : body.includes('optionalAccount(') && /require(?:Fresh)?Account\(/.test(body) ? 'Anyone for some requests, otherwise signed in'
