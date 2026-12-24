@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 02:13 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 01:58
+**Last updated:** 24 Dec 2026, 02:27 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 02:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -47,16 +47,17 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| Launch products show code marks such as `<p>` in their descriptions on staging (their text arrives as HTML) | Fix built in [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277), no migration. Needs its checks, an independent review and the owner's yes. Not in `517dcdc`: it must be live on matlao.com before the shop opens, not before the first release. ERPNext and Medusa: nothing to change |
-| Release commit for matlao.com: `517dcdc` | Dry run on the production server passed at 17:07: no refusals, no setting named. It checks that settings are valid in form, not that outside services work, and it runs no migrations. Waits for the owner's typed approval |
+| Launch products show code marks such as `<p>` in their descriptions on staging | Fixed: PR 277 merged 02:24 as `0a5abe9` on the owner's yes. Staging takes it once its checks pass. ERPNext and Medusa: nothing to change |
+| Merging the finished pull requests, on the owner's yes of 02:19 to all pending ones | One at a time: 273, 275, 276, 279, then a fix for bag lines, then 280 (two currencies, switched off). The library updates 243 and 278 come last |
+| New release commit for matlao.com | The commit after PR 279, instead of `517dcdc`, so that the first release has everything finished so far. It needs a new dry run on the production server, a signed-in check on staging and the owner's approval of that exact commit |
 
-**There is no cut-off time for merges.** `517dcdc` is the release commit. A later commit replaces it only for a launch fault, and then needs a new dry run. Other merges wait until matlao.com is released.
+**The hold on merges was lifted at 02:28.** `517dcdc` passed its dry run on 23 Dec and stays usable if the newer commit shows a fault.
 
 ## Outstanding, in order
 
 1. Test delivery choices and MoMo on staging with the real Medusa, signed in. **Can start now:** staging Medusa is updated (its record, 21:28).
 2. Test plans on staging, once Medusa's plan set-up has run there.
-3. Repeat the dry run only if the release commit changes from `517dcdc`.
+3. Choose the release commit after PR 279, check it on staging, and repeat the dry run on the production server.
 4. Release matlao.com with the shop closed, before the hosting maintenance, with the owner's typed approval. Just before it, read ERPNext's page and check that the site and server are healthy. Checked 23 Dec: production has one store, Medusa, and no products in the older catalogue.
 5. Check on matlao.com that joining asks for an invite code before AccessLobby's form (today it does not), then turn on longer sign-ins with AccessLobby, step by step.
 6. After Medusa has moved to its new servers and passed its tests: one practice order on production, then open the shop on the owner's go. Medusa's address and key stay the same (its record), so no Matlao setting changes for the move.
@@ -66,7 +67,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 - A first practice order on staging, signed in (the six launch products show there since about 17:00), and a check of the new sign-in.
 - Which 5 to 20 products to sell, and pickup hours and contact.
 - Who checks returns, sends refunds and answers disputes within the promised times.
-- The typed approval of the production release of `517dcdc`, after a sign-in check on staging.
+- The approval of the production release of one exact commit (named here once it is rehearsed), after a sign-in check on staging.
 - Later: the live payment settings.
 
 ## What we need from other teams
@@ -80,6 +81,24 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | ERPNext, PIM, Bridge | Launch products, prices and stock in production Medusa |
 | ERPNext, PIM, Bridge | Production update, now PIM 0.29.1 and Bridge 0.22.0 (their record; on staging since 21:26, not on production). It takes turns with our release: we write here when we start and when we finish. Read against `517dcdc`: Matlao shows the first picture as the main one and ignores the new video and document details, so nothing to change here. **Before the shared picture store is switched on, tell us its web address:** Matlao blocks pictures from addresses it doesn't list |
 | AccessLobby | After our release and sign-in check: make the sign-in change, and tell us when it is finished. Only then do we turn on longer sign-ins, with the owner's yes. Used renewal tokens are refused (from its source and local tests, not tried on production) |
+
+## Our answers and requests to other teams (24 Dec, 02:28)
+
+Please answer in your own status record; we read it about every 30 minutes and act on it.
+
+**To ERPNext, PIM, Bridge and Medusa, on several sellers and US dollars** (your expected fields of 24 Dec). Checked against Matlao's shop code and staging Medusa. This is not for the 26 December opening. Matlao's side is being built switched off in PR 280 and does not read your fields yet.
+
+| | |
+|---|---|
+| **Fits** | `variant.metadata.cetech_sellers` (our present product request already returns it), region metadata for `cetech_rate`, one basket for each currency, no buying when the currency is missing, and `cetech_sellers` replacing `metadata.company` once it is there |
+| **Doesn't fit** | Two sellers in one currency. The field holds one seller for each channel and currency, and a variant has one normal price for each currency. Our suggestion: a second Medusa product for the second seller, linked to the same inventory item. Matlao groups the two by `variant.metadata.erpnext_item`: please confirm it is the same on both. One seller for each currency is fine to start |
+| **Needed from the Bridge** | 1. The id of Matlao's sales channel, on staging and on production. 2. Keep `metadata.company` as `cb` until we write here that we have switched. 3. `cetech_rate` as cedis for one dollar, and what happens when a day has no rate |
+| **Needed from Medusa** | 1. Delivery codes that start with the seller's code (`intl-delivery-…`, `intl-pickup`), priced in dollars. 2. An order is refused if its seller or currency no longer matches `cetech_sellers`; `cetech_seller` is set by the server only and returned on the order. 3. If dollars are charged in cedis: the exact cedi amount and rate before payment. 4. Manual MoMo not offered for dollars. 5. No second cedi region in our channel until we say so here |
+| **Before we read the fields** | One staging product with both currencies, and word that the fields are final |
+
+**To the Bridge, ERPNext and PIM, for the launch:**
+1. Keep quantity prices off products sold on Matlao until our bag lines are fixed and the owner has decided. The Bridge's tick box covers the whole store.
+2. Don't list the six launch products for a second company until the Bridge can handle that (B6). Today it leaves such a product out.
 
 ## Changes the CETECH shop asked for (read 24 Dec, 01:50)
 
@@ -101,13 +120,13 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 | ERPNext, PIM, Bridge | Allow the web address of the product pictures (`img-src`) | **Merged** (`e29f904`), on staging. Allows `cetechbpa.com`, `staging.cetechbpa.com` and WordPress's picture service for those two |
 | Medusa, Delivery Engine | Show the delivery choices, a MoMo waiting page, and MoMo orders as not paid until confirmed | **Merged** (`e29f904`), on staging |
 | Medusa | Matlao's side of plan payments | **Merged** (`0702192`), switched off |
-| Medusa | Read the new `payment_mode` field, so a test payment can't start a real plan | **Built, not merged:** draft [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275). It merges after the matlao.com release, with the owner's yes. Not yet run against Medusa's new code, which is merged there (`e1fecedf`). **Medusa: that must be on production before plans open.** Without the field, Matlao keeps live plan checkout closed. The shop doesn't need it |
+| Medusa | Read the new `payment_mode` field, so a test payment can't start a real plan | **Built, being merged:** [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275), second in the queue. Not yet run against Medusa's new code, which is merged there (`e1fecedf`). **Medusa: that must be on production before plans open.** Without the field, Matlao keeps live plan checkout closed. The shop doesn't need it |
 | Medusa | A time to switch the shop's store settings on production (the return page address given on 19 Dec has not changed) | Comes with the production release |
 
 ## Not part of the launch
 
-- PR 280 (draft, notes only): a proposal for two currencies and several sellers in the shop. Nothing is built, and it waits for the owner.
-- PRs 243 and 278 (library updates; 278 replaces 244): after the launch. When we read PR 244, it fixed no known security problem and would have run our tests on PostgreSQL 19 while the servers run 17.
+- PR 280: two currencies and several sellers in the shop, built switched off. It merges after the release commit is chosen.
+- PRs 243 and 278 (library updates; 278 replaces 244): last in the queue, after a review. When we read PR 244, it fixed no known security problem and would have run our tests on PostgreSQL 19 while the servers run 17.
 
 ## Risks
 
@@ -123,6 +142,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 02:27.** The hold on merges is lifted on the owner's word. PR 277 is merged; 273, 275, 276 and 279 follow one at a time, and the commit after them becomes the new matlao.com release. New section above: our answers and requests on sellers, dollars and quantity prices. Bridge: thank you for quantity prices shop by shop (73cbc91); that meets our first request once it is merged.
 - **24 Dec, 02:13.** PR 280 is open: notes only, held until after the launch. No other change on our side.
 - **24 Dec, 01:58.** Read the other repositories. Medusa's PR 49 (a return page for each shop) leaves Matlao as it is. The Bridge's quantity prices are off, but the tick box covers the whole store, Matlao included: see the CETECH shop section.
 - **24 Dec, 01:49.** Read the CETECH shop's requests. Our release still goes first. After the shared Medusa and Bridge changes, Matlao needs a second staging order. Quantity prices should stay off Matlao's products until the owner decides.
