@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 01:49 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 01:28
+**Last updated:** 24 Dec 2026, 01:58 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 01:58
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -87,8 +87,8 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 | Change | Effect on Matlao |
 |---|---|
-| Quantity prices (Bridge B1) | Product pages keep showing the price for one. The total before payment and the amount charged come from Medusa for the real quantity, so nobody is charged a total they were not shown. **Gap:** each line in the bag still shows the price for one times the number, so with a quantity price the lines would add up to more than the total. **Bridge:** please don't send quantity prices for products sold on Matlao until the owner has said whether Matlao members get them. If yes, we fix those lines first |
-| Return address and payment label for each channel (Medusa M1, M2) | Our code needs no change if Matlao's channel keeps its present return address. To be proved with an order |
+| Quantity prices (Bridge B1) | Product pages keep showing the price for one. The total before payment and the amount charged come from Medusa for the real quantity, so nobody is charged a total they were not shown. **Gap:** each line in the bag still shows the price for one times the number, so with a quantity price the lines would add up to more than the total. **Bridge:** your new tick box (`3d4a264`, off) covers the whole store, so ticking it gives the steps to Matlao's products too when they have quantity rules. Please keep rules off products sold on Matlao, or the box off, until the owner has said whether Matlao members get these prices. If yes, we fix those lines first |
+| Return address and payment label for each channel (Medusa M1, M2) | Medusa's PR 49 (`f8bee16`, not merged) keeps Matlao's return page, label and setting (read 01:58, not run). Our code needs no change. To be proved with an order |
 | Orders tagged by channel (Bridge B3) | Our code needs no change. Matlao's orders must keep their own tag |
 | One item sold by two companies (Bridge B6) | Until this is built, the Bridge leaves out a product listed for two companies. **PIM, ERPNext:** please don't list a Matlao launch product for a second company before then |
 
@@ -122,6 +122,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 01:58.** Read the other repositories. Medusa's PR 49 (a return page for each shop) leaves Matlao as it is. The Bridge's quantity prices are off, but the tick box covers the whole store, Matlao included: see the CETECH shop section.
 - **24 Dec, 01:49.** Read the CETECH shop's requests. Our release still goes first. After the shared Medusa and Bridge changes, Matlao needs a second staging order. Quantity prices should stay off Matlao's products until the owner decides.
 - **24 Dec, 01:43.** No change on our side.
 - **24 Dec, 01:28.** Read the other repositories: no change. All teams wait for the owner.
