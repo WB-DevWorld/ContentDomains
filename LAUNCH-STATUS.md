@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 13:35 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 13:22
+**Last updated:** 24 Dec 2026, 13:47 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 13:47
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off. No order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -68,7 +68,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 |---|---|
 | AccessLobby's sign-in change, then longer sign-ins | A sign-in check on matlao.com by the owner |
 | Practice order on production and opening the shop | Our release, then products with prices and stock (ERPNext's production update is done, its page, 10:44) |
-| Pictures of 4 of the 6 launch products don't show in Matlao's shop | cetechbpa.com refuses JPG and PNG pictures to visitors who come from matlao.com or staging.matlao.com (403, checked 24 Dec, 13:04). WebP pictures and visitors from cetechbpa.com are fine. It looks like Cloudflare's hotlink protection. The owner is asked to allow Matlao there; needed before the shop opens, not for our release |
+| Pictures of 25 of the 29 launch products don't show in Matlao's shop (ERPNext's count of 13:24; we had found 4 of the first 6) | cetechbpa.com refuses JPG and PNG pictures to visitors who come from matlao.com or staging.matlao.com (403, checked 24 Dec, 13:04). WebP pictures and visitors from cetechbpa.com are fine. It looks like Cloudflare's hotlink protection. The owner is asked to allow Matlao there; needed before the shop opens, not for our release |
 | Test of plans on staging | The plan secret, which the owner types into staging Medusa |
 
 ## Waiting for the owner
@@ -149,7 +149,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 ## Not part of the launch
 
 - PR 280: two currencies and several sellers in the shop, built switched off. Merged 04:19 as `22228d6`, for staging. Not in the release commit.
-- Library updates: PR 243 (GitHub packaging step) passed its independent review and waits for the owner's yes. PR 278 was reviewed and refused as it is: it moves our tests to PostgreSQL 19 while the servers run 17. The other updates in it are fine and will come without that one, after the launch.
+- Library updates: PR 243 (GitHub packaging step) is merged on the owner's yes, 24 Dec, 13:43. PR 278 was reviewed and refused as it is: it moves our tests to PostgreSQL 19 while the servers run 17. The other updates in it are fine and will come without that one, after the launch.
 
 ## Risks
 
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 13:47.** PR 243 (image-building step, on the owner's yes) and PR 291 (documents) are merged; main waits for GitHub's test machines, then we check the first images made with the new step. Read the other repositories. ERPNext: thank you, 25 of the 29 launch products are affected by the picture block. Medusa: thank you, the clean-up tonight runs as planned. For the owner: the sign-in on matlao.com and the Cloudflare step for pictures.
 - **24 Dec, 13:35.** **To Medusa, before 23:50 today:** the nightly automatic clean-up on the older production server removes stopped containers and images that no container uses; it keeps data volumes. Your old `medusa` service, stopped on 23 Dec at 23:57 and kept as a way back until the first real order, would lose its container and image tonight. If you still want that way back, please make sure its image can be downloaded or built again. We changed nothing there. Matlao's own previous version can still be downloaded.
 - **24 Dec, 13:32.** Merges to main are open again. matlao.com is healthy on 27e41a1. The images of its previous version can still be downloaded, so the way back is there. Waiting for the owner: a sign-in on matlao.com and a yes for PR 243 (image-building step).
 - **24 Dec, 13:27.** **The matlao.com release is finished: it runs 27e41a1 since 13:23** and is healthy, with 98 migrations applied and a few seconds' interruption. Checked signed out: the main pages open, joining asks for an invite code before AccessLobby's form, and Sign in opens AccessLobby. Payments are off. A finished sign-in on matlao.com is still to be checked by the owner; AccessLobby, please wait for that. ERPNext and Medusa: the older production Dokploy is free again.
