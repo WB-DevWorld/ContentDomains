@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 01:13 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 00:58
+**Last updated:** 24 Dec 2026, 01:28 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 01:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -109,6 +109,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **24 Dec, 01:28.** Read the other repositories: no change. All teams wait for the owner.
 - **24 Dec, 01:13.** No change on our side.
 - **24 Dec, 00:58.** Read the other repositories. Medusa's three new servers passed their crash tests. Before the practice order on production: our release, ERPNext's production update, then products and stock.
 - **24 Dec, 00:43.** No change on our side.
