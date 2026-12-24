@@ -167,7 +167,7 @@ function TeamSeats() {
         {!person.you && <button type="button" className="ct-text-button" disabled={Boolean(busy)} onClick={() => void free(person)}>{busy === person.id ? "Freeing…" : "Free up seat"}<span className="sf-sr"> held by {person.name}</span></button>}
       </li>)}</ul>
       {data.people.length > 1 && <p className="ct-field-note">Freeing a seat stops that person acting for the organisation now. To keep them out, remove them in AccessLobby too. An owner can always come back.</p>}
-      {data.extra && <ExtraTeamSeats extra={data.extra} onBought={message => { setIssue(""); setNote(message); seats.reload(); requestAnimationFrame(() => result.current?.focus()); }} />}
+      {data.extra && <ExtraTeamSeats extra={data.extra} onBought={message => { setIssue(""); setNote(message); seats.reload(); requestAnimationFrame(() => result.current?.focus()); }} onProblem={seats.reload} />}
     </>}
     <p ref={result} tabIndex={-1} role="status" className="ct-field-note">{note}</p>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
@@ -178,13 +178,14 @@ const seatDay = (value: string) => new Date(value).toLocaleDateString("en-GB", {
 const seatCount = (count: number) => `${count} extra ${count === 1 ? "seat" : "seats"}`;
 
 /** Seats on top of the plan's, paid from the organisation's wallet (M-156). Shown once they are on sale or paid for. */
-function ExtraTeamSeats({ extra, onBought }: { extra: ExtraSeats; onBought: (message: string) => void }) {
+function ExtraTeamSeats({ extra, onBought, onProblem }: { extra: ExtraSeats; onBought: (message: string) => void; onProblem: () => void }) {
   const { session } = useSession();
   // Closed, buying new seats, or keeping paid ones for longer. The id is this one payment's: trying again after a lost answer never pays twice.
   const [form, setForm] = useState<{ id: string; keep: ExtraSeats["lots"][number] | null; seats: string; months: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const money = (minor: number) => `${extra.currency} ${(minor / 100).toFixed(2)}`;
   const start = (keep: ExtraSeats["lots"][number] | null) => { setIssue(""); setForm({ id: crypto.randomUUID(), keep, seats: "1", months: 1 }); requestAnimationFrame(() => heading.current?.focus()); };
   const change = (part: { seats?: string; months?: number }) => { setIssue(""); setForm(now => now && { ...now, ...part, id: crypto.randomUUID() }); };
@@ -199,11 +200,15 @@ function ExtraTeamSeats({ extra, onBought }: { extra: ExtraSeats; onBought: (mes
       const done = await api<{ message: string }>("/api/billing/extra-seats", { method: "POST", csrfToken: session.csrfToken, body: { id: form.id, months: form.months, totalMinor: total, ...(form.keep ? { renews: form.keep.id } : { seats }) } });
       setForm(null);
       onBought(done.message);
-    } catch (error) { setIssue(errorText(error)); }
-    finally { setBusy(false); }
+    } catch (error) {
+      setIssue(errorText(error));
+      // The answer may be lost after paying, or the price may have changed: show what is true now.
+      onProblem();
+    } finally { setBusy(false); }
   }
+  function cancel() { setForm(null); setIssue(""); requestAnimationFrame(() => title.current?.focus()); }
   return <div className="ct-extra-seats">
-    <h3>Extra seats</h3>
+    <h3 ref={title} tabIndex={-1}>Extra seats</h3>
     {extra.lots.length > 0 && <ul className="ct-settings-list ct-seat-list">{extra.lots.map(lot => <li key={lot.id}>
       <div><strong>{seatCount(lot.seats)}</strong><small>Paid until {seatDay(lot.until)}</small></div>
       {extra.onSale && <button type="button" className="ct-text-button" disabled={busy} onClick={() => start(lot)}>Keep for longer<span className="sf-sr">: {seatCount(lot.seats)} paid until {seatDay(lot.until)}</span></button>}
@@ -222,7 +227,7 @@ function ExtraTeamSeats({ extra, onBought }: { extra: ExtraSeats; onBought: (mes
       <p className="ct-field-note">{form.keep ? `The new time starts when these seats end, on ${seatDay(form.keep.until)}. ` : ""}Nothing renews by itself, and wallet payments are not refunded. If seats end while your team needs them, the last people to join lose their seat after 3 days.</p>
       <div className="ct-inline-form">
         <button type="submit" className="ct-button" disabled={busy || !valid || short}>{busy ? "Paying…" : valid ? `Pay ${money(total)}` : "Pay"}</button>
-        <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => setForm(null)}>Cancel</button>
+        <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={cancel}>Cancel</button>
       </div>
       {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     </form>}

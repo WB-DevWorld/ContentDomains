@@ -55,10 +55,10 @@ before(async () => {
 test('extra seats are not on sale until an admin says so, and never without a price', async () => {
   assert.equal(await extraSeatsView(sql as any, team, clock), null);
   assert.equal((await billing.catalog()).business.seatsCharged, false);
-  await assert.rejects(buy({}), /not on sale yet/);
+  await assert.rejects(buy({}), /not on sale now/);
   // Settings saved before this existed stay off.
   await billing.updateBusiness(as(admin), settings({}));
-  await assert.rejects(buy({}), /not on sale yet/);
+  await assert.rejects(buy({}), /not on sale now/);
   await assert.rejects(billing.updateBusiness(as(owner), settings({ extraSeatsOnSale: true })), /admin role/);
   await assert.rejects(billing.updateBusiness(as(admin), settings({ extraSeatMinor: 0, extraSeatsOnSale: true })), /price above 0/);
   await billing.updateBusiness(as(admin), settings({ extraSeatsOnSale: true }));
@@ -118,7 +118,7 @@ test('owners are told before and when seats end; after 3 days the last to join l
   // The worker was down for a week: the 3 days count from the notice.
   const told = end + 7 * DAY;
   assert.deepEqual(await extraSeatsTick(database, told), { reminders: 0, ended: 1, freed: 0 });
-  assert.match((await notices()).at(-1)!.body, /has 2 people more than your seats\. Buy seats or free some in Account by 7 April 2027/);
+  assert.match((await notices()).at(-1)!.body, /is 2 people over its seats\. Buy seats or free some in Account by 7 April 2027/);
   assert.equal(((await extraSeatsView(sql as any, team, told)) as any).graceUntil, new Date(told + 3 * DAY).toISOString());
   assert.deepEqual(await extraSeatsTick(database, told + 2 * DAY), { reminders: 0, ended: 0, freed: 0 });
   assert.equal((await members()).length, 4);
@@ -126,6 +126,7 @@ test('owners are told before and when seats end; after 3 days the last to join l
   assert.deepEqual(await extraSeatsTick(database, told + 3 * DAY), { reminders: 0, ended: 0, freed: 2 });
   assert.deepEqual(await members(), [owner.identityId, last.identityId].sort());
   assert.equal((await sql.query('SELECT 1 FROM push_subscriptions')).rows.length, 0);
+  assert.match((await sql.query('SELECT body FROM notifications WHERE account_id=$1', [late.accountId])).rows[0].body as string, /no longer act for Guild/);
   assert.equal((await sql.query("SELECT 1 FROM audit_events WHERE action='organization.seat_freed' AND actor_id IS NULL AND metadata->>'reason'='extra_seats_ended'")).rows.length, 2);
   assert.deepEqual(await extraSeatsTick(database, told + 4 * DAY), { reminders: 0, ended: 0, freed: 0 });
 });
@@ -154,5 +155,63 @@ test('seats already paid for stay when selling is switched off', async () => {
   await billing.updateBusiness(as(admin), settings({}));
   const view: any = await extraSeatsView(sql as any, team, clock);
   assert.deepEqual([view.onSale, view.lots.length, await limit()], [false, 1, 2]);
-  await assert.rejects(buy({ renews: view.lots[0].id }), /not on sale yet/);
+  await assert.rejects(buy({ renews: view.lots[0].id }), /not on sale now/);
+});
+
+/** A new organisation on Free (1 seat) with its owner, an even worker and money to spend. */
+async function guild() {
+  const id = randomUUID();
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,accesslobby_organization_id) VALUES($1,'organization','Other','Free',$2)", [id, randomUUID()]);
+  await walletCredit(sql as any, { accountId: id, kind: 'adjustment', amountMinor: 1000_00, currency: 'GHS', referenceType: 'test', referenceId: id, simulated: false });
+  let joined = 0;
+  const add = async (count: number, role = 'viewer') => { for (let i = 0; i < count; i++) {
+    const who = person('P');
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal','P','Free')", [who.accountId]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [who.identityId, 'https://s.example.test', who.identityId, who.accountId, 'P']);
+    await sql.query('INSERT INTO account_memberships(identity_id,account_id,role,joined_at) VALUES($1,$2,$3,$4)', [who.identityId, id, role, new Date(Date.parse('2027-01-01') + ++joined * 1000).toISOString()]);
+    if (role === 'owner') head = who;
+  } };
+  let head = owner;
+  await add(1, 'owner');
+  return { id, add, people: async () => (await teamSeats(sql as any, id, clock)).used,
+    buy: (seats: number, at: string) => { clock = Date.parse(at); return billing.buyExtraSeats(as(head, id), { id: randomUUID(), seats, months: 1, totalMinor: seats * 2000 }); },
+    plan: (plan: string) => sql.query('UPDATE accounts SET plan=$2 WHERE id=$1', [id, plan]),
+    until: async (from: string, to: string) => { for (let at = Date.parse(from); at <= Date.parse(to); at += DAY / 2) await extraSeatsTick(database, at); } };
+}
+
+test('several purchases are settled together: seats bought in place of others count once', async () => {
+  await billing.updateBusiness(as(admin), settings({ extraSeatsOnSale: true }));
+  // More seats bought in the last week are extra ones, not a replacement.
+  const growing = await guild();
+  await growing.buy(2, '2028-05-01T00:00:00Z'); await growing.add(2);
+  await growing.buy(2, '2028-05-27T00:00:00Z'); await growing.add(2);
+  await growing.until('2028-06-01T00:00:00Z', '2028-06-10T00:00:00Z');
+  assert.equal(await growing.people(), 3);
+  await growing.until('2028-06-27T00:00:00Z', '2028-07-10T00:00:00Z');
+  assert.equal(await growing.people(), 1);
+  // Ten single seats end; one is bought again during the grace: nine leave, as with one purchase of ten.
+  for (const parts of [[10], Array(10).fill(1)]) {
+    const team = await guild();
+    for (const seats of parts) await team.buy(seats, '2028-08-01T00:00:00Z');
+    await team.add(10);
+    await team.until('2028-09-01T00:00:00Z', '2028-09-02T00:00:00Z');
+    await team.buy(1, '2028-09-02T12:00:00Z');
+    await team.until('2028-09-03T00:00:00Z', '2028-09-10T00:00:00Z');
+    assert.equal(await team.people(), 2, parts.join());
+    await team.until('2028-10-02T12:00:00Z', '2028-10-10T00:00:00Z');
+    assert.equal(await team.people(), 1, parts.join());
+  }
+});
+
+test('people over the limit because of a smaller plan stay when replaced seats end', async () => {
+  const team = await guild();
+  await team.plan('Ultra'); await team.add(19);
+  await team.buy(2, '2029-01-01T00:00:00Z'); await team.add(2);
+  await team.plan('Free');
+  await team.until('2029-02-01T00:00:00Z', '2029-02-02T00:00:00Z');
+  await team.buy(2, '2029-02-02T12:00:00Z');
+  await team.until('2029-02-03T00:00:00Z', '2029-02-20T00:00:00Z');
+  assert.equal(await team.people(), 22);
+  await team.until('2029-03-02T12:00:00Z', '2029-03-20T00:00:00Z');
+  assert.equal(await team.people(), 20);
 });

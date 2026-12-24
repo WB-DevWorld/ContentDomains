@@ -9,7 +9,7 @@ import {
   type BillingSettings, type Interval, type LoadedSettings, type Plan,
 } from './plan-settings.js';
 import { monthlyUse } from './monthly-use.js';
-import { buyExtraSeats, extraSeatsTick } from './extra-seats.js';
+import { buyExtraSeats, extraSeatsTick, sale } from './extra-seats.js';
 import { planFeatures } from './plan-features.js';
 import { loadWalletSettings, walletDebit } from '../wallet/wallet-ledger.js';
 import { memberPricing, shownAmount, visitorPricing, type Pricing } from './pricing.js';
@@ -153,7 +153,7 @@ export class BillingService {
   /** M-131: Promote credit and the extra-seat price, for the plans page. seatsCharged: extra seats can be bought (M-156). */
   private async businessView() {
     const business = (await loadBusinessSettings(this.db).catch(() => ({ settings: DEFAULT_BUSINESS_SETTINGS }))).settings;
-    return { currency: business.currency, promoteCreditMinor: business.promoteCreditMinor, extraSeatMinor: business.extraSeatMinor, seatsCharged: business.extraSeatsOnSale };
+    return { currency: business.currency, promoteCreditMinor: business.promoteCreditMinor, extraSeatMinor: business.extraSeatMinor, seatsCharged: await sale(this.db).then((offer) => offer.closed === null, () => false) };
   }
 
   /** What each plan unlocks beyond its numbers, from the rules that enforce it (M-095). */
