@@ -28,10 +28,10 @@ BEGIN
     -- A deactivation hides posts and shows them again by itself. That is noted once, for the account:
     -- as a note on the post it would look like a choice the member made about it.
     IF NEW.status = 'deleted' OR NEW.hidden_by_deactivation <> OLD.hidden_by_deactivation THEN RETURN NULL; END IF;
-    -- Or the same setting with another link, no longer open through the collection's link, or with
-    -- the collection's list of people in place of its own.
-    IF OLD.visibility <> NEW.visibility OR (NEW.visibility = 'link' AND NEW.link_token IS NOT NULL
-      AND (OLD.link_token IS DISTINCT FROM NEW.link_token OR (OLD.privacy_from = 'collection' AND NEW.privacy_from = 'own')))
+    -- Or the same setting with another link, taken out of the collection's setting (which may open
+    -- later without it), or with the collection's list of people in place of its own.
+    IF OLD.visibility <> NEW.visibility OR (NEW.visibility = 'link' AND NEW.link_token IS NOT NULL AND OLD.link_token IS DISTINCT FROM NEW.link_token)
+      OR (NEW.visibility <> 'public' AND OLD.privacy_from = 'collection' AND NEW.privacy_from = 'own')
       OR (NEW.visibility = 'person' AND OLD.privacy_from = 'own' AND NEW.privacy_from = 'collection') THEN
       INSERT INTO removal_log(kind, subject_id, state, detail) VALUES ('post_privacy', NEW.id, NEW.visibility, jsonb_build_object('from', NEW.privacy_from));
     END IF;

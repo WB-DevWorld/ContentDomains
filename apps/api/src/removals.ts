@@ -99,12 +99,13 @@ const subjectKey = (item: Pick<Removal, 'kind' | 'subject' | 'other'>) => `${ite
 /**
  * Cancelled deletions first, so that none is carried out and a new request finds no open one. Then
  * deleted accounts: that clears everything they wrote, which removing post by post does not. Then the
- * rest, with collections after the posts they held. Deactivated accounts come
- * after their posts, and suspensions after both. Their times say the same, except for what 0126 found:
- * all of that has one time.
+ * people taken off a share list: narrowing a setting empties the list, and those newer notes would make
+ * theirs look outdated. Then the rest, with collections after the posts they held. Deactivated accounts
+ * come after their posts, and suspensions after both. Their times say the same, except for what 0126
+ * found: all of that has one time.
  */
 const LAST = ['collection', 'account_deactivated', 'account_suspended'];
-const rank = (item: Removal) => item.kind === 'account_deletion' ? ['cancelled', 'completed'].indexOf(item.state) + (item.state === 'requested' ? 3 : 0) : 4 + LAST.indexOf(item.kind);
+const rank = (item: Removal) => item.kind === 'account_deletion' ? ['cancelled', 'completed'].indexOf(item.state) + (item.state === 'requested' ? 3 : 0) : item.kind.endsWith('_share') ? 3 : 5 + LAST.indexOf(item.kind);
 /** Two notes with the same time (everything noted when 0125 ran has one): the more final one counts. */
 const FINAL = ['back', 'public', 'link', 'person', 'private', 'owner', 'moderation', 'blocked', 'requested', 'archived', 'returned', 'hidden', 'removed', 'cancelled', 'deleted', 'completed'];
 const later = (a: Removal, b: Removal) => a.at !== b.at ? a.at > b.at : FINAL.indexOf(a.state) > FINAL.indexOf(b.state);
@@ -132,7 +133,9 @@ export async function applyRemovals(db: Database, missing: readonly Removal[]): 
       if (kept) { result.alreadySo++; continue; }
       const changed = await db.transaction(async (client) => {
         // Someone changed this after the restore, before the files were read: the newer choice stays.
-        const newer = await client.query(`SELECT 1 FROM removal_log WHERE kind=$1 AND subject_id=$2 AND other_id IS NOT DISTINCT FROM $3::uuid AND ${AT} > $4 LIMIT 1`, [item.kind, item.subject, item.other, item.at]);
+        // Except a member who came back from their own deactivation, not knowing that staff had made one.
+        const newer = await client.query(`SELECT 1 FROM (SELECT at,state,lag(state) OVER (ORDER BY at) AS was FROM removal_log WHERE kind=$1 AND subject_id=$2 AND other_id IS NOT DISTINCT FROM $3::uuid) known
+          WHERE ${AT} > $4 AND ($5<>'moderation' OR state='moderation' OR was='moderation') LIMIT 1`, [item.kind, item.subject, item.other, item.at, item.state]);
         return newer.rows.length ? false : applyOne(client, item);
       });
       const purged = item.kind === 'account_deletion' && item.state === 'completed' ? await purgeAgain(db, item) : false;

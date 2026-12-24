@@ -70,10 +70,12 @@ async function narrow(client: SqlClient, { kind: noted, subject: id, state, at, 
   const { kind, table, live } = PRIVACY[noted];
   const now = (await client.query<{ visibility: string }>(`SELECT ${kind === 'media' ? "CASE WHEN privacy_from='post' THEN 'public' ELSE visibility END" : 'visibility'} AS visibility FROM ${table} WHERE id=$1 AND ${live} FOR UPDATE`, [id])).rows[0]?.visibility;
   if (!now) return false;
+  // Taken out of its collection's setting: a collection that is opened again must not open it too.
+  const left = kind === 'post' && detail.from === 'own' && ((await client.query("UPDATE posts SET privacy_from='own' WHERE id=$1 AND privacy_from='collection'", [id])).rowCount ?? 0) > 0;
   // Already private. A deactivation that ends must not open it, because the member closed it later.
-  if (now === 'private') return kind === 'post' && ((await client.query('UPDATE posts SET hidden_by_deactivation=false WHERE id=$1 AND hidden_by_deactivation', [id])).rowCount ?? 0) > 0;
+  if (now === 'private') return (kind === 'post' && ((await client.query('UPDATE posts SET hidden_by_deactivation=false WHERE id=$1 AND hidden_by_deactivation', [id])).rowCount ?? 0) > 0) || left;
   // Only noted because it was so already when 0126 ran. Nobody changed the people or the link.
-  if (at === NOTED && now === state) return false;
+  if (at === NOTED && now === state) return left;
   // The list of people and the link are not in the files, and the backup's may be the ones that were
   // taken away. So the list starts empty and the link is new; the owner can share it again.
   // A post that still followed its collection at the end goes on doing so.

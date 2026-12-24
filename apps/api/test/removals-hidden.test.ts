@@ -304,3 +304,63 @@ test('a choice about hidden things made after the restore wins over the older no
   await tick(old, store);
   assert.equal(await seen(old, p.id), 'public');
 });
+
+test('a post taken out of its collection does not open with it on the restored copy (M-166)', async () => {
+  const db = await backup({ pg: base }), { store } = storage(), content = new ContentService(db), data = new AccountDataService(db);
+  const [ama, away] = [await person(db, 'Ama'), await person(db, 'Away')], [wasPublic, wasPrivate, hidden] = [await post(db, ama), await post(db, ama), await post(db, away)];
+  await content.setCollectionVisibility(ama, wasPublic.collection, { visibility: 'public', applyTo: 'everything' });
+  await content.setCollectionVisibility(ama, wasPrivate.collection, { visibility: 'private', applyTo: 'everything' });
+  await content.setCollectionVisibility(away, hidden.collection, { visibility: 'public', applyTo: 'everything' });
+  await data.deactivate(away);
+  await tick(db, store);
+  const old = await backup(db), copy = new ContentService(old);
+  await content.setCollectionVisibility(ama, wasPublic.collection, { visibility: 'private' });
+  for (const p of [wasPublic, wasPrivate]) await content.setPostVisibility(ama, p.id, { visibility: 'private' });
+  for (const p of [wasPublic, wasPrivate]) await content.setCollectionVisibility(ama, p.collection, { visibility: 'public' });
+  await data.reactivate(away);
+  await content.setPostVisibility(away, hidden.id, { visibility: 'private' });
+  await tick(db, store);
+  await tick(old, store);
+  await new AccountDataService(old).reactivate(away);
+  for (const [who, p] of [[ama, wasPublic], [ama, wasPrivate], [away, hidden]] as const) {
+    await copy.setCollectionVisibility(who, p.collection, { visibility: 'public' });
+    assert.equal(await seen(old, p.id), 'private');
+  }
+});
+
+test('someone taken off a collection is taken off its posts, whatever else changed (M-166)', async () => {
+  const db = await backup({ pg: base }), { store } = storage(), content = new ContentService(db);
+  const [ama, kofi, esi] = [await person(db, 'Ama'), await person(db, 'Kofi'), await person(db, 'Esi')], p = await post(db, ama);
+  const list = (...who: Person[]) => ({ visibility: 'person', sharedWithAccountIds: who.map(w => w.accountId) });
+  await content.setCollectionVisibility(ama, p.collection, { ...list(kofi, esi), applyTo: 'everything' });
+  await tick(db, store);
+  const old = await backup(db);
+  await content.setCollectionVisibility(ama, p.collection, list(kofi));
+  await content.setPostVisibility(ama, p.id, list(kofi));
+  await content.setCollectionVisibility(ama, p.collection, { visibility: 'public' });
+  await content.setCollectionVisibility(ama, p.collection, list(kofi, esi));
+  await content.setCollectionVisibility(ama, p.collection, list(kofi));
+  await tick(db, store);
+  await tick(old, store);
+  assert.equal((await shares(old, p.id)).includes(esi.accountId), false);
+  assert.deepEqual((await old.query('SELECT account_id FROM collection_shares WHERE account_id=$1', [esi.accountId])).rows, []);
+});
+
+test('a member cannot undo a staff decision that the restored copy did not know yet (M-166)', async () => {
+  const db = await backup({ pg: base }), { store } = storage(), data = new AccountDataService(db);
+  const [unknown, known] = [await person(db, 'Unknown'), await person(db, 'Known')];
+  const byStaff = (copy: any, who: Person) => copy.query("UPDATE accounts SET deactivated_profile_status=coalesce(deactivated_profile_status,profile_status),deactivated_at=now(),deactivated_by='moderation',profile_status='hidden' WHERE id=$1", [who.accountId]);
+  await data.deactivate(unknown);
+  await byStaff(db, known);
+  await tick(db, store);
+  const old = await backup(db);
+  await byStaff(db, unknown);
+  await restoreAccount(db, known.accountId);
+  await byStaff(db, known);
+  await tick(db, store);
+  await new AccountDataService(old).reactivate(unknown);
+  await restoreAccount(old, known.accountId);
+  await tick(old, store);
+  assert.equal((await account(old, unknown)).deactivated_by, 'moderation');
+  assert.equal((await account(old, known)).deactivated_by, null, 'staff lifted it on the copy, and they decide');
+});
