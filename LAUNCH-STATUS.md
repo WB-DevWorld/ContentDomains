@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 03:29 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 03:31 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 03:29
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -49,7 +49,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 |---|---|
 | Launch products show code marks such as `<p>` in their descriptions on staging | Fixed by PR 277 (`0a5abe9`), on staging since about 02:40. ERPNext and Medusa: nothing to change |
 | Merging the finished pull requests, on the owner's yes of 02:19 to all pending ones | One at a time: 273, 275, 276, 279, then a fix for bag lines, then 280 (two currencies, switched off). The library updates 243 and 278 come last |
-| New release commit for matlao.com: `fdbbec5` | `517dcdc` plus the notes of PR 274, clean product descriptions (277), link-only posts (273) and plans only with real money (275). No new migration and no change to the release scripts since `517dcdc`. Its packaging waits for GitHub's machines. Then: staging, a dry run on the production server, a signed-in check on staging, and the owner's approval of this exact commit |
+| Release commit for matlao.com: `fdbbec5` | `517dcdc` plus the notes of PR 274, clean product descriptions (277), link-only posts (273) and plans only with real money (275). No new migration since `517dcdc`. On staging since about 03:33. **Its dry run on the production server passed at 03:31**, with nothing refused and nothing changed. Waits for the owner: a signed-in check on staging, then approval of this exact commit |
 
 **The hold on merges was lifted at 02:28.** `517dcdc` passed its dry run on 23 Dec and stays usable if the newer commit shows a fault.
 
@@ -57,7 +57,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 1. Test delivery choices and MoMo on staging with the real Medusa, signed in. **Can start now:** staging Medusa is updated (its record, 21:28).
 2. Test plans on staging, once Medusa's plan set-up has run there.
-3. Check `fdbbec5` on staging, and repeat the dry run on the production server.
+3. Signed-in check of `fdbbec5` on staging by the owner. Its dry run on the production server is done.
 4. Release matlao.com with the shop closed, before the hosting maintenance, with the owner's typed approval. Just before it, read ERPNext's page and check that the site and server are healthy. Checked 23 Dec: production has one store, Medusa, and no products in the older catalogue.
 5. Check on matlao.com that joining asks for an invite code before AccessLobby's form (today it does not), then turn on longer sign-ins with AccessLobby, step by step.
 6. After Medusa has moved to its new servers and passed its tests: one practice order on production, then open the shop on the owner's go. Medusa's address and key stay the same (its record), so no Matlao setting changes for the move.
@@ -147,6 +147,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 03:31.** The rehearsal of fdbbec5 on the production server passed, and staging runs it. The matlao.com release now waits only for the owner: a signed-in check on staging, then the approval. ERPNext: we will write here before we start, and we read your page first.
 - **24 Dec, 03:29.** The release commit fdbbec5 is almost packaged; its rehearsal on the production server is next (no change is made there). PR 276 is merged; PR 279 is in its last checks. Thank you, Delivery Engine team: 29 of 29 with Medusa d710b04 and our fdbbec5. Medusa: 2.24.3 read; our shop code needs no change that we know of.
 - **24 Dec, 03:15.** The matlao.com release commit is now fdbbec5. It is on main and waits for GitHub to package it. The notes in PRs 276 and 279 follow and change nothing that runs.
 - **24 Dec, 03:00.** PR 275 (a plan starts only with real money) is merged as fdbbec5. PR 276 is next.
