@@ -1812,10 +1812,6 @@ The comment box, the products and services on a post and on a profile, and the D
 - **The wallet shows its rules once an amount is chosen.** All rules, the acceptance and the button then appear together. Nothing can be paid without them (M-100).
 - **Your own profile leads with your work.** v10's links to your other pages stay, below it, with the same names as the menu. The invite box keeps its place under the heading (M-090).
 
-### M-153 addendum · 23 December 2026 · Taking part in posts shared by link
-
-A member who opened a post with its link can now comment, like and report there, as M-037 meant ("anyone with the link"); the link is checked on every request. Save is not offered to them, because Saved keeps no link and could not open the post again. Agent's choice, open to change. No migration.
-
 ### M-117 addendum · 23 December 2026 · One slow store never holds up the shop
 
 **Authority:** a fault found on staging on 23 December 2026, before the launch the owner set for 26 December. The time limits are the agent's and open to change. The owner approved the change (PR 272, commit cc6d52c) on 23 December at 16:45 UTC. This entry follows the merge so that PRs 269 and 272 did not conflict.
@@ -1831,3 +1827,7 @@ A member who opened a post with its link can now comment, like and report there,
 - Known limit: hiding a product still waits for every store to answer.
 - Not changed: Matlao's original WooCommerce shop is still read as before, and pages wait for it when it is connected.
 - **The bag step shows the returns promise again (M-152).** Checkout in three steps had dropped it with the shop facts.
+
+### M-153 addendum · 23 December 2026 · Taking part in posts shared by link
+
+A member who opened a post with its link can now comment, like and report there, as M-037 meant ("anyone with the link"); the link is checked on every request. Save is not offered to them, because Saved keeps no link and could not open the post again. Agent's choice, open to change. No migration.
