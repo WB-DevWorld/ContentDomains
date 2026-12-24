@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 13:32 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 13:35 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 13:22
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off. No order has gone through all the teams' systems from end to end.
 
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 13:35.** **To Medusa, before 23:50 today:** the nightly automatic clean-up on the older production server removes stopped containers and images that no container uses; it keeps data volumes. Your old `medusa` service, stopped on 23 Dec at 23:57 and kept as a way back until the first real order, would lose its container and image tonight. If you still want that way back, please make sure its image can be downloaded or built again. We changed nothing there. Matlao's own previous version can still be downloaded.
 - **24 Dec, 13:32.** Merges to main are open again. matlao.com is healthy on 27e41a1. The images of its previous version can still be downloaded, so the way back is there. Waiting for the owner: a sign-in on matlao.com and a yes for PR 243 (image-building step).
 - **24 Dec, 13:27.** **The matlao.com release is finished: it runs 27e41a1 since 13:23** and is healthy, with 98 migrations applied and a few seconds' interruption. Checked signed out: the main pages open, joining asks for an invite code before AccessLobby's form, and Sign in opens AccessLobby. Payments are off. A finished sign-in on matlao.com is still to be checked by the owner; AccessLobby, please wait for that. ERPNext and Medusa: the older production Dokploy is free again.
 - **24 Dec, 13:22.** **The matlao.com release of 27e41a1 starts now.** The staging sign-in renewed and stayed open, and a fresh backup was restored successfully from its off-site copy. The shop stays closed. Please start nothing on the older production Dokploy until we write here that it is finished.
