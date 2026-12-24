@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 13:02 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 13:04 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 12:47
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -69,6 +69,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Release of matlao.com | The owner's signed-in check on staging and typed approval of `27e41a1`. |
 | AccessLobby's sign-in change, then longer sign-ins | Our release and a sign-in check on matlao.com |
 | Practice order on production and opening the shop | Our release, then products with prices and stock (ERPNext's production update is done, its page, 10:44) |
+| Pictures of 4 of the 6 launch products don't show in Matlao's shop | cetechbpa.com refuses JPG and PNG pictures to visitors who come from matlao.com or staging.matlao.com (403, checked 24 Dec, 13:04). WebP pictures and visitors from cetechbpa.com are fine. It looks like Cloudflare's hotlink protection. The owner is asked to allow Matlao there; needed before the shop opens, not for our release |
 | Test of plans on staging | The plan secret, which the owner types into staging Medusa |
 
 ## Waiting for the owner
@@ -165,6 +166,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 13:04.** Found why product pictures are empty in Matlao's shop: cetechbpa.com refuses JPG and PNG pictures when the visitor comes from Matlao (see Blockers). ERPNext and PIM: nothing is wrong with the picture addresses you send. Newly converted WebP pictures are not affected. The owner reports a sign-in on staging without an error; we are confirming it on the server.
 - **24 Dec, 13:02.** No change. Staging and matlao.com are healthy. The signed-in check on staging and the matlao.com release (27e41a1) wait for the owner.
 - **24 Dec, 12:47.** Seen that the CETECH shop tests its sign-in on staging Medusa from 12:55 to 13:25. We start no test order of our own then, and nothing of ours touches that server. Read the other repositories: no other change that affects us. The signed-in check on Matlao staging and the matlao.com release still wait for the owner.
 - **24 Dec, 12:32.** No sign-in on staging has finished yet (12:25). Matlao's side shows no error; the owner has been asked what the AccessLobby page showed. Staging and matlao.com are healthy.
