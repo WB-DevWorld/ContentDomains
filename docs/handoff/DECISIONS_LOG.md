@@ -1840,3 +1840,11 @@ A member who opened a post with its link can now comment, like and report there,
 - **Now** Medusa sends `payment_mode` with each payment. In live mode Matlao shows a payment page and starts a plan only for `live`. Otherwise checkout is refused before anyone pays, and a payment already made goes to staff. In test mode it needs `test`, and still accepts a Medusa that does not send the field.
 - **A plan that has already started** is sent to staff only in live mode, when Medusa clearly says it was test money, and is never changed automatically.
 - **No fixed time for plans.** The first M-150 entry mentions a proposed yes or no on 24 December at 18:00. The launch work reported on 23 December that the owner no longer wants set times; plans are decided once one has been paid on staging with a test card.
+
+### M-140 addendum · 23 December 2026 · The ease-of-use lessons join Chameleon
+
+**Authority:** on 23 December 2026 the owner asked for the lessons from the Promote redesign and the platform-wide pass after it to be included in Chameleon, for the owner's Chameleon folder to be updated, and for the other projects and repositories to be told.
+
+- **Sixteen lessons, XL-009 to XL-024,** are in [CROSS-APP-LEARNING.md](../quality/CROSS-APP-LEARNING.md), each marked tested, fault found and fixed, fault found and partly fixed (XL-018: the wallet keeps the tick between two valid amounts, EA-133), or judgement. The wording and the marks are the agent's.
+- **The private Chameleon master has a new edition of 23 December** with these lessons as chapter 9. The 21 December edition is kept. The Constitution, its 20 pillars and 34 requirements are unchanged.
+- **Nothing is made a portfolio-wide rule by this.** Each product adapts the lessons and records its own result. The agent suggests sharing a pattern as standard only after a second product succeeds with it (ACT-13 in the private Chameleon master, a proposal).

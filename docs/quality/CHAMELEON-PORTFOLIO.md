@@ -44,6 +44,8 @@ Severity follows the same four levels everywhere: S1 blocks the change, S2 is fi
 
 Every product records what it learns in a form others can reuse: the lesson, the evidence, which question it belongs to, and what another product should copy or avoid. Matlao keeps the shared record in [CROSS-APP-LEARNING.md](CROSS-APP-LEARNING.md) until the owner's central Chameleon master holds it. When a product adopts a lesson, it adds a dated line to the record. Sensitive evidence stays in the product that owns it; only a redacted lesson is shared.
 
+On 23 December 2026 the owner asked for the ease-of-use lessons from Promote and the platform-wide pass to join Chameleon and reach every project (XL-009 to XL-024). Start with the [ten checks](README.md#easy-to-use-ten-checks-for-every-page-m-154); adapt them to each product.
+
 ## Adoption status
 
 | Product | Adopted | Reference | Audit | Completion review | Next step |
