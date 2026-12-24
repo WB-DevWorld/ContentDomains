@@ -32,6 +32,11 @@ export type ShopSettings = {
    * An empty list means delivery is not offered there (pickup only), never "everywhere".
    */
   deliveryAreas: string[];
+  /**
+   * M-157: shoppers may see the shop in US dollars, and every product names its seller. Off until
+   * dollars can be bought; while it is on, what is priced in dollars is shown but not sold.
+   */
+  dollarsEnabled: boolean;
 };
 
 export const DEFAULT_QUOTE_VALIDITY_HOURS = 72;
@@ -57,6 +62,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   quoteValidityHours: DEFAULT_QUOTE_VALIDITY_HOURS,
   feedGroupEvery: DEFAULT_FEED_GROUP_EVERY,
   deliveryAreas: DEFAULT_DELIVERY_AREAS,
+  dollarsEnabled: false,
 };
 
 /** Optional whole number in a range; absent means the default (settings saved before M-087). */
@@ -81,6 +87,12 @@ function areaList(value: unknown): string[] {
   const areas = new Map<string, string>();
   for (const item of value) { const name = text(item, 'A delivery area', 60); if (!areas.has(name.toLowerCase())) areas.set(name.toLowerCase(), name); }
   return [...areas.values()];
+}
+/** An optional switch; absent means off (settings saved before it existed). */
+function flag(value: unknown, label: string): boolean {
+  if (value === undefined || value === null) return false;
+  if (typeof value !== 'boolean') throw new BadRequestException(`Say whether ${label} is on.`);
+  return value;
 }
 const country = (item: string) => /^[A-Z]{2}$/.test(item);
 /** An https address without credentials, at most 500 characters; null otherwise. */
@@ -155,6 +167,7 @@ export function parseShopSettings(value: unknown): ShopSettings {
     quoteValidityHours: wholeNumber(body.quoteValidityHours, 'Quote validity', DEFAULT_QUOTE_VALIDITY_HOURS, (n) => n >= 1 && n <= 720, 'a whole number of hours from 1 to 720'),
     feedGroupEvery: wholeNumber(body.feedGroupEvery, 'Feed product group spacing', DEFAULT_FEED_GROUP_EVERY, (n) => n === 0 || (n >= 4 && n <= 50), '0 (off) or a whole number of posts from 4 to 50'),
     deliveryAreas: areaList(body.deliveryAreas),
+    dollarsEnabled: flag(body.dollarsEnabled, 'dollarsEnabled'),
   };
 }
 

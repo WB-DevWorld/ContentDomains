@@ -96,3 +96,9 @@ export function orderSteps(order: Tracked): OrderStep[] | null {
 export function canReview(order: { stage: string; backend?: string; deliveredAt?: string | null }): boolean {
   return order.stage === "collected" || Boolean(order.deliveredAt) || (order.stage === "dispatched" && order.backend !== "medusa");
 }
+
+/** M-157: "Sold by …" for a bag or an order. Empty while the shop does not name sellers. */
+export function soldByLine(names: (string | null | undefined)[]): string {
+  const known = [...new Set(names.filter((name): name is string => Boolean(name)))];
+  return known.length ? "Sold by " + known.join(" and ") : "";
+}
