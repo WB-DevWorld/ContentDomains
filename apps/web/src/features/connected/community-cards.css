@@ -203,8 +203,9 @@
 .cc-person .cc-text h2 { font-family: var(--font-body); font-size: var(--text-md); font-weight: var(--weight-bold); letter-spacing: 0; }
 .cc-text h2 a { color: inherit; text-decoration: none; }
 /* "By" and the owner's name: a 24 px target that still shortens a long name with "…". */
-.cc-collection .cc-text p { display: flex; align-items: baseline; gap: .3em; margin: 0 0 -4px; }
-.cc-collection .cc-text p a { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-block: 4px; }
+.cc-collection .cc-text p { display: flex; align-items: baseline; margin: 0 0 -4px; }
+.cc-collection .cc-text p a { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 4px; }
+.cc-collection .cc-text p a:focus-visible { outline-offset: -3px; }
 /* The title link covers the whole card, so the cover and text are one target. */
 .cc-text h2 a::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-lg); }
 .cc-text h2 a:focus-visible { outline: none; } /* experience-ok: ::after draws the ring round the whole card */

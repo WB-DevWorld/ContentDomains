@@ -92,7 +92,7 @@ export default function LegalPage({ page }: { page: LegalKey }) {
     {short.length > 0 && <section className="ct-legal-short" aria-labelledby="in-short"><h2 id="in-short">In short</h2><div className="ct-legal-body">{short.map((block, index) => <BlockView key={index} block={block} />)}</div></section>}
     {!help && sections.length > 3 && <nav className="ct-legal-contents" aria-label="On this page"><strong>On this page</strong><ol>{sections.map(block => block.kind === "heading" && <li key={block.id}><a href={"#" + block.id}>{block.text}</a></li>)}</ol></nav>}
     {help ? <HelpTopics blocks={blocks.filter(block => block.kind !== "table")} /> : <div className="ct-legal-body">{blocks.map((block, index) => <BlockView key={index} block={block} />)}</div>}
-    {help && !inForce(doc) && <p className="ct-legal-dates">{[doc.version, doc.date].filter(Boolean).join(" · ")}. We are still improving this page.</p>}
+    {help && !inForce(doc) && <p className="ct-legal-dates ct-help-version">{[doc.version, doc.date].filter(Boolean).join(" · ")}. We are still improving this page.</p>}
     <LegalLinks current={page} />
   </article>;
 }

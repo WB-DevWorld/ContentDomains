@@ -35,7 +35,7 @@ test("the pages still in draft say so, and their opening draft box is replaced b
     assert.equal(inForce(doc), false, key);
     assert.ok(doc.title, key);
     assert.equal(doc.version, "Draft 0.1", key);
-    assert.equal(doc.date, "13 December 2026", key);
+    assert.equal(doc.date, key === "help" ? "24 December 2026" : "13 December 2026", key);
     assert.equal(doc.blocks[0].kind, "quote", key);
     assert.notEqual(pageBlocks(doc)[0].kind, "quote", key);
     assert.ok(doc.blocks.filter(block => block.kind === "heading").length >= 4, key);
@@ -129,7 +129,7 @@ test("the pages exist, show the draft notice only while a page is a draft, and a
   assert.match(legal, /!inForce\(doc\) && <DraftNotice doc=\{doc\} \/>/);
   // Help opens with how to reach us, then one folded question each; it keeps its draft version at the foot.
   assert.match(legal, /help \? <HelpTopics/);
-  assert.match(legal, /help && !inForce\(doc\) && <p className="ct-legal-dates">/);
+  assert.match(legal, /help && !inForce\(doc\) && <p className="ct-legal-dates ct-help-version">/);
   const topics = legalSources.help.match(/^## .+$/gm) ?? [];
   assert.equal(topics[0], "## Other ways to reach us");
   assert.match(legalSources.help.split("\n## ")[1], /WhatsApp[\s\S]*support@matlao\.com[\s\S]*call 112/, "contact details and the emergency number are never folded away");
