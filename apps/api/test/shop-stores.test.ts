@@ -372,3 +372,20 @@ test('M-145: doubly escaped WooCommerce names are decoded once into plain text',
   assert.equal(decodeEntities('Hair &amp; Wigs &#x2019;s &ndash; x'), 'Hair & Wigs \u2019s \u2013 x');
   assert.equal(decodeEntities('bad &#0; &#1114112; &unknown;'), 'bad     &unknown;');
 });
+
+test('M-161: specifications are found by search and shown on the product page, and stay off the shelf', async () => {
+  const drill = medusaProducts[0] as any;
+  const before = drill.metadata;
+  drill.metadata = { ...before, cetech_specifications: [{ code: 'chuck', name: 'Chuck size', value: '13', unit: 'mm' }] };
+  try {
+    const shop = fresh();
+    const id = `med-cetech-${V1}`;
+    const chuck = [{ name: 'Chuck size', options: ['13 mm'], code: 'chuck' }];
+    assert.deepEqual((await shop.product(id)).product.attributes, chuck);
+    for (const query of [{}, { q: 'chuck' }, { q: '13 mm', stock: 'any' }]) {
+      const found: any = await shop.discover(query);
+      assert.deepEqual(found.products.find((p: any) => p.id === id)?.attributes, [], JSON.stringify(query));
+    }
+    assert.equal(((await shop.discover({ q: 'chuck' })) as any).products.length, 1);
+  } finally { drill.metadata = before; }
+});
