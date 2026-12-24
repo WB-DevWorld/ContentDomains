@@ -1979,3 +1979,15 @@ The owner asked for everything that does not need them to be finished. These are
 - **The architecture page was written again from the code.** The page of 9 December moved to `docs/archive/` unchanged apart from a line at its top and its links. A heading that this log links to was kept on the new page.
 - **Standards are read as "in place", "partly" or "missing", with evidence.** The project claims no certificate and no compliance.
 - **Releases are a short list named by commit.** Version numbers and a long changelog were rejected: members always have the newest version, and the merged pull requests already hold the detail.
+
+## M-163 · 24 December 2026 · Matlao's part in the long-term product information target (proposed)
+
+**Authority:** the owner asked all teams on 24 December 2026 to question the present design openly on GitHub and to leave a decision record for each large choice. **The records are proposals. The owner has not approved the target.** Matlao's own part is in [this folder](../research/architecture-debate-2026-12/README.md); the records 0016 to 0041 are kept once, in CETECH-ERPNext.
+
+- **Matlao's position: it owns posts, tags, reviews and its order copy, and reads everything else.** It writes no product fact, sets no price and holds no stock. This is how it works today, except that tags in posts don't exist yet.
+- **Proposed: a review also keeps the order line.** It keeps the order and the product today. With the line, a wrong join of two products can be taken back without a person sorting reviews.
+- **Proposed: goods of outside sellers start on the seller's own page.** A shared page needs a checked barcode or the maker's yes. Joining needs proof; leaving needs nobody's permission.
+- **Proposed: a product in a post is a record that points to the offer.** Price and stock are asked for when shown. The rule that a post shows only its author's own product stands.
+- **Rejected by us:** one shared page for each product from the start, because a wrong join harms a buyer and two sellers; copying a price into a post, because posts outlive offers.
+- **Open, for the owner:** who checks outside sellers, whether people who recommend a product are paid, and how long a price is promised.
+- **Evidence and its limits.** A working model passes 73 of 74 checks on made-up data. All speakers in the debate are AI sessions on one underlying model, and no lawyer has read the points of law.

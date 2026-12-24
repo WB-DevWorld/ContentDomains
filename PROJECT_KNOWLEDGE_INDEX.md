@@ -69,6 +69,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Promote, ads and wallet | [Promotions](docs/commerce/PROMOTIONS.md), [wallet](docs/commerce/WALLET.md) |
 | Revenue and figures | [Revenue reporting](docs/commerce/REVENUE-REPORTING.md), [event dictionary](docs/analytics/EVENTS.md) |
 | Older shop work | [Commerce audit](docs/commerce/COMMERCE-AUDIT.md), [research](docs/commerce/RESEARCH-2026-12.md), [WordPress security](docs/commerce/HEADLESS-WORDPRESS-SECURITY.md), [tracking plugin](integrations/woocommerce/matlao-tracking/README.md) |
+| Product information in the long term | [Debate of 24 December](docs/research/architecture-debate-2026-12/README.md) with [outside sellers](docs/research/architecture-debate-2026-12/goods-of-outside-sellers.md) and [products in posts](docs/research/architecture-debate-2026-12/products-shown-in-posts.md): proposals, not approved |
 | Ideas to test and reuse | [Experiments](docs/commerce/EXPERIMENTS.md), [peer reuse](docs/commerce/PEER-REUSE.md) |
 
 ### Running it
