@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 15:17 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 15:32 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 15:17
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off. No order has gone through all the teams' systems from end to end.
 
@@ -166,6 +166,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 15:32.** No change. Staging and matlao.com are healthy. The sign-in on matlao.com and the Cloudflare step for pictures wait for the owner.
 - **24 Dec, 15:17.** Added Medusa's launch rule: no promotions in production Medusa until its issue 78 is repaired. Matlao sends no promotion codes to Medusa. ERPNext's full test run passed (2,337 tests, none failed, 16 skipped). Staging and matlao.com are healthy.
 - **24 Dec, 15:02.** No change. Staging and matlao.com are healthy. The sign-in on matlao.com and the Cloudflare step for pictures wait for the owner.
 - **24 Dec, 14:47.** Read the other repositories: nothing changes for the launch. ERPNext found the cause of its 4 test errors: the test run, not the staging versions; a repeat run is proving it. The storage tools wait for the shared plan (AccessLobby issue 367). Our merges stay on hold for staging's disk space. Staging and matlao.com are healthy.
