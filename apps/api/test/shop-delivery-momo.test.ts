@@ -153,6 +153,18 @@ test('M-158: bag and order lines carry what Medusa charges, so they add up when 
   assert.deepEqual(new Set(order.lines.map((l: any) => l.source)), new Set(['cetech']), 'the rest of each line is kept');
 });
 
+test('M-158: a MoMo order keeps the amounts too, and running out of time puts the same bag back', async () => {
+  bulk = 100;
+  const who = await buyer(3);
+  const order = await shop.checkout(who, { ...same, deliveryPrice: 80, payment: 'momo' });
+  assert.deepEqual([order.lines[0].quantity, order.lines[0].amount, order.goods, order.amountDue], [3, 2700, 2700, 2780]);
+  const m = momos.get(`order_cart_${carts}`); m.status = 'expired'; m.ends = Date.now() - 1000;
+  Object.assign(orders.get(`order_cart_${carts}`), { status: 'canceled', payment_status: 'canceled' });
+  await old(order.id); await shop.completeMedusa(order.id, true);
+  assert.equal((await row(order.id)).stage, 'cancelled');
+  assert.deepEqual((await shop.bag(who)).lines.map((l: any) => [l.productId, l.quantity, l.unitPrice]), [[ITEM, 3, 1000]]);
+});
+
 test('M-158: without line amounts from Medusa the listed prices stay', async () => {
   split = true;
   const who = await buyer(2);

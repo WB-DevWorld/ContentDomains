@@ -628,7 +628,7 @@ export class ShopService implements OnApplicationBootstrap {
         const amounts = medusaLineAmounts(cart, wanted, goods);
         return {
           shipping: await medusa.shippingOptions(cart.id), momo: providers.includes(MOMO_PROVIDER), goods: Number.isFinite(goods) && goods > 0 ? round(goods) : null,
-          lines: amounts && items.map(({ item, quantity }, at) => ({ productId: item!.id, quantity, amount: amounts.get(wanted[at].variantId)! })),
+          lines: goods > 0 && amounts ? items.map(({ item, quantity }, at) => ({ productId: item!.id, quantity, amount: amounts.get(wanted[at].variantId)! })) : null,
         };
       })();
       quote = { at: Date.now(), answer };

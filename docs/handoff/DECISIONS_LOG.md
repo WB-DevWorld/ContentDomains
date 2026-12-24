@@ -1835,6 +1835,6 @@ The comment box, the products and services on a post and on a profile, and the D
 - **What would go wrong.** Each line in the bag, and each line stored with an order, used the price for one times the number. With a quantity price, the lines would add up to more than the total Medusa charges. The total itself was already Medusa's.
 - **The checkout options now carry Medusa's amount for each line,** from the same basket that prices delivery, so there is no extra request. The bag shows it, and the price of each when it shares out exactly.
 - **A stored order line keeps `amount`, what Medusa charged for the whole line.** `unitPrice` is then that amount shared out, rounded to the pesewa, so use `amount` for sums. Older orders have no `amount`: their lines cost the number times `unitPrice`.
-- **The amounts are used only when they match the bag and add up to the goods total to the pesewa.** Otherwise the listed prices stay, as before.
+- **The amounts are used only when they match the bag and add up to the goods total to the pesewa.** Otherwise the listed prices stay, as before. When staff continue an order whose total in Medusa differed (M-143), its goods total becomes Medusa's while its lines stay as they were at checkout.
 - **Emails and notices** name only totals, never lines, and those were already Medusa's.
-- **Not switched on:** whether Matlao members get quantity prices is the owner's decision. Until then a visitor's bag and the product page show the price for one.
+- **Not switched on:** whether Matlao members get quantity prices is the owner's decision. Until then the product page, a visitor's bag, and items from a shop not chosen for checkout show the price for one.
