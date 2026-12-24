@@ -16,14 +16,19 @@ export type AiMark = typeof AI_MARKS[number];
 // XMP writes the property as an attribute, as an element's text or as an rdf:resource.
 const PROPERTY = /DigitalSourceType(?:\s*=\s*["']|\s+rdf:resource\s*=\s*["']|\s*>\s*)https?:\/\/cv\.iptc\.org\/newscodes\/digitalsourcetype\/([A-Za-z]{1,60})(?![A-Za-z])/g;
 
+// Content Credentials (C2PA) hold the same address in CBOR, a length byte or two after the key, or in JSON.
+const CREDENTIAL = /digitalSourceType(?:[\x60-\x7b][^h]{0,2}|"\s{0,4}:\s{0,4}")https?:\/\/cv\.iptc\.org\/newscodes\/digitalsourcetype\/([A-Za-z]{1,60})/g;
+
 /**
- * The mark a picture's own XMP carries, or null. Plain (uncompressed) XMP only, which is how
- * JPEG and WebP always hold it and PNG nearly always does. Content Credentials (C2PA) are not read.
+ * The mark a picture carries, or null: from its XMP first, else from its Content Credentials.
+ * Those are signed for the original file and cannot survive a new size, so only what they say
+ * about AI is kept. Their signature is not checked. XMP that a PNG holds compressed is not read.
  */
 export function readAiMark(bytes: Uint8Array): AiMark | null {
   const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('latin1');
-  for (const match of text.matchAll(PROPERTY)) {
-    const mark = AI_MARKS.find(known => known === match[1]);
+  for (const pattern of [PROPERTY, CREDENTIAL]) for (const match of text.matchAll(pattern)) {
+    // CBOR has no closing quote, so the next field's first letter may follow the word directly.
+    const mark = AI_MARKS.find(known => pattern === CREDENTIAL ? match[1].startsWith(known) : known === match[1]);
     if (mark) return mark;
   }
   return null;
@@ -111,7 +116,7 @@ export function withAiMark(bytes: Uint8Array, mark: AiMark): Buffer | null {
   return null;
 }
 
-/** Mark a rendered file in place. An unreadable file stays as it was: a photo never fails over its mark. */
+/** Mark a rendered file in place. A format this cannot read stays as it was, so the photo still becomes ready. */
 export async function markRendition(path: string, mark: AiMark | null) {
   if (!mark) return;
   const marked = withAiMark(await readFile(path), mark);

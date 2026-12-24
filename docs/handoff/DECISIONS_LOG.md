@@ -1985,10 +1985,12 @@ The owner asked for everything that does not need them to be finished. These are
 **Authority:** the owner asked on 24 December 2026 that Matlao's part of [DonLoft issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122) be done. Its proposal PF7 asks every app that makes picture sizes to keep this mark; [Google asks shops for it](https://support.google.com/merchants/answer/6324350?hl=en). How Matlao does it is the agent's choice and open to change.
 
 - **What was wrong (VERIFIED with the code's own ffmpeg calls).** All three photo sizes lost IPTC's `DigitalSourceType`. Pages say "Made with AI", but a saved or shared copy of the file did not.
-- **Every size of a photo now carries that one value** when the uploaded file's XMP has it, or when Matlao recorded that the photo was made with AI.
+- **Every size of a photo now carries that one value** when the uploaded file says so, in its XMP or in its Content Credentials (C2PA), or when Matlao recorded that the photo was made with AI.
 - **Nothing else survives, as before.** The value is written from a fixed list of four words, never copied as text, so a place, camera or name cannot come along. A camera photo gains nothing.
-- **A photo never fails over its mark.** A file the code cannot read stays as it was.
-- **Not covered:** photos prepared before this change; a mark that exists only as Content Credentials (C2PA); video; and a photo that staff record as "made with AI" after its sizes were made.
+- **Content Credentials themselves cannot survive a new size:** they are signed for the original file. Only what they say about AI is kept, as the plain IPTC value. The POII and DonLoft teams asked for this on issue 122.
+- **A picture format the code cannot read stays as it was,** and the photo still becomes ready. A full disk still stops the attempt, as it does for every size.
+- **Not covered:** photos prepared before this change; a mark that exists only in a PNG's compressed XMP; video; a large photo that Data Saver makes smaller on the phone, because the browser removes the mark before the upload (`photo-shrink.ts`, read in the code); and a photo whose recorded source staff change after its sizes were made.
+- **A wrong mark is possible in one narrow case:** a camera picture whose own metadata lists an AI picture as one of its parts is marked too.
 - Left out: a new library for this (the format is small and tested), and showing "Made with AI" on a page because of a member's file. That would change what members see and is a separate choice.
 
 **DonLoft issue 122, Matlao's answers** ([comment](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043128212)): the Commerce Bridge's picture store alone publishes product pictures and PDFs for shops, and no Matlao page depends on DonLoft. The teams are still discussing it, so it is not a final agreement. Reading the picture store's sizes, documents and videos in Matlao's shop is work for after the opening and is not built.

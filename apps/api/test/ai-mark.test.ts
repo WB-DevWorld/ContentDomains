@@ -21,6 +21,15 @@ test('reads the mark in each way XMP can write it, and only words for AI', () =>
   assert.equal(readAiMark(new Uint8Array(0)), null);
 });
 
+test('reads what Content Credentials say about AI when there is no XMP', () => {
+  const cbor = (word: string, next = '') => { const url = IPTC + word; return 'jumbcbor\xa2factionlc2pa.createdqdigitalSourceType' + (url.length < 24 ? '' : '\x78') + String.fromCharCode(url.length) + url + next; };
+  assert.equal(readAiMark(bytes(cbor('trainedAlgorithmicMedia'))), 'trainedAlgorithmicMedia');
+  assert.equal(readAiMark(bytes(cbor('compositeWithTrainedAlgorithmicMedia', 'dwhen'))), 'compositeWithTrainedAlgorithmicMedia', 'the next CBOR field follows directly');
+  assert.equal(readAiMark(bytes(`{"digitalSourceType": "${IPTC}trainedAlgorithmicMedia"}`)), 'trainedAlgorithmicMedia');
+  assert.equal(readAiMark(bytes(cbor('digitalCapture', 'dwhen'))), null, 'a signed camera photo is not marked');
+  assert.equal(readAiMark(bytes(cbor('trainedAlgorithmicMedia') + ` DigitalSourceType="${IPTC}compositeSynthetic"`)), 'compositeSynthetic', 'XMP goes first');
+});
+
 test('photos Matlao knows were made with AI are marked even when the file says nothing', () => {
   const plain = bytes('no metadata');
   assert.equal(aiMarkFor('ai_generated', plain), 'trainedAlgorithmicMedia');

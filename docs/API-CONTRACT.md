@@ -695,7 +695,7 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   public or member projection. Migration 0023_media_sources.sql.
 - Photo sizes and Data Saver (M-031). Each ready photo has a 1600-pixel-wide
   WebP (quality 82) and a 720-pixel-wide WebP (quality 72), both stripped of
-  metadata; the original's width and height stay in width/height. Post media
+  metadata except IPTC's "made with AI" value (M-162); the original's width and height stay in width/height. Post media
   carry smallUrl, smallWidth and smallHeight when the small rendition exists.
   GET /media/:id/content?size=small serves it under the same authorization as
   the normal rendition, falling back to the normal one. Album covers use it.
