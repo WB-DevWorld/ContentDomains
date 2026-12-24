@@ -113,6 +113,11 @@ export async function applyRemovals(db: Database, missing: readonly Removal[]): 
   const failed = new Set<string>();
   for (const item of [...last.values()].sort((a, b) => rank(a) - rank(b) || (a.at < b.at ? -1 : 1))) {
     try {
+      // The member said "keep my account" after this note, perhaps on another request made on the
+      // restored copy. Deleting cannot be undone, so that wins.
+      const kept = item.kind === 'account_deletion' && item.state !== 'cancelled'
+        && (await db.query('SELECT 1 FROM account_deletions WHERE account_id=$1 AND cancelled_at>$2::timestamptz LIMIT 1', [item.subject, item.at])).rows.length > 0;
+      if (kept) { result.alreadySo++; continue; }
       const changed = await db.transaction(async (client) => {
         // Someone changed this after the restore, before the files were read: the newer choice stays.
         const newer = await client.query(`SELECT 1 FROM removal_log WHERE kind=$1 AND subject_id=$2 AND other_id IS NOT DISTINCT FROM $3::uuid AND ${AT} > $4 LIMIT 1`, [item.kind, item.subject, item.other, item.at]);

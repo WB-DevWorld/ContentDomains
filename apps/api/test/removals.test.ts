@@ -270,3 +270,19 @@ test('a member who asks again on the restored copy does not block the check (M-1
   assert.equal(names.find((row: any) => row.id === waiting.accountId).display_name, 'Still waiting');
   assert.equal(names.find((row: any) => row.id === gone.accountId).display_name, DELETED_NAME);
 });
+
+test('a member who chose to keep the account after the restore keeps it (M-166)', async () => {
+  const db = await backup({ pg: base }), { store } = storage();
+  const data = new AccountDataService(db), [gone, waiting] = [await person(db, 'Stays after all'), await person(db, 'Stays too')];
+  await new RemovalKeeper(db, store).tick();
+  const old = await backup(db), again = new AccountDataService(old);
+  for (const who of [gone, waiting]) await data.requestDeletion(who, { confirm: 'DELETE' });
+  await makeDue(db, gone);
+  assert.equal((await purgeDueAccounts(db)).length, 1);
+  await new RemovalKeeper(db, store).tick();
+  // The site was opened too early: they ask on the restored copy, then change their mind.
+  for (const who of [gone, waiting]) { await again.requestDeletion(who, { confirm: 'DELETE' }); await again.cancelDeletion(who); }
+  await new RemovalKeeper(old, store).tick();
+  assert.equal((await old.query('SELECT display_name FROM accounts WHERE id=$1', [gone.accountId])).rows[0].display_name, 'Stays after all');
+  for (const who of [gone, waiting]) assert.equal(await again.deletion(who), null);
+});
