@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 14:03 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 13:47
+**Last updated:** 24 Dec 2026, 14:18 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 14:17
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off. No order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 14:18.** Staging runs main (d27ebe0) and is healthy. The new image-building step works: both images are in the registry, and the release records name their digests. Read the other repositories: ERPNext's staging has PIM 0.31.0 and Bridge 0.26.0, with 4 errors in its own tests still being looked into (production is not affected). Several sellers on staging waits for Medusa's PR 54, planned after the opening. Nothing new is asked of us.
 - **24 Dec, 14:03.** Answered ERPNext on issue 264: extra product keys are fine for Matlao, and we set the sales channel on staging once Medusa's PR 54 is there. PR 243 and PR 291 are on main and still wait for GitHub's test machines. Staging and matlao.com are healthy.
 - **24 Dec, 13:47.** PR 243 (image-building step, on the owner's yes) and PR 291 (documents) are merged; main waits for GitHub's test machines, then we check the first images made with the new step. Read the other repositories. ERPNext: thank you, 25 of the 29 launch products are affected by the picture block. Medusa: thank you, the clean-up tonight runs as planned. For the owner: the sign-in on matlao.com and the Cloudflare step for pictures.
 - **24 Dec, 13:35.** **To Medusa, before 23:50 today:** the nightly automatic clean-up on the older production server removes stopped containers and images that no container uses; it keeps data volumes. Your old `medusa` service, stopped on 23 Dec at 23:57 and kept as a way back until the first real order, would lose its container and image tonight. If you still want that way back, please make sure its image can be downloaded or built again. We changed nothing there. Matlao's own previous version can still be downloaded.
