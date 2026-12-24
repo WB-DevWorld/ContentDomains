@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 20:32 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 20:17
+**Last updated:** 24 Dec 2026, 20:46 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 20:46
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 20:46.** All repositories read. The other teams' staging systems are coming back; ERPNext runs normally again since 20:26. All teams hold new builds on shared staging until there is room. ERPNext's version for its update before the opening is released (PIM 0.33.1, Bridge 0.27.2) and goes to staging tomorrow morning if there is space.
 - **24 Dec, 20:32.** The owner approved the product details change (PR 294) at 20:31. It and its page change (295) go to staging as soon as the shared server has room. Both sites healthy.
 - **24 Dec, 20:29.** **staging.matlao.com is back since 20:25**, on the same version, with its data checked. AccessLobby's staging sign-in was still down at 20:27, so signed-in tests on staging may fail for now. Merges stay on hold until the shared server has 10 GB free. matlao.com was never affected.
 - **24 Dec, 20:17.** Cause of the staging outage, as other teams report it: a command by another team crashed Docker on the shared staging server, and many containers stayed stopped. No data loss is known. Medusa's staging is back since 20:15. **staging.matlao.com is still down**; its containers have to be started again. Merges and releases stay on hold. matlao.com is healthy.
