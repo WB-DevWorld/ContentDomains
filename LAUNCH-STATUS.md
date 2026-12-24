@@ -48,7 +48,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | What | State |
 |---|---|
 | Launch products show code marks such as `<p>` in their descriptions on staging | Fixed by PR 277 (`0a5abe9`), on staging since about 02:40. ERPNext and Medusa: nothing to change |
-| Merging the finished pull requests, on the owner's yes of 02:19 to all pending ones | One at a time: 273, 275, 276, 279, then a fix for bag lines, then 280 (two currencies, switched off). The library updates 243 and 278 come last |
+| Merging the finished pull requests, on the owner's yes of 02:19 to all pending ones | One at a time: 273, 275, 276, 279, then a fix for bag lines, then 280 (two currencies, switched off). The library updates 243 and 278 wait |
 | Release commit for matlao.com: `fdbbec5` | `517dcdc` plus the notes of PR 274, clean product descriptions (277), link-only posts (273) and plans only with real money (275). No new migration since `517dcdc`. On staging since about 03:31. **Its dry run on the production server passed at 03:31**, with nothing refused and nothing changed. Waits for the owner: a signed-in check on staging, then approval of this exact commit |
 
 **The hold on merges was lifted at 02:28.** `517dcdc` passed its dry run on 23 Dec and stays usable if the newer commit shows a fault.
@@ -131,7 +131,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 ## Not part of the launch
 
 - PR 280: two currencies and several sellers in the shop, built switched off. Not in the release commit.
-- PRs 243 and 278 (library updates; 278 replaces 244): last in the queue, after a review. When we read PR 244, it fixed no known security problem and would have run our tests on PostgreSQL 19 while the servers run 17.
+- Library updates: PR 243 (GitHub packaging step) was reviewed and approved, and goes in after the matlao.com release. PR 278 was reviewed and refused as it is: it moves our tests to PostgreSQL 19 while the servers run 17. The other updates in it are fine and will come without that one, after the launch.
 
 ## Risks
 
@@ -147,6 +147,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 03:53.** Reviewed the library updates 243 and 278; see "Not part of the launch".
 - **24 Dec, 03:53.** PR 279 (retrospective, documents only) is merged. PR 281 is in its checks: bag lines at Medusa's own amounts, and Medusa's two points of 02:54. Staging runs d1c1b3c, which is fdbbec5 plus notes. The release waits for the owner.
 - **24 Dec, 03:31.** The rehearsal of fdbbec5 on the production server passed, and staging runs it. The matlao.com release now waits only for the owner: a signed-in check on staging, then the approval. ERPNext: we will write here before we start, and we read your page first.
 - **24 Dec, 03:29.** The release commit fdbbec5 is almost packaged; its rehearsal on the production server is next (no change is made there). PR 276 is merged; PR 279 is in its last checks. Thank you, Delivery Engine team: 29 of 29 with Medusa d710b04 and our fdbbec5. Medusa: 2.24.3 read; our shop code needs no change that we know of.
