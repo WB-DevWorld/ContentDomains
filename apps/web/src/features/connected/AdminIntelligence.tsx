@@ -7,6 +7,7 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { intelDate, intelMoney, intelStatus, type IntelPlan } from "./Intelligence";
+import { AdminIntelligenceReports } from "./AdminIntelligenceReports";
 import "./intelligence.css";
 
 // Admin › Data & Intelligence (M-135): prices and wording of the Data & Intelligence plans,
@@ -49,6 +50,7 @@ function Content() {
       <p>Paid so far: <strong>{intelMoney(data.totals.currency, data.totals.paid)}</strong>{data.totals.simulated > 0 ? ` (plus ${intelMoney(data.totals.currency, data.totals.simulated)} simulated on staging)` : ""}.</p>
       <small className="ap-hint">Paystack sends buyers back to {data.server.callbackPath}; its webhook is the same one plans use. On the live server, checkout stays closed while “Test prices” is ticked, so nothing is charged before the prices are confirmed.</small>
     </section>
+    <AdminIntelligenceReports />
     <SettingsForm data={data} reload={view.reload} />
     {pilot.data ? <PilotForm data={pilot.data} reload={pilot.reload} /> : pilot.error ? <Problem message={pilot.error} retry={pilot.reload} /> : null}
     <section className="ap-section" aria-labelledby="ai-subs"><h2 id="ai-subs">Plan holders</h2>

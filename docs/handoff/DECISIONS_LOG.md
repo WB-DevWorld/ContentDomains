@@ -1922,3 +1922,17 @@ The owner asked for everything that does not need them to be finished. These are
 - **A purchase is paid once.** The page sends its own id for each payment and the total it showed; a second tap returns the same purchase and a changed price is refused.
 - **In the revenue report extra seats count as plan money.** At most 100 extra seats for one organisation.
 - **Before switching it on:** the wallet rules page says wallet money pays for plans and promotions; add team seats there.
+
+### M-156 addendum · 24 December 2026 · Data & Intelligence reports, only from real numbers
+
+**Authority:** the owner's instruction of 24 December 2026 to build everything that does not need them. The rules of M-135 (at least 50 people, sources labelled) are the owner's; how they are kept is the agent's and open to change.
+
+- **The server counts Matlao's figures and nobody can type one in.** Five are counted for a finished month or quarter: words searched, places searched, styles saved, styles posted, and sellers' "from" prices by area.
+- **Every number is different people, at least 50, rounded down to ten.** People are told apart by their sign-in, so signed-out visitors are never counted: one person with several browsers can look like fifty. What a person does for an organisation is not counted either, and a seller with several accounts counts once. Staff, curated and sample accounts are left out.
+- **Searches are shown only for a period kept from its first day.** Matlao began keeping them on 21 December 2026, so the first month with search figures is January 2027.
+- **Staff can leave a line out, but not change one,** for example a person's name typed as a search.
+- **Research needs a source, an https address and a date.** It stands apart from Matlao's own figures.
+- **A report with no figure and no research cannot be published.** No report was written or published with this change: there is no real activity to report on yet, and no research was made up. The plans page says so.
+- **Everyone sees titles and summaries. Reading needs a paid plan.** Plan holders are told once. A published report must be taken back before it can change, and one they were told about is never deleted. On staging every report says its figures come from testing.
+- **Before the first report with Matlao's figures is published:** the privacy notice says searches are used "to learn what people look for" but not that grouped counts are sold in reports. The owner should approve a sentence that says so.
+- Not built: the dashboards that Insight Pro lists. Live checkout stays closed while "Test prices" is ticked, so nobody has paid for them; they must be built, or taken off the plan, before it opens.

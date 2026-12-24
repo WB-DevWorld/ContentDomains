@@ -13,6 +13,7 @@ const PROMPTS: [prefix: string, prompt: Prompt][] = [
   ["/activity", { title: "Your activity", text: "Sign in to see likes, comments, new followers and news about your posts and orders." }],
   ["/bookings", { title: "Your bookings", text: "Sign in to see appointments you made, and the ones clients made with you." }],
   ["/insights", { title: "Your insights", text: "Sign in to see how your posts are doing." }],
+  ["/intelligence/report", { title: "Data & Intelligence report", text: "Sign in with an account that has a Data & Intelligence plan." }],
   ["/intelligence/invoice", { title: "Your invoice", text: "Sign in with the account that bought the plan." }],
   ["/library", { title: "Your media library", text: "Sign in to see the photos, clips and voice notes you have added." }],
   ["/listings", { title: "Your products and services", text: "Sign in to show what you sell or offer, and get enquiries." }],
