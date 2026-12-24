@@ -1980,6 +1980,19 @@ The owner asked for everything that does not need them to be finished. These are
 - **Standards are read as "in place", "partly" or "missing", with evidence.** The project claims no certificate and no compliance.
 - **Releases are a short list named by commit.** Version numbers and a long changelog were rejected: members always have the newest version, and the merged pull requests already hold the detail.
 
+## M-163 · 24 December 2026 · Matlao's part in the long-term product information target (proposed)
+
+**Authority:** the owner asked all teams on 24 December 2026 to question the present design openly on GitHub and to leave a decision record for each large choice. **The records are proposals. The owner has not approved the target.** Matlao's own part is in [this folder](../research/architecture-debate-2026-12/README.md); the records 0016 to 0044 are kept once, in CETECH-ERPNext (0042 and 0043 are Matlao's).
+
+- **Matlao's position for products sold in the shop: it owns posts, tags, reviews and its order copy, and reads everything else.** For these it writes no product fact, sets no price and holds no stock. This is how it works today, except that tags in posts don't exist yet.
+- **The exception: members' own products and services** (`content_offerings`), with their words and price, are kept in Matlao. The target doesn't yet say what happens to them.
+- **Proposed: a review also keeps the order line.** It keeps the order and the product today. With the line, a wrong join of two products can be taken back without a person sorting reviews.
+- **Proposed: goods of outside sellers start on the seller's own page.** A shared page needs barcode, brand, contents and pack to agree, or the maker's yes. Joining needs proof; leaving needs nobody's permission. A seller who leaves gets a copy of their orders, and the orders and reviews stay (AccessLobby's change).
+- **Proposed: a product in a post is a record that points to the offer.** Price and stock are asked for when shown. The rule that a post shows only its author's own product stands.
+- **Rejected by us:** one shared page for each product from the start, because a wrong join harms a buyer and two sellers; copying a price into a post, because posts outlive offers.
+- **Open, for the owner:** who checks outside sellers, whether people who recommend a product are paid, and how long a price is promised.
+- **Evidence and its limits.** A working model passes 73 of 74 checks on made-up data. All speakers in the debate are AI sessions on one underlying model, and no lawyer has read the points of law.
+
 ## M-161 · 24 December 2026 · What a product page needs, and what Matlao may be sent
 
 **Authority:** the owner asked for the research and for agreement between the teams, and on 24 December 2026 asked to start the catch-up on Matlao's side, build it and merge it. The data rules are agreed in writing by the ERPNext, PIM and Bridge team, the Medusa team, the storefront team and Matlao ([CETECH-ERPNext issue 157](https://github.com/WB-DevWorld/CETECH-ERPNext/issues/157), [Complicated-Storefront issue 124](https://github.com/WB-DevWorld/Complicated-Storefront/issues/124)). The Delivery Engine team has not answered yet, so its points are open.

@@ -1,0 +1,10 @@
+insert into thing(label,level,kind_id) values('kettle','trade_item',k('goods')); insert into stock(thing_id,owner_id,place,quantity) values(n('kettle'),1,'GH',1); insert into offer(seller_id,thing_id,currency,ships_from) values(1,n('kettle'),'GHS','GH'); insert into price(offer_id,amount) values(off('Seller A','kettle'),200);
+create temp table q as select ask_quote(off('Seller A','kettle'),1) good, ask_quote(off('Seller A','kettle'),1,'{}','0 seconds') old;
+update price set amount=230 where offer_id=off('Seller A','kettle');
+select refused('H12','an answer past its end is refused, and the reply carries the new price',format($q$select place_order(4,'GH','[{"quote":"%s"}]',5)$q$,old),'QUOTE_EXPIRED: price is now 230') from q;
+select refused('H12','a buyer with a limit of 200 is not charged 230',format($q$select place_order(4,'GH','[{"offer":%s,"q":1,"max_price":200}]',5)$q$,off('Seller A','kettle')),'PRICE_ROSE');
+select place_order(4,'GH',format('[{"quote":"%s"}]',good)::jsonb,5) from q;
+select ok('H12','inside its time the old price is honoured, and the machine is recorded beside the buyer',l.unit_price=200 and o.buyer_id=4 and o.placed_by=5) from order_line l join sales_order o on o.id=l.order_id where offer_id=off('Seller A','kettle');
+create temp table q2 as select ask_quote(off('Seller A','kettle'),1) good;
+select refused('H12','a good quote does not promise the goods: the last piece is gone',format($q$select place_order(4,'GH','[{"quote":"%s"}]',5)$q$,good),'NOT_ENOUGH') from q2;
+insert into thing(label,level,kind_id) values('last piece','trade_item',k('goods')); insert into stock(thing_id,owner_id,place,quantity) values(n('last piece'),1,'GH',1); insert into offer(seller_id,thing_id,currency,ships_from) values(1,n('last piece'),'GHS','GH'); insert into price(offer_id,amount) values(off('Seller A','last piece'),10);

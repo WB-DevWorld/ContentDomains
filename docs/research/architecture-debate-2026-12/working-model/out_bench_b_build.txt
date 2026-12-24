@@ -1,0 +1,53 @@
+Timing is on.
+SET
+Time: 0.347 ms
+SELECT 1000000
+Time: 347892.660 ms (05:47.893)
+ALTER TABLE
+Time: 972.877 ms
+CREATE INDEX
+Time: 435.111 ms
+CREATE INDEX
+Time: 453.407 ms
+CREATE INDEX
+Time: 331738.206 ms (05:31.738)
+CREATE INDEX
+Time: 2392.531 ms (00:02.393)
+VACUUM
+Time: 1050.688 ms (00:01.051)
+INSERT 0 6
+Time: 8.608 ms
+ bytes_per_document_stored 
+---------------------------
+                       983
+(1 row)
+
+Time: 7.136 ms
+CREATE FUNCTION
+Time: 1.536 ms
+CREATE FUNCTION
+Time: 0.442 ms
+CREATE FUNCTION
+Time: 0.688 ms
+CREATE FUNCTION
+Time: 0.454 ms
+CREATE FUNCTION
+Time: 0.575 ms
+CREATE FUNCTION
+Time: 0.425 ms
+CREATE FUNCTION
+Time: 1.357 ms
+CREATE FUNCTION
+Time: 3.427 ms
+CREATE FUNCTION
+Time: 0.839 ms
+GRANT
+Time: 1.263 ms
+ALTER TABLE
+Time: 0.812 ms
+CREATE FUNCTION
+Time: 0.648 ms
+
+real	11m25.507s
+user	0m0.054s
+sys	0m0.018s
