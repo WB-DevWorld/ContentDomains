@@ -7,6 +7,7 @@ import { extraSeatsNow, freeSeat, lockTeam, teamSeats } from '../auth/team-seats
 import { formatMinor, loadWalletSettings, walletBalance, walletDebit } from '../wallet/wallet-ledger.js';
 import { loadBusinessSettings } from './business-settings.js';
 import { DAY, addMonths } from './terms.js';
+import { logEvent } from '../observability.js';
 
 // Extra team seats (M-156, price from M-131). An owner acting for an organisation buys seats on
 // top of its plan's, for 1, 3 or 12 months, from the organisation's Matlao wallet. Prepaid:
@@ -180,9 +181,12 @@ export async function extraSeatsTick(db: DatabaseService, clock: () => number = 
   }
   const teams = await db.query<{ account_id: string }>(`SELECT DISTINCT s.account_id FROM extra_team_seats s WHERE ${ENDED} AND ${NOT_DELETED} LIMIT 200`, [iso(now)]);
   for (const team of teams.rows) {
-    const did = await db.transaction((client) => settleEnded(client, team.account_id, onSale, clock));
-    result.ended += did.ended;
-    result.freed += did.freed;
+    // One team's problem never holds up the others; the next run tries it again.
+    try {
+      const did = await db.transaction((client) => settleEnded(client, team.account_id, onSale, clock));
+      result.ended += did.ended;
+      result.freed += did.freed;
+    } catch (error) { logEvent({ level: 'error', event: 'extra_team_seats_failed', reason: (error as Error).message }); }
   }
   return result;
 }
