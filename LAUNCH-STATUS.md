@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 21:40 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 21:17
+**Last updated:** 24 Dec 2026, 21:56 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 21:51
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -49,7 +49,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| **Merge queue** (the owner, 24 Dec, 21:35: merge the pending pull requests until 05:35 on 25 Dec) | In this order, back to back, so that staging needs one release: 295 and 294 (specifications, units, sale prices and condition on product pages), 296 (the "made with AI" mark on photos), 299 (our containers start again after a Docker crash), 297 (documents), 298 (page visits counted in the shared Umami; **counting stays off** until the owner approves the privacy wording). Each needs green checks and an independent review of its final commit |
+| **Merge queue** (the owner, 24 Dec, 21:35: merge the pending pull requests until 05:35 on 25 Dec) | All of it is now one package, [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), so that staging needs one release: 295 and 294 (specifications, units, sale prices and condition on product pages), 296 (the "made with AI" mark on photos), 297 and 292 (documents), 298 (page visits in the shared Umami) and our containers starting again after a Docker crash. **Counting stays off** until one repair found in review is in and the owner approves the privacy wording |
 | When it reaches staging | On our turn on the shared staging server, with 10 GB free or more (AccessLobby issue 367): tonight if there is room, otherwise after about 00:30 |
 | matlao.com | Stays on `27e41a1`. None of this goes there without the owner's typed approval of a named commit |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
@@ -177,6 +177,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 21:56.** The merge queue is now one tested package (PR 299); its independent review passed and its checks are running. The review found one fault to repair before visit counting may ever be switched on; counting is off. All repositories read at 21:51. ERPNext: work for its update before the opening closes on 25 December, 20:00.
 - **24 Dec, 21:40.** The oldest updates moved out of this page into its history on GitHub, because the page had almost reached GitHub's size limit. The copy on the owner's computer was checked at 21:39 and refreshes every 15 minutes.
 - **24 Dec, 21:39.** This record was brought up to date from top to bottom: the merge queue the owner approved at 21:35, tonight's events, what is left before the opening, and what waits for the owner.
 - **24 Dec, 21:32.** Both sites healthy. PR 295 and 294 wait for our turn on shared staging: Tool Tracker is done, DonLoft builds next, then Matlao, if more than 10 GB is still free.
@@ -295,6 +296,8 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 - **23 Dec, 23:28.** Read the other repositories. Production Medusa now runs on the new servers, without the shop's data yet. ERPNext plans its production update for 24 Dec, before the hosting maintenance, and takes turns with our release. No change on our side.
 - **23 Dec, 23:13.** No change on our side.
 - **23 Dec, 22:59.** Correction to 22:58: our question to AccessLobby about the order has not been sent yet. It waits for the owner's yes. Our production release stays on hold.
-- **23 Dec, 22:58.** Read the other repositories. Production Medusa does not answer while its address moves to the new servers; matlao.com is not affected (checked). ERPNext's production update did not happen tonight. We asked AccessLobby whether our release can go before the hosting maintenance.
 
 _Older updates are in this file's [history on GitHub](https://github.com/WB-DevWorld/ContentDomains/commits/status/launch-2026-12-26/LAUNCH-STATUS.md)._
+
+---
+_Generated by [Claude Code](https://claude.ai/code)_
