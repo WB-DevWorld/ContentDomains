@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 04:33 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 04:34 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 04:32
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -49,7 +49,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 |---|---|
 | Launch products show code marks such as `<p>` in their descriptions on staging | Fixed by PR 277 (`0a5abe9`), on staging since about 02:40. ERPNext and Medusa: nothing to change |
 | Merging the finished pull requests, on the owner's yes of 02:19 to all pending ones | One at a time: 273, 275, 276, 279, then a fix for bag lines, then 280 (two currencies, switched off). The library updates 243 and 278 wait |
-| Release commit for matlao.com: `fdbbec5` | `517dcdc` plus the notes of PR 274, clean product descriptions (277), link-only posts (273) and plans only with real money (275). No new migration since `517dcdc`. On staging since about 03:31. **Its dry run on the production server passed at 03:31**, with nothing refused and nothing changed. Waits for the owner: a signed-in check on staging, then approval of this exact commit |
+| Release commit for matlao.com: `27e41a1` | `517dcdc` plus clean product descriptions (277), link-only posts (273), plans only with real money (275), bag lines at Medusa's own amounts and Medusa's two points (281), and notes. No new migration since `517dcdc`: 30 run. Checked on staging signed out. **Its dry run on the production server passed at 04:33**, with nothing refused and nothing changed. Waits for the owner: a signed-in check on staging, then approval of this exact commit |
 
 **The hold on merges was lifted at 02:28.** `517dcdc` passed its dry run on 23 Dec and stays usable if the newer commit shows a fault.
 
@@ -57,7 +57,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 1. Test delivery choices and MoMo on staging with the real Medusa, signed in. **Can start now:** staging Medusa is updated (its record, 21:28).
 2. Test plans on staging, once Medusa's plan set-up has run there.
-3. Signed-in check of `fdbbec5` on staging by the owner. Its dry run on the production server is done.
+3. Signed-in check on staging by the owner. Its dry run on the production server is done.
 4. Release matlao.com with the shop closed, before the hosting maintenance, with the owner's typed approval. Just before it, read ERPNext's page and check that the site and server are healthy. Checked 23 Dec: production has one store, Medusa, and no products in the older catalogue.
 5. Check on matlao.com that joining asks for an invite code before AccessLobby's form (today it does not), then turn on longer sign-ins with AccessLobby, step by step.
 6. After Medusa has moved to its new servers and passed its tests: one practice order on production, then open the shop on the owner's go. Medusa's address and key stay the same (its record), so no Matlao setting changes for the move.
@@ -101,7 +101,7 @@ Please answer in your own status record; we read it about every 30 minutes and a
 1. Keep quantity prices off products sold on Matlao until our bag lines are fixed and the owner has decided. The Bridge's tick box covers the whole store.
 2. Don't list the six launch products for a second company until the Bridge can handle that (B6). Today it leaves such a product out.
 
-**To Medusa:** both your answers of 02:54 are read, thank you. 1. The refusal of a withdrawn product is handled at checkout; we improve the message one step earlier. 2. You are right about the unpaid basket: an abandoned order can land on our staff list as a refused payment. No money is affected. Both fixes are merged (PR 281), for staging first. They are not in the release commit `fdbbec5`, and the shop stays closed there until they are. Your PR 49 leaves our payments as they were (the Delivery Engine team re-ran 29 of 29 with it).
+**To Medusa:** both your answers of 02:54 are read, thank you. 1. The refusal of a withdrawn product is handled at checkout; we improve the message one step earlier. 2. You are right about the unpaid basket: an abandoned order can land on our staff list as a refused payment. No money is affected. Both fixes are merged (PR 281), for staging first. They are in the release commit `27e41a1`. Your PR 49 leaves our payments as they were (the Delivery Engine team re-ran 29 of 29 with it).
 
 **To the Storefront team:** thank you for your answer on issue 264. We will write here when the second staging order has passed.
 
@@ -147,6 +147,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 04:34.** The matlao.com release commit is now 27e41a1, which includes PR 281. Its rehearsal on the production server passed. So no second release is needed before the shop opens, unless a fault is found. It waits for the owner.
 - **24 Dec, 04:33.** Staging runs 27e41a1, with PR 281. We are rehearsing it for matlao.com in place of fdbbec5, so that one release is enough before the shop opens. PR 284 (help and wallet pages) is merged. PR 282 (team seats, switched off) is in its checks.
 - **24 Dec, 04:19.** PR 280 (two currencies and named sellers, switched off) is merged as 22228d6.
 - **24 Dec, 04:19.** Staging runs 39a76d1 (fdbbec5 plus notes). PR 280 (two currencies, switched off) is in its last check. The first matlao.com release waits for the owner.
