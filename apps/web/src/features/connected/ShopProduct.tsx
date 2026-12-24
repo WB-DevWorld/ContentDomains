@@ -15,7 +15,7 @@ import { CompareProduct, isCompareMessage } from "./ShopCompare";
 import LengthGuide from "./LengthGuide";
 import ShopGallery from "./ShopGallery";
 import ShopLooks from "./ShopLooks";
-import { chooseCurrency, currencyName, useShopCurrency, withCurrency } from "./shop-currency";
+import { chooseCurrency, useShopCurrency, withCurrency } from "./shop-currency";
 import { RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopToast, useGuestBag, useGuestBagMove } from "./ShopParts";
 import { BackInStock, SaveProduct, useShopSaves } from "./ShopSaves";
 import { isSavedMessage } from "./shop-saves";
@@ -74,7 +74,7 @@ function ProductFor() {
   const chosen = product?.variable ? chosenVariation(attributes, variations, choice) : null;
   const loadedId = product?.id;
   useEffect(() => { if (loadedId) sendProductView(loadedId); }, [loadedId]);
-  useEffect(() => { if (product) { document.title = product.title + " · Matlao Shop"; rememberSeen({ id: product.id, title: product.title, image: product.image, price: product.price, variable: Boolean(product.variable), currency: product.currency }); } }, [product]);
+  useEffect(() => { if (product) { document.title = product.title + " · Matlao Shop"; if (product.canBuy !== false) rememberSeen({ id: product.id, title: product.title, image: product.image, price: product.price, variable: Boolean(product.variable), currency: product.currency }); } }, [product]);
   const saves = useShopSaves(setStatus);
   const buyRow = useRef<HTMLDivElement>(null);
   const count = (session ? bag?.lines ?? [] : guestLines).reduce((sum, line) => sum + line.quantity, 0);
@@ -156,7 +156,7 @@ function ProductFor() {
         <small>{product.seller ? "Sold by " : ""}{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
         <h1 id="ms-product-title">{product.title}</h1>
         <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong></p>
-        {settings.dollarsEnabled && <><ShopCurrencyChoice />{currency !== product.currency && !redirect && <p className="ms-fine" role="status">No dollar price for this yet, so it’s shown in cedis.</p>}</>}
+        {settings.dollarsEnabled && <><ShopCurrencyChoice />{!detail.loading && currency !== product.currency && !redirect && <p className="ms-fine" role="status">No dollar price for this yet, so it’s shown in cedis.</p>}</>}
         {product.description && <p>{product.description}</p>}
         {product.variable && attributes.length > 0 && <div className="ms-options">
           {attributes.map(attribute => <fieldset key={attribute.name} className="ms-option-group">
@@ -178,7 +178,7 @@ function ProductFor() {
         {redirect
           ? <div className="ms-buy-row" ref={buyRow}><a className="ms-primary" href={storeHref(product.id, "shop")} target="_blank" rel="noopener noreferrer">Buy on {product.store?.label} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a></div>
           : product.canBuy === false
-          ? <p className="ms-stock" role="status">This can’t be bought in {currencyName(currency)} yet. <button type="button" className="ms-linkish" onClick={() => chooseCurrency("GHS")}>See it in cedis</button></p>
+          ? <p className="ms-stock" role="status">This can’t be bought in US dollars yet. <button type="button" className="ms-linkish" onClick={() => { chooseCurrency("GHS"); document.querySelector<HTMLSelectElement>(".shp-currency select")?.focus(); /* This button goes away. */ }}>See it in cedis</button></p>
           : product.stock <= 0
           ? <><p className="ms-stock ms-stock-out" role="status">Out of stock. It can’t be added to the bag right now.</p>
             <BackInStock product={product} saves={saves} /></>

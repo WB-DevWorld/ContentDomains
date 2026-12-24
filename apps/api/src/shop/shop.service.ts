@@ -436,7 +436,8 @@ export class ShopService implements OnApplicationBootstrap {
     const [own, ...others] = await Promise.all([this.ownProducts(currency), ...stores.map((store) => this.storeProducts(store, store.mode === 'redirect' && store.key !== wanted && reading !== 'every' ? 'browse' : reading, currency))]);
     const down = [...(own.down ?? []), ...stores.filter((_, index) => !others[index]!.ok).map((store) => store.key)];
     if (!stores.length) return { ...own, down };
-    const products = [...own.products, ...others.flatMap((o) => o.products)];
+    // A linked store that is not Medusa has one list, in its own currency: in dollars, only what is in dollars.
+    const products = [...own.products, ...others.flatMap((o) => o.products)].filter((p) => currency === 'GHS' || p.currency === currency);
     const answered = others.some((o) => o.ok);
     if (!products.length && currency !== 'GHS' && !down.length) return { products, down, source: 'none', reason: 'Nothing is priced in US dollars yet. Choose cedis to see the shop.' };
     if (!products.length) return { products, down, source: 'none', reason: answered || own.source !== 'none' ? 'More products are coming to the Matlao shop soon.' : 'The shop could not be reached just now.' };

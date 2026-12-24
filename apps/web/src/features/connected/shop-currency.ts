@@ -5,7 +5,6 @@ import { useSyncExternalStore } from "react";
 // API says dollars are on; until someone chooses, every request and page is as it was, in cedis.
 export type ShopCurrency = "GHS" | "USD";
 export const SHOP_CURRENCIES: { code: ShopCurrency; label: string }[] = [{ code: "GHS", label: "Cedis (GHS)" }, { code: "USD", label: "US dollars (USD)" }];
-export const currencyName = (code: ShopCurrency) => (code === "USD" ? "US dollars" : "cedis");
 
 const KEY = "matlao:shop-currency";
 /** Anything but a kept "USD" is cedis. */

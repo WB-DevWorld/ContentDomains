@@ -1896,3 +1896,12 @@ A member who opened a post with its link can now comment, like and report there,
 - **Not built:** reading `cetech_sellers`, a bag and checkout in dollars, a second seller on one page, dollar delivery, the shop terms for a second seller. The feed, saved products and comparing stay in cedis. Staff can hide a dollar product by its owner, but one priced only in dollars cannot be hidden by itself; close that before dollars go live.
 - **Evidence.** `apps/api/test/shop-currency.test.ts` and `apps/web/tests/shop-currency.test.ts`. Looked at 320, 390, 834 and 1440 px with a stand-in API, and 390 and 1440 px with the switch off. Not tried against a Medusa with a dollar region: staging has none.
 - **Answers from the other teams, 24 December (their plans, not tried here).** ERPNext: each item has one seller for each currency in a shop, so no second Medusa product and no "which seller first" are needed on Matlao; this replaces those two proposals in the M-124 addendum. Channel ids go in Matlao's settings; `metadata.company` stays until Matlao switches. Medusa: pick the region by `currency_code`; its own address step will take a delivery country outside the basket's region; manual rates and dollar payment wait for the owner. Still the owner's: whether two sellers in one bag are paid separately, and how dollar orders are paid.
+
+### M-157 addendum · 24 December 2026 · Small corrections from the independent review of PR 280
+
+- Everything here shows only while `dollarsEnabled` is on; it is off.
+- The dollar shelf leaves out products that a linked WooCommerce store prices in another currency.
+- A product seen in dollars is not added to "Recently viewed", so that strip stays in cedis.
+- "No dollar price for this yet" waits until the new price has been read, and "See it in cedis" moves the keyboard to the currency choice, because the button goes away.
+- **Correction to M-157.** With the switch off, one request to Medusa did change: the regions are asked for up to 100 at a time instead of 20.
+- **Left as it is:** a device that chose dollars earlier can still see the choice on a product page that failed to load after the switch is turned off. It does nothing else.
