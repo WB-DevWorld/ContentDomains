@@ -13,9 +13,9 @@ Why: the most common ways web apps are broken into. Matlao holds private message
 | Risk | State | Evidence | Gap and next step | Priority |
 | --- | --- | --- | --- | --- |
 | A01 Broken access control | Partly | Ownership, role, plan and blocks checked in the API for each request; staff duties read fresh each time; many tests act as the wrong person | No signed-in test with two real people on the launch version (TD-01, TD-07) | 1 |
-| A02 Security misconfiguration | Partly | matlao.com sends a content security policy, HSTS and frame limits; containers run without root; three database logins | The policy still allows inline scripts, which Next.js needs without extra work. Try nonces | 3 |
+| A02 Security misconfiguration | Partly | matlao.com sends a content security policy, HSTS and frame limits; the app's containers run without root; three database logins | The policy still allows inline scripts, which Next.js needs without extra work. Try nonces | 3 |
 | A03 Software supply chain | Partly | One frozen lockfile; every CI action pinned to a commit; updates wait 3 to 14 days; `pnpm audit --prod` found nothing on 24 December | Dependabot **alerts** are off, so nobody is told of a new weakness between updates (TD-71). Turn them on (owner) | 1 |
-| A04 Cryptographic failures | In place | HTTPS; sign-in tokens and AI keys sealed with AES-256-GCM; session tokens stored only as hashes | No way to change the sealing key without signing everyone out | 3 |
+| A04 Cryptographic failures | In place | HTTPS; sign-in tokens and AI keys sealed with AES-256-GCM; session tokens stored only as hashes | No smooth way to change the sealing keys ([what happens](INCIDENT_AND_RECOVERY.md#if-a-key-leaks)) | 3 |
 | A05 Injection | In place | SQL with parameters; React escapes text; CodeQL runs on each change | CodeQL's findings could not be read with our access. The owner should look once | 2 |
 | A06 Insecure design | Partly | Money rules, blocks and privacy written as decisions; independent review | No written threat model. Start with money, uploads and staff powers | 2 |
 | A07 Authentication failures | In place | AccessLobby does it; one-time code with PKCE; limits on attempts; password asked again for risky acts | A real suspension has not been tried (TD-06) | 1 |

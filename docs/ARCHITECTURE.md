@@ -69,7 +69,9 @@ flowchart TB
 | Kind | Work |
 | --- | --- |
 | Jobs from the queue | Prepare photos, video and voice notes; measure a voice note's shape; publish a post; write or rewrite an article; make a photo with AI; import places |
-| About every minute | Expire unfinished uploads, erase accounts whose 30 days have passed, retry file deletions, send invitations and answers by email, plan renewals and reminders, look for late payments, promotions, bookings and stock notices |
+| About every minute | Expire unfinished uploads, erase accounts whose 30 days have passed, retry file deletions, send invitations and answers by email |
+| About every five minutes | Plan renewals and reminders, late payments, promotions, ads, bookings, back-in-stock notices |
+| About every hour | Remove old finished jobs, tidy event counts, survey answers and contact messages |
 | Every 15 seconds | Send device notices |
 | All the time | Copy newly public files to R2, and remove copies of files that stopped being public |
 
@@ -124,20 +126,22 @@ sequenceDiagram
   P->>M: Bag, delivery choice
   M->>S: Prices, stock, delivery options
   P->>M: Pay
-  M->>S: Make the order
+  M->>S: Make a payment page for this bag
   P->>K: Card or Mobile Money, on Paystack's own page
-  M->>S: Was the full amount captured?
-  M->>P: Paid, only after that answer
+  M->>S: Place the order
+  S->>K: Was it paid?
+  S->>M: The order and its total
+  M->>P: Paid, only if the total is the one agreed
 ```
 
-The return page and the webhook are hints. The worker keeps asking until it knows, so closing the browser loses nothing. A manual Mobile Money order counts as paid only when staff have confirmed the money in Medusa (M-151).
+The return page and the webhook are hints. The worker asks again by itself, so closing the browser loses nothing. An order still unpaid after 24 hours is closed, and looked at again for 14 days in case the money came late. A manual Mobile Money order is placed first and counts as paid only when staff have confirmed the full amount in Medusa (M-151).
 
 ## Rules that shape everything
 
 1. **AccessLobby says who you are. Matlao says what you may do.** Every request checks the account, role, plan, blocks and ownership again.
 2. **People are matched by issuer and subject**, never by email.
 3. **Originals are private.** Only a cleaned copy is shown. A file gets a public address only while a signed-out visitor may see it (M-118).
-4. **Money moves only on proof** read back from the provider, for the exact amount and currency, and never from test money in live mode (M-056, M-119, M-150).
+4. **Money moves only on proof** read back from the provider, for the exact amount and currency (M-056, M-119, M-150). A plan also refuses test money in live mode. The shop relies on Medusa using the right Paystack keys.
 5. **The same request twice is safe.** Posts, orders and payments carry an id made by the page.
 6. **Slow partners do not hold a page.** The last good answer is shown and renewed behind it.
 7. **Members on slow phones come first.** About five reads for a first screen, combined addresses for heavy pages (M-111).

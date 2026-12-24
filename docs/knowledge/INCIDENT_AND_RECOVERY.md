@@ -21,12 +21,13 @@ A plan for the first hour and for the worst day. RECOMMENDED: put together on 24
 | To stop | Smallest step |
 | --- | --- |
 | New shop orders | Untick "Official shop open" in Admin › Shop |
-| New plan payments | Switch member checkout off in Admin › Plans |
+| New plan payments | Untick "Let members buy plans" in Admin › Plans and save. Plans paid from the wallet, Promote, ads, bookings, top-ups and data plans go on |
+| Every new Paystack or plan payment | The operator empties `MATLAO_BILLING_MODE` in the server's settings and recreates the API and worker. Payments already made are then not confirmed until it is set again, so put it back soon. The shop has its own switch above |
 | AI writing or cost | Switch the feature off in the AI settings in Admin |
 | One bad product, post or person | Hide the product, or use moderation |
-| New people joining | Choose "By invitation" under Who can join, in Admin › Invites |
+| New people joining | Matlao is already by invitation, which still lets in anyone with a code. In Admin › Countries set "When the country is unknown", and each country people join from, to "Not open yet". Untick automatic invite emails in Admin › Invites. There is no single switch |
 | A bad release | Go back to the previous version ([command](../PRODUCTION-RUNBOOK.md#later-releases)). The database stays as it is |
-| The whole site showing private things | The operator takes Matlao off the public proxy. Nothing is deleted |
+| The whole site showing private things | The operator takes Matlao off the public proxy. Nothing is deleted. **Copies already on R2 stay reachable at the media address:** remove the wrong ones there and purge Cloudflare's cache too |
 
 ## Finding the cause
 
@@ -46,15 +47,23 @@ More: [diagnose by symptom](../handoff/OPERATING_GUIDE.md#diagnose-by-symptom).
 ## If a key leaks
 
 1. Make a new key at the provider and turn the old one off. **Do this first.** Deleting the text does not help.
-2. Put the new key in the server's protected file and recreate the API and worker.
+2. Put the new key where the old one was used (table below).
 3. Look at the provider's record for use you do not recognise.
 4. Remove the text here. Do not rewrite shared history without the owner's decision.
 
-Changing `AUTH_ENCRYPTION_KEY` signs everyone out. Changing `MATLAO_SETTINGS_ENCRYPTION_KEY` makes AI keys saved in Admin unreadable, so they must be typed again.
+| Key | Take care |
+| --- | --- |
+| AI keys | A key saved in Admin wins over the server's file. Change it in Admin |
+| Other partner keys | Change the server's protected file, then recreate the API and worker |
+| Database passwords | The file sets them only when the database is first made. Change the password inside PostgreSQL **and** in the file, or the app is locked out |
+| `AUTH_ENCRYPTION_KEY` | End all sessions in the database at the same time. Otherwise people who are signed in see errors until their session runs out ([operations](../OPERATIONS.md)) |
+| `MATLAO_SETTINGS_ENCRYPTION_KEY` | AI keys saved in Admin must be typed again. Device notices stop without an error, because the push identity was sealed with the old key: an operator must remove it so that a new one is made, and members must turn notices on again |
+
+Going back a release also brings back the settings file of that release. After changing a key, check that the old one did not return.
 
 ## If private data was seen by the wrong person
 
-Stop it, keep the evidence, and tell the owner immediately. The law may require telling the regulator and the people concerned within a set time; the owner decides with legal advice. Record what was seen, by whom, for how long and how you know.
+Stop it, keep the evidence, and tell the owner immediately. Our [privacy notice](../legal/matlao/privacy-notice.md#15-security-and-data-breaches) promises to tell the Data Protection Commission and the people affected as soon as reasonably possible. The owner sends that message, with legal advice. Record what was seen, by whom, for how long and how you know.
 
 ## The worst day: rebuilding
 
@@ -63,12 +72,21 @@ Stop it, keep the evidence, and tell the owner immediately. The law may require 
 | Database, production | Encrypted, in a separate storage bucket | About six hours | VERIFIED in the scripts; the nightly restore test was recorded as passing on 19 December |
 | Database, staging | Only on that server | Everything, if the server is lost | VERIFIED (TD-16) |
 | Original uploads | The storage provider only | Everything, if the bucket is lost | VERIFIED: not part of our backups |
-| Public copies | Made again from the originals | Nothing | VERIFIED in code |
+| Public copies on R2 | Can be made again from the cleaned files on B2 | Nothing for good | INFERRED. It does not happen by itself: the database still lists the lost copies as made, so an operator must clear that list first. Never tried |
 | Code and images | GitHub, and every clone | Nothing | VERIFIED |
 | Settings and keys | The server and the owner's private record | | UNKNOWN: the private record was not checked |
 | The password that opens the backups | Must be kept away from the server **and** away from the backups | Everything, if it is lost | UNKNOWN |
 
-**Steps.** Follow the [production runbook](../PRODUCTION-RUNBOOK.md) from step 1 on an empty server. Before opening it, restore the newest backup into the new database, check the counts of accounts, posts and orders, then run the smoke check. Keep the old server untouched if it still exists. Look for payments made after the backup at Medusa and Paystack, and for uploads with no record.
+An unencrypted copy of recent production backups also stays on the server for some days ([runbook](../PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers)). If someone broke into the server, assume they have it.
+
+**There is no written and tested command for putting a backup into a new server** (TD-73). An operator must write it and try it on an empty machine first. The [production runbook](../PRODUCTION-RUNBOOK.md) installs an empty Matlao; following it unchanged would get in the way. Know this before starting:
+
+1. Write down the name of the last good backup, and keep a second copy of it.
+2. Use the **old** backup password, and the old encryption keys if they are safe. The runbook's step 4 makes new ones, which cannot open the old backup.
+3. Restore into an empty database, not one that the migrations have already filled. Then run the migration step, which also gives the rights again.
+4. Do not switch on the backup timers (step 6) before the data is back. Otherwise the newest backup is a copy of an empty database.
+5. Check the counts of accounts, posts and orders, then run the smoke check, and only then open the site.
+6. Look for payments made after the backup at Medusa and Paystack, and for uploads with no record. Keep the old server untouched if it still exists.
 
 How long this takes is UNKNOWN. RECOMMENDED: practise it once on an empty machine before the shop opens to everyone, and write the time here.
 

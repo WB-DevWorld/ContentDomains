@@ -6,12 +6,12 @@ Every outside service, what passes between us, and what happens when it fails. R
 | --- | --- | --- | --- | --- |
 | **AccessLobby** | Signing in, organisations | A sign-in request, tokens for checking | Reading goes on for at most 90 seconds after the last good check. Changes stop at once. New sign-ins stop. Signing out of Matlao works | [Guide](../../apps/api/src/auth/README.md) |
 | **CETECH Medusa** | Products, stock, delivery options, orders, and plan payments (M-150) | Bag, delivery address and phone, email, the plan and its price | The last product list is shown. The bag and checkout need fresh facts and say they cannot continue. The worker looks again for unfinished payments | [Shop](../commerce/MEDUSA.md), [plans](../BILLING-MEDUSA.md) |
-| **Paystack** | Card and Mobile Money on Paystack's own page; wallet top-ups, bookings; plans if chosen | Amount, reference, email | Nothing is marked paid. The worker asks again | [Guide](../BILLING-PAYSTACK.md) |
-| **WooCommerce** | The first shop and plan route. Kept as a choice, and linked stores | Order details | Its products are left out of the list | [Guide](../BILLING-WOOCOMMERCE.md) |
-| **FLAIROC** | Links out to its products | A counted click, no personal data | Its products are left out | [Guide](../commerce/FLAIROC.md) |
+| **Paystack** | Card and Mobile Money on Paystack's own page; wallet top-ups, bookings, data plans; member plans if chosen. Pays booking providers | Amount, reference, email | Nothing is marked paid. The worker asks again | [Guide](../BILLING-PAYSTACK.md) |
+| **WooCommerce** | The first shop and plan route. Kept as a choice, and linked stores | Order details | Its last good list is shown; its products are missing only if there never was one | [Guide](../BILLING-WOOCOMMERCE.md) |
+| **FLAIROC** | Links out to its products | A counted click, no personal data | Its last good list is shown | [Guide](../commerce/FLAIROC.md) |
 | **Backblaze B2** | Private original files and backups (separate buckets) | Files | Uploads fail and can be continued; photos not yet copied do not show. A daily limit once blanked staging | [Operations](../OPERATIONS.md#caps-and-the-photo-copy) |
-| **Cloudflare R2 and cache** | Public photos and clips | Copies of public files | Files are served through the API instead, for those not yet copied | [Operations](../OPERATIONS.md#public-media-on-cloudflare-r2-m-118) |
-| **OpenAI, Anthropic** | Voice to text, articles, photos for staff-managed accounts | The recording or its text | The post stays live without an article. The job waits and tries again. An admin can switch each use off and set a monthly budget | `apps/api/src/enrichment/` |
+| **Cloudflare** | Carries all traffic to matlao.com; keeps public photos, clips and voice notes on R2; may count visits | Every request with the visitor's address; copies of public files | If Cloudflare is down, the site is down. If only R2 is down, files already copied do not show; the others still come through the API | [Operations](../OPERATIONS.md#public-media-on-cloudflare-r2-m-118) |
+| **OpenAI, Anthropic** | Voice to text, articles, photos for staff-managed accounts | OpenAI: the recording, private ones too. The writer, OpenAI or Anthropic: its text, caption, place, collection, photo descriptions, tags and the member's private extra context | The post stays live without an article. A limit, missing credit or a spent budget makes the job wait. Other errors are tried three times, then staff see it. An admin can switch each use off and set a monthly budget | `apps/api/src/enrichment/` |
 | **Forward Email** | Invitations and answers to visitors | Address and message | The message is tried again a few times, then left for staff to see. Without a setting nothing is sent | [Guide](../../apps/api/src/auth/README.md) |
 | **Browser push services** | Notices on devices | A short notice, encrypted | The notice is still in the app | `apps/api/src/push/` |
 | **GeoNames, CountryStateCity** | Weekly place list | Nothing about members | The old list stays. Staff approve each import | `apps/api/src/places/` |
@@ -41,12 +41,16 @@ Matlao speaks only to Medusa. It never writes to ERPNext or the PIM. A product a
 | Name, email | Our database; the master is AccessLobby | Paystack and Medusa when paying; Forward Email when we write |
 | Password | Never reaches Matlao | |
 | Delivery address and phone | Our database, with the order | Medusa, then ERPNext |
-| Card or Mobile Money details | Never reach Matlao. A screenshot of a manual Mobile Money payment does pass through | Paystack; Medusa keeps the screenshot |
-| Photos, video, voice | B2; public ones also on R2 | OpenAI, for the voice note, if articles are on |
-| Private messages | Our database | Nobody |
-| What people look at | Our database, without names for visitors | Nobody |
+| A buyer's card, or Mobile Money on Paystack's page | Never reaches Matlao | Paystack |
+| Manual Mobile Money: transaction ID and screenshot | Pass through, not kept | Medusa |
+| A booking provider's bank or Mobile Money account | Passes through; we keep the last four digits | Paystack |
+| Photos, video | B2; public ones also on R2 | |
+| Voice notes, captions, private extra context | B2 and our database | OpenAI or Anthropic, if articles are on |
+| Private messages | Our database. Staff see a message that is reported | The start of a new enquiry goes, encrypted, through the browser's notice service if the receiver turned notices on |
+| What people look at | Our database, without names for visitors | Cloudflare and Umami may count page visits |
+| Everything in the database | Encrypted backups | The backup storage provider, which cannot read them |
 
-Members can download their data and delete their account in Account. Some text stays after deletion today ([TD-53](../retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#privacy-and-safety)). What members are told: [privacy notice](../legal/matlao/privacy-notice.md).
+Members can download their data in Settings. A personal account can be deleted there too: it takes 30 days and is refused while the wallet holds money. Organisation accounts are closed with staff. Some text stays after deletion today ([TD-53](../retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#privacy-and-safety)). What members are told: [privacy notice](../legal/matlao/privacy-notice.md).
 
 ## Adding a partner
 

@@ -40,7 +40,7 @@ It is for everyone who takes part, not only professionals, and not one gender. W
 
 These requirements came from the owner. The numbers lead to the full decision.
 
-- A post needs its own voice note of at least 60 seconds (30 on the Ultra plan), a collection, a subject and a small area. An article needs 300 useful words that come from what was said. Nothing is invented (M-015, M-018).
+- A post needs its own voice note of at least 60 seconds (30 on the Ultra plan), a collection, a subject and a small area. Accounts run by staff may post without one (M-020). An article needs 300 useful words that come from what was said. Nothing is invented (M-015, M-018).
 - Private voice notes, their text and extra context never appear in public (M-018).
 - One own product or service on a post, and never someone else's product.
 - The Free limit of 20 follows applies to new follows only. Nobody loses followers.
