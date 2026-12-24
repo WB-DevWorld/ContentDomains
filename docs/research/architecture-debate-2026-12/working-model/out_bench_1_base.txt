@@ -1,0 +1,65 @@
+Timing is on.
+CREATE EXTENSION
+Time: 24.971 ms
+CREATE EXTENSION
+Time: 3.664 ms
+CREATE FUNCTION
+Time: 0.680 ms
+CREATE TABLE
+Time: 3.886 ms
+INSERT 0 1
+Time: 1.795 ms
+INSERT 0 50
+Time: 0.536 ms
+INSERT 0 500
+Time: 1.640 ms
+INSERT 0 4450
+Time: 9.993 ms
+CREATE TABLE
+Time: 1.721 ms
+INSERT 0 56155
+Time: 121.513 ms
+SELECT 4450
+Time: 81.741 ms
+CREATE INDEX
+Time: 2.872 ms
+SELECT 1000000
+Time: 1305.600 ms (00:01.306)
+ALTER TABLE
+Time: 202.343 ms
+CREATE INDEX
+Time: 260.828 ms
+ANALYZE
+Time: 185.137 ms
+SELECT 27810251
+Time: 56434.318 ms (00:56.434)
+ALTER TABLE
+Time: 1.528 ms
+VACUUM
+Time: 3067.613 ms (00:03.068)
+   said   | current_values | per_product |  size   
+----------+----------------+-------------+---------
+ 27810251 |       25111433 |        25.1 | 2331 MB
+(1 row)
+
+Time: 1318.245 ms (00:01.318)
+ kinds | biggest_kind | middle_kind 
+-------+--------------+-------------
+  4450 |        60897 |         120
+(1 row)
+
+Time: 74.645 ms
+CREATE TABLE
+Time: 1.864 ms
+CREATE FUNCTION
+Time: 2.733 ms
+CREATE TABLE
+Time: 1.783 ms
+DO
+Time: 0.984 ms
+GRANT
+Time: 1.150 ms
+GRANT
+Time: 0.768 ms
+GRANT
+Time: 0.450 ms
