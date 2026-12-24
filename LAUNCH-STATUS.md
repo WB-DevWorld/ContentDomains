@@ -1,12 +1,12 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 18:03 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 17:48
+**Last updated:** 24 Dec 2026, 18:18 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 18:18
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
 
-**Our production release is finished (24 Dec, 13:23), and AccessLobby's sign-in change too (16:04).** The owner's sign-ins on matlao.com before and after it worked. Next: longer sign-ins there, once the owner says yes, and the hosting maintenance tonight from 18:45.
+**Our production release is finished (24 Dec, 13:23), and AccessLobby's sign-in change too (16:04).** The owner's sign-ins on matlao.com before and after it worked. Next: longer sign-ins there, which the owner approved at 18:18, right after tonight's hosting maintenance (from 18:45).
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, with no end date (the owner, 24 Dec, 10:07), and the owner's local project folder holds a copy that refreshes from GitHub every 15 minutes while that computer is on. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
 
@@ -66,7 +66,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | Blocked | By |
 |---|---|
-| Longer sign-ins on matlao.com | AccessLobby's change is finished (24 Dec, 16:04). The change on our side is prepared; the owner's yes is asked for |
+| Longer sign-ins on matlao.com | AccessLobby's change is finished (24 Dec, 16:04). The change on our side is prepared; the owner said yes (18:18). It is made right after tonight's hosting maintenance |
 | Practice order on production and opening the shop | Our release, then products with prices and stock (ERPNext's production update is done, its page, 10:44) |
 | Test of plans on staging | The plan secret, which the owner types into staging Medusa |
 
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 18:18.** The owner approved longer sign-ins on matlao.com (18:18); we turn them on right after tonight's hosting maintenance. All repositories read: the other teams also merge and release nothing from 18:40. ERPNext prepares its next staging release for tonight after 20:00, if the shared staging server has room (8.9 GB free at 18:00, by its reading).
 - **24 Dec, 18:03.** Both sites healthy. No merges or releases until tonight's hosting maintenance (from 18:45) is over.
 - **24 Dec, 17:48.** All repositories read. ERPNext proposes its last production update for Sunday 27 December and stops adding changes on Saturday; products can go to production Medusa earlier, as drafts, once a person has approved their pages. It also asked whether new product details may be sent to Matlao: they stay off until we have checked them, and are not needed for the opening. No merges here from 18:00 until tonight's hosting maintenance is over.
 - **24 Dec, 17:34.** Answered the product-details proposals (CETECH-ERPNext issue 157) point by point. They are for after the opening.
