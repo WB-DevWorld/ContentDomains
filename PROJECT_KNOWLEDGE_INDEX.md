@@ -1,0 +1,115 @@
+# Matlao knowledge index
+
+**Start here.** Every document about Matlao can be reached from this page, and a check on every pull request keeps it that way. It says where each kind of knowledge lives. It does not repeat it.
+
+Matlao is a social web app for sharing visual ideas, explaining them by voice, and finding people and products nearby. Hair is its first subject. It is live at [matlao.com](https://matlao.com) for invited members.
+
+## I want to
+
+| Goal | Read, in this order |
+| --- | --- |
+| Know what Matlao is and why | [Success and scope](docs/handoff/PROJECT_HANDOFF.md#what-success-looks-like), [project history](docs/retrospective/PROJECT_HISTORY.md) |
+| Know what is true today | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) for the launch, [implementation status](docs/handoff/IMPLEMENTATION_STATUS.md) for each piece of work |
+| Start changing the code | [Contributing](CONTRIBUTING.md), [README](README.md), [engineering guide](docs/handoff/IMPLEMENTATION_GUIDE.md), [reference lists](docs/reference/README.md) |
+| Start as an AI agent | [AGENTS.md](AGENTS.md), then the [AI agent guide](docs/retrospective/AI_AGENT_GUIDE.md). [CLAUDE.md](CLAUDE.md), [Copilot](.github/copilot-instructions.md) and [apps/web/AGENTS.md](apps/web/AGENTS.md) point to the same rules |
+| Run or repair the live app | [Operations](docs/OPERATIONS.md), [operating guide](docs/handoff/OPERATING_GUIDE.md), [production runbook](docs/PRODUCTION-RUNBOOK.md) |
+| Release a change | [How changes reach members](docs/DELIVERY.md) |
+| Know why something is the way it is | [Decision log](docs/handoff/DECISIONS_LOG.md) (M numbers), [technical decisions looked at again](docs/retrospective/TECHNICAL_DECISIONS.md) |
+| Learn from this project for another one | [Lessons learned](docs/retrospective/LESSONS_LEARNED.md), [what we would do differently](docs/retrospective/WHAT_WE_WOULD_DO_DIFFERENTLY.md), [shared ease-of-use lessons](docs/quality/CROSS-APP-LEARNING.md) |
+| Write or correct a document | [Documentation maintenance](DOCUMENTATION_MAINTENANCE.md) |
+
+## Which source wins
+
+The running system, then the code on `main`, then a merged pull request, then a dated test record. Documents come after these. Among documents, the decision log says what was intended and the status page says what was done. If a document disagrees with the code, correct the document.
+
+## Where each kind of knowledge lives
+
+**Current** means kept in step with the code. **Record** means true on its date and kept as history: do not follow it as an instruction.
+
+### The project
+
+| Subject | Document | Kind |
+| --- | --- | --- |
+| Overview, layout, quick start | [README](README.md) | Current |
+| Shared memory and handover rules | [Handoff master](docs/handoff/README.md) | Current |
+| Status of each piece of work | [Implementation status](docs/handoff/IMPLEMENTATION_STATUS.md) | Current |
+| Decisions and their reasons | [Decision log](docs/handoff/DECISIONS_LOG.md) | Current, only added to |
+| Launch status | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264), [pointer](docs/status/LAUNCH_STATUS.md) | Current |
+| Goals and acceptance scenarios | [Project handoff](docs/handoff/PROJECT_HANDOFF.md) | Goals current, release notes a record of 11 December |
+| History and retrospective | [Retrospective](docs/retrospective/README.md) | Renewed every three days |
+
+### How it is built
+
+| Subject | Document | Kind |
+| --- | --- | --- |
+| Architecture and boundaries | [Architecture](docs/ARCHITECTURE.md), [system architecture](docs/design/04-SYSTEM-ARCHITECTURE.md) | Written 9 and 12 December. The principles hold; sizes and "not built" lists are out of date |
+| Following a request through the code | [Engineering guide](docs/handoff/IMPLEMENTATION_GUIDE.md) | Written 11 December. Paths checked, versions and counts older |
+| Database | [Database design](docs/DATABASE.md), [all tables](docs/reference/DATABASE-TABLES.md) | Current |
+| API | [API contract](docs/API-CONTRACT.md), [all addresses](docs/reference/API-ROUTES.md) | Current |
+| Web app | [Web README](apps/web/README.md), [all pages](docs/reference/WEB-PAGES.md) | Current |
+| Settings | [All settings](docs/reference/SETTINGS.md), [template](.env.example) | Current |
+| Sign-in | [AccessLobby integration](apps/api/src/auth/README.md), [sessions and upload recovery](docs/SESSION-UPLOAD-RECOVERY.md) | Current |
+| Moderation | [Moderation boundary](docs/MODERATION-BOUNDARY.md) | Accepted in part (M-036) |
+| Design | [Design documents](docs/design/README.md), [design system](docs/design/03-DESIGN-SYSTEM.md), [staff pages](docs/design/07-ADMIN-DOCTRINE.md) | Current, except the dated audits |
+| Quality and accessibility | [Standard](docs/quality/README.md), [gate](docs/quality/QUALITY-GATE.md), [audit](docs/quality/EXPERIENCE-AUDIT.md) | Current |
+
+### Money and the shop
+
+| Subject | Document |
+| --- | --- |
+| Shop system (Medusa) and connected stores | [Medusa](docs/commerce/MEDUSA.md), [order lifecycle](docs/commerce/ORDER-LIFECYCLE.md), [FLAIROC](docs/commerce/FLAIROC.md) |
+| Paying for plans | [Through Medusa](docs/BILLING-MEDUSA.md) (chosen), [Paystack](docs/BILLING-PAYSTACK.md), [WooCommerce](docs/BILLING-WOOCOMMERCE.md) (older, still available) |
+| Promote, ads and wallet | [Promotions](docs/commerce/PROMOTIONS.md), [wallet](docs/commerce/WALLET.md) |
+| Revenue and figures | [Revenue reporting](docs/commerce/REVENUE-REPORTING.md), [event dictionary](docs/analytics/EVENTS.md) |
+| Older shop work | [Commerce audit](docs/commerce/COMMERCE-AUDIT.md), [research](docs/commerce/RESEARCH-2026-12.md), [WordPress security](docs/commerce/HEADLESS-WORDPRESS-SECURITY.md), [tracking plugin](integrations/woocommerce/matlao-tracking/README.md) |
+| Ideas to test and reuse | [Experiments](docs/commerce/EXPERIMENTS.md), [peer reuse](docs/commerce/PEER-REUSE.md) |
+
+### Running it
+
+| Subject | Document |
+| --- | --- |
+| Servers, storage, backups, monitoring, staff rights | [Operations](docs/OPERATIONS.md) |
+| Production install, backup, restore, rollback | [Production runbook](docs/PRODUCTION-RUNBOOK.md) |
+| Merging, approvals, releases | [Delivery](docs/DELIVERY.md) |
+| Security rules for this public repository | [Security policy](docs/SECURITY.md) |
+| Test data on staging | [Staging test data](docs/testing/STAGING-TEST-DATA.md) |
+| What members are promised | [Policies and help](docs/legal/matlao/README.md) |
+
+### Records
+
+Kept because they are evidence. They describe their own date.
+
+- 9 to 11 December: [setup record](docs/STAGING-SETUP-RECORD-2026-12-09.md), [next steps](docs/STAGING-NEXT-STEPS.md), [validation](docs/VALIDATION.md), [launch gates](docs/LAUNCH-STATUS.md), [deployment handoff](docs/CURSOR-HANDOFF.md), [Cursor audit](cursor-handoff/README.md), [email verification](docs/ACCESSLOBBY-EMAIL-VERIFICATION.md), [social repair](docs/V10-SOCIAL-REPAIR-2026-12-10.md), [publication checks](docs/POST-REPAIR-ACCEPTANCE-2026-12-10.md), [Windows SSH](docs/WINDOWS-SSH.md).
+- Prototypes: [v10](docs/PROTOTYPE-V10-INTEGRATION.md) (the design reference), [v8](docs/PROTOTYPE-V8-INTEGRATION.md), [v7](docs/PROTOTYPE-V7-INTEGRATION.md).
+- Later: [launch assessment, 12 December](docs/launch/LAUNCH-ASSESSMENT-2026-12-12.md), [staging sign-in move, 15 December](docs/ACCESSLOBBY-NEW-STAGING-SWITCH.md), [cross-app adoption, 21 December](docs/quality/CHAMELEON-PORTFOLIO.md).
+
+## Looking for a usual document name
+
+| Usual name | Here |
+| --- | --- |
+| Vision, objectives, scope | [Project handoff](docs/handoff/PROJECT_HANDOFF.md#what-success-looks-like) |
+| Project history | [Project history](docs/retrospective/PROJECT_HISTORY.md) |
+| Project status, roadmap, backlog | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264), [implementation status](docs/handoff/IMPLEMENTATION_STATUS.md), [recommendations](docs/retrospective/RECOMMENDATIONS.md) |
+| Key and architectural decisions | [Decision log](docs/handoff/DECISIONS_LOG.md), [reviewed](docs/retrospective/TECHNICAL_DECISIONS.md) |
+| Development guide, coding standards, contributing | [Contributing](CONTRIBUTING.md) |
+| Testing strategy | [Contributing](CONTRIBUTING.md#tests) |
+| Build, deployment, CI/CD | [Delivery](docs/DELIVERY.md), [operations](docs/OPERATIONS.md) |
+| Dependency management | [Delivery](docs/DELIVERY.md#dependency-updates) |
+| Troubleshooting | [Operating guide](docs/handoff/OPERATING_GUIDE.md#diagnose-by-symptom), [traps](docs/retrospective/AI_AGENT_GUIDE.md#traps) |
+| Backup, disaster recovery | [Runbook](docs/PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers), [operations](docs/OPERATIONS.md) |
+| Known issues, technical debt | [Known issues](docs/retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md) (TD numbers), [experience audit](docs/quality/EXPERIENCE-AUDIT.md) (EA numbers) |
+| Lessons learned, best practices | [Lessons learned](docs/retrospective/LESSONS_LEARNED.md) (L numbers) |
+
+## Numbers used in the notes
+
+| Number | Means | Kept in |
+| --- | --- | --- |
+| M | A decision | [Decision log](docs/handoff/DECISIONS_LOG.md) |
+| EA | A finding about how a page works for people | [Experience audit](docs/quality/EXPERIENCE-AUDIT.md) |
+| XL | A lesson shared between apps | [Cross-app learning](docs/quality/CROSS-APP-LEARNING.md) |
+| L, TD, R | A lesson, a known issue, a recommendation | [Retrospective](docs/retrospective/README.md) |
+| Q | A question of the quality gate | [Quality gate](docs/quality/QUALITY-GATE.md) |
+
+## What is not here
+
+Passwords and keys, server addresses, private business plans, customer information and private conversations are kept by the owner, outside this public repository. A new team needs the owner's operations record and access to the services named in [operations](docs/OPERATIONS.md) before it can run the live app.

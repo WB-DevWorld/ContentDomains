@@ -1959,3 +1959,14 @@ The owner asked for everything that does not need them to be finished. These are
 - **Matlao does not write `cetech_seller` on a basket line.** Medusa's server does, and replaces anything a shop sends.
 - **Two corrections from the review of PR 283.** When a shop cannot be reached, the dollar shelf says so instead of "More products are coming". And "that strip stays in cedis" holds for Medusa's products only: a linked store that prices in dollars is remembered in dollars, as before.
 - **Not tried** against a Medusa that sends the field: none does yet. The tests use the value as the Bridge's code writes it.
+
+## M-159 · 24 December 2026 · One knowledge base, kept true with every change
+
+**Authority:** the owner, 24 December 2026, asked for everything known about Matlao to be complete, checked against the code and usable by a team that was not there, as a permanent rule rather than a single exercise. The owner named the three permanent files: the knowledge index, the maintenance rules and the lessons learned. How it is arranged is the agent's choice and open to change.
+
+- **[PROJECT_KNOWLEDGE_INDEX.md](../../PROJECT_KNOWLEDGE_INDEX.md) is the way in.** It links and does not repeat. Every document must be reachable from it, and each is marked current or a dated record.
+- **[DOCUMENTATION_MAINTENANCE.md](../../DOCUMENTATION_MAINTENANCE.md) holds the rules:** which document changes with which code, five labels for how sure a statement is, and the rhythm of reviews.
+- **The lessons stay in one file,** [docs/retrospective/LESSONS_LEARNED.md](../retrospective/LESSONS_LEARNED.md). A second copy at the root was rejected: two copies drift.
+- **Lists that code can produce are produced from code:** API addresses, pages, settings and database tables, in `docs/reference/`.
+- **A check runs with the tests** (`scripts/docs/check-docs.mjs`). On a pull request it refuses. On `main` it only reports, because two good changes can together leave a list out of date, and a list must not stop a release.
+- Alternatives left out: a documentation website (another thing to run), and one file for every usual document name (many would be near-empty; the index maps the names instead).

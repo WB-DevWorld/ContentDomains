@@ -1,0 +1,76 @@
+# Database design
+
+How Matlao's PostgreSQL 17 database is arranged and the rules for changing it. The complete list of tables and columns is generated: [Database tables](reference/DATABASE-TABLES.md). Read from the code at `50148c1`, 24 December 2026.
+
+## The areas
+
+One database belongs to Matlao. No other app reads or writes it, and Matlao reads no other app's database.
+
+| Area | Main tables | What to know |
+| --- | --- | --- |
+| People and accounts | `identities`, `accounts`, `account_memberships`, `auth_sessions`, `staff_roles` | A person (`identities`) is known by AccessLobby's issuer and subject, never by email. They act through an account, personal or organisation. Staff rights belong to the person, not to the account or its plan |
+| Posts | `posts`, `post_media`, `post_drafts`, `collections`, `article_versions`, `post_attachments` | A post needs photos or video, its own voice note, a collection, a subject and a small area. The voice note belongs to one post (M-015) |
+| Files | `media_assets`, `media_placements`, `storage_deletions` | A row for each upload. Originals stay in a private bucket; public copies are tracked in `media_placements` |
+| Offers and contact | `content_offerings`, `offering_areas`, `enquiries`, `enquiry_messages`, `offering_reviews` | A member's own products and services, and private messages about them |
+| Social and safety | `account_follows`, `post_likes`, `post_saves`, `post_comments`, `account_blocks`, `content_reports`, `moderation_actions`, `report_appeals` | A block is checked on every read that could show one person to the other |
+| Places | `places`, `place_sources`, `place_requests`, `place_import_runs` | A catalogue filled from GeoNames and CountryStateCity each week, after staff review |
+| Plans and money | `account_subscriptions`, `billing_invoices`, `billing_events`, `paystack_transactions`, `wallet_entries`, `wallet_topups`, `extra_team_seats` | A plan changes only on a payment checked with its provider. The wallet is a list of entries; the balance is their sum |
+| Shop | `shop_orders`, `shop_bag_items`, `shop_order_refunds`, `shop_hides`, `shop_store_terms`, `shop_store_charges` | Matlao's record of an order. The shop system (Medusa) stays the authority for stock, price and payment |
+| Promote and ads | `promotion_campaigns`, `promotion_impressions`, `promotion_ledger`, `ad_spots`, `ad_sponsorships` | Every charge is a ledger line tied to what was shown |
+| Bookings | `bookings`, `booking_payouts`, `booking_seller_ledger`, `offering_booking_fees` | See M-133 |
+| Rankings and research | `ranking_lists`, `ranking_entries`, `keyword_batches`, `keyword_records` | Each list names its sources |
+| Figures | `analytics_events`, `commerce_events`, `install_counts`, `survey_answers`, `intel_reports` | See the [event dictionary](analytics/EVENTS.md) |
+| Running the app | `jobs`, `platform_settings`, `commercial_settings`, `platform_secrets`, `audit_events`, `schema_migrations` | `jobs` is the queue between the API and the worker |
+
+```mermaid
+erDiagram
+  identities ||--o{ account_memberships : "acts through"
+  accounts ||--o{ account_memberships : "has members"
+  accounts ||--o{ posts : owns
+  accounts ||--o{ media_assets : owns
+  accounts ||--o{ content_offerings : sells
+  collections ||--o{ posts : groups
+  places ||--o{ posts : locates
+  posts ||--o{ post_media : shows
+  media_assets ||--o{ post_media : "used in"
+  posts ||--o{ post_attachments : offers
+  content_offerings ||--o{ post_attachments : "attached as"
+  content_offerings ||--o{ enquiries : "asked about"
+  enquiries ||--o{ enquiry_messages : contains
+  accounts ||--o| account_subscriptions : "is on a plan"
+  accounts ||--o{ wallet_entries : "credit history"
+  accounts ||--o{ shop_orders : places
+```
+
+The diagram shows the main links only.
+
+## Three logins
+
+| Login | May | Used by |
+| --- | --- | --- |
+| Administrator (`matlao_admin` by default) | Everything | Setting up an empty server, backups |
+| `matlao_migrator` | Change the structure | The migration step of a release |
+| `matlao_runtime` | Read and write rows. It cannot change staff rights, the migration history or past audit entries | The API and the worker |
+
+The API and worker check their own rights when they start and refuse to run with too many. [ops/migrate-and-grant.mjs](../ops/migrate-and-grant.mjs) gives the rights again after every migration.
+
+## Rules for a change
+
+1. **Never edit a migration that has been applied anywhere.** Its checksum is stored, and a changed file stops the next release.
+2. **Only add.** The previous version of the app must still work on the new structure, because a failed release puts the app back but not the database. To remove a column, stop using it in one release and drop it in a later one.
+3. **Take the next free number from whoever coordinates the work.** Numbers have gaps (for example nothing between 0080 and 0090) because they were reserved for parallel work. Files run in name order.
+4. **A new function needs a named grant** in `ops/migrate-and-grant.mjs`. Forgetting this broke lists on staging once ([L-03](retrospective/LESSONS_LEARNED.md#l-03)).
+5. **A new table with personal data joins the download and the deletion** in `apps/api/src/content/account-data.ts`, in the same change ([L-16](retrospective/LESSONS_LEARNED.md#l-16)).
+6. **New money columns hold the smallest unit** (pesewas) as whole numbers, named `*_minor`, with the currency beside them. The older plan invoices and the shop's orders and refunds hold decimal amounts (`numeric(12,2)`): never mix the two in one sum.
+7. **Repeating a request must be safe.** Writes that people can send twice carry a request id with a unique rule.
+8. **Think about size.** No list without a limit, and an index for each new way of searching. Migrations are not yet checked for long locks ([TD-15](retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#delivery-and-running)).
+9. Migrations, `database.ts` and `ops/` are owner paths: they wait for the owner's yes ([DELIVERY.md](DELIVERY.md#what-waits-for-the-owner)).
+10. Run `node scripts/docs/generate-reference.mjs` so the table list follows.
+
+## How it is tested
+
+- Most tests build the database in memory with pglite, from the same migrations. It runs as an administrator, so it cannot find missing rights.
+- CI then uses a real PostgreSQL 17: it creates the three logins, runs the migrations twice, checks the rights and runs [scripts/database-acceptance.mjs](../scripts/database-acceptance.mjs) as `matlao_runtime`.
+- **Production's dry run does not run migrations.** It checks the commit, its images and its settings ([scripts/deploy-production.sh](../scripts/deploy-production.sh)). Before a release with new migrations, run them on a restored copy of a recent backup and record the result.
+
+Backups and recovery: [production runbook](PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers) and [operations](OPERATIONS.md) for staging.

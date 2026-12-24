@@ -1,93 +1,74 @@
-# Matlao — production foundation
+# Matlao
 
-## Continue work
+Matlao is a social web app for sharing visual ideas. People post photos or video, explain them in their own voice, and others find the products and services nearby that make the idea real. Hair is the first subject. Anyone can take part.
 
-Start with [AGENTS.md](AGENTS.md), then the [master memory](docs/handoff/README.md),
-[implementation status](docs/handoff/IMPLEMENTATION_STATUS.md) and [decisions](docs/handoff/DECISIONS_LOG.md), in that order.
-Read and update the same files on the working branch. The [next-agent handoff](docs/handoff/README.md#mandatory-instructions-for-the-next-ai-agent)
-is ready to paste into a fresh session.
+It is live at [matlao.com](https://matlao.com) for invited members. What works today, and what is still being tested, is in the [launch status](https://github.com/WB-DevWorld/ContentDomains/issues/264).
 
-Matlao is a social PWA for sharing visual inspiration, conversation and local
-discovery. Anyone can participate. Hair is the first content domain.
+**Everything known about Matlao starts at the [knowledge index](PROJECT_KNOWLEDGE_INDEX.md).** To change something, read [Contributing](CONTRIBUTING.md). AI agents start with [AGENTS.md](AGENTS.md), then the [shared memory](docs/handoff/README.md#mandatory-instructions-for-the-next-ai-agent).
 
-The connected foundation originated from the reviewed Next.js v4 prototype.
-The latest cumulative frontend reference is v10. The v8 shell was committed
-earlier; v10 is retained for bounded connected integration. The owner clarified
-that the previous frontend exclusion was limited to that earlier prompt. **This is an integration candidate, not evidence of a live production
-deployment.** The production gate is documented in [Launch status](docs/LAUNCH-STATUS.md).
+## How it is put together
 
-## Engineering guides
+```mermaid
+flowchart LR
+  person([Member]) --> web["Web app<br/>Next.js"]
+  web --> api["API<br/>NestJS"]
+  api --> db[(PostgreSQL)]
+  worker["Worker<br/>media, articles, notices"] --> db
+  api --> files["Private files<br/>Backblaze B2"]
+  worker --> files
+  api --> partners["AccessLobby sign-in<br/>Medusa shop · Paystack"]
+```
 
-- [Project handoff and acceptance plan](docs/handoff/PROJECT_HANDOFF.md)
-- [Engineering guide](docs/handoff/IMPLEMENTATION_GUIDE.md) and [operating guide](docs/handoff/OPERATING_GUIDE.md)
-
-- [Cursor audit handoff](cursor-handoff/README.md) — dated 11 December audit; the living memory is [docs/handoff](docs/handoff/README.md)
-- [Cursor deployment handoff](docs/CURSOR-HANDOFF.md)
-- [Continue from the current staging state](docs/STAGING-NEXT-STEPS.md)
-- [Latest v10 prototype and connected integration map](docs/PROTOTYPE-V10-INTEGRATION.md)
-- [API contract](docs/API-CONTRACT.md)
-- [Architecture and scope](docs/ARCHITECTURE.md)
-- [Validation evidence and limits](docs/VALIDATION.md)
-- [Operations, backup and release](docs/OPERATIONS.md)
-- [Windows SSH access](docs/WINDOWS-SSH.md)
-- [AccessLobby integration](apps/api/src/auth/README.md)
-
-## Layout
-
-| Path | Responsibility |
+| Folder | What it holds |
 | --- | --- |
-| apps/web | Existing visual frontend; connected mode is the default |
-| apps/api | NestJS application, PostgreSQL migrations and durable worker |
-| ops | Separate API/worker and Next.js containers; isolated Compose stack |
-| scripts | Read-only host inventory, configuration checks, backup/restore and smoke checks |
-| .github/workflows | Tests, real PostgreSQL migration checks, container builds and immutable release images |
+| `apps/web` | The web app members and staff use. It installs like an app on a phone |
+| `apps/api` | The API, the background worker and the database migrations |
+| `ops` | Container images, Compose files, database logins and server timers |
+| `scripts` | Release, backup, checking and documentation tools |
+| `docs` | The documents, listed in the [index](PROJECT_KNOWLEDGE_INDEX.md) |
+| `integrations` | A small plugin for the older WooCommerce shop |
+| `references`, `cursor-handoff` | Earlier prototypes and a dated audit, kept as history |
 
-## Development
+## Quick start
 
-Use Node 24 and the root pnpm workspace.
+You need Node 24, Docker, and `ffmpeg` for uploads and some tests. No key or account is needed.
 
 ```bash
 corepack enable
 pnpm install --frozen-lockfile
-pnpm verify
 docker compose -f ops/compose.local.yml up -d
+pnpm --filter @matlao/api build
 ```
 
-Copy .env.example into a protected, untracked local environment file; use the
-local database connection from ops/compose.local.yml. Build the API before
-running migrations. Start the API and worker with that environment loaded.
-Local development uses NODE_ENV=development and APP_ORIGIN=http://localhost:3000.
-Use AUTH_MODE=disabled until an approved local callback registration exists;
-do not repurpose the staging client to bypass its registered callback checks.
-For the web development process set INTERNAL_API_ORIGIN=http://localhost:3001.
-AccessLobby settings must come from an approved development/staging client.
+Create a file called `.env` in the main folder. Git ignores it. The password is the one written in `ops/compose.local.yml`, which only works on your own computer.
+
+```dotenv
+NODE_ENV=development
+APP_ORIGIN=http://localhost:3000
+DATABASE_URL=postgresql://matlao:local-development-only@127.0.0.1:54329/matlao_test
+AUTH_MODE=disabled
+```
+
+Then start each part, the last three in windows of their own:
 
 ```bash
-pnpm --filter @matlao/api build
 node --env-file=.env apps/api/dist/migrate.js
 node --env-file=.env apps/api/dist/main.js
-# In another terminal:
 node --env-file=.env apps/api/dist/worker.js
-# In another terminal, with INTERNAL_API_ORIGIN set:
-pnpm dev:web
+INTERNAL_API_ORIGIN=http://127.0.0.1:3001 pnpm dev:web
 ```
 
-A missing identity provider or B2 configuration makes the corresponding operation
-unavailable; no browser-local account, admin role or payment is substituted.
+Open `http://localhost:3000`. You see Matlao as a signed-out visitor, with no posts. Sign-in, uploads, payments and AI need their own settings ([list](docs/reference/SETTINGS.md), [how to add them](docs/handoff/OPERATING_GUIDE.md#enable-only-the-integrations-under-test)). Without them the feature says it is unavailable. Nothing is imitated in the browser: there is no preview mode (M-016).
 
-## No preview mode
+## Check your work
 
-The web app has one build: the connected app backed by the API. The browser-local
-preview mode was removed on 11 December 2026 (M-016). The approved design
-reference is the v10 prototype in references/prototypes/v10, kept apart from
-the app. Old preview addresses open the "unavailable" page.
+```bash
+pnpm verify                          # API and web tests, builds and types
+node --test scripts/test/*.test.mjs  # release, approval and document rules
+```
 
-## Delivery intent
+Changes reach staging by themselves after they are merged. Each release to matlao.com needs the owner's approval of one exact commit ([delivery](docs/DELIVERY.md)).
 
-The original 11 December 2026 target for a controlled release remains subject to
-actual deployment and acceptance evidence. AccessLobby, B2, DNS, real signup,
-backups and a restore drill must pass before opening the corresponding journey.
-Paid plans, official checkout and promotion guarantees are not sold by this
-foundation. Keep these disabled until their independent money and fulfilment
-gates pass.
+## Security
 
+This repository is public. Never commit a key, a server address or anybody's personal details ([security policy](docs/SECURITY.md)). Report a vulnerability by email as described there, not in an issue.
