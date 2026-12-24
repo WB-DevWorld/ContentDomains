@@ -1827,3 +1827,14 @@ The comment box, the products and services on a post and on a profile, and the D
 - Known limit: hiding a product still waits for every store to answer.
 - Not changed: Matlao's original WooCommerce shop is still read as before, and pages wait for it when it is connected.
 - **The bag step shows the returns promise again (M-152).** Checkout in three steps had dropped it with the shop facts.
+
+### M-124 addendum · 24 December 2026 · Two currencies and several sellers: how Matlao would show them (proposed, not built)
+
+**Authority:** the owner's decision of 24 December 2026, passed on by the ERPNext, PIM and Bridge team: on Matlao, Consolidated Businesses sells in cedis and a second company sells in US dollars; anyone anywhere may buy from either; the currency decides the seller, not the country; CETECH Ghana may also sell directly; one product can have several sellers in one shop. Everything below is the agent's proposal in answer to that team's question. Nothing is built until they send the exact fields. The 26 December opening does not change: cedis, Consolidated Businesses.
+
+- **Where the currency is chosen.** A Cedis / US dollars control in the shop bar, on every shop page, signed in or not. It is the same choice as Settings › Country and currency (M-129), which today affects plans only. The country may suggest the first currency and never locks it. Matlao shows only prices the seller set in that currency, never a converted one. The bag keeps the currency and seller each item was added with.
+- **How the seller shows.** One page for each product. "Sold by" beside the price, on the card, in the bag, above Pay, on the order and on the receipt. Other sellers in the same currency are listed on the product page, each with its price and delivery. The owner of the goods (`owner`) is never shown as the seller.
+- **Cedis alone do not name one seller**, because CETECH Ghana also sells in cedis. Which seller shows first is the owner's choice (recommended: Consolidated Businesses).
+- **Two sellers in one bag.** Recommended: each seller is paid separately, with its own order. This would narrow the 21 December rule (one basket, one payment, whoever owns the goods) to one payment for each seller. The owner's choice.
+- **What the code assumes today** (read at `4c40f91`): one seller for each store (`seller`, default `cb`), and a product of any other company is left out; the first Medusa region in `ghs`; `GHS` written on products, orders and the paid-amount check; bag lines shown in cedis; delivery in Ghana only. So another company's products or dollar prices should not appear before Matlao is ready, but a second cedi region could change which prices Matlao reads, because it takes the first one Medusa returns.
+- **Also needed before it opens:** the shop terms, returns policy and privacy notice name Consolidated Businesses as the only seller.
