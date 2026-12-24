@@ -1,0 +1,10 @@
+[Unit]
+Description=Matlao storage report for staging, before and after the server's nightly image cleanup
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 UTC
+OnCalendar=*-*-* 23:20:00 UTC
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,24 @@
+[Unit]
+Description=Matlao storage report for staging (read-only, M-160)
+After=docker.service
+
+[Service]
+Type=oneshot
+Environment=MATLAO_DEPLOY_CONF=/etc/matlao/deploy.conf
+ExecStart=/usr/bin/python3 -I /usr/local/lib/matlao-storage/matlao-storage.py report
+TimeoutStartSec=15min
+# The server is shared: give way to every app, build and backup.
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryMax=256M
+# The whole server is read-only to this job except its own report folder (docs/STORAGE.md).
+ProtectSystem=strict
+ReadWritePaths=/opt/matlao/staging/storage
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost

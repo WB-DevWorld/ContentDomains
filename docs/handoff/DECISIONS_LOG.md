@@ -1979,3 +1979,14 @@ The owner asked for everything that does not need them to be finished. These are
 - **The architecture page was written again from the code.** The page of 9 December moved to `docs/archive/` unchanged apart from a line at its top and its links. A heading that this log links to was kept on the new page.
 - **Standards are read as "in place", "partly" or "missing", with evidence.** The project claims no certificate and no compliance.
 - **Releases are a short list named by commit.** Version numbers and a long changelog were rejected: members always have the newest version, and the merged pull requests already hold the detail.
+
+## M-160 · 24 December 2026 · Storage is managed as a lasting capability, and starts by only reading
+
+**Authority:** the owner, 24 December 2026, asked for a permanent storage lifecycle capability instead of a cleanup: an audit first, then a proposal, then stages that begin with read-only discovery and dry-run reports. The owner named eight things that tests must show before any cleanup mechanism exists, and said reliability and people's data are never traded for a lower number. How it is built is the agent's choice and open to change.
+
+- **Stage 1 is a program that cannot delete** ([docs/STORAGE.md](../STORAGE.md)). It allows six read-only Docker commands and writes only its own report.
+- **Unknown means protected.** Volumes, settings copies, build cache and other teams' items are never candidates. Backups are not either, until a copy off the server is proven.
+- **"Unused" is not "unneeded".** A release waiting to go live has no container. Anything newer than the running release, or named by a way back, stays.
+- **A plan is checked again by identity just before it could be used,** lasts 24 hours, and is refused if it was edited or made elsewhere.
+- **The program that deletes comes later and must pass the same eight points itself.** Passing them with a program that only reads is not proof for one that deletes.
+- Alternatives left out: Docker's own "remove everything unused" command (it cannot tell a way back from waste), and a central service (two servers do not need one).

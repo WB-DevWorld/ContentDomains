@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "about": "Storage policy (stage 1: report only). Nothing reads this file to delete anything. See docs/STORAGE.md.",
+  "environments": {
+    "staging": { "keepReleases": 3, "minAgeHours": 24, "dumpsDaily": 14, "dumpsWeekly": 8, "diskWarnPercent": 70, "diskHighPercent": 80 },
+    "production": { "keepReleases": 5, "minAgeHours": 168, "dumpsDaily": 30, "dumpsWeekly": 12, "diskWarnPercent": 70, "diskHighPercent": 80 }
+  },
+  "planLifetimeHours": 24,
+  "maxCandidateShare": 0.9,
+  "buildCacheCapGB": 10
+}

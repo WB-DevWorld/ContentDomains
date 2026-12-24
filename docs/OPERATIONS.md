@@ -273,7 +273,8 @@ check or build) is given up after three attempts (`deploy-attempts`). A commit w
 checks at all shows `ci=none` in the status file and waits for the next merge; fix the cause, then retry by hand with `--sha`. After a
 successful release the script keeps the three newest build folders and Matlao image tags
 (`MATLAO_KEEP_RELEASES`, at least 2, always including the running and previous release).
-Blobs in the local registry are not garbage-collected; watch free disk space.
+Blobs in the local registry are not garbage-collected; watch free disk space, and see
+[Storage lifecycle](STORAGE.md) for the read-only report (M-160).
 A release does not start with less than `MATLAO_MIN_FREE_MB` (4,000) free; the status file
 then says "waiting for disk space", and the timer tries again by itself once there is room.
 
