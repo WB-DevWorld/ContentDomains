@@ -6,7 +6,7 @@ import Icon from "@/components/Icon";
 import type { Post, PublicProfile } from "./contracts";
 import { api, errorText } from "./api";
 import { postPhotoPath } from "./media-selection";
-import { postPath, signInPath } from "./mode";
+import { keyQuery, postPath, signInPath } from "./mode";
 import { useSession } from "./session";
 import { referralKeyFor, withReferral } from "./referral";
 import { socialReadDecision, uncertainSocialWrite, unconfirmedSocialWrite } from "./social-recovery";
@@ -47,9 +47,9 @@ async function confirmFollow(accountId: string, signal: AbortSignal) {
   } catch { return null; }
 }
 
-async function confirmPost(postId: string, signal: AbortSignal) {
+async function confirmPost(postId: string, signal: AbortSignal, linkKey?: string) {
   try {
-    const result = await api<{ post: Post }>("/api/posts/" + encodeURIComponent(postId), { signal });
+    const result = await api<{ post: Post }>("/api/posts/" + encodeURIComponent(postId) + keyQuery(linkKey), { signal });
     return { liked: Boolean(result.post.liked), likeCount: result.post.likeCount ?? 0, saved: Boolean(result.post.saved) };
   } catch { return null; }
 }
@@ -144,6 +144,8 @@ export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Pos
   const [status, setStatus] = useState("");
   const [manualUrl, setManualUrl] = useState("");
   const title = post.caption || "Post by " + post.author.displayName;
+  // Saved keeps no link key, so a post shared by link only could not be opened again from there.
+  const canSave = !linkKey || post.visibility !== "link" || Boolean(post.saved) || saved || session?.account.id === post.accountId;
   useEffect(() => {
     setLiked(Boolean(post.liked));
     setLikeCount(post.likeCount ?? 0);
@@ -181,7 +183,7 @@ export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Pos
     setBusy(kind); setStatus("");
     try {
       if (kind === "like") {
-        const result = await api<{ liked: boolean; likeCount: number }>("/api/posts/" + encodeURIComponent(post.id) + "/like", { method: next ? "POST" : "DELETE", csrfToken, signal: attempt.controller.signal });
+        const result = await api<{ liked: boolean; likeCount: number }>("/api/posts/" + encodeURIComponent(post.id) + "/like" + keyQuery(linkKey), { method: next ? "POST" : "DELETE", csrfToken, signal: attempt.controller.signal });
         if (!action.current(attempt)) return;
         setLiked(result.liked); setLikeCount(result.likeCount);
         window.dispatchEvent(new CustomEvent("matlao:like", { detail: { scope: attempt.scope, postId: post.id, liked: result.liked, likeCount: result.likeCount } }));
@@ -198,7 +200,7 @@ export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Pos
       if (!uncertainSocialWrite(error)) { setStatus(errorText(error)); return; }
       action.openForNewerAction(attempt);
       setBusy("");
-      const confirmed = await confirmPost(post.id, attempt.controller.signal);
+      const confirmed = await confirmPost(post.id, attempt.controller.signal, linkKey);
       const decision = socialReadDecision(action.current(attempt), confirmed);
       if (decision === "ignore") return;
       if (decision === "uncertain" || !confirmed) { setStatus(unconfirmedSocialWrite); return; }
@@ -224,13 +226,13 @@ export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Pos
       <button type="button" className={"ma-social-icon ma-like" + (liked ? " ma-is-liked" : "")} aria-pressed={liked} aria-describedby={likeCountId} aria-label={(liked ? "Unlike " : "Like ") + title} disabled={Boolean(busy)} onClick={() => void mutate("like", !liked)}>
         <Glyph name="like" filled={liked} /><span id={likeCountId}>{likeCount}<span className="ma-social-sr"> likes</span></span>
       </button>
-      <Link className="ma-social-icon ma-comments" href={postPath(post.id) + "#comments"} aria-label={"Open comments on " + title + ", " + (post.commentCount ?? 0) + " comments"}>
+      <Link className="ma-social-icon ma-comments" href={postPath(post.id, linkKey) + "#comments"} aria-label={"Open comments on " + title + ", " + (post.commentCount ?? 0) + " comments"}>
         <Glyph name="comments" /><span>{post.commentCount ?? 0}</span>
       </Link>
       <button type="button" className="ma-social-icon ma-share" aria-label={"Share " + title} title="Share" onClick={() => void share()}><Glyph name="share" /></button>
-      <button type="button" className={"ma-social-icon ma-social-bookmark" + (saved ? " ma-is-kept" : "")} aria-pressed={saved} aria-label={(saved ? "Unsave " : "Save ") + title} title={saved ? "Remove from saved" : "Save"} disabled={Boolean(busy)} onClick={() => void mutate("save", !saved)}>
+      {canSave && <button type="button" className={"ma-social-icon ma-social-bookmark" + (saved ? " ma-is-kept" : "")} aria-pressed={saved} aria-label={(saved ? "Unsave " : "Save ") + title} title={saved ? "Remove from saved" : "Save"} disabled={Boolean(busy)} onClick={() => void mutate("save", !saved)}>
         <Glyph name="bookmark" filled={saved} />
-      </button>
+      </button>}
     </div>
     {more}
     {(status || manualUrl) && <p className="ma-social-feedback" role="status">{status}{manualUrl && <input readOnly value={manualUrl} aria-label="Post link" onFocus={event => event.target.select()} />}</p>}

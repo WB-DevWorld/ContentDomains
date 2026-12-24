@@ -6,7 +6,7 @@ import { orderComments, reportReasons, type Comment } from "./comment-model";
 import type { Page } from "./contracts";
 import { MentionPicker } from "./MentionPicker";
 import { MAX_MENTIONS, mentionBeingTyped, mentionParts, mentionsFull, withMention } from "./mentions";
-import { postPath, profilePath, signInPath } from "./mode";
+import { keyQuery, postPath, profilePath, signInPath } from "./mode";
 import { GuestCreate } from "./guest-prompt";
 import { useResource } from "./resource";
 import { postCommentsPath } from "./page-paths";
@@ -82,7 +82,7 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
     if (request.current?.payload !== encoded) request.current = { payload: encoded, id: crypto.randomUUID() };
     setBusy(true); setIssue(""); setPosted("");
     try {
-      const created = (await api("/api/posts/" + encodeURIComponent(postId) + "/comments", { method: "POST", csrfToken: session.csrfToken, body: { ...value, clientRequestId: request.current.id } })) as { comment?: Comment } | undefined;
+      const created = (await api("/api/posts/" + encodeURIComponent(postId) + "/comments" + keyQuery(linkKey), { method: "POST", csrfToken: session.csrfToken, body: { ...value, clientRequestId: request.current.id } })) as { comment?: Comment } | undefined;
       // Show the new comment even when it falls beyond the pages loaded so far.
       const comment = created?.comment;
       if (comment?.id) setExtra(previous => [...previous.filter(item => item.id !== comment.id), comment]);
@@ -109,7 +109,7 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
           <div className="ma-note-actions">
             {session ? <button type="button" onClick={() => { setReplyTo(comment); setPosted(""); editor.current?.focus(); }}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></button>
               : status !== "loading" && <a href={signInPath(here)}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></a>}
-            {session && comment.author.id !== session.account.id && <ReportMember kind="comment" id={comment.id} label="Report" title={"Report " + comment.author.displayName + "’s comment"} />}
+            {session && comment.author.id !== session.account.id && <ReportMember kind="comment" id={comment.id} linkKey={linkKey} label="Report" title={"Report " + comment.author.displayName + "’s comment"} />}
             {session && comment.author.id === session.account.id && <DeleteComment commentId={comment.id} onDeleted={changed} />}
             <ModerationPanel compact kind="comment" id={comment.id} onChanged={resource.reload} />
           </div>
@@ -180,7 +180,7 @@ export function InlineReport({ label, title, intro, ariaLabel, signInHref, maxDe
   </div>;
 }
 
-export function ReportPost({ postId, attachmentId, label = "Report this post", returnTo }: { postId: string; attachmentId?: string; label?: string; returnTo?: string }) {
+export function ReportPost({ postId, attachmentId, label = "Report this post", returnTo, linkKey }: { postId: string; attachmentId?: string; label?: string; returnTo?: string; linkKey?: string }) {
   const { session } = useSession();
   const request = useRef<{ payload: string; id: string } | null>(null);
   return <InlineReport label={attachmentId ? "Report" : label} title={label} signInHref={signInPath(returnTo ?? postPath(postId))}
@@ -190,7 +190,7 @@ export function ReportPost({ postId, attachmentId, label = "Report this post", r
       const body = { ...value, ...(attachmentId ? { attachmentId } : {}) };
       const payload = JSON.stringify(body);
       if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
-      await api("/api/posts/" + encodeURIComponent(postId) + "/reports", { method: "POST", csrfToken: session.csrfToken, body: { ...body, clientRequestId: request.current.id } });
+      await api("/api/posts/" + encodeURIComponent(postId) + "/reports" + keyQuery(linkKey), { method: "POST", csrfToken: session.csrfToken, body: { ...body, clientRequestId: request.current.id } });
       request.current = null;
     }} />;
 }
@@ -199,11 +199,11 @@ export function ReportPost({ postId, attachmentId, label = "Report this post", r
  * Report someone else's comment or profile (launch checklist 2.3). Staff see the
  * reason in Moderation; the reporter is told when it has been reviewed.
  */
-export function ReportMember({ kind, id, label, title, startOpen }: { kind: "comment" | "profile"; id: string; label: string; title: string; startOpen?: boolean }) {
+export function ReportMember({ kind, id, label, title, startOpen, linkKey }: { kind: "comment" | "profile"; id: string; label: string; title: string; startOpen?: boolean; linkKey?: string }) {
   const { session } = useSession();
   return <InlineReport startOpen={startOpen} label={label} title={title} maxDetails={2000} signInHref={kind === "profile" ? signInPath(profilePath(id)) : undefined}
     intro={kind === "comment" ? "Matlao staff will read it with the post around it." : "Matlao staff will look at the name, photo and bio."}
-    send={async value => { if (session) await api(reportMemberPath(kind, id), { method: "POST", csrfToken: session.csrfToken, body: value }); }} />;
+    send={async value => { if (session) await api(reportMemberPath(kind, id) + keyQuery(linkKey), { method: "POST", csrfToken: session.csrfToken, body: value }); }} />;
 }
 
 export function reportMemberPath(kind: "comment" | "profile", id: string) {

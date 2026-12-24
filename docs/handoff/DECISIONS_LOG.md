@@ -1828,11 +1828,15 @@ The comment box, the products and services on a post and on a profile, and the D
 - Not changed: Matlao's original WooCommerce shop is still read as before, and pages wait for it when it is connected.
 - **The bag step shows the returns promise again (M-152).** Checkout in three steps had dropped it with the shop facts.
 
+### M-153 addendum · 23 December 2026 · Taking part in posts shared by link
+
+A member who opened a post with its link can now comment, like and report there, as M-037 meant ("anyone with the link"); the link is checked on every request. Save is not offered to them, because Saved keeps no link and could not open the post again. Agent's choice, open to change. No migration.
+
 ### M-150 addendum · 23 December 2026 · Only real money starts a real plan
 
-**Authority:** a gap the Medusa team found before launch. The behaviour is the agents' choice and waits for the owner's approval of the change.
+**Authority:** a gap the Medusa team found before launch. The behaviour is the agents' choice. The owner allowed the pending pull requests, this one (PR 275) among them, to be merged on 24 December at 02:19 UTC.
 
 - **The gap.** Medusa did not say whether a payment was made with Paystack's test or live key, so in live mode a test payment for the exact amount would have started a real plan. Nobody was affected: plans are closed on matlao.com.
 - **Now** Medusa sends `payment_mode` with each payment. In live mode Matlao shows a payment page and starts a plan only for `live`. Otherwise checkout is refused before anyone pays, and a payment already made goes to staff. In test mode it needs `test`, and still accepts a Medusa that does not send the field.
 - **A plan that has already started** is sent to staff only in live mode, when Medusa clearly says it was test money, and is never changed automatically.
-- **No fixed time for plans.** The entry above mentions a proposed yes or no on 24 December at 18:00. The launch work reported on 23 December that the owner no longer wants set times; plans are decided once one has been paid on staging with a test card.
+- **No fixed time for plans.** The first M-150 entry mentions a proposed yes or no on 24 December at 18:00. The launch work reported on 23 December that the owner no longer wants set times; plans are decided once one has been paid on staging with a test card.
