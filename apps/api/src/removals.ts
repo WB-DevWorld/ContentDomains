@@ -19,7 +19,7 @@ import { HIDDEN_KINDS, applyHidden } from './removals-hidden.js';
  * key needs no extra right.
  */
 
-export type Removal = { id: string; kind: string; subject: string; other: string | null; state: string; detail: { requestedAt?: string; dueAt?: string; what?: string; store?: string; target?: string }; at: string };
+export type Removal = { id: string; kind: string; subject: string; other: string | null; state: string; detail: { requestedAt?: string; dueAt?: string; what?: string; store?: string; target?: string; from?: string }; at: string };
 type Database = Pick<DatabaseService, 'query' | 'transaction'>;
 export type RemovalStore = { read(day: string): Promise<Removal[]>; write(day: string, items: Removal[]): Promise<void> };
 export type CaughtUp = { missing: number; applied: number; alreadySo: number; failed: number };
@@ -57,7 +57,11 @@ export function removalStore(s3: Pick<S3Client, 'send'>, bucket: string, origin:
   };
 }
 
-/** Copies new rows out. Adds to a day's file and never takes from it, so an older database cannot erase newer removals. */
+/**
+ * Copies new rows out. A day's file keeps the last state of each thing, which is all applyRemovals
+ * uses, so it does not grow when someone changes one thing many times. An older database cannot
+ * erase newer removals: the later note stays, whoever wrote it.
+ */
 export async function exportRemovals(db: Database, store: RemovalStore): Promise<number> {
   return db.transaction(async (client) => {
     if (!(await client.query<{ ok: boolean }>('SELECT pg_try_advisory_xact_lock($1) AS ok', [EXPORT_LOCK])).rows[0]?.ok) return 0;
@@ -68,9 +72,7 @@ export async function exportRemovals(db: Database, store: RemovalStore): Promise
     let written = 0;
     for (const day of days) {
       const fresh = rows.filter((row) => dayOf(row.at) === day);
-      const all = new Map((await store.read(day)).map((item) => [item.id, item]));
-      for (const row of fresh) all.set(row.id, row);
-      await store.write(day, [...all.values()]);
+      await store.write(day, [...lastStates([...await store.read(day), ...fresh]).values()]);
       await client.query('UPDATE removal_log SET exported_at=now() WHERE id=ANY($1::uuid[])', [fresh.map((row) => row.id)]);
       written += fresh.length;
     }
@@ -97,9 +99,9 @@ const subjectKey = (item: Pick<Removal, 'kind' | 'subject' | 'other'>) => `${ite
 /**
  * Cancelled deletions first, so that none is carried out and a new request finds no open one. Then
  * deleted accounts: that clears everything they wrote, which removing post by post does not. Then the
- * rest, with collections after the posts they held. Deactivated accounts come after their posts, so
- * that a post the member made private is not marked as one that only the deactivation hid. A
- * suspension comes after both, because it leaves a deactivation as it is.
+ * rest, with collections after the posts they held. Deactivated accounts come
+ * after their posts, and suspensions after both. Their times say the same, except for what 0126 found:
+ * all of that has one time.
  */
 const LAST = ['collection', 'account_deactivated', 'account_suspended'];
 const rank = (item: Removal) => item.kind === 'account_deletion' ? ['cancelled', 'completed'].indexOf(item.state) + (item.state === 'requested' ? 3 : 0) : 4 + LAST.indexOf(item.kind);
@@ -107,13 +109,18 @@ const rank = (item: Removal) => item.kind === 'account_deletion' ? ['cancelled',
 const FINAL = ['back', 'public', 'link', 'person', 'private', 'owner', 'moderation', 'blocked', 'requested', 'archived', 'returned', 'hidden', 'removed', 'cancelled', 'deleted', 'completed'];
 const later = (a: Removal, b: Removal) => a.at !== b.at ? a.at > b.at : FINAL.indexOf(a.state) > FINAL.indexOf(b.state);
 
-/** Applies the last known state of each thing, then remembers the rows. Safe to run again. */
-export async function applyRemovals(db: Database, missing: readonly Removal[]): Promise<CaughtUp> {
+function lastStates(items: readonly Removal[]) {
   const last = new Map<string, Removal>();
-  for (const item of missing) {
+  for (const item of items) {
     const seen = last.get(subjectKey(item));
     if (!seen || later(item, seen)) last.set(subjectKey(item), item);
   }
+  return last;
+}
+
+/** Applies the last known state of each thing, then remembers the rows. Safe to run again. */
+export async function applyRemovals(db: Database, missing: readonly Removal[]): Promise<CaughtUp> {
+  const last = lastStates(missing);
   const result: CaughtUp = { missing: missing.length, applied: 0, alreadySo: 0, failed: 0 };
   const failed = new Set<string>();
   for (const item of [...last.values()].sort((a, b) => rank(a) - rank(b) || (a.at < b.at ? -1 : 1))) {

@@ -232,3 +232,75 @@ test('a backup made between the two migrations is covered, and unchanged lists a
   assert.deepEqual(await shares(old, shared.id), [kofi.accountId]);
   assert.equal(await token(old, linked.id), link);
 });
+
+test('coming back on the restored copy before the files are read does not open a closed post (M-166)', async () => {
+  const db = await backup({ pg: base }), { store } = storage(), data = new AccountDataService(db);
+  const [own, held] = [await person(db, 'Own choice'), await person(db, 'Held')], [mine, theirs] = [await post(db, own), await post(db, held)];
+  await data.deactivate(own);
+  await holdSuspended(db, ISSUER, held.identityId, new Date(Date.now() - 1000));
+  await tick(db, store);
+  const old = await backup(db);
+  const admitted = (copy: any) => liftSuspension(copy, held.accountId, new Date());
+  await data.reactivate(own); await admitted(db);
+  for (const [who, p] of [[own, mine], [held, theirs]] as const) await new ContentService(db).setPostVisibility(who, p.id, { visibility: 'private' });
+  await tick(db, store);
+  await new AccountDataService(old).reactivate(own); await admitted(old);
+  assert.equal(await seen(old, mine.id), 'public');
+  await tick(old, store);
+  for (const p of [mine, theirs]) assert.equal(await seen(old, p.id), 'private');
+});
+
+test('posts go on following their collection, whose list needs one note a person (M-166)', async () => {
+  const db = await backup({ pg: base }), { store, objects } = storage(), content = new ContentService(db);
+  const [ama, kofi, esi] = [await person(db, 'Ama'), await person(db, 'Kofi'), await person(db, 'Esi')];
+  const list = (...who: Person[]) => ({ visibility: 'person', sharedWithAccountIds: who.map(p => p.accountId) });
+  const [listed, later, opened, linked] = [await post(db, ama), await post(db, ama), await post(db, ama), await post(db, ama)];
+  const second = await post(db, ama, listed.collection), leaves = await post(db, ama, linked.collection);
+  await content.setCollectionVisibility(ama, listed.collection, { ...list(kofi, esi), applyTo: 'everything' });
+  await content.setCollectionVisibility(ama, later.collection, list(kofi));
+  await content.setPostVisibility(ama, later.id, list(kofi, esi));
+  await content.setCollectionVisibility(ama, opened.collection, { visibility: 'public', applyTo: 'everything' });
+  await content.setCollectionVisibility(ama, linked.collection, { visibility: 'link', applyTo: 'everything' });
+  await db.query("UPDATE media_assets SET visibility='person' WHERE id=$1", [listed.asset]);
+  for (const who of [kofi, esi]) await db.query('INSERT INTO media_shares(asset_id,account_id) VALUES($1,$2)', [listed.asset, who.accountId]);
+  await tick(db, store);
+  const old = await backup(db), collectionLink = await token(old, linked.collection, 'collections'), postLink = await token(old, leaves.id);
+
+  await content.setCollectionVisibility(ama, listed.collection, list(kofi));
+  await content.setCollectionVisibility(ama, later.collection, { ...list(kofi), applyTo: 'everything' });
+  await content.setCollectionVisibility(ama, opened.collection, list(kofi));
+  await content.setPostVisibility(ama, leaves.id, { visibility: 'link' });
+  await content.setCollectionVisibility(ama, linked.collection, { visibility: 'link', newLink: true });
+  await db.query('DELETE FROM media_shares WHERE asset_id=$1 AND account_id=$2', [listed.asset, esi.accountId]);
+  const notes = (await db.query("SELECT kind FROM removal_log WHERE exported_at IS NULL AND state='removed' ORDER BY kind")).rows.map((r: any) => r.kind);
+  assert.deepEqual(notes, ['collection_share', 'media_share']);
+  await tick(db, store);
+  await tick(old, store);
+
+  for (const p of [listed, second]) assert.deepEqual(await shares(old, p.id), [kofi.accountId]);
+  assert.deepEqual(await shares(old, later.id), [], 'its own longer list no longer counts');
+  assert.equal(await seen(old, opened.id), 'person');
+  assert.deepEqual((await old.query('SELECT account_id FROM media_shares')).rows.map((r: any) => r.account_id), [kofi.accountId]);
+  assert.notEqual(await token(old, linked.collection, 'collections'), collectionLink);
+  assert.notEqual(await token(old, leaves.id), postLink);
+  assert.equal((await one(old, 'SELECT privacy_from FROM posts WHERE id=$1', leaves.id)).privacy_from, 'own');
+  // Sharing the collection again reaches its posts, as before.
+  await new ContentService(old).setCollectionVisibility(ama, opened.collection, list(kofi));
+  assert.deepEqual(await shares(old, opened.id), [kofi.accountId]);
+  // Changing one thing many times does not make the file longer.
+  for (const visibility of ['public', 'private', 'public', 'private']) await content.setPostVisibility(ama, leaves.id, { visibility });
+  await tick(db, store);
+  const kept = [...objects.values()].flatMap(file => JSON.parse(file).removals).filter((item: any) => item.subject === leaves.id && item.kind === 'post_privacy');
+  assert.deepEqual(kept.map((item: any) => item.state), ['private']);
+});
+
+test('a choice about hidden things made after the restore wins over the older note (M-166)', async () => {
+  const db = await backup({ pg: base }), { store } = storage(), owner = await person(db, 'Owner'), p = await post(db, owner);
+  await tick(db, store);
+  const old = await backup(db);
+  await new ContentService(db).setPostVisibility(owner, p.id, { visibility: 'private' });
+  await tick(db, store);
+  for (const visibility of ['private', 'public']) await new ContentService(old).setPostVisibility(owner, p.id, { visibility });
+  await tick(old, store);
+  assert.equal(await seen(old, p.id), 'public');
+});

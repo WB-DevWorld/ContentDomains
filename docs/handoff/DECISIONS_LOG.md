@@ -2001,6 +2001,7 @@ The owner asked for everything that does not need them to be finished. These are
 
 - **What it adds** (migration 0126, its own pull request on top of the first): who may see a post, collection or file, people taken off a share list, accounts deactivated by the member or staff or suspended in AccessLobby, profiles staff hid or cleared, and products staff hid from the shop. It replaces "not covered" in M-166 for these.
 - **It only ever shows less.** Something opened after the backup stays closed until the member or staff open it again.
-- **No link, name, list of people or reason leaves the database.** So something newly shared with chosen people comes back with an empty list, a replaced link becomes another new link, and a moderator's reason reads as not known.
+- **No link, name, list of the people something is shared with, or reason leaves the database,** only the ids of people taken off a list. So something newly shared with chosen people comes back with an empty list, a replaced link becomes another new link, and a moderator's reason reads as not known.
 - **Changing a share list now removes only the people taken off,** instead of everyone first. Otherwise adding one person would have been noted as removing all of them.
-- **A post the member closed is not opened by a deactivation that ends,** also when the backup says that only the deactivation hid it.
+- **A post the member closed is not opened by a deactivation that ends,** also when the backup says that only the deactivation hid it, and also when the member came back on the restored copy before the files were read.
+- **From the independent review:** posts that follow a collection are left to the collection's note, because one note for each person and post made shortening a long list on a large collection slow, and at 4,000 posts impossible. A day's file keeps only the last state of each thing.

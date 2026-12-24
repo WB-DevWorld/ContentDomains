@@ -32,7 +32,10 @@ export async function applyHidden(client: SqlClient, item: Removal): Promise<boo
   if (PRIVACY[kind]) return narrow(client, item);
   if (SHARE[kind]) {
     const { table, column } = SHARES[SHARE[kind]];
-    return run(`DELETE FROM ${table} WHERE ${column}=$1 AND account_id=$2`, [id, other]);
+    const gone = await run(`DELETE FROM ${table} WHERE ${column}=$1 AND account_id=$2`, [id, other]);
+    // Posts that follow the collection have a copy of its list, and no note of their own.
+    const posts = kind === 'collection_share' && await run("DELETE FROM post_shares s USING posts p WHERE p.id=s.post_id AND p.collection_id=$1 AND p.privacy_from='collection' AND s.account_id=$2", [id, other]);
+    return gone || posts;
   }
   if (kind === 'account_deactivated' && (state === 'owner' || state === 'moderation')) {
     const changed = await run(`UPDATE accounts SET deactivated_profile_status=CASE WHEN deactivated_at IS NULL THEN profile_status ELSE deactivated_profile_status END,
@@ -62,7 +65,7 @@ export async function applyHidden(client: SqlClient, item: Removal): Promise<boo
 }
 
 /** Who may see a post, collection or file: at most the people who could at the end. */
-async function narrow(client: SqlClient, { kind: noted, subject: id, state, at }: Removal): Promise<boolean> {
+async function narrow(client: SqlClient, { kind: noted, subject: id, state, at, detail }: Removal): Promise<boolean> {
   if (!['private', 'person', 'link'].includes(state)) throw new Error(`Unknown removal: ${noted} ${state}.`);
   const { kind, table, live } = PRIVACY[noted];
   const now = (await client.query<{ visibility: string }>(`SELECT ${kind === 'media' ? "CASE WHEN privacy_from='post' THEN 'public' ELSE visibility END" : 'visibility'} AS visibility FROM ${table} WHERE id=$1 AND ${live} FOR UPDATE`, [id])).rows[0]?.visibility;
@@ -73,7 +76,8 @@ async function narrow(client: SqlClient, { kind: noted, subject: id, state, at }
   if (at === NOTED && now === state) return false;
   // The list of people and the link are not in the files, and the backup's may be the ones that were
   // taken away. So the list starts empty and the link is new; the owner can share it again.
-  const own = kind === 'collection' ? '' : ",privacy_from='own',updated_at=now()";
+  // A post that still followed its collection at the end goes on doing so.
+  const own = kind === 'collection' ? '' : `${kind === 'post' && detail.from === 'collection' ? '' : ",privacy_from='own'"},updated_at=now()`;
   await client.query(`UPDATE ${table} SET visibility=$2,link_token=$3,shared_with_account_id=NULL${own}${kind === 'post' ? ',hidden_by_deactivation=false' : ''} WHERE id=$1`, [id, state, state === 'link' ? newLinkToken() : null]);
   await client.query(`DELETE FROM ${SHARES[kind].table} WHERE ${SHARES[kind].column}=$1`, [id]);
   return true;
