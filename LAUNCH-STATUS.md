@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 20:12 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 19:46
+**Last updated:** 24 Dec 2026, 20:17 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 20:17
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 20:17.** Cause of the staging outage, as other teams report it: a command by another team crashed Docker on the shared staging server, and many containers stayed stopped. No data loss is known. Medusa's staging is back since 20:15. **staging.matlao.com is still down**; its containers have to be started again. Merges and releases stay on hold. matlao.com is healthy.
 - **24 Dec, 20:12.** **staging.matlao.com is down** since shortly after 20:01 (it answers with error 530). Several other systems on the shared staging server stopped at about 20:02 too, as Medusa's team reports. The cause is not known yet and is being looked at. We merge and release nothing until it is. **matlao.com is not affected** and is healthy.
 - **24 Dec, 20:01.** Both sites healthy; no change in our queue.
 - **24 Dec, 19:46.** All repositories read. Medusa found that one product choice sent as two separate basket lines passes its stock check; Matlao always sends one line for each choice (checked again in our code). ERPNext's repair for a send list that can stop is merged and goes into its update before the opening. Our pull requests still wait for space on staging.
