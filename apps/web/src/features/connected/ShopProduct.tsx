@@ -15,8 +15,9 @@ import { CompareProduct, isCompareMessage } from "./ShopCompare";
 import LengthGuide from "./LengthGuide";
 import ShopGallery from "./ShopGallery";
 import ShopLooks from "./ShopLooks";
+import { conditionOf, factGroups, factsFor, perUnit } from "./shop-facts";
 import { chooseCurrency, useShopCurrency, withCurrency } from "./shop-currency";
-import { RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopToast, useGuestBag, useGuestBagMove } from "./ShopParts";
+import { RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopToast, WasPrice, useGuestBag, useGuestBagMove } from "./ShopParts";
 import { BackInStock, SaveProduct, useShopSaves } from "./ShopSaves";
 import { isSavedMessage } from "./shop-saves";
 import { ReturnsPromise } from "./ShopPromise";
@@ -104,7 +105,11 @@ function ProductFor() {
   const inBag = itemId ? bagged(itemId) : 0;
   const room = itemId && !reason ? addable(itemStock, inBag) : 0;
   const sku = chosen?.sku ?? product.sku;
-  const specAttributes = (product.attributes ?? []).filter(a => !attributes.some(v => v.name === a.name));
+  const specAttributes = (product.attributes ?? []).filter(a => !a.code && !attributes.some(v => v.name === a.name));
+  // M-161: what the shop knows about it, as it holds for the chosen version.
+  const facts = factsFor(product, chosen);
+  const condition = conditionOf(facts);
+  const groups = factGroups(facts, condition !== null);
   const amount = Math.max(1, Math.min(quantity, room || 1));
   const countryName = settings.countries[market] ?? market;
   const redirect = product.store?.mode === "redirect";
@@ -155,7 +160,8 @@ function ProductFor() {
       <section className="ms-product-info" aria-labelledby="ms-product-title">
         <small>{product.seller ? "Sold by " : ""}{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
         <h1 id="ms-product-title">{product.title}</h1>
-        <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong></p>
+        <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong>{perUnit(product, chosen)}<WasPrice product={product} chosen={chosen} /></p>
+        <div className="shp-condition-live" aria-live="polite">{condition && <div className="shp-condition"><strong>{condition.label}{condition.grade && <> · {condition.grade}</>}</strong>{condition.faults && <p>Faults and repairs: {condition.faults}</p>}</div>}</div>
         {settings.dollarsEnabled && <><ShopCurrencyChoice />{!detail.loading && currency !== product.currency && !redirect && <p className="ms-fine" role="status">No dollar price for this yet, so it’s shown in cedis.</p>}</>}
         {product.description && <p>{product.description}</p>}
         {product.variable && attributes.length > 0 && <div className="ms-options">
@@ -210,6 +216,9 @@ function ProductFor() {
         </section>
         <div className="shp-keep"><SaveProduct product={product} saves={saves} word /><CompareProduct product={product} say={setStatus} /><button type="button" className="ms-share" onClick={() => void share()}>Share</button></div>
         {product.details && product.details !== product.description && <section className="ms-details"><h2>Details</h2>{product.details.split("\n").filter(line => line.trim() && line.trim() !== product.description.trim()).map((line, index) => <p key={index}>{line}</p>)}</section>}
+        {groups.length > 0 && <section className="shp-facts-list" aria-labelledby="shp-facts-title"><h2 id="shp-facts-title">Specifications</h2>
+          {groups.map(group => <div key={group.name}>{group.name && <h3>{group.name}</h3>}<dl className="ms-specs">{group.facts.map(fact => <div key={fact.code}><dt>{fact.name}</dt><dd>{fact.options.join(", ")}</dd></div>)}</dl></div>)}
+        </section>}
         {(specAttributes.length > 0 || sku || Boolean(product.categories?.length)) && <dl className="ms-specs">
           {specAttributes.map(a => <div key={a.name}><dt>{a.name}</dt><dd>{a.options.join(", ")}</dd></div>)}
           {Boolean(product.categories?.length) && <div><dt>Category</dt><dd>{product.categories!.map((c, i) => <span key={c}>{i > 0 && ", "}<Link href={"/shop/?category=" + encodeURIComponent(c)}>{c}</Link></span>)}</dd></div>}
@@ -225,7 +234,7 @@ function ProductFor() {
     </section>}
     <RecentlyViewed except={product.id} />
     {!redirect && product.canBuy !== false && product.stock > 0 && sellsHere && <BuyBar watch={buyRow}>
-      <span><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong><small>{chosen ? attributes.map(a => chosen.attributes[a.name]).join(", ") : product.title}</small></span>
+      <span><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}{perUnit(product, chosen)}</strong><small>{chosen ? attributes.map(a => chosen.attributes[a.name]).join(", ") : product.title}</small></span>
       {reason ? <button type="button" className="ms-primary" onClick={() => { const first = document.querySelector<HTMLElement>(".ms-options input:checked, .ms-options input:not(:disabled)"); first?.focus({ preventScroll: true }); document.querySelector(".ms-options")?.scrollIntoView({ block: "center", behavior: "instant" }); }}>Choose options</button>
         : <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(false)}>{room <= 0 ? "All in your bag" : "Add to bag"}</button>}
     </BuyBar>}
