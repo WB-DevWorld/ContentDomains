@@ -1832,6 +1832,6 @@ The comment box, the products and services on a post and on a profile, and the D
 
 **Authority:** on 23 December 2026 the owner asked for the lessons from the Promote redesign and the platform-wide pass after it to be included in Chameleon, for the owner's Chameleon folder to be updated, and for the other projects and repositories to be told.
 
-- **Sixteen lessons, XL-009 to XL-024,** are in [CROSS-APP-LEARNING.md](../quality/CROSS-APP-LEARNING.md), each marked tested, fault found and fixed, fault found and partly fixed (XL-018: the wallet keeps the tick between two valid amounts, EA-131), or judgement. The wording and the marks are the agent's.
+- **Sixteen lessons, XL-009 to XL-024,** are in [CROSS-APP-LEARNING.md](../quality/CROSS-APP-LEARNING.md), each marked tested, fault found and fixed, fault found and partly fixed (XL-018: the wallet keeps the tick between two valid amounts, EA-133), or judgement. The wording and the marks are the agent's.
 - **The private Chameleon master has a new edition of 23 December** with these lessons as chapter 9. The 21 December edition is kept. The Constitution, its 20 pillars and 34 requirements are unchanged.
 - **Nothing is made a portfolio-wide rule by this.** Each product adapts the lessons and records its own result. The agent suggests sharing a pattern as standard only after a second product succeeds with it (ACT-13 in the private Chameleon master, a proposal).
