@@ -6,7 +6,7 @@
 | | |
 | --- | --- |
 | Version | Draft 0.1 |
-| Date of this draft | 13 December 2026 |
+| Date of this draft | 24 December 2026 |
 
 ## Other ways to reach us
 
@@ -55,7 +55,7 @@ Choose the town, neighbourhood or area your post belongs to. A country, region o
 
 If your place is missing, choose **Can’t find your place?** and add it with a nearby city, district or region. You can post with it straight away while our team checks it.
 
-**Use my location** shows the nearest places on a map and lets you choose one. Your exact position is used once, only to find those places, and is not saved. If you drop a pin for a missing place, we keep it rounded to about 100 metres.
+**Use my location** shows the nearest places on a map and lets you choose one. Your exact position is used once, only to find those places, and is not saved. If you drop a pin for a missing place, we keep it rounded to about 100 metres so our team can check the place.
 
 ## About Matlao and our maps
 

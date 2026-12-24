@@ -14,7 +14,7 @@ These are the sources for the policy and help pages in the Matlao app (decisions
 | [wallet-rules.md](wallet-rules.md) | `/wallet/rules/` | 1.0, in force from 26 December 2026 |
 | [fraud-rules.md](fraud-rules.md) | `/trust/fraud/` | 1.0, in force from 26 December 2026 |
 | [community-rules.md](community-rules.md) | `/rules/` | Draft 0.1, 13 December 2026 |
-| [help.md](help.md) | `/help/` | Draft 0.1, 13 December 2026 |
+| [help.md](help.md) | `/help/` | Draft 0.1, 24 December 2026 |
 
 The first four were adapted from AccessLobby's drafts (DesignJenius, 12 December 2026) and written from what Matlao does in its code on `main` at `821712c`: sign-in through AccessLobby, posts with narration and transcripts, AI transcription and articles (OpenAI, Anthropic), "Made with AI" photos, storage on Backblaze B2, Cloudflare, WooCommerce payments, Data Saver photo caching, Download my data and Delete my account (M-063).
 
