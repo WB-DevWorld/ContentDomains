@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 01:43 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 01:49 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 01:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -81,6 +81,19 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | ERPNext, PIM, Bridge | Production update, now PIM 0.29.1 and Bridge 0.22.0 (their record; on staging since 21:26, not on production). It takes turns with our release: we write here when we start and when we finish. Read against `517dcdc`: Matlao shows the first picture as the main one and ignores the new video and document details, so nothing to change here. **Before the shared picture store is switched on, tell us its web address:** Matlao blocks pictures from addresses it doesn't list |
 | AccessLobby | After our release and sign-in check: make the sign-in change, and tell us when it is finished. Only then do we turn on longer sign-ins, with the owner's yes. Used renewal tokens are refused (from its source and local tests, not tried on production) |
 
+## Changes the CETECH shop asked for (read 24 Dec, 01:50)
+
+The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/docs/plan/REQUESTS-TO-TEAMS.md) keep our release first. They ask Medusa and the Bridge to change parts we share. What that means for Matlao, read in the code of `517dcdc` and Medusa 2.24.0, not tried:
+
+| Change | Effect on Matlao |
+|---|---|
+| Quantity prices (Bridge B1) | Product pages keep showing the price for one. The total before payment and the amount charged come from Medusa for the real quantity, so nobody is charged a total they were not shown. **Gap:** each line in the bag still shows the price for one times the number, so with a quantity price the lines would add up to more than the total. **Bridge:** please don't send quantity prices for products sold on Matlao until the owner has said whether Matlao members get them. If yes, we fix those lines first |
+| Return address and payment label for each channel (Medusa M1, M2) | Our code needs no change if Matlao's channel keeps its present return address. To be proved with an order |
+| Orders tagged by channel (Bridge B3) | Our code needs no change. Matlao's orders must keep their own tag |
+| One item sold by two companies (Bridge B6) | Until this is built, the Bridge leaves out a product listed for two companies. **PIM, ERPNext:** please don't list a Matlao launch product for a second company before then |
+
+**Order of the checks.** An order placed on staging now proves our release and sign-in, not the shop after these changes. Once M1, M2, B1 and B3 are on staging, a second Matlao order is needed there: two or more of one item, returning to Matlao after payment, with Matlao's tag in ERPNext. The production practice order comes after the same changes are on production, or they wait until the shop has opened.
+
 ## What other teams need from us
 
 | Team | Need | State |
@@ -109,6 +122,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Updates
 
+- **24 Dec, 01:49.** Read the CETECH shop's requests. Our release still goes first. After the shared Medusa and Bridge changes, Matlao needs a second staging order. Quantity prices should stay off Matlao's products until the owner decides.
 - **24 Dec, 01:43.** No change on our side.
 - **24 Dec, 01:28.** Read the other repositories: no change. All teams wait for the owner.
 - **24 Dec, 01:13.** No change on our side.
