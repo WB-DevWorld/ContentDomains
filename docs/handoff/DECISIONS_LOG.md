@@ -1959,3 +1959,12 @@ The owner asked for everything that does not need them to be finished. These are
 - **Matlao does not write `cetech_seller` on a basket line.** Medusa's server does, and replaces anything a shop sends.
 - **Two corrections from the review of PR 283.** When a shop cannot be reached, the dollar shelf says so instead of "More products are coming". And "that strip stays in cedis" holds for Medusa's products only: a linked store that prices in dollars is remembered in dollars, as before.
 - **Not tried** against a Medusa that sends the field: none does yet. The tests use the value as the Bridge's code writes it.
+
+### M-157 addendum · 24 December 2026 · A cedi basket with two sellers is one payment
+
+**Authority:** the owner's decision of 24 December at 10:13 UTC, as the ERPNext, PIM and Bridge team reported it ([comment on PR 280](https://github.com/WB-DevWorld/ContentDomains/pull/280#issuecomment-8029466064)). The owner's own message was not seen here.
+
+- **One payment for the whole basket, in cedis,** whoever sells each item. The 21 December rule (one basket, one payment) stays. This replaces the agent's proposal in the M-124 addendum to pay each seller separately.
+- **No change to Matlao's checkout.** The money is shared between the sellers in ERPNext's books, which are still being built and start switched off.
+- **Until that team writes that it is ready,** Matlao shows in cedis only what Consolidated Businesses sells. Listing a second cedi seller is a later change here.
+- **Not decided:** how a basket in US dollars is paid.
