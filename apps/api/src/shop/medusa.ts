@@ -63,12 +63,9 @@ function variantPrice(v: MedusaVariant) {
 
 /** The company a product belongs to, set by the Commerce Bridge, and how members see it. */
 export function productCompany(product: Pick<MedusaProduct, 'metadata'>): { code: string; name: string } | null {
-  return companyIn(product.metadata);
-}
-function companyIn(value: Record<string, unknown> | null | undefined): { code: string; name: string } | null {
-  const code = text(value?.company, 40).toLowerCase();
+  const code = text(product.metadata?.company, 40).toLowerCase();
   if (!code || !/^[a-z0-9-]+$/.test(code)) return null;
-  return { code, name: text(value?.company_name, 80) || code.toUpperCase() };
+  return { code, name: text(product.metadata?.company_name, 80) || code.toUpperCase() };
 }
 
 const record = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null);
@@ -84,8 +81,10 @@ export function variantSeller(variant: { metadata?: Record<string, unknown> | nu
   const sellers = record(sent);
   if (sellers && !Object.keys(sellers).length) return undefined;
   const here = sellers && Object.hasOwn(sellers, channel) ? record(sellers[channel]) : null;
-  const code = currency.toLowerCase();
-  return companyIn(here && Object.hasOwn(here, code) ? record(here[code]) : null);
+  const seller = here && Object.hasOwn(here, currency.toLowerCase()) ? record(here[currency.toLowerCase()]) : null;
+  // The same rule for a company's short word as CETECH Medusa's (its src/lib/sellers.ts).
+  const code = text(seller?.company, 200).toLowerCase();
+  return /^[a-z0-9][a-z0-9_-]{0,39}$/.test(code) ? { code, name: text(seller?.company_name, 80) || code.toUpperCase() } : null;
 }
 
 /**
@@ -118,6 +117,8 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
   const chosen = offered.find((o) => (dollars ? o.named : o.company!.code === prefer)) ?? offered[0];
   if (!chosen) return null;
   const company = chosen.company!;
+  // Nobody is named in dollars: list only what this shop's own seller sells, as in cedis (M-130).
+  if (dollars && !chosen.named && prefer && company.code !== prefer) return null;
   const variants = offered.filter((o) => o.company!.code === company.code && (!dollars || o.named === chosen.named)).map((o) => o.v).slice(0, 300);
   const images = [...(product.images ?? []).map((i) => httpsUrl(i?.url)), httpsUrl(product.thumbnail)].filter((u, i, all): u is string => Boolean(u) && all.indexOf(u) === i).slice(0, 12);
   const categories = (product.categories ?? []).map((c) => text(c?.name, 80)).filter(Boolean).slice(0, 10);

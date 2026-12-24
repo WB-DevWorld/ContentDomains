@@ -172,6 +172,16 @@ test('without the sales channel set, cetech_sellers is not read', async () => {
   assert.deepEqual(await reading(CHANNEL, {}, {}).discover({}), plain, 'set, but this Medusa does not send the field yet');
 });
 
+test('without a named seller, dollars list only what the shop\'s own seller sells, as cedis do', async () => {
+  await dollars(true);
+  const other = { company: 'cetech', company_name: 'CETECH Ghana' };
+  for (const channel of [undefined, CHANNEL]) {
+    const shop = reading(channel, other, {});
+    assert.deepEqual([sold(await shop.discover({})), sold(await shop.discover({ currency: 'USD' }))], [[], []], String(channel));
+    assert.deepEqual(sold(await reading(channel, {}, {}).discover({ currency: 'USD' })), [['Comb', null, false]]);
+  }
+});
+
 test('a sales channel that is not one leaves the store out and is named', () => {
   const read = (salesChannel: unknown) => connectedStores({ MATLAO_SHOP_STORES: JSON.stringify([{ ...JSON.parse(env.MATLAO_SHOP_STORES)[0], salesChannel }]) } as any);
   assert.equal(read(CHANNEL).stores[0]!.medusa!.salesChannel, CHANNEL);
