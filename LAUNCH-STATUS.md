@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 11:47 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 12:02 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 11:32
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 12:02.** Staging runs main (73518f8, the rest of the knowledge base) and is healthy. Its sign-in reaches AccessLobby's staging form. The owner is about to do the signed-in check there. No merges on our main until it is finished.
 - **24 Dec, 11:47.** Staging and matlao.com are healthy. The matlao.com release (27e41a1) waits for the owner's approval.
 - **24 Dec, 11:32.** Staging runs main (e79e6c4, the knowledge index) and is healthy. The first 29 launch products are in the production PIM and wait for a second person's approval (ERPNext's page, 11:18). The matlao.com release (27e41a1) waits for the owner's approval.
 - **24 Dec, 11:17.** Staging and matlao.com are healthy. The matlao.com release (27e41a1) can start as soon as the owner approves it. PR 290 (rest of the knowledge base, documents only) waits for its checks.
