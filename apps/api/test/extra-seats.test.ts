@@ -21,6 +21,7 @@ const client = (connection: any) => ({ query: async (statement: string, params: 
 const sql = client(pg);
 const database: any = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn(client(tx))) };
 const DAY = 86_400_000;
+const tick = (at: number) => extraSeatsTick(database, () => at);
 let clock = Date.parse('2027-01-31T10:00:00Z');
 const billing: any = new BillingService(database, { env: { MATLAO_BILLING_MODE: 'off', APP_ORIGIN: 'https://matlao.test' }, now: () => clock });
 const team = randomUUID();
@@ -111,24 +112,25 @@ test('owners are told before and when seats end; after 3 days the last to join l
   await join(last, 'owner', '2027-02-02T00:00:00Z');
   const end = Date.parse('2027-03-28T10:00:00Z');
   // The renewed seats end without a word: the renewal took over.
-  assert.deepEqual(await extraSeatsTick(database, Date.parse('2027-03-01T00:00:00Z')), { reminders: 0, ended: 0, freed: 0 });
-  assert.equal((await extraSeatsTick(database, end - 6 * DAY)).reminders, 1);
-  assert.equal((await extraSeatsTick(database, end - 5 * DAY)).reminders, 0);
-  assert.equal((await extraSeatsTick(database, end - DAY / 2)).reminders, 1);
+  assert.deepEqual(await tick(Date.parse('2027-03-01T00:00:00Z')), { reminders: 0, ended: 0, freed: 0 });
+  assert.equal((await tick(end - 6 * DAY)).reminders, 1);
+  assert.equal((await tick(end - 5 * DAY)).reminders, 0);
+  assert.equal((await tick(end - DAY / 2)).reminders, 1);
   // The worker was down for a week: the 3 days count from the notice.
   const told = end + 7 * DAY;
-  assert.deepEqual(await extraSeatsTick(database, told), { reminders: 0, ended: 1, freed: 0 });
-  assert.match((await notices()).at(-1)!.body, /is 2 people over its seats\. Buy seats or free some in Account by 7 April 2027/);
-  assert.equal(((await extraSeatsView(sql as any, team, told)) as any).graceUntil, new Date(told + 3 * DAY).toISOString());
-  assert.deepEqual(await extraSeatsTick(database, told + 2 * DAY), { reminders: 0, ended: 0, freed: 0 });
+  assert.deepEqual(await tick(told), { reminders: 0, ended: 1, freed: 0 });
+  assert.match((await notices()).at(-1)!.body, /is 2 people over its seats\. Buy seats or free some in Account by the end of 7 April 2027\./);
+  assert.equal(((await extraSeatsView(sql as any, team, told)) as any).graceUntil, '2027-04-07T23:59:59.999Z');
+  assert.deepEqual(await tick(told + 2 * DAY), { reminders: 0, ended: 0, freed: 0 });
   assert.equal((await members()).length, 4);
   await sql.query("INSERT INTO push_subscriptions(id,account_id,identity_id,endpoint,p256dh,auth) VALUES(gen_random_uuid(),$1,$2,'https://push.test/x',repeat('a',87),repeat('b',22))", [team, late.identityId]);
-  assert.deepEqual(await extraSeatsTick(database, told + 3 * DAY), { reminders: 0, ended: 0, freed: 2 });
+  assert.deepEqual(await tick(told + 3 * DAY), { reminders: 0, ended: 0, freed: 0 });
+  assert.deepEqual(await tick(told + 4 * DAY), { reminders: 0, ended: 0, freed: 2 });
   assert.deepEqual(await members(), [owner.identityId, last.identityId].sort());
   assert.equal((await sql.query('SELECT 1 FROM push_subscriptions')).rows.length, 0);
   assert.match((await sql.query('SELECT body FROM notifications WHERE account_id=$1', [late.accountId])).rows[0].body as string, /no longer act for Guild/);
   assert.equal((await sql.query("SELECT 1 FROM audit_events WHERE action='organization.seat_freed' AND actor_id IS NULL AND metadata->>'reason'='extra_seats_ended'")).rows.length, 2);
-  assert.deepEqual(await extraSeatsTick(database, told + 4 * DAY), { reminders: 0, ended: 0, freed: 0 });
+  assert.deepEqual(await tick(told + 5 * DAY), { reminders: 0, ended: 0, freed: 0 });
 });
 
 test('only as many people leave as seats ended, and buying again during the 3 days keeps everyone', async () => {
@@ -139,15 +141,15 @@ test('only as many people leave as seats ended, and buying again during the 3 da
   clock = Date.parse('2027-05-01T10:00:00Z');
   await buy({});
   const end = Date.parse('2027-06-01T10:00:00Z');
-  await extraSeatsTick(database, end + 1000);
+  await tick(end + 1000);
   clock = end + DAY;
   await buy({});
-  assert.deepEqual(await extraSeatsTick(database, end + 4 * DAY), { reminders: 0, ended: 0, freed: 0 });
+  assert.deepEqual(await tick(end + 4 * DAY), { reminders: 0, ended: 0, freed: 0 });
   assert.equal((await members()).length, 4);
   // That one ends too and nothing replaces it: one seat ended, so one person leaves, though the plan has room for one.
   const later = Date.parse('2027-07-02T10:00:00Z');
-  assert.equal((await extraSeatsTick(database, later + 1000)).ended, 1);
-  assert.equal((await extraSeatsTick(database, later + 4 * DAY)).freed, 1);
+  assert.equal((await tick(later + 1000)).ended, 1);
+  assert.equal((await tick(later + 4 * DAY)).freed, 1);
   assert.deepEqual(await members(), [owner, early, late].map((who) => who.identityId).sort());
 });
 
@@ -162,7 +164,7 @@ test('seats already paid for stay when selling is switched off', async () => {
 async function guild() {
   const id = randomUUID();
   await sql.query("INSERT INTO accounts(id,kind,display_name,plan,accesslobby_organization_id) VALUES($1,'organization','Other','Free',$2)", [id, randomUUID()]);
-  await walletCredit(sql as any, { accountId: id, kind: 'adjustment', amountMinor: 1000_00, currency: 'GHS', referenceType: 'test', referenceId: id, simulated: false });
+  await walletCredit(sql as any, { accountId: id, kind: 'adjustment', amountMinor: 5000_00, currency: 'GHS', referenceType: 'test', referenceId: id, simulated: false });
   let joined = 0;
   const add = async (count: number, role = 'viewer') => { for (let i = 0; i < count; i++) {
     const who = person('P');
@@ -176,7 +178,7 @@ async function guild() {
   return { id, add, people: async () => (await teamSeats(sql as any, id, clock)).used,
     buy: (seats: number, at: string) => { clock = Date.parse(at); return billing.buyExtraSeats(as(head, id), { id: randomUUID(), seats, months: 1, totalMinor: seats * 2000 }); },
     plan: (plan: string) => sql.query('UPDATE accounts SET plan=$2 WHERE id=$1', [id, plan]),
-    until: async (from: string, to: string) => { for (let at = Date.parse(from); at <= Date.parse(to); at += DAY / 2) await extraSeatsTick(database, at); } };
+    until: async (from: string, to: string) => { for (let at = Date.parse(from); at <= Date.parse(to); at += DAY / 2) await tick(at); } };
 }
 
 test('several purchases are settled together: seats bought in place of others count once', async () => {
@@ -214,4 +216,43 @@ test('people over the limit because of a smaller plan stay when replaced seats e
   assert.equal(await team.people(), 22);
   await team.until('2029-03-02T12:00:00Z', '2029-03-20T00:00:00Z');
   assert.equal(await team.people(), 20);
+});
+
+test('a purchase that ends later gives no more time to seats that ended before it', async () => {
+  const team = await guild();
+  await team.buy(9, '2030-01-01T00:00:00Z'); await team.add(9);
+  await team.buy(1, '2030-01-03T12:00:00Z'); await team.add(1);
+  // Nine end on 1 February and may stay until the end of the 4th; one ends on the 3rd and may stay until the end of the 6th.
+  await team.until('2030-02-01T00:00:00Z', '2030-02-04T12:00:00Z');
+  assert.equal(await team.people(), 11);
+  const said = (await sql.query("SELECT body FROM notifications WHERE account_id=$1 AND event_key LIKE 'seats:ended:%' ORDER BY event_key", [team.id])).rows.map((row: any) => row.body as string);
+  assert.equal(said.length, 2);
+  assert.ok(said.some((body) => /by the end of 4 February 2030/.test(body) && !/earlier/.test(body)));
+  assert.ok(said.some((body) => /by the end of 6 February 2030.*ended earlier still have only until 4 February 2030/.test(body)));
+  assert.equal(((await extraSeatsView(sql as any, team.id, Date.parse('2030-02-04T12:00:00Z'))) as any).graceUntil, '2030-02-04T23:59:59.999Z');
+  await team.until('2030-02-05T00:00:00Z', '2030-02-06T12:00:00Z');
+  assert.equal(await team.people(), 2);
+  await team.until('2030-02-07T00:00:00Z', '2030-02-08T00:00:00Z');
+  assert.equal(await team.people(), 1);
+});
+
+test('buying one seat every two days never keeps eighty unpaid ones', async () => {
+  const team = await guild();
+  await team.buy(80, '2031-01-01T00:00:00Z'); await team.add(80);
+  for (let at = Date.parse('2031-01-15T00:00:00Z'); at < Date.parse('2031-03-20T00:00:00Z'); at += 2 * DAY) {
+    await team.buy(1, new Date(at).toISOString());
+    for (const moment of [at, at + DAY]) await tick(moment);
+    if (at > Date.parse('2031-02-05T00:00:00Z')) assert.ok(await team.people() <= 18, `${new Date(at).toISOString()}: ${await team.people()}`);
+  }
+});
+
+test('seats bought while the worker is running keep the people they pay for', async () => {
+  const team = await guild();
+  await team.buy(3, '2032-01-01T00:00:00Z'); await team.add(3);
+  await team.until('2032-02-01T00:00:00Z', '2032-02-04T12:00:00Z');
+  // The worker's clock is read again once it holds the team, after the purchase.
+  await team.buy(3, '2032-02-05T00:00:20Z');
+  const times = [Date.parse('2032-02-05T00:00:00Z'), Date.parse('2032-02-05T00:00:30Z')];
+  await extraSeatsTick(database, () => times.shift() ?? Date.parse('2032-02-05T00:00:30Z'));
+  assert.equal(await team.people(), 4);
 });

@@ -909,7 +909,7 @@ export class BillingService {
     }
     if (this.medusa()) await this.recheckMedusa();
     // On its own: a problem with team seats never stops plan billing.
-    await extraSeatsTick(this.db, now).catch((error) => logEvent({ level: 'error', event: 'extra_team_seats_failed', reason: (error as Error).message }));
+    await extraSeatsTick(this.db, () => this.now()).catch((error) => logEvent({ level: 'error', event: 'extra_team_seats_failed', reason: (error as Error).message }));
     return result;
   }
 

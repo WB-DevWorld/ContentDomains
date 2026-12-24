@@ -11,8 +11,8 @@ import { DAY, addMonths } from './terms.js';
 // Extra team seats (M-156, price from M-131). An owner acting for an organisation buys seats on
 // top of its plan's, for 1, 3 or 12 months, from the organisation's Matlao wallet. Prepaid:
 // nothing renews by itself. Off until an admin puts them on sale ('business' settings).
-// When paid seats end, nobody leaves for GRACE_DAYS; then the last people to join leave until
-// the team fits again. Owners always keep their seat.
+// When paid seats end, nobody leaves for GRACE_DAYS after the owners are told, to the end of that
+// day; then the last people to join leave until the team fits again. Owners always keep their seat.
 
 export const SEAT_TERMS = [1, 3, 12] as const;
 /** The most extra seats one organisation can have at a time. */
@@ -23,7 +23,7 @@ const REMINDER_DAYS = [1, 7];
 const MAX_AHEAD_DAYS = 400;
 
 type Query = Pick<SqlClient, 'query'>;
-type SeatRow = { id: string; account_id: string; seats: number; months: number; total_minor: string | number; currency: string; simulated: boolean; starts_at: Date | string; ends_at: Date | string; ended_noticed_at: Date | string | null };
+type SeatRow = { id: string; account_id: string; seats: number; months: number; total_minor: string | number; currency: string; simulated: boolean; starts_at: Date | string; ends_at: Date | string; ended_noticed_at: Date | string | null; settled_at: Date | string | null; renewed: boolean };
 const ms = (value: Date | string) => new Date(value).getTime();
 const iso = (value: number) => new Date(value).toISOString();
 const day = (value: number) => new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Accra' });
@@ -45,16 +45,46 @@ async function paidLots(client: Query, accountId: string, now: number) {
      ORDER BY s.ends_at,s.created_at`, [accountId, iso(now)])).rows;
 }
 
+/** Every purchase of one organisation, and whether it was kept for longer. */
+async function everyLot(client: Query, accountId: string) {
+  return (await client.query<SeatRow>(
+    `SELECT s.*,EXISTS (SELECT 1 FROM extra_team_seats n WHERE n.renews_id=s.id) AS renewed FROM extra_team_seats s WHERE s.account_id=$1 ORDER BY s.ends_at,s.created_at`, [accountId])).rows;
+}
+
+/** The last moment of the day, in Accra (UTC), that ends the days of grace after a notice. */
+const graceEnd = (told: number) => (Math.floor((told + GRACE_DAYS * DAY) / DAY) + 1) * DAY - 1;
+
+/** Paid seats that ended by this moment and whose days of grace were not over yet. */
+function running(lot: SeatRow, at: number) {
+  if (lot.renewed || ms(lot.ends_at) > at || (lot.settled_at && ms(lot.settled_at) <= at)) return false;
+  return !lot.ended_noticed_at || ms(lot.ended_noticed_at) > at || at <= graceEnd(ms(lot.ended_noticed_at));
+}
+
+const paidAt = (lots: SeatRow[], at: number) => lots.reduce((sum, lot) => sum + (ms(lot.starts_at) <= at && ms(lot.ends_at) > at ? Number(lot.seats) : 0), 0);
+const startsBetween = (lots: SeatRow[], after: number, to: number) => lots.map((lot) => ms(lot.starts_at)).filter((at) => at > after && at <= to);
+
+/**
+ * Extra seats the team may still use at a moment: the most it had paid for since the first of the
+ * seats now in their days of grace ended. The highest number and not a sum, so a purchase that
+ * takes the place of ended seats is never counted on top of them, and a purchase that ends later
+ * gives no more time to the seats that ended before it.
+ */
+function heldAt(lots: SeatRow[], at: number) {
+  const first = Math.min(...lots.filter((lot) => running(lot, at)).map((lot) => ms(lot.ends_at)));
+  if (!Number.isFinite(first)) return paidAt(lots, at);
+  return Math.max(paidAt(lots, first - 1), ...[at, ...startsBetween(lots, first - 1, at)].map((moment) => paidAt(lots, moment)));
+}
+
 /** What an owner sees under Team seats. Null while there is nothing on sale and nothing paid for. */
 export async function extraSeatsView(client: Query, accountId: string, now = Date.now()) {
   const [offer, lots] = [await sale(client), await paidLots(client, accountId, now)];
+  const ended = (await everyLot(client, accountId)).filter((lot) => running(lot, now));
   // Until the worker has told the owners, the days of grace have not started.
-  const ended = (await client.query<{ told: Date | string | null }>(
-    `SELECT max(coalesce(s.ended_noticed_at,$1)) AS told FROM extra_team_seats s WHERE ${ENDED} AND s.account_id=$2`, [iso(now), accountId])).rows[0]?.told ?? null;
-  if (offer.closed && !lots.length && !ended) return null;
+  const until = Math.min(...ended.map((lot) => graceEnd(lot.ended_noticed_at ? ms(lot.ended_noticed_at) : now)));
+  if (offer.closed && !lots.length && !ended.length) return null;
   return {
     // Seats ended and the team may be too big: until when nobody has to leave.
-    graceUntil: ended && iso(ms(ended) + GRACE_DAYS * DAY),
+    graceUntil: ended.length ? iso(until) : null,
     onSale: offer.closed === null, reason: offer.closed, seatMinor: offer.seatMinor, currency: offer.currency, terms: SEAT_TERMS, maximum: MAX_EXTRA_SEATS,
     balanceMinor: (await walletBalance(client, accountId)).balanceMinor,
     lots: lots.map((lot) => ({ id: lot.id, seats: Number(lot.seats), until: iso(ms(lot.ends_at)) })),
@@ -134,7 +164,8 @@ const ENDED = `s.settled_at IS NULL AND s.ends_at<=$1 AND NOT EXISTS (SELECT 1 F
 const NOT_DELETED = 'NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.account_id=s.account_id AND d.completed_at IS NOT NULL)';
 
 /** Worker: says when paid seats are about to end or have ended, and takes them back after the days of grace. */
-export async function extraSeatsTick(db: DatabaseService, now = Date.now()) {
+export async function extraSeatsTick(db: DatabaseService, clock: () => number = Date.now) {
+  const now = clock();
   const result = { reminders: 0, ended: 0, freed: 0 };
   const onSale = (await sale(db)).closed === null;
   const ending = await db.query<SeatRow>(
@@ -149,7 +180,7 @@ export async function extraSeatsTick(db: DatabaseService, now = Date.now()) {
   }
   const teams = await db.query<{ account_id: string }>(`SELECT DISTINCT s.account_id FROM extra_team_seats s WHERE ${ENDED} AND ${NOT_DELETED} LIMIT 200`, [iso(now)]);
   for (const team of teams.rows) {
-    const did = await db.transaction((client) => settleEnded(client, team.account_id, onSale, now));
+    const did = await db.transaction((client) => settleEnded(client, team.account_id, onSale, clock));
     result.ended += did.ended;
     result.freed += did.freed;
   }
@@ -157,53 +188,61 @@ export async function extraSeatsTick(db: DatabaseService, now = Date.now()) {
 }
 
 /**
- * One organisation's ended seats, taken together. How many people may have to leave is how far
- * its paid seats have fallen from their highest since this was last settled, and never more than
- * the team is over its seats now. So seats bought in place of others count once, and people who
- * are over for another reason, such as a smaller plan, stay (M-146).
+ * One organisation's ended seats. How many people may have to leave is how far its extra seats
+ * have fallen from their highest since this was last settled, and never more than the team is
+ * over its seats now. So seats bought in place of others count once, and people who are over for
+ * another reason, such as a smaller plan, stay (M-146).
  */
-async function settleEnded(client: Query, accountId: string, onSale: boolean, now: number) {
-  const none = { ended: 0, freed: 0 };
+async function settleEnded(client: Query, accountId: string, onSale: boolean, clock: () => number) {
   const account = (await client.query<{ organization: string | null; name: string }>('SELECT accesslobby_organization_id AS organization,display_name AS name FROM accounts WHERE id=$1', [accountId])).rows[0];
   if (account?.organization) await lockTeam(client, account.organization);
-  const lots = (await client.query<SeatRow>(`SELECT s.* FROM extra_team_seats s WHERE ${ENDED} AND s.account_id=$2 ORDER BY s.ends_at FOR UPDATE`, [iso(now), accountId])).rows;
-  if (!lots.length) return none;
-  const settled = (await client.query<{ at: Date | string | null }>('SELECT max(settled_at) AS at FROM extra_team_seats WHERE account_id=$1', [accountId])).rows[0]?.at ?? null;
-  const since = settled ? iso(ms(settled)) : '1970-01-01T00:00:00.000Z';
-  const peak = (await client.query<{ seats: number }>(
-    `SELECT coalesce(max(held.seats),0)::int AS seats FROM (
-       SELECT $2::timestamptz AS at UNION SELECT starts_at FROM extra_team_seats WHERE account_id=$1 AND starts_at>$2 AND starts_at<=$3) moments
-     CROSS JOIN LATERAL (SELECT coalesce(sum(x.seats),0) AS seats FROM extra_team_seats x WHERE x.account_id=$1 AND x.starts_at<=moments.at AND x.ends_at>moments.at) held`,
-    [accountId, since, iso(now)])).rows[0].seats;
+  // Read once the team is locked, so seats bought while this waited count.
+  const now = clock();
+  const all = await everyLot(client, accountId);
+  const lots = all.filter((lot) => !lot.settled_at && !lot.renewed && ms(lot.ends_at) <= now);
+  if (!lots.length) return { ended: 0, freed: 0 };
+  const settled = Math.max(...all.filter((lot) => lot.settled_at).map((lot) => ms(lot.settled_at!)));
+  const highest = Math.max(Number.isFinite(settled) ? heldAt(all, settled) : 0, ...startsBetween(all, settled, now).map((at) => paidAt(all, at)));
   const team = await teamSeats(client, accountId, now);
-  const over = Math.max(0, Math.min(peak - await extraSeatsNow(client, accountId, now), team.used - team.limit));
+  const paid = paidAt(all, now);
+  /** People who must leave once the team has only this many extra seats. */
+  const tooMany = (extra: number) => Math.max(0, Math.min(highest - extra, team.used - (team.limit - paid) - extra));
   const people = (count: number) => (count === 1 ? '1 person' : `${count} people`);
+  const settle = (done: SeatRow[]) => client.query('UPDATE extra_team_seats SET settled_at=$2 WHERE id=ANY($1::uuid[])', [done.map((lot) => lot.id), iso(now)]);
+  const over = tooMany(paid);
+  if (!over) {
+    await settle(lots);
+    return { ended: 0, freed: 0 };
+  }
   const untold = lots.filter((lot) => !lot.ended_noticed_at);
-  if (over > 0 && untold.length) {
-    // The days of grace run from the last notice, so a worker that was down never cuts them short.
+  if (untold.length) {
+    // The days of grace run from the notice, so a worker that was down never cuts them short.
+    const earlier = Math.min(...lots.filter((lot) => lot.ended_noticed_at && running(lot, now)).map((lot) => graceEnd(ms(lot.ended_noticed_at!))));
     await client.query('UPDATE extra_team_seats SET ended_noticed_at=$2 WHERE id=ANY($1::uuid[])', [untold.map((lot) => lot.id), iso(now)]);
+    for (const lot of untold) lot.ended_noticed_at = iso(now);
     const seats = untold.reduce((sum, lot) => sum + Number(lot.seats), 0);
     await notify(client, accountId, `seats:ended:${untold[0].id}`, 'Extra team seats have ended',
-      `${many(seats, 'extra team seat')} ended, and your team is ${people(over)} over its seats. ${onSale ? 'Buy seats or free some' : 'Free some seats or choose a bigger plan'} in Account by ${day(now + GRACE_DAYS * DAY)}. After that the last to join will lose their seat. Owners keep theirs.`);
-    return { ended: 1, freed: 0 };
+      `${many(seats, 'extra team seat')} ended, and your team is ${people(over)} over its seats. ${onSale ? 'Buy seats or free some' : 'Free some seats or choose a bigger plan'} in Account by the end of ${day(graceEnd(now))}. After that the last to join will lose their seat. Owners keep theirs.${Number.isFinite(earlier) ? ` Seats that ended earlier still have only until ${day(earlier)}.` : ''}`);
   }
-  if (over > 0 && now < Math.max(...lots.map((lot) => ms(lot.ended_noticed_at!))) + GRACE_DAYS * DAY) return none;
+  const due = lots.filter((lot) => !running(lot, now));
+  if (!due.length) return { ended: untold.length ? 1 : 0, freed: 0 };
+  const leave = tooMany(heldAt(all, now));
   let freed = 0;
-  if (over > 0) {
+  if (leave > 0) {
     const last = (await client.query<{ identity_id: string; home: string }>(
       `SELECT m.identity_id,i.account_id AS home FROM account_memberships m JOIN identities i ON i.id=m.identity_id
-       WHERE m.account_id=$1 AND m.role<>'owner' ORDER BY m.joined_at DESC,m.identity_id LIMIT $2`, [accountId, over])).rows;
+       WHERE m.account_id=$1 AND m.role<>'owner' ORDER BY m.joined_at DESC,m.identity_id LIMIT $2`, [accountId, leave])).rows;
     for (const person of last) {
       if (!await freeSeat(client, accountId, person.identity_id, null, 'extra_seats_ended')) continue;
       freed++;
-      await notify(client, person.home, `seats:left:${lots[0].id}:${person.identity_id}`, 'Your team seat has ended',
+      await notify(client, person.home, `seats:left:${due[0].id}:${person.identity_id}`, 'Your team seat has ended',
         `You can no longer act for ${account!.name} in Matlao, because its extra team seats ended. Your own account is unchanged. An owner of the organisation can make room for you again.`);
     }
-    if (freed) await notify(client, accountId, `seats:freed:${lots[0].id}`, 'Team seats were freed',
+    if (freed) await notify(client, accountId, `seats:freed:${due[0].id}`, 'Team seats were freed',
       `${people(freed)} who joined last no longer ${freed === 1 ? 'has' : 'have'} a seat, because extra seats ended. They can join again when there is room.`);
   }
-  await client.query('UPDATE extra_team_seats SET settled_at=$2 WHERE id=ANY($1::uuid[])', [lots.map((lot) => lot.id), iso(now)]);
-  return { ended: 0, freed };
+  await settle(due);
+  return { ended: untold.length ? 1 : 0, freed };
 }
 
 async function notify(client: Query, accountId: string, key: string, title: string, body: string) {

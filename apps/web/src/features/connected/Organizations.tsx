@@ -194,7 +194,7 @@ function ExtraTeamSeats({ extra, onBought, onProblem }: { extra: ExtraSeats; onB
   const total = form && valid ? extra.seatMinor * seats * form.months : 0;
   const short = total > extra.balanceMinor;
   async function pay() {
-    if (!session || !form || !valid || short || busy) return;
+    if (!session || !form || !valid || (short && !issue) || busy) return;
     setBusy(true); setIssue("");
     try {
       const done = await api<{ message: string }>("/api/billing/extra-seats", { method: "POST", csrfToken: session.csrfToken, body: { id: form.id, months: form.months, totalMinor: total, ...(form.keep ? { renews: form.keep.id } : { seats }) } });
@@ -207,6 +207,8 @@ function ExtraTeamSeats({ extra, onBought, onProblem }: { extra: ExtraSeats; onB
     } finally { setBusy(false); }
   }
   function cancel() { setForm(null); setIssue(""); requestAnimationFrame(() => title.current?.focus()); }
+  // Not on sale and nothing paid for: only the note above about seats that ended.
+  if (!extra.onSale && !extra.lots.length) return null;
   return <div className="ct-extra-seats">
     <h3 ref={title} tabIndex={-1}>Extra seats</h3>
     {extra.lots.length > 0 && <ul className="ct-settings-list ct-seat-list">{extra.lots.map(lot => <li key={lot.id}>
@@ -223,10 +225,10 @@ function ExtraTeamSeats({ extra, onBought, onProblem }: { extra: ExtraSeats; onB
         <label className="ct-field">For how long<select value={form.months} onChange={event => change({ months: Number(event.target.value) })}>{extra.terms.map(term => <option key={term} value={term}>{term === 1 ? "1 month" : `${term} months`}</option>)}</select></label>
       </div>
       {!valid ? <p className="ct-field-note">Choose 1 to {extra.maximum} seats.</p> : <p><strong>{money(total)}</strong> from your organisation’s wallet, which has {money(extra.balanceMinor)}.</p>}
-      {valid && short && <p className="ct-field-note">You need {money(total - extra.balanceMinor)} more. <Link className="ct-text-link" href="/wallet/">Add money to the wallet</Link></p>}
+      {valid && short && !issue && <p className="ct-field-note">You need {money(total - extra.balanceMinor)} more. <Link className="ct-text-link" href="/wallet/">Add money to the wallet</Link></p>}
       <p className="ct-field-note">{form.keep ? `The new time starts when these seats end, on ${seatDay(form.keep.until)}. ` : ""}Nothing renews by itself, and wallet payments are not refunded. If seats end while your team needs them, the last people to join lose their seat after 3 days.</p>
       <div className="ct-inline-form">
-        <button type="submit" className="ct-button" disabled={busy || !valid || short}>{busy ? "Paying…" : valid ? `Pay ${money(total)}` : "Pay"}</button>
+        <button type="submit" className="ct-button" disabled={busy || !valid || (short && !issue)}>{busy ? "Paying…" : valid ? `Pay ${money(total)}` : "Pay"}</button>
         <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={cancel}>Cancel</button>
       </div>
       {issue && <p className="ct-error-text" role="alert">{issue}</p>}
