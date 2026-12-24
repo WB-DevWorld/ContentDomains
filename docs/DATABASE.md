@@ -20,6 +20,7 @@ One database belongs to Matlao. No other app reads or writes it, and Matlao read
 | Bookings | `bookings`, `booking_payouts`, `booking_seller_ledger`, `offering_booking_fees` | See M-133 |
 | Rankings and research | `ranking_lists`, `ranking_entries`, `keyword_batches`, `keyword_records` | Each list names its sources |
 | Figures | `analytics_events`, `commerce_events`, `install_counts`, `survey_answers`, `intel_reports` | See the [event dictionary](analytics/EVENTS.md) |
+| Removals | `removal_log`, `removal_log_state` | Filled by triggers, copied outside the database, applied again after a restore (M-166) |
 | Running the app | `jobs`, `platform_settings`, `commercial_settings`, `platform_secrets`, `audit_events`, `schema_migrations` | `jobs` is the queue between the API and the worker |
 
 ```mermaid
@@ -61,11 +62,12 @@ In the containers, the API and worker check their own rights when they start and
 3. **Take the next free number from whoever coordinates the work.** Numbers have gaps (for example nothing between 0080 and 0090) because they were reserved for parallel work. Files run in name order.
 4. **A new function needs a named grant** in `ops/migrate-and-grant.mjs`. Forgetting this broke lists on staging once ([L-03](retrospective/LESSONS_LEARNED.md#l-03)).
 5. **A new table with personal data joins the download and the deletion** in `apps/api/src/content/account-data.ts`, in the same change ([L-16](retrospective/LESSONS_LEARNED.md#l-16)).
-6. **New money columns hold the smallest unit** (pesewas) as whole numbers, named `*_minor`, with the currency beside them. Promote and ads count in millionths (`*_micros`), because the price of one view is not a whole number of pesewas (GHS 0.025 is 2.5). Plan and data-plan invoices and the shop's orders and refunds hold decimal amounts (`numeric(12,2)`). Never mix the three in one sum.
-7. **Repeating a request must be safe.** Writes that people can send twice carry a request id with a unique rule.
-8. **Think about size.** No list without a limit, and an index for each new way of searching. Migrations are not yet checked for long locks ([TD-15](retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#delivery-and-running)).
-9. Migrations, `database.ts` and `ops/` are owner paths: they wait for the owner's yes ([DELIVERY.md](DELIVERY.md#what-waits-for-the-owner)).
-10. Run `node scripts/docs/generate-reference.mjs` so the table list follows.
+6. **A new way to remove or hide something joins `removal_log`** (a trigger as in 0125, and `apps/api/src/removals.ts`), or a restored backup brings it back.
+7. **New money columns hold the smallest unit** (pesewas) as whole numbers, named `*_minor`, with the currency beside them. Promote and ads count in millionths (`*_micros`), because the price of one view is not a whole number of pesewas (GHS 0.025 is 2.5). Plan and data-plan invoices and the shop's orders and refunds hold decimal amounts (`numeric(12,2)`). Never mix the three in one sum.
+8. **Repeating a request must be safe.** Writes that people can send twice carry a request id with a unique rule.
+9. **Think about size.** No list without a limit, and an index for each new way of searching. Migrations are not yet checked for long locks ([TD-15](retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#delivery-and-running)).
+10. Migrations, `database.ts` and `ops/` are owner paths: they wait for the owner's yes ([DELIVERY.md](DELIVERY.md#what-waits-for-the-owner)).
+11. Run `node scripts/docs/generate-reference.mjs` so the table list follows.
 
 ## How it is tested
 

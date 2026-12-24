@@ -128,7 +128,8 @@ expiry and endpoint; never print credentials, the full response or its token.
 The console's Read and Write label is not a complete permission readback.
 
 The API uses PutObject, HeadObject, CopyObject, GetObject and DeleteObject; the
-worker uses GetObject, PutObject and DeleteObject. Neither path lists buckets.
+worker uses GetObject, PutObject and DeleteObject. Neither path lists buckets. The
+worker also keeps small files under removals/ (M-166); no lifecycle rule may delete them.
 These object paths need readFiles/writeFiles; permanent version deletion also
 needs deleteFiles. They do not need bucket-administration capabilities.
 Test those actual operations before adding permissions: listAllBucketNames is
@@ -329,6 +330,10 @@ It restores into a disposable, network-isolated PostgreSQL container and removes
 that container on exit. It never restores over the application database.
 Record elapsed time, migration identity, row counts and an authorized sample
 read. Protect restored sessions/private records as carefully as production.
+
+A restored database is older than what members and staff removed since. Before it serves
+anyone, run node dist/removals.js, which removes the same things again
+([after any restore](knowledge/INCIDENT_AND_RECOVERY.md#after-any-restore-what-was-removed-stays-removed), M-166).
 
 A reasonable launch operating target is daily off-host DB backups with a
 measured restore time; it is not an evidence-backed recovery guarantee until

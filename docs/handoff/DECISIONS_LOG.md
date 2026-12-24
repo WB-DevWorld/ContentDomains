@@ -1979,3 +1979,17 @@ The owner asked for everything that does not need them to be finished. These are
 - **The architecture page was written again from the code.** The page of 9 December moved to `docs/archive/` unchanged apart from a line at its top and its links. A heading that this log links to was kept on the new page.
 - **Standards are read as "in place", "partly" or "missing", with evidence.** The project claims no certificate and no compliance.
 - **Releases are a short list named by commit.** Version numbers and a long changelog were rejected: members always have the newest version, and the merged pull requests already hold the detail.
+
+## M-166 · 24 December 2026 · A restored backup does not bring back what was removed
+
+**Authority:** the owner, 24 December 2026, asked for everything that does not need them to be built. The gap was found in the product information debate (M-163). How it is closed is the agent's choice and open to change.
+
+- **The fault.** Removals were kept only inside the database. A backup up to six hours old, put back, would show removed posts and deleted accounts again, against the privacy notice. It would also forget a cancelled account deletion, and the worker would then delete an account its owner chose to keep.
+- **Every removal is noted by database triggers** (migration 0125, `removal_log`), so no path through the code can miss it: posts, products and services, comments, reviews, reported messages, collections, files, blocks and account deletions. Undoing one is noted too.
+- **The worker copies the notes to the private file storage each minute,** one file a day, with ids, states and times only. Up to about a minute can still be lost with the server.
+- **A database that is older than the files is noticed by itself** and the same things are removed again. No account is deleted until that check has worked. An operator command does it before the site opens.
+- **The last state counts, and doubt hides.** Something put back after the backup is not shown again automatically. A choice made after the restore wins over an older note.
+- **An account that was already deleted is deleted again even if the old copy shows wallet money:** its wallet was empty when it was deleted.
+- **Rejected:** a list kept only in the database (lost with it); the backup bucket (the app has no key for it, and should not); asking the storage for a list of files (needs one more right on the key, so files are read by date).
+- **Not covered:** posts made private, hidden or cleared profiles and deactivated accounts after the backup, and erasures done by hand. The recovery page lists them.
+- **For the owner, later:** how long backups are kept also decides how long the `removals/` files are needed. Nothing deletes them today. The privacy notice stays true as written.

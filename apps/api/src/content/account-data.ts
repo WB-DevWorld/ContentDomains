@@ -277,9 +277,12 @@ export type StoredKey = { Key: string; VersionId?: string };
  * billing, paid shop orders, campaign ledgers and audit history; shop and Promote
  * activity is closed by closeCommerce (M-079), bookings, Ads and Data & Intelligence by
  * closeBookingsAndPlans (EA-054). Returns the storage keys to erase after commit.
+ *
+ * `again` names one account that was already deleted once, before the database was put back from
+ * an older backup (M-166). Its wallet was empty then, so what the old copy shows does not stop it.
  */
-export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5) {
-  const due = (await db.query<{ account_id: string }>(
+export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5, again?: string) {
+  const due = again ? [{ account_id: again }] : (await db.query<{ account_id: string }>(
     'SELECT account_id FROM account_deletions WHERE cancelled_at IS NULL AND completed_at IS NULL AND due_at<=now() ORDER BY due_at LIMIT $1', [limit])).rows;
   const done: { accountId: string; keys: StoredKey[] }[] = [];
   for (const { account_id: id } of due) {
@@ -288,7 +291,7 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       if (!still.rows.length) return null;
       // M-100: money arrived in the wallet after the request (for example a campaign credit).
       // The account is deactivated instead of deleted, and the member is told why.
-      const held = await walletHeld(client, id);
+      const held = again ? null : await walletHeld(client, id);
       if (held && held.balanceMinor > 0) {
         await client.query("UPDATE account_deletions SET cancelled_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL", [id]);
         await client.query("UPDATE accounts SET deactivated_by=CASE WHEN deactivated_by='moderation' THEN 'moderation' ELSE 'owner' END,deactivated_profile_status=CASE WHEN deactivated_at IS NULL THEN profile_status ELSE deactivated_profile_status END,deactivated_at=coalesce(deactivated_at,now()),profile_status='hidden' WHERE id=$1", [id]);
