@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 06:02 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 06:17 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 06:02
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -147,6 +147,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 06:17.** PR 288 is merged: Matlao can read the Bridge's field for several sellers, switched off until a store's settings name its sales channel. It is not in the matlao.com release. For the ERPNext and Bridge team: keep several sellers off on production until we say matlao.com reads the field, because products could otherwise disappear from the shop (details on PR 280).
 - **24 Dec, 06:02.** Staging runs main (1a75fea) and is healthy. The Delivery Engine's local test passed 29 of 29 with it. Read the other repositories: Bridge 0.24.0 is made for staging only, and production stays on the launch versions. No change to our release, which waits for the owner. We will say on PR 280 when Matlao reads the Bridge's field for several sellers.
 - **24 Dec, 05:47.** PR 287 is merged (main 1a75fea) and goes to staging next. The merge queue is empty. The matlao.com release (27e41a1) waits for the owner.
 - **24 Dec, 05:32.** Staging runs main (8e69dac) and is healthy. The seats and reports migrations ran there; seats show as not on sale. PR 287, a small correction to the staff reports page, waits for its checks. Read the other repositories: the Bridge merged dollar orders and several sellers, switched off, not on staging yet. Nothing changes our release.
