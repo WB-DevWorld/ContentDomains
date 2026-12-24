@@ -302,6 +302,24 @@ test('EA-131: ERPNext descriptions arrive as HTML and are shown as words, never 
   assert.equal(show({ subtitle: 'Short line', description: '<p>Longer words.</p>' }).description, 'Short line');
 });
 
+test('EA-154: headings, lists and tables in a description still read as words', () => {
+  const store = { key: 'cetech', label: 'CETECH', mode: 'sell' as const };
+  const show = (description: string): any => productFromMedusa({ ...medusaProducts[0], subtitle: null, description } as any, store);
+  const wig = show(`<h2>About this wig</h2>
+<p>A <strong>soft</strong>, <em>light</em> wig for <a href="https://shop.example.test/a">daily wear</a>. Covers 20 cm<sup>2</sup>.</p>
+<h3>What you get</h3><ul><li><p>One wig</p></li><li>One net cap</li></ul>
+<table><caption>Sizes</caption><thead><tr><th>Size</th><th>Length</th><th>Weight</th></tr></thead>
+<tbody><tr><td>S</td><td>20 cm</td><td><p>100 g</p></td></tr><tr><td>M</td><td></td><td>120 g</td></tr></tbody></table>
+<table><tr><th>Colour</th><td>Black<br>Brown</td></tr><tr><td>Cap:</td><td>Lace</td></tr></table><blockquote>Keep dry</blockquote>`);
+  assert.equal(wig.details, ['About this wig', 'A soft, light wig for daily wear. Covers 20 cm².', 'What you get', '• One wig', '• One net cap',
+    'Sizes', 'Size · Length · Weight', 'S · 20 cm · 100 g', 'M · – · 120 g', 'Colour: Black, Brown', 'Cap: Lace', 'Keep dry'].join('\n'));
+  assert.equal(wig.description, 'A soft, light wig for daily wear. Covers 20 cm².', 'a card says what the product is, not "About this wig"');
+  assert.equal(show('<h2>Work gloves</h2>').description, 'Work gloves', 'a heading is better than nothing');
+  assert.equal(show('<table><tr><td>Length<td>2 m</table>').description, 'Length: 2 m', 'closing tags are optional in HTML');
+  assert.equal(show('<h2>Uses</h2><ul><li>Painting</li><li>Cleaning</li></ul>').description, 'Painting');
+  assert.equal(show('<table><tr><td><script>alert(1)</script>Safe</td><td><img src="x" onerror="alert(1)">words</td></tr></table>').details, 'Safe: words');
+});
+
 test('M-130: a product Medusa no longer sells here is refused without a charge, and the bag is kept', async () => {
   const shop = fresh();
   const buyer = actor('Yaw Boateng');
