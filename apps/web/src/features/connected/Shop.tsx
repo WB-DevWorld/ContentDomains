@@ -53,7 +53,7 @@ export type Product = {
  * order (ERPNext ADR-0011). companyName stays as a fallback for an older API answer.
  * M-157: while the shop names sellers, the seller company itself; nobody when nobody sells it in this currency.
  */
-export const sellerName = (product: Pick<Product, "store" | "companyName" | "seller" | "canBuy">) => product.canBuy === false ? "" : product.seller?.name ?? product.store?.label ?? product.companyName ?? "";
+export const sellerName = (product: Pick<Product, "store" | "companyName" | "seller" | "canBuy">) => product.canBuy === false ? product.seller?.name ?? "" : product.seller?.name ?? product.store?.label ?? product.companyName ?? "";
 /** M-117: "Buy on …" goes through Matlao's counted redirect to the product's stored page. */
 export function storeHref(id: string, src: "shop" | "feed" | "explore" | "post") {
   return `/api/out/store/${encodeURIComponent(id)}?src=${src}`;

@@ -78,6 +78,8 @@ export function connectedStores(env: NodeJS.ProcessEnv = process.env): { stores:
       const baseUrl = serviceUrl(row.url, true);
       const publishableKey = typeof row.publishableKey === 'string' ? row.publishableKey.trim() : '';
       if (!baseUrl || !/^pk_[A-Za-z0-9]{16,128}$/.test(publishableKey)) { problems.push(`${name} (${key}): a Medusa store needs an https url and a pk_ publishable key.`); continue; }
+      const salesChannel = typeof row.salesChannel === 'string' ? row.salesChannel.trim() : '';
+      if (row.salesChannel !== undefined && !/^sc_[A-Za-z0-9]{20,40}$/.test(salesChannel)) { problems.push(`${name} (${key}): salesChannel must be a Medusa sales channel id that starts with sc_.`); continue; }
       const store: ConnectedStore = {
         key, kind: 'medusa', mode, label: label(row.label, key.toUpperCase()),
         medusa: {
@@ -86,6 +88,8 @@ export function connectedStores(env: NodeJS.ProcessEnv = process.env): { stores:
           manualPayment: row.manualPayment === true,
           // M-124: who sells every order of this store; Consolidated Businesses unless set.
           seller: typeof row.seller === 'string' && /^[a-z0-9-]{1,40}$/.test(row.seller.trim()) ? row.seller.trim() : 'cb',
+          // M-157: set only once this Medusa sends metadata.cetech_sellers; see docs/commerce/MEDUSA.md.
+          ...(salesChannel ? { salesChannel } : {}),
         },
       };
       if (mode === 'redirect') {

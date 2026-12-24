@@ -35,3 +35,13 @@ MATLAO_SHOP_STORES='[{"key":"cetech","kind":"medusa","mode":"sell","label":"CETE
 Any number of Medusa and WooCommerce stores can be connected at once; WooCommerce stays
 connected as store `woo` until switched off. Recreate `api` and `worker` after the change,
 then place a test order on staging. To undo, remove the line and recreate them again.
+
+### Several sellers for one product (M-157, off)
+
+Add `"salesChannel":"sc_..."` to the store's entry only when that Medusa sends
+`metadata.cetech_sellers` (its pull request 54, and Commerce Bridge 0.24.0 with several sellers
+switched on). The id is in Medusa's admin, Settings › Sales Channels: the channel of the
+publishable key above. It differs between staging and production. Set it on staging first, place
+an order, then tell the ERPNext team before they switch several sellers on for production. In
+cedis Matlao still lists only what the entry's `seller` sells. Remove it to read
+`metadata.company` again.
