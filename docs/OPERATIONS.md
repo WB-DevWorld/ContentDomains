@@ -473,13 +473,13 @@ proxy adds. So the security policy is unchanged, no cookie is set, search string
 #hashes are left out and Do Not Track is respected. The filter drops every page that can
 hold an order, a person or a private link (account, settings, orders, payment, wallet,
 bookings, staff pages, share links and others, listed in `site-stats.ts`) and any path with
-an id or code in it, replaces a maker's name with a pattern, and keeps only the site of a
+an id or code in it, never sends the page title (it can hold a member's name), replaces a maker's name with a pattern, and keeps only the site of a
 referrer. Umami keeps no cookie, gives a visitor a number that changes every day, and keeps
 data 25 months.
 
 To check on staging: open a public page from two different networks (for example Wi-Fi and
-mobile data), then in the shared Umami the staging website shows two visitors with the right
-country, and `docker ps` on the staging server shows no Umami container.
+mobile data), and one `/profile/` page, then in the shared Umami the staging website shows two visitors
+with the right country, no page title or member name anywhere, and `docker ps` on the staging server shows no Umami container.
 
 Earlier servers may still run the `matlao-analytics` Compose project from before M-164
 (`docker compose -p matlao-analytics ls`); stop and remove it only with the owner's yes,

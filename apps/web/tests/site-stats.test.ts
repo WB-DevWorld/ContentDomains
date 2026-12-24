@@ -40,6 +40,9 @@ test("private pages, ids and codes are never sent, and referrers keep only their
   assert.equal((send("/maker/ama-braids/") as { url: string }).url, "/maker/:name/");
   assert.equal((send("/intelligence/") as { url: string }).url, "/intelligence/");
   assert.equal(beforeSend("event", null), null);
+  const titled = beforeSend("event", { website: ID, url: "/profile/?id=7", title: "Ama Mensah · Matlao" }, undefined, "https://matlao.com") as Record<string, unknown>;
+  assert.equal(titled.url, "/profile/");
+  assert.equal("title" in titled, false);
 });
 
 test("the loader defines the filter before the tracker and the filter runs on its own", () => {

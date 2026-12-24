@@ -257,7 +257,7 @@ Completed means the named check passed in the stated scope. In progress identifi
 
 ## Exact next action
 
-**24 December 2026 · shared Umami (M-164):** the pull request from `feat/shared-umami` waits. Do not merge it, set `UMAMI_WEBSITE_ID` on any server or start counting before the 26 December shop opening and the owner's approval of the privacy wording; ask the thread "Get Matlao ready for 26 December" for a merge slot. After merging, set staging's website id (`34a59d24-e1f9-4036-9557-3d8539690faa`), recreate web, open a public page from two networks. Pass: the shared Umami shows two staging visitors with the right country, an `/me/` or `/shop/orders/` view never appears, and no Umami container runs beside Matlao.
+**24 December 2026 · shared Umami (M-164):** the pull request from `feat/shared-umami` waits. Do not merge it, set `UMAMI_WEBSITE_ID` on any server or start counting before the 26 December shop opening and the owner's approval of the privacy wording; ask the thread "Get Matlao ready for 26 December" for a merge slot. After merging, set staging's website id (`34a59d24-e1f9-4036-9557-3d8539690faa`), recreate web, open a public page from two networks. Pass: the shared Umami shows two staging visitors with the right country, an `/me/` or `/shop/orders/` view never appears, a `/profile/` view shows no page title or name, and no Umami container runs beside Matlao.
 
 **23 December 2026 · checkout in three steps (M-151 addendum):** merged as PR 267 and on staging; signed out, the shop and bag open there at 320 to 1440 px. Next, signed in: do the test order below and ask someone who has never used Matlao to buy one thing without help. Pass: they finish, and nobody has to explain a word.
 

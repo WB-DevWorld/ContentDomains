@@ -34,7 +34,7 @@ export const PRIVATE_PATHS = [
 /**
  * The browser-side filter, as source text for the loader. It drops private pages and any path
  * with something that looks like an id or a code, puts a maker's name back to a pattern, and keeps
- * only the origin of a referrer. Exported as a function so tests run the same logic.
+ * only the origin of a referrer, and never sends the page title. Exported as a function so tests run the same logic.
  */
 export function beforeSend(type: string, payload: { url?: unknown; referrer?: unknown; [key: string]: unknown } | null, privatePaths: string[] = PRIVATE_PATHS, origin = "") {
   if (!payload || typeof payload.url !== "string") return payload;
@@ -43,7 +43,9 @@ export function beforeSend(type: string, payload: { url?: unknown; referrer?: un
   for (const prefix of privatePaths) if (path === prefix || path.startsWith(prefix.endsWith("/") ? prefix : prefix + "/")) return false;
   path = path.replace(/^\/maker\/[^/]+\//, "/maker/:name/");
   if (/[0-9a-f]{8}-[0-9a-f]{4}|\d{4,}|[A-Za-z0-9_-]{24,}/i.test(path)) return false;
+  // Page titles can hold a member's name (profiles, posts without a heading): never sent.
   const out: Record<string, unknown> = { ...payload, url: path };
+  delete out.title;
   if (typeof payload.referrer === "string" && payload.referrer) {
     try {
       const ref = new URL(payload.referrer, origin || undefined);
