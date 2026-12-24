@@ -26,7 +26,7 @@ It is for everyone who takes part, not only professionals, and not one gender. W
 
 | Area | State on 24 December 2026 | Label |
 | --- | --- | --- |
-| Posts, voice notes, feed, search, comments, collections, enquiries, moderation | Built and live by invitation | VERIFIED in code; live version is older than staging |
+| Posts, voice notes, feed, search, comments, collections, enquiries, moderation | Built and live by invitation | VERIFIED in code; live version since 24 December in [releases](RELEASES.md) |
 | Articles written from the voice note | Built; needs AI keys and an admin's switch | VERIFIED in code |
 | App on a phone, notices, invitations, account download and deletion | Built | VERIFIED in code |
 | Shop | Built, not open. No signed-in order has passed on the launch versions | VERIFIED ([TD-01](../retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#not-proven-yet)) |
