@@ -138,6 +138,17 @@ test('switched on, cedis name the seller company, not the owner of the goods, up
   assert.equal(carts.at(-1).region_id, 'reg_gh', 'the order is always in cedis');
 });
 
+test('a linked WooCommerce store priced in cedis stays off the dollar shelf', async () => {
+  await dollars(true);
+  const wooFetcher = async (url: string, init: any) => new URL(url).hostname !== 'linked.example.test' ? fetcher(url, init)
+    : Response.json([['Cedi scarf', 'GHS', 7], ['Dollar scarf', 'USD', 8]].map(([name, currency_code, id]) => ({ id, name, permalink: `https://linked.example.test/product/${id}`, type: 'simple', is_purchasable: true, is_in_stock: true, prices: { price: '900', currency_code, currency_minor_unit: 2 }, images: [], categories: [] })));
+  const linked = { ...env, MATLAO_SHOP_STORES: JSON.stringify([...JSON.parse(env.MATLAO_SHOP_STORES), { key: 'linked', kind: 'woocommerce', mode: 'redirect', label: 'Linked', url: 'https://linked.example.test' }]) };
+  const shop = new ShopService(database as any, null, { env: linked, fetcher: wooFetcher as any });
+  const titles = (listing: any) => listing.products.map((p: any) => p.title).sort();
+  assert.ok(titles(await shop.discover({})).includes('Cedi scarf'));
+  assert.deepEqual(titles(await shop.discover({ currency: 'USD' })), ['Comb', 'Dollar scarf']);
+});
+
 test('without dollar prices the shelf says so; a shop that is down is not called cedis only', async () => {
   await dollars(true);
   regions = [GHANA];

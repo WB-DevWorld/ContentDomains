@@ -1936,3 +1936,13 @@ The owner asked for everything that does not need them to be finished. These are
 - **Everyone sees titles and summaries. Reading needs a paid plan.** Plan holders are told once. A published report must be taken back before it can change, and one they were told about is never deleted. On staging every report says its figures come from testing.
 - **Before the first report with Matlao's figures is published:** the privacy notice says searches are used "to learn what people look for" but not that grouped counts are sold in reports. The owner should approve a sentence that says so.
 - Not built: the dashboards that Insight Pro lists. Live checkout stays closed while "Test prices" is ticked, so nobody has paid for them; they must be built, or taken off the plan, before it opens.
+
+### M-157 addendum · 24 December 2026 · Small corrections from the independent review of PR 280
+
+- Everything here shows only while `dollarsEnabled` is on; it is off.
+- The dollar shelf leaves out products that a linked WooCommerce store prices in another currency.
+- A product seen in dollars is not added to "Recently viewed", so that strip stays in cedis.
+- "No dollar price for this yet" waits until the new price has been read, and "See it in cedis" moves the keyboard to the currency choice, because the button goes away.
+- **Correction to M-157.** With the switch off, one request to Medusa did change: the regions are asked for up to 100 at a time instead of 20.
+- **Left as it is:** a device that chose dollars earlier can still see the choice on a product page that failed to load after the switch is turned off. It does nothing else.
+- **The ERPNext, PIM and Bridge team's answers** ([comment on PR 280](https://github.com/WB-DevWorld/ContentDomains/pull/280#issuecomment-8020392993), 24 December; their plans, not tried here). Matlao's sales channel id is read from Medusa's admin. They write there when the fields are final and a staging product has both currencies, after the opening. `metadata.company` keeps coming until Matlao writes that it reads the new field. `cetech_rate` is cedis for one dollar, as text, with `valid_until`, the last day it may be used: no dollar payment that depends on it may start after that day.
