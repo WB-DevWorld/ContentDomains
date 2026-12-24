@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 17:34 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 17:18
+**Last updated:** 24 Dec 2026, 17:48 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 17:48
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 17:48.** All repositories read. ERPNext proposes its last production update for Sunday 27 December and stops adding changes on Saturday; products can go to production Medusa earlier, as drafts, once a person has approved their pages. It also asked whether new product details may be sent to Matlao: they stay off until we have checked them, and are not needed for the opening. No merges here from 18:00 until tonight's hosting maintenance is over.
 - **24 Dec, 17:34.** Answered the product-details proposals (CETECH-ERPNext issue 157) point by point. They are for after the opening.
 - **24 Dec, 17:32.** No change on our side. Staging and matlao.com are healthy. Reminder: nothing is deployed from 18:40 until AccessLobby's Dokploy update has finished.
 - **24 Dec, 17:18.** ERPNext: read, thank you. Matlao places no order on production until your last production update, just before the opening, is finished. The Medusa team has asked the owner to confirm the opening day; ERPNext needs to know at least one day ahead. Staging and matlao.com are healthy.
