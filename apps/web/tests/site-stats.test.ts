@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { beforeSend, loaderScript, umamiOrigin, visitorIp, websiteId } from "../src/features/analytics/site-stats.ts";
+import { beforeSend, loaderScript, serverPageView, umamiOrigin, visitorIp, websiteId } from "../src/features/analytics/site-stats.ts";
 
 // M-125: Umami site analytics, same-origin, off unless the server has a website id.
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -34,14 +34,14 @@ test("only the tracker is passed through; page views go through Matlao's own rou
 
 test("private pages, ids and codes are never sent, and referrers keep only their site (M-164)", () => {
   const send = (url: string, referrer = "") => beforeSend("event", { website: ID, url, referrer }, undefined, "https://matlao.com");
-  for (const url of ["/me/", "/settings/articles/", "/shop/orders/", "/shop/pay/?order=1", "/admin/users/", "/wallet/", "/share/abc/", "/intelligence/invoice/?id=MDI-2026-000001", "/post/123456/", "/look/3f2a9c1e-1111-2222-3333-444455556666/", "/explore/aB3dE5fG7hJ9kL1mN3pQ5rS7tU9/"]) assert.equal(send(url), false, url);
-  assert.deepEqual(send("/explore?q=braids#top", "https://www.google.com/search?q=braids"), { website: ID, url: "/explore/", referrer: "https://www.google.com" });
+  for (const url of ["https://matlao.com/me/", "https://matlao.com/shop/orders/", "https://matlao.com/wallet", "https://matlao.com/share/abc/", "/me/", "/settings/articles/", "/shop/orders/", "/shop/pay/?order=1", "/admin/users/", "/wallet/", "/share/abc/", "/intelligence/invoice/?id=MDI-2026-000001", "/post/123456/", "/look/3f2a9c1e-1111-2222-3333-444455556666/", "/explore/aB3dE5fG7hJ9kL1mN3pQ5rS7tU9/"]) assert.equal(send(url), false, url);
+  assert.deepEqual(send("/explore?q=braids#top", "https://www.google.com/search?q=braids"), { website: ID, url: "https://matlao.com/explore/", referrer: "https://www.google.com" });
   assert.equal((send("/shop/returns/", "https://matlao.com/me/") as { referrer: string }).referrer, "");
-  assert.equal((send("/maker/ama-braids/") as { url: string }).url, "/maker/:name/");
-  assert.equal((send("/intelligence/") as { url: string }).url, "/intelligence/");
+  assert.equal((send("https://matlao.com/maker/ama-braids/") as { url: string }).url, "https://matlao.com/maker/:name/");
+  assert.equal((send("/intelligence/") as { url: string }).url, "https://matlao.com/intelligence/");
   assert.equal(beforeSend("event", null), null);
   const titled = beforeSend("event", { website: ID, url: "/profile/?id=7", title: "Ama Mensah · Matlao" }, undefined, "https://matlao.com") as Record<string, unknown>;
-  assert.equal(titled.url, "/profile/");
+  assert.equal(titled.url, "https://matlao.com/profile/");
   assert.equal("title" in titled, false);
 });
 
@@ -51,8 +51,9 @@ test("the loader defines the filter before the tracker and the filter runs on it
   assert.match(script, /beforeSend="matlaoStatsBeforeSend"/);
   const window: Record<string, (t: string, p: unknown) => unknown> = {};
   new Function("window", "document", "location", script)(window, { querySelector: () => null, createElement: () => ({ dataset: {} }), head: { appendChild() {} } }, { origin: "https://matlao.com" });
-  assert.equal(window.matlaoStatsBeforeSend("event", { url: "/shop/orders/" }), false);
-  assert.deepEqual(window.matlaoStatsBeforeSend("event", { url: "/explore/", referrer: "https://matlao.com/" }), { url: "/explore/", referrer: "" });
+  assert.equal(window.matlaoStatsBeforeSend("event", { url: "https://matlao.com/shop/orders/" }), false);
+  assert.equal((window.matlaoStatsBeforeSend("event", { url: "https://matlao.com/maker/ama-braids/", title: "Ama" }) as { url: string }).url, "https://matlao.com/maker/:name/");
+  assert.deepEqual(window.matlaoStatsBeforeSend("event", { url: "https://matlao.com/explore/", referrer: "https://matlao.com/" }), { url: "https://matlao.com/explore/", referrer: "" });
 });
 
 test("the visitor's address comes from the server's own proxy or Cloudflare, never from the visitor", () => {
@@ -71,8 +72,19 @@ test("the shared Umami is the default address unless a plain origin is set", () 
   assert.equal(umamiOrigin("http://umami:3000"), "http://umami:3000");
 });
 
-test("the send route passes the visitor's address and nothing else of theirs", () => {
+test("the server passes on only filtered page views for its own website, with its own visitor address", () => {
+  const view = (payload: Record<string, unknown>, type = "event") => serverPageView({ type, payload }, ID, "41.66.0.9");
+  const base = { website: ID, hostname: "matlao.com", url: "https://matlao.com/explore/", title: "Explore" };
+  assert.deepEqual(view({ ...base, ip: "8.8.8.8", userAgent: "x", browser: "y", os: "z", device: "d", referrer: "https://matlao.com/me/" }), { type: "event", payload: { website: ID, hostname: "matlao.com", url: "https://matlao.com/explore/", referrer: "", ip: "41.66.0.9" } });
+  assert.equal(view({ ...base, url: "https://matlao.com/me/" }), null);
+  assert.equal(view({ ...base, url: "/shop/orders/" }), null);
+  assert.equal(view({ ...base, website: "11111111-2222-3333-4444-555555555555" }), null);
+  assert.equal(view(base, "identify"), null);
+  assert.equal(view({ ...base, hostname: "evil.com/<x>" }), null);
+  assert.equal(serverPageView({ type: "event", payload: base }, null, "41.66.0.9"), null);
+  assert.equal((serverPageView({ type: "event", payload: base }, ID, null)?.payload as Record<string, unknown>).ip, undefined);
   const route = read("../src/app/stats-send/route.ts");
+  assert.match(route, /serverPageView\(body, websiteId\(process.env.UMAMI_WEBSITE_ID\), ip\)/);
   assert.match(route, /headers.set\("X-Visitor-Ip", ip\)/);
   assert.doesNotMatch(route, /cookie/i);
 });

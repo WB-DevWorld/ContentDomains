@@ -465,8 +465,13 @@ counting. Do not set it before the privacy notice names the counting (section 3)
 owner has said when counting starts. Pages load `/stats-loader/`, which first defines a
 filter and then adds Umami's tracker from `/stats/script.js` (a build-time rewrite to
 `UMAMI_INTERNAL_ORIGIN`, by default the shared address, set in `ops/Dockerfile.web`).
-Page views post to `/stats/api/send`, which the `stats-send` route passes on with the
-visitor's address in `X-Visitor-Ip` (the shared Umami reads it before `CF-Connecting-IP`).
+Page views post to `/stats/api/send`. The `stats-send` route passes on only page views for
+this server's own website id, runs the same filter again (a visitor can skip the browser one),
+removes anything the visitor claims about their address or device, and sets the visitor's
+address itself: in the page view's `ip` field, which Umami reads before any header, and in
+`X-Visitor-Ip`, which the shared Umami is reported to read first (Monitoring-Stack PR 4; not
+checked from this repository). If the shared Umami takes the country from Cloudflare's headers
+instead, every visit would show the server's country: the two-network check below catches it.
 That address is `CF-Connecting-IP` when `AUTH_TRUST_CF_CONNECTING_IP=true` (only behind
 Cloudflare, as for the API), otherwise the last `X-Forwarded-For` hop, which the server's own
 proxy adds. So the security policy is unchanged, no cookie is set, search strings and

@@ -32,28 +32,54 @@ export const PRIVATE_PATHS = [
 ];
 
 /**
- * The browser-side filter, as source text for the loader. It drops private pages and any path
- * with something that looks like an id or a code, puts a maker's name back to a pattern, and keeps
- * only the origin of a referrer, and never sends the page title. Exported as a function so tests run the same logic.
+ * The filter for every page view, run in the browser (as source text in the loader) and again on
+ * the server in the stats-send route. Umami's tracker sends the full address, so the path is read
+ * from it. It drops private pages and any path with something that looks like an id or a code,
+ * puts a maker's name back to a pattern, keeps only the site of a referrer and never sends the
+ * page title (it can hold a member's name). The loader copies this function's source text, so it
+ * must use nothing defined outside it: only its arguments and browser built-ins.
  */
 export function beforeSend(type: string, payload: { url?: unknown; referrer?: unknown; [key: string]: unknown } | null, privatePaths: string[] = PRIVATE_PATHS, origin = "") {
   if (!payload || typeof payload.url !== "string") return payload;
-  let path = payload.url.split(/[?#]/)[0] || "/";
+  let page: URL;
+  try { page = new URL(payload.url, origin || "https://invalid.local"); } catch { return false; }
+  let path = page.pathname || "/";
   if (!path.endsWith("/")) path += "/";
   for (const prefix of privatePaths) if (path === prefix || path.startsWith(prefix.endsWith("/") ? prefix : prefix + "/")) return false;
   path = path.replace(/^\/maker\/[^/]+\//, "/maker/:name/");
   if (/[0-9a-f]{8}-[0-9a-f]{4}|\d{4,}|[A-Za-z0-9_-]{24,}/i.test(path)) return false;
-  // Page titles can hold a member's name (profiles, posts without a heading): never sent.
-  const out: Record<string, unknown> = { ...payload, url: path };
+  const site = origin || page.origin;
+  const out: Record<string, unknown> = { ...payload, url: (origin ? site : page.origin === "https://invalid.local" ? "" : page.origin) + path };
   delete out.title;
   if (typeof payload.referrer === "string" && payload.referrer) {
     try {
-      const ref = new URL(payload.referrer, origin || undefined);
-      out.referrer = ref.origin === origin ? "" : ref.origin;
+      const ref = new URL(payload.referrer, site);
+      out.referrer = ref.origin === site ? "" : ref.origin;
     } catch { out.referrer = ""; }
   }
   void type;
   return out;
+}
+
+/**
+ * The page view to pass on to the shared Umami, or null to drop it: only an "event" for this
+ * server's own website, filtered again here (a visitor can skip the browser filter), with the
+ * visitor's address set by the server and nothing the visitor claims about their address or device.
+ */
+export function serverPageView(body: unknown, website: string | null, ip: string | null): Record<string, unknown> | null {
+  if (!website || !body || typeof body !== "object") return null;
+  const { type, payload } = body as { type?: unknown; payload?: unknown };
+  if (type !== "event" || !payload || typeof payload !== "object") return null;
+  const view = payload as Record<string, unknown>;
+  if (typeof view.website !== "string" || view.website.toLowerCase() !== website) return null;
+  const host = typeof view.hostname === "string" && /^[a-z0-9.-]{1,253}(:\d{1,5})?$/i.test(view.hostname) ? view.hostname : "";
+  if (!host) return null;
+  const clean = beforeSend("event", view, PRIVATE_PATHS, "https://" + host);
+  if (!clean || typeof clean !== "object") return null;
+  const out: Record<string, unknown> = { ...clean };
+  for (const key of ["ip", "userAgent", "browser", "os", "device", "id", "distinctId"]) delete out[key];
+  if (ip) out.ip = ip;
+  return { type: "event", payload: out };
 }
 
 /** The small script that adds Umami's tracker, or an empty script when analytics is off. */
