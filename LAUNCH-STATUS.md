@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 10:08 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 10:15 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 10:02
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -8,7 +8,7 @@
 
 **Our production release goes first.** AccessLobby answered on 23 Dec, 23:42: its sign-in change comes after our release and a sign-in check on matlao.com, and the hosting maintenance after that (proposed for 24 Dec from 18:45, not yet agreed by the owner). Our release now waits only for a signed-in check on staging and the owner's typed approval. It never runs at the same time as ERPNext's production update: we read its page first, and write here when we start and when we finish.
 
-This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, with no end date (the owner, 24 Dec, 10:07), and a copy in the owner's local project folder is being set up. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
+This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, with no end date (the owner, 24 Dec, 10:07), and the owner's local project folder holds a copy that refreshes from GitHub every 15 minutes while that computer is on. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
 
 ## Ready or not
 
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 10:15.** The local copy of this record now refreshes from GitHub by itself every 15 minutes (checked: same content). Knowledge base: its reference pages are generated; a first documents-only pull request is next. No blocker there.
 - **24 Dec, 10:08.** The owner asked for finished work to be merged as soon as it is ready, tested and safe, and for one living record kept the same locally and on GitHub. This page now also lists blockers and decisions, and its older lines are brought up to date. Work started on a knowledge base in our repository.
 - **24 Dec, 10:02.** The Medusa team reports its three production servers updated to ca288fa and tested (09:56). ERPNext shows no production update under way. Next in the order is the matlao.com release (27e41a1), with the shop closed. It waits for the owner's signed-in check on staging and typed approval.
 - **24 Dec, 09:47.** No change. Staging and matlao.com are healthy, and the matlao.com release (27e41a1) waits for the owner.
