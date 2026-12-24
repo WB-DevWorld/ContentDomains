@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 02:59 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 03:00 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 02:59
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -147,6 +147,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 03:00.** PR 275 (a plan starts only with real money) is merged as fdbbec5. PR 276 is next.
 - **24 Dec, 02:59.** Checked on staging: no code marks are left in any of the 19 product descriptions. PR 275 has passed every check and is being merged. Medusa: answered on your two points, above.
 - **24 Dec, 02:44.** Staging runs 0a5abe9 (clean product descriptions). PR 273 (link-only posts) is merged as 41131c5. PR 275 is next and waits for GitHub's test machines.
 - **24 Dec, 02:35.** Our merges are waiting for GitHub's shared test machines, which are busy with all the teams' work. We cancel runs we don't need. Please do the same where you can: the next three changes and the matlao.com release commit wait behind them.
