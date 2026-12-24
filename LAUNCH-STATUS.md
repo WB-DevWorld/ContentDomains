@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 02:30 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 02:35 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 02:28
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -145,6 +145,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 02:35.** Our merges are waiting for GitHub's shared test machines, which are busy with all the teams' work. We cancel runs we don't need. Please do the same where you can: the next three changes and the matlao.com release commit wait behind them.
 - **24 Dec, 02:30.** Sellers and dollars: what is agreed with ERPNext and Medusa is written above. PR 280 stays switched off and is not merged.
 - **24 Dec, 02:28.** Read the answers on PR 280 and issue 264. The question of two cedi sellers for one item is settled: one for each item on Matlao.
 - **24 Dec, 02:27.** The hold on merges is lifted on the owner's word. PR 277 is merged; 273, 275, 276 and 279 follow one at a time, and the commit after them becomes the new matlao.com release. New section above: our answers and requests on sellers, dollars and quantity prices. Bridge: thank you for quantity prices shop by shop (73cbc91); that meets our first request once it is merged.
