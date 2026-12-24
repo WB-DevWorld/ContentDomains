@@ -14,8 +14,10 @@ import type { Product, ProductAttribute, ProductVariation } from './shop.service
  * seller (M-124): the company code that sells every order of this store, whatever company
  * supplied the goods. ERPNext's ADR-0011 (20 Dec 2026): Consolidated Businesses, Medusa `cb`,
  * sells every online order, so one basket is one checkout, one payment and one order.
+ * salesChannel (M-157): this shop's sales channel id in Medusa. Only when it is set does Matlao
+ * read who sells each variant from metadata.cetech_sellers; unset, metadata.company names the seller.
  */
-export type MedusaConfig = { baseUrl: string; publishableKey: string; paymentProvider: string; manualPayment: boolean; seller: string };
+export type MedusaConfig = { baseUrl: string; publishableKey: string; paymentProvider: string; manualPayment: boolean; seller: string; salesChannel?: string };
 
 // Medusa ids are a prefix and a 26-character ULID.
 const ULID = '[0-9A-Z]{20,32}';
@@ -39,7 +41,7 @@ export function medusaVariantId(productId: string): string | null {
 type MedusaVariant = {
   id: string; title?: string | null; sku?: string | null; manage_inventory?: boolean; allow_backorder?: boolean; inventory_quantity?: number | null;
   calculated_price?: { calculated_amount?: number | null; currency_code?: string } | null; options?: { value?: string; option_id?: string; option?: { title?: string } | null }[] | null;
-  thumbnail?: string | null;
+  thumbnail?: string | null; metadata?: Record<string, unknown> | null;
 };
 export type MedusaProduct = {
   id: string; title: string; subtitle?: string | null; description?: string | null; handle?: string; status?: string; thumbnail?: string | null; created_at?: string;
@@ -66,6 +68,25 @@ export function productCompany(product: Pick<MedusaProduct, 'metadata'>): { code
   return { code, name: text(product.metadata?.company_name, 80) || code.toUpperCase() };
 }
 
+const record = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null);
+/**
+ * M-157: who sells a variant in one sales channel and currency, as the Commerce Bridge writes it:
+ * metadata.cetech_sellers {channel id: {currency: {company, company_name}}}. undefined when the
+ * field is missing or empty (the Bridge's "taken back"): metadata.company is then used as before.
+ * null when it names nobody for this channel and currency: Medusa refuses to sell it here.
+ */
+export function variantSeller(variant: { metadata?: Record<string, unknown> | null }, channel: string, currency: string): { code: string; name: string } | null | undefined {
+  const sent = variant.metadata?.cetech_sellers;
+  if (sent === undefined || sent === null) return undefined;
+  const sellers = record(sent);
+  if (sellers && !Object.keys(sellers).length) return undefined;
+  const here = sellers && Object.hasOwn(sellers, channel) ? record(sellers[channel]) : null;
+  const seller = here && Object.hasOwn(here, currency.toLowerCase()) ? record(here[currency.toLowerCase()]) : null;
+  // The same rule for a company's short word as CETECH Medusa's (its src/lib/sellers.ts).
+  const code = text(seller?.company, 200).toLowerCase();
+  return /^[a-z0-9][a-z0-9_-]{0,39}$/.test(code) ? { code, name: text(seller?.company_name, 80) || code.toUpperCase() } : null;
+}
+
 /**
  * M-124 addendum: the business that owns the goods, which may differ from the company that
  * sells them (Consolidated Businesses sells everything today, ERPNext ADR-0011). Read from
@@ -82,13 +103,23 @@ export function productOwner(product: Pick<MedusaProduct, 'metadata'>, company: 
  * A Medusa product as an official product. One variant: a simple product whose id names
  * the variant. Several: a variable product whose variations are Medusa's variants with a
  * price in the region. A product without a price or a company is left out, not guessed.
+ * M-157: only variants of one seller are kept: `prefer` when it sells any of them in cedis, else the
+ * first one's. In dollars metadata.company, which is the cedi seller, names nobody,
+ * and nothing is sold here yet.
  */
-export function productFromMedusa(product: MedusaProduct, store: { key: string; label: string; mode: 'sell' | 'redirect'; productUrl?: string }, currency = 'GHS'): Product | null {
+export function productFromMedusa(product: MedusaProduct, store: { key: string; label: string; mode: 'sell' | 'redirect'; productUrl?: string }, currency = 'GHS', channel?: string, prefer?: string | null): Product | null {
   if (!product?.id || (product.status && product.status !== 'published')) return null;
-  const company = productCompany(product);
-  if (!company) return null;
-  const variants = (product.variants ?? []).filter((v) => v?.id && variantPrice(v) !== null).slice(0, 300);
-  if (!variants.length) return null;
+  const general = productCompany(product);
+  const told = (v: MedusaVariant) => (channel ? variantSeller(v, channel, currency) : undefined);
+  const offered = (product.variants ?? []).filter((v) => v?.id && variantPrice(v) !== null)
+    .map((v) => { const seller = told(v); return { v, named: Boolean(seller), company: seller === undefined ? general : seller }; }).filter((o) => o.company);
+  const dollars = store.mode === 'sell' && currency !== 'GHS';
+  const chosen = offered.find((o) => (dollars ? o.named : o.company!.code === prefer)) ?? offered[0];
+  if (!chosen) return null;
+  const company = chosen.company!;
+  // Nobody is named in dollars: list only what this shop's own seller sells, as in cedis (M-130).
+  if (dollars && !chosen.named && prefer && company.code !== prefer) return null;
+  const variants = offered.filter((o) => o.company!.code === company.code && (!dollars || o.named === chosen.named)).map((o) => o.v).slice(0, 300);
   const images = [...(product.images ?? []).map((i) => httpsUrl(i?.url)), httpsUrl(product.thumbnail)].filter((u, i, all): u is string => Boolean(u) && all.indexOf(u) === i).slice(0, 12);
   const categories = (product.categories ?? []).map((c) => text(c?.name, 80)).filter(Boolean).slice(0, 10);
   const base = {
@@ -96,7 +127,7 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
     image: images[0] ?? null, pickup: product.metadata?.no_pickup !== true, sample: false,
     images: images.map((src) => ({ src, alt: text(product.title, 200) })), details: medusaText(product.description, 4000), attributes: [] as ProductAttribute[], categories,
     createdAt: product.created_at && Number.isFinite(Date.parse(product.created_at)) ? new Date(product.created_at).toISOString() : null,
-    company: company.code, companyName: company.name, owner: productOwner(product, company),
+    ...(dollars && !chosen.named ? {} : { company: company.code, companyName: company.name }), ...(dollars ? { canBuy: false as const } : {}), owner: productOwner(product, company),
     store: { key: store.key, label: store.label, mode: store.mode },
     ...(store.mode === 'redirect' && store.productUrl && product.handle && /^[a-z0-9-]{1,200}$/.test(product.handle) ? { outUrl: store.productUrl.replace('{handle}', product.handle) } : {}),
   };

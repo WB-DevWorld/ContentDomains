@@ -7,7 +7,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ShopService } from '../dist/shop/shop.service.js';
 import { DEFAULT_SHOP_SETTINGS, parseShopSettings } from '../dist/shop/shop-settings.js';
-import { MedusaClient } from '../dist/shop/medusa.js';
+import { connectedStores } from '../dist/shop/stores.js';
+import { MedusaClient, productFromMedusa } from '../dist/shop/medusa.js';
 
 // M-157: the shop can be seen in cedis or US dollars and can name its sellers, behind one
 // switch that is off. Off, nothing a shopper gets or Medusa is asked may differ.
@@ -147,6 +148,74 @@ test('a linked WooCommerce store priced in cedis stays off the dollar shelf', as
   const titles = (listing: any) => listing.products.map((p: any) => p.title).sort();
   assert.ok(titles(await shop.discover({})).includes('Cedi scarf'));
   assert.deepEqual(titles(await shop.discover({ currency: 'USD' })), ['Comb', 'Dollar scarf']);
+});
+
+// The value as cetech_commerce_bridge 0.24.0 writes it (medusa/sellers.py, `told`), on each variant.
+const CHANNEL = `sc_${U(1)}`;
+const CB = { company: 'cb', company_name: 'Consolidated Businesses' }; const INTL = { company: 'intl', company_name: 'Intl Buyers Company' }; const CETECH = { company: 'cetech', company_name: 'CETECH Ghana' };
+const told = (metadata: Record<string, unknown>, sellers: Record<string, unknown>) => async (url: string, init: any = {}) => {
+  const answer = await fetcher(url, init);
+  if (new URL(url).pathname !== '/store/products') return answer;
+  const page: any = await answer.json();
+  for (const p of page.products) { Object.assign(p.metadata, metadata); for (const v of p.variants) if (v.id in sellers) v.metadata = { erpnext_item: 'X', cetech_sellers: sellers[v.id] }; }
+  return Response.json(page);
+};
+const reading = (channel: string | undefined, metadata: Record<string, unknown>, sellers: Record<string, unknown>) => new ShopService(database as any, null, {
+  env: { ...env, MATLAO_SHOP_STORES: JSON.stringify(JSON.parse(env.MATLAO_SHOP_STORES).map((s: any) => ({ ...s, ...(channel ? { salesChannel: channel } : {}) }))) }, fetcher: told(metadata, sellers) as any });
+const sold = (listing: any) => listing.products.map((p: any) => [p.title, p.seller?.name ?? null, p.canBuy ?? true]);
+const both = { [CHANNEL]: { ghs: CB, usd: INTL }, sc_other: { ghs: CETECH } };
+
+test('without the sales channel set, cetech_sellers is not read', async () => {
+  await dollars(false);
+  const plain = await fresh().discover({});
+  assert.deepEqual(await reading(undefined, {}, { [COMB]: both, [OIL]: { [CHANNEL]: {} } }).discover({}), plain);
+  assert.deepEqual(await reading(CHANNEL, {}, {}).discover({}), plain, 'set, but this Medusa does not send the field yet');
+});
+
+test('without a named seller, dollars list only what the shop\'s own seller sells, as cedis do', async () => {
+  await dollars(true);
+  const other = { company: 'cetech', company_name: 'CETECH Ghana' };
+  for (const channel of [undefined, CHANNEL]) {
+    const shop = reading(channel, other, {});
+    assert.deepEqual([sold(await shop.discover({})), sold(await shop.discover({ currency: 'USD' }))], [[], []], String(channel));
+    assert.deepEqual(sold(await reading(channel, {}, {}).discover({ currency: 'USD' })), [['Comb', null, false]]);
+  }
+});
+
+test('a sales channel that is not one leaves the store out and is named', () => {
+  const read = (salesChannel: unknown) => connectedStores({ MATLAO_SHOP_STORES: JSON.stringify([{ ...JSON.parse(env.MATLAO_SHOP_STORES)[0], salesChannel }]) } as any);
+  assert.equal(read(CHANNEL).stores[0]!.medusa!.salesChannel, CHANNEL);
+  for (const wrong of ['', 'Matlao', 7]) { const { stores, problems } = read(wrong); assert.equal(stores.length, 0); assert.match(problems.join(), /salesChannel must be/); }
+});
+
+test('the seller is the one named for this sales channel and currency', async () => {
+  await dollars(true);
+  // metadata.company is the first surface's company, here the owner of the goods, which Matlao alone would leave out.
+  const shop = reading(CHANNEL, { company: 'cetech', company_name: 'CETECH Ghana' }, { [COMB]: both, [OIL]: { sc_other: { ghs: CETECH } } });
+  assert.deepEqual(sold(await shop.discover({})), [['Comb', 'Consolidated Businesses', true]], 'nobody sells Oil here');
+  assert.deepEqual(sold(await shop.discover({ currency: 'USD' })), [['Comb', 'Intl Buyers Company', false]], 'named in dollars, and still not sold');
+  await shop.setQuantity(ama as any, combId, { quantity: 1 });
+  const order: any = await shop.checkout(ama as any, { method: 'pickup', accept: true, market: 'GH', phone: '0241234567' });
+  assert.equal(order.lines[0].soldBy, 'Consolidated Businesses');
+});
+
+test('an item another company sells in cedis here stays out, and an empty or unreadable field is safe', async () => {
+  await dollars(true);
+  const shop = reading(CHANNEL, {}, { [COMB]: { [CHANNEL]: { ghs: CETECH } }, [OIL]: {} });
+  assert.deepEqual(sold(await shop.discover({})), [['Oil', 'Consolidated Businesses', true]], 'an empty field is read as missing');
+  for (const broken of ['cb', [CB], { [CHANNEL]: 'cb' }, { [CHANNEL]: { ghs: 'cb' } }, { [CHANNEL]: { ghs: { company: '<b>' } } }])
+    assert.deepEqual(sold(await reading(CHANNEL, {}, { [COMB]: broken }).discover({})), [['Oil', 'Consolidated Businesses', true]], JSON.stringify(broken));
+});
+
+test('a product whose variants have different sellers offers only one seller\'s', () => {
+  const store = { key: 'cetech', label: 'CETECH', mode: 'sell' as const };
+  const variant = (n: number, sellers: unknown) => ({ id: `variant_${U(n)}`, title: `S${n}`, manage_inventory: false, calculated_price: { calculated_amount: n }, metadata: sellers === undefined ? null : { cetech_sellers: sellers }, options: [{ value: `S${n}`, option: { title: 'Size' } }] });
+  const product = { id: `prod_${U(9)}`, title: 'Gloves', status: 'published', metadata: { company: 'cb', company_name: 'Consolidated Businesses' }, options: [{ id: 'o', title: 'Size', values: [{ value: 'S1' }, { value: 'S2' }, { value: 'S3' }] }],
+    variants: [variant(1, { [CHANNEL]: { ghs: CETECH, usd: INTL } }), variant(2, both), variant(3, undefined)] };
+  const sizes = (p: any) => [p.company, p.variations.map((v: any) => v.attributes.Size)];
+  assert.deepEqual(sizes(productFromMedusa(product as any, store, 'GHS', CHANNEL, 'cb')), ['cb', ['S2', 'S3']]);
+  assert.deepEqual(sizes(productFromMedusa(product as any, store, 'USD', CHANNEL, 'cb')), ['intl', ['S1', 'S2']]);
+  assert.deepEqual(sizes(productFromMedusa(product as any, store, 'GHS')), ['cb', ['S1', 'S2', 'S3']]);
 });
 
 test('without dollar prices the shelf says so; a shop that is down is not called cedis only', async () => {

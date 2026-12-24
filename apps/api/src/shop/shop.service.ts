@@ -440,7 +440,7 @@ export class ShopService implements OnApplicationBootstrap {
     const products = [...own.products, ...others.flatMap((o) => o.products)].filter((p) => currency === 'GHS' || p.currency === currency);
     const answered = others.some((o) => o.ok);
     if (!products.length && currency !== 'GHS' && !down.length) return { products, down, source: 'none', reason: 'Nothing is priced in US dollars yet. Choose cedis to see the shop.' };
-    if (!products.length) return { products, down, source: 'none', reason: answered || own.source !== 'none' ? 'More products are coming to the Matlao shop soon.' : 'The shop could not be reached just now.' };
+    if (!products.length) return { products, down, source: 'none', reason: currency === 'GHS' && (answered || own.source !== 'none') ? 'More products are coming to the Matlao shop soon.' : currency === 'GHS' ? 'The shop could not be reached just now.' : 'Some shops could not be reached just now.' };
     // The original shop's "not connected yet" note is only said when it has nothing to show itself.
     return { products, down, source: own.source === 'sample' ? 'sample' : 'stores', reason: !others.every((o) => o.ok) ? 'Some shops could not be reached just now.' : own.products.length ? own.reason : null };
   }
@@ -504,9 +504,10 @@ export class ShopService implements OnApplicationBootstrap {
     // M-130: a sell store lists only products its seller company sells (Medusa CM-025: a
     // product sent under another company would split the order into two Sales Orders).
     const seller = store.mode === 'sell' ? store.medusa?.seller : null;
-    return (await medusa.listProducts(region.id)).map((p) => productFromMedusa(p, store, currency)).filter((p): p is Product => p !== null && (!seller || p.company === seller))
-      // M-157: metadata.company names the seller in cedis only, so in dollars nobody is named and nothing is sold yet.
-      .map((p) => (currency === 'GHS' || store.mode !== 'sell' ? p : { ...p, company: undefined, companyName: undefined, canBuy: false as const }));
+    // M-157: with a sales channel set, the seller is the one the Bridge names for it. In dollars another
+    // company sells, which is shown but not sold here yet.
+    return (await medusa.listProducts(region.id)).map((p) => productFromMedusa(p, store, currency, store.medusa?.salesChannel, seller))
+      .filter((p): p is Product => p !== null && (!seller || currency !== 'GHS' || p.company === seller));
   }
 
   /** Products from the original WooCommerce store, cached for a minute; v10's samples in simulate mode. */

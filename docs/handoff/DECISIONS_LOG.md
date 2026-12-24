@@ -1946,3 +1946,16 @@ The owner asked for everything that does not need them to be finished. These are
 - **Correction to M-157.** With the switch off, one request to Medusa did change: the regions are asked for up to 100 at a time instead of 20.
 - **Left as it is:** a device that chose dollars earlier can still see the choice on a product page that failed to load after the switch is turned off. It does nothing else.
 - **The ERPNext, PIM and Bridge team's answers** ([comment on PR 280](https://github.com/WB-DevWorld/ContentDomains/pull/280#issuecomment-8020392993), 24 December; their plans, not tried here). Matlao's sales channel id is read from Medusa's admin. They write there when the fields are final and a staging product has both currencies, after the opening. `metadata.company` keeps coming until Matlao writes that it reads the new field. `cetech_rate` is cedis for one dollar, as text, with `valid_until`, the last day it may be used: no dollar payment that depends on it may start after that day.
+
+### M-157 addendum · 24 December 2026 · Matlao can read the seller the Bridge names, switched off
+
+**Authority:** the same mandate as M-157. The ERPNext team merged its side on 24 December (Commerce Bridge pull request 88, off) and will not switch several sellers on for the production shop until Matlao writes that it reads the field. The choices here are the agent's.
+
+- **Why it was needed.** With several sellers on, `metadata.company` is the company of the first PIM surface that lists the product. Matlao lists only products whose company is its own seller, so a product Consolidated Businesses sells on Matlao could disappear from the shop when another company comes first.
+- **Matlao now reads `cetech_sellers` on each variant**, for its own sales channel and the currency shown, but only when the store's settings name that channel (`salesChannel`). No environment has it, so nothing changes. No migration.
+- **Missing or empty field:** `metadata.company`, as before. **A field that names nobody here:** the variant is not shown, because Medusa refuses to sell it.
+- **In cedis Matlao still sells only for its one seller.** An item CETECH Ghana sells in cedis on Matlao stays out until the owner decides how a bag with two sellers is paid.
+- **In dollars the seller is named, and nothing can be bought yet.**
+- **Matlao does not write `cetech_seller` on a basket line.** Medusa's server does, and replaces anything a shop sends.
+- **Two corrections from the review of PR 283.** When a shop cannot be reached, the dollar shelf says so instead of "More products are coming". And "that strip stays in cedis" holds for Medusa's products only: a linked store that prices in dollars is remembered in dollars, as before.
+- **Not tried** against a Medusa that sends the field: none does yet. The tests use the value as the Bridge's code writes it.
