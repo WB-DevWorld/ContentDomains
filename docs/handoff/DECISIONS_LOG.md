@@ -1827,3 +1827,14 @@ The comment box, the products and services on a post and on a profile, and the D
 - Known limit: hiding a product still waits for every store to answer.
 - Not changed: Matlao's original WooCommerce shop is still read as before, and pages wait for it when it is connected.
 - **The bag step shows the returns promise again (M-152).** Checkout in three steps had dropped it with the shop facts.
+
+### M-158 · 24 December 2026 · Bag and order lines use Medusa's own amounts
+
+**Authority:** the CETECH shop team wants quantity prices on the shared Medusa, and the project's coordinator asked for this fix first. The details are the agent's and open to change.
+
+- **What would go wrong.** Each line in the bag, and each line stored with an order, used the price for one times the number. With a quantity price, the lines would add up to more than the total Medusa charges. The total itself was already Medusa's.
+- **The checkout options now carry Medusa's amount for each line,** from the same basket that prices delivery, so there is no extra request. The bag shows it, and the price of each when it shares out exactly.
+- **A stored order line keeps `amount`, what Medusa charged for the whole line.** `unitPrice` is then that amount shared out, rounded to the pesewa, so use `amount` for sums. Older orders have no `amount`: their lines cost the number times `unitPrice`.
+- **The amounts are used only when they match the bag and add up to the goods total to the pesewa.** Otherwise the listed prices stay, as before.
+- **Emails and notices** name only totals, never lines, and those were already Medusa's.
+- **Not switched on:** whether Matlao members get quantity prices is the owner's decision. Until then a visitor's bag and the product page show the price for one.

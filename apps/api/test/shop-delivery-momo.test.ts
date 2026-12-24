@@ -7,6 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ShopService } from '../dist/shop/shop.service.js';
 import { deliveryOptions } from '../dist/shop/delivery-options.js';
+import { medusaLineAmounts } from '../dist/shop/medusa.js';
 import { parseMomoProof } from '../dist/shop/momo.js';
 
 // M-151: Medusa's delivery choices in Matlao's bag, and "Pay with MoMo on your phone". The rule
@@ -26,9 +27,12 @@ const W = `variant_${'C'.padEnd(26, '0')}`; const OTHER = `med-cetech-${W}`;
 const second = { ...product, id: `prod_${'D'.padEnd(26, '0')}`, title: 'Satin scarf', variants: [{ ...product.variants[0], id: W }] };
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 
-let carts = 0; let named = true; let flat = true; let momoOn = true; let soldOut = false; let orderDown = false; let dayPrice = 80; let quoteCarts = 0; let unit = 1000; let lowerEmails = false; let odd = false;
+let carts = 0; let named = true; let flat = true; let momoOn = true; let soldOut = false; let orderDown = false; let dayPrice = 80; let quoteCarts = 0; let unit = 1000; let lowerEmails = false; let odd = false; let bulk = 0; let split = false;
 const basket = new Map<string, any>(); const orders = new Map<string, any>(); const momos = new Map<string, any>(); const sent: any[] = [];
-const goodsOf = (cart: any) => cart.items.reduce((sum: number, i: any) => sum + i.quantity * unit, 0);
+const goodsOf = (cart: any) => cart.items.reduce((sum: number, i: any) => sum + lineOf(i), 0);
+/** Medusa's quantity price: from three of the same, each costs `bulk` less. */
+function lineOf(i: any) { return i.quantity * (i.quantity >= 3 ? unit - bulk : unit); }
+const itemsOf = (cart: any) => (split ? {} : { items: cart.items.map((i: any) => ({ variant_id: i.variant_id, quantity: i.quantity, unit_price: lineOf(i) / i.quantity, total: lineOf(i) })) });
 const fees = (goods: number) => [
   ...(flat ? [{ id: 'cb-delivery', name: 'Delivery from Consolidated Businesses', amount: 30, type: { code: 'cb-delivery', description: 'Flat' } }] : []),
   ...(named ? [
@@ -50,10 +54,10 @@ const fetcher = async (url: string, init: any = {}) => {
   if (path === '/store/regions') return Response.json({ regions: [{ id: 'reg', currency_code: 'ghs' }] });
   if (path === '/store/products') return Response.json({ products: [product, second], count: 2 });
   if (path === '/store/payment-providers') return Response.json({ payment_providers: [{ id: 'pp_paystack_paystack' }, ...(momoOn ? [{ id: 'pp_momo_momo' }] : [])] });
-  if (path === '/store/carts') { const id = `cart_${++carts}`; basket.set(id, body); if (body.metadata.matlao_quote) quoteCarts++; return Response.json({ cart: { id, total: goodsOf(body) } }); }
+  if (path === '/store/carts') { const id = `cart_${++carts}`; basket.set(id, body); if (body.metadata.matlao_quote) quoteCarts++; return Response.json({ cart: { id, total: goodsOf(body), ...itemsOf(body) } }); }
   if (path === '/store/shipping-options') return Response.json({ shipping_options: fees(goodsOf(basket.get(at.searchParams.get('cart_id')!))) });
   const cart = /^\/store\/carts\/(cart_\d+)\/(.+)$/.exec(path);
-  if (cart?.[2] === 'shipping-methods') { const b = basket.get(cart[1]); const goods = goodsOf(b); b.option = body.option_id; b.fee = fees(goods).find((o) => o.id === body.option_id)!.amount; return Response.json({ cart: { id: cart[1], total: goods + b.fee, shipping_total: b.fee } }); }
+  if (cart?.[2] === 'shipping-methods') { const b = basket.get(cart[1]); const goods = goodsOf(b); b.option = body.option_id; b.fee = fees(goods).find((o) => o.id === body.option_id)!.amount; return Response.json({ cart: { id: cart[1], total: goods + b.fee, shipping_total: b.fee, ...itemsOf(b) } }); }
   if (path === '/store/payment-collections') return Response.json({ payment_collection: { id: body.cart_id } });
   const session = /payment-collections\/(cart_\d+)\/payment-sessions$/.exec(path);
   if (session) { basket.get(session[1]).provider = body.provider_id; return Response.json({ payment_collection: { payment_sessions: [{ provider_id: body.provider_id, data: body.provider_id === 'pp_momo_momo' ? {} : { paystackTxAuthorizationUrl: 'https://checkout.paystack.com/x' } }] } }); }
@@ -113,7 +117,7 @@ before(async () => {
   for (const name of [...all, '0119_shop_delivery_options_momo.sql']) await pg.exec(await readFile(new URL(name, dir), 'utf8'));
   await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
 });
-beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; unit = 1000; lowerEmails = false; odd = false; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
+beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; unit = 1000; lowerEmails = false; odd = false; bulk = 0; split = false; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
 
 test('the migration moves the pickup desk only where it was still the first example', async () => {
   const desk = async () => (await sql.query("SELECT value->>'pickupDesk' AS d FROM commercial_settings WHERE key='shop'")).rows[0].d;
@@ -135,6 +139,39 @@ test('the choices come in order with their descriptions, without the old flat pr
   assert.equal(momo, true);
   // The basket Medusa prices for this names nobody.
   const quote = [...basket.values()].at(-1); assert.equal(quote.email, undefined); assert.deepEqual(quote.shipping_address, { country_code: 'gh' });
+});
+
+test('M-158: bag and order lines carry what Medusa charges, so they add up when several cost less', async () => {
+  bulk = 100;
+  const who = await buyer(3); await shop.setQuantity(who, OTHER, { quantity: 1 });
+  const { goods, lines } = await shop.checkoutOptions(who, 'cetech');
+  assert.equal(goods, 3700);
+  assert.deepEqual(lines, [{ productId: ITEM, quantity: 3, amount: 2700 }, { productId: OTHER, quantity: 1, amount: 1000 }]);
+  const order = await shop.checkout(who, { ...pickup, total: 3700 });
+  assert.equal(order.goods, 3700);
+  assert.deepEqual(order.lines.map((l: any) => [l.quantity, l.unitPrice, l.amount]).sort(), [[1, 1000, 1000], [3, 900, 2700]]);
+  assert.deepEqual(new Set(order.lines.map((l: any) => l.source)), new Set(['cetech']), 'the rest of each line is kept');
+});
+
+test('M-158: without line amounts from Medusa the listed prices stay', async () => {
+  split = true;
+  const who = await buyer(2);
+  assert.equal((await shop.checkoutOptions(who, 'cetech')).lines, null);
+  const order = await shop.checkout(who, pickup);
+  assert.deepEqual([order.lines[0].unitPrice, order.lines[0].amount, order.goods], [1000, undefined, 2000]);
+});
+
+test('M-158: line amounts are rounded to add up, and refused when they do not make the total', () => {
+  const cart = (items: any[]) => ({ id: 'c', items });
+  const want = [{ variantId: 'a', quantity: 3 }, { variantId: 'b', quantity: 3 }];
+  const thirds = cart([{ variant_id: 'a', quantity: 3, total: 10.005 }, { variant_id: 'b', quantity: 3, total: 10.005 }]);
+  const amounts = medusaLineAmounts(thirds, want, 20.01)!;
+  assert.equal(Math.round([...amounts.values()].reduce((x, y) => x + y, 0) * 100), 2001);
+  assert.equal(medusaLineAmounts(cart([{ variant_id: 'a', quantity: 3, unit_price: 5 }]), [want[0]], 15)!.get('a'), 15);
+  assert.equal(medusaLineAmounts(thirds, want, 25), null);
+  assert.equal(medusaLineAmounts(cart([{ variant_id: 'a', quantity: 2, total: 20 }]), [want[0]], 20), null, 'another number than the bag');
+  assert.equal(medusaLineAmounts(cart([{ variant_id: 'z', quantity: 3, total: 20 }]), [want[0]], 20), null);
+  assert.equal(medusaLineAmounts({ id: 'c' }, want, 20), null);
 });
 
 test('prices are read again when the bag changes, and drop to zero from GHS 10,000', async () => {
