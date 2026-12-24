@@ -30,6 +30,7 @@ const product = { id: `prod_${'B'.padEnd(26, '0')}`, title: 'Lace glue', status:
 // One fake Medusa: carts by number, each paid or not; one order per paid cart.
 let carts = 0; let down = false; let busy = false; let bodies: any[] = []; let orderReads = 0; let completes = 0;
 const paidCarts = new Set<string>(); const broken = new Set<string>(); const soldOut = new Set<string>(); const placed = new Map<string, any>(); const shipping = new Map<string, number>();
+const leftUnpaid = new Set<string>();
 const fetcher = async (url: string, init: any = {}) => {
   const path = new URL(url).pathname; const body = init.body ? JSON.parse(init.body) : null;
   if (path === '/store/regions') return Response.json({ regions: [{ id: 'reg', currency_code: 'ghs' }] });
@@ -45,6 +46,7 @@ const fetcher = async (url: string, init: any = {}) => {
     completes++;
     if (broken.has(cart[1])) return Response.json({ message: 'An unknown error occurred.' }, { status: 500 });
     if (soldOut.has(cart[1])) return busy ? Response.json({ message: 'Too many requests' }, { status: 429 }) : Response.json({ message: 'Some variant does not have the required inventory' }, { status: 400 });
+    if (leftUnpaid.has(cart[1])) return Response.json({ type: 'not_allowed', message: 'Session: payses_01 was not authorized with the provider.' }, { status: 400 });
     if (!paidCarts.has(cart[1])) return Response.json({ type: 'cart', error: { message: 'not paid' } });
     const id = `order_${cart[1]}`; const total = 100 + shipping.get(cart[1])!;
     if (!placed.has(id)) placed.set(id, { id, display_id: carts, total, currency_code: 'ghs', status: 'pending', payment_status: 'captured', fulfillment_status: 'not_fulfilled', payment_collections: [{ captured_amount: total, refunded_amount: 0 }] });
@@ -280,6 +282,17 @@ test('a closed order Medusa always fails on does not hide a late payment behind 
   broken.add(bad.cart); paidCarts.add(good.cart);
   assert.equal(await shop.recheckClosed(), 1);
   assert.equal((await row(good.id)).stage, 'needs-review'); assert.equal((await row(bad.id)).stage, 'cancelled');
+});
+
+test('M-158: an order whose payment page was left is simply not paid, never a refusal for staff', async () => {
+  const o = await ordered(pickup); leftUnpaid.add(o.cart);
+  assert.equal(await shop.completeMedusa(o.id), 'waiting');
+  await sql.query("UPDATE shop_orders SET stage='cancelled' WHERE id=$1", [o.id]);
+  await shop.recheckClosed();
+  const after = await row(o.id);
+  assert.deepEqual([after.stage, after.payment_refusal], ['cancelled', null]); assert.ok(after.backend_checked_at, 'it was asked about');
+  leftUnpaid.delete(o.cart); paidCarts.add(o.cart); await again(); await shop.recheckClosed();
+  assert.equal((await row(o.id)).stage, 'needs-review', 'a payment that comes late is still found');
 });
 
 test('a closed order Medusa refuses to place is put in front of staff, and the member keeps an honest message', async () => {

@@ -13,6 +13,7 @@ import { clearSeen, guestBagRaw, moveGuestBag, movedMessage, parseGuestBag, pars
 import { choicesLine, deliverySentence, isNew, lowStock, pricedBeforePayment } from "./shop-journey";
 import { SaveProduct, type ShopSaves } from "./ShopSaves";
 import { ReturnsPromise } from "./ShopPromise";
+import { SHOP_CURRENCIES, chooseCurrency, parseCurrency, useShopCurrency } from "./shop-currency";
 import "./shop-front.css";
 
 const none = () => "";
@@ -50,6 +51,16 @@ export function ShopBar({ current, count, onShelf }: { current: "shelf" | "produ
     <Link href="/shop/orders/" aria-current={current === "orders" ? "page" : undefined}>Orders</Link>
     <Link href="/shop/bag/" className="shp-bar-bag" aria-current={current === "bag" ? "page" : undefined} aria-label={count === undefined ? "Bag" : "Bag, " + (count === 1 ? "1 item" : count + " items")}><Icon name="bag" size={20} />Bag{Boolean(count) && <b>{count}</b>}</Link>
   </nav>;
+}
+
+/** M-157: cedis or dollars, on the shelf and product pages while the shop offers both. */
+export function ShopCurrencyChoice({ onChange }: { onChange?: () => void }) {
+  const currency = useShopCurrency();
+  return <label className="shp-country shp-currency">Prices in
+    <select value={currency} onChange={event => { chooseCurrency(parseCurrency(event.target.value)); onChange?.(); }}>
+      {SHOP_CURRENCIES.map(item => <option key={item.code} value={item.code}>{item.label}</option>)}
+    </select>
+  </label>;
 }
 
 /** What a shopper wants to know before choosing: paying, delivery, pickup and help. Only what holds today. */
@@ -92,11 +103,11 @@ export function ShopCard({ product, inBag, busy, onAdd, impression, eager = fals
       <h3><Link href={productPath(product.id)}>{product.title}</Link></h3>
       {product.description && <p>{product.description}</p>}
       <strong className="shp-price">{productPrice(product)}</strong>
-      <span className="shp-card-note">{[few, choices, seller && (redirect ? "On " : "From ") + seller].filter(Boolean).join(" · ")}</span>
+      <span className="shp-card-note">{[few, choices, seller && (redirect ? "On " : product.seller ? "Sold by " : "From ") + seller].filter(Boolean).join(" · ")}</span>
     </div>
     {redirect
       ? <a className="shp-card-action" href={storeHref(product.id, "shop")} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${product.title} on ${seller} (opens in a new tab)`}>Buy on {seller} <span aria-hidden="true">↗</span></a>
-      : product.stock <= 0
+      : product.stock <= 0 || product.canBuy === false
       ? <Link className="shp-card-action is-quiet" href={productPath(product.id)} aria-label={"See " + product.title}>See details</Link>
       : product.variable
       ? <Link className="shp-card-action" href={productPath(product.id)} aria-label={"Choose options for " + product.title}>Choose options</Link>
@@ -152,7 +163,7 @@ export function GuestBag({ lines, products, closed, loading }: { lines: GuestLin
       const options = item?.variation ? Object.entries(item.variation.attributes).map(([name, value]) => `${name}: ${value}`).join(" · ") : "";
       return <li key={line.id}>
         <span className="shp-line"><ShopPhoto src={item?.variation?.image ?? item?.product.image ?? null} category={item?.product.category ?? "Shop"} size={72} />
-          <span><strong>{item ? <Link href={productPath(line.id)} className="ms-card-link">{title}</Link> : title}</strong>{options && <small className="ms-line-options">{options}</small>}{item && <small>{money((item.variation ?? item.product).price)} each</small>}
+          <span><strong>{item ? <Link href={productPath(line.id)} className="ms-card-link">{title}</Link> : title}</strong>{options && <small className="ms-line-options">{options}</small>}{item && <small>{money((item.variation ?? item.product).price)} each{item.product.seller ? ` · Sold by ${item.product.seller.name}` : ""}</small>}
             {item && stock < line.quantity && <small className="shp-line-issue">{stock > 0 ? `Only ${stock} left` : "Out of stock"}</small>}
             <button type="button" className="ms-linkish" aria-label={`Remove ${title}${options ? ", " + options : ""}`} onClick={() => setGuestQuantity(line.id, 0)}>Remove</button></span></span>
         <div className="ms-stepper">

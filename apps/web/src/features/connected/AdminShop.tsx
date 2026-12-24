@@ -49,7 +49,7 @@ function AdminShopContent() {
   useEffect(() => {
     const s = result.data?.settings;
     if (!s) return;
-    setDraft({ officialEnabled: s.officialEnabled, officialCountries: csv(s.officialCountries), deliveryCountries: csv(s.deliveryCountries), pickupEnabled: s.pickupEnabled, pickupDesk: s.pickupDesk, externalEnabled: s.externalEnabled, externalCountries: csv(s.externalCountries), externalCategories: s.externalCategories.join(", "), domains: s.domains.join(", "), countries: Object.entries(s.countries).map(([code, name]) => `${code}=${name}`).join("\n"), quoteValidityHours: String(s.quoteValidityHours ?? 72), feedGroupEvery: String(s.feedGroupEvery ?? 12), deliveryAreas: (s.deliveryAreas ?? []).join("\n") });
+    setDraft({ officialEnabled: s.officialEnabled, officialCountries: csv(s.officialCountries), deliveryCountries: csv(s.deliveryCountries), pickupEnabled: s.pickupEnabled, pickupDesk: s.pickupDesk, externalEnabled: s.externalEnabled, externalCountries: csv(s.externalCountries), externalCategories: s.externalCategories.join(", "), domains: s.domains.join(", "), countries: Object.entries(s.countries).map(([code, name]) => `${code}=${name}`).join("\n"), quoteValidityHours: String(s.quoteValidityHours ?? 72), feedGroupEvery: String(s.feedGroupEvery ?? 12), deliveryAreas: (s.deliveryAreas ?? []).join("\n"), dollarsEnabled: s.dollarsEnabled === true });
     setLinks(s.externalProducts.map(p => `${p.category} | ${p.title} | ${p.url}`).join("\n"));
   }, [result.data]);
 
@@ -85,6 +85,7 @@ function AdminShopContent() {
       pickupEnabled: d.pickupEnabled, pickupDesk: d.pickupDesk, externalEnabled: d.externalEnabled, externalCountries: parse(String(d.externalCountries)).map(c => c.toUpperCase()),
       externalCategories: String(d.externalCategories).split(",").map(x => x.trim()).filter(Boolean), domains: String(d.domains).split(",").map(x => x.trim()).filter(Boolean), countries, externalProducts,
       quoteValidityHours: Number(d.quoteValidityHours), feedGroupEvery: Number(d.feedGroupEvery),
+      dollarsEnabled: d.dollarsEnabled === true,
       deliveryAreas: String(d.deliveryAreas).split("\n").map(x => x.trim()).filter(Boolean),
     }, "Shop settings saved.");
   }
@@ -146,6 +147,8 @@ function AdminShopContent() {
         {field("deliveryCountries", "Delivery countries")}
         {field("domains", "Domains", "Comma-separated, for example Hair")}
       </div>
+      {toggle("dollarsEnabled", "Let shoppers see prices in US dollars, and name the seller")}
+      <small className="ap-hint">For testing. Shoppers can look in dollars, but can only buy in cedis for now.</small>
       {toggle("pickupEnabled", "Offer pickup")}
       <div className="ap-rules">{field("pickupDesk", "Pickup desk")}{field("quoteValidityHours", "Delivery quote valid for (hours)", "1 to 720. After it the member asks again, picks up or cancels for a full refund.")}{field("feedGroupEvery", "Feed product group after every … posts", "4 to 50, or 0 to show no group in the feed.")}</div>
       <label className="ct-field">Delivery areas (one per line)<textarea rows={6} value={String(draft.deliveryAreas)} onChange={event => setDraft({ ...draft, deliveryAreas: event.target.value })} /><small className="ap-hint">Where connected stores deliver in Greater Accra. Members choose from this list. Sending to a bus station takes any town. Leave the list empty to offer pickup only. Delivery prices are set in Medusa.</small></label>

@@ -27,14 +27,14 @@ export function DeliveryChosen({ choice, details, change }: { choice: DeliveryCh
 }
 
 /** M-151: how the order reaches the member. Names, words and prices are the shop's own (Medusa); the longer words show for the one chosen. */
-export function DeliveryChoices({ options, value, onChange, busy, error, retry }: { options: CheckoutOptions | null; value: string; onChange: (code: string) => void; busy: boolean; error: string; retry: () => void }) {
+export function DeliveryChoices({ currency, options, value, onChange, busy, error, retry }: { currency: string; options: CheckoutOptions | null; value: string; onChange: (code: string) => void; busy: boolean; error: string; retry: () => void }) {
   if (error && !options) return <Problem message={error} retry={retry} />;
   return <fieldset className="shp-choices" aria-label="How do you want to get it?" aria-busy={busy}>
     {!options ? <p role="status" className="ms-fine">Reading delivery prices…</p>
       : !options.options.length ? <p role="status">Delivery and pickup aren’t offered for these items right now. Your bag is kept.</p>
       : options.options.map(option => <label key={option.code}>
         <input type="radio" name="delivery-choice" value={option.code} checked={value === option.code} onChange={() => onChange(option.code)} />
-        <span><span className="shp-choice-head"><strong>{option.title}</strong><b>{option.price ? money(option.price) : "Free"}</b></span>{value === option.code && option.description && <small>{option.description}</small>}</span>
+        <span><span className="shp-choice-head"><strong>{option.title}</strong><b>{option.price ? money(option.price, currency) : "Free"}</b></span>{value === option.code && option.description && <small>{option.description}</small>}</span>
       </label>)}
     {options && busy && <p role="status" className="ms-fine">Updating prices…</p>}
   </fieldset>;

@@ -69,7 +69,7 @@ function AdminWalletContent() {
 
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Wallet</h1>
-      <p>Member credit for plans and promotions (M-100). It cannot be withdrawn, sent to others or spent in the shop, and it is not refunded. Balances are money Matlao owes as service; count income when it is spent.</p></div>
+      <p>Member credit for plans and promotions. It cannot be withdrawn, sent to others or spent in the shop, and it is not refunded. Balances are money Matlao owes as service; count income when it is spent.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {receipt && <p className="mb-notice" role="status">{receipt}</p>}

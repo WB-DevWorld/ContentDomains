@@ -129,7 +129,7 @@ function AdminPlansContent() {
 
     {Object.keys(plans.localPrices ?? {}).map(currency => <section key={currency} className="ap-section" aria-labelledby={"ap-prices-" + currency}>
       <h2 id={"ap-prices-" + currency}>Prices for members who see {currency}</h2>
-      <p className="ct-muted">Hand-set prices, not a conversion (M-129). Members see these when their currency is {currency} and it has a rate on the <Link className="ct-text-link" href="/admin/countries/">Countries</Link> page; Paystack charges the cedi equivalent at that rate. Saved with the prices above.</p>
+      <p className="ct-muted">Hand-set prices, not a conversion. Members see these when their currency is {currency} and it has a rate on the <Link className="ct-text-link" href="/admin/countries/">Countries</Link> page; Paystack charges the cedi equivalent at that rate. Saved with the prices above.</p>
       <div className="ct-admin-table-wrap"><table className="ct-admin-table ap-grid">
         <thead><tr><th scope="col">Plan</th>{INTERVALS.map(interval => <th key={interval} scope="col">{interval}</th>)}</tr></thead>
         <tbody>{PLANS.filter(plan => plan !== "Free").map(plan => <tr key={plan}><th scope="row">{plan}</th>

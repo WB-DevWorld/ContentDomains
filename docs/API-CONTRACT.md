@@ -865,8 +865,11 @@ not be the owner and must not block or be blocked by the owner.
   everyone it does not allow. Likes, saves and comments need the same access.
   Only public posts take third-party services.
 - Link access: GET /collections/:id?key=, GET /posts/:id?key=, GET
-  /posts/:id/comments?key= and GET /posts/:id/attachments?key=. A link post's
-  media URLs carry the key. A library file's own link is GET
+  /posts/:id/comments?key= and GET /posts/:id/attachments?key=. Commenting,
+  liking, unliking and reporting take the same `?key=` (POST /posts/:id/comments,
+  POST and DELETE /posts/:id/like, POST /posts/:id/reports, POST
+  /comments/:id/reports). Saving does not: Saved keeps no key, so the app shows
+  no Save button on such a post. A link post's media URLs carry the key. A library file's own link is GET
   /media/:id/content?mediaKey=.
 - Inside a post or a listing, a file shows only to the people its own setting
   allows. A `link` file therefore shows there only to its owner, because the
@@ -1014,7 +1017,7 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 | `DELETE /api/shop/products/:id/review` | Signed in, CSRF | M-146: takes the account's own review back. Answers like `GET`. 409 while staff look at it or once they moderated it. |
 | `GET /api/shop/compare?ids=a,b` | Anyone | M-146: up to 4 products in the order given, sold out or not (404 while the official shop is closed): `{products, reviews:{id:{count,average}}, missing, incomplete}`. |
 | `POST /api/shop/checkout` `{method, market, country, area, accept, bagSnapshot}` | Signed in, CSRF | Rechecks the bag and makes the order: a WooCommerce goods order with `goodsPaymentUrl`, or on simulated staging an order already paid. M-077: a variation line is sent to WooCommerce with `product_id`, `variation_id` and `quantity`, and stored with its `options`. |
-| `GET /api/shop/checkout-options?seller=` | Signed in | M-151: `{options:[{code,kind,method,title,description,price}], momo, goods}` (`goods` is what Medusa charges for the items, or null) for one seller's part of the bag, from Medusa. `kind` is `same-day`, `next-day`, `station`, `delivery` or `pickup`. The web app adds a `bag` value that changes with the bag; the server ignores it. |
+| `GET /api/shop/checkout-options?seller=` | Signed in | M-151: `{options:[{code,kind,method,title,description,price}], momo, goods, lines}` (`goods` is what Medusa charges for the items, or null; M-158: `lines` is `[{productId, quantity, amount}]`, what it charges for each line, or null) for one seller's part of the bag, from Medusa. `kind` is `same-day`, `next-day`, `station`, `delivery` or `pickup`. The web app adds a `bag` value that changes with the bag; the server ignores it. M-158: 409 names an item that has left the shop. Lines of a Medusa order carry `amount`, what the whole line cost. |
 | `GET /api/shop/orders/:id/momo` | Order owner | M-151: the MoMo payment as Medusa states it: status, `message`, account, amount, time left and whether more time can be added. Never cached. |
 | `POST /api/shop/orders/:id/momo/extend` | Order owner, CSRF | M-151: asks Medusa for the one extension. Answers like `GET`. |
 | `POST /api/shop/orders/:id/momo/proof` | Order owner, CSRF | M-151: the transaction ID and a PNG, JPEG or WebP screenshot, both required, passed to Medusa and not stored. JSON up to 2 MB on this path only. Answers like `GET`. |
@@ -1041,6 +1044,7 @@ The shop reads any number of connected stores at once, set in `MATLAO_SHOP_STORE
 - Owner and source (M-124 addendum): Medusa products carry `owner {code, name}` from `metadata.owner`/`owner_name`, else the selling company. Order lines carry `owner`, `ownerName` and `source` (store key, `woo` for the original store); each Medusa cart line is sent with `metadata {matlao_source, owner, owner_name}`. One checkout covers every owner in a store.
 - Orders carry `orderNumber` (M-124, migration 0073): Medusa's `display_id` once the order is placed, else null. It is the "Store order number" on ERPNext's documents, so members and staff quote the same number.
 - `GET /api/admin/shop` adds `stores {list, problems}`.
+- Currency and seller (M-157). Shop settings carry `dollarsEnabled` (default false; a save without it keeps the stored value). While it is true, `GET /api/shop` and `GET /api/shop/products/:id` take `currency=USD`: Medusa products with a price in its dollar region, in `currency: "USD"`, with `canBuy: false` and no company, because nothing is sold in dollars yet; a product without a dollar price answers in cedis. Products sold here then carry `seller {code, name}`, and bag and order lines `soldBy`. While it is false the parameter is ignored. Bag lines always carry `currency`. Matlao uses the `ghs` region that includes Ghana, else the first `ghs` region.
 - Shop hides (M-130, migration 0077). Matlao can hide, never add. `GET /api/admin/shop` adds `hides` (active) and marks hidden products `hidden: true`. `GET /api/admin/shop/hides[?all=1]` (admin) lists hides `{id, kind: "product"|"owner", store, target, label, reason, createdAt, liftedAt, liftReason}`. `POST /api/admin/shop/hides` `{kind, target, reason (3–500), store (owner only)}` (admin): 404 when the product or owner is not in the catalogue, 409 when already hidden. `POST /api/admin/shop/hides/:id/lift` `{reason?}` (admin). Hidden products leave the catalogue, product pages, search, the bag and checkout at once. `GET /api/shop/hides` with `Authorization: Bearer <MATLAO_SHOP_HIDES_TOKEN>` gives upstream teams the active hides with `medusa {product, variant}` or `owner`, no staff names; 401 without a valid token or when the token is unset.
 - A sell-mode Medusa store lists only products whose `metadata.company` equals its `seller` (M-130, Medusa CM-025), and each cart line's metadata carries `seller`. When Medusa refuses a cart item as "Not sold in this shop" (CETECH_Medusa CM-026), checkout answers 409, nothing is charged, the items go back in the bag and the unpaid order is cancelled.
 

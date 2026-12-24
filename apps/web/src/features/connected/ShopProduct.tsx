@@ -15,7 +15,8 @@ import { CompareProduct, isCompareMessage } from "./ShopCompare";
 import LengthGuide from "./LengthGuide";
 import ShopGallery from "./ShopGallery";
 import ShopLooks from "./ShopLooks";
-import { RecentlyViewed, ShopBar, ShopCard, ShopToast, useGuestBag, useGuestBagMove } from "./ShopParts";
+import { chooseCurrency, currencyName, useShopCurrency, withCurrency } from "./shop-currency";
+import { RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopToast, useGuestBag, useGuestBagMove } from "./ShopParts";
 import { BackInStock, SaveProduct, useShopSaves } from "./ShopSaves";
 import { isSavedMessage } from "./shop-saves";
 import { ReturnsPromise } from "./ShopPromise";
@@ -46,7 +47,8 @@ function ProductFor() {
   const router = useRouter();
   const stillHere = useStillHere();
   const market = useMarket();
-  const detail = useResource<Detail>(id ? "/api/shop/products/" + encodeURIComponent(id) : null, "shop");
+  const currency = useShopCurrency();
+  const detail = useResource<Detail>(id ? withCurrency("/api/shop/products/" + encodeURIComponent(id), currency) : null, "shop");
   const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
   const [bag, setBag] = useState<Bag | null>(null);
   useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
@@ -60,10 +62,14 @@ function ProductFor() {
   // M-077: the options chosen on a variable product.
   const [choice, setChoice] = useState<Choice>({});
   useEffect(() => { setQuantity(1); setStatus(""); }, [id]);
-  const product = detail.data?.product;
+  // Changing the currency reads the page again; the old one stays until then, so the choice keeps its place and focus.
+  const kept = useRef<{ id: string; data: Detail } | null>(null);
+  if (detail.data) kept.current = { id, data: detail.data };
+  const shown = detail.data ?? (kept.current?.id === id ? kept.current.data : null);
+  const product = shown?.product;
   const attributes = useMemo(() => product?.variable ? product.variationAttributes ?? [] : [], [product]);
   const variations = useMemo(() => product?.variable ? product.variations ?? [] : [], [product]);
-  const selected = detail.data?.selected ?? null;
+  const selected = shown?.selected ?? null;
   useEffect(() => { setChoice(initialChoice(attributes, variations, selected)); }, [attributes, variations, selected]);
   const chosen = product?.variable ? chosenVariation(attributes, variations, choice) : null;
   const loadedId = product?.id;
@@ -75,17 +81,17 @@ function ProductFor() {
 
   const back = <ShopBar current="product" count={count} />;
   if (!id) return <div className="ms-shop shp-shop ms-product-page">{back}<div className="ct-empty"><h1>Open a product from the shop.</h1><Link className="ct-button" href="/shop/">Go to the shop</Link></div></div>;
-  if (detail.loading && !detail.data) return <div className="ms-shop shp-shop ms-product-page">{back}<Loading text="Opening the product…" /></div>;
+  if (detail.loading && !shown) return <div className="ms-shop shp-shop ms-product-page">{back}<Loading text="Opening the product…" /></div>;
   if (detail.error) {
     const missing = /not offered|closed/i.test(detail.error);
     return <div className="ms-shop shp-shop ms-product-page">{back}{missing
       ? <div className="ct-empty"><h1>This product isn’t available.</h1><p>{detail.error}</p><Link className="ct-button" href="/shop/">See the shop</Link></div>
-      : <Problem message={detail.error} retry={detail.reload} />}
+      : <><Problem message={detail.error} retry={detail.reload} />{currency !== "GHS" && <ShopCurrencyChoice />}</>}
       {/* Someone who bought it can still read and write its reviews. */}
       {missing && session && !id.startsWith("wcs-") && <ProductReviews productId={id} />}</div>;
   }
-  if (!detail.data || !product) return null;
-  const { settings, related, payments } = detail.data;
+  if (!shown || !product) return null;
+  const { settings, related, payments } = shown;
   // Photos of options that the shop did not repeat in the main set come after it.
   const own = product.images?.length ? product.images : product.image ? [{ src: product.image, alt: product.title }] : [];
   const images = [...own, ...variations.filter(v => v.image).map(v => ({ src: v.image!, alt: `${product.title}, ${Object.values(v.attributes).join(", ")}` }))].filter((image, at, all) => all.findIndex(other => other.src === image.src) === at);
@@ -147,9 +153,10 @@ function ProductFor() {
     <div className="ms-product">
       <ShopGallery key={product.id} images={images} title={product.title} category={product.category} show={chosen?.image ?? null} />
       <section className="ms-product-info" aria-labelledby="ms-product-title">
-        <small>{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
+        <small>{product.seller ? "Sold by " : ""}{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
         <h1 id="ms-product-title">{product.title}</h1>
         <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong></p>
+        {settings.dollarsEnabled && <><ShopCurrencyChoice />{currency !== product.currency && !redirect && <p className="ms-fine" role="status">No dollar price for this yet, so it’s shown in cedis.</p>}</>}
         {product.description && <p>{product.description}</p>}
         {product.variable && attributes.length > 0 && <div className="ms-options">
           {attributes.map(attribute => <fieldset key={attribute.name} className="ms-option-group">
@@ -170,6 +177,8 @@ function ProductFor() {
         </div>}
         {redirect
           ? <div className="ms-buy-row" ref={buyRow}><a className="ms-primary" href={storeHref(product.id, "shop")} target="_blank" rel="noopener noreferrer">Buy on {product.store?.label} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a></div>
+          : product.canBuy === false
+          ? <p className="ms-stock" role="status">This can’t be bought in {currencyName(currency)} yet. <button type="button" className="ms-linkish" onClick={() => chooseCurrency("GHS")}>See it in cedis</button></p>
           : product.stock <= 0
           ? <><p className="ms-stock ms-stock-out" role="status">Out of stock. It can’t be added to the bag right now.</p>
             <BackInStock product={product} saves={saves} /></>
@@ -215,7 +224,7 @@ function ProductFor() {
       <div className="ms-products shp-products">{related.map(p => <ShopCard key={p.id} product={p} inBag={bagged(p.id)} busy={busy} now={now} saves={saves} onAdd={item => void put(item.id, bagged(item.id) + 1, `${item.title} is in your bag.`)} />)}</div>
     </section>}
     <RecentlyViewed except={product.id} />
-    {!redirect && product.stock > 0 && sellsHere && <BuyBar watch={buyRow}>
+    {!redirect && product.canBuy !== false && product.stock > 0 && sellsHere && <BuyBar watch={buyRow}>
       <span><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong><small>{chosen ? attributes.map(a => chosen.attributes[a.name]).join(", ") : product.title}</small></span>
       {reason ? <button type="button" className="ms-primary" onClick={() => { const first = document.querySelector<HTMLElement>(".ms-options input:checked, .ms-options input:not(:disabled)"); first?.focus({ preventScroll: true }); document.querySelector(".ms-options")?.scrollIntoView({ block: "center", behavior: "instant" }); }}>Choose options</button>
         : <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(false)}>{room <= 0 ? "All in your bag" : "Add to bag"}</button>}

@@ -4,9 +4,31 @@ import { isGhanaPhone } from "./shop-helpers.ts";
 export type DeliveryKind = "same-day" | "next-day" | "station" | "delivery" | "pickup";
 export type DeliveryChoice = { code: string; kind: DeliveryKind; method: "delivery" | "pickup"; title: string; description: string; price: number };
 /** goods is what the shop charges for the items; null when it did not say. */
-export type CheckoutOptions = { options: DeliveryChoice[]; momo: boolean; goods?: number | null };
+export type CheckoutOptions = { options: DeliveryChoice[]; momo: boolean; goods?: number | null; lines?: { productId: string; quantity: number; amount: number }[] | null };
+
+/**
+ * M-158: what a bag line costs. The shop's own amount wins over the number times the listed price,
+ * so the lines add up to the total; each is null when that amount does not share out evenly.
+ */
+export function linePrice(offer: CheckoutOptions | null, line: { productId: string; quantity: number; unitPrice: number }): { amount: number; each: number | null } {
+  const priced = offer?.lines?.find(l => l.productId === line.productId && l.quantity === line.quantity);
+  if (!priced) return { amount: line.quantity * line.unitPrice, each: line.unitPrice };
+  const minor = Math.round(priced.amount * 100);
+  return { amount: priced.amount, each: minor % line.quantity === 0 ? minor / line.quantity / 100 : null };
+}
 export type DeliveryDetails = { area: string; address: string; town: string; station: string; phone: string };
 export const NO_DETAILS: DeliveryDetails = { area: "", address: "", town: "", station: "", phone: "" };
+
+/**
+ * M-158: what to say when something in the bag has left the shop: the shop refused it, or priced the
+ * bag without it because its list was read again meanwhile. Empty when everything is still sold.
+ */
+export function soldNoLonger(read: { data: CheckoutOptions | null; error: string }, lines: { productId: string; title: string }[]): string {
+  if (/no longer sold here/.test(read.error)) return read.error;
+  const priced = read.data?.lines;
+  const names = priced ? lines.filter(line => !priced.some(l => l.productId === line.productId)).map(line => line.title) : [];
+  return names.length ? `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} no longer sold here. You can still buy the rest of your bag.` : "";
+}
 
 /**
  * The address of the choices for exactly this bag. The bag is part of it, so any change of item or

@@ -57,25 +57,42 @@ export function DraftNotice({ doc }: { doc: LegalDocument }) {
   </aside>;
 }
 
+/** Help is a list of questions: the first section (how to reach us) stays open, the rest open when chosen. */
+function HelpTopics({ blocks }: { blocks: Block[] }) {
+  const topics: { heading: Extract<Block, { kind: "heading" }>; body: Block[] }[] = [];
+  for (const block of blocks) {
+    if (block.kind === "heading" && block.level === 2) topics.push({ heading: block, body: [] });
+    else topics.at(-1)?.body.push(block);
+  }
+  const [contact, ...rest] = topics;
+  return <div className="ct-legal-body">
+    {contact && <section aria-labelledby={contact.heading.id}><BlockView block={contact.heading} />{contact.body.map((block, index) => <BlockView key={index} block={block} />)}</section>}
+    <h2 id="topics">What do you need?</h2>
+    {rest.map(({ heading, body }) => <details key={heading.id} className="ct-help-topic"><summary><h3 id={heading.id}>{heading.text}</h3></summary>{body.map((block, index) => <BlockView key={index} block={block} />)}</details>)}
+  </div>;
+}
+
 export default function LegalPage({ page }: { page: LegalKey }) {
   const doc = legalDocument(page);
   const { lead, short, blocks } = legalLayout(pageBlocks(doc), inForce(doc));
   const sections = blocks.filter(block => block.kind === "heading" && block.level === 2);
+  const help = page === "help";
   return <article className="ct-page ct-narrow ct-legal">
     <header className="ct-legal-heading">
-      <span className="ct-eyebrow">{page === "help" ? "Help" : isShopPolicy(page) ? "Matlao Shop" : "Matlao policies"}</span>
+      <span className="ct-eyebrow">{help ? "Help" : isShopPolicy(page) ? "Matlao Shop" : "Matlao policies"}</span>
       <h1>{doc.title}</h1>
     </header>
-    {page === "help" && <aside className="ct-legal-contact" aria-label="Contact Matlao">
-      <div><strong>Need us?</strong><p>The contact form is the fastest way to reach our team. You get a reference number and can follow the answer in Matlao.</p></div>
+    {help && <aside className="ct-legal-contact" aria-label="Contact Matlao">
+      <div><strong>Need us?</strong><p>The form is the fastest way to reach our team. You get a reference number, and members can follow the answer in Matlao.</p></div>
       <Link className="ct-button" href="/help/contact/">Contact Matlao</Link>
     </aside>}
-    {!inForce(doc) && <DraftNotice doc={doc} />}
+    {!help && !inForce(doc) && <DraftNotice doc={doc} />}
     {lead.length > 0 && <div className="ct-legal-body ct-legal-lead">{lead.map((block, index) => <BlockView key={index} block={block} />)}</div>}
     {inForce(doc) && <p className="ct-legal-dates">In force from {doc.effective} · Version {doc.version}</p>}
     {short.length > 0 && <section className="ct-legal-short" aria-labelledby="in-short"><h2 id="in-short">In short</h2><div className="ct-legal-body">{short.map((block, index) => <BlockView key={index} block={block} />)}</div></section>}
-    {sections.length > 3 && <nav className="ct-legal-contents" aria-label="On this page"><strong>On this page</strong><ol>{sections.map(block => block.kind === "heading" && <li key={block.id}><a href={"#" + block.id}>{block.text}</a></li>)}</ol></nav>}
-    <div className="ct-legal-body">{blocks.map((block, index) => <BlockView key={index} block={block} />)}</div>
+    {!help && sections.length > 3 && <nav className="ct-legal-contents" aria-label="On this page"><strong>On this page</strong><ol>{sections.map(block => block.kind === "heading" && <li key={block.id}><a href={"#" + block.id}>{block.text}</a></li>)}</ol></nav>}
+    {help ? <HelpTopics blocks={blocks.filter(block => block.kind !== "table")} /> : <div className="ct-legal-body">{blocks.map((block, index) => <BlockView key={index} block={block} />)}</div>}
+    {help && !inForce(doc) && <p className="ct-legal-dates">{[doc.version, doc.date].filter(Boolean).join(" · ")}. We are still improving this page.</p>}
     <LegalLinks current={page} />
   </article>;
 }

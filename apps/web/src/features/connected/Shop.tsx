@@ -15,8 +15,10 @@ import { useProductImpressions } from "./product-impressions";
 import { DEFAULT_FILTERS, filtersFromSearch, productPath, shopQuery, type ShopFilters, type ShopOption, type ShopVariation } from "./shop-helpers";
 import "./v10-shop.css";
 import { QuickQuestion } from "./QuickQuestion";
+import { soldByLine } from "./shop-journey";
+import { useShopCurrency, withCurrency } from "./shop-currency";
 import ShopFilterBar from "./ShopFilters";
-import { EmptyBag, GuestBag, RecentlyViewed, ShopBar, ShopCard, ShopFacts, ShopPhoto, ShopToast, catalogItem, useGuestBag, useGuestBagMove } from "./ShopParts";
+import { EmptyBag, GuestBag, RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopFacts, ShopPhoto, ShopToast, catalogItem, useGuestBag, useGuestBagMove } from "./ShopParts";
 import { NO_REFINE, refineFromSearch, refineProducts, withRefine, type Refine } from "./shop-refine";
 import { setGuestQuantity } from "./shop-local";
 import { useShopSaves } from "./ShopSaves";
@@ -24,7 +26,7 @@ import { OrderHelp, PayingMeans, ReturnsPromise } from "./ShopPromise";
 import { isSavedMessage } from "./shop-saves";
 import { canReview, checkedMessage, orderSteps } from "./shop-journey";
 import { CheckoutSteps, DeliveryChoices, DeliveryChosen, DeliveryFields, PaymentChoices, ReceiptName, type PayWith } from "./ShopCheckout";
-import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, missingPart, openStep, payNow, placeLine, sellerFromSearch, stepFromSearch, stepPath, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
+import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
 import { MOMO_REVIEW, afterPayment } from "./shop-momo";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
@@ -42,13 +44,16 @@ export type Product = {
    * whose goods these are. In redirect mode it is bought on the store's own site.
    */
   store?: { key: string; label: string; mode: "sell" | "redirect" }; company?: string; companyName?: string;
+  /** M-157: who sells it, sent while the shop names sellers; and false when nobody sells it in the currency shown. */
+  seller?: { code: string; name: string }; canBuy?: false;
 };
 /**
  * Who sells a product, for the card label; empty for Matlao's own shop. M-124: the connected
  * store, never the company that supplied it, because the store's seller company sells every
  * order (ERPNext ADR-0011). companyName stays as a fallback for an older API answer.
+ * M-157: while the shop names sellers, the seller company itself; nobody when nobody sells it in this currency.
  */
-export const sellerName = (product: Pick<Product, "store" | "companyName">) => product.store?.label ?? product.companyName ?? "";
+export const sellerName = (product: Pick<Product, "store" | "companyName" | "seller" | "canBuy">) => product.canBuy === false ? "" : product.seller?.name ?? product.store?.label ?? product.companyName ?? "";
 /** M-117: "Buy on …" goes through Matlao's counted redirect to the product's stored page. */
 export function storeHref(id: string, src: "shop" | "feed" | "explore" | "post") {
   return `/api/out/store/${encodeURIComponent(id)}?src=${src}`;
@@ -59,14 +64,18 @@ export type Catalog = {
     /** M-087: delivery quote validity in hours, and the feed group's spacing in posts (0 = off). */
     quoteValidityHours?: number; feedGroupEvery?: number;
     /** M-143: the areas a connected store delivers to; empty means pickup only. */
-    deliveryAreas?: string[] };
+    deliveryAreas?: string[];
+    /** M-157: shoppers may see the shop in US dollars, and products name their seller. */
+    dollarsEnabled?: boolean };
   products: Product[]; source: "woocommerce" | "stores" | "sample" | "none"; reason: string | null; payments: { simulated: boolean; mode: string };
   /** M-075: every category on offer, unfiltered, so the chips stay put while filtering. */
   categories?: string[];
 };
-type Line = { productId: string; title: string; quantity: number; unitPrice: number; available: boolean; stock: number; pickup: boolean; options?: string; pageId?: string | null; seller?: { group: string; label: string } };
+type Line = { productId: string; title: string; quantity: number; unitPrice: number; available: boolean; stock: number; pickup: boolean; options?: string; pageId?: string | null; seller?: { group: string; label: string };
+  /** M-157: the price's currency, and the seller by name while the shop names sellers. */
+  currency?: string; soldBy?: string };
 type Stage = "awaiting-payment" | "awaiting-quote" | "quote-ready" | "delivery-due" | "quote-expired" | "ready-to-dispatch" | "dispatched" | "pickup" | "collected" | "refund-pending" | "refunded" | "cancelled" | "needs-review";
-export type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { productId?: string; title: string; quantity: number; unitPrice: number; options?: string }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; goodsPaidAt?: string | null; momoExpiresAt?: string | null; quote: number | null; quoteExpiresAt?: string | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string;
+export type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { productId?: string; title: string; quantity: number; unitPrice: number; amount?: number; options?: string; soldBy?: string }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; goodsPaidAt?: string | null; momoExpiresAt?: string | null; quote: number | null; quoteExpiresAt?: string | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string;
   /** M-117: a connected Medusa store prices delivery before payment; goods and delivery are paid together. */
   backend?: "woocommerce" | "medusa"; amountDue?: number;
   /** M-124: Medusa's order number once the order is placed; the number on the shop's own records. */
@@ -171,40 +180,42 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
   const stage = order.stage;
   const [confirmDecline, setConfirmDecline] = useState(false);
   const steps = orderSteps(order);
+  const sum = (amount: number) => money(amount, order.currency);
+  const soldBy = soldByLine(order.lines.map(l => l.soldBy));
   const paid = order.goods + (order.deliveryPaidAt && order.quote ? order.quote : 0);
   return <article className="ms-receipt">
     <header><small>{order.simulated ? "Simulated order" : "Order"} · {order.orderNumber ? `No. ${order.orderNumber}` : order.id.slice(0, 8).toUpperCase()}</small><h2>{stageText(order)}</h2><small className="shp-ordered">Ordered {new Date(order.createdAt).toLocaleDateString("en-GH", { dateStyle: "medium" })}</small></header>
     {steps && <ol className="shp-steps" aria-label="Order progress">{steps.map(step => <li key={step.label} data-state={step.state} aria-current={step.state === "now" ? "step" : undefined}>{step.label}{step.state === "done" && <span className="ms-sr"> (done)</span>}</li>)}</ol>}
     <p>{order.lines.map(l => l.quantity + " × " + l.title + (l.options ? ` (${l.options})` : "")).join(", ")}</p>
     {canReview(order) && <p className="ms-fine">{order.lines.filter(l => l.productId).map((l, at) => <span key={l.productId}>{at > 0 && " · "}<Link href={productPath(l.productId!) + "#reviews"}>Review {l.title}</Link></span>)}</p>}
-    <small>{order.deliveryOption && order.method === "delivery" ? order.deliveryOption.name + " · " : ""}{placeLine(order)}</small>
+    <small>{soldBy && soldBy + " · "}{order.deliveryOption && order.method === "delivery" ? order.deliveryOption.name + " · " : ""}{placeLine(order)}</small>
     <dl>
-      <div><dt>{stage === "awaiting-payment" ? "Goods to pay" : order.goodsPaidAt ? "Goods paid" : "Goods"}</dt><dd>{money(order.goods)}</dd></div>
-      {order.quote !== null && <div><dt>{order.deliveryPaidAt ? "Delivery paid" : order.backend === "medusa" ? (order.method === "pickup" ? "Pickup" : "Delivery") : "Delivery quote"}</dt><dd>{money(order.quote)}</dd></div>}
-      {(stage === "refund-pending" || stage === "refunded") && order.refund !== null && <div><dt>{stage === "refunded" ? "Full refund confirmed" : order.refunded ? "Still to be refunded" : "Full refund initiated"}</dt><dd>{money(order.refund)}</dd></div>}
-      {Boolean(order.refunded) && stage !== "refunded" && <div><dt>Refunded so far</dt><dd>{money(order.refunded!)}</dd></div>}
+      <div><dt>{stage === "awaiting-payment" ? "Goods to pay" : order.goodsPaidAt ? "Goods paid" : "Goods"}</dt><dd>{sum(order.goods)}</dd></div>
+      {order.quote !== null && <div><dt>{order.deliveryPaidAt ? "Delivery paid" : order.backend === "medusa" ? (order.method === "pickup" ? "Pickup" : "Delivery") : "Delivery quote"}</dt><dd>{sum(order.quote)}</dd></div>}
+      {(stage === "refund-pending" || stage === "refunded") && order.refund !== null && <div><dt>{stage === "refunded" ? "Full refund confirmed" : order.refunded ? "Still to be refunded" : "Full refund initiated"}</dt><dd>{sum(order.refund)}</dd></div>}
+      {Boolean(order.refunded) && stage !== "refunded" && <div><dt>Refunded so far</dt><dd>{sum(order.refunded!)}</dd></div>}
     </dl>
     {stage === "awaiting-payment" && order.payment === "momo" && <>
       <p>{order.momoSubmittedAt ? "Your payment was sent for checking. We’ll notify you when the shop has confirmed it." : "Send the money from your phone before the time runs out, then add the transaction ID and a screenshot."}</p>
-      <Link className="ms-primary ms-pay" href={"/shop/pay/?order=" + order.id}>{order.momoSubmittedAt ? "See your payment" : `Pay ${money(order.amountDue ?? order.goods)} with MoMo`}</Link>
+      <Link className="ms-primary ms-pay" href={"/shop/pay/?order=" + order.id}>{order.momoSubmittedAt ? "See your payment" : `Pay ${sum(order.amountDue ?? order.goods)} with MoMo`}</Link>
     </>}
     {stage === "awaiting-payment" && order.backend === "medusa" && order.payment !== "momo" && <>
-      {order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl}>Pay {money(order.amountDue ?? order.goods)} on Paystack</a>}
+      {order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl}>Pay {sum(order.amountDue ?? order.goods)} on Paystack</a>}
       <p className="ms-fine">Goods and delivery are paid together. Your order is placed once Paystack confirms the payment, and this page updates by itself.</p>
       {offerCheck && <p className="ms-fine">Paid but still shown as unpaid? <button type="button" disabled={busy} onClick={() => act(order, "check-payment")}>Check again</button></p>}
 
     </>}
-    {stage === "awaiting-payment" && order.backend !== "medusa" && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl} target="_blank" rel="noopener">Pay {money(order.goods)} on checkout</a>}
+    {stage === "awaiting-payment" && order.backend !== "medusa" && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl} target="_blank" rel="noopener">Pay {sum(order.goods)} on checkout</a>}
     {stage === "awaiting-quote" && <>{order.simulated ? <><p>Goods payment recorded. Simulate the shop issuing a quote to continue.</p><button type="button" disabled={busy} onClick={() => act(order, "issue-quote")}>Simulate delivery quote</button></> : <p>Goods paid. The shop will send your delivery quote.</p>}</>}
     {(stage === "quote-ready" || stage === "delivery-due") && order.quoteExpiresAt && <p className="ms-fine">This quote is valid until {new Date(order.quoteExpiresAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}.</p>}
     {stage === "quote-expired" && <><p>The delivery quote expired before it was paid. Ask for a new quote, switch to pickup, or cancel for a full refund of your goods.</p><button type="button" disabled={busy} className="ms-primary" onClick={() => act(order, "request-quote")}>Ask for a new quote</button></>}
     {stage === "quote-ready" && <><p>The quote covers delivery to {order.area}. Accept to review the separate payment.</p><button type="button" disabled={busy} className="ms-primary" onClick={() => act(order, "accept-quote")}>Accept quote</button></>}
     {stage === "delivery-due" && (order.simulated
-      ? <button type="button" disabled={busy} className="ms-primary" onClick={() => act(order, "pay-delivery")}>Simulate delivery payment · {money(order.quote ?? 0)}</button>
-      : order.deliveryPaymentUrl && <a className="ms-primary ms-pay" href={order.deliveryPaymentUrl} target="_blank" rel="noopener">Pay delivery · {money(order.quote ?? 0)}</a>)}
+      ? <button type="button" disabled={busy} className="ms-primary" onClick={() => act(order, "pay-delivery")}>Simulate delivery payment · {sum(order.quote ?? 0)}</button>
+      : order.deliveryPaymentUrl && <a className="ms-primary ms-pay" href={order.deliveryPaymentUrl} target="_blank" rel="noopener">Pay delivery · {sum(order.quote ?? 0)}</a>)}
     {(stage === "quote-ready" || stage === "delivery-due" || stage === "quote-expired") && (confirmDecline
       ? <div role="group" aria-label="Confirm cancelling the order">
-          <p>Cancel this order and refund {money(order.goods)} for the goods? This can’t be undone.</p>
+          <p>Cancel this order and refund {sum(order.goods)} for the goods? This can’t be undone.</p>
           <button type="button" disabled={busy} onClick={() => { setConfirmDecline(false); act(order, "decline-quote"); }}>Yes, cancel and refund</button>
           <button type="button" disabled={busy} onClick={() => setConfirmDecline(false)}>Keep my order</button>
         </div>
@@ -220,10 +231,10 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
     {stage === "needs-review" && <p>{order.payment === "momo" ? MOMO_REVIEW : order.note ?? "The shop is checking this payment."}</p>}
     {order.goodsPaidAt && <OrderHelp />}
     <details><summary>Payment record</summary>
-      <p>Goods · {money(order.goods)}</p>
-      {order.deliveryPaidAt && order.quote !== null && <p>Delivery · {money(order.quote)}</p>}
-      {stage === "refunded" && order.refund !== null && <p>Refund · {money(order.refund)}</p>}
-      <small>Final net payment · {money(stage === "refunded" || !order.goodsPaidAt ? 0 : Math.max(0, paid - (order.refunded ?? 0)))}</small>
+      <p>Goods · {sum(order.goods)}</p>
+      {order.deliveryPaidAt && order.quote !== null && <p>Delivery · {sum(order.quote)}</p>}
+      {stage === "refunded" && order.refund !== null && <p>Refund · {sum(order.refund)}</p>}
+      <small>Final net payment · {sum(stage === "refunded" || !order.goodsPaidAt ? 0 : Math.max(0, paid - (order.refunded ?? 0)))}</small>
     </details>
   </article>;
 }
@@ -252,7 +263,10 @@ function ShopFor({ view }: { view: ShopView }) {
   const [ready, setReady] = useState(false);
   const [limit, setLimit] = useState(SHELF_STEP);
   const [now, setNow] = useState(0);
-  const catalog = useResource<Catalog>(ready && view !== "orders" ? "/api/shop" + shopQuery(filters) : null, "shop");
+  // M-157: only the shelf is seen in another currency. The bag is bought, and paid, in cedis.
+  const wantedCurrency = useShopCurrency();
+  const currency = view === "shelf" ? wantedCurrency : "GHS";
+  const catalog = useResource<Catalog>(ready && view !== "orders" ? withCurrency("/api/shop" + shopQuery(filters), currency) : null, "shop");
   // Keep showing the last shelf while a new filter loads, instead of flashing "Opening".
   const shown = useRef<Catalog | null>(null);
   if (catalog.data) shown.current = catalog.data;
@@ -357,7 +371,9 @@ function ShopFor({ view }: { view: ShopView }) {
   const data = catalog.data ?? shown.current;
   const settings = data?.settings;
   const pool = permitted(data, market);
-  const products = refineProducts(pool, refine, filters.inStock);
+  const priceBands = !settings?.dollarsEnabled || currency === "GHS";
+  const narrowed = priceBands ? refine : { ...refine, prices: [] };
+  const products = refineProducts(pool, narrowed, filters.inStock);
   // The payment and delivery facts describe the shop, so a search that finds nothing does not change them.
   const offered = useRef<Product[]>([]);
   const external = externalFor(data, market);
@@ -386,6 +402,12 @@ function ShopFor({ view }: { view: ShopView }) {
   const simulated = data?.payments.simulated === true;
   // M-151: a connected store's delivery choices, priced for exactly this bag and read again after every change to it.
   const offerRead = useResource<CheckoutOptions>(view === "bag" && session && pricedNow && checkoutLines.length && !unavailableLines ? checkoutOptionsPath(sellerGroup, checkoutLines) : null, viewerScope(session));
+  // An item that has left the shop: say which, and read the bag again so that it is marked there. The rest can still be bought.
+  const leftShop = soldNoLonger(offerRead, checkoutLines);
+  useEffect(() => {
+    if (leftShop) setStatus(leftShop);
+    if (leftShop || offerRead.error) reloadBag();
+  }, [leftShop, offerRead.error, reloadBag]);
   const lastOffer = useRef<{ seller: string; offer: CheckoutOptions } | null>(null);
   if (offerRead.data) lastOffer.current = { seller: sellerGroup, offer: offerRead.data };
   // While new prices load the earlier choices stay in place; continuing waits for the new ones. If
@@ -397,6 +419,8 @@ function ShopFor({ view }: { view: ShopView }) {
   const missing = missingPart(choice, details, areas);
   // One thing at a time: the bag, then delivery, then paying.
   const at: CheckoutStep = !lines.length || !session || unavailableLines ? "bag" : openStep(step, !pricedNow || !missing || !offer);
+  const payIn = checkoutLines[0]?.currency ?? "GHS";
+  const soldBy = soldByLine(checkoutLines.map(l => l.soldBy));
   const due = goods + (choice && at !== "bag" ? choice.price : 0);
   const byMomo = pricedNow && payWith === "momo" && offer?.momo === true;
   const from = sellers.length > 1 ? sellerGroup : "";
@@ -583,12 +607,12 @@ function ShopFor({ view }: { view: ShopView }) {
     <ShopBar current="shelf" count={qty} onShelf={clearFilters} />
     <header className="shp-hero">
       <div><small>MATLAO SHOP</small><h1>The styling shelf</h1><p>Tools and finishing touches for your next look.</p></div>
-      {countrySelect}
+      <div className="shp-choose">{countrySelect}{settings?.dollarsEnabled && <ShopCurrencyChoice onChange={() => { setRefine(NO_REFINE); offered.current = []; }} />}</div>
     </header>
     {notes}
     {session && waitingToPay > 0 && <p className="shp-nudge"><span>{waitingToPay === 1 ? "An order is" : waitingToPay + " orders are"} waiting for your payment.</span> <Link href="/shop/orders/">Finish paying</Link></p>}
-    {(marketOpen || hasExternal || filtered) && <ShopFilterBar filters={filters} refine={refine} typed={typed} categories={categories} pool={pool} count={products.length + external.length} busy={catalog.loading} error={catalog.error}
-      simple={simple} partner={Boolean(settings?.externalEnabled && settings.externalCountries.includes(market))}
+    {(marketOpen || hasExternal || filtered) && <ShopFilterBar filters={filters} refine={narrowed} typed={typed} categories={categories} pool={pool} count={products.length + external.length} busy={catalog.loading} error={catalog.error}
+      simple={simple} priceBands={priceBands} partner={Boolean(settings?.externalEnabled && settings.externalCountries.includes(market))}
       onType={setTyped} onSearch={() => change({ q: typed })} change={change} onRefine={setRefine} onClear={clearFilters} />}
     {products.length > 0 && <section aria-labelledby="shp-shelf-title">
       <div className="ms-heading"><h2 id="shp-shelf-title">{category !== "All" ? category : "Matlao essentials"}</h2><small>Official shop · {countries[market] ?? market}</small></div>
@@ -627,7 +651,7 @@ function ShopFor({ view }: { view: ShopView }) {
             <ul>{lines.map(l => <li key={l.productId}>
               <span className="shp-line">
                 <ShopPhoto src={catalogItem(data?.products ?? [], l.productId)?.variation?.image ?? catalogItem(data?.products ?? [], l.productId)?.product.image ?? null} category={catalogItem(data?.products ?? [], l.productId)?.product.category ?? "Shop"} size={72} />
-                <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{money(l.unitPrice)} each{sellers.length > 1 && l.seller ? ` · ${l.seller.label}` : ""}</small>
+                <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{[linePrice(offer, l).each === null ? "" : `${money(linePrice(offer, l).each!, l.currency)} each`, l.soldBy ? `Sold by ${l.soldBy}` : sellers.length > 1 && l.seller ? l.seller.label : ""].filter(Boolean).join(" · ")}</small>
                   {!l.available && <small className="shp-line-issue">{l.stock > 0 ? `Only ${l.stock} left` : l.unitPrice > 0 ? "Out of stock" : "No longer offered"}</small>}
                   <button type="button" className="ms-linkish" disabled={busy} aria-label={`Remove ${l.title}${l.options ? ", " + l.options : ""}`} onClick={() => removeLine(l)}>Remove</button></span>
               </span>
@@ -636,7 +660,7 @@ function ShopFor({ view }: { view: ShopView }) {
                 <span>{l.quantity}</span>
                 <button type="button" disabled={busy || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
               </div>
-              <strong>{money(l.quantity * l.unitPrice)}</strong>
+              <strong>{money(linePrice(offer, l).amount, l.currency)}</strong>
             </li>)}</ul>
             {unavailableLines && <p role="status" className="shp-bag-note">{marketOpen ? "Something in your bag can’t be bought as it is. Lower the number or remove it to continue." : `The shop isn’t open in ${countries[market] ?? market}. Choose another shopping country on the shop page to continue.`}</p>}
             </> : !pricedNow ? <>
@@ -664,7 +688,7 @@ function ShopFor({ view }: { view: ShopView }) {
               {!simulated && <ReceiptName billing={billing} disabled={busy} tried={tried} />}
               <label className="ms-consent"><input type="checkbox" checked={accept} onChange={event => setAccept(event.target.checked)} required /> {method === "delivery" ? "I understand the separate delivery quote." : `I’ll collect at ${settings?.pickupDesk ?? "the pickup desk"}.`}</label>
             </> : at === "delivery" ? <>
-              <DeliveryChoices options={offer} value={choice?.code ?? ""} onChange={code => { setPicked(code); setTried(false); }} busy={offerRead.loading} error={offerRead.error} retry={offerRead.reload} />
+              <DeliveryChoices currency={payIn} options={offer} value={choice?.code ?? ""} onChange={code => { setPicked(code); setTried(false); }} busy={offerRead.loading} error={offerRead.error} retry={offerRead.reload} />
               {tried && missing?.field === "choice" && <p role="alert" className="shp-field-issue">{missing.text}</p>}
               {choice && <DeliveryFields choice={choice} details={details} change={next => setTypedDetails({ ...details, ...next })} areas={areas} missing={tried ? missing : null} />}
             </> : !choice ? offerRead.error ? <Problem message={offerRead.error} retry={offerRead.reload} /> : <Loading text="Reading delivery prices…" /> : <>
@@ -681,17 +705,18 @@ function ShopFor({ view }: { view: ShopView }) {
               <small className="ms-fine">Each shop is paid separately. The other items stay in your bag.</small>
             </label>}
             {at !== "bag" && <p className="shp-side-items">{sellers.length > 1 && <strong>{sellers.find(([group]) => group === sellerGroup)?.[1]}</strong>}{checkoutLines.map(l => `${l.quantity} × ${l.title}${l.options ? ` (${l.options})` : ""}`).join(", ")}</p>}
+            {at !== "bag" && soldBy && <p className="shp-side-items">{soldBy}</p>}
             <dl className="shp-summary">
-              <div><dt>Items ({checkoutLines.reduce((sum, l) => sum + l.quantity, 0)})</dt><dd>{money(goods)}</dd></div>
+              <div><dt>Items ({checkoutLines.reduce((sum, l) => sum + l.quantity, 0)})</dt><dd>{money(goods, payIn)}</dd></div>
               {at !== "bag" && choice ? <>
-                <div><dt>{choice.method === "pickup" ? "Pickup" : "Delivery"}</dt><dd>{choice.price ? money(choice.price) : "Free"}</dd></div>
-                <div data-total><dt>Total to pay</dt><dd>{money(due)}</dd></div>
+                <div><dt>{choice.method === "pickup" ? "Pickup" : "Delivery"}</dt><dd>{choice.price ? money(choice.price, payIn) : "Free"}</dd></div>
+                <div data-total><dt>Total to pay</dt><dd>{money(due, payIn)}</dd></div>
               </> : <div><dt>Delivery or pickup</dt><dd>{at === "bag" ? "Next step" : pricedNow ? "Not chosen yet" : "Quoted after"}</dd></div>}
             </dl>
             {paying && <PayingMeans />}
             <div className="shp-buybar shp-paybar">
               {paying && <p className="shp-paying shp-paybar-terms">By paying, you agree to the <a href="/shop/terms/" target="_blank" rel="noopener">Shop terms<span className="ms-sr"> (opens in a new tab)</span></a> and <a href="/shop/returns/" target="_blank" rel="noopener">returns policy<span className="ms-sr"> (opens in a new tab)</span></a>.</p>}
-              <span><small>{at !== "bag" && choice ? "Total to pay" : "Items"}</small><strong>{money(due)}</strong></span>
+              <span><small>{at !== "bag" && choice ? "Total to pay" : "Items"}</small><strong>{money(due, payIn)}</strong></span>
               <button type="submit" className="ms-primary" disabled={busy || leaving || unavailableLines || (at !== "bag" && pricedNow && !offer?.options.length) || (paying && (pricedNow ? offerRead.loading || !choice : !accept || (method === "delivery" && (!deliverable || area.trim().length < 2)))) || (paying && !simulated && !billing.ready && !billing.missing)}>
                 {at === "bag" ? "Check out" : !paying ? "Continue" : simulated ? "Simulate payment" : byMomo ? "Place order" : "Pay now"}
               </button>

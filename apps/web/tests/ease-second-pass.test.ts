@@ -62,6 +62,8 @@ test("the wallet shows its rules and the acceptance before the only button that 
   assert.ok(gate > 0 && gate < rules && rules < accept && accept < pay);
   assert.match(wallet, /disabled=\{busy \|\| !accepted\}/);
   assert.match(wallet, /startTopUp = \(\) => asked === null \|\| !accepted \? undefined/, "pressing Enter cannot skip them");
+  assert.match(wallet, /useEffect\(\(\) => setAgreedTo\(null\), \[asked\]\)/, "any new amount clears the tick (EA-133)");
+  assert.match(wallet, /accepted = asked !== null && agreedTo === asked/, "the tick counts only for the amount it was given for");
 });
 
 test("your own profile leads with your work, and the links to your other pages follow it", () => {

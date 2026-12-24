@@ -31,5 +31,11 @@ export function readPending(now = Date.now()): PendingAction | null {
   return null;
 }
 
+/** The link key of the post the person was on, when they opened it with its link (M-037). */
+export function pendingLinkKey(action: Pick<PendingAction, "id" | "path">) {
+  const url = new URL(action.path, "https://matlao.invalid");
+  return url.pathname === "/post/" && url.searchParams.get("id") === action.id ? url.searchParams.get("key") ?? undefined : undefined;
+}
+
 export function clearPending() { try { sessionStorage.removeItem(KEY); } catch { /* nothing to clear */ } }
 

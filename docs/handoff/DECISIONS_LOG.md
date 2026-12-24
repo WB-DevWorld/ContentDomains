@@ -1828,6 +1828,85 @@ The comment box, the products and services on a post and on a profile, and the D
 - Not changed: Matlao's original WooCommerce shop is still read as before, and pages wait for it when it is connected.
 - **The bag step shows the returns promise again (M-152).** Checkout in three steps had dropped it with the shop facts.
 
+### M-153 addendum · 23 December 2026 · Taking part in posts shared by link
+
+A member who opened a post with its link can now comment, like and report there, as M-037 meant ("anyone with the link"); the link is checked on every request. Save is not offered to them, because Saved keeps no link and could not open the post again. Agent's choice, open to change. No migration.
+
+### M-150 addendum · 23 December 2026 · Only real money starts a real plan
+
+**Authority:** a gap the Medusa team found before launch. The behaviour is the agents' choice. The owner allowed the pending pull requests, this one (PR 275) among them, to be merged on 24 December at 02:19 UTC.
+
+- **The gap.** Medusa did not say whether a payment was made with Paystack's test or live key, so in live mode a test payment for the exact amount would have started a real plan. Nobody was affected: plans are closed on matlao.com.
+- **Now** Medusa sends `payment_mode` with each payment. In live mode Matlao shows a payment page and starts a plan only for `live`. Otherwise checkout is refused before anyone pays, and a payment already made goes to staff. In test mode it needs `test`, and still accepts a Medusa that does not send the field.
+- **A plan that has already started** is sent to staff only in live mode, when Medusa clearly says it was test money, and is never changed automatically.
+- **No fixed time for plans.** The first M-150 entry mentions a proposed yes or no on 24 December at 18:00. The launch work reported on 23 December that the owner no longer wants set times; plans are decided once one has been paid on staging with a test card.
+
+### M-140 addendum · 23 December 2026 · The ease-of-use lessons join Chameleon
+
+**Authority:** on 23 December 2026 the owner asked for the lessons from the Promote redesign and the platform-wide pass after it to be included in Chameleon, for the owner's Chameleon folder to be updated, and for the other projects and repositories to be told.
+
+- **Sixteen lessons, XL-009 to XL-024,** are in [CROSS-APP-LEARNING.md](../quality/CROSS-APP-LEARNING.md), each marked tested, fault found and fixed, fault found and partly fixed (XL-018: the wallet keeps the tick between two valid amounts, EA-133), or judgement. The wording and the marks are the agent's.
+- **The private Chameleon master has a new edition of 23 December** with these lessons as chapter 9. The 21 December edition is kept. The Constitution, its 20 pillars and 34 requirements are unchanged.
+- **Nothing is made a portfolio-wide rule by this.** Each product adapts the lessons and records its own result. The agent suggests sharing a pattern as standard only after a second product succeeds with it (ACT-13 in the private Chameleon master, a proposal).
+
+## M-155 · 23 December 2026 · A retrospective in the repository, updated every three days
+
+**Authority:** the owner's two requests of 23 December 2026: a full retrospective and knowledge transfer for this repository, with an adapted version in the shared storefront repository, and then to repeat it every three days, adding new findings to this repository so that other projects and teams can learn from them.
+
+- **Decision.** [docs/retrospective](../retrospective/README.md) holds the project's history, retrospective, lessons (L), what we would do differently, a second look at technical decisions, known issues (TD), recommendations (R) and an AI agent guide. It explains and links; this log, the status and AGENTS.md stay the authority.
+- **Every three days from 23 December** the new work is reviewed and only new findings are added. When there is nothing worth adding, nothing is added. Numbers are never reused.
+- **What stays out.** Names, private conversations, keys, server details and the owner's private design files. Lessons that only fit Matlao are not copied to other repositories; general ones are.
+- **Agent's choices, open to change.** The folder and file names inside it. Ease-of-use lessons stay in the cross-app record and are linked, not repeated.
+- **Alternatives.** Adding everything to this log and the status (rejected: both are already too long, see TD-17). A private document (rejected: other teams could not learn from it).
+
+### M-158 · 24 December 2026 · Bag and order lines use Medusa's own amounts
+
+**Authority:** the CETECH shop team wants quantity prices on the shared Medusa, and the project's coordinator asked for this fix first. The details are the agent's and open to change.
+
+- **What would go wrong.** Each line in the bag, and each line stored with an order, used the price for one times the number. With a quantity price, the lines would add up to more than the total Medusa charges. The total itself was already Medusa's.
+- **The checkout options now carry Medusa's amount for each line,** from the same basket that prices delivery, so there is no extra request. The bag shows it, and the price of each when it shares out exactly.
+- **A stored order line keeps `amount`, what Medusa charged for the whole line.** `unitPrice` is then that amount shared out, rounded to the pesewa, so use `amount` for sums. Older orders have no `amount`: their lines cost the number times `unitPrice`.
+- **The amounts are used only when they match the bag and add up to the goods total to the pesewa.** Otherwise the listed prices stay, as before. When staff continue an order whose total in Medusa differed (M-143), its goods total becomes Medusa's while its lines stay as they were at checkout.
+- **Emails and notices** name only totals, never lines, and those were already Medusa's.
+- **Not switched on:** whether Matlao members get quantity prices is the owner's decision. Until then the product page, a visitor's bag, and items from a shop not chosen for checkout show the price for one.
+- **Two Medusa answers are read correctly** (CETECH Medusa's status record, 24 December). A checkout left unpaid answers 400 "was not authorized with the provider": that is an unpaid order, no longer a refused payment on the staff list. Real refusals, such as sold out, still reach staff. A payment of another amount than asked would most likely read as unpaid here too; Medusa's own reconcile job reports it. A basket with a product that has left the shop now names it at the delivery step and the bag marks it, instead of "The shop did not answer".
+
+### M-124 addendum · 24 December 2026 · Two currencies and several sellers: how Matlao would show them (proposed, not built)
+
+**Authority:** the owner's decision of 24 December 2026, passed on by the ERPNext, PIM and Bridge team: on Matlao, Consolidated Businesses sells in cedis and a second company sells in US dollars; anyone anywhere may buy from either; the currency decides the seller, not the country; CETECH Ghana may also sell directly; one product can have several sellers in one shop. Everything below is the agent's proposal in answer to that team's question. Nothing is built until they send the exact fields. The 26 December opening does not change: cedis, Consolidated Businesses.
+
+- **Where the currency is chosen.** A Cedis / US dollars control in the shop bar, on every shop page, signed in or not. It is the same choice as Settings › Country and currency (M-129), which today affects plans only. The country may suggest the first currency and never locks it. Matlao shows only prices the seller set in that currency, never a converted one. The bag keeps the currency and seller each item was added with.
+- **How the seller shows.** One page for each product. "Sold by" beside the price, on the card, in the bag, above Pay, on the order and on the receipt. Other sellers in the same currency are listed on the product page, each with its price and delivery. The owner of the goods (`owner`) is never shown as the seller.
+- **Cedis alone do not name one seller**, because CETECH Ghana also sells in cedis. Which seller shows first is the owner's choice (recommended: Consolidated Businesses).
+- **Two sellers in one bag.** Recommended: each seller is paid separately, with its own order. This would narrow the 21 December rule (one basket, one payment, whoever owns the goods) to one payment for each seller. The owner's choice.
+- **What the code assumes today** (read at `4c40f91`): one seller for each store (`seller`, default `cb`), and a product of any other company is left out; the first Medusa region in `ghs`; `GHS` written on products, orders and the paid-amount check; bag lines shown in cedis; delivery in Ghana only. So another company's products or dollar prices should not appear before Matlao is ready, but a second cedi region could change which prices Matlao reads, because it takes the first one Medusa returns.
+- **Also needed before it opens:** the shop terms, returns policy and privacy notice name Consolidated Businesses as the only seller.
+- **The expected fields, checked the same day (still proposed, not final).** The ERPNext team expects `variant.metadata.cetech_sellers`: sales channel id, then currency, then one `company` and `company_name`. Matlao's present product request already returns variant metadata (read on staging Medusa, 24 December), so the place works. It names one seller for each channel and currency, and a Medusa variant has one price for each currency, so it cannot hold Consolidated Businesses and CETECH Ghana both selling an item in cedis. Proposed answer: a second Medusa product for the second seller, sharing the same inventory item, which Matlao groups by `variant.metadata.erpnext_item`. Matlao also needs the sales channel ids, delivery codes that begin with the seller's code, and `metadata.company` kept until it switches over.
+
+## M-157 · 24 December 2026 · Cedis or dollars and "Sold by" in the shop, first part, switched off
+
+**Authority:** the owner's mandate of 24 December 2026 to build everything that does not need the owner, applied to the seller decision in the M-124 addendum above. The ERPNext team's fields are not final, so nothing here reads `cetech_sellers`. Choices marked agent are the agent's.
+
+- **One switch, `dollarsEnabled` in the shop settings, off** (Admin › Shop). No migration. Off, products, prices, choices and requests to Medusa are the same as before; bag lines gain a `currency` field and the settings carry the switch.
+- **On, the shelf and product pages offer cedis or US dollars.** Dollar prices are only those set in Medusa's dollar region, never converted. A product without one opens in cedis and says so.
+- **Nothing can be bought in dollars yet.** `metadata.company` names the cedi seller, so a dollar product names nobody and has no buy button. The bag, checkout and orders stay in cedis. No migration for a second bag until dollars can be sold (agent).
+- **On, the seller company is named** on the card, the product page, the bag, the order summary and the order: "Sold by Consolidated Businesses". The owner of the goods is never shown as the seller.
+- **Always on: Matlao picks the cedi region with Ghana in it,** instead of the first cedi region Medusa returns, so a second one cannot change prices. With one cedi region, as today, the same one is used.
+- **The choice stays on the device** (agent). Joining it to Settings › Country and currency (M-129) waits until dollars can be bought.
+- **Not built:** reading `cetech_sellers`, a bag and checkout in dollars, a second seller on one page, dollar delivery, the shop terms for a second seller. The feed, saved products and comparing stay in cedis. Staff can hide a dollar product by its owner, but one priced only in dollars cannot be hidden by itself; close that before dollars go live.
+- **Evidence.** `apps/api/test/shop-currency.test.ts` and `apps/web/tests/shop-currency.test.ts`. Looked at 320, 390, 834 and 1440 px with a stand-in API, and 390 and 1440 px with the switch off. Not tried against a Medusa with a dollar region: staging has none.
+- **Answers from the other teams, 24 December (their plans, not tried here).** ERPNext: each item has one seller for each currency in a shop, so no second Medusa product and no "which seller first" are needed on Matlao; this replaces those two proposals in the M-124 addendum. Channel ids go in Matlao's settings; `metadata.company` stays until Matlao switches. Medusa: pick the region by `currency_code`; its own address step will take a delivery country outside the basket's region; manual rates and dollar payment wait for the owner. Still the owner's: whether two sellers in one bag are paid separately, and how dollar orders are paid.
+
+### M-154 addendum · 24 December 2026 · Help in one tap, and one agreement per amount
+
+The owner asked for everything that does not need them to be finished. These are the small items the ease-of-use pass had left. Agent's choices, within M-154:
+
+- **Help is a list of questions.** Contacting us, the WhatsApp hours, the email addresses and the emergency number always show. Eight questions open with one tap. The facts and rules are unchanged; the text is shorter and the policy links appear once, at the foot.
+- **Help's draft label moved to its foot.** The large notice told people the help "does not apply yet", which is confusing on a help page. The version line still says it is a draft; only the owner ends that. The community rules keep the full notice.
+- **The wallet tick belongs to one exact amount (EA-133, XL-018).** Any change of amount clears it.
+- **Staff pages no longer show decision numbers.**
+- **The shop front and orders pages were looked at and left alone.** They were already clear, and another change to the shop pages (M-157) was under way.
+
 ## M-156 · 24 December 2026 · Extra team seats can be bought, once the owner switches them on
 
 **Authority:** the owner, 24 December 2026, asked for everything that does not need them to be built. The price, about GHS 20 a month for each seat, is from M-131 and still needs their confirmation, so selling is off. The rest are the agent's choices and open to change.
