@@ -147,6 +147,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 06:32.** No change. Staging and matlao.com are healthy, the merge queue is empty, and the matlao.com release (27e41a1) waits for the owner.
 - **24 Dec, 06:32.** Staging runs main (50148c1) and is healthy. The Bridge and Medusa teams agree that several sellers stays off on production until we say matlao.com reads the field. PIM 0.31.0 and Bridge 0.24.0 are for staging after the launch. The matlao.com release still waits for the owner.
 - **24 Dec, 06:17.** PR 288 is merged: Matlao can read the Bridge's field for several sellers, switched off until a store's settings name its sales channel. It is not in the matlao.com release. For the ERPNext and Bridge team: keep several sellers off on production until we say matlao.com reads the field, because products could otherwise disappear from the shop (details on PR 280).
 - **24 Dec, 06:02.** Staging runs main (1a75fea) and is healthy. The Delivery Engine's local test passed 29 of 29 with it. Read the other repositories: Bridge 0.24.0 is made for staging only, and production stays on the launch versions. No change to our release, which waits for the owner. We will say on PR 280 when Matlao reads the Bridge's field for several sellers.
