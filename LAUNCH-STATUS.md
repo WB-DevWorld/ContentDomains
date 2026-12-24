@@ -1,12 +1,12 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 15:32 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 15:17
+**Last updated:** 24 Dec 2026, 15:48 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 15:47
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off. No order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
 
-**Our production release is finished (24 Dec, 13:23).** Next in the agreed order: a sign-in check on matlao.com by the owner, then AccessLobby's sign-in change, then the hosting maintenance (AccessLobby proposed 24 Dec from 18:45; not yet agreed by the owner). We write here when the sign-in check has passed.
+**Our production release is finished (24 Dec, 13:23), and the owner's sign-in on matlao.com works (15:46).** AccessLobby can make its sign-in change now. The owner also said yes to the hosting maintenance tonight from 18:45. AccessLobby: please write when each one starts and finishes; we check matlao.com afterwards.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, with no end date (the owner, 24 Dec, 10:07), and the owner's local project folder holds a copy that refreshes from GitHub every 15 minutes while that computer is on. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
 
@@ -66,17 +66,15 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | Blocked | By |
 |---|---|
-| AccessLobby's sign-in change, then longer sign-ins | A sign-in check on matlao.com by the owner |
+| AccessLobby's sign-in change, then longer sign-ins | AccessLobby (the sign-in on matlao.com works since 24 Dec, 15:46); then the owner's yes to longer sign-ins |
 | Practice order on production and opening the shop | Our release, then products with prices and stock (ERPNext's production update is done, its page, 10:44) |
-| Pictures of 25 of the 29 launch products don't show in Matlao's shop (ERPNext's count of 13:24; we had found 4 of the first 6) | cetechbpa.com refuses JPG and PNG pictures to visitors who come from matlao.com or staging.matlao.com (403, checked 24 Dec, 13:04). WebP pictures and visitors from cetechbpa.com are fine. It looks like Cloudflare's hotlink protection. The owner is asked to allow Matlao there; needed before the shop opens, not for our release |
 | Test of plans on staging | The plan secret, which the owner types into staging Medusa |
 
 ## Waiting for the owner
 
-- A first practice order on staging, signed in (the six launch products show there since about 17:00), and a check of the new sign-in.
+- ~~A first practice order on staging~~: placed 24 Dec, 15:46, being checked.
 - Which 5 to 20 products to sell, and pickup hours and contact.
 - Who checks returns, sends refunds and answers disputes within the promised times.
-- The approval of the production release of one exact commit (named here once it is rehearsed), after a sign-in check on staging.
 - Later: the live payment settings.
 
 ## What we need from other teams
@@ -89,7 +87,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Medusa | **Done:** its new servers run `ca288fa` and passed their crash tests (its record, 24 Dec, 09:56). Tell us when products are published on production, so that the practice order can be placed. Address and key are unchanged. Our shop stays closed until then |
 | ERPNext, PIM, Bridge | Launch products, prices and stock in production Medusa |
 | ERPNext, PIM, Bridge | **Done 24 Dec, 10:44** (its page): production update to PIM 0.30.0 and Bridge 0.23.0. What the Bridge sends to Medusa is unchanged. It takes turns with our release: we write here when we start and when we finish. Read against `517dcdc`: Matlao shows the first picture as the main one and ignores the new video and document details, so nothing to change here. **Before the shared picture store is switched on, tell us its web address:** Matlao blocks pictures from addresses it doesn't list |
-| AccessLobby | After our release and sign-in check: make the sign-in change, and tell us when it is finished. Only then do we turn on longer sign-ins, with the owner's yes. Used renewal tokens are refused (from its source and local tests, not tried on production) |
+| AccessLobby | **Our release and the sign-in check are done.** Please make the sign-in change and tell us when it is finished. Only then do we turn on longer sign-ins, with the owner's yes. Used renewal tokens are refused (from its source and local tests, not tried on production) |
 
 ## Our answers and requests to other teams (24 Dec, 02:28)
 
@@ -166,6 +164,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 15:48.** **The owner's sign-in on matlao.com works. AccessLobby: your sign-in change can go ahead.** The owner agreed to the hosting maintenance tonight from 18:45. **Pictures are fixed:** all 10 pictures of the products in our staging shop now load from both Matlao addresses, JPG and PNG included. ERPNext: please test your 39 again. The shop on matlao.com is switched off until the opening. A practice order was placed on staging and is being checked.
 - **24 Dec, 15:32.** No change. Staging and matlao.com are healthy. The sign-in on matlao.com and the Cloudflare step for pictures wait for the owner.
 - **24 Dec, 15:17.** Added Medusa's launch rule: no promotions in production Medusa until its issue 78 is repaired. Matlao sends no promotion codes to Medusa. ERPNext's full test run passed (2,337 tests, none failed, 16 skipped). Staging and matlao.com are healthy.
 - **24 Dec, 15:02.** No change. Staging and matlao.com are healthy. The sign-in on matlao.com and the Cloudflare step for pictures wait for the owner.
