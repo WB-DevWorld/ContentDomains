@@ -1062,7 +1062,7 @@ img[data-media-failed] { visibility: hidden; }
 .ct-help-topic > summary::after { content: "+"; content: "+" / ""; flex: none; color: var(--color-accent); font-size: var(--text-xl); line-height: 1; }
 .ct-help-topic[open] > summary::after { content: "–"; content: "–" / ""; }
 .ct-help-topic > summary h3 { margin: 0; font-size: var(--text-base); }
-.ct-help-topic + .ct-legal-dates, .ct-legal-body + .ct-legal-dates { margin-top: var(--space-6); }
+.ct-help-version { margin-top: var(--space-6); }
 
 /* Sign-in prompts (M-153): full-size buttons on staff pages too, and links with room for a thumb. */
 .ct-shell .ct-guest-actions .ct-button { min-height: var(--target-min); padding: 12px 19px; font-size: .9rem; border-radius: 8px; }
