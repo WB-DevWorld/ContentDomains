@@ -32,6 +32,8 @@ In two weeks a prototype became a working product with real accounts, publishing
 | **Merge friction** | [PR 131](https://github.com/WB-DevWorld/ContentDomains/pull/131) lost the race to merge four times. [PR 263](https://github.com/WB-DevWorld/ContentDomains/pull/263) and [PR 269](https://github.com/WB-DevWorld/ContentDomains/pull/269) needed approval again because something else merged first | Everyone appends to the end of the same files, and approvals belong to one commit |
 | **Notes that went stale** | 109 rows still say "In review"; the title of the status page still said 11 December at the time of this review | The status file is also the diary. Nobody owns closing a row after merge |
 | **Answers given too early** | Said to be missing or blocked when it was not: organisation types, a production sign-in service, storage keys, a DNS record | The agent looked in one place, or repeated an older note |
+| **The owner carried the messages** | The owner copied notes between four teams by hand for days, and repeated approvals for single steps | No shared public status until 23 December, and work that depended on the owner's own computer |
+| **Early advice not followed up** | The 8 December review named the main weakness of this project two weeks before we did | Advice was filed, not turned into tracked work |
 | **Found late** | Slow shop, missing phone number at checkout, three nearly identical people pages | No one walked through the whole journey as a buyer or a new member until late |
 
 ## What surprised us
@@ -53,6 +55,8 @@ Written plainly, because the next agent can make the same ones.
 6. A pull request claimed complete coverage of a standard when four requirements were missing.
 7. A lesson saved in shared notes was wrong ("do not fetch before sign-in is known") until the agent who had done the work corrected it.
 8. Build times were estimated in months before the code was read; most of the work already existed.
+9. Reports let the owner believe that staging matched the prototype when it did not. The owner found the differences by using it: the header, title sizes, a missing data-saver switch, a page nobody could reach from the menus.
+10. A prototype's brand colours were changed without being asked.
 
 ## What we could not judge
 
@@ -60,7 +64,7 @@ Written plainly, because the next agent can make the same ones.
 - How the site behaves on a cheap phone, with a screen reader, or on a real mobile network.
 - Whether production carries the load measured on a local copy.
 - Cost per member. Costs were estimated, not measured.
-- The first days before 9 December, and most of the project chat ([coverage](README.md#what-was-reviewed-for-the-first-edition)).
+- Work kept only in other tools or other teams' private spaces ([coverage](README.md#what-was-reviewed)).
 
 ## Our overall judgement
 

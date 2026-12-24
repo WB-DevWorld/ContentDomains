@@ -10,7 +10,7 @@ These are gaps in evidence. The code may be right.
 
 | ID | What has not been shown | Why it matters | Evidence | When |
 | --- | --- | --- | --- | --- |
-| TD-01 | A signed-in order on the launch versions: bag, delivery, payment, stock, dispatch, refund | It is the launch | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) | Now |
+| TD-01 | A signed-in order on the launch versions: bag, delivery, payment, stock, dispatch, refund | It is the launch. Earlier versions took test orders ([history](PROJECT_HISTORY.md#test-orders-that-did-work)) | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) | Now |
 | TD-02 | A plan paid through Medusa | Plans cannot open that way before it passes | M-150 | Now |
 | TD-03 | Manual Mobile Money, including a rejected payment and a large screenshot through the web server | A size limit could refuse real proof | M-151 | Now |
 | TD-04 | Bookings, ads, surveys and data plans used by a signed-in person | They were tested by code only | EA-039, M-132 to M-135 | Before each is promoted |
@@ -25,7 +25,7 @@ These are gaps in evidence. The code may be right.
 | --- | --- | --- | --- | --- |
 | TD-10 | No browser journey tests | Faults reach staging and wait for a person | Five journeys in CI and after each staging release | Now |
 | TD-11 | No automation identity on staging | Signed-in checks wait for the owner | Ask AccessLobby for a staging-only one | Now |
-| TD-12 | GitHub does not enforce the merge rules: no ruleset, auto-merge off | Rules depend on care | The owner's two steps in [DELIVERY.md](../DELIVERY.md#switching-it-on), in that order | Now |
+| TD-12 | GitHub does not enforce the merge rules: no ruleset, auto-merge off. The `Governance` and `Dependency auto-merge` workflows end in `startup_failure` every time: 23 of 23 and 12 of 12 in the latest 100 runs on 24 December | Owner approval and second review are not checked by any machine | The owner's two steps in [DELIVERY.md](../DELIVERY.md#switching-it-on), in that order | Now |
 | TD-13 | No alert when a release or backup fails, or when none has succeeded; no outside check that the site is up | Failures were found by chance ([PR 253](https://github.com/WB-DevWorld/ContentDomains/pull/253), [PR 270](https://github.com/WB-DevWorld/ContentDomains/pull/270)) | Alerts, plus "no success in N hours" | Now |
 | TD-14 | Staging builds from source; production uses finished images | Staging does not prove the exact production package | Release the same image to both | Later |
 | TD-15 | Migrations are not checked for long locks | A large table could block members | A check in CI, and a rehearsal on production-sized data | Later |
@@ -53,7 +53,7 @@ These are gaps in evidence. The code may be right.
 | TD-30 | "Hair" is written into the article prompt, the ready list and shop defaults | A second subject would get hair articles | Per-subject settings and a readiness list; review `feat/content-domains-extension` | Before a second subject |
 | TD-31 | Rankings have no researched, published lists | An empty promise on a main menu item | Publish a few well-sourced lists, or say "coming" | Now |
 | TD-32 | Data plans describe reports that do not exist | Trust | Keep checkout closed | Before selling |
-| TD-33 | Policies are in force without a reported lawyer's review | Legal risk, especially on returns | One review of all texts | Now |
+| TD-33 | Policies are in force without a lawyer's review. The owner accepted this on 23 December (M-152) | Legal risk, especially on returns | One review of all texts, when the owner chooses | Later |
 
 ## Code
 
@@ -72,6 +72,7 @@ These are gaps in evidence. The code may be right.
 | --- | --- | --- | --- | --- |
 | TD-50 | Git history still holds operational details removed from current files (M-141) | Public knowledge | Treat them as public; change what depends on them being secret | Now |
 | TD-51 | New tables must be added by hand to account deletion and download | Missed data | A test that lists every such table (L-16) | Now |
+| TD-53 | Deleting an account or a post leaves some text behind: article versions, the caption of deleted posts, the body of deleted comments and a few old account numbers (M-152) | The privacy notice says so, but members expect it gone | Erase them, clean existing rows, then shorten the notice. Owner path | Now |
 | TD-52 | No rule for how long original uploads are kept, and the storage clean-up for downgraded plans only records | Cost and privacy | The owner's rule, then a job with a dry run | Later |
 
 ## Conflicts found in the notes
@@ -81,6 +82,7 @@ These are gaps in evidence. The code may be right.
 | TD-60 | EA-131 names two different findings: the wallet tick in [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276), and shop descriptions in [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277) | Reported here. Whichever merges second should take the next free number |
 | TD-61 | EA-028 says the browser security policy only reports. `apps/web/next.config.ts` enforces it (M-085, [PR 110](https://github.com/WB-DevWorld/ContentDomains/pull/110)) | Corrected in the audit with this folder |
 | TD-62 | The status page still pointed at [PR 1](https://github.com/WB-DevWorld/ContentDomains/pull/1) and 11 December as the current state | Corrected with this folder |
+| TD-64 | The parity report of 12 December ([Document 6](../design/06-V10-PARITY-RECHECK-2026-12-12.md)) was written before most of the later work merged and is still easy to quote | Read it as history. A fresh comparison on staging has not been recorded as complete |
 | TD-63 | [AGENTS.md](../../AGENTS.md) and [DELIVERY.md](../DELIVERY.md) say agents turn on auto-merge; the repository setting is off | Listed as TD-12. The rule itself is unchanged |
 
 ## Fixed

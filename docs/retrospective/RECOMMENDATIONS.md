@@ -41,7 +41,8 @@ The checker `docs/handoff/check-memory.mjs` has to change with it, and it is an 
 ### R-06
 
 **Turn on the rules that are only written down.** The owner's two GitHub steps, in the order given in [DELIVERY.md](../DELIVERY.md#switching-it-on).
-*Finished when:* a pull request without a second review cannot be merged. *Closes:* TD-12.
+The Actions setting comes first: until then the approval checks never start, and turning on the ruleset would block every merge ([L-26](LESSONS_LEARNED.md#l-26)).
+*Finished when:* a pull request without a second review cannot be merged, shown once with a test pull request. *Closes:* TD-12.
 
 ### R-07
 
@@ -67,7 +68,7 @@ The checker `docs/handoff/check-memory.mjs` has to change with it, and it is an 
 
 ### R-11
 
-**One legal review of everything at once.** Returns of opened hair, the wallet, sellers' money, data plans, contact details.
+**One legal review of everything at once.** Returns of opened hair, the wallet, sellers' money, data plans, contact details. The owner chose on 23 December not to hold the launch for it (M-152), so this is advice for afterwards.
 *Closes:* TD-33.
 
 ### R-12

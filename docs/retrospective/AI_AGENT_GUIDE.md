@@ -46,6 +46,9 @@ Say "not checked" plainly. It has never been held against anyone here; a wrong "
 | Treating a stand-in as proof | Say "with a pretend Medusa". Then list what the real one must still show |
 | New table with personal data | Add it to deletion and download in the same change (L-16) |
 | `… \| head -1` in a script that stops on errors | Read the whole list, then take one (L-21) |
+| Believing a check protects you because nothing is red | See it fail once. A workflow that ends in `startup_failure` checks nothing (L-26) |
+| Dates written into a test | Pass the time in. Fixed dates have stopped every pull request twice (L-11) |
+| Making the design fit today's API | Build what is missing. The approved design is the target (L-29) |
 | Asking for approval, then changing one word | Approval is for one commit. Finish first, ask last (L-07) |
 | Asking the owner for something you can test | Test it. Read the exact error (L-20) |
 | Taking a question as an instruction | Answer it. Change things only when asked |

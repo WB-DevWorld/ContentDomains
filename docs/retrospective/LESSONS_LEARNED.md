@@ -2,7 +2,7 @@
 
 Each lesson comes from something that happened in Matlao. Part of the [retrospective](README.md). Ease-of-use lessons are in the [cross-app record](../quality/CROSS-APP-LEARNING.md) and are not repeated. Numbers from XL-009 up arrive there with [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276), still open on 23 December.
 
-- [Main lessons](#main-lessons), L-01 to L-24, each with what happened and what to do.
+- [Main lessons](#main-lessons), L-01 to L-31, each with what happened and what to do.
 - [Lessons thread by thread](#lessons-thread-by-thread), one row for each of the project's 59 threads.
 
 Numbers are never reused. New lessons are added at the end of the main list.
@@ -14,7 +14,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-01
 
 **"Merged" is five steps away from "it works for a member".**
-- *What happened:* most of the shop was merged between 12 and 23 December, but no signed-in order had gone through the launch versions of Matlao, Medusa, Paystack and ERPNext together. The owner asked several times whether everything was complete, and the answer needed explaining each time.
+- *What happened:* most of the shop was merged between 12 and 23 December, but no signed-in order had gone through the launch versions of Matlao, Medusa, Paystack and ERPNext together. Earlier versions had taken test orders ([history](PROJECT_HISTORY.md#test-orders-that-did-work)), which made it easy to believe the new ones worked too. The owner asked several times whether everything was complete, and the answer needed explaining each time.
 - *Do this:* use one word for one fact: planned, built, merged, on staging, tested by a person, live. Keep one row per member journey (not per feature) with the last date somebody finished it.
 
 ### L-02
@@ -38,7 +38,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-11
 
 **Tests that depend on the clock or on luck will stop everyone.**
-- *What happened:* a test that failed about once in 100 runs blocked a staging release ([PR 177](https://github.com/WB-DevWorld/ContentDomains/pull/177)). Another compared fixed dates with the real clock and turned every pull request red on 15 December ([PR 188](https://github.com/WB-DevWorld/ContentDomains/pull/188)). `write-limits.test.ts` can still fail when a minute passes during the run.
+- *What happened:* a test that failed about once in 100 runs blocked a staging release ([PR 177](https://github.com/WB-DevWorld/ContentDomains/pull/177)). Another compared fixed dates with the real clock and turned every pull request red on 15 December ([PR 188](https://github.com/WB-DevWorld/ContentDomains/pull/188)). The same kind of fault had stopped everyone two days earlier, from 18:05 on 13 December ([PR 112](https://github.com/WB-DevWorld/ContentDomains/pull/112)). `write-limits.test.ts` can still fail when a minute passes during the run.
 - *Do this:* pass the time in as a value. When a test fails by chance, repair it that day; never skip it.
 
 ### L-12
@@ -163,6 +163,48 @@ Numbers are never reused. New lessons are added at the end of the main list.
 - *What happened:* signing out of an image store on a shared server removed a login other apps used. Handoff notes in this public repository contained operational details that Git history still keeps (M-141).
 - *Do this:* change only your own files, containers and settings on a shared machine. Keep operations notes private, and scan documents as well as code before every push. Give people a file to type a secret into; never repeat it in a chat or a log.
 
+### L-25
+
+**Let teams tell each other directly, in public, instead of through the owner.**
+- *What happened:* for days the owner copied messages by hand between the Matlao, AccessLobby, ERPNext and Medusa teams. On 23 December the owner pointed out that every team has a repository and could post its status there. The public status pages began that day.
+- *Do this:* on the first day give each team one public page: what is live, what is next, what we need from whom. Send the owner only decisions.
+
+### L-26
+
+**A check that never starts is not a check.**
+- *What happened:* the workflows that should enforce the owner's approval and the second review were merged on 21 December and have ended in `startup_failure` in every run we looked at. GitHub blocks their trigger in public repositories unless a setting allows it ([DELIVERY.md](../DELIVERY.md#switching-it-on)). The other checks were green, so it was easy to miss.
+- *Do this:* after adding a check, open a pull request that must fail it, and see it fail. Look again after a change at the provider.
+
+### L-27
+
+**Do not let one computer be the only way in.**
+- *What happened:* staging work stopped whenever the owner's computer slept or restarted, because the server key was locked again, and the browser sign-in for staff ended after an hour.
+- *Do this:* let the servers fetch their own releases (as staging now does, M-038), and give automation its own limited access. Keep the owner's computer for things only the owner may do.
+
+### L-28
+
+**Read the advice you already have before you ask for more.**
+- *What happened:* the release review of 8 December already said to prove one real account and one real post first, to keep simulated evidence apart from real evidence, to use separate words for committed, built, deployed and accepted, and to test with a second person. The same lessons were learned again two weeks later (L-01, L-02).
+- *Do this:* turn a review's advice into rows with an owner and a finish line, or write down why it is not followed. A review nobody tracks is lost.
+
+### L-29
+
+**The approved design is the target. What the system cannot do yet is work, not a reason to change it.**
+- *What happened:* an early instruction said to match the prototype "as closely as the existing real API allows", and the owner refused it: build the missing parts. Before that, prototype v8 changed the brand colours without being asked and looked too much like one well-known app; v9 then felt like a directory. v10 brought the approved mark and colours back.
+- *Do this:* list what was approved and may not change. After a redesign, show the differences yourself, including the ones nobody asked for.
+
+### L-30
+
+**The browser may ask twice.**
+- *What happened:* the installed app's background worker sent each sign-in visit a second time. The one-time answer had been used, so people who had signed in correctly saw "This sign-in expired". The cause was a speed setting called navigation preload.
+- *Do this:* keep sign-in, payment returns and other one-time addresses out of the background worker, and test them with the app installed.
+
+### L-31
+
+**Many merges in a row can stop every release.**
+- *What happened:* on 13 December each merge cancelled the checks of the one before, so no version was ever fully checked and staging stood still for about 40 minutes while work went on ([PR 140](https://github.com/WB-DevWorld/ContentDomains/pull/140)). Each release also left the site without a web server for about 17 seconds; changing the order cut that to under 0.6.
+- *Do this:* never cancel a run on the main branch. Release the newest version that passed. Measure the gap during a release.
+
 ## Lessons thread by thread
 
 What each thread set out to do, the main difficulty, and the advice that follows. How fully each was read is in the [coverage table](README.md#threads). The last column names the main lesson it supports.
@@ -172,7 +214,7 @@ What each thread set out to do, the main difficulty, and the advice that follows
 | Thread | Task | Difficulty | Practical advice | See |
 | --- | --- | --- | --- | --- |
 | Review and fix Matlao web app | Take over the prototype, review it, finish the connected app | First review contained 11 errors; two versions of each screen doubled the work | Mark each finding "confirmed" or "possible" with a file and line. Remove the second version first | L-06 |
-| Audit v10 against staging and set design standards | Compare the prototype with staging | Features thought "off on purpose" were left out, so the result looked too good | List every feature from the source first, and let the owner decide what to leave out | L-06 |
+| Audit v10 against staging and set design standards | Compare the prototype with staging | Features thought "off on purpose" were left out, so the result looked too good. Later parts were merged before anyone tried them on staging | List every feature from the source first, and let the owner decide what to leave out | L-06, L-29 |
 | Audit Matlao staging against v10 | Click through every page | About 26 faults that tests had not shown | Do a full click-through after the first ten merges, not after a hundred | L-01 |
 | Fix last staging audit leftovers | Close the remaining faults | A note called a merged feature missing; a late-loading style undid a fix | Check the current code before fixing. Give styles a clear order | L-10 |
 | Review Matlao before first users | Judge readiness | Verdict: not ready for open sign-ups; a pilot of 10 to 20 people | Agree the pilot's size and entry rules before building for everyone | L-01 |

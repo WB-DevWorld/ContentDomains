@@ -1,6 +1,6 @@
 # Project history
 
-Matlao from its first commit on 9 December to 23 December 2026. Part of the [retrospective](README.md). Dates are UTC, which is also Ghana time. Pull requests hold the full evidence for each change; decision numbers (M-) are in the [decision log](../handoff/DECISIONS_LOG.md).
+Matlao from its first plans on 7 December to 23 December 2026. Part of the [retrospective](README.md). Dates are UTC, which is also Ghana time. Pull requests hold the full evidence for each change; decision numbers (M-) are in the [decision log](../handoff/DECISIONS_LOG.md).
 
 ## The project in one minute
 
@@ -19,8 +19,8 @@ Matlao is a social web app where people discover looks, hear the creator explain
 
 | Date | What happened |
 | --- | --- |
-| 7–8 Dec | Blueprints and prototypes made with other AI tools. Known only through the files kept here |
-| 9 Dec | Repository started. Connected foundation, staging and the first real sign-in ([record](../STAGING-SETUP-RECORD-2026-12-09.md)) |
+| 7–8 Dec | Plans, a review of code that could be reused, and prototypes up to v6, made with other AI tools ([below](#0-before-the-repository-79-dec)) |
+| 9 Dec | Prototypes v7 to v10. Repository started. Connected foundation, staging and the first real sign-in ([record](../STAGING-SETUP-RECORD-2026-12-09.md)) |
 | 10 Dec | First published post, a recovery drill, the social feed repaired ([record](../V10-SOCIAL-REPAIR-2026-12-10.md)) |
 | 11 Dec | Shared memory rules (M-001), Cursor's audit, a takeover review, preview mode removed (M-016), moderation, staff-managed accounts and AI articles started |
 | 12 Dec | Nineteen stacked pull requests merged ([PR 1](https://github.com/WB-DevWorld/ContentDomains/pull/1) to [PR 19](https://github.com/WB-DevWorld/ContentDomains/pull/19)). First staging release of `main`. Staging then releases itself ([PR 37](https://github.com/WB-DevWorld/ContentDomains/pull/37)). Plans, the first shop, app install, notifications |
@@ -28,7 +28,7 @@ Matlao is a social web app where people discover looks, hear the creator explain
 | 14 Dec | Fewer requests per page (M-111), capacity work (M-116), the Medusa shop started and running on staging the same evening (M-117) |
 | 15 Dec | First simulated Matlao order through Medusa |
 | 16 Dec | Photos stop showing on staging because of a storage provider's daily limit |
-| 18 Dec | Medusa moves to its own repository (M-122). Public photos from Cloudflare R2 (M-118). Paystack for plans (M-119). matlao.com opens by invitation (M-121) |
+| 18 Dec | Medusa moves to its own repository (M-122). Public photos from Cloudflare R2 (M-118). Paystack for plans (M-119). Two paid test-card orders on staging. matlao.com opens by invitation the same evening, after the owner asked why it could not start that day (M-121) |
 | 19 Dec | Read-only audit of all connected commerce systems. Production runs `84a21e7` ([PR 202](https://github.com/WB-DevWorld/ContentDomains/pull/202)) |
 | 20–21 Dec | One checkout (M-124), analytics, currencies, ads, bookings, surveys, data plans, the permanent quality standard (M-136), a second takeover review and the delivery rules (M-138 to M-141) |
 | 22 Dec | Shop order gaps closed (M-143), shop pages redesigned (M-144), a list of 95 features worked through (M-146), Promote redesigned (M-148) |
@@ -36,9 +36,29 @@ Matlao is a social web app where people discover looks, hear the creator explain
 
 **Where it stood at the end of 23 December.** matlao.com runs `84a21e7`, by invitation, with the shop empty and payments off. The next release, `517dcdc`, waits for a signed-in check on staging and the owner's typed approval. The shop waits for new Medusa servers and for a full test order.
 
+### Test orders that did work
+
+These passed on **earlier** versions. They show that the design works, not that the launch versions do.
+
+| Date | What went through |
+| --- | --- |
+| 15 Dec | A simulated Matlao order reached Medusa and its stock went down by one |
+| 18 Dec | Two orders paid with Paystack's test card. The first said "Waiting for payment" until a button was pressed, which led to [PR 199](https://github.com/WB-DevWorld/ContentDomains/pull/199) and [PR 200](https://github.com/WB-DevWorld/ContentDomains/pull/200) |
+| 19 Dec | A plan paid directly through Paystack with a test card |
+| 21 Dec | One order with goods from different owners became one Sales Order in ERPNext |
+
 ## The main pieces of work
 
 Each entry says what was done and why, how, where, what went wrong and how it was settled, the result, and what is left.
+
+### 0. Before the repository (7–9 Dec)
+
+- **What and why.** The idea came from a recorded talk about a hair app: photos first, a spoken explanation, and local providers under each look. Hairdressers and barbers had been asked and wanted it.
+- **Approach.** On 7 December a delivery plan set a first release for 17 December, and a register listed what could be reused from 13 repositories. Ten prototype versions followed in three days, together with reviews of design, media storage, subjects beyond hair, and WooCommerce access.
+- **Challenges.** The first look felt like a blog or a directory; the owner wanted a social app. v8 changed the approved colours and came too close to one well-known app, v9 felt like a directory again, and v10 returned to the earlier mark and colours. The prototypes kept everything in one browser, so shared use could not be tested.
+- **Result.** v10 became the design reference (M-005). The rules on narration, plans, places and refunds date from these days.
+- **Left.** The 8 December review advised proving one real journey first. That advice was not tracked ([L-28](LESSONS_LEARNED.md#l-28)).
+- **Better next time.** Move to a small connected version after the third or fourth prototype.
 
 ### 1. Foundation: sign-in, publishing and review (9–12 Dec)
 
@@ -174,7 +194,7 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 
 - **What.** Reporting and blocking ([PR 75](https://github.com/WB-DevWorld/ContentDomains/pull/75)), download and deletion of an account (M-063), write limits (M-065), a browser security policy (M-085), returns and trust policies (M-147, M-152), a repository safe to be public (M-141).
 - **Challenges.** Deletion and download missed tables that were added later ([PR 240](https://github.com/WB-DevWorld/ContentDomains/pull/240)). Handoff notes had published operational details; they were removed from the current files, but Git history keeps them ([security](../SECURITY.md)).
-- **Left.** No lawyer's review of the policies has been reported.
+- **Left.** The owner decided on 23 December not to wait for a lawyer before using the policies (M-152). A review afterwards is still our advice.
 
 ### 17. Staff pages (12–14 Dec)
 

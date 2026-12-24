@@ -21,7 +21,7 @@ Ease-of-use lessons are kept in the [cross-app learning record](../quality/CROSS
 
 ## Ten things to remember
 
-1. **Merged is not tested.** At the time of writing, no real signed-in order had gone from Matlao through the launch versions of every system, although most of the shop was merged. See [L-01](LESSONS_LEARNED.md#l-01).
+1. **Merged is not tested.** At the time of writing, no real signed-in order had gone from Matlao through the launch versions of every system, although most of the shop was merged and earlier versions had taken test orders. See [L-01](LESSONS_LEARNED.md#l-01).
 2. **Give automation its own test sign-in on the first day.** Its absence is the main reason signed-in checks stayed open. See [L-02](LESSONS_LEARNED.md#l-02).
 3. **Run tests with the same limited database role as the live app.** Tests with full rights passed twice while staging failed. See [L-03](LESSONS_LEARNED.md#l-03).
 4. **Write money rules as worked examples and get a yes before the first migration.** See [L-04](LESSONS_LEARNED.md#l-04).
@@ -42,9 +42,9 @@ Ease-of-use lessons are kept in the [cross-app learning record](../quality/CROSS
 
 "On staging" means that version was released there. It does not mean that somebody used the feature signed in, unless the text says so.
 
-## What was reviewed for the first edition
+## What was reviewed
 
-Reviewed at commit `4c40f91` on `main`, 23 December 2026.
+Reviewed at commit `4c40f91` on `main`, 23 December 2026, and completed on 24 December with the project chat, the stored files and the status rows.
 
 | Source | How much |
 | --- | --- |
@@ -52,25 +52,27 @@ Reviewed at commit `4c40f91` on `main`, 23 December 2026.
 | Pull requests | All 277 listed with state and title: 257 merged, 14 closed without merging, 6 open. Descriptions and changes read for the ones cited |
 | Issues | The one plain issue, [264](https://github.com/WB-DevWorld/ContentDomains/issues/264) |
 | [Decision log](../handoff/DECISIONS_LOG.md) | Read completely |
-| [Implementation status](../handoff/IMPLEMENTATION_STATUS.md) | Headings, evidence baseline, known issues and part of the next actions. **Not** every row |
+| [Implementation status](../handoff/IMPLEMENTATION_STATUS.md) | Every row and handoff opened. Long ones were read only at their beginning |
 | Other documents | Handoff, delivery, quality and cross-app records read; the rest opened where a statement depended on them |
 | Code | Structure, sizes and the points cited. This was not a new code review |
 | Project threads | All 59 opened, including the one that wrote this. See below |
-| Project chat | **Only the first 50 messages** (11 and 12 December). The rest was not read |
-| Files kept in the project's file store | **Not opened**, except through what threads said about them |
-| Work before 9 December (ChatGPT chats, blueprints, prototypes v4 to v9, Cursor) | **Not available as conversations.** Known only through this repository and the threads |
+| Project chat | Every page, 11 to 24 December. Long messages were shortened |
+| Private project files: plans, reviews and handoffs of 7 to 11 December | The two most useful (the release review of 8 December and the repair handoff of 10 December) read fully. The other reviews and plans read in part, at least their conclusions |
+| Private project files: exported ChatGPT conversations | The owner's messages listed for 15 of them, shortened. The assistant's answers read only in a few places. Research on subjects outside Matlao was not used |
+| Private project files: reports of 12 to 20 December | The staging, billing, revenue and commerce reports read in part. Their long evidence annexes were not opened |
+| Private project files: screenshots, pictures, archives | Listed, not looked at |
+| Tools outside this project (ChatGPT, Cursor, other teams' own project spaces) | **Not available**, except for the exports above and what is in this repository |
 
-No production or staging system was inspected for this review.
+The project files are private. Only general lessons from them are repeated here. No production or staging system was inspected, apart from the public status address of matlao.com.
 
 ### Threads
 
-Threads are working conversations inside the private project, so they are named here but cannot be linked. "Read" means every message returned was read. In a few of these the owner's very long opening message was cut short by the tool. "Paged" means every page was opened but long messages were shortened. "Partly paged" means some pages were not opened.
+Threads are working conversations inside the private project, so they are named here but cannot be linked. "Read" means every message returned was read. In a few of these the owner's very long opening message was cut short by the tool. "Paged" means every page was opened but long messages were shortened.
 
 | Coverage | Threads |
 | --- | --- |
-| **Read (38)** | Review Matlao fully before taking over · Check every sign-in and join link · Improve Matlao shop design and customer journey · Fix Matlao shop order and delivery gaps · Check Matlao can handle 20,000 daily users · Design Matlao's media storage and delivery · Move Matlao shop to one checkout · Audit the ERPNext, PIM and commerce ecosystem · Gather Matlao marketing and adoption plans · Make invites prominent and build referrals · Move Matlao staging to new AccessLobby · Seed staging with test accounts and posts · Build bookings with deposits and fees · Build Matlao Ads sponsorships and native ads · Choose email providers for the ecosystem · Fix missing images on Matlao staging · Speed up pages with many API calls · Hand off Matlao Medusa shop to CETECH_Medusa · Fix last staging audit leftovers · Review Chameleon UI-UX files and plan · Ready Matlao for global users and payments · Launch Data and Intelligence plans · Add light surveys across Matlao · Set up analytics and hide token on staging · Assess a server for Matlao production · Design how Matlao adds content domains · Complete and perfect Matlao Rankings · Write ERPNext, PIM and commerce handover · Design Matlao's data, analytics and ads stack · Improve Matlao admin and set its principles · Add hair brand rankings per country · Learn from leading commerce and social platforms · Accept AccessLobby's new token format · Make Admin and Rankings tabs scale · Improve member names, handles and staff controls · Finish locations in Studio posting · Redesign the Rankings page · Preserve Matlao's lessons for every team |
+| **Read (40)** | Review Matlao fully before taking over · Check every sign-in and join link · Improve Matlao shop design and customer journey · Fix Matlao shop order and delivery gaps · Check Matlao can handle 20,000 daily users · Design Matlao's media storage and delivery · Move Matlao shop to one checkout · Audit the ERPNext, PIM and commerce ecosystem · Gather Matlao marketing and adoption plans · Make invites prominent and build referrals · Move Matlao staging to new AccessLobby · Seed staging with test accounts and posts · Build bookings with deposits and fees · Build Matlao Ads sponsorships and native ads · Choose email providers for the ecosystem · Fix missing images on Matlao staging · Speed up pages with many API calls · Hand off Matlao Medusa shop to CETECH_Medusa · Fix last staging audit leftovers · Review Chameleon UI-UX files and plan · Ready Matlao for global users and payments · Launch Data and Intelligence plans · Add light surveys across Matlao · Set up analytics and hide token on staging · Assess a server for Matlao production · Design how Matlao adds content domains · Complete and perfect Matlao Rankings · Write ERPNext, PIM and commerce handover · Design Matlao's data, analytics and ads stack · Improve Matlao admin and set its principles · Add hair brand rankings per country · Learn from leading commerce and social platforms · Accept AccessLobby's new token format · Make Admin and Rankings tabs scale · Improve member names, handles and staff controls · Finish locations in Studio posting · Redesign the Rankings page · Preserve Matlao's lessons for every team · Audit v10 against staging and set design standards · Match post page and popups to v10 |
 | **Paged, long messages shortened (19)** | Get Matlao ready for 26 December (up to the evening of 23 December) · Review and fix Matlao web app · Plan Matlao's next work and cleanup · Make Matlao's quality standard permanent · Review Matlao before first users · Redesign Community pages and Studio · Audit Matlao staging against v10 · Maximise Matlao app installs on every device · Add new delivery options and manual MoMo · Make the Promote page simple to use · Take Matlao plan payments through Medusa · Create Matlao's trust and returns policies · Complete every unfinished Matlao feature · Turn on every switched-off Matlao feature · Get Matlao ready for real users · Build CETECH's Medusa shop for Matlao · Build Matlao's shop, ads and revenue features · Build plans and WooCommerce billing · Rank Matlao's ways to make money |
-| **Partly paged (2)** | Audit v10 against staging and set design standards (oldest 100 and newest 70 messages) · Match post page and popups to v10 (one page, last messages not shown in full) |
 | **Could not be opened** | None |
 
 ## Keeping it current
@@ -86,4 +88,4 @@ Every three days, counted from 23 December 2026, an agent looks only at what is 
 
 | Edition | Covers up to | Change |
 | --- | --- | --- |
-| 1 | 23 December 2026, `4c40f91` | First edition |
+| 1 | 23 December 2026, `4c40f91` | First edition. Completed on 24 December from the full project chat, the stored files, the status rows and two threads: L-25 to L-31, the days before the repository, and the test orders that worked |

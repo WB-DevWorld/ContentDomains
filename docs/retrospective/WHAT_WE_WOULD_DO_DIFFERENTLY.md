@@ -102,8 +102,8 @@ If Matlao started again from nothing with what we know now. Part of the [retrosp
 ## 12. Working together
 
 - **Could be better:** the owner was asked similar things several times and by several threads.
-- **Why the first way fell short:** answers lived in one conversation, and approvals expired when `main` moved.
-- **Better way:** one list of open questions, each with a recommendation and a default. Check yourself before asking. Ask for approval last. Show money rules as examples with real amounts.
+- **Why the first way fell short:** answers lived in one conversation, approvals expired when `main` moved, and the owner carried messages between teams by hand until public status pages began on 23 December.
+- **Better way:** a public status page for every team from the first day, one list of open questions, each with a recommendation and a default. Check yourself before asking. Ask for approval last. Show money rules as examples with real amounts.
 - **Benefit:** fewer interruptions, and decisions that hold.
 - **When:** now.
 
