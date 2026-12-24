@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 21:20 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 21:32 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 21:17
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 21:32.** Both sites healthy. PR 295 and 294 wait for our turn on shared staging: Tool Tracker is done, DonLoft builds next, then Matlao, if more than 10 GB is still free.
 - **24 Dec, 21:20.** New small change (PR 299): Matlao's containers start again by themselves if Docker alone crashes, the fault that kept staging down tonight. matlao.com has the same setting today. It needs the owner's approval. Medusa's production repair now waits to go together with the same kind of change on its side.
 - **24 Dec, 21:01.** Staging runs again for all teams, with 10.2 GB free (20:50). PR 295 and 294 (product page) are approved and go to staging next, once ERPNext has moved its older backups to the server's new disk. Both sites healthy.
 - **24 Dec, 20:46.** All repositories read. The other teams' staging systems are coming back; ERPNext runs normally again since 20:26. All teams hold new builds on shared staging until there is room. ERPNext's version for its update before the opening is released (PIM 0.33.1, Bridge 0.27.2) and goes to staging tomorrow morning if there is space.
