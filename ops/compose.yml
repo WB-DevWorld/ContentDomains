@@ -87,7 +87,7 @@ services:
       MATLAO_ALERT_WEBHOOK_URL: ${MATLAO_ALERT_WEBHOOK_URL:-}
       # Optional Prometheus metrics at /api/metrics, bearer token of 24+ characters (M-125).
       MATLAO_METRICS_TOKEN: ${MATLAO_METRICS_TOKEN:-}
-      # Optional GlitchTip error reports (M-125, ops/compose.analytics.yml).
+      # Optional error reports to the shared GlitchTip (M-125, M-128).
       MATLAO_ERROR_DSN: ${MATLAO_ERROR_DSN:-}
       AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY:-}
       # Seals AI keys that admins save in Matlao (M-046). API and worker need the same value.
@@ -231,8 +231,10 @@ services:
       NEXT_PUBLIC_MATLAO_MODE: connected
       # The matching rewrite is baked into Dockerfile.web at build time.
       INTERNAL_API_ORIGIN: http://matlao-api:3001
-      # Optional Umami site analytics (M-125): the website id from this server's Umami. Unset = off.
+      # Optional site analytics in the shared Umami (M-125, M-164): this server's website id there.
+      # Unset = off. Behind Cloudflare, the visitor's address is read as the API reads it.
       UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
+      AUTH_TRUST_CF_CONNECTING_IP: ${AUTH_TRUST_CF_CONNECTING_IP:-false}
     depends_on:
       api: {condition: service_healthy}
     networks: [internal, dokploy-network]

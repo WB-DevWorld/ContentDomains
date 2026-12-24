@@ -11,9 +11,10 @@ if (!["http:", "https:"].includes(apiOrigin.protocol) || apiOrigin.username || a
 // sprites load from tiles.openfreemap.org, and MapLibre runs its worker from /maplibre/.
 // Public media (M-118) is served from a fixed media host (media.matlao.com, covered by *.matlao.com).
 // MATLAO_MEDIA_PUBLIC_BASE_URL at build time adds another https origin when the host is elsewhere.
-// Site analytics (M-125): Umami runs beside the app on the private network. Only its tracker
-// and its collection address are passed through, under /stats/; its dashboard is not.
-const umamiOrigin = new URL(process.env.UMAMI_INTERNAL_ORIGIN ?? "http://matlao-umami:3000");
+// Site analytics (M-125, M-164): the shared Umami at visits.cetechbpa.com, read when the app is
+// built. Only its tracker is passed through, under /stats/; page views go through the
+// /stats-send/ route, which adds the visitor's address. Its dashboard is not reachable here.
+const umamiOrigin = new URL(process.env.UMAMI_INTERNAL_ORIGIN || "https://visits.cetechbpa.com");
 if (!["http:", "https:"].includes(umamiOrigin.protocol) || umamiOrigin.username || umamiOrigin.password || umamiOrigin.pathname !== "/") throw new Error("UMAMI_INTERNAL_ORIGIN must be an HTTP origin without credentials or a path.");
 const mediaOrigin = (() => {
   try {
@@ -54,7 +55,7 @@ const config: NextConfig = {
         { source: "/views/", destination: "/views/index.html" },
         { source: "/api/:path*", destination: apiOrigin.origin + "/api/:path*" },
         { source: "/stats/script.js", destination: umamiOrigin.origin + "/script.js" },
-        { source: "/stats/api/send", destination: umamiOrigin.origin + "/api/send" },
+        { source: "/stats/api/send", destination: "/stats-send/" },
       ],
       afterFiles: [], fallback: [],
     };
