@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 16:49 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 17:03 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 16:48
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 17:03.** No change. Staging and matlao.com are healthy. Longer sign-ins on matlao.com and the second practice order wait for the owner.
 - **24 Dec, 16:49.** Read the other repositories. Medusa's promotion repair is live on staging and waits for the owner's yes for production; the Delivery Engine tests pass with it and our newest version (29 of 29). Bridge 0.26.1 is on ERPNext's staging. Nothing new is asked of us. Longer sign-ins on matlao.com and the second practice order wait for the owner.
 - **24 Dec, 16:32.** AccessLobby finished its sign-in change on production at 16:04, and a sign-in on matlao.com worked after it (16:18). Longer sign-ins there are prepared and wait for the owner's yes. The second practice order also waits for the owner.
 - **24 Dec, 16:18.** Read the other repositories. Medusa merged the repair for orders lost when a promotion ends (its issue 78); it goes to its staging now, and to production on the owner's yes. The rule of no promotions stays until then. ERPNext books the launch stock once the owner has filled in the real costs; Bridge 0.26.1 goes to staging next. Our second practice order waits for the owner. Staging and matlao.com are healthy.
