@@ -1987,6 +1987,7 @@ The owner asked for everything that does not need them to be finished. These are
 - **What happened.** At about 20:01 UTC another team's command crashed Docker on the shared staging server. Docker came back within seconds, but most teams' containers stayed stopped, Matlao's too, until people started them. staging.matlao.com was back at 20:25. matlao.com runs on another server and was not affected.
 - **Why.** `restart: unless-stopped` leaves containers down after such a crash. The Medusa and storefront teams each showed it, and it was repeated for Matlao on a throwaway Docker 29.10.1: `unless-stopped` stayed at "Exited (0)", `always` ran again.
 - **Decision.** `restart: always` for every Matlao container except `migrate`, which stays `"no"`. A test holds it for production.
-- **Running containers can take it without a restart:** `docker update --restart always`. On the same throwaway Docker the container kept its start time and came back after the crash.
-- **What changes for operators.** A container stopped by hand starts again when Docker or the server restarts. To keep one away, remove it (`--compose rm -s`), not only stop it.
+- **Running containers can take it without a restart:** `docker update --restart always`. On the same throwaway Docker the container kept its start time and came back after the crash. **The database needs this step on both servers**, because a release never makes its container anew (`--no-recreate`); so does the separate analytics project. Check with `docker inspect`.
+- **Going back to a release from before this change** makes the API, worker and web with the old setting again. Repeat the step after it.
+- **What changes for operators.** A container stopped by hand starts again when Docker or the server restarts. To keep one away, remove it (`matlao-deploy-production --yes-production --compose rm -s`), not only stop it.
 - **Not covered:** a server that is down, and a container that runs but no longer answers.
