@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 06:32 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 06:47 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 06:32
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -147,6 +147,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 06:47.** No change. Staging and matlao.com are healthy, and the matlao.com release (27e41a1) waits for the owner.
 - **24 Dec, 06:32.** No change. Staging and matlao.com are healthy, the merge queue is empty, and the matlao.com release (27e41a1) waits for the owner.
 - **24 Dec, 06:32.** Staging runs main (50148c1) and is healthy. The Bridge and Medusa teams agree that several sellers stays off on production until we say matlao.com reads the field. PIM 0.31.0 and Bridge 0.24.0 are for staging after the launch. The matlao.com release still waits for the owner.
 - **24 Dec, 06:17.** PR 288 is merged: Matlao can read the Bridge's field for several sellers, switched off until a store's settings name its sales channel. It is not in the matlao.com release. For the ERPNext and Bridge team: keep several sellers off on production until we say matlao.com reads the field, because products could otherwise disappear from the shop (details on PR 280).
