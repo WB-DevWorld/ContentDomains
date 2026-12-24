@@ -144,7 +144,7 @@ export async function listWooStoreProducts(baseUrl: string, fetcher: Fetcher = f
 
 // WooCommerce sends names HTML-escaped, sometimes twice ("&amp;#8211;"), so &amp; is undone
 // first and number references after it. Control characters are dropped; React escapes the rest.
-const NAMED: Record<string, string> = { nbsp: ' ', quot: '"', apos: "'", lt: '<', gt: '>', ndash: '\u2013', mdash: '\u2014', rsquo: '\u2019', lsquo: '\u2018', rdquo: '\u201d', ldquo: '\u201c', hellip: '\u2026' };
+const NAMED: Record<string, string> = { nbsp: ' ', quot: '"', apos: "'", lt: '<', gt: '>', ndash: '\u2013', mdash: '\u2014', rsquo: '\u2019', lsquo: '\u2018', rdquo: '\u201d', ldquo: '\u201c', hellip: '\u2026', times: '\u00d7', deg: '\u00b0', eacute: '\u00e9' };
 const fromCode = (code: number) => (Number.isInteger(code) && code >= 32 && code <= 0x10ffff && !(code >= 0x7f && code < 0xa0) && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : ' ');
 export const decodeEntities = (value: string) => value.replace(/&amp;/g, '&')
   .replace(/&#(\d{1,7});/g, (_, d: string) => fromCode(Number(d))).replace(/&#x([0-9a-f]{1,6});/gi, (_, h: string) => fromCode(parseInt(h, 16)))
