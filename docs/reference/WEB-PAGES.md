@@ -95,6 +95,7 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/sitemap.xml` | Answer | [code](../../apps/web/src/app/sitemap.xml/route.ts) |
 | `/sitemaps/[file]` | Answer | [code](../../apps/web/src/app/sitemaps/[file]/route.ts) |
 | `/stats-loader` | Answer | [code](../../apps/web/src/app/stats-loader/route.ts) |
+| `/stats-script` | Answer | [code](../../apps/web/src/app/stats-script/route.ts) |
 | `/stats-send` | Answer | [code](../../apps/web/src/app/stats-send/route.ts) |
 | `/studio` | Page | [code](../../apps/web/src/app/studio/page.tsx) |
 | `/terms` | Page | [code](../../apps/web/src/app/terms/page.tsx) |

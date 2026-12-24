@@ -11,11 +11,9 @@ if (!["http:", "https:"].includes(apiOrigin.protocol) || apiOrigin.username || a
 // sprites load from tiles.openfreemap.org, and MapLibre runs its worker from /maplibre/.
 // Public media (M-118) is served from a fixed media host (media.matlao.com, covered by *.matlao.com).
 // MATLAO_MEDIA_PUBLIC_BASE_URL at build time adds another https origin when the host is elsewhere.
-// Site analytics (M-125, M-164): the shared Umami at visits.cetechbpa.com, read when the app is
-// built. Only its tracker is passed through, under /stats/; page views go through the
-// /stats-send/ route, which adds the visitor's address. Its dashboard is not reachable here.
-const umamiOrigin = new URL(process.env.UMAMI_INTERNAL_ORIGIN || "https://visits.cetechbpa.com");
-if (!["http:", "https:"].includes(umamiOrigin.protocol) || umamiOrigin.username || umamiOrigin.password || umamiOrigin.pathname !== "/") throw new Error("UMAMI_INTERNAL_ORIGIN must be an HTTP origin without credentials or a path.");
+// Site analytics (M-125, M-164): the shared Umami is reached only through Matlao's own routes,
+// /stats-script/ for its tracker and /stats-send/ for page views, which pass on nothing of the
+// visitor's request. A plain rewrite would forward the sign-in cookie. Its dashboard is not reachable here.
 const mediaOrigin = (() => {
   try {
     const url = new URL(process.env.MATLAO_MEDIA_PUBLIC_BASE_URL ?? "");
@@ -54,7 +52,7 @@ const config: NextConfig = {
         // v10's responsive preview harness is a static page.
         { source: "/views/", destination: "/views/index.html" },
         { source: "/api/:path*", destination: apiOrigin.origin + "/api/:path*" },
-        { source: "/stats/script.js", destination: umamiOrigin.origin + "/script.js" },
+        { source: "/stats/script.js", destination: "/stats-script/" },
         { source: "/stats/api/send", destination: "/stats-send/" },
       ],
       afterFiles: [], fallback: [],

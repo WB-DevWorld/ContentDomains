@@ -1,6 +1,6 @@
 // Site analytics with the shared Umami (M-125, M-164). One Umami serves every site of the
 // owner's businesses (https://visits.cetechbpa.com, WB-DevWorld/Monitoring-Stack). Pages still
-// load it from Matlao's own address: /stats/script.js is a rewrite in next.config.ts and
+// load it from Matlao's own address: /stats/script.js is the stats-script route (no visitor headers) and
 // /stats/api/send is a route that passes each visit on with the visitor's network address, so
 // no outside host is added to the security policy and no cookie is set. The website id differs
 // between staging and production, so it is read when the page loads (UMAMI_WEBSITE_ID), not at
@@ -40,10 +40,12 @@ export const PRIVATE_PATHS = [
  * must use nothing defined outside it: only its arguments and browser built-ins.
  */
 export function beforeSend(type: string, payload: { url?: unknown; referrer?: unknown; [key: string]: unknown } | null, privatePaths: string[] = PRIVATE_PATHS, origin = "") {
-  if (!payload || typeof payload.url !== "string") return payload;
+  if (!payload || typeof payload.url !== "string") return false;
   let page: URL;
   try { page = new URL(payload.url, origin || "https://invalid.local"); } catch { return false; }
   let path = page.pathname || "/";
+  try { path = decodeURIComponent(path); } catch { return false; }
+  path = path.replace(/\/{2,}/g, "/");
   if (!path.endsWith("/")) path += "/";
   for (const prefix of privatePaths) if (path === prefix || path.startsWith(prefix.endsWith("/") ? prefix : prefix + "/")) return false;
   path = path.replace(/^\/maker\/[^/]+\//, "/maker/:name/");
@@ -71,13 +73,14 @@ export function serverPageView(body: unknown, website: string | null, ip: string
   const { type, payload } = body as { type?: unknown; payload?: unknown };
   if (type !== "event" || !payload || typeof payload !== "object") return null;
   const view = payload as Record<string, unknown>;
+  if (typeof view.url !== "string") return null;
   if (typeof view.website !== "string" || view.website.toLowerCase() !== website) return null;
   const host = typeof view.hostname === "string" && /^[a-z0-9.-]{1,253}(:\d{1,5})?$/i.test(view.hostname) ? view.hostname : "";
   if (!host) return null;
   const clean = beforeSend("event", view, PRIVATE_PATHS, "https://" + host);
   if (!clean || typeof clean !== "object") return null;
   const out: Record<string, unknown> = { ...clean };
-  for (const key of ["ip", "userAgent", "browser", "os", "device", "id", "distinctId"]) delete out[key];
+  for (const key of ["ip", "userAgent", "browser", "os", "device", "id", "distinctId", "name", "data", "tag", "timestamp"]) delete out[key];
   if (ip) out.ip = ip;
   return { type: "event", payload: out };
 }
@@ -91,6 +94,29 @@ export function loaderScript(id: string | null): string {
     `s.dataset.websiteId=${JSON.stringify(id)};s.dataset.hostUrl=location.origin+"/stats";s.dataset.excludeSearch="true";s.dataset.excludeHash="true";s.dataset.doNotTrack="true";s.dataset.beforeSend="matlaoStatsBeforeSend";` +
     `document.head.appendChild(s);})();`;
 }
+
+const TRACKER_MAX_BYTES = 64 * 1024;
+const TRACKER_FRESH_MS = 60 * 60 * 1000;
+let tracker: { body: string; at: number } | null = null;
+
+/**
+ * Umami's tracker script, fetched by the server with no visitor headers at all (no cookie,
+ * authorization, address or browser details) and kept in memory for an hour. A failed fetch
+ * serves the last good copy, or an empty script, so pages never break.
+ */
+export async function trackerResponse(fetcher: typeof fetch = fetch, now = Date.now()): Promise<Response> {
+  if (!tracker || now - tracker.at > TRACKER_FRESH_MS) {
+    try {
+      const answer = await fetcher(umamiOrigin() + "/script.js", { method: "GET", headers: { Accept: "text/javascript" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(5000) });
+      const body = answer.ok ? await answer.text() : "";
+      if (body && body.length <= TRACKER_MAX_BYTES) tracker = { body, at: now };
+    } catch { /* keep the last good copy */ }
+  }
+  return new Response(tracker?.body ?? "", { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+}
+
+/** Forget the kept tracker (tests). */
+export function resetTracker() { tracker = null; }
 
 /** The Umami address for this server: UMAMI_INTERNAL_ORIGIN when it is a plain http(s) origin, else the shared one. */
 export function umamiOrigin(value = process.env.UMAMI_INTERNAL_ORIGIN): string {

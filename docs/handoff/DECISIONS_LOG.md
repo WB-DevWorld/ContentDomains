@@ -2064,3 +2064,13 @@ The owner asked for everything that does not need them to be finished. These are
 - **Going back to a release from before this change** makes the API, worker and web with the old setting again. Repeat the step after it.
 - **What changes for operators.** A container stopped by hand starts again when Docker or the server restarts. To keep one away, remove it (`matlao-deploy-production --yes-production --compose rm -s`), not only stop it.
 - **Not covered:** a server that is down, and a container that runs but no longer answers.
+
+### M-164 addendum · 24 December 2026 · The tracker through Matlao's own route
+
+**Authority:** the independent review of the 24 December merge package found that the `/stats/script.js` rewrite passed every request header on, so a signed-in member's session cookie would reach the shared Umami once counting is on.
+
+- **Decision.** `/stats/script.js` is now the `stats-script` route. It fetches the tracker from the shared Umami with no visitor headers at all (no cookie, authorization, address or browser details), keeps it in memory for an hour and serves the last good copy, or an empty script, if Umami does not answer. `next.config.ts` no longer rewrites to Umami at all.
+- **Page views without an address are dropped.** Both filters now refuse an event with no `url`, and the server also removes `name`, `data`, `tag` and `timestamp`. Paths are decoded once and repeated slashes collapsed before the private-page check.
+- **No website id on any server** until this change is merged and released to that server, and the privacy wording (pull request 300) is in force.
+- Alternative left out: keeping the rewrite and removing headers in the proxy configuration (Next.js rewrites cannot drop request headers; a route is simpler to test).
+

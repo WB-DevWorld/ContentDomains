@@ -464,10 +464,14 @@ websites already exist there; their ids are not secret:
 | production | `d7d17294-2875-4dec-a6a0-66923d1848d5` |
 
 Setting the id and recreating web turns counting on; unset means an empty loader and no
-counting. Do not set it before the privacy notice names the counting (section 3) and the
+counting. No website id may be set on any server before the tracker route fix (M-164
+addendum: `/stats/script.js` served by Matlao's own `stats-script` route, which forwards no
+visitor headers) is merged and released to that server, and before the privacy wording is in force. Do not set it before the privacy notice names the counting (section 3) and the
 owner has said when counting starts. Pages load `/stats-loader/`, which first defines a
-filter and then adds Umami's tracker from `/stats/script.js` (a build-time rewrite to
-`UMAMI_INTERNAL_ORIGIN`, by default the shared address, set in `ops/Dockerfile.web`).
+filter and then adds Umami's tracker from `/stats/script.js`, which the `stats-script` route
+fetches from `UMAMI_INTERNAL_ORIGIN` (by default the shared address, set in `ops/Dockerfile.web`)
+with no visitor headers and keeps for an hour. A plain rewrite would pass the visitor's sign-in
+cookie to the shared Umami.
 Page views post to `/stats/api/send`. The `stats-send` route passes on only page views for
 this server's own website id, runs the same filter again (a visitor can skip the browser one),
 removes anything the visitor claims about their address or device, and sets the visitor's
