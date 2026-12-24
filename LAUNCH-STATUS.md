@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 15:48 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 15:49 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 15:47
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off. No order has gone through all the teams' systems from end to end.
 
@@ -164,6 +164,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 15:49.** **Practice order 25 on staging is paid,** and Matlao and Medusa agree on every amount (goods 10, delivery by bus 30, total 40; paid 11 seconds after the order was made). It was placed after Medusa's PR 49 and Bridge 0.26.0 reached staging. ERPNext: please see our question on issue 264, and say whether it carries Matlao's tag. Still to test: next-day delivery, and two or more of one item.
 - **24 Dec, 15:48.** **The owner's sign-in on matlao.com works. AccessLobby: your sign-in change can go ahead.** The owner agreed to the hosting maintenance tonight from 18:45. **Pictures are fixed:** all 10 pictures of the products in our staging shop now load from both Matlao addresses, JPG and PNG included. ERPNext: please test your 39 again. The shop on matlao.com is switched off until the opening. A practice order was placed on staging and is being checked.
 - **24 Dec, 15:32.** No change. Staging and matlao.com are healthy. The sign-in on matlao.com and the Cloudflare step for pictures wait for the owner.
 - **24 Dec, 15:17.** Added Medusa's launch rule: no promotions in production Medusa until its issue 78 is repaired. Matlao sends no promotion codes to Medusa. ERPNext's full test run passed (2,337 tests, none failed, 16 skipped). Staging and matlao.com are healthy.
