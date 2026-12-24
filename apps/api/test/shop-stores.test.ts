@@ -284,6 +284,24 @@ test('a redirect Medusa product needs a storefront page; ids carry the store key
   assert.equal(productFromMedusa({ ...medusaProducts[0], handle: undefined } as any, store), null);
 });
 
+test('EA-131: ERPNext descriptions arrive as HTML and are shown as words, never as tags', () => {
+  const store = { key: 'cetech', label: 'CETECH', mode: 'sell' as const };
+  const show = (over: object): any => productFromMedusa({ ...medusaProducts[0], subtitle: null, ...over } as any, store);
+  const brush = show({ description: '<p>A flat brush for oil-based paint &amp; varnish.</p><p>Clean it after use.</p><ul><li>2 inch (50 mm) wide</li><li>Bristles 51 mm long</li></ul>' });
+  assert.equal(brush.description, 'A flat brush for oil-based paint & varnish.');
+  assert.equal(brush.details, 'A flat brush for oil-based paint & varnish.\nClean it after use.\n• 2 inch (50 mm) wide\n• Bristles 51 mm long');
+  const plain = show({ description: 'Work gloves, sold by the pair.' });
+  assert.deepEqual([plain.description, plain.details], ['Work gloves, sold by the pair.', 'Work gloves, sold by the pair.']);
+  assert.deepEqual([show({ description: null }).description, show({ description: null }).details], ['', '']);
+  const long = show({ description: `<p>${'sturdy '.repeat(60)}</p>` });
+  assert.ok(long.description.length <= 220 && long.description.endsWith('sturdy…'));
+  const wrapped = show({ description: '<p>One two\nwrapped line.</p>\n<p>4 &times; 50&deg; &ndash; Fits pipes <50 mm and >20 mm</p>' });
+  assert.deepEqual([wrapped.description, wrapped.details], ['One two wrapped line.', 'One two wrapped line.\n4 × 50° – Fits pipes <50 mm and >20 mm']);
+  assert.equal(show({ description: 'Fits pipes <50 mm and >20 mm wide' }).description, 'Fits pipes <50 mm and >20 mm wide');
+  assert.equal(show({ description: '&lt;script&gt; <script>alert(1)</script>words' }).details, '<script> words');
+  assert.equal(show({ subtitle: 'Short line', description: '<p>Longer words.</p>' }).description, 'Short line');
+});
+
 test('M-130: a product Medusa no longer sells here is refused without a charge, and the bag is kept', async () => {
   const shop = fresh();
   const buyer = actor('Yaw Boateng');

@@ -863,8 +863,11 @@ not be the owner and must not block or be blocked by the owner.
   everyone it does not allow. Likes, saves and comments need the same access.
   Only public posts take third-party services.
 - Link access: GET /collections/:id?key=, GET /posts/:id?key=, GET
-  /posts/:id/comments?key= and GET /posts/:id/attachments?key=. A link post's
-  media URLs carry the key. A library file's own link is GET
+  /posts/:id/comments?key= and GET /posts/:id/attachments?key=. Commenting,
+  liking, unliking and reporting take the same `?key=` (POST /posts/:id/comments,
+  POST and DELETE /posts/:id/like, POST /posts/:id/reports, POST
+  /comments/:id/reports). Saving does not: Saved keeps no key, so the app shows
+  no Save button on such a post. A link post's media URLs carry the key. A library file's own link is GET
   /media/:id/content?mediaKey=.
 - Inside a post or a listing, a file shows only to the people its own setting
   allows. A `link` file therefore shows there only to its owner, because the
