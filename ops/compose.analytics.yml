@@ -10,7 +10,7 @@
 # analytics.env holds only the pinned image and optional names.
 # Reach the dashboards through an SSH tunnel (127.0.0.1 ports below) until staff hosts exist.
 x-base: &base
-  restart: unless-stopped
+  restart: always
   init: true
   security_opt: [no-new-privileges:true]
   logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}

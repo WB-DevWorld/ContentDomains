@@ -1,7 +1,8 @@
 name: matlao
 x-app: &app
   image: ${MATLAO_API_IMAGE:?Set immutable API image digest}
-  restart: unless-stopped
+  # M-165: not unless-stopped. When Docker alone crashes, that leaves the containers down.
+  restart: always
   init: true
   security_opt: [no-new-privileges:true]
   networks: [internal]
@@ -28,7 +29,7 @@ x-runtime-env: &runtime-env
 services:
   postgres:
     image: ${POSTGRES_IMAGE:-postgres:17-bookworm}
-    restart: unless-stopped
+    restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-matlao_admin}
       POSTGRES_DB: ${POSTGRES_DB:-matlao}
@@ -224,7 +225,7 @@ services:
         limits: {cpus: "2", memory: 1536M}
   web:
     image: ${MATLAO_WEB_IMAGE:?Set immutable web image digest}
-    restart: unless-stopped
+    restart: always
     init: true
     environment:
       NODE_ENV: production
