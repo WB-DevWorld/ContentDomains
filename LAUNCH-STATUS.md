@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 22:46 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 22:32
+**Last updated:** 24 Dec 2026, 23:01 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 23:01
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -177,6 +177,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 23:01.** All teams' repositories read at 23:01; nothing new is asked of us. Shared staging order tonight: ERPNext's count at 00:07, then Tool Tracker, Matlao and CETECH Medusa, one at a time, done by 05:35. PR 299: only the container builds are left.
 - **24 Dec, 22:46.** Both sites healthy. The merge package (PR 299) passed the full tests, CodeQL, the quality gate and the memory check; its two container builds are queued. PR 303 (hidden things stay hidden after a restored backup) joins PR 301 in the queue behind it.
 - **24 Dec, 22:33.** All teams' repositories read at 22:32. The full tests of the merge package (PR 299) are running. Shared staging: DonLoft measured 9.6 GB free, so our release waits for the 23:50 clean-up and ERPNext's count at 00:07. ERPNext's version for the opening (PIM 0.33.1, Bridge 0.27.2) passed its rehearsal on a copy of production and goes to staging on 25 December from 06:00.
 - **24 Dec, 22:17.** Both sites healthy. The merge package (PR 299 at 82a3eb9) waits for GitHub's checks; the queue holds 28 runs, and outdated ones are being cleared by the people who started them. PR 301 (removals stay removed after a restored backup) comes next, in its own staging release.
