@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 18:56 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 19:02 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 18:46
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 19:02.** Three pull requests are ready or nearly ready for staging: 295 and 294 (product page), then 296 (the "made with AI" mark on photos). They wait for free space on the shared staging server, most likely after its clean-up at 23:50. Both sites healthy.
 - **24 Dec, 18:56.** Tonight's hosting maintenance finished at 18:49 and matlao.com stayed up. Longer sign-ins were turned on there at 18:56 with the owner's approval; the first real renewal still has to be seen. Staging has 8.7 GB free (18:52), under the shared 10 GB rule, so the product page merges (295, 294) wait for space.
 - **24 Dec, 18:46.** Hosting maintenance window has started; both sites answer normally at 18:46. The product page catch-up has two pull requests in checks (294 server, 295 pages); both wait for the end of the maintenance. ERPNext's next staging version is built and waits for the same, and for space on the shared staging server.
 - **24 Dec, 18:32.** The owner asked for the product page catch-up now (18:23): specifications, units, sale prices and condition from the shop system. Its first pull request is open (PR 294) and in checks. Nothing merges until tonight's hosting maintenance is over, and matlao.com stays on its present version. Both sites healthy.
