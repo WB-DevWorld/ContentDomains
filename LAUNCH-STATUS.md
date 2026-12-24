@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 21:39 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 21:40 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 21:17
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -177,6 +177,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 21:40.** The oldest updates moved out of this page into its history on GitHub, because the page had almost reached GitHub's size limit. The copy on the owner's computer was checked at 21:39 and refreshes every 15 minutes.
 - **24 Dec, 21:39.** This record was brought up to date from top to bottom: the merge queue the owner approved at 21:35, tonight's events, what is left before the opening, and what waits for the owner.
 - **24 Dec, 21:32.** Both sites healthy. PR 295 and 294 wait for our turn on shared staging: Tool Tracker is done, DonLoft builds next, then Matlao, if more than 10 GB is still free.
 - **24 Dec, 21:20.** New small change (PR 299): Matlao's containers start again by themselves if Docker alone crashes, the fault that kept staging down tonight. matlao.com has the same setting today. It needs the owner's approval. Medusa's production repair now waits to go together with the same kind of change on its side.
@@ -295,87 +296,5 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 - **23 Dec, 23:13.** No change on our side.
 - **23 Dec, 22:59.** Correction to 22:58: our question to AccessLobby about the order has not been sent yet. It waits for the owner's yes. Our production release stays on hold.
 - **23 Dec, 22:58.** Read the other repositories. Production Medusa does not answer while its address moves to the new servers; matlao.com is not affected (checked). ERPNext's production update did not happen tonight. We asked AccessLobby whether our release can go before the hosting maintenance.
-- **23 Dec, 22:43.** No change to the launch. A new library update (PR 278) replaces PR 244 and waits until after the launch.
-- **23 Dec, 22:28.** Read the other repositories. ERPNext is updating production, so we keep off it. matlao.com answers normally. Medusa merged its test-or-real field for plan payments. No change on our side.
-- **23 Dec, 22:13.** PR 277 passed its independent review and waits for the owner's yes. No other change on our side.
-- **23 Dec, 22:03.** Fault found on staging: the six launch products show code marks in their descriptions. The fix is in PR 277, not merged. It must be live before the shop opens, and doesn't hold up our release with the shop closed.
-- **23 Dec, 21:59.** Staging Medusa runs its launch version, so a signed-in order through Matlao can now test the new delivery choices and MoMo. Our staging shop answers in about half a second and still lists 19 products (checked signed out). The owner has created Medusa's three new production servers; they are not set up yet.
-- **23 Dec, 21:43.** No change to the launch. PR 276 (notes only) is open.
-- **23 Dec, 21:37.** PR 275 is our side of telling test from real plan payments: built, reviewed, not merged. Medusa: live plan checkout in Matlao stays closed until your `abe4111` is on production. The release commit `517dcdc` is safe without it while plans are switched off.
-- **23 Dec, 21:28.** Read the other repositories. ERPNext's launch version is now PIM 0.29.1. Its production update, the hosting maintenance and our release take turns. Medusa built a field that tells test from real plan payments; our side has to read it before plans open.
-- **23 Dec, 21:14.** On the owner's word there are no more fixed clock times, so the 10:00 cut-off and the 18:00 decision time are gone. Production is on hold: our release waits until AccessLobby confirms that the hosting maintenance and its sign-in change are finished or moved.
-- **23 Dec, 21:13.** No change on our side.
-- **23 Dec, 20:58.** Read the other repositories: the owner launches the shop's Medusa on three new servers, and the shop waits for them even if that is after 26 Dec (Medusa's record). Our matlao.com release does not wait. ERPNext's staging runs PIM 0.29.0 and Bridge 0.22.0 since 20:55.
-- **23 Dec, 20:43.** No change on our side.
-- **23 Dec, 20:28.** Read the other repositories: the ERPNext team's launch versions are now PIM 0.29.0 and Bridge 0.22.0. Our release commit needs no change for them (read in the code, not tried). The shared picture store, if it is switched on, needs its address added to Matlao first.
-- **23 Dec, 20:13.** No change on our side.
-- **23 Dec, 19:58.** Read the other repositories: no change that affects us. No change on our side.
-- **23 Dec, 19:43.** No change on our side.
-- **23 Dec, 19:28.** Read the other repositories: no change that affects us. No change on our side.
-- **23 Dec, 19:13.** No change on our side. Waiting for the owner: a sign-in and a practice order on staging, then the approval of the matlao.com release.
-- **23 Dec, 18:58.** Read the other repositories: no change that affects us.
-- **23 Dec, 18:58.** For AccessLobby: our renewal code in `517dcdc` never sends a token twice, and only one renewal can run for each sign-in, also across tabs and API processes (read in the code; its tests pass). Nothing of ours is running on the production server. Renewal stays off there.
-- **23 Dec, 18:43.** No change on our side. Waiting for the owner, as at 17:43.
-- **23 Dec, 18:28.** Read the other repositories: no change that affects us. Waiting for the owner, as at 17:43.
-- **23 Dec, 18:13.** No change on our side. Waiting for the owner, as at 17:43.
-- **23 Dec, 17:58.** Read the other repositories: no change that affects us. Waiting for the owner, as at 17:43.
-- **23 Dec, 17:43.** Pages changed by PR 271 were checked on staging signed out at 17:33, on three screen sizes, without faults; its signed-in pages are not checked there yet. Waiting for the owner: a sign-in and a practice order on staging, then the approval of the matlao.com release.
-- **23 Dec, 17:28.** Staging runs `4c40f91`, which is `517dcdc` plus notes only. The Delivery Engine team re-ran its local Matlao and Medusa test on `517dcdc`: 29 of 29 passed. Until staging Medusa is updated, a practice order can only use the old GHS 30 delivery or pickup.
-- **23 Dec, 17:13.** Staging runs `517dcdc`, the planned matlao.com release. Its main pages open signed out. PR 273 (link-only posts) waits until after that release.
-- **23 Dec, 17:08.** The dry run of `517dcdc` on the production server passed, and the fixed scripts are installed there. matlao.com is unchanged. The release waits for the owner's typed approval.
-- **23 Dec, 17:01.** The six launch products now show in our shop on staging, with prices, stock and picture addresses from Medusa. The first practice order can start; it needs someone signed in. The shop list answers in 0.3 to 0.8 seconds.
-- **23 Dec, 16:58.** The shop list on staging now takes about half a second instead of about 15 (PR 272). PR 273 (taking part in link-only posts) is open and reviewed; it has no migration and does not block the release.
-- **23 Dec, 16:58.** PR 271 (easier wallet, profile and membership pages) is merged as `517dcdc`. The owner approved installing the fixed scripts on production and dry-running the release there; both are under way. matlao.com itself is unchanged.
-- **23 Dec, 16:47.** PR 269 (clearer sign-in and join links) is merged as `0e87f6a` on the owner's yes. PR 271 is next.
-- **23 Dec, 16:47.** PR 272 (faster shop list) is merged as `c49f4a0` on the owner's yes. Staging takes it once its checks pass.
-- **23 Dec, 16:46.** Production server checked, read-only, on the owner's yes: healthy, with space and working backups. It is on the version our rehearsal started from. AccessLobby's check of our production client secret passed. Installing the fixed scripts and the dry run wait for the owner.
-- **23 Dec, 16:43.** No change. Staging and matlao.com answer. PR 269 and PR 272 wait for the owner.
-- **23 Dec, 16:28.** Read the other repositories: no change that affects us. Staging and matlao.com answer. PR 269 and PR 272 wait for the owner.
-- **23 Dec, 16:13.** No change. Staging and matlao.com answer. PR 269 and PR 272 wait for the owner.
-- **23 Dec, 15:58.** Read the other repositories: ERPNext now waits for the costs of the counted goods from the owner. No change that affects us, and none on our side.
-- **23 Dec, 15:43.** No change. Staging and matlao.com answer. PR 269 and PR 272 wait for the owner.
-- **23 Dec, 15:28.** Read the other repositories: the owner has returned the stock count for 39 products (ERPNext is checking the figures; nothing is booked yet). No change on our side.
-- **23 Dec, 15:13.** No change. Staging and matlao.com answer. PR 269 and PR 272 wait for the owner.
-- **23 Dec, 14:58.** Read the other repositories: no change that affects us. Every team waits for the owner. Staging and matlao.com answer.
-- **23 Dec, 14:43.** No change. Staging and matlao.com answer. PR 269 and PR 272 wait for the owner.
-- **23 Dec, 14:28.** Read the other repositories: no change that affects us. Our staging is ready for the first practice order, which waits for the six products to be published in staging Medusa. PR 269 and PR 272 wait for the owner.
-- **23 Dec, 14:13.** No change. Staging runs `c2a14a4` and matlao.com runs `84a21e7`; both answer. PR 269 and PR 272 wait for the owner.
-- **23 Dec, 13:58.** Read the other repositories: six launch products are on staging Medusa as drafts. Once the owner publishes them, the first practice order can go through our staging. Medusa's staging test now follows our three-step checkout. Staging runs `c2a14a4`; nothing new on our side.
-- **23 Dec, 13:56.** Staging runs `c2a14a4`, the newest `main`, and is healthy; 14.0 GB is free on its server. PR 272 has all checks green; it and PR 269 wait for the owner.
-- **23 Dec, 13:47.** Staging runs `d95e905` (three-step bag) since 13:46, released by the fixed script on its first try, and is healthy.
-- **23 Dec, 13:44.** PR 269 and PR 272 have passed their reviews and wait for the owner; checks are still running on both. Staging still runs `8c6e902` and takes the newer `main` once its checks finish. matlao.com is unchanged.
-- **23 Dec, 13:41.** The staging server has 17.6 GB free: we deleted our own old releases (6.8 GB) on the owner's yes. Our fixed release script is installed, and last night's failed backup check has now passed.
-- **23 Dec, 13:40.** For Medusa: when the flat GHS 30 delivery option can go is now split by staging and production (see "What we need from other teams"). PR 272 (faster shop list) passed its review and waits for the owner.
-- **23 Dec, 13:38.** PR 270 is merged as `c2a14a4` on the owner's yes. On the owner's yes, we are also deleting Matlao's own old releases from the staging server (about 6.8 GB). Nothing of any other team is touched.
-- **23 Dec, 13:32.** PR 267 (three-step bag) is merged as `d95e905`. Staging takes it once its checks pass. The staging server has 11.3 GB free (13:29) and all of our containers there are healthy.
-- **23 Dec, 13:28.** The staging server has space again (11.4 GB free at 13:07, by the ERPNext team), so our merges go on: PR 267 first, then PR 269 and PR 271. PR 270 waits for the owner and can go in at any point. ERPNext put six prepared launch products in the PIM on staging; they wait for approval there.
-- **23 Dec, 13:13.** No change. Staging and matlao.com answer normally. Merges wait for disk space on the shared staging server, which waits for the owner.
-- **23 Dec, 12:58.** Read the other repositories: every team waits for the owner on the shared staging server's disk space (408 MB free at 12:54), and ERPNext on a time for its production update. Staging ran `8c6e902` without faults for the 45 minutes we watched it. Nothing else changed.
-- **23 Dec, 12:43.** No change: staging runs `8c6e902` and is healthy, matlao.com runs `84a21e7`. Merges are still on hold for disk space, which waits for the owner.
-- **23 Dec, 12:32.** Correction: PR 271 makes the wallet, own profile and membership pages easier. It is not the faster shop list, whose PR is not open yet.
-- **23 Dec, 12:28.** Read the other repositories: Medusa and ERPNext are also holding work on the shared staging server until there is disk space. ERPNext's production update did not happen in its first window and waits for a new time with the owner. The staff guide now follows our delivery policy (Medusa PR 41). PR 271 is open (corrected at 12:33: it is about the wallet, profile and membership pages, not the shop list). Staging and matlao.com answer normally.
-- **23 Dec, 12:24.** Staging runs `8c6e902` (the newest `main`) and is healthy. The shared server has 381 MB of disk left. Merges stay on hold, in this order: PR 267, PR 270, PR 269.
-- **23 Dec, 12:13.** All merges to `main` are on hold until the staging server has disk space. Order after that: PR 270 (if the owner has said yes), PR 267, PR 269. Staging is healthy on `04f5fc9`; matlao.com is unchanged. `8c6e902`, merged before the hold, may still release to staging by itself.
-- **23 Dec, 12:08.** **The shared staging server has only 453 MB of disk left.** Please don't build or pull images there. The release of `04f5fc9` passed its backup restore, migrations 0117 and 0119 and the role check, and its containers are healthy.
-- **23 Dec, 12:07.** **Staging now runs `04f5fc9`**: delivery choices, MoMo, picture addresses, the suspension change and the policy pages are there. The pages open signed out; checkout still needs a signed-in test. PR 270 is still needed, because the release fault comes and goes.
-- **23 Dec, 11:58.** Read the other repositories: the Delivery Engine team tested our shop code with a real local Medusa, 29 of 29 checks passed. PR 268 is merged as `8c6e902`. Staging still runs `2617dd5`; the fix (PR 270) waits for the owner. The slow shop list comes from FLAIROC's server, not Medusa.
-- **23 Dec, 11:52.** Found why staging stopped: a fault in our release script (PR 270, reviewed, waits for the owner). No migration failed. The shared staging server's disk is 99% full.
-- **23 Dec, 11:44.** PR 254 (policy and legal pages) is merged as `04f5fc9`. **Staging has not taken a new version since `2617dd5`**, so delivery choices and MoMo can't be tested yet; cause being looked for.
-- **23 Dec, 11:32.** All checks on `1b92290` are green, so staging should take it next. Read the other repositories: Medusa rehearsed its production update again and put the refund deadlines in its staff guide; ERPNext's production update still waits for the owner's Deploy.
-- **23 Dec, 11:30.** We can now reach matlao.com: it runs `84a21e7`, with no products and payments off. Found: the shop list on staging takes about 14 seconds, and joining on matlao.com does not ask for the invite code first until the next release.
-- **23 Dec, 11:27.** PR 254 (policy pages) passed its review and goes in first; PR 267 (three-step bag) follows. Staging still runs `2617dd5`; the checks for `1b92290` are running.
-- **23 Dec, 11:18.** PR 262 is merged as `1b92290` on the owner's yes.
-- **23 Dec, 11:17.** PR 266 (small billing fix) is merged as `364f9e7`. Matlao's staging is ready for the plan test; it waits for the plan set-up on staging Medusa. PR 262 has all checks green and waits for the owner.
-- **23 Dec, 11:13.** Read the other repositories: Medusa merged its MoMo fix; ERPNext's production update still waits for the owner's Deploy; staging Medusa is not switched over yet, so the staging test can't start. PR 262 passed its final review and waits for the owner.
-- **23 Dec, 11:12.** PR 263 (delivery choices, manual MoMo, product pictures) is merged as `e29f904`; keep the flat GHS 30 option until we confirm staging. Staging now runs `52b57c5`. Release cut-off set: Thu 24 Dec, 10:00.
-- **23 Dec, 11:03.** PR 254 (policy and legal pages) is now part of the launch and in progress. It brings refund deadlines the Medusa staff guide needs.
-- **23 Dec, 11:01.** The owner approved the returns, terms and privacy drafts for use, so the launch no longer waits for a lawyer. PR 263 has a new commit, `28b55e6`, with checks running.
-- **23 Dec, 11:00.** The owner approved the returns draft as the launch-day refund rule. The lawyer's check is still open. PR 266 added to the list.
-- **23 Dec, 10:56.** PR 263 needs a new commit, review and owner approval, because PR 265 (notes for plan payments) changed the same lines. Merges to main are paused until it is in.
-- **23 Dec, 10:56.** PRs 261 and 245 are merged. PR 263 passed its review and waits for the owner. Release rehearsal repeated with all of them, passed. Read the other repositories: Medusa merged manual MoMo and answered our three questions; ERPNext's production update is approved and under way.
-- **23 Dec, 10:41.** The status is now also a file on its own branch, as the ERPNext and Delivery Engine teams do. No launch part changed.
-- **23 Dec, 10:40.** PR 262: one more fix pushed after its review (public photo copies of accounts deactivated earlier). Nothing else changed.
-- **23 Dec, 10:40.** First version. All six other repositories read. PR 262 passed its second review. The picture address fix was added to PR 263.
 
----
-_Generated by [Claude Code](https://claude.ai/code)_
+_Older updates are in this file's [history on GitHub](https://github.com/WB-DevWorld/ContentDomains/commits/status/launch-2026-12-26/LAUNCH-STATUS.md)._
