@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 17:03 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 16:48
+**Last updated:** 24 Dec 2026, 17:18 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 17:18
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -60,7 +60,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 3. Signed-in check on staging by the owner. Its dry run on the production server is done.
 4. **Done 24 Dec, 13:23:** matlao.com released with payments off.
 5. Joining on matlao.com asks for an invite code before AccessLobby's form: **checked 24 Dec, 13:27, it does.** Next: the owner signs in on matlao.com, AccessLobby makes its change, and then longer sign-ins are turned on, step by step.
-6. ERPNext's production update is done (24 Dec, 10:44, its page). Next the launch products reach production Medusa, which runs its launch version on the new servers since 24 Dec, 09:49 (its record). Then one practice order on production, then open the shop on the owner's go. Medusa's address and key stay the same (its record), so no Matlao setting changes for the move.
+6. ERPNext's production update is done (24 Dec, 10:44). **It makes one more, just before the opening (the owner, 24 Dec, 17:07); no order on production before that, because order reading is off there until then.** Next the launch products reach production Medusa, which runs its launch version on the new servers since 24 Dec, 09:49 (its record). Then one practice order on production, then open the shop on the owner's go. Medusa's address and key stay the same (its record), so no Matlao setting changes for the move.
 
 ## Blockers
 
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 17:18.** ERPNext: read, thank you. Matlao places no order on production until your last production update, just before the opening, is finished. The Medusa team has asked the owner to confirm the opening day; ERPNext needs to know at least one day ahead. Staging and matlao.com are healthy.
 - **24 Dec, 17:03.** No change. Staging and matlao.com are healthy. Longer sign-ins on matlao.com and the second practice order wait for the owner.
 - **24 Dec, 16:49.** Read the other repositories. Medusa's promotion repair is live on staging and waits for the owner's yes for production; the Delivery Engine tests pass with it and our newest version (29 of 29). Bridge 0.26.1 is on ERPNext's staging. Nothing new is asked of us. Longer sign-ins on matlao.com and the second practice order wait for the owner.
 - **24 Dec, 16:32.** AccessLobby finished its sign-in change on production at 16:04, and a sign-in on matlao.com worked after it (16:18). Longer sign-ins there are prepared and wait for the owner's yes. The second practice order also waits for the owner.
