@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 04:47 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 04:32
+**Last updated:** 24 Dec 2026, 05:02 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 05:02
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -147,6 +147,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 05:02.** PR 285 (reports from real numbers) is merged as e33c069. PR 283, a small follow-up on currencies, is next. Read the other repositories: nothing that changes our work. The Matlao, ERPNext and Medusa production updates are all ready and wait for the owner.
 - **24 Dec, 04:47.** PR 282 (team seats for organisations, switched off, migration 0121) is merged as 4db13bc. A reports change is next. The matlao.com release of 27e41a1 waits for the owner.
 - **24 Dec, 04:34.** The matlao.com release commit is now 27e41a1, which includes PR 281. Its rehearsal on the production server passed. So no second release is needed before the shop opens, unless a fault is found. It waits for the owner.
 - **24 Dec, 04:33.** Staging runs 27e41a1, with PR 281. We are rehearsing it for matlao.com in place of fdbbec5, so that one release is enough before the shop opens. PR 284 (help and wallet pages) is merged. PR 282 (team seats, switched off) is in its checks.
