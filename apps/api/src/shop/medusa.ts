@@ -88,8 +88,7 @@ const MAX_SPECIFICATIONS = 80;
  * group, group_order}] in the PIM's order. A row that cannot be read is left out, never guessed.
  * On a variant only what differs from its product is sent, and "value": null means that the
  * product's detail does not apply to that version: it is kept here with no options. So is a
- * variant's row that cannot be read, because the product's value is then not known to hold. Only a
- * condition always applies, so the product's own then stands and used goods never lose their word.
+ * variant's row that cannot be read, because the product's value is then not known to hold.
  */
 export function specifications(metadata: Record<string, unknown> | null | undefined, forVariant = false): ProductAttribute[] {
   const sent = metadata?.cetech_specifications;
@@ -101,19 +100,21 @@ export function specifications(metadata: Record<string, unknown> | null | undefi
     const code = text(entry?.code, 80); const name = text(entry?.name, 80);
     if (!entry || !code || (!name && !forVariant) || seen.has(code)) continue;
     const { value } = entry;
-    const words = !name ? '' : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? medusaText(value, 1000).replace(/\s+/g, ' ').trim() : '';
-    if (!words && (!forVariant || CONDITION_CODES.includes(code))) continue;
+    const words = !name && !CONDITION_CODES.includes(code) ? '' : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? medusaText(value, 1000).replace(/\s+/g, ' ').trim() : '';
+    if (!words && !forVariant) continue;
+    if (rows.length >= MAX_SPECIFICATIONS && !CONDITION_CODES.includes(code)) continue;
     const unit = text(entry.unit, 30); const group = text(entry.group, 60);
     const order = typeof entry.group_order === 'number' && Number.isFinite(entry.group_order) ? entry.group_order : Infinity;
     seen.add(code);
     rows.push({ order, row: { name: name || code, options: words ? [unit ? words + (/^[%°"′″]/.test(unit) ? '' : ' ') + unit : words] : [], code, ...(group ? { group } : {}) } });
-    if (rows.length === MAX_SPECIFICATIONS) break;
   }
   // Array.prototype.sort is stable, so the PIM's order stands inside a group.
   return rows.sort((a, b) => (a.order === b.order ? 0 : a.order - b.order)).map(({ row }) => row);
 }
 /** The PIM's codes for goods that are not new or have a fault. */
-export const CONDITION_CODES = ['condition', 'condition_grade', 'known_faults'];
+const CONDITION_CODES = ['condition', 'condition_grade', 'known_faults'];
+/** Whether a fact is a warning: a condition other than new, or a fault that is known. */
+export const isWarning = ({ code, options: [words] }: ProductAttribute): boolean => Boolean(words) && (code === 'condition' ? !/^(brand )?new$/i.test(words!) : code === 'known_faults' && !/^(none( found| known)?|no( known)? faults?( found)?)\.?$/i.test(words!));
 // Medusa's own stand-in for a product without choices ("Default option", "Default option value").
 const NO_CHOICE = /^default(\s+(option|title))?(\s+value)?$/i;
 
@@ -208,17 +209,20 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
     }
     return choices;
   };
+  // A condition always applies. Where a version's own cannot be read, a warning on the product stands
+  // for it, and "New" or "None found" does not.
+  const ownFacts = (v: MedusaVariant) => specifications(v.metadata, true).filter((f) => f.options.length || !base.attributes.some((a) => a.code === f.code && isWarning(a)));
   if (variants.length === 1 && !(product.options ?? []).some((o) => (o.values ?? []).length > 1)) {
     const v = variants[0];
     // M-161: the only version's own size or colour is a fact about the product, so it is said, not asked.
-    const own = specifications(v.metadata, true);
+    const own = ownFacts(v);
     const stated = Object.entries(choicesOf(v)).filter(([name, value]) => !NO_CHOICE.test(name) && !NO_CHOICE.test(value) && !base.attributes.some((a) => a.name.toLowerCase() === name.toLowerCase()))
       .map(([name, value]) => ({ name, options: [value] }));
     return { ...base, id: `${prefix}${v.id}`, attributes: [...stated, ...withOwnFacts(base.attributes, own)], price: variantPrice(v)!, stock: variantStock(v), sku: text(v.sku, 60) || null, ...variantPricing(v) };
   }
   const variations: ProductVariation[] = variants.map((v) => {
     const attributes = choicesOf(v);
-    const facts = specifications(v.metadata, true);
+    const facts = ownFacts(v);
     if (!Object.keys(attributes).length && v.title) attributes.Option = text(v.title, 80);
     return { id: `${prefix}${product.id}-${v.id}`, attributes, price: variantPrice(v)!, stock: variantStock(v), image: httpsUrl(v.thumbnail), sku: text(v.sku, 60) || null, ...variantPricing(v), ...(facts.length ? { facts } : {}) };
   });

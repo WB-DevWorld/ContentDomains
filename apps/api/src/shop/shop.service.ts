@@ -10,7 +10,7 @@ import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-s
 import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
 import { plainText } from './plain-text.js';
-import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaLineAmounts, medusaStoreKey, medusaVariantId, notSoldHere, productFromMedusa, type ShippingOption } from './medusa.js';
+import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaLineAmounts, medusaStoreKey, medusaVariantId, isWarning, notSoldHere, productFromMedusa, type ShippingOption } from './medusa.js';
 import { DELIVERY_OPTION, deliveryKind, deliveryOptions, hasNamedDelivery, type DeliveryOption } from './delivery-options.js';
 import { MOMO_PROVIDER, momoView, parseMomoProof, type MedusaMomo, type MomoView } from './momo.js';
 import { StoreBilling } from './store-billing.js';
@@ -251,11 +251,10 @@ export function forShelf(product: Product): Product {
   const whole = forMembers(product);
   if (!whole.attributes.some((a) => a.code) && !whole.variations?.some((v) => v.facts)) return whole;
   return {
-    ...whole, attributes: whole.attributes.filter((a) => !a.code || mustBeSaid(a)),
-    ...(whole.variations ? { variations: whole.variations.map(({ facts, ...v }) => { const kept = facts?.filter(mustBeSaid); return kept?.length ? { ...v, facts: kept } : v; }) } : {}),
+    ...whole, attributes: whole.attributes.filter((a) => !a.code || isWarning(a)),
+    ...(whole.variations ? { variations: whole.variations.map(({ facts, ...v }) => { const kept = facts?.filter(isWarning); return kept?.length ? { ...v, facts: kept } : v; }) } : {}),
   };
 }
-const mustBeSaid = ({ code, options: [words] }: ProductAttribute) => Boolean(words) && (code === 'condition' ? !/^(brand )?new$/i.test(words!) : code === 'known_faults' && !/^(none( found| known)?|no( known)? faults?( found)?)\.?$/i.test(words!));
 
 /**
  * M-157: names the seller on what is sold here. A sell store lists only its seller company's

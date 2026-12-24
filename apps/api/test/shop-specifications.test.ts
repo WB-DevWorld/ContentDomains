@@ -102,3 +102,15 @@ test('a version\'s row that cannot be read never lets the product\'s value stand
 test('odd choices from the store do not take the product, or the shop, down', () => {
   for (const options of [[null], {}, 'x', null]) assert.equal(show({ variants: [variant(1, 100, { options })] }).price, 100);
 });
+
+test('a version whose condition cannot be read is never called new on the word of its product', () => {
+  const say = (product: unknown[], own: unknown[]) => withSpecs(product, { variants: [variant(1, 100, { metadata: { cetech_specifications: own } })] });
+  const sound = [spec('condition', 'Condition', 'New'), spec('known_faults', 'Faults', 'None found')];
+  const said = (p: any) => p.attributes.map((a: any) => a.options[0]);
+  assert.deepEqual(said(say(sound, [spec('condition', 'Condition', null), spec('known_faults', 'Faults', ['Dent'])])), []);
+  // The value is what matters to a buyer, so it counts without its name.
+  assert.deepEqual(said(forShelf(say(sound, [{ code: 'condition', value: 'Used' }, { code: 'known_faults', value: 'Cracked screen' }]))), ['Used', 'Cracked screen']);
+  assert.deepEqual(said(say([spec('known_faults', 'Faults', 'Dent')], [spec('known_faults', 'Faults', null)])), ['Dent']);
+  const many = Array.from({ length: 90 }, (_, i) => spec('c' + i, 'Name ' + i, 'v'));
+  assert.deepEqual(said(forShelf(withSpecs([...many, spec('condition', 'Condition', 'Used')]))), ['Used']);
+});
