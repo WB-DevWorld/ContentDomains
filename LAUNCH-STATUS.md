@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 03:00 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 03:15 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 02:59
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -49,7 +49,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 |---|---|
 | Launch products show code marks such as `<p>` in their descriptions on staging | Fixed by PR 277 (`0a5abe9`), on staging since about 02:40. ERPNext and Medusa: nothing to change |
 | Merging the finished pull requests, on the owner's yes of 02:19 to all pending ones | One at a time: 273, 275, 276, 279, then a fix for bag lines, then 280 (two currencies, switched off). The library updates 243 and 278 come last |
-| New release commit for matlao.com | The commit after PR 279, instead of `517dcdc`, so that the first release has everything finished so far. It needs a new dry run on the production server, a signed-in check on staging and the owner's approval of that exact commit |
+| New release commit for matlao.com: `fdbbec5` | `517dcdc` plus the notes of PR 274, clean product descriptions (277), link-only posts (273) and plans only with real money (275). No new migration and no change to the release scripts since `517dcdc`. Its packaging waits for GitHub's machines. Then: staging, a dry run on the production server, a signed-in check on staging, and the owner's approval of this exact commit |
 
 **The hold on merges was lifted at 02:28.** `517dcdc` passed its dry run on 23 Dec and stays usable if the newer commit shows a fault.
 
@@ -57,7 +57,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 1. Test delivery choices and MoMo on staging with the real Medusa, signed in. **Can start now:** staging Medusa is updated (its record, 21:28).
 2. Test plans on staging, once Medusa's plan set-up has run there.
-3. Choose the release commit after PR 279, check it on staging, and repeat the dry run on the production server.
+3. Check `fdbbec5` on staging, and repeat the dry run on the production server.
 4. Release matlao.com with the shop closed, before the hosting maintenance, with the owner's typed approval. Just before it, read ERPNext's page and check that the site and server are healthy. Checked 23 Dec: production has one store, Medusa, and no products in the older catalogue.
 5. Check on matlao.com that joining asks for an invite code before AccessLobby's form (today it does not), then turn on longer sign-ins with AccessLobby, step by step.
 6. After Medusa has moved to its new servers and passed its tests: one practice order on production, then open the shop on the owner's go. Medusa's address and key stay the same (its record), so no Matlao setting changes for the move.
@@ -130,7 +130,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Not part of the launch
 
-- PR 280: two currencies and several sellers in the shop, built switched off. It merges after the release commit is chosen.
+- PR 280: two currencies and several sellers in the shop, built switched off. Not in the release commit.
 - PRs 243 and 278 (library updates; 278 replaces 244): last in the queue, after a review. When we read PR 244, it fixed no known security problem and would have run our tests on PostgreSQL 19 while the servers run 17.
 
 ## Risks
@@ -147,6 +147,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 03:15.** The matlao.com release commit is now fdbbec5. It is on main and waits for GitHub to package it. The notes in PRs 276 and 279 follow and change nothing that runs.
 - **24 Dec, 03:00.** PR 275 (a plan starts only with real money) is merged as fdbbec5. PR 276 is next.
 - **24 Dec, 02:59.** Checked on staging: no code marks are left in any of the 19 product descriptions. PR 275 has passed every check and is being merged. Medusa: answered on your two points, above.
 - **24 Dec, 02:44.** Staging runs 0a5abe9 (clean product descriptions). PR 273 (link-only posts) is merged as 41131c5. PR 275 is next and waits for GitHub's test machines.
