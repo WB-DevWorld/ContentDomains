@@ -1018,6 +1018,17 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       await open(helper);
       // Back on Free, the people already in stay and can come and go.
       await db.query("UPDATE accounts SET plan='Free' WHERE id=$1", [account]);
+      // A paid extra seat counts while it runs, and its owner sees it (M-156).
+      await db.query("INSERT INTO extra_team_seats(id,account_id,seats,months,seat_minor,total_minor,currency,simulated,starts_at,ends_at) VALUES(gen_random_uuid(),$1,2,1,2000,4000,'GHS',false,now()-interval '1 day',now()+interval '1 hour')", [account]);
+      as('owner', 'owner');
+      const paid = await service.organizationSeats(owner.req);
+      assert.deepEqual([paid.limit, paid.used, paid.extra?.onSale, paid.extra?.lots.map(lot => lot.seats)], [3, 3, false, [2]]);
+      await db.query("UPDATE extra_team_seats SET ends_at=now()-interval '1 minute' WHERE account_id=$1", [account]);
+      // They ended with two people over the limit: the owner sees at once how long those have.
+      const ended = await service.organizationSeats(owner.req);
+      assert.deepEqual([ended.limit, ended.used, ended.extra?.lots], [1, 3, []]);
+      assert.ok(Date.parse(ended.extra?.graceUntil ?? '') > Date.now() + 2.9 * 86_400_000);
+      as('helper', 'member');
       await service.switchAccount(await page(helper), { accountId: 'own' });
       await open(helper);
       await assert.rejects(async () => service.freeOrganizationSeat(await page(helper), owner.id), (error: any) => /Only an owner/.test(error.message));

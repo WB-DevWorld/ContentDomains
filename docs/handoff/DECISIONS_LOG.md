@@ -1897,6 +1897,46 @@ A member who opened a post with its link can now comment, like and report there,
 - **Evidence.** `apps/api/test/shop-currency.test.ts` and `apps/web/tests/shop-currency.test.ts`. Looked at 320, 390, 834 and 1440 px with a stand-in API, and 390 and 1440 px with the switch off. Not tried against a Medusa with a dollar region: staging has none.
 - **Answers from the other teams, 24 December (their plans, not tried here).** ERPNext: each item has one seller for each currency in a shop, so no second Medusa product and no "which seller first" are needed on Matlao; this replaces those two proposals in the M-124 addendum. Channel ids go in Matlao's settings; `metadata.company` stays until Matlao switches. Medusa: pick the region by `currency_code`; its own address step will take a delivery country outside the basket's region; manual rates and dollar payment wait for the owner. Still the owner's: whether two sellers in one bag are paid separately, and how dollar orders are paid.
 
+### M-154 addendum · 24 December 2026 · Help in one tap, and one agreement per amount
+
+The owner asked for everything that does not need them to be finished. These are the small items the ease-of-use pass had left. Agent's choices, within M-154:
+
+- **Help is a list of questions.** Contacting us, the WhatsApp hours, the email addresses and the emergency number always show. Eight questions open with one tap. The facts and rules are unchanged; the text is shorter and the policy links appear once, at the foot.
+- **Help's draft label moved to its foot.** The large notice told people the help "does not apply yet", which is confusing on a help page. The version line still says it is a draft; only the owner ends that. The community rules keep the full notice.
+- **The wallet tick belongs to one exact amount (EA-133, XL-018).** Any change of amount clears it.
+- **Staff pages no longer show decision numbers.**
+- **The shop front and orders pages were looked at and left alone.** They were already clear, and another change to the shop pages (M-157) was under way.
+
+## M-156 · 24 December 2026 · Extra team seats can be bought, once the owner switches them on
+
+**Authority:** the owner, 24 December 2026, asked for everything that does not need them to be built. The price, about GHS 20 a month for each seat, is from M-131 and still needs their confirmation, so selling is off. The rest are the agent's choices and open to change.
+
+- **Off by default.** An admin turns on "Sell extra team seats" in Admin › Plans. Until then nothing about buying shows, and the plans page still says seats will cost GHS 20 once they can be bought.
+- **Paid from the organisation's Matlao wallet**, by one of its owners, for 1, 3 or 12 months at the same monthly price. No payment provider code is touched, so the work on plan payments through Medusa (M-150) is separate. The wallet's own switch for paying plans applies.
+- **Prepaid, like the wallet itself:** nothing renews by itself and nothing is refunded. Owners are reminded 7 days and 1 day before seats end, and can keep them for longer; the new time starts when the old one ends.
+- **When paid seats end, nobody leaves for 3 days after the owners are told,** to the end of the third day in Accra. Then the last people to join leave, at most as many as the paid seats fell by. Seats bought in place of others count once, and a purchase that ends later gives no more time to seats that ended before it. Owners always stay. People who leave are told, and their own account is unchanged. People who are over the limit for another reason, such as a smaller plan, still stay (M-146).
+- Known limits, when extra seats end close to a move to a smaller plan. They never take more people than the seats that ended, or than the team is over:
+  - Buying new seats while the old ones still run counts as having both, so people can leave when the old ones end. "Keep for longer" avoids it.
+  - If the plan shrinks during the 3 days, more people can leave than the notice counted.
+  - A team already over its smaller plan that buys extra seats can lose that many people when those seats end.
+- **A purchase is paid once.** The page sends its own id for each payment and the total it showed; a second tap returns the same purchase and a changed price is refused.
+- **In the revenue report extra seats count as plan money.** At most 100 extra seats for one organisation.
+- **Before switching it on:** the wallet rules page says wallet money pays for plans and promotions; add team seats there.
+
+### M-156 addendum · 24 December 2026 · Data & Intelligence reports, only from real numbers
+
+**Authority:** the owner's instruction of 24 December 2026 to build everything that does not need them. The rules of M-135 (at least 50 people, sources labelled) are the owner's; how they are kept is the agent's and open to change.
+
+- **The server counts Matlao's figures and nobody can type one in.** Five are counted for a finished month or quarter: words searched, places searched, styles saved, styles posted, and sellers' "from" prices by area.
+- **Every number is different people, at least 50, rounded down to ten.** People are told apart by their sign-in, so signed-out visitors are never counted: one person with several browsers can look like fifty. What a person does for an organisation is not counted either, and a seller with several accounts counts once. Staff, curated and sample accounts are left out.
+- **Searches are shown only for a period kept from its first day.** Matlao began keeping them on 21 December 2026, so the first month with search figures is January 2027.
+- **Staff can leave a line out, but not change one,** for example a person's name typed as a search.
+- **Research needs a source, an https address and a date.** It stands apart from Matlao's own figures.
+- **A report with no figure and no research cannot be published.** No report was written or published with this change: there is no real activity to report on yet, and no research was made up. The plans page says so.
+- **Everyone sees titles and summaries. Reading needs a paid plan.** Plan holders are told once. A published report must be taken back before it can change, and one they were told about is never deleted. On staging every report says its figures come from testing.
+- **Before the first report with Matlao's figures is published:** the privacy notice says searches are used "to learn what people look for" but not that grouped counts are sold in reports. The owner should approve a sentence that says so.
+- Not built: the dashboards that Insight Pro lists. Live checkout stays closed while "Test prices" is ticked, so nobody has paid for them; they must be built, or taken off the plan, before it opens.
+
 ### M-157 addendum · 24 December 2026 · Small corrections from the independent review of PR 280
 
 - Everything here shows only while `dollarsEnabled` is on; it is off.

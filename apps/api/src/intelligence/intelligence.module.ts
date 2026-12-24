@@ -7,11 +7,13 @@ import { IntelligenceController } from './intelligence.controller.js';
 import { IntelligenceService } from './intelligence.service.js';
 import { PilotController } from './pilot.controller.js';
 import { PilotService } from './pilot.service.js';
+import { IntelReportsController } from './reports.controller.js';
+import { IntelReportsService } from './reports.service.js';
 
 // Data & Intelligence plans and the business pilot offer (M-135).
 @Module({
   imports: [AuthModule, BillingModule],
-  controllers: [IntelligenceController, PilotController],
+  controllers: [IntelligenceController, PilotController, IntelReportsController],
   providers: [
     {
       provide: IntelligenceService, inject: [DatabaseService, BillingService],
@@ -23,6 +25,7 @@ import { PilotService } from './pilot.service.js';
       },
     },
     { provide: PilotService, inject: [DatabaseService], useFactory: (db: DatabaseService) => new PilotService(db) },
+    { provide: IntelReportsService, inject: [DatabaseService], useFactory: (db: DatabaseService) => new IntelReportsService(db) },
   ],
   exports: [IntelligenceService],
 })

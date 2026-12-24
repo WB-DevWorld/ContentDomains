@@ -742,7 +742,9 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   plan's organizationSeats. POST /auth/organizations/open answers 403 when they
   are all taken, except for an owner or someone already in. GET
   /auth/organization-seats (owner, acting for it) -> {limit,used,people:[{id,name,
-  role,you}]}. DELETE /auth/organization-seats/:id (owner) frees a seat ->
+  role,you}],extra}. extra (M-156) is null unless extra seats are on sale, paid for or just
+  ended: {onSale,reason,seatMinor,currency,terms,maximum,balanceMinor,lots:[{id,seats,until}],
+  graceUntil}. DELETE /auth/organization-seats/:id (owner) frees a seat ->
   {freed}. The person's sessions acting for the organisation continue on their own
   account. csrfToken from /auth/me names the account it was given for: a write
   from a page opened for another account gets 403. Your own seat cannot be freed
@@ -971,7 +973,8 @@ Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-
 | `GET /api/admin/billing` | Admin | M-150: `server.provider` may be `medusa`; `server.medusa` is `{ready, problem, webhookPath, returnPath}`; invoices add `medusaOrder` (the order number in Medusa Admin). Settings, server mode, WooCommerce origin, paid memberships and recent invoices (needs-review first). M-119: `server.provider` (`woocommerce`/`paystack`) and `server.paystack` `{secretKeySet, publicKeySet, ready, problem, webhookPath, callbackPath}`: whether keys are set, never their values. Invoices carry `provider` and `paystackReference`. |
 | `PUT /api/admin/billing/plans` `{plans}` | Admin, recent password | Saves prices, summaries and allowances; audited `admin.plans_changed`. |
 | `PUT /api/admin/billing/settings` | Admin, recent password | Saves reminder days, grace and cleanup days, intervals and the checkout switch; audited `admin.billing_changed`. |
-| `PUT /api/admin/billing/business` | Admin, recent password | M-131: `{promoteCreditMinor: {Pro, Max, Ultra}, extraSeatMinor}` in pesewas, or `{reset: true}`; audited `admin.business_changed`. `GET /api/plans`, `GET /api/billing/me` and `GET /api/admin/billing` return it as `business` (`seatsCharged: false` until seats are enforced). |
+| `PUT /api/admin/billing/business` | Admin, recent password | M-131: `{promoteCreditMinor: {Pro, Max, Ultra}, extraSeatMinor, extraSeatsOnSale}` in pesewas (`extraSeatsOnSale` defaults to false, M-156), or `{reset: true}`; audited `admin.business_changed`. `GET /api/plans`, `GET /api/billing/me` and `GET /api/admin/billing` return it as `business` (`seatsCharged` says whether extra seats can be bought). |
+| `POST /api/billing/extra-seats` | Owner acting for an organisation, CSRF | M-156: buys extra team seats from the organisation's wallet: `{id, seats, months, totalMinor}`, or `{id, renews, months, totalMinor}` to keep paid ones for longer. `id` is a new UUID made by the page: sending it again returns the same purchase and never pays twice. `totalMinor` must be the current price. Returns `{id, seats, totalMinor, currency, until, simulated, message}`. 503 while not on sale; 409 when the price changed, the wallet is short or the seats were already kept. |
 | `POST /api/promotions/:id/credit` | Member, CSRF | M-131: pays a draft in full from this month's Promote credit (paid Pro/Max/Ultra only; credit is not wallet money, pays Promote only, ends with the calendar month). Declined or unspent budget goes back to that month's credit, never the wallet. `GET /api/promotions/me` returns `planCredit` (`month, plan, currency, grantedMinor, usedMinor, availableMinor, reason, lapsesAt`). |
 | `POST /api/admin/billing/invoices/:id/check` | Admin, CSRF | Reads the WooCommerce order, or verifies the Paystack transaction, now. |
 | `POST /api/admin/billing/invoices/:id/resolve` `{note}` | Admin, recent password | Closes an invoice that needed a person, with what was done. |
@@ -990,6 +993,12 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 | `POST /api/intelligence/invoices/:id/simulate` | Owner, CSRF, staging only | Records a labelled simulated payment. |
 | `DELETE /api/intelligence/invoices/:id` | Owner, CSRF | Cancels a waiting invoice. |
 | `GET /api/intelligence/paystack/callback?reference=` | Anyone (Paystack's return) | Verifies, applies once, 303 to `/intelligence/?payment=paid|pending|review|unknown`. Webhooks use `POST /api/billing/paystack/webhook`, which passes `mtl-intel-` references on. |
+| `GET /api/intelligence/reports` | Anyone | M-156: published reports, newest first: `{staging, reports: [{id, kind, period, title, summary, publishedAt}]}`. |
+| `GET /api/intelligence/reports/:id` | Accounts with an active plan; admins also read drafts | The report plus `draft`, `staging`, `countedAt`, `minimumGroup`, `figures[]` (`key`, `title`, `about`, `note` when there is no figure for another reason than too few people, `currency`, `tooSmall` lines, `rows[] {name, people, low, high}`) and `findings[]` (`heading`, `text`, `source`, `url`, `date`). Every `people` is at least 50 and rounded down to ten. 403 without a plan, 404 for a draft. |
+| `GET /api/admin/intelligence/reports` | Admin | Drafts and published reports, with `version`, `announced`, `leftOut` and how many lines were too small. |
+| `POST /api/admin/intelligence/reports` `{kind: "month"|"quarter", start: "YYYY-MM"}` | Admin, CSRF | Counts a finished period and starts a draft. One report for each period. |
+| `PUT` / `DELETE /api/admin/intelligence/reports/:id` | Admin, CSRF | Changes a draft: `{version, title, summary, findings, leftOut, recount}`; figures sent by the page are ignored. 409 when someone else changed it. Deletes a draft that plan holders were never told about. |
+| `POST /api/admin/intelligence/reports/:id/publish` `{version}`, `/withdraw` | Admin, recent password | Publishes, telling plan holders once, or takes the report back to draft. |
 | `GET /api/admin/intelligence` | Admin | Settings, server state, totals (paid and simulated), plan holders, invoices (needs-review first). |
 | `PUT /api/admin/intelligence/settings` | Admin, recent password | Saves plans, prices, switches and the invoice seller block; audited `admin.intelligence_changed`. |
 | `POST /api/admin/intelligence/invoices/:id/check` | Admin, CSRF | Verifies the Paystack transaction now. |

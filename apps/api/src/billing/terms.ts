@@ -26,6 +26,15 @@ export function dueAt(term: Pick<Term, 'anchor' | 'anniversaryDay' | 'interval'>
   date.setUTCDate(Math.min(term.anniversaryDay, lastDay));
   return date.getTime();
 }
+/** Adds calendar months in UTC, keeping the day where the month has it (31 January + 1 = 28 February). */
+export const addMonths = (time: number, months: number) => {
+  const date = new Date(time);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  date.setUTCDate(Math.min(day, new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()));
+  return date.getTime();
+};
 export const paidThrough = (term: Term) => dueAt(term, term.paidPeriods);
 const round = (value: number) => Math.round(value * 100) / 100;
 

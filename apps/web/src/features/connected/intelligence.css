@@ -52,3 +52,18 @@
   .di-invoice, .di-invoice * { visibility: visible; }
   .di-invoice { position: absolute; inset: 0 auto auto 0; width: 100%; border: 0; padding: 0; }
 }
+
+/* Reports (M-156). */
+.di-report-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-4); }
+.di-report-list h3, .di-report-list p { margin: 0 0 var(--space-1); }
+.di-report h1 { margin: var(--space-1) 0 var(--space-3); font-size: 1.6rem; line-height: 1.2; }
+.di-report h2 { margin: var(--space-6) 0 var(--space-2); font-size: 1.2rem; }
+.di-report-summary, .di-report-text { white-space: pre-line; line-height: 1.6; }
+.di-figure { margin-top: var(--space-5); break-inside: avoid; }
+.di-figure h3 { margin: 0 0 var(--space-1); font-size: 1rem; }
+.di-report-editor { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.di-report-lines { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: 12px; }
+.di-report-lines legend { padding: 0 var(--space-1); font-weight: 650; }
+.di-report .ct-admin-table tbody th { text-transform: none; letter-spacing: normal; font-size: inherit; color: inherit; }
+.di-report-lines .ap-switch { padding: var(--space-1) 0; }
+.di-report-fields { margin: 0; padding: 0; border: 0; min-width: 0; }
