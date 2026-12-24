@@ -1,40 +1,55 @@
 import { decodeEntities } from './stores.js';
 
 const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#8217': '’', '#8216': '‘', '#8220': '“', '#8221': '”', '#8211': '–', '#8212': '—', '#8230': '…' };
-// Marks where a table's cell starts while its row is read; no shop text contains them.
-const CELL = '\u0001', HEAD = '\u0002';
+// Marks where a table's cell starts, and where a table starts or ends, while it is read; no shop text contains them.
+const CELL = '\u0001', HEAD = '\u0002', EDGE = '\u0003';
 const RAISED = '⁰¹²³⁴⁵⁶⁷⁸⁹', LOWERED = '₀₁₂₃₄₅₆₇₈₉';
-const digits = (set: string) => (_: string, number: string) => [...number].map((n) => set[Number(n)]).join('');
+const small = (set: string, number: string) => [...number].map((n) => set[Number(n)]).join('');
 
 /** What one table cell says, on one line. Lines inside it are parted by commas. */
 const cellWords = (_: string, kind: string, inner: string) => (kind.toLowerCase() === 'h' ? HEAD : CELL)
-  + inner.replace(/<br\s*\/?>|<\/(p|div|li|h[1-6])>/gi, '\n').replace(/<li[^>]*>/gi, ' ').split('\n').map((part) => part.trim()).filter(Boolean).join(', ');
+  + inner.replace(/\s+/g, ' ').replace(/<br\s*\/?>|<\/(p|div|li|h[1-6])>|<\/?(ul|ol|blockquote)\b[^>]*>/gi, '\n').replace(/<li[^>]*>/gi, ' ')
+    .split('\n').map((part) => part.trim()).filter((part) => part.replace(/<[^>]*>|&nbsp;|&#160;/gi, '').trim()).join(', ');
 
-/** A table's row as words: "Length: 20 cm" for a name and its value, "S · 20 cm · 100 g" for more. An empty cell stays visible. */
-function rowWords(line: string): string {
-  if (!line.includes(CELL) && !line.includes(HEAD)) return line;
-  const heading = !line.includes(CELL);
-  const cells = line.split(/[\u0001\u0002]/).slice(1).map((cell) => cell.trim());
-  if (!cells.some(Boolean)) return '';
-  if (cells.length === 2 && !heading && cells[0] && cells[1]) return `${cells[0].replace(/\s*:$/, '')}: ${cells[1]}`;
-  return cells.length > 2 ? cells.map((cell) => cell || '–').join(' · ') : cells.filter(Boolean).join(' · ');
+const cellsOf = (line: string) => line.split(/[\u0001\u0002]/).map((cell) => cell.trim());
+const isRow = (line: string | undefined) => line !== undefined && /[\u0001\u0002]/.test(line);
+/** A table's row as words: "Length: 20 cm" in a table of names and values, "S · 20 cm · 100 g" in a wider one. An empty cell stays visible. */
+function rowWords(line: string, wide: boolean): string {
+  const [before = '', ...cells] = cellsOf(line);
+  const pair = !wide && cells.length === 2 && line.includes(CELL) && cells[0] && cells[1];
+  const words = !cells.some(Boolean) ? '' : pair ? `${cells[0]!.replace(/\s*:$/, '')}: ${cells[1]}`
+    : cells.length > 2 ? cells.map((cell) => cell || '–').join(' · ') : cells.filter(Boolean).join(' · ');
+  return `${before} ${words}`.trim();
+}
+/** Turns the rows of each table into words. A short row of a wide table is not a name with its value. */
+function readRows(lines: string[]): string[] {
+  for (let start = 0; start < lines.length; start++) {
+    if (!isRow(lines[start])) continue;
+    let end = start;
+    while (isRow(lines[end])) end++;
+    const wide = lines.slice(start, end).some((line) => cellsOf(line).length > 3);
+    for (; start < end; start++) lines[start] = rowWords(lines[start]!, wide);
+  }
+  return lines;
 }
 
 /** A shop's HTML (WooCommerce, or ERPNext's through Medusa) as plain text with paragraph breaks kept; never rendered as HTML. */
 export function plainText(html: string | undefined, max: number): string {
-  return (html ?? '').replace(/[\u0001\u0002]/g, '')
+  const lines = (html ?? '').slice(0, 100_000).replace(/[\u0001-\u0003]/g, '')
     .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<sup>(\d+)<\/sup>/gi, digits(RAISED)).replace(/<sub>(\d+)<\/sub>/gi, digits(LOWERED))
+    // "cm²" and "10⁻³" keep their meaning; "1 1/2" keeps its space, or it would read as eleven halves.
+    .replace(/<sup>([-−–]?)(\d+)<\/sup>/gi, (_, minus: string, number: string) => (minus ? '⁻' : '') + small(RAISED, number))
+    .replace(/<sub>(\d+)<\/sub>/gi, (_, number: string) => small(LOWERED, number)).replace(/<su[bp]>(?=\s*[\d-])/gi, ' ')
     // Each cell ends where the next one starts, so a table without closing tags reads the same.
     .replace(/<t([dh])\b[^>]*>((?:(?!<\/?t[dhr]\b|<\/?(?:table|thead|tbody|tfoot)\b)[\s\S])*)(?:<\/t[dh]>\s*)?/gi, cellWords)
-    .replace(/<\/?(tr|table|caption|blockquote)\b[^>]*>/gi, '\n')
+    .replace(/<\/?table\b[^>]*>/gi, `\n${EDGE}\n`).replace(/<\/?(tr|caption|blockquote)\b[^>]*>/gi, '\n')
     .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h[1-6])>/gi, '\n').replace(/<li[^>]*>/gi, '\n• ')
     // Bold words and links sit inside a sentence: a space in their place would part a word from its comma.
-    .replace(/<\/?(strong|b|em|i|u|a|span|sub|sup)(\s[^>]*)?>/gi, '')
+    .replace(/<\/?(strong|b|em|i|u|a|sub|sup)(\s[^>]*)?>/gi, '')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&(#?[a-z0-9]+);/gi, (all, name: string) => ENTITIES[name.toLowerCase()] ?? all)
-    .split('\n').map((line) => rowWords(line.replace(/[ \t\r\f\v]+/g, ' ').trim())).filter((line) => line && line !== '•').join('\n')
-    .slice(0, max).trim();
+    .split('\n').map((line) => line.replace(/[ \t\r\f\v]+/g, ' ').trim()).filter(Boolean);
+  return readRows(lines).filter((line) => line && line !== '•' && line !== EDGE).join('\n').slice(0, max).trim();
 }
 
 /**
@@ -45,7 +60,7 @@ export function medusaText(value: unknown, max: number): string {
   if (typeof value !== 'string') return '';
   const source = value.slice(0, 20_000).replace(/<(?![a-z/!])/gi, '&lt;');
   const html = /<\/?(p|div|br|ul|ol|li|h[1-6]|table|blockquote)\b/i.test(source);
-  return decodeEntities(plainText(html ? source.replace(/\s+/g, ' ') : source, max));
+  return decodeEntities(plainText(html ? source.replace(/\s+/g, ' ') : source, max)).split('\n').map((line) => line.trim()).filter(Boolean).join('\n');
 }
 
 /**
