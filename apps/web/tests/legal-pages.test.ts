@@ -127,6 +127,12 @@ test("the pages exist, show the draft notice only while a page is a draft, and a
   }
   const legal = read("features/connected/Legal.tsx");
   assert.match(legal, /!inForce\(doc\) && <DraftNotice doc=\{doc\} \/>/);
+  // Help opens with how to reach us, then one folded question each; it keeps its draft version at the foot.
+  assert.match(legal, /help \? <HelpTopics/);
+  assert.match(legal, /help && !inForce\(doc\) && <p className="ct-legal-dates">/);
+  const topics = legalSources.help.match(/^## .+$/gm) ?? [];
+  assert.equal(topics[0], "## Other ways to reach us");
+  assert.match(legalSources.help.split("\n## ")[1], /WhatsApp[\s\S]*support@matlao\.com[\s\S]*call 112/, "contact details and the emergency number are never folded away");
   assert.match(legal, /Draft, not yet in force/);
 });
 

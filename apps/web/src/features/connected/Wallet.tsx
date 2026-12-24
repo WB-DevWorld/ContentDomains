@@ -43,7 +43,7 @@ function WalletContent() {
   const { session } = useSession();
   const view = useResource<WalletView>(session ? "/api/wallet" : null, viewerScope(session));
   const [amount, setAmount] = useState("");
-  const [accepted, setAccepted] = useState(false);
+  const [agreedTo, setAgreedTo] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
@@ -53,8 +53,9 @@ function WalletContent() {
   const limits = view.data?.topUp;
   const typed = typedMinor(amount, view.data?.currency ?? "GHS");
   const asked = typed !== null && limits && typed >= limits.minimumMinor && typed <= limits.maximumMinor ? typed : null;
-  // Agreement belongs to the amount on screen: when that goes, so does the tick.
-  useEffect(() => { if (asked === null) setAccepted(false); }, [asked]);
+  // Agreement belongs to one exact amount (XL-018): change the amount and the tick is gone.
+  useEffect(() => setAgreedTo(null), [asked]);
+  const accepted = asked !== null && agreedTo === asked;
   const accountId = session?.account.id;
   useEffect(() => {
     const saved = accountId ? readProgress(accountId) : null;
@@ -77,7 +78,7 @@ function WalletContent() {
   const t = data.topUp;
   const startTopUp = () => asked === null || !accepted ? undefined : run(async () => {
     const top = await api<TopUp>("/api/wallet/top-ups", { method: "POST", csrfToken: session.csrfToken, body: { amount: (asked / 100).toFixed(2), acceptRules: accepted } });
-    setAmount(""); setAccepted(false);
+    setAmount("");
     if (top.paymentUrl) window.open(top.paymentUrl, "_blank", "noopener");
   }, t.simulated ? "Top-up ready. Simulate the payment below." : "Your checkout opened in a new tab. Your balance updates once the payment is confirmed.");
   const step = (top: TopUp, action: "simulate" | "cancel", done: string) => run(() => api(`/api/wallet/top-ups/${encodeURIComponent(top.id)}${action === "simulate" ? "/simulate" : ""}`, { method: action === "simulate" ? "POST" : "DELETE", csrfToken: session.csrfToken }), done);
@@ -116,7 +117,7 @@ function WalletContent() {
           <strong>Before you top up</strong>
           <ul>{data.rules.map(rule => <li key={rule}>{rule}</li>)}</ul>
         </div>
-        <label className="wl-accept"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} /> <span>I understand that this money normally can’t be withdrawn or refunded. <a href="/wallet/rules/" target="_blank" rel="noopener">Wallet rules<span className="sf-sr"> (opens in a new tab)</span></a></span></label>
+        <label className="wl-accept"><input type="checkbox" checked={accepted} onChange={e => setAgreedTo(e.target.checked ? asked : null)} /> <span>I understand that this money normally can’t be withdrawn or refunded. <a href="/wallet/rules/" target="_blank" rel="noopener">Wallet rules<span className="sf-sr"> (opens in a new tab)</span></a></span></label>
         <button type="submit" className="ct-button" disabled={busy || !accepted}>{busy ? "Working…" : t.simulated ? "Top up (simulated)" : `Top up ${walletMoney(data.currency, asked)} by card or mobile money`}</button>
         </>}
       </form>}

@@ -18,7 +18,7 @@ These are the sources for the policy and help pages in the Matlao app (decisions
 
 The first four were adapted from AccessLobby's drafts (DesignJenius, 12 December 2026) and written from what Matlao does in its code on `main` at `821712c`: sign-in through AccessLobby, posts with narration and transcripts, AI transcription and articles (OpenAI, Anthropic), "Made with AI" photos, storage on Backblaze B2, Cloudflare, WooCommerce payments, Data Saver photo caching, Download my data and Delete my account (M-063).
 
-**The owner approved the pages marked 1.0 for use from the shop's launch, on 23 December 2026 (M-152). Legal review is still outstanding**, so no page may say or suggest that a lawyer has reviewed it. A page shows "Draft, not yet in force" until its "In force from" row holds a date. None of them is indexed by search engines.
+**The owner approved the pages marked 1.0 for use from the shop's launch, on 23 December 2026 (M-152). Legal review is still outstanding**, so no page may say or suggest that a lawyer has reviewed it. A page shows "Draft, not yet in force" until its "In force from" row holds a date. Help shows its draft version at the foot instead (M-154 addendum). None of them is indexed by search engines.
 
 ## Placeholders to fill
 

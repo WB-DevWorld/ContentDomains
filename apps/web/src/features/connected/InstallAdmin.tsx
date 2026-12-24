@@ -86,7 +86,7 @@ function SettingsForm({ initial, canEdit, onSaved }: { initial: InstallSettings;
       <div className="ct-admin-toolbar">
         <label className="ct-field">“Hide” lasts (days)<input type="number" min={1} max={30} value={draft.hideDays} disabled={!canEdit} onChange={event => setDraft(current => ({ ...current, hideDays: Number(event.target.value) }))} /></label>
       </div>
-      <p className="ct-admin-meta">Defaults: every part on and 7 days, the owner’s rule from 12 December 2026 (M-053). The offer never stops for good: after the hide period it returns until Matlao is installed. {canEdit ? "Saving asks for your password again if you haven’t entered it recently, and is recorded under your name." : "Only admins can change these."}</p>
+      <p className="ct-admin-meta">Defaults: every part on and 7 days, the owner’s rule from 12 December 2026. The offer never stops for good: after the hide period it returns until Matlao is installed. {canEdit ? "Saving asks for your password again if you haven’t entered it recently, and is recorded under your name." : "Only admins can change these."}</p>
       {canEdit && <button className="ct-button" type="submit" disabled={busy || !dirty}>{busy ? "Saving…" : "Save settings"}</button>}
       {canEdit && dirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setDraft(initial)}>Undo changes</button>}
       {done && <p role="status">{done}</p>}
