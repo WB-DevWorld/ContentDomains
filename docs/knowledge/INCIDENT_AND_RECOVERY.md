@@ -91,7 +91,7 @@ An unencrypted copy of recent production backups also stays on the server for so
 
 ### After any restore: what was removed stays removed
 
-A backup is a copy of an earlier moment. Put back, it shows posts, comments, reviews and accounts that were removed later, and it forgets that a member cancelled the deletion of an account. So the worker copies every removal, within about a minute, to `removals/<site address>/<day>.json` in the private file storage. The files hold ids, states and times, no names and no text.
+A backup is a copy of an earlier moment. Put back, it shows posts, comments, reviews and accounts that were removed later, and it forgets that a member cancelled the deletion of an account. It also shows again what was made private or hidden later: posts, collections and files, profiles, deactivated and suspended accounts, and products staff hid from the shop. So the worker copies every removal, within about a minute, to `removals/<site address>/<day>.json` in the private file storage. The files hold ids, states, times and the code of a hidden shop product or owner: no names, no text, no reasons and no share links.
 
 With the restored database running and **the old server's worker stopped**:
 
@@ -104,9 +104,11 @@ The first only counts. The second removes the same things again and must end wit
 
 - **If it is forgotten, the worker does the same when it starts,** and also when a database is put back under a running worker. It sends an alert. But the site may show removed things until it is done, so run the command first.
 - **Nobody's account is deleted while the files cannot be read.** Deletions wait and are done later. After ten failed minutes there is an alert.
-- **Not covered, do these by hand:** removals in the last minute or so before the server was lost; posts made private, profiles hidden or cleared by staff, and accounts deactivated after the backup; shop products staff hid (Admin › Shop); anything staff erased by hand on request (repeat it from the request).
-- **A backup from before this record existed** (made before migration 0125 ran) is covered for what was gone when it ran. Reviews that members deleted and blocks they undid between that backup and the migration left no trace.
-- **Something put back after the backup** (a hidden post that staff showed again) stays as the backup has it. If it is hidden there, show it again.
+- **Not covered, do these by hand:** removals in the last minute or so before the server was lost; a photo or bio that was changed or taken away on its own (a profile cleared of both is covered); a name or @handle that was changed; anything staff erased by hand on request (repeat it from the request).
+- **A backup from before this record existed** (made before migration 0125 ran) is covered for what was gone when it ran. Reviews that members deleted, blocks they undid and profiles that were cleared between that backup and the migration left no trace. For private and hidden things the same holds for migration 0126, except that people taken off a share list and links that were replaced before it ran are not known.
+- **Something put back or opened after the backup** (a hidden post that staff showed again, a post made public, an account that came back) stays as the backup has it. If it is hidden there, staff or the member open it again.
+- **Members may have to share some things again.** Something that was shared with chosen people after the backup starts with an empty list, and something that got a new link gets another new one, because lists and links are not in the files. Someone who was only added to a list is not on it.
+- **Reasons are not in the files.** An account that staff deactivated and a product they hid say that the first reason is not known. Correct them from staff's own notes if needed.
 - **Practising:** use a machine without the production storage settings. A worker there would act on the real files.
 - **Do not delete the `removals/` files** while a backup from before their day still exists. Nothing deletes them by itself.
 

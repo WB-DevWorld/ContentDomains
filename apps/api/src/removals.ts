@@ -4,20 +4,22 @@ import { purgeDueAccounts, type StoredKey } from './content/account-data.js';
 import { DatabaseService, type SqlClient } from './database.js';
 import { storageClient, storageConfigured } from './media.js';
 import { logEvent } from './observability.js';
+import { HIDDEN_KINDS, applyHidden } from './removals-hidden.js';
 
 /**
  * Removals survive a restored backup (M-166).
  *
  * A backup is a copy of an earlier moment. Put back, it shows posts, comments and accounts that
  * were removed after it was made, and forgets that a member cancelled the deletion of an account.
- * Migration 0125 notes every removal in `removal_log`. Here the worker
+ * Migrations 0125 and 0126 note every removal in `removal_log`, and everything that was made private
+ * or hidden (removals-hidden.ts applies those). Here the worker
  *   1. copies new rows to the private file storage, one small file for each UTC day, and
  *   2. notices a database that is older than those files, and removes the same things again.
- * The files hold ids, states and times only. They are read by name, never listed, so the storage
+ * The files hold ids, states and times only (and the product code of a hidden shop product). They are read by name, never listed, so the storage
  * key needs no extra right.
  */
 
-export type Removal = { id: string; kind: string; subject: string; other: string | null; state: string; detail: { requestedAt?: string; dueAt?: string }; at: string };
+export type Removal = { id: string; kind: string; subject: string; other: string | null; state: string; detail: { requestedAt?: string; dueAt?: string; what?: string; store?: string; target?: string }; at: string };
 type Database = Pick<DatabaseService, 'query' | 'transaction'>;
 export type RemovalStore = { read(day: string): Promise<Removal[]>; write(day: string, items: Removal[]): Promise<void> };
 export type CaughtUp = { missing: number; applied: number; alreadySo: number; failed: number };
@@ -95,11 +97,14 @@ const subjectKey = (item: Pick<Removal, 'kind' | 'subject' | 'other'>) => `${ite
 /**
  * Cancelled deletions first, so that none is carried out and a new request finds no open one. Then
  * deleted accounts: that clears everything they wrote, which removing post by post does not. Then the
- * rest, with collections after the posts they held.
+ * rest, with collections after the posts they held. Deactivated accounts come after their posts, so
+ * that a post the member made private is not marked as one that only the deactivation hid. A
+ * suspension comes after both, because it leaves a deactivation as it is.
  */
-const rank = (item: Removal) => item.kind === 'account_deletion' ? ['cancelled', 'completed'].indexOf(item.state) + (item.state === 'requested' ? 3 : 0) : item.kind === 'collection' ? 4 : 3;
+const LAST = ['collection', 'account_deactivated', 'account_suspended'];
+const rank = (item: Removal) => item.kind === 'account_deletion' ? ['cancelled', 'completed'].indexOf(item.state) + (item.state === 'requested' ? 3 : 0) : 4 + LAST.indexOf(item.kind);
 /** Two notes with the same time (everything noted when 0125 ran has one): the more final one counts. */
-const FINAL = ['back', 'blocked', 'requested', 'archived', 'returned', 'hidden', 'removed', 'cancelled', 'deleted', 'completed'];
+const FINAL = ['back', 'public', 'link', 'person', 'private', 'owner', 'moderation', 'blocked', 'requested', 'archived', 'returned', 'hidden', 'removed', 'cancelled', 'deleted', 'completed'];
 const later = (a: Removal, b: Removal) => a.at !== b.at ? a.at > b.at : FINAL.indexOf(a.state) > FINAL.indexOf(b.state);
 
 /** Applies the last known state of each thing, then remembers the rows. Safe to run again. */
@@ -157,6 +162,7 @@ async function applyOne(client: SqlClient, item: Removal): Promise<boolean> {
   if (![id, item.id, ...(other ? [other] : [])].every((value) => UUID.test(value))) throw new Error('Unexpected id in a removal file.');
   const run = async (sql: string, params: unknown[]) => ((await client.query(sql, params)).rowCount ?? 0) > 0;
 
+  if (HIDDEN_KINDS.has(kind)) return applyHidden(client, item);
   if (kind === 'account_deletion') return applyAccountDeletion(client, item);
   if (kind === 'block') {
     if (state === 'back') return run('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [id, other]);
