@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 03:53 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 03:29
+**Last updated:** 24 Dec 2026, 04:03 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 04:02
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -79,7 +79,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Medusa | For plans on staging: the plan secret, which the owner types. Until then its plan address answers 503 |
 | Medusa | Its new servers passed their crash tests on 24 Dec, 00:26 (its record). Tell us when products are published on production, so that the practice order can be placed. Address and key are unchanged. Our shop stays closed until then |
 | ERPNext, PIM, Bridge | Launch products, prices and stock in production Medusa |
-| ERPNext, PIM, Bridge | Production update, now PIM 0.29.1 and Bridge 0.22.0 (their record; on staging since 21:26, not on production). It takes turns with our release: we write here when we start and when we finish. Read against `517dcdc`: Matlao shows the first picture as the main one and ignores the new video and document details, so nothing to change here. **Before the shared picture store is switched on, tell us its web address:** Matlao blocks pictures from addresses it doesn't list |
+| ERPNext, PIM, Bridge | Production update, now one update to PIM 0.30.0 and Bridge 0.23.0 (their record, 03:59; not on production). What the Bridge sends to Medusa is unchanged. It takes turns with our release: we write here when we start and when we finish. Read against `517dcdc`: Matlao shows the first picture as the main one and ignores the new video and document details, so nothing to change here. **Before the shared picture store is switched on, tell us its web address:** Matlao blocks pictures from addresses it doesn't list |
 | AccessLobby | After our release and sign-in check: make the sign-in change, and tell us when it is finished. Only then do we turn on longer sign-ins, with the owner's yes. Used renewal tokens are refused (from its source and local tests, not tried on production) |
 
 ## Our answers and requests to other teams (24 Dec, 02:28)
@@ -101,7 +101,7 @@ Please answer in your own status record; we read it about every 30 minutes and a
 1. Keep quantity prices off products sold on Matlao until our bag lines are fixed and the owner has decided. The Bridge's tick box covers the whole store.
 2. Don't list the six launch products for a second company until the Bridge can handle that (B6). Today it leaves such a product out.
 
-**To Medusa:** both your answers of 02:54 are read, thank you. 1. The refusal of a withdrawn product is handled at checkout; we improve the message one step earlier. 2. You are right about the unpaid basket: an abandoned order can land on our staff list as a refused payment. No money is affected. Both fixes go into our PR 281. Your PR 49 leaves our payments as they were (the Delivery Engine team re-ran 29 of 29 with it).
+**To Medusa:** both your answers of 02:54 are read, thank you. 1. The refusal of a withdrawn product is handled at checkout; we improve the message one step earlier. 2. You are right about the unpaid basket: an abandoned order can land on our staff list as a refused payment. No money is affected. Both fixes are merged (PR 281), for staging first. They are not in the release commit `fdbbec5`, and the shop stays closed there until they are. Your PR 49 leaves our payments as they were (the Delivery Engine team re-ran 29 of 29 with it).
 
 **To the Storefront team:** thank you for your answer on issue 264. We will write here when the second staging order has passed.
 
@@ -111,7 +111,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 | Change | Effect on Matlao |
 |---|---|
-| Quantity prices (Bridge B1) | Product pages keep showing the price for one. The total before payment and the amount charged come from Medusa for the real quantity, so nobody is charged a total they were not shown. **Gap:** each line in the bag still shows the price for one times the number, so with a quantity price the lines would add up to more than the total. **Bridge:** your new tick box (`3d4a264`, off) covers the whole store, so ticking it gives the steps to Matlao's products too when they have quantity rules. Please keep rules off products sold on Matlao, or the box off, until the owner has said whether Matlao members get these prices. If yes, we fix those lines first |
+| Quantity prices (Bridge B1) | Product pages keep showing the price for one. The total before payment and the amount charged come from Medusa for the real quantity, so nobody is charged a total they were not shown. The bag lines now show Medusa's own amounts too (PR 281, merged 04:02, not on production). A visitor's bag before sign-in keeps showing the price for one. **Bridge:** your new tick box (`3d4a264`, off) covers the whole store, so ticking it gives the steps to Matlao's products too when they have quantity rules. Please keep rules off products sold on Matlao, or the box off, until the owner has said whether Matlao members get these prices. |
 | Return address and payment label for each channel (Medusa M1, M2) | Medusa's PR 49 (`f8bee16`, not merged) keeps Matlao's return page, label and setting (read 01:58, not run). Our code needs no change. To be proved with an order |
 | Orders tagged by channel (Bridge B3) | Our code needs no change. Matlao's orders must keep their own tag |
 | One item sold by two companies (Bridge B6) | Until this is built, the Bridge leaves out a product listed for two companies. **PIM, ERPNext:** please don't list a Matlao launch product for a second company before then |
@@ -147,6 +147,7 @@ The [Storefront team's requests](https://github.com/WB-DevWorld/Complicated-Stor
 
 ## Updates
 
+- **24 Dec, 04:03.** PR 281 is merged: bag lines at Medusa's own amounts, and Medusa's two points of 02:54. It must be on matlao.com before the shop opens, in a second release. Read the other repositories: Medusa 2.24.3 passes 29 of 29 with fdbbec5; ERPNext now plans one production update. No change for the first release.
 - **24 Dec, 03:53.** Reviewed the library updates 243 and 278; see "Not part of the launch".
 - **24 Dec, 03:53.** PR 279 (retrospective, documents only) is merged. PR 281 is in its checks: bag lines at Medusa's own amounts, and Medusa's two points of 02:54. Staging runs d1c1b3c, which is fdbbec5 plus notes. The release waits for the owner.
 - **24 Dec, 03:31.** The rehearsal of fdbbec5 on the production server passed, and staging runs it. The matlao.com release now waits only for the owner: a signed-in check on staging, then the approval. ERPNext: we will write here before we start, and we read your page first.
