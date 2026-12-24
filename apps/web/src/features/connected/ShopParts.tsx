@@ -163,7 +163,7 @@ export function GuestBag({ lines, products, closed, loading }: { lines: GuestLin
       const options = item?.variation ? Object.entries(item.variation.attributes).map(([name, value]) => `${name}: ${value}`).join(" · ") : "";
       return <li key={line.id}>
         <span className="shp-line"><ShopPhoto src={item?.variation?.image ?? item?.product.image ?? null} category={item?.product.category ?? "Shop"} size={72} />
-          <span><strong>{item ? <Link href={productPath(line.id)} className="ms-card-link">{title}</Link> : title}</strong>{options && <small className="ms-line-options">{options}</small>}{item && <small>{money((item.variation ?? item.product).price)} each</small>}
+          <span><strong>{item ? <Link href={productPath(line.id)} className="ms-card-link">{title}</Link> : title}</strong>{options && <small className="ms-line-options">{options}</small>}{item && <small>{money((item.variation ?? item.product).price)} each{item.product.seller ? ` · Sold by ${item.product.seller.name}` : ""}</small>}
             {item && stock < line.quantity && <small className="shp-line-issue">{stock > 0 ? `Only ${stock} left` : "Out of stock"}</small>}
             <button type="button" className="ms-linkish" aria-label={`Remove ${title}${options ? ", " + options : ""}`} onClick={() => setGuestQuantity(line.id, 0)}>Remove</button></span></span>
         <div className="ms-stepper">

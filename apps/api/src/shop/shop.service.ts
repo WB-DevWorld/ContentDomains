@@ -74,7 +74,7 @@ type WooShopProduct = WooProduct & { sku?: string; date_created_gmt?: string; at
  * source the connected store they came from ("woo" for the original store), so a single
  * checkout still records who owns each line and where it came from.
  */
-type Line = { productId: string; title: string; quantity: number; unitPrice: number; options?: string; company?: string; companyName?: string; owner?: string; ownerName?: string; source?: string };
+type Line = { productId: string; title: string; quantity: number; unitPrice: number; options?: string; company?: string; companyName?: string; /** M-157: the seller, while the shop names sellers. companyName on orders before M-124 is the supplier. */ soldBy?: string; owner?: string; ownerName?: string; source?: string };
 type OrderRow = {
   id: string; account_id: string; stage: Stage; method: 'pickup' | 'delivery'; country: string; area: string; lines: unknown;
   goods_total: string | number; currency: string; simulated: boolean; goods_woo_order_id: string | number | null; goods_payment_url: string | null;
@@ -826,7 +826,7 @@ export class ShopService implements OnApplicationBootstrap {
         if (method === 'pickup' && !item.pickup) throw new ConflictException(`Pickup is unavailable for ${name}.`);
         const owner = item.product.owner;
         return { productId: item.id, title: item.title, quantity: Number(row.quantity), unitPrice: item.price, ...(item.options ? { options: item.options } : {}),
-          source: store.key, ...(item.product.seller ? { companyName: item.product.seller.name } : {}), ...(owner ? { owner: owner.code, ownerName: owner.name } : {}) };
+          source: store.key, ...(item.product.seller ? { soldBy: item.product.seller.name } : {}), ...(owner ? { owner: owner.code, ownerName: owner.name } : {}) };
       });
       if (typeof body.bagSnapshot === 'string' && body.bagSnapshot !== JSON.stringify(lines.map((l) => [l.productId, l.quantity, l.unitPrice]))) {
         throw new ConflictException('Your bag changed. Review it before checking out.');

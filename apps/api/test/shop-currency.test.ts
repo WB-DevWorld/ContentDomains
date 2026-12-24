@@ -105,7 +105,7 @@ test('switched off, asking for dollars changes nothing and nobody is named as th
   assert.ok(!('soldBy' in bag.lines[0]));
   const order: any = await shop.checkout(ama as any, { method: 'pickup', accept: true, market: 'GH', phone: '0241234567' });
   assert.equal(order.currency, 'GHS');
-  assert.ok(order.lines.every((l: any) => !('companyName' in l)));
+  assert.ok(order.lines.every((l: any) => !('soldBy' in l)));
 });
 
 test('switched on, the shelf shows only dollar prices the seller set, and sells none of them yet', async () => {
@@ -133,7 +133,7 @@ test('switched on, cedis name the seller company, not the owner of the goods, up
   await shop.setQuantity(ama as any, combId, { quantity: 1 });
   assert.equal((await shop.bag(ama as any) as any).lines[0].soldBy, 'Consolidated Businesses');
   const order: any = await shop.checkout(ama as any, { method: 'pickup', accept: true, market: 'GH', phone: '0241234567' });
-  assert.equal(order.lines[0].companyName, 'Consolidated Businesses');
+  assert.equal(order.lines[0].soldBy, 'Consolidated Businesses');
   assert.equal(order.currency, 'GHS');
   assert.equal(carts.at(-1).region_id, 'reg_gh', 'the order is always in cedis');
 });

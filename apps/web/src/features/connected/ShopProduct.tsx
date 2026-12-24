@@ -62,10 +62,14 @@ function ProductFor() {
   // M-077: the options chosen on a variable product.
   const [choice, setChoice] = useState<Choice>({});
   useEffect(() => { setQuantity(1); setStatus(""); }, [id]);
-  const product = detail.data?.product;
+  // Changing the currency reads the page again; the old one stays until then, so the choice keeps its place and focus.
+  const kept = useRef<{ id: string; data: Detail } | null>(null);
+  if (detail.data) kept.current = { id, data: detail.data };
+  const shown = detail.data ?? (kept.current?.id === id ? kept.current.data : null);
+  const product = shown?.product;
   const attributes = useMemo(() => product?.variable ? product.variationAttributes ?? [] : [], [product]);
   const variations = useMemo(() => product?.variable ? product.variations ?? [] : [], [product]);
-  const selected = detail.data?.selected ?? null;
+  const selected = shown?.selected ?? null;
   useEffect(() => { setChoice(initialChoice(attributes, variations, selected)); }, [attributes, variations, selected]);
   const chosen = product?.variable ? chosenVariation(attributes, variations, choice) : null;
   const loadedId = product?.id;
@@ -77,17 +81,17 @@ function ProductFor() {
 
   const back = <ShopBar current="product" count={count} />;
   if (!id) return <div className="ms-shop shp-shop ms-product-page">{back}<div className="ct-empty"><h1>Open a product from the shop.</h1><Link className="ct-button" href="/shop/">Go to the shop</Link></div></div>;
-  if (detail.loading && !detail.data) return <div className="ms-shop shp-shop ms-product-page">{back}<Loading text="Opening the product…" /></div>;
+  if (detail.loading && !shown) return <div className="ms-shop shp-shop ms-product-page">{back}<Loading text="Opening the product…" /></div>;
   if (detail.error) {
     const missing = /not offered|closed/i.test(detail.error);
     return <div className="ms-shop shp-shop ms-product-page">{back}{missing
       ? <div className="ct-empty"><h1>This product isn’t available.</h1><p>{detail.error}</p><Link className="ct-button" href="/shop/">See the shop</Link></div>
-      : <Problem message={detail.error} retry={detail.reload} />}
+      : <><Problem message={detail.error} retry={detail.reload} />{currency !== "GHS" && <ShopCurrencyChoice />}</>}
       {/* Someone who bought it can still read and write its reviews. */}
       {missing && session && !id.startsWith("wcs-") && <ProductReviews productId={id} />}</div>;
   }
-  if (!detail.data || !product) return null;
-  const { settings, related, payments } = detail.data;
+  if (!shown || !product) return null;
+  const { settings, related, payments } = shown;
   // Photos of options that the shop did not repeat in the main set come after it.
   const own = product.images?.length ? product.images : product.image ? [{ src: product.image, alt: product.title }] : [];
   const images = [...own, ...variations.filter(v => v.image).map(v => ({ src: v.image!, alt: `${product.title}, ${Object.values(v.attributes).join(", ")}` }))].filter((image, at, all) => all.findIndex(other => other.src === image.src) === at);
@@ -152,7 +156,7 @@ function ProductFor() {
         <small>{product.seller ? "Sold by " : ""}{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
         <h1 id="ms-product-title">{product.title}</h1>
         <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong></p>
-        {settings.dollarsEnabled && <><ShopCurrencyChoice />{currency !== product.currency && !redirect && <p className="ms-fine" role="status">Sold in cedis only.</p>}</>}
+        {settings.dollarsEnabled && <><ShopCurrencyChoice />{currency !== product.currency && !redirect && <p className="ms-fine" role="status">No dollar price for this yet, so it’s shown in cedis.</p>}</>}
         {product.description && <p>{product.description}</p>}
         {product.variable && attributes.length > 0 && <div className="ms-options">
           {attributes.map(attribute => <fieldset key={attribute.name} className="ms-option-group">
