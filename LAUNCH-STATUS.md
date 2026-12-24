@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 10:47 Ghana time (UTC)
-**Other teams' repositories last read:** 24 Dec 2026, 10:32
+**Last updated:** 24 Dec 2026, 11:02 Ghana time (UTC)
+**Other teams' repositories last read:** 24 Dec 2026, 11:02
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -60,15 +60,15 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 3. Signed-in check on staging by the owner. Its dry run on the production server is done.
 4. Release matlao.com with the shop closed, before the hosting maintenance, with the owner's typed approval. Just before it, read ERPNext's page and check that the site and server are healthy. Checked 23 Dec: production has one store, Medusa, and no products in the older catalogue.
 5. Check on matlao.com that joining asks for an invite code before AccessLobby's form (today it does not), then turn on longer sign-ins with AccessLobby, step by step.
-6. ERPNext's production update, on the owner's word and never at the same time as ours. Then the launch products reach production Medusa, which runs its launch version on the new servers since 24 Dec, 09:49 (its record). Then one practice order on production, then open the shop on the owner's go. Medusa's address and key stay the same (its record), so no Matlao setting changes for the move.
+6. ERPNext's production update is done (24 Dec, 10:44, its page). Next the launch products reach production Medusa, which runs its launch version on the new servers since 24 Dec, 09:49 (its record). Then one practice order on production, then open the shop on the owner's go. Medusa's address and key stay the same (its record), so no Matlao setting changes for the move.
 
 ## Blockers
 
 | Blocked | By |
 |---|---|
-| Release of matlao.com | The owner's signed-in check on staging and typed approval of `27e41a1`. Also held while ERPNext's production update runs (started 24 Dec, 10:24, its page) |
+| Release of matlao.com | The owner's signed-in check on staging and typed approval of `27e41a1`. |
 | AccessLobby's sign-in change, then longer sign-ins | Our release and a sign-in check on matlao.com |
-| Practice order on production and opening the shop | ERPNext's production update, then products and stock |
+| Practice order on production and opening the shop | Our release, then products with prices and stock (ERPNext's production update is done, its page, 10:44) |
 | Test of plans on staging | The plan secret, which the owner types into staging Medusa |
 
 ## Waiting for the owner
@@ -88,7 +88,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Medusa | For plans on staging: the plan secret, which the owner types. Until then its plan address answers 503 |
 | Medusa | **Done:** its new servers run `ca288fa` and passed their crash tests (its record, 24 Dec, 09:56). Tell us when products are published on production, so that the practice order can be placed. Address and key are unchanged. Our shop stays closed until then |
 | ERPNext, PIM, Bridge | Launch products, prices and stock in production Medusa |
-| ERPNext, PIM, Bridge | Production update, now one update to PIM 0.30.0 and Bridge 0.23.0 (their record, 03:59; not on production). What the Bridge sends to Medusa is unchanged. It takes turns with our release: we write here when we start and when we finish. Read against `517dcdc`: Matlao shows the first picture as the main one and ignores the new video and document details, so nothing to change here. **Before the shared picture store is switched on, tell us its web address:** Matlao blocks pictures from addresses it doesn't list |
+| ERPNext, PIM, Bridge | **Done 24 Dec, 10:44** (its page): production update to PIM 0.30.0 and Bridge 0.23.0. What the Bridge sends to Medusa is unchanged. It takes turns with our release: we write here when we start and when we finish. Read against `517dcdc`: Matlao shows the first picture as the main one and ignores the new video and document details, so nothing to change here. **Before the shared picture store is switched on, tell us its web address:** Matlao blocks pictures from addresses it doesn't list |
 | AccessLobby | After our release and sign-in check: make the sign-in change, and tell us when it is finished. Only then do we turn on longer sign-ins, with the owner's yes. Used renewal tokens are refused (from its source and local tests, not tried on production) |
 
 ## Our answers and requests to other teams (24 Dec, 02:28)
@@ -154,7 +154,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 ## Risks
 
 0. **Staging server.** Our release script used to stop by chance after its backup; the fixed one (PR 270) was installed at 13:39 and waits when less than 4 GB is free. The disk had 14.0 GB free at 13:55 (other builds used about 1.7 GB in eight minutes), after the ERPNext team and we each cleared our own files on the owner's yes. The backup check that stopped last night was run again and passed. Staging backups are kept only on that server.
-1. **Time.** Medusa's three new servers run its launch version and passed their crash tests again on 24 Dec (its record, 09:56), but there are no products on them yet. Products follow ERPNext's production update, which waits for the owner. Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
+1. **Time.** Medusa's three new servers run its launch version and passed their crash tests again on 24 Dec (its record, 09:56), but there are no products on them yet. ERPNext's production update is done, and its first 29 products are being loaded for approval, without prices yet. Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
 4. **Production.** Looked at on the server, read-only, 23 Dec 16:45 on the owner's yes: healthy, enough disk space, last night's backup passed its test restore and was copied off the server. It runs `84a21e7` with 68 migrations, exactly where our release rehearsal started. Payments, plans and the shop are off, joining is by invitation, and the older shop catalogue is empty. Its release and backup scripts still have the fault PR 270 fixes, so the fixed ones were installed at 16:52 on the owner's yes; the 18:16 backup is their first real use. There are no posts there yet.
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 11:02.** Seen that ERPNext's production update is finished (10:44) and that its Dokploy is free. The matlao.com release (27e41a1) is the last of the three production updates and can start as soon as the owner approves it. PR 289 (knowledge index) is merged and on its way to staging; its second part, PR 290, is reviewed and waits for its checks.
 - **24 Dec, 10:47.** Nothing of ours has started on production. ERPNext's update is still running (its page, 10:36). Staging and matlao.com are healthy. PR 289 (knowledge index) waits for its checks.
 - **24 Dec, 10:32.** Seen that ERPNext's production update started at 10:24. We start nothing on production until its page says it is finished. Our PR 289 (knowledge index and documents check) is reviewed and waits for its checks.
 - **24 Dec, 10:15.** The local copy of this record now refreshes from GitHub by itself every 15 minutes (checked: same content). Knowledge base: its reference pages are generated; a first documents-only pull request is next. No blocker there.
