@@ -58,7 +58,15 @@ export type Product = {
    * for outUrl, which is never sent to members as such.
    */
   store?: { key: string; label: string; mode: 'sell' | 'redirect' }; outUrl?: string;
+  /** M-157: who sells it, by name, while the shop names sellers (settings.dollarsEnabled). */
+  seller?: { code: string; name: string };
+  /** M-157: false when nobody sells it in the currency it is shown in. */
+  canBuy?: false;
 };
+/** M-157: the currencies the shop can be seen in. Everything is still sold in cedis. */
+export type ShopCurrency = 'GHS' | 'USD';
+const shopCurrency = (value: unknown): ShopCurrency => (value === 'USD' ? 'USD' : 'GHS');
+
 /** Fields of a WooCommerce product the shop reads beyond billing's WooProduct type. */
 type WooShopProduct = WooProduct & { sku?: string; date_created_gmt?: string; attributes?: { name?: string; options?: unknown[]; visible?: boolean; variation?: boolean }[] };
 /**
@@ -237,6 +245,16 @@ export function forMembers(product: Product): Product {
   return rest;
 }
 
+/**
+ * M-157: names the seller on what is sold here. A sell store lists only its seller company's
+ * products (M-130), so the product's company is that seller, never the owner of the goods.
+ */
+function withSeller(product: Product): Product {
+  return product.store?.mode === 'sell' && product.company && product.companyName ? { ...product, seller: { code: product.company, name: product.companyName } } : product;
+}
+/** M-157: a Medusa store has a list for each currency; a WooCommerce store has one, in its own. */
+const listKey = (store: ConnectedStore, currency: ShopCurrency) => (store.kind === 'medusa' && currency !== 'GHS' ? `${store.key}:${currency}` : store.key);
+
 /** Something the bag can hold: a simple product, or one variation of a variable product. */
 export type Purchasable = { id: string; product: Product; variation: ProductVariation | null; title: string; price: number; stock: number; pickup: boolean; options: string };
 
@@ -336,6 +354,12 @@ export function discoverProducts<E extends Listed>(products: Product[], external
 /** down: the connected stores that did not answer ('' is the original shop), so what is missing can be told apart from what is gone. */
 export type Listing = { products: Product[]; source: 'woocommerce' | 'stores' | 'sample' | 'none'; reason: string | null; down: string[]; /** Products staff hid (M-130), known even while their store is down. */ hiddenIds?: string[] };
 
+/** GET /shop/products/:id. */
+type ProductPage = {
+  product: Product; related: Product[]; selected: string | null; payments: { simulated: boolean; mode: string };
+  settings: Pick<ShopSettings, 'officialEnabled' | 'officialCountries' | 'deliveryCountries' | 'pickupEnabled' | 'pickupDesk' | 'domains' | 'countries' | 'dollarsEnabled'>;
+};
+
 export type ShopOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number; flairoc?: FlairocCatalog; events?: CommerceEvents | null; /** How long a page waits for a store it has no list from yet. */ browseWaitMs?: number };
 
 /**
@@ -398,23 +422,31 @@ export class ShopService implements OnApplicationBootstrap {
    * v10's samples in simulate mode) comes first, then each connected store in list order.
    * All stores are read in parallel; a store that fails keeps its last good list.
    */
-  async products(reading: Reading = 'fresh', productId?: string): Promise<Listing> {
+  async products(reading: Reading = 'fresh', productId?: string, currency: ShopCurrency = 'GHS'): Promise<Listing> {
     // M-130: hidden products leave listings, product pages, the bag and checkout at once.
-    const [all, hides] = await Promise.all([this.allProducts(reading, productId), this.hides.active()]);
-    return hides.length ? { ...all, hiddenIds: hides.filter((h) => h.kind === 'product').map((h) => h.target), products: all.products.filter((p) => !isHidden(p, hides)) } : all;
+    const [all, hides, { settings }] = await Promise.all([this.allProducts(reading, productId, currency), this.hides.active(), loadShopSettings(this.db)]);
+    const listed = hides.length ? { ...all, hiddenIds: hides.filter((h) => h.kind === 'product').map((h) => h.target), products: all.products.filter((p) => !isHidden(p, hides)) } : all;
+    return settings.dollarsEnabled ? { ...listed, products: listed.products.map(withSeller) } : listed;
+  }
+
+  /** M-157: the currency a page asked for, or cedis while the choice is switched off. */
+  private async currencyOf(value: unknown): Promise<ShopCurrency> {
+    const wanted = shopCurrency(value);
+    return wanted === 'GHS' || (await loadShopSettings(this.db)).settings.dollarsEnabled ? wanted : 'GHS';
   }
 
   /** Every product the stores offer, before staff hides (M-130). Staff pages read this. */
-  private async allProducts(reading: Reading = 'fresh', productId = ''): Promise<Listing> {
+  private async allProducts(reading: Reading = 'fresh', productId = '', currency: ShopCurrency = 'GHS'): Promise<Listing> {
     // M-117 addendum: a store that has not paid its fees, or owes commission, is not listed.
     const standing = await this.storeBilling.standings();
     const stores = this.stores().filter((s) => standing.get(s.key)?.listed !== false);
     const wanted = medusaStoreKey(productId) ?? WOO_STORE_PRODUCT_ID.exec(productId)?.[1];
-    const [own, ...others] = await Promise.all([this.ownProducts(), ...stores.map((store) => this.storeProducts(store, store.mode === 'redirect' && store.key !== wanted && reading !== 'every' ? 'browse' : reading))]);
+    const [own, ...others] = await Promise.all([this.ownProducts(currency), ...stores.map((store) => this.storeProducts(store, store.mode === 'redirect' && store.key !== wanted && reading !== 'every' ? 'browse' : reading, currency))]);
     const down = [...(own.down ?? []), ...stores.filter((_, index) => !others[index]!.ok).map((store) => store.key)];
     if (!stores.length) return { ...own, down };
     const products = [...own.products, ...others.flatMap((o) => o.products)];
     const answered = others.some((o) => o.ok);
+    if (!products.length && currency !== 'GHS' && !down.length) return { products, down, source: 'none', reason: 'Nothing is priced in US dollars yet. Choose cedis to see the shop.' };
     if (!products.length) return { products, down, source: 'none', reason: answered || own.source !== 'none' ? 'More products are coming to the Matlao shop soon.' : 'The shop could not be reached just now.' };
     // The original shop's "not connected yet" note is only said when it has nothing to show itself.
     return { products, down, source: own.source === 'sample' ? 'sample' : 'stores', reason: !others.every((o) => o.ok) ? 'Some shops could not be reached just now.' : own.products.length ? own.reason : null };
@@ -430,56 +462,63 @@ export class ShopService implements OnApplicationBootstrap {
    * One slow store never holds a page up: with a recent list the page gets that at once while a new one is
    * fetched, and without one it waits a few seconds, then goes on without the store and says so.
    */
-  private async storeProducts(store: ConnectedStore, reading: Reading): Promise<{ products: Product[]; ok: boolean }> {
+  private async storeProducts(store: ConnectedStore, reading: Reading, currency: ShopCurrency): Promise<{ products: Product[]; ok: boolean }> {
+    const key = listKey(store, currency);
     if (store.mode === 'sell' && this.mode() === 'off') return { products: [], ok: true };
-    const cached = this.storeCache.get(store.key);
+    const cached = this.storeCache.get(key);
     const age = cached ? Date.now() - cached.at : Infinity;
     if (cached && age < 60_000) return { products: cached.products, ok: true };
-    if (reading === 'fresh' || reading === 'every') return this.readStore(store);
-    const failedAt = this.storeFailed.get(store.key);
+    if (reading === 'fresh' || reading === 'every') return this.readStore(store, currency);
+    const failedAt = this.storeFailed.get(key);
     const resting = failedAt !== undefined && Date.now() - failedAt < STORE_REST_MS;
     if (cached && (age < STALE_MS || resting)) {
-      if (!resting) void this.readStore(store);
+      if (!resting) void this.readStore(store, currency);
       return { products: cached.products, ok: failedAt === undefined };
     }
     if (resting) return { products: [], ok: false };
-    const read = this.readStore(store);
+    const read = this.readStore(store, currency);
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<{ products: Product[]; ok: boolean }>((resolve) => { timer = setTimeout(() => resolve({ products: cached?.products ?? [], ok: false }), reading === 'stale' ? 5 * this.browseWaitMs : this.browseWaitMs); });
     return Promise.race([read, late]).finally(() => clearTimeout(timer));
   }
 
   /** Reads a store's list now, or joins the read already under way. Never throws. */
-  private readStore(store: ConnectedStore): Promise<{ products: Product[]; ok: boolean }> {
-    const under = this.storeReads.get(store.key);
+  private readStore(store: ConnectedStore, currency: ShopCurrency): Promise<{ products: Product[]; ok: boolean }> {
+    const key = listKey(store, currency);
+    const under = this.storeReads.get(key);
     if (under) return under;
     const started = Date.now();
-    const read = this.fetchStore(store).then((products) => {
-      this.storeCache.set(store.key, { at: Date.now(), products });
-      this.storeFailed.delete(store.key);
+    const read = this.fetchStore(store, currency).then((products) => {
+      this.storeCache.set(key, { at: Date.now(), products });
+      this.storeFailed.delete(key);
       if (Date.now() - started > SLOW_STORE_MS) logEvent({ level: 'warn', event: 'shop_store_slow', store: store.key, durationMs: Date.now() - started });
       return { products, ok: true };
     }).catch((error: unknown) => {
-      this.storeFailed.set(store.key, Date.now());
+      this.storeFailed.set(key, Date.now());
       logEvent({ level: 'warn', event: 'shop_store_failed', store: store.key, durationMs: Date.now() - started, error: error instanceof Error ? error.name : 'Error' });
-      return { products: this.storeCache.get(store.key)?.products ?? [], ok: false };
-    }).finally(() => { this.storeReads.delete(store.key); });
-    this.storeReads.set(store.key, read);
+      return { products: this.storeCache.get(key)?.products ?? [], ok: false };
+    }).finally(() => { this.storeReads.delete(key); });
+    this.storeReads.set(key, read);
     return read;
   }
 
-  private async fetchStore(store: ConnectedStore): Promise<Product[]> {
+  private async fetchStore(store: ConnectedStore, currency: ShopCurrency): Promise<Product[]> {
     if (store.kind !== 'medusa') return (await listWooStoreProducts(store.wooStoreUrl!, this.fetcher)).map((p) => productFromWooStore(p, store)).filter((p): p is Product => p !== null);
     const medusa = this.medusaFor(store)!;
-    const region = await medusa.region();
+    // M-157: a store without a dollar region has nothing priced in dollars, which is not a failure.
+    const region = currency === 'GHS' ? await medusa.region() : await medusa.regionIn(currency);
+    if (!region) return [];
     // M-130: a sell store lists only products its seller company sells (Medusa CM-025: a
     // product sent under another company would split the order into two Sales Orders).
     const seller = store.mode === 'sell' ? store.medusa?.seller : null;
-    return (await medusa.listProducts(region.id)).map((p) => productFromMedusa(p, store)).filter((p): p is Product => p !== null && (!seller || p.company === seller));
+    return (await medusa.listProducts(region.id)).map((p) => productFromMedusa(p, store, currency)).filter((p): p is Product => p !== null && (!seller || p.company === seller))
+      // M-157: metadata.company names the seller in cedis only, so in dollars nobody is named and nothing is sold yet.
+      .map((p) => (currency === 'GHS' || store.mode !== 'sell' ? p : { ...p, company: undefined, companyName: undefined, canBuy: false as const }));
   }
 
   /** Products from the original WooCommerce store, cached for a minute; v10's samples in simulate mode. */
-  private async ownProducts(): Promise<{ products: Product[]; source: 'woocommerce' | 'sample' | 'none'; reason: string | null; down?: string[] }> {
+  private async ownProducts(currency: ShopCurrency = 'GHS'): Promise<{ products: Product[]; source: 'woocommerce' | 'sample' | 'none'; reason: string | null; down?: string[] }> {
+    if (currency !== 'GHS') return { products: [], source: 'none', reason: null }; // Priced in cedis only.
     if (this.simulated()) return { products: SAMPLE_PRODUCTS, source: 'sample', reason: null };
     const woo = this.woo();
     if (!woo || this.mode() === 'off') return { products: [], source: 'none', reason: 'More products are coming to the Matlao shop soon.' };
@@ -524,7 +563,7 @@ export class ShopService implements OnApplicationBootstrap {
    */
   async discover(query: Record<string, unknown> = {}) {
     const options = parseDiscovery(query);
-    const listed = await this.products('browse');
+    const listed = await this.products('browse', undefined, await this.currencyOf(query.currency));
     const base = await this.catalog(listed);
     const official = options.stock === 'any' && base.settings.officialEnabled ? listed.products.map(forMembers) : base.products;
     const found = discoverProducts(official, base.settings.externalProducts, options);
@@ -532,15 +571,18 @@ export class ShopService implements OnApplicationBootstrap {
   }
 
   /** GET /shop/products/:id: one official product, in stock or not, and real related products. */
-  async product(idValue: unknown) {
+  async product(idValue: unknown, currencyValue?: unknown): Promise<ProductPage> {
     if (typeof idValue !== 'string' || !PRODUCT_ID.test(idValue)) throw new NotFoundException('This product is not offered.');
     const { settings } = await loadShopSettings(this.db);
     if (!settings.officialEnabled) throw new NotFoundException('The official shop is closed.');
     // A product page without its store can show nothing, so a first read is waited for longer, about 20 seconds.
-    const listed = await this.products('stale', idValue);
+    const currency = settings.dollarsEnabled ? shopCurrency(currencyValue) : 'GHS';
+    const listed = await this.products('stale', idValue, currency);
     // M-077: a variation's id opens its parent's page with that variation chosen.
     const item = listed.products.find((p) => p.id === idValue) ? null : findPurchasable(listed.products, idValue);
     const product = item?.variation ? item.product : listed.products.find((p) => p.id === idValue);
+    // M-157: not priced in dollars, so it is shown as it is sold: in cedis. The page says so.
+    if (!product && currency !== 'GHS' && !listed.down.includes(medusaStoreKey(idValue) ?? '')) return this.product(idValue);
     if (!product) {
       if (listed.source === 'none') throw new ServiceUnavailableException(listed.reason ?? 'The shop could not be reached just now.');
       const store = medusaStoreKey(idValue) ?? WOO_STORE_PRODUCT_ID.exec(idValue)?.[1] ?? '';
@@ -548,10 +590,10 @@ export class ShopService implements OnApplicationBootstrap {
       throw new NotFoundException('This product is not offered.');
     }
     const related = listed.products.filter((p) => p.id !== product.id && p.stock > 0 && p.categories.some((c) => product.categories.includes(c))).slice(0, 6);
-    const { officialEnabled, officialCountries, deliveryCountries, pickupEnabled, pickupDesk, domains, countries } = settings;
+    const { officialEnabled, officialCountries, deliveryCountries, pickupEnabled, pickupDesk, domains, countries, dollarsEnabled } = settings;
     return {
       product: forMembers(product), related: related.map(forMembers), selected: item?.variation?.id ?? null,
-      settings: { officialEnabled, officialCountries, deliveryCountries, pickupEnabled, pickupDesk, domains, countries },
+      settings: { officialEnabled, officialCountries, deliveryCountries, pickupEnabled, pickupDesk, domains, countries, dollarsEnabled },
       payments: { simulated: this.simulated(), mode: this.mode() },
     };
   }
@@ -570,6 +612,8 @@ export class ShopService implements OnApplicationBootstrap {
         options: item?.options ?? '', pageId: item?.product.id ?? null,
         // M-117/M-124: which checkout it belongs to: one per store.
         seller: sellerOf(item?.product ?? null, row.product_id),
+        // M-157: the currency of its price, and the seller by name while the shop names sellers.
+        currency: item?.product.currency ?? 'GHS', ...(item?.product.seller ? { soldBy: item.product.seller.name } : {}),
       };
     });
     const orders = await this.db.query<OrderRow>('SELECT * FROM shop_orders WHERE account_id=$1 ORDER BY created_at DESC LIMIT 30', [account.accountId]);
@@ -782,7 +826,7 @@ export class ShopService implements OnApplicationBootstrap {
         if (method === 'pickup' && !item.pickup) throw new ConflictException(`Pickup is unavailable for ${name}.`);
         const owner = item.product.owner;
         return { productId: item.id, title: item.title, quantity: Number(row.quantity), unitPrice: item.price, ...(item.options ? { options: item.options } : {}),
-          source: store.key, ...(owner ? { owner: owner.code, ownerName: owner.name } : {}) };
+          source: store.key, ...(item.product.seller ? { companyName: item.product.seller.name } : {}), ...(owner ? { owner: owner.code, ownerName: owner.name } : {}) };
       });
       if (typeof body.bagSnapshot === 'string' && body.bagSnapshot !== JSON.stringify(lines.map((l) => [l.productId, l.quantity, l.unitPrice]))) {
         throw new ConflictException('Your bag changed. Review it before checking out.');
@@ -1709,7 +1753,7 @@ export class ShopService implements OnApplicationBootstrap {
     // M-087: a save from a page that does not know the newer numbers keeps the stored ones.
     const body = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : value;
     const parsed = parseShopSettings(body && typeof body === 'object' && !Array.isArray(body)
-      ? { quoteValidityHours: settings.quoteValidityHours, feedGroupEvery: settings.feedGroupEvery, deliveryAreas: settings.deliveryAreas, ...body } : body);
+      ? { quoteValidityHours: settings.quoteValidityHours, feedGroupEvery: settings.feedGroupEvery, deliveryAreas: settings.deliveryAreas, dollarsEnabled: settings.dollarsEnabled, ...body } : body);
     const next = { ...parsed, externalProducts: stampProducts(settings.externalProducts, parsed.externalProducts) };
     await this.db.query(`INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('shop',$1::jsonb,$2,now())
       ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=now()`, [JSON.stringify(next), account.identityId]);

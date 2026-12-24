@@ -82,7 +82,7 @@ export function productOwner(product: Pick<MedusaProduct, 'metadata'>, company: 
  * the variant. Several: a variable product whose variations are Medusa's variants with a
  * price in the region. A product without a price or a company is left out, not guessed.
  */
-export function productFromMedusa(product: MedusaProduct, store: { key: string; label: string; mode: 'sell' | 'redirect'; productUrl?: string }): Product | null {
+export function productFromMedusa(product: MedusaProduct, store: { key: string; label: string; mode: 'sell' | 'redirect'; productUrl?: string }, currency = 'GHS'): Product | null {
   if (!product?.id || (product.status && product.status !== 'published')) return null;
   const company = productCompany(product);
   if (!company) return null;
@@ -91,7 +91,7 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
   const images = [...(product.images ?? []).map((i) => httpsUrl(i?.url)), httpsUrl(product.thumbnail)].filter((u, i, all): u is string => Boolean(u) && all.indexOf(u) === i).slice(0, 12);
   const categories = (product.categories ?? []).map((c) => text(c?.name, 80)).filter(Boolean).slice(0, 10);
   const base = {
-    title: text(product.title, 200), description: text(product.subtitle || product.description, 220), category: categories[0] ?? 'Shop', currency: 'GHS',
+    title: text(product.title, 200), description: text(product.subtitle || product.description, 220), category: categories[0] ?? 'Shop', currency,
     image: images[0] ?? null, pickup: product.metadata?.no_pickup !== true, sample: false,
     images: images.map((src) => ({ src, alt: text(product.title, 200) })), details: text(product.description, 4000), attributes: [] as ProductAttribute[], categories,
     createdAt: product.created_at && Number.isFinite(Date.parse(product.created_at)) ? new Date(product.created_at).toISOString() : null,
@@ -128,6 +128,7 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
   };
 }
 
+export type MedusaRegion = { id: string; currency_code: string; countries?: { iso_2?: string }[] | null };
 export type MedusaCart = { id: string; total?: number; shipping_total?: number; currency_code?: string; region_id?: string };
 export type MedusaOrder = { id: string; display_id?: number; total?: number; currency_code?: string };
 /** M-143: the parts of a placed order Matlao reads back. Medusa works out both statuses itself. */
@@ -179,11 +180,21 @@ export class MedusaClient {
     return parsed as T;
   }
 
-  async region(): Promise<{ id: string; currency_code: string }> {
-    const { regions } = await this.call<{ regions: { id: string; currency_code: string }[] }>('/store/regions?limit=20');
-    const ghana = regions.find((r) => r.currency_code === 'ghs');
+  /** The region Matlao sells in: cedis, for Ghana. */
+  async region(): Promise<MedusaRegion> {
+    const ghana = await this.regionIn('GHS');
     if (!ghana) throw new MedusaError('Medusa has no region in cedis.', 503);
     return ghana;
+  }
+
+  /**
+   * M-157: the region priced in a currency, or null when Medusa has none. A currency can have
+   * several regions. For cedis it is the one with Ghana in it, never just the first in the list.
+   */
+  async regionIn(currency: string): Promise<MedusaRegion | null> {
+    const { regions } = await this.call<{ regions: MedusaRegion[] }>('/store/regions?limit=100');
+    const priced = regions.filter((r) => r.currency_code?.toUpperCase() === currency);
+    return (currency === 'GHS' ? priced.find((r) => r.countries?.some((c) => c.iso_2 === 'gh')) : undefined) ?? priced[0] ?? null;
   }
 
   /** Published products of the Matlao channel with region prices and sellable stock, at most `cap`. */

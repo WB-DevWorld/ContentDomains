@@ -48,7 +48,7 @@ export class ShopController {
   catalog(@Query() query: Record<string, unknown>) { return this.shop.discover(query ?? {}); }
 
   @Get('shop/products/:id')
-  product(@Param('id') id: string) { return this.shop.product(id); }
+  product(@Param('id') id: string, @Query('currency') currency?: string) { return this.shop.product(id, currency); }
 
   @Get('shop/bag')
   async bag(@Req() request: Request) { return this.shop.bag(await this.auth.requireAccount(request)); }

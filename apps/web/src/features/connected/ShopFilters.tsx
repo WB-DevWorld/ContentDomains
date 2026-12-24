@@ -8,11 +8,13 @@ type Props = {
   filters: ShopFilters; refine: Refine; typed: string; categories: string[]; pool: RefinableProduct[]; count: number; busy: boolean; error: string;
   /** Fewer than a handful of products needs no filters (EA-035): only categories and search stay. */
   simple: boolean; partner: boolean;
+  /** M-157: the price bands are in cedis, so they are left out while the shelf shows dollars. */
+  priceBands: boolean;
   onType(value: string): void; onSearch(): void; change(next: Partial<ShopFilters>): void; onRefine(next: Refine): void; onClear(): void;
 };
 
 /** Search, categories, sorting and filters for the shelf, the same at every size (M-144). */
-export default function ShopFilterBar({ filters, refine, typed, categories, pool, count, busy, error, simple, partner, onType, onSearch, change, onRefine, onClear }: Props) {
+export default function ShopFilterBar({ filters, refine, typed, categories, pool, count, busy, error, simple, partner, priceBands, onType, onSearch, change, onRefine, onClear }: Props) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   const facets = facetsOf(pool, filters.inStock);
@@ -42,7 +44,7 @@ export default function ShopFilterBar({ filters, refine, typed, categories, pool
     </div>
     {error && <p className="ms-fine" role="alert">{error}</p>}
     <div id={panel} className="shp-panel" hidden={simple || !open}>
-      {facets.bands.length > 0 && <fieldset><legend>Price</legend><div>{facets.bands.map(band => <label key={band.id}><input type="checkbox" checked={refine.prices.includes(band.id)} onChange={() => onRefine({ ...refine, prices: toggle(refine.prices, band.id) })} /><span>{band.label}</span></label>)}</div></fieldset>}
+      {priceBands && facets.bands.length > 0 && <fieldset><legend>Price</legend><div>{facets.bands.map(band => <label key={band.id}><input type="checkbox" checked={refine.prices.includes(band.id)} onChange={() => onRefine({ ...refine, prices: toggle(refine.prices, band.id) })} /><span>{band.label}</span></label>)}</div></fieldset>}
       {facets.options.map(facet => <fieldset key={facet.name}><legend>{facet.name}</legend><div>{facet.options.map(option => { const value = optionKey(facet.name, option); return <label key={value}><input type="checkbox" checked={refine.options.includes(value)} onChange={() => onRefine({ ...refine, options: toggle(refine.options, value) })} /><span>{option}</span></label>; })}</div></fieldset>)}
       {partner && <fieldset><legend>Sold by</legend><div>{([["all", "Everyone"], ["matlao", "Matlao shop"], ["flairoc", "FLAIROC"]] as const).map(([value, label]) => <label key={value}><input type="radio" name="shp-source" checked={filters.source === value} onChange={() => change({ source: value })} /><span>{label}</span></label>)}</div></fieldset>}
       <fieldset><legend>Availability</legend><div><label><input type="checkbox" checked={!filters.inStock} onChange={event => change({ inStock: !event.target.checked })} /><span>Show out of stock too</span></label></div></fieldset>
