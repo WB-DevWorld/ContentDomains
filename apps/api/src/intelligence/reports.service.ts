@@ -147,7 +147,8 @@ export class IntelReportsService {
       const figures = body.recount === true ? await countFigures(client, row.starts_on, row.ends_on) : json(row.matlao);
       // A line left out before stays left out when a later count finds it again.
       const before = json(row.left_out);
-      const lines = new Set(figures.flatMap((item) => item.rows.map((line) => lineKey(item, line))));
+      const keys = (counted: Figure[]) => counted.flatMap((item) => item.rows.map((line) => lineKey(item, line)));
+      const lines = new Set([...keys(figures), ...keys(json(row.matlao))]);
       if (!Array.isArray(body.leftOut)) throw new BadRequestException('Say which lines to leave out.');
       const leftOut = [...new Set(body.leftOut as string[])].filter((key) => lines.has(key));
       leftOut.push(...before.filter((key) => !lines.has(key)));

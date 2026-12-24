@@ -153,6 +153,13 @@ test('a place left out stays left out when its name is written differently later
   await sql.query("UPDATE places SET region_name='Oti' WHERE id=$1", [second]);
   const again: any = await service.save(admin, draft.id, { ...words, version: await version(), leftOut: [`prices:${second}`], recount: true });
   assert.equal(again.figures.find((item: any) => item.key === 'prices').rows[1].name, 'Osu, Accra, Oti');
+  // Left out in the same step as a count that finds too few people: still left out if it comes back.
+  await sql.query("UPDATE content_offerings SET status='archived' WHERE place_id=$1", [second]);
+  await service.save(admin, draft.id, { ...words, version: await version(), leftOut: [] });
+  const gone: any = await service.save(admin, draft.id, { ...words, version: await version(), leftOut: [`prices:${second}`], recount: true });
+  assert.deepEqual([gone.figures.find((item: any) => item.key === 'prices').rows.length, gone.leftOut], [1, [`prices:${second}`]]);
+  await sql.query("UPDATE content_offerings SET status='active' WHERE place_id=$1", [second]);
+  await service.save(admin, draft.id, { ...words, version: await version(), leftOut: [`prices:${second}`], recount: true });
   assert.deepEqual((await service.read(admin, draft.id)).figures.find((item: any) => item.key === 'prices')!.rows.map((row: any) => row.name), ['Osu, Accra, Greater Accra']);
 });
 
