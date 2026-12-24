@@ -10,6 +10,7 @@ import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import "./intelligence.css";
 import { QuickQuestion } from "./QuickQuestion";
+import { ReportShelf } from "./IntelligenceReport";
 
 // Data & Intelligence plans (M-135): a separate, self-serve range for marketers, researchers,
 // sales teams, consultants and investors. Anyone can read the plans; the account owner buys a
@@ -77,9 +78,11 @@ export default function Intelligence() {
     {mine?.subscription && <section className="mb-card di-current" aria-labelledby="di-current">
       <h2 id="di-current">Your plan</h2>
       {mine.subscription.status === "active"
-        ? <p><strong>{mine.subscription.name}</strong> is paid through <strong>{intelDate(mine.subscription.paidThrough)}</strong>. It does not renew by itself; buy another term below to keep it. Reports and dashboards appear here as they are published.</p>
+        ? <p><strong>{mine.subscription.name}</strong> is paid through <strong>{intelDate(mine.subscription.paidThrough)}</strong>. It does not renew by itself; buy another term below to keep it. Reports appear below as they are published.</p>
         : <p>Your <strong>{mine.subscription.name}</strong> plan ended on {intelDate(mine.subscription.paidThrough)}. Buy a new term below whenever you need it.</p>}
     </section>}
+
+    <ReportShelf canRead={mine?.subscription?.status === "active"} />
 
     <section aria-labelledby="di-plans">
       <div className="di-plans-head">

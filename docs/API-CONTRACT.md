@@ -993,6 +993,12 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 | `POST /api/intelligence/invoices/:id/simulate` | Owner, CSRF, staging only | Records a labelled simulated payment. |
 | `DELETE /api/intelligence/invoices/:id` | Owner, CSRF | Cancels a waiting invoice. |
 | `GET /api/intelligence/paystack/callback?reference=` | Anyone (Paystack's return) | Verifies, applies once, 303 to `/intelligence/?payment=paid|pending|review|unknown`. Webhooks use `POST /api/billing/paystack/webhook`, which passes `mtl-intel-` references on. |
+| `GET /api/intelligence/reports` | Anyone | M-156: published reports, newest first: `{staging, reports: [{id, kind, period, title, summary, publishedAt}]}`. |
+| `GET /api/intelligence/reports/:id` | Accounts with an active plan; admins also read drafts | The report plus `draft`, `staging`, `countedAt`, `minimumGroup`, `figures[]` (`key`, `title`, `about`, `note` when there is no figure for another reason than too few people, `currency`, `tooSmall` lines, `rows[] {name, people, low, high}`) and `findings[]` (`heading`, `text`, `source`, `url`, `date`). Every `people` is at least 50 and rounded down to ten. 403 without a plan, 404 for a draft. |
+| `GET /api/admin/intelligence/reports` | Admin | Drafts and published reports, with `version`, `announced`, `leftOut` and how many lines were too small. |
+| `POST /api/admin/intelligence/reports` `{kind: "month"|"quarter", start: "YYYY-MM"}` | Admin, CSRF | Counts a finished period and starts a draft. One report for each period. |
+| `PUT` / `DELETE /api/admin/intelligence/reports/:id` | Admin, CSRF | Changes a draft: `{version, title, summary, findings, leftOut, recount}`; figures sent by the page are ignored. 409 when someone else changed it. Deletes a draft that plan holders were never told about. |
+| `POST /api/admin/intelligence/reports/:id/publish` `{version}`, `/withdraw` | Admin, recent password | Publishes, telling plan holders once, or takes the report back to draft. |
 | `GET /api/admin/intelligence` | Admin | Settings, server state, totals (paid and simulated), plan holders, invoices (needs-review first). |
 | `PUT /api/admin/intelligence/settings` | Admin, recent password | Saves plans, prices, switches and the invoice seller block; audited `admin.intelligence_changed`. |
 | `POST /api/admin/intelligence/invoices/:id/check` | Admin, CSRF | Verifies the Paystack transaction now. |

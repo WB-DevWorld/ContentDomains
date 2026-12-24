@@ -256,3 +256,14 @@ test('seats bought while the worker is running keep the people they pay for', as
   await extraSeatsTick(database, () => times.shift() ?? Date.parse('2032-02-05T00:00:30Z'));
   assert.equal(await team.people(), 4);
 });
+
+test('a team that cannot be settled never holds up the others', async () => {
+  const [broken, fine] = [await guild(), await guild()];
+  for (const team of [broken, fine]) { await team.buy(1, '2033-01-01T00:00:00Z'); await team.add(1); }
+  const partly: any = { ...sql, transaction: (fn: any) => pg.transaction((tx) => {
+    const real = client(tx);
+    return fn({ query: async (statement: string, params: unknown[] = []) => { if (params[0] === broken.id) throw new Error('broken'); return real.query(statement, params); } });
+  }) };
+  for (const day of ['2033-02-01T00:00:00Z', '2033-02-05T00:00:00Z']) await extraSeatsTick(partly, () => Date.parse(day));
+  assert.deepEqual([await broken.people(), await fine.people()], [2, 1]);
+});

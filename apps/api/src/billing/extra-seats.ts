@@ -186,7 +186,7 @@ export async function extraSeatsTick(db: DatabaseService, clock: () => number = 
       const did = await db.transaction((client) => settleEnded(client, team.account_id, onSale, clock));
       result.ended += did.ended;
       result.freed += did.freed;
-    } catch (error) { logEvent({ level: 'error', event: 'extra_team_seats_failed', reason: (error as Error).message }); }
+    } catch (error) { logEvent({ level: 'error', event: 'extra_team_seats_team_failed', account: team.account_id, reason: (error as Error).message }); }
   }
   return result;
 }
