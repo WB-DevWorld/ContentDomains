@@ -516,6 +516,9 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ct-settings-list small { color: var(--muted); font-size: .8rem; line-height: 1.5; }
 .ct-settings-list .ct-text-link { flex: none; }
 .ct-seat-list button { flex: none; min-height: 44px; }
+.ct-extra-seats { margin-top: var(--space-6); }
+.ct-extra-seats form { margin-top: var(--space-5); }
+.ct-extra-seats h3, .ct-extra-seats h4 { margin: 0 0 var(--space-2); font-size: 1rem; }
 .ct-switch { flex: none; position: relative; width: 46px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: #d9cfd4; transition: background 150ms; }
 .ct-switch span { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: white; box-shadow: 0 1px 2px #0003; transition: transform 150ms; }
 .ct-switch[aria-checked="true"] { background: var(--plum); }

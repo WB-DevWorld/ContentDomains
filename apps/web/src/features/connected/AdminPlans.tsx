@@ -18,7 +18,7 @@ type PlanSettings = { currency: string; termsVersion: number; plans: Record<stri
 type Provider = "woocommerce" | "paystack" | "medusa";
 type Billing = { reminderDays: number[]; graceDays: number; cleanupDays: number; intervals: Record<Interval, boolean>; checkoutEnabled: boolean };
 // M-131: monthly Promote credit per plan and the extra-seat price, in pesewas.
-type Business = { currency: string; promoteCreditMinor: Record<"Pro" | "Max" | "Ultra", number>; extraSeatMinor: number };
+type Business = { currency: string; promoteCreditMinor: Record<"Pro" | "Max" | "Ultra", number>; extraSeatMinor: number; extraSeatsOnSale: boolean };
 const CREDIT_PLANS = ["Pro", "Max", "Ultra"] as const;
 const cedis = (minor: number) => String(minor / 100);
 const pesewas = (value: string) => Math.round(Number(value) * 100);
@@ -160,7 +160,8 @@ function AdminPlansContent() {
         {CREDIT_PLANS.map(plan => <label key={plan} className="ct-field">{plan} Promote credit a month<input type="number" min={0} step="0.01" value={cedis(business.promoteCreditMinor[plan])} onChange={event => setBusiness({ ...business, promoteCreditMinor: { ...business.promoteCreditMinor, [plan]: pesewas(event.target.value) } })} /></label>)}
         <label className="ct-field">Extra team seat a month<input type="number" min={0} step="0.01" value={cedis(business.extraSeatMinor)} onChange={event => setBusiness({ ...business, extraSeatMinor: pesewas(event.target.value) })} /></label>
       </div>
-      <small className="ap-hint">The seat price is shown on the plans page. Each plan’s own seats are enforced. Extra seats are not sold yet, so nobody is charged.</small>
+      <label className="ap-switch"><input type="checkbox" checked={business.extraSeatsOnSale} onChange={event => setBusiness({ ...business, extraSeatsOnSale: event.target.checked })} /> Sell extra team seats</label>
+      <small className="ap-hint">The seat price is shown on the plans page. While this is on, an organisation’s owner can buy seats for 1, 3 or 12 months from the organisation’s wallet, in Account. Turning it off stops new purchases; seats already paid for stay until they end.</small>
       <div className="ap-save">
         <button className="ct-button" type="button" disabled={!businessDirty || busy !== ""} onClick={() => void run("business", "/api/admin/billing/business", "PUT", business, "Business extras saved.")}>{busy === "business" ? "Saving…" : "Save business extras"}</button>
         {businessDirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setBusiness(structuredClone(view.business!))}>Undo changes</button>}

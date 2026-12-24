@@ -1906,3 +1906,19 @@ The owner asked for everything that does not need them to be finished. These are
 - **The wallet tick belongs to one exact amount (EA-133, XL-018).** Any change of amount clears it.
 - **Staff pages no longer show decision numbers.**
 - **The shop front and orders pages were looked at and left alone.** They were already clear, and another change to the shop pages (M-157) was under way.
+
+## M-156 · 24 December 2026 · Extra team seats can be bought, once the owner switches them on
+
+**Authority:** the owner, 24 December 2026, asked for everything that does not need them to be built. The price, about GHS 20 a month for each seat, is from M-131 and still needs their confirmation, so selling is off. The rest are the agent's choices and open to change.
+
+- **Off by default.** An admin turns on "Sell extra team seats" in Admin › Plans. Until then nothing about buying shows, and the plans page still says seats will cost GHS 20 once they can be bought.
+- **Paid from the organisation's Matlao wallet**, by one of its owners, for 1, 3 or 12 months at the same monthly price. No payment provider code is touched, so the work on plan payments through Medusa (M-150) is separate. The wallet's own switch for paying plans applies.
+- **Prepaid, like the wallet itself:** nothing renews by itself and nothing is refunded. Owners are reminded 7 days and 1 day before seats end, and can keep them for longer; the new time starts when the old one ends.
+- **When paid seats end, nobody leaves for 3 days after the owners are told,** to the end of the third day in Accra. Then the last people to join leave, at most as many as the paid seats fell by. Seats bought in place of others count once, and a purchase that ends later gives no more time to seats that ended before it. Owners always stay. People who leave are told, and their own account is unchanged. People who are over the limit for another reason, such as a smaller plan, still stay (M-146).
+- Known limits, when extra seats end close to a move to a smaller plan. They never take more people than the seats that ended, or than the team is over:
+  - Buying new seats while the old ones still run counts as having both, so people can leave when the old ones end. "Keep for longer" avoids it.
+  - If the plan shrinks during the 3 days, more people can leave than the notice counted.
+  - A team already over its smaller plan that buys extra seats can lose that many people when those seats end.
+- **A purchase is paid once.** The page sends its own id for each payment and the total it showed; a second tap returns the same purchase and a changed price is refused.
+- **In the revenue report extra seats count as plan money.** At most 100 extra seats for one organisation.
+- **Before switching it on:** the wallet rules page says wallet money pays for plans and promotions; add team seats there.
