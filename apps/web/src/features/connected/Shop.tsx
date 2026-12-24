@@ -24,6 +24,7 @@ import { setGuestQuantity } from "./shop-local";
 import { useShopSaves } from "./ShopSaves";
 import { OrderHelp, PayingMeans, ReturnsPromise } from "./ShopPromise";
 import { isSavedMessage } from "./shop-saves";
+import type { Fact } from "./shop-facts";
 import { canReview, checkedMessage, orderSteps } from "./shop-journey";
 import { CheckoutSteps, DeliveryChoices, DeliveryChosen, DeliveryFields, PaymentChoices, ReceiptName, type PayWith } from "./ShopCheckout";
 import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
@@ -36,7 +37,9 @@ import { MOMO_REVIEW, afterPayment } from "./shop-momo";
 export type Product = {
   id: string; title: string; description: string; category: string; price: number; currency: string; stock: number; image: string | null; pickup: boolean; sample: boolean;
   /** M-075 detail fields; optional so an older API answer still renders. */
-  images?: { src: string; alt: string }[]; details?: string; sku?: string | null; attributes?: { name: string; options: string[] }[]; categories?: string[]; createdAt?: string | null;
+  images?: { src: string; alt: string }[]; details?: string; sku?: string | null; attributes?: Fact[]; categories?: string[]; createdAt?: string | null;
+  /** M-161: the price before a sale, and what one of it is when that is not one piece. On a variable product each version has its own. */
+  was?: number; unit?: string;
   /** M-077: a variable product; price is then its lowest buyable price, shown as "From". */
   variable?: boolean; variationAttributes?: ShopOption[]; variations?: ShopVariation[];
   /**
