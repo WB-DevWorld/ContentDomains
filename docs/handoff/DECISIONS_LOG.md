@@ -1984,7 +1984,8 @@ The owner asked for everything that does not need them to be finished. These are
 
 **Authority:** the owner asked all teams on 24 December 2026 to question the present design openly on GitHub and to leave a decision record for each large choice. **The records are proposals. The owner has not approved the target.** Matlao's own part is in [this folder](../research/architecture-debate-2026-12/README.md); the records 0016 to 0044 are kept once, in CETECH-ERPNext (0042 and 0043 are Matlao's).
 
-- **Matlao's position: it owns posts, tags, reviews and its order copy, and reads everything else.** It writes no product fact, sets no price and holds no stock. This is how it works today, except that tags in posts don't exist yet.
+- **Matlao's position for products sold in the shop: it owns posts, tags, reviews and its order copy, and reads everything else.** For these it writes no product fact, sets no price and holds no stock. This is how it works today, except that tags in posts don't exist yet.
+- **The exception: members' own products and services** (`content_offerings`), with their words and price, are kept in Matlao. The target doesn't yet say what happens to them.
 - **Proposed: a review also keeps the order line.** It keeps the order and the product today. With the line, a wrong join of two products can be taken back without a person sorting reviews.
 - **Proposed: goods of outside sellers start on the seller's own page.** A shared page needs barcode, brand, contents and pack to agree, or the maker's yes. Joining needs proof; leaving needs nobody's permission. A seller who leaves gets a copy of their orders, and the orders and reviews stay (AccessLobby's change).
 - **Proposed: a product in a post is a record that points to the offer.** Price and stock are asked for when shown. The rule that a post shows only its author's own product stands.
