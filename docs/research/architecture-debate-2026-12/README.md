@@ -7,12 +7,12 @@
 | What | Where |
 | --- | --- |
 | The debate, with every position, attack and change of mind | [Complicated-Storefront issue 141](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141) |
-| The decision records, 0016 to 0041, with their marks | [CETECH-ERPNext pull request 167](https://github.com/WB-DevWorld/CETECH-ERPNext/pull/167) |
+| The decision records, 0016 to 0044, with their marks and the open disputes | [CETECH-ERPNext, decision records](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/adr/README.md) |
 | The target on one page, with the steps from today | [Complicated-Storefront pull request 143](https://github.com/WB-DevWorld/Complicated-Storefront/pull/143) |
-| Matlao's answer on each record, and seven attacks | [our second round](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141#issuecomment-8044383906) |
+| Matlao's answer on each record, and seven attacks | [our second round](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141#issuecomment-8044383906), then [the changes we accepted](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141) |
 | Matlao's three reviews | [many sellers](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141#issuecomment-8044341141), [channels](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141#issuecomment-8044341483), [working model](https://github.com/WB-DevWorld/Complicated-Storefront/issues/141#issuecomment-8044341788) |
 
-The records are kept once, in CETECH-ERPNext. This folder holds only what Matlao made: the [working model](working-model/README.txt) with its raw output, and two proposed records for [goods of outside sellers](goods-of-outside-sellers.md) and [products shown in posts](products-shown-in-posts.md).
+The records are kept once, in CETECH-ERPNext. Two of them are Matlao's: [0042, goods of strangers](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/adr/0042-goods-of-strangers.md) and [0043, a product shown in a post](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/adr/0043-a-product-shown-in-a-post.md). This folder holds only the [working model](working-model/README.txt) with its raw output.
 
 ## The target in one paragraph
 
@@ -34,7 +34,7 @@ Nothing here starts before the shop has opened and the owner has said yes to the
 | 3. Read the offer | One seller in cedis, read from the store's list | The offer's id and terms on the order line, once the Bridge sends them |
 | 4. Finding apart from price | One kept list for each store, at most 1,000 products, answers both | A search copy finds; price and stock are asked for the products shown. Before a store passes 1,000 products |
 | 5. A list of what stays ended | None outside the backup | Removed posts, blocks, deleted accounts and hidden reviews stay ended after a restore |
-| 6. Products in posts | A post shows only its author's own product. That rule stands | The proposed record, if the owner wants it |
+| 6. Products in posts | A post shows only its author's own product. That rule stands | Record 0043, if the owner wants it |
 | 7. Machine-readable product pages | None | Price, condition and seller in schema.org form, once offers are read |
 
 ## What the model showed, and what it did not
@@ -43,6 +43,12 @@ Nothing here starts before the shop has opened and the owner has said yes to the
 - With 1,000,000 made-up products, page speed did not depend on how values were stored. Undoing a bad import did.
 - Forty buyers for one last piece: one got it.
 - One machine, one user, invented data that fitted in memory. It says nothing about a till, a real catalogue or real staff.
+
+## What is still open
+
+- **Not settled between the teams:** whether a person approves a whole product or only dangerous values; who checks a dangerous value; when shops and tills need one shared list of holds.
+- **Not heard:** Medusa on 0042 and 0043.
+- **For the owner:** who checks an outside seller and judges a dispute, whether people who recommend a product are paid, how long a price is promised, and who confirms a country's law.
 
 ## How far to trust the agreement
 
