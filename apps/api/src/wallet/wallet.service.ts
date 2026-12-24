@@ -38,7 +38,7 @@ const uuid = (value: unknown, label: string) => {
 };
 
 const ENTRY_LABEL: Record<string, string> = {
-  top_up: 'Top-up', plan: 'Plan payment', promotion: 'Promotion payment', campaign_credit: 'Campaign credit', adjustment: 'Adjustment by Matlao', forfeit: 'Removed', store_fee: 'Store fee', store_fee_refund: 'Store fee returned',
+  top_up: 'Top-up', plan: 'Plan payment', promotion: 'Promotion payment', campaign_credit: 'Campaign credit', adjustment: 'Adjustment by Matlao', forfeit: 'Removed', store_fee: 'Store fee', store_fee_refund: 'Store fee returned', extra_seats: 'Extra team seats',
 };
 
 export const WALLET_RULES = [
@@ -396,7 +396,7 @@ export class WalletService {
       `SELECT currency, simulated,
          coalesce(sum(amount_minor),0)::text AS balance,
          coalesce(sum(amount_minor) FILTER (WHERE kind='top_up'),0)::text AS topped_up,
-         coalesce(-sum(amount_minor) FILTER (WHERE kind IN ('plan','promotion','store_fee','store_fee_refund')),0)::text AS spent,
+         coalesce(-sum(amount_minor) FILTER (WHERE kind IN ('plan','promotion','store_fee','store_fee_refund','extra_seats')),0)::text AS spent,
          coalesce(sum(amount_minor) FILTER (WHERE kind IN ('campaign_credit','adjustment','forfeit')),0)::text AS credited,
          count(DISTINCT account_id)::text AS accounts
        FROM wallet_entries GROUP BY currency, simulated ORDER BY simulated, currency`);

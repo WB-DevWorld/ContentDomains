@@ -289,7 +289,7 @@ function MembershipContent() {
           {(data.features ?? []).filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{choices.map(item => { const has = row.from !== null && PLAN_ORDER.indexOf(item.plan) >= PLAN_ORDER.indexOf(row.from); return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{has ? <span aria-label="Included">✓</span> : <span aria-label="Not included">–</span>}</td>; })}</tr>)}
         </tbody>
       </table></div>
-      {audience === "businesses" && data.business && <p className="mb-fine">Extra team seats will cost {money(data.business.currency, data.business.extraSeatMinor / 100)} a month each{data.business.seatsCharged ? "" : " once they can be bought. For now, a bigger plan gives more"}.</p>}
+      {audience === "businesses" && data.business && <p className="mb-fine">Extra team seats {data.business.seatsCharged ? "cost" : "will cost"} {money(data.business.currency, data.business.extraSeatMinor / 100)} a month each{data.business.seatsCharged ? ". An organisation’s owner adds them in Account, under Team seats" : " once they can be bought. For now, a bigger plan gives more"}.</p>}
     </section>
 
     <details className="mb-card">

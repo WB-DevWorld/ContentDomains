@@ -6,8 +6,9 @@ import type { SqlClient } from '../database.js';
 // - promoteCreditMinor: monthly Promote credit per plan, in pesewas. It is not wallet money:
 //   it pays for Promote only, is never cashed out and lapses at the end of each calendar month.
 //   Only plans that are paid for (an active or grace subscription) receive it.
-// - extraSeatMinor: monthly price of one extra team seat. Shown on the plans page; not charged
-//   until extra seats are sold (the plan's own seats are enforced, M-146).
+// - extraSeatMinor: monthly price of one extra team seat. Shown on the plans page.
+// - extraSeatsOnSale: whether organisations can buy extra seats (M-156). Off until an admin
+//   switches it on, once the owner has confirmed the price.
 
 export const CREDIT_PLANS = ['Pro', 'Max', 'Ultra'] as const;
 export type CreditPlan = (typeof CREDIT_PLANS)[number];
@@ -16,12 +17,14 @@ export type BusinessSettings = {
   currency: 'GHS';
   promoteCreditMinor: Record<CreditPlan, number>;
   extraSeatMinor: number;
+  extraSeatsOnSale: boolean;
 };
 
 export const DEFAULT_BUSINESS_SETTINGS: BusinessSettings = {
   currency: 'GHS',
   promoteCreditMinor: { Pro: 3000, Max: 10000, Ultra: 25000 },
   extraSeatMinor: 2000,
+  extraSeatsOnSale: false,
 };
 
 const MAX_MINOR = 10_000_000;
@@ -40,7 +43,12 @@ export function parseBusinessSettings(value: unknown): BusinessSettings {
   if (!credit) throw new BadRequestException('Give the monthly Promote credit for Pro, Max and Ultra.');
   const promoteCreditMinor = {} as Record<CreditPlan, number>;
   for (const plan of CREDIT_PLANS) promoteCreditMinor[plan] = minor(credit[plan], `${plan} Promote credit`);
-  return { currency: 'GHS', promoteCreditMinor, extraSeatMinor: minor(body.extraSeatMinor, 'Extra seat price') };
+  const extraSeatMinor = minor(body.extraSeatMinor, 'Extra seat price');
+  // Settings saved before M-156 do not say: not on sale.
+  const extraSeatsOnSale = body.extraSeatsOnSale ?? false;
+  if (typeof extraSeatsOnSale !== 'boolean') throw new BadRequestException('Say whether extra team seats are on sale.');
+  if (extraSeatsOnSale && extraSeatMinor === 0) throw new BadRequestException('Give a price above 0 before putting extra team seats on sale.');
+  return { currency: 'GHS', promoteCreditMinor, extraSeatMinor, extraSeatsOnSale };
 }
 
 export type LoadedBusinessSettings = { settings: BusinessSettings; updated: { by: string | null; at: string } | null };

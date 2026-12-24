@@ -28,6 +28,10 @@ export class BillingController {
   @HttpCode(200)
   async choose(@Req() request: Request, @Body() body: unknown) { return this.billing.choose(await this.auth.assertMutation(request), body); }
 
+  @Post('billing/extra-seats')
+  @HttpCode(200)
+  async buyExtraSeats(@Req() request: Request, @Body() body: unknown) { return this.billing.buyExtraSeats(await this.auth.assertMutation(request), body); }
+
   @Get('billing/invoices/:id')
   async invoice(@Req() request: Request, @Param('id') id: string) { return this.billing.invoice(await this.auth.requireAccount(request), id); }
 

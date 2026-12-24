@@ -21,7 +21,8 @@ import { dutiesOf } from './staff-duties.js';
 import { deviceName } from './device-name.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
 import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
-import { allowance, loadSettings } from '../billing/plan-settings.js';
+import { extraSeatsView } from '../billing/extra-seats.js';
+import { freeSeat, lockTeam, teamSeats } from './team-seats.js';
 import { loadCountrySettings, networkCountry, signupRule, type SignupRule } from '../countries/country-settings.js';
 
 export interface AuthRequest {
@@ -810,7 +811,7 @@ export class AuthService {
     if (membership.suspended) throw new ForbiddenException('This organisation is suspended in AccessLobby, so nobody can act for it now.');
     const role = ORGANIZATION_ROLES[membership.role];
     return this.db.transaction(async tx => {
-      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['organization\n' + organizationId]);
+      await lockTeam(tx, organizationId);
       let account = (await tx.query<{ id: string }>('SELECT id FROM accounts WHERE accesslobby_organization_id=$1', [organizationId])).rows[0]?.id;
       if (account) await tx.query("UPDATE accounts SET display_name=$2 WHERE id=$1 AND display_name_source='accesslobby' AND display_name IS DISTINCT FROM $2", [account, membership.name]);
       if (!account) {
@@ -822,9 +823,9 @@ export class AuthService {
       }
       // Team seats (M-146): someone new needs a free one. People already in stay when a plan
       // gets smaller, and an owner always gets in. The lock above keeps two from sharing the last.
-      const seats = await this.teamSeats(tx, account);
+      const seats = await teamSeats(tx, account);
       if (membership.role !== 'owner' && seats.used >= seats.limit && !seats.people.some(person => person.id === session.identity_id)) {
-        throw new ForbiddenException('All of this organisation’s team seats are taken. Ask an owner to free one, or to choose a bigger plan for the organisation.');
+        throw new ForbiddenException('All of this organisation’s team seats are taken. Ask an owner to free one or to get more seats.');
       }
       await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,$3) ON CONFLICT(identity_id,account_id) DO UPDATE SET role=excluded.role', [session.identity_id, account, role]);
       await tx.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1', [session.id, account]);
@@ -833,16 +834,6 @@ export class AuthService {
       rememberOrganizationCheck(session.id + ':' + account, role);
       return { accountId: account, organizationId, role: membership.role };
     });
-  }
-
-  /** Everyone who has opened the organisation in Matlao holds one of its plan's team seats. */
-  private async teamSeats(client: Pick<SqlClient, 'query'>, accountId: string) {
-    const [{ plans }, account, people] = [await loadSettings(client),
-      await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1', [accountId]),
-      await client.query<{ id: string; display_name: string; role: string }>(
-        `SELECT i.id,home.display_name,m.role FROM account_memberships m JOIN identities i ON i.id=m.identity_id JOIN accounts home ON home.id=i.account_id
-         WHERE m.account_id=$1 ORDER BY (m.role='owner') DESC,(m.role='editor') DESC,home.display_name,i.id`, [accountId])];
-    return { limit: allowance(plans, account.rows[0]?.plan ?? 'Free', 'organizationSeats'), used: people.rows.length, people: people.rows };
   }
 
   private async asOrganizationOwner(req: AuthRequest, mutation: boolean): Promise<SessionRow> {
@@ -855,9 +846,10 @@ export class AuthService {
   /** Who holds a team seat, for the organisation's owners (M-146). */
   async organizationSeats(req: AuthRequest) {
     const session = await this.asOrganizationOwner(req, false);
-    const seats = await this.teamSeats(this.db, session.active_account_id);
+    const seats = await teamSeats(this.db, session.active_account_id);
     return { limit: seats.limit, used: seats.used, people: seats.people.map(person => ({
-      id: person.id, name: person.display_name, role: person.role, you: person.id === session.identity_id })) };
+      id: person.id, name: person.display_name, role: person.role, you: person.id === session.identity_id })),
+      extra: await extraSeatsView(this.db, session.active_account_id) };
   }
 
   /**
@@ -872,14 +864,8 @@ export class AuthService {
     if (person.toLowerCase() === session.identity_id) throw new BadRequestException('You can’t free your own seat.');
     const account = session.active_account_id;
     return this.db.transaction(async tx => {
-      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['organization\n' + session.organization_id]);
-      const held = (await tx.query<{ role: string }>('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2 RETURNING role', [person, account])).rows[0];
-      if (held) {
-        await tx.query('DELETE FROM push_subscriptions WHERE identity_id=$1 AND account_id=$2', [person, account]);
-        await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
-          [randomUUID(), session.identity_id, account, 'organization.seat_freed', person, JSON.stringify({ role: held.role })]);
-      }
-      return { freed: Boolean(held) };
+      await lockTeam(tx, session.organization_id!);
+      return { freed: await freeSeat(tx, account, person, session.identity_id) };
     });
   }
 

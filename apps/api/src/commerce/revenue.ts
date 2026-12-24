@@ -60,6 +60,10 @@ export class RevenueService {
          SELECT 'plans' AS stream, i.simulated, i.account_id, i.paid_at AS at, i.currency::text AS currency, i.amount
            FROM billing_invoices i WHERE i.status='paid' AND i.paid_at >= $1 AND i.paid_at < $2
          UNION ALL
+         -- Extra team seats are plan money (M-156).
+         SELECT 'plans', x.simulated, x.account_id, x.created_at, x.currency::text, x.total_minor/100.0
+           FROM extra_team_seats x WHERE x.created_at >= $1 AND x.created_at < $2
+         UNION ALL
          SELECT 'goods', o.simulated, o.account_id, o.goods_paid_at, o.currency::text, o.goods_total
            FROM shop_orders o WHERE o.goods_paid_at >= $1 AND o.goods_paid_at < $2
          UNION ALL

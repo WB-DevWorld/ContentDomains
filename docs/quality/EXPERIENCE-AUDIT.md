@@ -165,6 +165,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-127 | Feed at 1024 px | Responsive | The page is 3 px wider than the screen. | S4 | Open, seen on staging 23 Dec. |
 | EA-128 | Comments, enquiries, Data & Intelligence plans | Journey | "Sign in to comment", "Sign in to enquire" and "Sign in to buy" gave a newcomer no way to create an account there. | S3 | Fixed in source 23 Dec (M-153 addendum): one "New to Matlao? Create an account" line with the terms per area, back to the same place. |
 | EA-129 | Posts shared by link only | Journey | Signing in to comment, reply, enquire or report led back to the post without its link key, so the post would not open. | S2 | Fixed in source 23 Dec (M-153 addendum): the key is kept, as the header and Save already did. Read in code and tested; not tried with a real link-only post. |
+| EA-150 | Account, Team seats | Function | A full organisation could only choose a bigger plan; one more person could not be added on its own. | S3 | Built 24 Dec, switched off (M-156): extra seats from the wallet, with the total, the wallet's balance and what happens at the end shown before paying. Looked at 390 and 1440 px with a stand-in API. |
 
 ## Design decisions recorded here
 

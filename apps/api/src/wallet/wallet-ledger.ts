@@ -29,7 +29,7 @@ export const DEFAULT_WALLET_SETTINGS: WalletSettings = {
   payPromotions: true,
 };
 
-export type WalletEntryKind = 'top_up' | 'plan' | 'promotion' | 'campaign_credit' | 'adjustment' | 'forfeit' | 'store_fee' | 'store_fee_refund';
+export type WalletEntryKind = 'top_up' | 'plan' | 'promotion' | 'campaign_credit' | 'adjustment' | 'forfeit' | 'store_fee' | 'store_fee_refund' | 'extra_seats';
 
 type Query = Pick<SqlClient, 'query'>;
 

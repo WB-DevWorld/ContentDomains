@@ -132,7 +132,8 @@ function OrganizationTypeForm() {
   </section>;
 }
 
-type Seats = { limit: number; used: number; people: { id: string; name: string; role: "owner" | "editor" | "viewer"; you: boolean }[] };
+type ExtraSeats = { onSale: boolean; reason: string | null; seatMinor: number; currency: string; terms: number[]; maximum: number; balanceMinor: number; lots: { id: string; seats: number; until: string }[]; graceUntil: string | null };
+type Seats = { limit: number; used: number; people: { id: string; name: string; role: "owner" | "editor" | "viewer"; you: boolean }[]; extra?: ExtraSeats | null };
 const SEAT_ROLE: Record<Seats["people"][number]["role"], string> = { owner: "Owner", editor: "Administrator", viewer: "Member" };
 
 /** Who acts for the organisation in Matlao, and freeing a seat, for its owners (M-146). */
@@ -160,14 +161,70 @@ function TeamSeats() {
     <p className="ct-field-note">Everyone who has opened this organisation in Matlao uses one seat. To add someone, invite them to the organisation in AccessLobby; they then open it from their own Matlao account.</p>
     {seats.error ? <p className="ct-error-text" role="alert">{seats.error} <button type="button" className="ct-text-button" onClick={seats.reload}>Try again</button></p> : !data ? <p className="ct-muted">Opening your team…</p> : <>
       <p><strong>{data.used} of {data.limit} {data.limit === 1 ? "seat" : "seats"} used</strong>{data.used >= data.limit && <> · <Link className="ct-text-link" href="/plans/">See plans with more seats</Link></>}</p>
-      {data.used > data.limit && <p className="ct-field-note">Everyone here keeps their seat. Nobody new can join until there is room.</p>}
+      {data.used > data.limit && <p className="ct-field-note">{data.extra?.graceUntil ? `Some of your extra seats have ended. ${data.extra.onSale ? "Buy seats or free some" : "Free some seats or choose a bigger plan"} by ${seatDay(data.extra.graceUntil)}, or the last people to join will lose their seat.` : "Everyone here keeps their seat. Nobody new can join until there is room."}</p>}
       <ul className="ct-settings-list ct-seat-list">{data.people.map(person => <li key={person.id}>
         <div><strong>{person.name}</strong><small>{SEAT_ROLE[person.role]}{person.you ? " · you" : ""}</small></div>
         {!person.you && <button type="button" className="ct-text-button" disabled={Boolean(busy)} onClick={() => void free(person)}>{busy === person.id ? "Freeing…" : "Free up seat"}<span className="sf-sr"> held by {person.name}</span></button>}
       </li>)}</ul>
       {data.people.length > 1 && <p className="ct-field-note">Freeing a seat stops that person acting for the organisation now. To keep them out, remove them in AccessLobby too. An owner can always come back.</p>}
+      {data.extra && <ExtraTeamSeats extra={data.extra} onBought={message => { setIssue(""); setNote(message); seats.reload(); requestAnimationFrame(() => result.current?.focus()); }} />}
     </>}
     <p ref={result} tabIndex={-1} role="status" className="ct-field-note">{note}</p>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
   </section>;
+}
+
+const seatDay = (value: string) => new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Accra" });
+const seatCount = (count: number) => `${count} extra ${count === 1 ? "seat" : "seats"}`;
+
+/** Seats on top of the plan's, paid from the organisation's wallet (M-156). Shown once they are on sale or paid for. */
+function ExtraTeamSeats({ extra, onBought }: { extra: ExtraSeats; onBought: (message: string) => void }) {
+  const { session } = useSession();
+  // Closed, buying new seats, or keeping paid ones for longer. The id is this one payment's: trying again after a lost answer never pays twice.
+  const [form, setForm] = useState<{ id: string; keep: ExtraSeats["lots"][number] | null; seats: string; months: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const money = (minor: number) => `${extra.currency} ${(minor / 100).toFixed(2)}`;
+  const start = (keep: ExtraSeats["lots"][number] | null) => { setIssue(""); setForm({ id: crypto.randomUUID(), keep, seats: "1", months: 1 }); requestAnimationFrame(() => heading.current?.focus()); };
+  const change = (part: { seats?: string; months?: number }) => { setIssue(""); setForm(now => now && { ...now, ...part, id: crypto.randomUUID() }); };
+  const seats = form ? form.keep?.seats ?? Number(form.seats) : 0;
+  const valid = Number.isInteger(seats) && seats >= 1 && seats <= extra.maximum;
+  const total = form && valid ? extra.seatMinor * seats * form.months : 0;
+  const short = total > extra.balanceMinor;
+  async function pay() {
+    if (!session || !form || !valid || short || busy) return;
+    setBusy(true); setIssue("");
+    try {
+      const done = await api<{ message: string }>("/api/billing/extra-seats", { method: "POST", csrfToken: session.csrfToken, body: { id: form.id, months: form.months, totalMinor: total, ...(form.keep ? { renews: form.keep.id } : { seats }) } });
+      setForm(null);
+      onBought(done.message);
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <div className="ct-extra-seats">
+    <h3>Extra seats</h3>
+    {extra.lots.length > 0 && <ul className="ct-settings-list ct-seat-list">{extra.lots.map(lot => <li key={lot.id}>
+      <div><strong>{seatCount(lot.seats)}</strong><small>Paid until {seatDay(lot.until)}</small></div>
+      {extra.onSale && <button type="button" className="ct-text-button" disabled={busy} onClick={() => start(lot)}>Keep for longer<span className="sf-sr">: {seatCount(lot.seats)} paid until {seatDay(lot.until)}</span></button>}
+    </li>)}</ul>}
+    {!extra.onSale ? extra.lots.length > 0 && <p className="ct-field-note">{extra.reason}</p> : !form ? <>
+      <p className="ct-field-note">{money(extra.seatMinor)} a month for each seat, on top of your plan’s seats.</p>
+      <p><button type="button" className="ct-button ct-button-soft" onClick={() => start(null)}>Add extra seats</button></p>
+    </> : <form onSubmit={event => { event.preventDefault(); void pay(); }}>
+      <h4 ref={heading} tabIndex={-1}>{form.keep ? `Keep ${seatCount(form.keep.seats)} for longer` : "Add extra seats"}</h4>
+      <div className="ct-inline-fields">
+        {!form.keep && <label className="ct-field">How many seats<input type="number" inputMode="numeric" min={1} max={extra.maximum} value={form.seats} onChange={event => change({ seats: event.target.value })} /></label>}
+        <label className="ct-field">For how long<select value={form.months} onChange={event => change({ months: Number(event.target.value) })}>{extra.terms.map(term => <option key={term} value={term}>{term === 1 ? "1 month" : `${term} months`}</option>)}</select></label>
+      </div>
+      {!valid ? <p className="ct-field-note">Choose 1 to {extra.maximum} seats.</p> : <p><strong>{money(total)}</strong> from your organisation’s wallet, which has {money(extra.balanceMinor)}.</p>}
+      {valid && short && <p className="ct-field-note">You need {money(total - extra.balanceMinor)} more. <Link className="ct-text-link" href="/wallet/">Add money to the wallet</Link></p>}
+      <p className="ct-field-note">{form.keep ? `The new time starts when these seats end, on ${seatDay(form.keep.until)}. ` : ""}Nothing renews by itself, and wallet payments are not refunded. If seats end while your team needs them, the last people to join lose their seat after 3 days.</p>
+      <div className="ct-inline-form">
+        <button type="submit" className="ct-button" disabled={busy || !valid || short}>{busy ? "Paying…" : valid ? `Pay ${money(total)}` : "Pay"}</button>
+        <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => setForm(null)}>Cancel</button>
+      </div>
+      {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    </form>}
+  </div>;
 }

@@ -1,0 +1,182 @@
+import { BadRequestException, ConflictException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import type { DatabaseService, SqlClient } from '../database.js';
+import type { ActingAccount } from '../content/content.service.js';
+import { enforceWriteLimit } from '../content/write-limits.js';
+import { extraSeatsNow, freeSeat, lockTeam, teamSeats } from '../auth/team-seats.js';
+import { formatMinor, loadWalletSettings, walletBalance, walletDebit } from '../wallet/wallet-ledger.js';
+import { loadBusinessSettings } from './business-settings.js';
+import { DAY, addMonths } from './terms.js';
+
+// Extra team seats (M-156, price from M-131). An owner acting for an organisation buys seats on
+// top of its plan's, for 1, 3 or 12 months, from the organisation's Matlao wallet. Prepaid:
+// nothing renews by itself. Off until an admin puts them on sale ('business' settings).
+// When paid seats end, nobody leaves for GRACE_DAYS; then the last people to join leave until
+// the team fits again. Owners always keep their seat.
+
+export const SEAT_TERMS = [1, 3, 12] as const;
+/** The most extra seats one organisation can have at a time. */
+export const MAX_EXTRA_SEATS = 100;
+export const GRACE_DAYS = 3;
+const REMINDER_DAYS = [1, 7];
+/** Seats already paid this far ahead cannot be kept for longer yet. */
+const MAX_AHEAD_DAYS = 400;
+
+type Query = Pick<SqlClient, 'query'>;
+type SeatRow = { id: string; account_id: string; seats: number; months: number; total_minor: string | number; currency: string; simulated: boolean; starts_at: Date | string; ends_at: Date | string; ended_noticed_at: Date | string | null };
+const ms = (value: Date | string) => new Date(value).getTime();
+const iso = (value: number) => new Date(value).toISOString();
+const day = (value: number) => new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Accra' });
+const many = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** The price and why seats cannot be bought now, or null. The wallet's own switches apply too (M-100). */
+async function sale(client: Query): Promise<{ closed: string | null; seatMinor: number; currency: string }> {
+  const { settings } = await loadBusinessSettings(client);
+  const wallet = (await loadWalletSettings(client)).settings;
+  const closed = !settings.extraSeatsOnSale || settings.extraSeatMinor <= 0 ? 'Extra team seats are not on sale yet.'
+    : !(wallet.enabled && wallet.payPlans) || wallet.currency !== settings.currency ? 'Extra team seats can’t be bought right now, because paying from the wallet is paused.' : null;
+  return { closed, seatMinor: settings.extraSeatMinor, currency: settings.currency };
+}
+
+/** Seats that are paid for and not yet renewed, soonest to end first. */
+async function paidLots(client: Query, accountId: string, now: number) {
+  return (await client.query<SeatRow>(
+    `SELECT s.* FROM extra_team_seats s WHERE s.account_id=$1 AND s.ends_at>$2 AND NOT EXISTS (SELECT 1 FROM extra_team_seats n WHERE n.renews_id=s.id)
+     ORDER BY s.ends_at,s.created_at`, [accountId, iso(now)])).rows;
+}
+
+/** What an owner sees under Team seats. Null while there is nothing on sale and nothing paid for. */
+export async function extraSeatsView(client: Query, accountId: string, now = Date.now()) {
+  const [offer, lots] = [await sale(client), await paidLots(client, accountId, now)];
+  const ended = (await client.query<{ told: Date | string | null }>(
+    'SELECT min(ended_noticed_at) AS told FROM extra_team_seats WHERE account_id=$1 AND ended_noticed_at IS NOT NULL AND settled_at IS NULL', [accountId])).rows[0]?.told ?? null;
+  if (offer.closed && !lots.length && !ended) return null;
+  return {
+    // Seats ended and the team may be too big: until when nobody has to leave.
+    graceUntil: ended && iso(ms(ended) + GRACE_DAYS * DAY),
+    onSale: offer.closed === null, reason: offer.closed, seatMinor: offer.seatMinor, currency: offer.currency, terms: SEAT_TERMS, maximum: MAX_EXTRA_SEATS,
+    balanceMinor: (await walletBalance(client, accountId)).balanceMinor,
+    lots: lots.map((lot) => ({ id: lot.id, seats: Number(lot.seats), until: iso(ms(lot.ends_at)) })),
+  };
+}
+
+function order(value: unknown) {
+  const body = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>;
+  const uuid = (item: unknown): item is string => typeof item === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item);
+  if (!uuid(body.id)) throw new BadRequestException('Refresh this page, then try again.');
+  const renews = body.renews === undefined || body.renews === null ? null : body.renews;
+  if (renews !== null && !uuid(renews)) throw new BadRequestException('Choose the seats to keep.');
+  const seats = body.seats;
+  if (renews === null && (typeof seats !== 'number' || !Number.isSafeInteger(seats) || seats < 1 || seats > MAX_EXTRA_SEATS)) throw new BadRequestException(`Choose 1 to ${MAX_EXTRA_SEATS} seats.`);
+  if (!(SEAT_TERMS as readonly unknown[]).includes(body.months)) throw new BadRequestException('Choose 1, 3 or 12 months.');
+  if (typeof body.totalMinor !== 'number' || !Number.isSafeInteger(body.totalMinor)) throw new BadRequestException('Send the total you agreed to pay.');
+  return { id: body.id.toLowerCase(), renews: renews?.toLowerCase() ?? null, seats: renews === null ? seats as number : 0, months: body.months as number, totalMinor: body.totalMinor };
+}
+
+/**
+ * Buys extra seats, or keeps paid ones for longer ({renews}). The page sends its own id, so a
+ * second tap or a lost answer never pays twice, and the total it showed, so a price that has
+ * just changed is never charged unseen.
+ */
+export async function buyExtraSeats(db: DatabaseService, account: ActingAccount, value: unknown, now = Date.now()) {
+  const ask = order(value);
+  return db.transaction(async (client) => {
+    const acc = (await client.query<{ kind: string; organization: string | null }>('SELECT kind,accesslobby_organization_id AS organization FROM accounts WHERE id=$1', [account.accountId])).rows[0];
+    if (acc?.kind !== 'organization' || !acc.organization) throw new BadRequestException('Switch to the organisation first.');
+    await lockTeam(client, acc.organization);
+    await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+    const owner = await client.query("SELECT 1 FROM account_memberships WHERE identity_id=$1 AND account_id=$2 AND role='owner'", [account.identityId, account.accountId]);
+    if (!owner.rows[0]) throw new ForbiddenException('Only an owner of the organisation can buy team seats.');
+    const done = (await client.query<SeatRow>('SELECT * FROM extra_team_seats WHERE id=$1', [ask.id])).rows[0];
+    if (done) {
+      if (done.account_id !== account.accountId) throw new BadRequestException('Refresh this page, then try again.');
+      return bought(done);
+    }
+    const offer = await sale(client);
+    if (offer.closed) throw new ServiceUnavailableException(offer.closed);
+    const leaving = await client.query('SELECT 1 FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [account.accountId]);
+    if (leaving.rows[0]) throw new ConflictException('This account is being deleted. Cancel the deletion request before buying seats.');
+    let seats = ask.seats;
+    let start = now;
+    if (ask.renews) {
+      const lot = (await paidLots(client, account.accountId, now)).find((item) => item.id === ask.renews);
+      if (!lot) throw new ConflictException('These seats have ended or were already kept for longer. Refresh this page to see your seats.');
+      seats = Number(lot.seats);
+      start = ms(lot.ends_at);
+      if (start - now > MAX_AHEAD_DAYS * DAY) throw new ConflictException('These seats are already paid more than a year ahead.');
+    } else {
+      const held = await extraSeatsNow(client, account.accountId, now);
+      if (held + seats > MAX_EXTRA_SEATS) throw new ConflictException(`An organisation can have up to ${MAX_EXTRA_SEATS} extra seats. You have ${held}.`);
+    }
+    const total = offer.seatMinor * seats * ask.months;
+    if (total !== ask.totalMinor) throw new ConflictException(`The price has changed. It is now ${offer.currency} ${formatMinor(total)}. Refresh this page to see it before you pay.`);
+    await enforceWriteLimit(client, account, 'checkout');
+    const paid = await walletDebit(client, { accountId: account.accountId, kind: 'extra_seats', amountMinor: total, currency: offer.currency, referenceType: 'extra_team_seats', referenceId: ask.id,
+      createdBy: account.identityId, note: `${many(seats, 'extra team seat')}, ${many(ask.months, 'month')}` });
+    const row = (await client.query<SeatRow>(
+      `INSERT INTO extra_team_seats(id,account_id,bought_by,seats,months,seat_minor,total_minor,currency,simulated,starts_at,ends_at,renews_id)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      [ask.id, account.accountId, account.identityId, seats, ask.months, offer.seatMinor, total, offer.currency, paid.simulated, iso(start), iso(addMonths(start, ask.months)), ask.renews])).rows[0];
+    await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+      [randomUUID(), account.identityId, account.accountId, 'billing.extra_seats_bought', ask.id, JSON.stringify({ seats, months: ask.months, totalMinor: total, currency: offer.currency, renews: ask.renews, simulated: paid.simulated })]);
+    return bought(row);
+  });
+}
+
+function bought(row: SeatRow) {
+  return { id: row.id, seats: Number(row.seats), totalMinor: Number(row.total_minor), currency: row.currency, until: iso(ms(row.ends_at)), simulated: row.simulated,
+    message: `Paid from your wallet. ${many(Number(row.seats), 'extra seat')} until ${day(ms(row.ends_at))}.` };
+}
+
+/** Worker: says when paid seats are about to end or have ended, and takes them back after the days of grace. */
+export async function extraSeatsTick(db: DatabaseService, now = Date.now()) {
+  const result = { reminders: 0, ended: 0, freed: 0 };
+  const due = await db.query<SeatRow>(
+    `SELECT s.* FROM extra_team_seats s WHERE s.settled_at IS NULL AND s.ends_at<=$1 AND NOT EXISTS (SELECT 1 FROM extra_team_seats n WHERE n.renews_id=s.id)
+       AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.account_id=s.account_id AND d.completed_at IS NOT NULL) ORDER BY s.ends_at LIMIT 200`,
+    [iso(now + Math.max(...REMINDER_DAYS) * DAY)]);
+  for (const row of due.rows) {
+    const end = ms(row.ends_at);
+    const seats = many(Number(row.seats), 'extra team seat');
+    if (end > now) {
+      const days = REMINDER_DAYS.find((window) => end - now <= window * DAY)!;
+      if (await notify(db, row.account_id, `seats:remind:${row.id}:${days}`, `Extra team seats end ${days === 1 ? 'within a day' : `within ${days} days`}`,
+        `${seats} ${Number(row.seats) === 1 ? 'is' : 'are'} paid until ${day(end)}. Nothing renews by itself: an owner can keep ${Number(row.seats) === 1 ? 'it' : 'them'} for longer in Account.`)) result.reminders++;
+      continue;
+    }
+    await db.transaction(async (client) => {
+      const organization = (await client.query<{ id: string | null }>('SELECT accesslobby_organization_id AS id FROM accounts WHERE id=$1', [row.account_id])).rows[0]?.id;
+      if (organization) await lockTeam(client, organization);
+      const lot = (await client.query<SeatRow>('SELECT * FROM extra_team_seats WHERE id=$1 AND settled_at IS NULL FOR UPDATE', [row.id])).rows[0];
+      if (!lot) return;
+      const team = await teamSeats(client, row.account_id, now);
+      // Seats bought in their place, from the first reminder on, count for these. A team that was
+      // over its plan for another reason, such as a smaller plan (M-146), loses nobody for that.
+      const replaced = (await client.query<{ seats: number }>(
+        'SELECT coalesce(sum(seats),0)::int AS seats FROM extra_team_seats WHERE account_id=$1 AND id<>$2 AND renews_id IS NULL AND starts_at>=$3 AND ends_at>$4',
+        [row.account_id, row.id, iso(end - Math.max(...REMINDER_DAYS) * DAY), iso(now)])).rows[0]?.seats ?? 0;
+      const over = Math.max(0, Math.min(Number(row.seats) - replaced, team.used - team.limit));
+      // The grace runs from the day the owners were told, so a worker that was down never cuts it short.
+      if (over > 0 && !lot.ended_noticed_at) {
+        await client.query('UPDATE extra_team_seats SET ended_noticed_at=$2 WHERE id=$1', [row.id, iso(now)]);
+        result.ended++;
+        await notify(client, row.account_id, `seats:ended:${row.id}`, 'Extra team seats have ended',
+          `${seats} ended on ${day(end)}, and your team has ${many(over, 'person').replace('persons', 'people')} more than your seats. Buy seats or free some in Account by ${day(now + GRACE_DAYS * DAY)}. After that the last to join will lose their seat. Owners keep theirs.`);
+        return;
+      }
+      if (over > 0 && now < ms(lot.ended_noticed_at!) + GRACE_DAYS * DAY) return;
+      const last = over > 0 ? (await client.query<{ identity_id: string }>(
+        "SELECT identity_id FROM account_memberships WHERE account_id=$1 AND role<>'owner' ORDER BY joined_at DESC,identity_id LIMIT $2", [row.account_id, over])).rows : [];
+      for (const person of last) if (await freeSeat(client, row.account_id, person.identity_id, null, 'extra_seats_ended')) result.freed++;
+      if (last.length) await notify(client, row.account_id, `seats:freed:${row.id}`, 'Team seats were freed',
+        `${many(last.length, 'person').replace('persons', 'people')} who joined last no longer ${last.length === 1 ? 'has' : 'have'} a seat, because your extra seats ended. They can join again when there is room.`);
+      await client.query('UPDATE extra_team_seats SET settled_at=$2 WHERE id=$1', [row.id, iso(now)]);
+    });
+  }
+  return result;
+}
+
+async function notify(client: Query, accountId: string, key: string, title: string, body: string) {
+  return (await client.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'billing',$4,$5) ON CONFLICT (event_key) DO NOTHING RETURNING id",
+    [randomUUID(), accountId, key, title, body])).rows.length > 0;
+}

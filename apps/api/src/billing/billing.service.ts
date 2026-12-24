@@ -9,6 +9,7 @@ import {
   type BillingSettings, type Interval, type LoadedSettings, type Plan,
 } from './plan-settings.js';
 import { monthlyUse } from './monthly-use.js';
+import { buyExtraSeats, extraSeatsTick } from './extra-seats.js';
 import { planFeatures } from './plan-features.js';
 import { loadWalletSettings, walletDebit } from '../wallet/wallet-ledger.js';
 import { memberPricing, shownAmount, visitorPricing, type Pricing } from './pricing.js';
@@ -149,10 +150,10 @@ export class BillingService {
     return { settings: { ...loaded, plans: pricing.plans }, pricing };
   }
 
-  /** M-131: Promote credit and the extra-seat price, for the plans page. Extra seats are not sold yet. */
+  /** M-131: Promote credit and the extra-seat price, for the plans page. seatsCharged: extra seats can be bought (M-156). */
   private async businessView() {
     const business = (await loadBusinessSettings(this.db).catch(() => ({ settings: DEFAULT_BUSINESS_SETTINGS }))).settings;
-    return { ...business, seatsCharged: false };
+    return { currency: business.currency, promoteCreditMinor: business.promoteCreditMinor, extraSeatMinor: business.extraSeatMinor, seatsCharged: business.extraSeatsOnSale };
   }
 
   /** What each plan unlocks beyond its numbers, from the rules that enforce it (M-095). */
@@ -206,6 +207,9 @@ export class BillingService {
       invoices: invoices.rows.map((invoice) => this.invoiceView(invoice)),
     };
   }
+
+  /** POST /billing/extra-seats: an organisation's owner buys or keeps extra team seats (M-156). */
+  buyExtraSeats(account: ActingAccount, value: unknown) { return buyExtraSeats(this.db, account, value, this.now()); }
 
   /** GET /billing/use: this month's use, for Studio. */
   async use(account: ActingAccount) { return { use: await monthlyUse(this.db, account.accountId) }; }
@@ -904,6 +908,8 @@ export class BillingService {
       } else await this.db.query('UPDATE billing_invoices SET updated_at=now() WHERE id=$1', [invoice.id]);
     }
     if (this.medusa()) await this.recheckMedusa();
+    // On its own: a problem with team seats never stops plan billing.
+    await extraSeatsTick(this.db, now).catch((error) => logEvent({ level: 'error', event: 'extra_team_seats_failed', reason: (error as Error).message }));
     return result;
   }
 

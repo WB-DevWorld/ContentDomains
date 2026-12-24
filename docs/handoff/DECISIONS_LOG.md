@@ -1827,3 +1827,15 @@ The comment box, the products and services on a post and on a profile, and the D
 - Known limit: hiding a product still waits for every store to answer.
 - Not changed: Matlao's original WooCommerce shop is still read as before, and pages wait for it when it is connected.
 - **The bag step shows the returns promise again (M-152).** Checkout in three steps had dropped it with the shop facts.
+
+## M-156 · 24 December 2026 · Extra team seats can be bought, once the owner switches them on
+
+**Authority:** the owner, 24 December 2026, asked for everything that does not need them to be built. The price, about GHS 20 a month for each seat, is from M-131 and still needs their confirmation, so selling is off. The rest are the agent's choices and open to change.
+
+- **Off by default.** An admin turns on "Sell extra team seats" in Admin › Plans. Until then nothing about buying shows, and the plans page still says seats will cost GHS 20 once they can be bought.
+- **Paid from the organisation's Matlao wallet**, by one of its owners, for 1, 3 or 12 months at the same monthly price. No payment provider code is touched, so the work on plan payments through Medusa (M-150) is separate. The wallet's own switch for paying plans applies.
+- **Prepaid, like the wallet itself:** nothing renews by itself and nothing is refunded. Owners are reminded 7 days and 1 day before seats end, and can keep them for longer; the new time starts when the old one ends.
+- **When paid seats end, nobody leaves for 3 days.** Then the last people to join leave, at most as many as the seats that ended. Owners always stay. People who are over the limit for another reason, such as a smaller plan, still stay (M-146).
+- **A purchase is paid once.** The page sends its own id for each payment and the total it showed; a second tap returns the same purchase and a changed price is refused.
+- **In the revenue report extra seats count as plan money.** At most 100 extra seats for one organisation.
+- **Before switching it on:** the wallet rules page says wallet money pays for plans and promotions; add team seats there.
