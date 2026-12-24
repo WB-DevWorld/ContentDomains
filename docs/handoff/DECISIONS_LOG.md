@@ -1989,6 +1989,6 @@ The owner asked for everything that does not need them to be finished. These are
 - **Agreed: a product reaches a shop only if the shop can sell its sort honestly.** Medusa refuses it otherwise.
 - **Proposed, waiting for the owner: which goods Matlao takes.** The suggestion is new goods sold by the piece, and nothing used, sold by length or weight, a service, a download or with a lowest age until its page is ready. This is a business choice.
 - **Built first: reading what Medusa sends.** Specifications, each version's own facts, the choice of a product with one version, every value of a choice instead of the first 40, the unit, and the price before a sale. No price, stock, order or payment rule changed, and no migration.
-- **Specifications stay out of lists.** They would make the shelf grow with every fact staff enter. Search still finds them. A condition other than new is the exception, because a card must never let used goods look new.
+- **Specifications stay out of lists.** They would make the shelf grow with every fact staff enter. Search still finds them. A condition other than new and a known fault are the exception, because a card can sell in one tap.
 - **An earlier price is shown only when Medusa itself says that a sale price list set today's price.** Matlao never works one out.
 - **Left for later:** keeping condition and faults on the order as sold, and clear words for each refusal, because they touch order code while practice orders run.

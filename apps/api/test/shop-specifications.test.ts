@@ -79,13 +79,26 @@ test('the unit is named only when it is not one piece, and an earlier price only
 
 test('a list is sent without specifications, but never hides that goods are not new', () => {
   const rows = (condition: string) => [spec('condition', 'Condition', condition), spec('known_faults', 'Faults and repairs', 'Cracked screen'), spec('ram', 'Memory', '4', { unit: 'GB' })];
-  assert.deepEqual(forShelf(withSpecs(rows('Used'))).attributes.map((a) => a.options[0]), ['Used']);
-  assert.deepEqual(forShelf(withSpecs(rows('New'))).attributes, []);
+  assert.deepEqual(forShelf(withSpecs(rows('Used'))).attributes.map((a) => a.options[0]), ['Used', 'Cracked screen']);
+  assert.deepEqual(forShelf(withSpecs(rows('New'))).attributes.map((a) => a.options[0]), ['Cracked screen'], 'new goods with a fault');
+  for (const none of ['None found', 'none', 'No known faults.']) assert.deepEqual(forShelf(withSpecs([spec('condition', 'Condition', 'New'), spec('known_faults', 'Faults', none)])).attributes, [], none);
   const mixed = withSpecs(rows('New'), { options: [{ id: 'o', title: 'Grade', values: [{ value: 'A' }, { value: 'B' }] }], variants: [
     variant(1, 100, { options: [{ value: 'A', option_id: 'o' }], metadata: { cetech_specifications: [spec('ram', 'Memory', '8', { unit: 'GB' })] } }),
     variant(2, 90, { options: [{ value: 'B', option_id: 'o' }], metadata: { cetech_specifications: [spec('condition', 'Condition', 'Used')] } })] });
   const shelf = forShelf(mixed);
-  assert.deepEqual(shelf.attributes.map((a) => a.name), ['Grade']);
+  assert.deepEqual(shelf.attributes.map((a) => a.name), ['Grade', 'Faults and repairs']);
   assert.deepEqual(shelf.variations!.map((v) => v.facts?.map((f) => f.options[0])), [undefined, ['Used']]);
   assert.equal(mixed.attributes.length, 4, 'the kept product is not changed');
+});
+
+test('a version\'s row that cannot be read never lets the product\'s value stand for it', () => {
+  const product = [spec('lift', 'Lift', '20', { unit: 'm' }), spec('condition', 'Condition', 'Used')];
+  for (const bad of [{ code: 'lift', value: null }, spec('lift', 'Lift', {}), spec('lift', 'Lift', ''), spec('lift', '', '35')]) {
+    const only = withSpecs(product, { variants: [variant(1, 100, { metadata: { cetech_specifications: [bad, spec('condition', 'Condition', null)] } })] });
+    assert.deepEqual(only.attributes.map((a: any) => a.options[0]), ['Used'], JSON.stringify(bad));
+  }
+});
+
+test('odd choices from the store do not take the product, or the shop, down', () => {
+  for (const options of [[null], {}, 'x', null]) assert.equal(show({ variants: [variant(1, 100, { options })] }).price, 100);
 });

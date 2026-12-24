@@ -87,7 +87,9 @@ const MAX_SPECIFICATIONS = 80;
  * M-161: metadata.cetech_specifications as the Commerce Bridge sends it: [{code, name, value, unit,
  * group, group_order}] in the PIM's order. A row that cannot be read is left out, never guessed.
  * On a variant only what differs from its product is sent, and "value": null means that the
- * product's detail does not apply to that version: it is kept here with no options.
+ * product's detail does not apply to that version: it is kept here with no options. So is a
+ * variant's row that cannot be read, because the product's value is then not known to hold. Only a
+ * condition always applies, so the product's own then stands and used goods never lose their word.
  */
 export function specifications(metadata: Record<string, unknown> | null | undefined, forVariant = false): ProductAttribute[] {
   const sent = metadata?.cetech_specifications;
@@ -97,19 +99,21 @@ export function specifications(metadata: Record<string, unknown> | null | undefi
   for (const item of sent.slice(0, 300)) {
     const entry = record(item);
     const code = text(entry?.code, 80); const name = text(entry?.name, 80);
-    if (!entry || !code || !name || seen.has(code)) continue;
+    if (!entry || !code || (!name && !forVariant) || seen.has(code)) continue;
     const { value } = entry;
-    const words = typeof value === 'boolean' ? (value ? 'Yes' : 'No') : typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? medusaText(value, 1000).replace(/\s+/g, ' ').trim() : '';
-    if (!words && !(forVariant && value === null)) continue;
+    const words = !name ? '' : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? medusaText(value, 1000).replace(/\s+/g, ' ').trim() : '';
+    if (!words && (!forVariant || CONDITION_CODES.includes(code))) continue;
     const unit = text(entry.unit, 30); const group = text(entry.group, 60);
     const order = typeof entry.group_order === 'number' && Number.isFinite(entry.group_order) ? entry.group_order : Infinity;
     seen.add(code);
-    rows.push({ order, row: { name, options: words ? [unit ? words + (/^[%°"′″]/.test(unit) ? '' : ' ') + unit : words] : [], code, ...(group ? { group } : {}) } });
+    rows.push({ order, row: { name: name || code, options: words ? [unit ? words + (/^[%°"′″]/.test(unit) ? '' : ' ') + unit : words] : [], code, ...(group ? { group } : {}) } });
     if (rows.length === MAX_SPECIFICATIONS) break;
   }
   // Array.prototype.sort is stable, so the PIM's order stands inside a group.
   return rows.sort((a, b) => (a.order === b.order ? 0 : a.order - b.order)).map(({ row }) => row);
 }
+/** The PIM's codes for goods that are not new or have a fault. */
+export const CONDITION_CODES = ['condition', 'condition_grade', 'known_faults'];
 // Medusa's own stand-in for a product without choices ("Default option", "Default option value").
 const NO_CHOICE = /^default(\s+(option|title))?(\s+value)?$/i;
 
@@ -196,7 +200,8 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
   const optionTitles = new Map((product.options ?? []).map((o) => [o.id, text(o.title, 60)]));
   const choicesOf = (v: MedusaVariant) => {
     const choices: Record<string, string> = {};
-    for (const chosen of v.options ?? []) {
+    for (const chosen of Array.isArray(v.options) ? v.options : []) {
+      if (!chosen) continue;
       const name = text(chosen.option?.title, 60) || optionTitles.get(chosen.option_id ?? '') || '';
       const value = text(chosen.value, 80);
       if (name && value) choices[name] = value;

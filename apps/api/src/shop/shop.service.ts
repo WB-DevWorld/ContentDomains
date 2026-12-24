@@ -244,17 +244,18 @@ export function forMembers(product: Product): Product {
 
 /**
  * M-161: a product in a list. Specifications stay on its own page and in Compare, so the shelf does
- * not grow with them. A condition other than new is kept: a card must never let used goods look new.
+ * not grow with them. A condition other than new and a known fault are kept: a card can sell in one
+ * tap, so it must never let such goods look new and whole.
  */
 export function forShelf(product: Product): Product {
   const whole = forMembers(product);
   if (!whole.attributes.some((a) => a.code) && !whole.variations?.some((v) => v.facts)) return whole;
   return {
-    ...whole, attributes: whole.attributes.filter((a) => !a.code || notNew(a)),
-    ...(whole.variations ? { variations: whole.variations.map(({ facts, ...v }) => { const kept = facts?.filter(notNew); return kept?.length ? { ...v, facts: kept } : v; }) } : {}),
+    ...whole, attributes: whole.attributes.filter((a) => !a.code || mustBeSaid(a)),
+    ...(whole.variations ? { variations: whole.variations.map(({ facts, ...v }) => { const kept = facts?.filter(mustBeSaid); return kept?.length ? { ...v, facts: kept } : v; }) } : {}),
   };
 }
-const notNew = (fact: ProductAttribute) => fact.code === 'condition' && fact.options.length > 0 && !/^(brand )?new$/i.test(fact.options[0]!);
+const mustBeSaid = ({ code, options: [words] }: ProductAttribute) => Boolean(words) && (code === 'condition' ? !/^(brand )?new$/i.test(words!) : code === 'known_faults' && !/^(none( found| known)?|no( known)? faults?( found)?)\.?$/i.test(words!));
 
 /**
  * M-157: names the seller on what is sold here. A sell store lists only its seller company's
