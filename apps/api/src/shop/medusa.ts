@@ -40,7 +40,7 @@ export function medusaVariantId(productId: string): string | null {
 
 type MedusaVariant = {
   id: string; title?: string | null; sku?: string | null; manage_inventory?: boolean; allow_backorder?: boolean; inventory_quantity?: number | null;
-  calculated_price?: { calculated_amount?: number | null; currency_code?: string } | null; options?: { value?: string; option_id?: string; option?: { title?: string } | null }[] | null;
+  calculated_price?: { calculated_amount?: number | null; original_amount?: number | null; currency_code?: string; calculated_price?: { price_list_type?: string | null } | null } | null; options?: { value?: string; option_id?: string; option?: { title?: string } | null }[] | null;
   thumbnail?: string | null; metadata?: Record<string, unknown> | null;
 };
 export type MedusaProduct = {
@@ -60,6 +60,58 @@ function variantPrice(v: MedusaVariant) {
   const amount = Number(v.calculated_price?.calculated_amount);
   return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : null;
 }
+
+/** M-161: the price before a sale, only while Medusa itself says that a sale price list set today's price. */
+function variantWas(v: MedusaVariant) {
+  const price = variantPrice(v);
+  const before = Math.round(Number(v.calculated_price?.original_amount) * 100) / 100;
+  return v.calculated_price?.calculated_price?.price_list_type === 'sale' && price !== null && Number.isFinite(before) && before > price ? before : null;
+}
+// ERPNext's words for one whole piece: the price needs no unit then.
+const ONE_PIECE = /^(nos?\.?|units?|each|ea|pieces?|pcs?|items?)$/i;
+/** M-161: what one of a variant is, when it is not simply one piece: "yard", "pair" or "pack of 6". */
+function variantUnit(v: MedusaVariant) {
+  const pack = Number(v.metadata?.cetech_units_in_pack);
+  if (Number.isSafeInteger(pack) && pack > 1) return `pack of ${pack}`;
+  const unit = text(v.metadata?.cetech_unit, 40);
+  return unit && !ONE_PIECE.test(unit) ? unit.toLowerCase() : null;
+}
+/** M-161: the price before a sale and the unit, each only when there is one to show. */
+function variantPricing(v: MedusaVariant) {
+  const was = variantWas(v); const unit = variantUnit(v);
+  return { ...(was ? { was } : {}), ...(unit ? { unit } : {}) };
+}
+
+const MAX_SPECIFICATIONS = 80;
+/**
+ * M-161: metadata.cetech_specifications as the Commerce Bridge sends it: [{code, name, value, unit,
+ * group, group_order}] in the PIM's order. A row that cannot be read is left out, never guessed.
+ * On a variant only what differs from its product is sent, and "value": null means that the
+ * product's detail does not apply to that version: it is kept here with no options.
+ */
+export function specifications(metadata: Record<string, unknown> | null | undefined, forVariant = false): ProductAttribute[] {
+  const sent = metadata?.cetech_specifications;
+  if (!Array.isArray(sent)) return [];
+  const rows: { order: number; row: ProductAttribute }[] = [];
+  const seen = new Set<string>();
+  for (const item of sent.slice(0, 300)) {
+    const entry = record(item);
+    const code = text(entry?.code, 80); const name = text(entry?.name, 80);
+    if (!entry || !code || !name || seen.has(code)) continue;
+    const { value } = entry;
+    const words = typeof value === 'boolean' ? (value ? 'Yes' : 'No') : typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? medusaText(value, 1000).replace(/\s+/g, ' ').trim() : '';
+    if (!words && !(forVariant && value === null)) continue;
+    const unit = text(entry.unit, 30); const group = text(entry.group, 60);
+    const order = typeof entry.group_order === 'number' && Number.isFinite(entry.group_order) ? entry.group_order : Infinity;
+    seen.add(code);
+    rows.push({ order, row: { name, options: words ? [unit ? words + (/^[%°"′″]/.test(unit) ? '' : ' ') + unit : words] : [], code, ...(group ? { group } : {}) } });
+    if (rows.length === MAX_SPECIFICATIONS) break;
+  }
+  // Array.prototype.sort is stable, so the PIM's order stands inside a group.
+  return rows.sort((a, b) => (a.order === b.order ? 0 : a.order - b.order)).map(({ row }) => row);
+}
+// Medusa's own stand-in for a product without choices ("Default option", "Default option value").
+const NO_CHOICE = /^default(\s+(option|title))?(\s+value)?$/i;
 
 /** The company a product belongs to, set by the Commerce Bridge, and how members see it. */
 export function productCompany(product: Pick<MedusaProduct, 'metadata'>): { code: string; name: string } | null {
@@ -99,6 +151,13 @@ export function productOwner(product: Pick<MedusaProduct, 'metadata'>, company: 
   return { code, name: text(product.metadata?.owner_name, 80) || code.toUpperCase() };
 }
 
+/** M-161: a product's facts as they hold for one version: its own win, and those without a value do not apply to it. */
+export function withOwnFacts(facts: ProductAttribute[], own: ProductAttribute[]): ProductAttribute[] {
+  const mine = new Map(own.map((fact) => [fact.code, fact]));
+  const kept = facts.map((fact) => (fact.code && mine.get(fact.code)) || fact);
+  return [...kept, ...own.filter((fact) => !facts.some((f) => f.code === fact.code))].filter((fact) => fact.options.length);
+}
+
 /**
  * A Medusa product as an official product. One variant: a simple product whose id names
  * the variant. Several: a variable product whose variations are Medusa's variants with a
@@ -125,7 +184,7 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
   const base = {
     title: text(product.title, 200), description: firstParagraph(product.subtitle || product.description, 220), category: categories[0] ?? 'Shop', currency,
     image: images[0] ?? null, pickup: product.metadata?.no_pickup !== true, sample: false,
-    images: images.map((src) => ({ src, alt: text(product.title, 200) })), details: medusaText(product.description, 4000), attributes: [] as ProductAttribute[], categories,
+    images: images.map((src) => ({ src, alt: text(product.title, 200) })), details: medusaText(product.description, 4000), attributes: specifications(product.metadata), categories,
     createdAt: product.created_at && Number.isFinite(Date.parse(product.created_at)) ? new Date(product.created_at).toISOString() : null,
     ...(dollars && !chosen.named ? {} : { company: company.code, companyName: company.name }), ...(dollars ? { canBuy: false as const } : {}), owner: productOwner(product, company),
     store: { key: store.key, label: store.label, mode: store.mode },
@@ -134,26 +193,36 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
   if (store.mode === 'redirect' && !base.outUrl) return null;
   const prefix = `med-${store.key}-`;
   if (!base.title) return null;
-  if (variants.length === 1 && !(product.options ?? []).some((o) => (o.values ?? []).length > 1)) {
-    const v = variants[0];
-    return { ...base, id: `${prefix}${v.id}`, price: variantPrice(v)!, stock: variantStock(v), sku: text(v.sku, 60) || null };
-  }
   const optionTitles = new Map((product.options ?? []).map((o) => [o.id, text(o.title, 60)]));
-  const variations: ProductVariation[] = variants.map((v) => {
-    const attributes: Record<string, string> = {};
+  const choicesOf = (v: MedusaVariant) => {
+    const choices: Record<string, string> = {};
     for (const chosen of v.options ?? []) {
       const name = text(chosen.option?.title, 60) || optionTitles.get(chosen.option_id ?? '') || '';
       const value = text(chosen.value, 80);
-      if (name && value) attributes[name] = value;
+      if (name && value) choices[name] = value;
     }
+    return choices;
+  };
+  if (variants.length === 1 && !(product.options ?? []).some((o) => (o.values ?? []).length > 1)) {
+    const v = variants[0];
+    // M-161: the only version's own size or colour is a fact about the product, so it is said, not asked.
+    const own = specifications(v.metadata, true);
+    const stated = Object.entries(choicesOf(v)).filter(([name, value]) => !NO_CHOICE.test(name) && !NO_CHOICE.test(value) && !base.attributes.some((a) => a.name.toLowerCase() === name.toLowerCase()))
+      .map(([name, value]) => ({ name, options: [value] }));
+    return { ...base, id: `${prefix}${v.id}`, attributes: [...stated, ...withOwnFacts(base.attributes, own)], price: variantPrice(v)!, stock: variantStock(v), sku: text(v.sku, 60) || null, ...variantPricing(v) };
+  }
+  const variations: ProductVariation[] = variants.map((v) => {
+    const attributes = choicesOf(v);
+    const facts = specifications(v.metadata, true);
     if (!Object.keys(attributes).length && v.title) attributes.Option = text(v.title, 80);
-    return { id: `${prefix}${product.id}-${v.id}`, attributes, price: variantPrice(v)!, stock: variantStock(v), image: httpsUrl(v.thumbnail), sku: text(v.sku, 60) || null };
+    return { id: `${prefix}${product.id}-${v.id}`, attributes, price: variantPrice(v)!, stock: variantStock(v), image: httpsUrl(v.thumbnail), sku: text(v.sku, 60) || null, ...variantPricing(v), ...(facts.length ? { facts } : {}) };
   });
   const names = [...new Set(variations.flatMap((v) => Object.keys(v.attributes)))].slice(0, 8);
-  const variationAttributes = names.map((name) => ({ name, options: [...new Set(variations.map((v) => v.attributes[name]).filter(Boolean))].slice(0, 40) }));
+  // Every value can be chosen (M-161): a shorter list hid versions that the "From" price still counted.
+  const variationAttributes = names.map((name) => ({ name, options: [...new Set(variations.map((v) => v.attributes[name]).filter(Boolean))] }));
   const inStock = variations.filter((v) => v.stock > 0);
   return {
-    ...base, id: `${prefix}${product.id}`, sku: null, attributes: variationAttributes,
+    ...base, id: `${prefix}${product.id}`, sku: null, attributes: [...variationAttributes, ...base.attributes],
     price: Math.min(...(inStock.length ? inStock : variations).map((v) => v.price)),
     stock: variations.reduce((sum, v) => sum + v.stock, 0),
     variable: true, variationAttributes, variations,

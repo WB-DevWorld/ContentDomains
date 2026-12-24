@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException, ServiceUnava
 import { randomUUID } from 'node:crypto';
 import type { DatabaseService, SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
-import { forMembers, type Product, type ShopService } from './shop.service.js';
+import { forShelf, type Product, type ShopService } from './shop.service.js';
 import { MEDUSA_PRODUCT_ID } from './medusa.js';
 import { WOO_STORE_PRODUCT_ID } from './stores.js';
 
@@ -45,7 +45,7 @@ export class ShopSaves {
     });
     return {
       ids: shown.map((s) => s.row.product_id),
-      products: shown.flatMap((s) => (s.product ? [forMembers(s.product)] : [])),
+      products: shown.flatMap((s) => (s.product ? [forShelf(s.product)] : [])),
       saves: shown.map((s) => ({ productId: s.row.product_id, notifyStock: s.row.notify_stock, notifyPrice: s.row.notify_price, savedAt: new Date(s.row.created_at).toISOString() })),
       reachable: source !== 'none', unreachableIds: shown.flatMap((s) => (s.product ? [] : [s.row.product_id])), max: MAX_SAVES,
     };

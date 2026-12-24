@@ -1979,3 +1979,16 @@ The owner asked for everything that does not need them to be finished. These are
 - **The architecture page was written again from the code.** The page of 9 December moved to `docs/archive/` unchanged apart from a line at its top and its links. A heading that this log links to was kept on the new page.
 - **Standards are read as "in place", "partly" or "missing", with evidence.** The project claims no certificate and no compliance.
 - **Releases are a short list named by commit.** Version numbers and a long changelog were rejected: members always have the newest version, and the merged pull requests already hold the detail.
+
+## M-161 · 24 December 2026 · What a product page needs, and what Matlao may be sent
+
+**Authority:** the owner asked for the research and for agreement between the teams, and on 24 December 2026 asked to start the catch-up on Matlao's side, build it and merge it. The data rules are agreed in writing by the ERPNext, PIM and Bridge team, the Medusa team, the storefront team and Matlao ([CETECH-ERPNext issue 157](https://github.com/WB-DevWorld/CETECH-ERPNext/issues/157), [Complicated-Storefront issue 124](https://github.com/WB-DevWorld/Complicated-Storefront/issues/124)). The Delivery Engine team has not answered yet, so its points are open.
+
+- **Agreed: one list.** The PIM's kinds of product and its details are the only list. Matlao reads them by `code` and keeps none of its own.
+- **Agreed: a version carries only what differs.** Its value wins over the product's for the same `code`. `"value": null` means that the detail does not apply to it. An empty list means that nothing differs.
+- **Agreed: a product reaches a shop only if the shop can sell its sort honestly.** Medusa refuses it otherwise.
+- **Proposed, waiting for the owner: which goods Matlao takes.** The suggestion is new goods sold by the piece, and nothing used, sold by length or weight, a service, a download or with a lowest age until its page is ready. This is a business choice.
+- **Built first: reading what Medusa sends.** Specifications, each version's own facts, the choice of a product with one version, every value of a choice instead of the first 40, the unit, and the price before a sale. No price, stock, order or payment rule changed, and no migration.
+- **Specifications stay out of lists.** They would make the shelf grow with every fact staff enter. Search still finds them. A condition other than new is the exception, because a card must never let used goods look new.
+- **An earlier price is shown only when Medusa itself says that a sale price list set today's price.** Matlao never works one out.
+- **Left for later:** keeping condition and faults on the order as sold, and clear words for each refusal, because they touch order code while practice orders run.

@@ -26,12 +26,15 @@ import { requireDuty } from '../auth/staff-duties.js';
 // gives v10's labelled sample products and simulated payments (M-056), refused on matlao.com.
 
 export type ProductImage = { src: string; alt: string };
-export type ProductAttribute = { name: string; options: string[] };
+/** M-161: code and group are the PIM's, on a specification a connected Medusa store sends. */
+export type ProductAttribute = { name: string; options: string[]; code?: string; group?: string };
 /**
  * One purchasable variation of a variable product (M-077). Its id is woo-<parent>-<variation>
  * (sample-… on staging); attributes maps each "Used for variations" attribute to its option.
  */
-export type ProductVariation = { id: string; attributes: Record<string, string>; price: number; stock: number; image: string | null; sku: string | null };
+export type ProductVariation = { id: string; attributes: Record<string, string>; price: number; stock: number; image: string | null; sku: string | null;
+  /** M-161: the price before a sale, what one of it is ("yard"), and the facts that differ from the product's (no options: does not apply). */
+  was?: number; unit?: string; facts?: ProductAttribute[] };
 /**
  * An official product. description stays the short card text; M-075 adds the detail page
  * fields, all read from WooCommerce as plain text. Nothing here is invented: a field
@@ -46,6 +49,8 @@ export type Product = {
    * and variations every published, purchasable variation with a positive price.
    */
   variable?: boolean; variationAttributes?: ProductAttribute[]; variations?: ProductVariation[];
+  /** M-161: the price before a sale and what one of it is ("yard"), for a product without choices. */
+  was?: number; unit?: string;
   /** M-117: the company that sells it in its store (Medusa products only), and its name. */
   company?: string; companyName?: string;
   /**
@@ -236,6 +241,20 @@ export function forMembers(product: Product): Product {
   const { outUrl: _out, ...rest } = product;
   return rest;
 }
+
+/**
+ * M-161: a product in a list. Specifications stay on its own page and in Compare, so the shelf does
+ * not grow with them. A condition other than new is kept: a card must never let used goods look new.
+ */
+export function forShelf(product: Product): Product {
+  const whole = forMembers(product);
+  if (!whole.attributes.some((a) => a.code) && !whole.variations?.some((v) => v.facts)) return whole;
+  return {
+    ...whole, attributes: whole.attributes.filter((a) => !a.code || notNew(a)),
+    ...(whole.variations ? { variations: whole.variations.map(({ facts, ...v }) => { const kept = facts?.filter(notNew); return kept?.length ? { ...v, facts: kept } : v; }) } : {}),
+  };
+}
+const notNew = (fact: ProductAttribute) => fact.code === 'condition' && fact.options.length > 0 && !/^(brand )?new$/i.test(fact.options[0]!);
 
 /**
  * M-157: names the seller on what is sold here. A sell store lists only its seller company's
@@ -542,7 +561,7 @@ export class ShopService implements OnApplicationBootstrap {
     const products = listed ?? await this.products('browse');
     return {
       settings: { ...settings, externalProducts: await this.flairoc.listed(settings) },
-      products: settings.officialEnabled ? products.products.filter((p) => p.stock > 0).map(forMembers) : [],
+      products: settings.officialEnabled ? products.products.filter((p) => p.stock > 0).map(forShelf) : [],
       source: products.source, reason: settings.officialEnabled ? products.reason : 'The official shop is closed.',
       // A store did not answer, so an empty list may not mean there is nothing (the site map asks, M-146).
       incomplete: settings.officialEnabled && products.down.length > 0,
@@ -559,9 +578,10 @@ export class ShopService implements OnApplicationBootstrap {
     const options = parseDiscovery(query);
     const listed = await this.products('browse', undefined, await this.currencyOf(query.currency));
     const base = await this.catalog(listed);
-    const official = options.stock === 'any' && base.settings.officialEnabled ? listed.products.map(forMembers) : base.products;
+    // Searched with their specifications, sent without them (M-161).
+    const official = base.settings.officialEnabled ? listed.products.filter((p) => options.stock === 'any' || p.stock > 0) : [];
     const found = discoverProducts(official, base.settings.externalProducts, options);
-    return { ...base, settings: { ...base.settings, externalProducts: found.external }, products: found.products, categories: found.categories, query: options };
+    return { ...base, settings: { ...base.settings, externalProducts: found.external }, products: found.products.map(forShelf), categories: found.categories, query: options };
   }
 
   /** GET /shop/products/:id: one official product, in stock or not, and real related products. */
@@ -586,7 +606,7 @@ export class ShopService implements OnApplicationBootstrap {
     const related = listed.products.filter((p) => p.id !== product.id && p.stock > 0 && p.categories.some((c) => product.categories.includes(c))).slice(0, 6);
     const { officialEnabled, officialCountries, deliveryCountries, pickupEnabled, pickupDesk, domains, countries, dollarsEnabled } = settings;
     return {
-      product: forMembers(product), related: related.map(forMembers), selected: item?.variation?.id ?? null,
+      product: forMembers(product), related: related.map(forShelf), selected: item?.variation?.id ?? null,
       settings: { officialEnabled, officialCountries, deliveryCountries, pickupEnabled, pickupDesk, domains, countries, dollarsEnabled },
       payments: { simulated: this.simulated(), mode: this.mode() },
     };
