@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,13 +27,16 @@ state = json.load(open(os.path.join(here, 'state.json')))
 args = sys.argv[1:]
 open(os.path.join(here, 'calls.txt'), 'a').write(' '.join(args[:2]) + '\\n')
 if state.get('hang'): time.sleep(60)
+time.sleep(state.get('slow', 0))
 if state.get('fail') == ' '.join(args[:2]): sys.exit(1)
 kind = args[0]
 if args[:2] == ['container', 'ls']: print('\\n'.join(c['id'] for c in state['containers']))
 elif args[:2] == ['image', 'ls']: print('\\n'.join(i['id'] for i in state['images']))
 elif args[1] == 'inspect':
     rows = {r['id']: r for r in state[kind + 's']}
-    for one in args[4:]: print(json.dumps(rows[one]))
+    for one in args[4:]:
+        if 'Created' in args[3] and not rows[one].get('created'): sys.exit(1)
+        print(json.dumps(rows[one]))
 elif args[:2] == ['volume', 'ls']: print('\\n'.join(json.dumps({'Name': v}) for v in state['volumes']))
 elif args[:2] == ['system', 'df']: print(json.dumps({'Type': 'Build Cache', 'Size': '3GB'}))
 else: sys.exit(97)
@@ -66,10 +69,12 @@ function server({ environment = 'staging', registry } = {}) {
     writeFileSync(join(d, 'ops/init-database.sh'), 'x'.repeat(5000));
     utimesSync(d, new Date(ago(days(n))), new Date(ago(days(n))));
   }
-  writeFileSync(at('backups/matlao-20260101T000000Z.dump'), 'recovery');
+  writeFileSync(at('state/deploy.lock'), '');
+  const dump = (stamp, body = 'dump') => { writeFileSync(at('backups', `matlao-${stamp}.dump`), body); writeFileSync(at('backups', `matlao-${stamp}.dump.sha256`), 'x'); };
+  dump('20260101T000000Z');
   for (let n = 0; n < 60; n++) {
     const stamp = new Date(Date.now() - n * DAY / 2).toISOString().replace(/[-:]|\.\d+/g, '');
-    writeFileSync(at('backups', `matlao-${stamp}.dump`), 'dump');
+    dump(stamp);
   }
   const state = {
     images, volumes: ['matlao_postgres_data', 'shop_uploads', 'left_behind'],
@@ -79,7 +84,7 @@ function server({ environment = 'staging', registry } = {}) {
       box('postgres', other, { mounts: [{ Type: 'volume', Name: 'matlao_postgres_data', Source: '/v' }, { Type: 'bind', Source: at('build/src-0000001/ops/init-database.sh') }] }),
     ],
   };
-  const fx = { dir, at, repo, mine, state, other, nameless, conf: at('etc/deploy.conf'), out: at('state/storage') };
+  const fx = { env7: env, dir, at, repo, mine, state, other, nameless, conf: at('etc/deploy.conf'), out: at('state/storage') };
   writeFileSync(at('bin/docker'), fakeDocker); chmodSync(at('bin/docker'), 0o755);
   fx.save = () => writeFileSync(at('bin/state.json'), JSON.stringify(state));
   writeFileSync(fx.conf, [`MATLAO_ENVIRONMENT=${environment}`, `MATLAO_ENV_FILE=${at('etc/app.env')}`, `MATLAO_BUILD_ROOT=${at('build')}`,
@@ -92,9 +97,9 @@ function run(fx, command = 'report', ...args) {
   const r = spawnSync('python3', [tool, command, '--conf', fx.conf, ...args], { env: fx.env, encoding: 'utf8', timeout: 60000 });
   return { code: r.status, out: r.stdout + r.stderr };
 }
-function runAsync(fx, command = 'report') {
+function runAsync(fx, command = 'report', ...args) {
   return new Promise((done) => {
-    const p = spawn('python3', [tool, command, '--conf', fx.conf], { env: fx.env });
+    const p = spawn('python3', [tool, command, '--conf', fx.conf, ...args], { env: fx.env });
     let out = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
     p.on('close', (code) => done({ code, out }));
   });
@@ -106,12 +111,13 @@ const chosen = (p, kind) => p.items.filter((i) => i.decision === 'candidate' && 
 function picture(dir) {
   const rows = [];
   (function walk(path) {
-    for (const name of readdirSync(path).sort()) {
-      const p = join(path, name), s = lstatSync(p);
+    for (const entry of readdirSync(path, { withFileTypes: true }).sort((x, y) => (x.name < y.name ? -1 : 1))) {
+      const p = join(path, entry.name);
       if (p.endsWith('/state/storage') || p.endsWith('/calls.txt')) continue;
-      const body = s.isSymbolicLink() ? readlinkSync(p) : s.isFile() ? sha(readFileSync(p)) : '';
-      rows.push([p, s.mode, s.isDirectory() ? 0 : s.mtimeMs, body].join('|'));
-      if (s.isDirectory()) walk(p);
+      if (entry.isDirectory()) { rows.push(`${p}|${lstatSync(p).mode}`); walk(p); continue; }
+      if (!entry.isFile()) { rows.push(`${p}|${entry.isSymbolicLink() ? readlinkSync(p) : 'special'}`); continue; }
+      const fd = openSync(p, 'r'), s = fstatSync(fd);
+      rows.push([p, s.mode, s.mtimeMs, sha(readFileSync(fd))].join('|')); closeSync(fd);
     }
   })(dir);
   return rows.join('\n');
@@ -125,8 +131,8 @@ test('the expected old releases are found, so the safety tests below are not emp
   const fx = server();
   const r = run(fx); assert.equal(r.code, 0, r.out);
   const p = plan(fx);
-  assert.deepEqual(chosen(p, 'image').map((i) => i.name).sort(), [1, 2, 3, 4, 5].flatMap((n) => ['api', 'web'].map((c) => `${fx.repo}/matlao-${c}:${rev(n)}`)).filter((n) => n !== `${fx.repo}/matlao-api:${rev(2)}`).sort());
-  assert.deepEqual(chosen(p, 'build-folder').map((i) => i.name.slice(-7)).sort(), ['0000002', '0000003', '0000004', '0000005']);
+  assert.deepEqual(chosen(p, 'image').map((i) => i.name).sort(), [1, 2, 3, 4].flatMap((n) => ['api', 'web'].map((c) => `${fx.repo}/matlao-${c}:${rev(n)}`)).filter((n) => n !== `${fx.repo}/matlao-api:${rev(2)}`).sort());
+  assert.deepEqual(chosen(p, 'build-folder').map((i) => i.name.slice(-7)).sort(), ['0000002', '0000003', '0000004']);
   assert.match(r.out, /DRY RUN: nothing was removed/);
 });
 
@@ -180,10 +186,10 @@ test('3. the newest release is found even when Docker drops zeros from a date', 
   for (let n = 1; n <= 6; n++) for (const part of ['api', 'web']) fx.mine(part, n).created = `${day}.${['', '1', '12', '123', '1234', '12345', '123456'][n]}Z`;
   fx.save(); run(fx);
   assert.equal(find(plan(fx), 'image', `matlao-web:${rev(6)}`).decision, 'keep');
-  const kept = server(); writeFileSync(kept.at('etc/app.env.pre-7'), readFileSync(kept.at('etc/app.env'))); // no way back: rank alone decides
+  const kept = server(); // 7 runs and 6 is the way back, so 5 is the third by date
   for (let n = 1; n <= 6; n++) for (const part of ['api', 'web']) kept.mine(part, n).created = `${day}.${['', '1', '12', '123', '1234', '12345', '123456'][n]}Z`;
   kept.save(); run(kept);
-  assert.equal(find(plan(kept), 'image', `matlao-web:${rev(6)}`).reason, 'one of the newest releases');
+  assert.equal(find(plan(kept), 'image', `matlao-web:${rev(5)}`).reason, 'one of the newest releases');
   assert.equal(find(plan(kept), 'image', `matlao-web:${rev(1)}`).decision, 'candidate');
 });
 
@@ -191,6 +197,47 @@ test('3. images with the same date share a place, so none of them is called old'
   const fx = server(); const same = ago(30);
   for (let n = 1; n <= 8; n++) for (const part of ['api', 'web']) fx.mine(part, n).created = same;
   fx.save(); run(fx); assert.equal(chosen(plan(fx), 'image').length, 0);
+});
+
+test('3. failed releases do not push out the way back', () => {
+  // 5 runs and 4 is the way back. 6 and 7 failed later: each left a record that names 5.
+  const fx = server();
+  const record = (name, previous, minutes) => {
+    writeFileSync(fx.at('etc', `app.env.pre-${name}`), fx.env7(previous));
+    const file = fx.at('state', `rollback-pre-${name}.txt`), time = new Date(Date.now() - minutes * 60e3);
+    writeFileSync(file, `previous_revision=${rev(previous)}\nprevious_env=${fx.at('etc', `app.env.pre-${name}`)}\nrecovery_point=\n`); utimesSync(file, time, time);
+  };
+  renameSync(fx.at('state/rollback-pre-0000007-x.txt'), fx.at('state/gone'));
+  writeFileSync(fx.at('etc/app.env'), fx.env7(5)); record('four', 3, 40); record('five', 4, 30); record('six', 5, 20); record('seven', 5, 10);
+  fx.state.containers = [box('api', fx.mine('api', 5)), box('web', fx.mine('web', 5))]; fx.save();
+  const r = run(fx); assert.equal(r.code, 0, r.out); const p = plan(fx);
+  for (const part of ['api', 'web']) assert.equal(find(p, 'image', `matlao-${part}:${rev(4)}`).reason, 'way back');
+  assert.equal(find(p, 'build-folder', 'src-0000004').reason, 'way back');
+  // The failed ones count neither as a way back nor among the newest.
+  assert.equal(find(p, 'image', `matlao-web:${rev(3)}`).reason, 'way back');
+  assert.equal(find(p, 'image', `matlao-web:${rev(7)}`).reason, 'newer than the running release');
+  assert.equal(find(p, 'build-folder', 'src-0000006').reason, 'newer than the running release');
+  assert.equal(find(p, 'image', `matlao-web:${rev(1)}`).decision, 'candidate');
+});
+
+test('2. the database folder is protected when the build root moved behind a link', () => {
+  const fx = server(); renameSync(fx.at('build'), fx.at('disk2')); symlinkSync(fx.at('disk2'), fx.at('build'));
+  fx.state.containers[3].mounts[1].Source = fx.at('disk2/src-0000001/ops/init-database.sh'); fx.save();
+  run(fx); assert.equal(find(plan(fx), 'build-folder', 'src-0000001').reason, 'a container uses a file in it');
+  // The other way round: the container was started through a link.
+  const back = server(); symlinkSync(back.at('build'), back.at('oldname'));
+  back.state.containers[3].mounts[1].Source = back.at('oldname/src-0000001/ops/init-database.sh'); back.save();
+  run(back); assert.equal(find(plan(back), 'build-folder', 'src-0000001').reason, 'a container uses a file in it');
+});
+
+test('2. an unfinished backup never takes the place of a good one, and copies are counted', () => {
+  const fx = server(); const later = new Date(Date.now() + 60e3).toISOString().replace(/[-:]|\.\d+/g, '');
+  writeFileSync(fx.at('backups', `matlao-${later}.dump`), '');
+  writeFileSync(fx.at('backups/matlao-20260101T000000Z.dump.gpg'), 'x'.repeat(100000));
+  run(fx); const p = plan(fx), dumps = p.items.filter((i) => i.kind === 'dump');
+  assert.match(dumps.find((i) => i.name.includes(later)).reason, /not a finished backup/);
+  assert.equal(dumps.filter((i) => i.reason === 'the newest dump').length, 1);
+  assert.ok(find(p, 'dump', 'matlao-20260101T000000Z.dump').bytes >= 100000);
 });
 
 test('3. a release or backup in progress stops the report before it reads anything', async () => {
@@ -203,8 +250,26 @@ test('3. a release or backup in progress stops the report before it reads anythi
   }
 });
 
-test('3. the report never holds the release lock itself', () => {
-  assert.ok(!/flock|lockf|fcntl/.test(readFileSync(tool, 'utf8')));
+test('3. a release that starts while the report is reading makes it throw the picture away', async () => {
+  const fx = server(); fx.state.slow = 0.3; fx.save(); const running = runAsync(fx);
+  await new Promise((r) => setTimeout(r, 600)); const release = await holdLock(fx.at('state/deploy.lock'));
+  const r = await running; await release();
+  assert.match(r.out, /A release or backup is running/); assert.ok(!existsSync(join(fx.out, 'plan.json')));
+});
+
+test('3. it waits for a release to finish when asked to', async () => {
+  const fx = server(); const release = await holdLock(fx.at('state/deploy.lock'));
+  setTimeout(release, 800);
+  const r = await runAsync(fx, 'report', '--wait', '20'); assert.equal(r.code, 0); assert.match(r.out, /DRY RUN/);
+});
+
+test('3. the report never holds the release or backup lock: a release can start while it runs', async () => {
+  const fx = server(); fx.state.slow = 0.3; fx.save(); const done = runAsync(fx); let free = 0;
+  for (let n = 0; n < 5; n++) {
+    await new Promise((r) => setTimeout(r, 200));
+    free += spawnSync('flock', ['-n', fx.at('state/deploy.lock'), 'true']).status === 0;
+  }
+  assert.equal(free, 5); await done;
 });
 
 test('4. shared caches are preserved: the build cache is measured and never a candidate', () => {
@@ -248,17 +313,21 @@ test('6. secrets are never printed or stored, and the report is private', () => 
   for (const n of readdirSync(fx.out)) assert.equal(lstatSync(join(fx.out, n)).mode & 0o077, 0, n);
 });
 
-test('6. what cannot be read is not guessed: every missing fact refuses the whole plan', () => {
+test('6. what cannot be read is not guessed: no plan without the settings, way back, containers, locks or pins', () => {
   const broken = [
     [(fx) => writeFileSync(fx.at('etc/app.env'), 'APP_REVISION=\n'), /running revision is not recorded/],
     [(fx) => renameSync(fx.at('etc/app.env.pre-7'), fx.at('etc/gone')), /cannot read .*app\.env\.pre-7/],
     [(fx) => { fx.state.fail = 'container ls'; fx.save(); }, /docker container ls failed/],
+    [(fx) => { fx.state.fail = 'container inspect'; fx.save(); }, /a container could not be read/],
+    [(fx) => renameSync(fx.at('state/deploy.lock'), fx.at('state/gone')), /release lock is not in/],
+    [(fx) => renameSync(fx.at('state/rollback-pre-0000007-x.txt'), fx.at('state/gone')), /way back is not known/],
     [(fx) => writeFileSync(fx.at('state/storage-pins.txt'), 'abc\n'), /not a full commit/],
     [(fx) => writeFileSync(fx.conf, 'MATLAO_ENVIRONMENT=test\n'), /must be staging or production/],
   ];
   for (const [change, expected] of broken) {
     const fx = server(); change(fx); const r = run(fx);
     assert.equal(r.code, 2, r.out); assert.match(r.out, expected); assert.ok(!existsSync(join(fx.out, 'plan.json')));
+    if (existsSync(fx.out)) assert.match(readFileSync(join(fx.out, 'last-status.txt'), 'utf8'), /^failed /);
   }
   // The running image is missing from Docker's list: its age is unknown, so nothing is old.
   const fx = server(); fx.state.images = fx.state.images.filter((i) => ![fx.mine('api', 7).id, fx.mine('web', 7).id].includes(i.id));
@@ -272,12 +341,12 @@ test('7. races: an item that came into use, came back under the same name or is 
   fx.mine('web', 3).id = id('rebuilt');                                          // rebuilt under the same name
   fx.state.images = fx.state.images.filter((i) => i !== fx.mine('web', 4));       // already gone
   fx.save();
-  writeFileSync(fx.at('state/storage-pins.txt'), rev(5) + '\n');                  // pinned after the plan
+  writeFileSync(fx.at('state/storage-pins.txt'), rev(4) + '\n');                  // pinned after the plan
   const r = run(fx, 'verify'); assert.equal(r.code, 0, r.out);
   assert.match(r.out, new RegExp(name(1) + ': skip: a container uses it'));
   assert.match(r.out, new RegExp(name(3) + ': skip: another item now has this name'));
   assert.match(r.out, new RegExp(name(4) + ': skip: it is already gone'));
-  assert.match(r.out, new RegExp(name(5) + ': skip: pinned by a person'));
+  assert.match(r.out, new RegExp(`matlao-api:${rev(4)}: skip: pinned by a person`));
   assert.match(r.out, new RegExp(name(2) + ': still unused'));
 });
 
@@ -311,14 +380,22 @@ test('7. races: two reports at once both finish and leave whole files', async ()
   assert.ok(!readdirSync(fx.out).some((n) => n.startsWith('.')));
 });
 
-test('8. a plan that is far too large is stopped for a person', () => {
+test('6. one image without a date, from any team, does not stop the report', () => {
+  const fx = server(); delete fx.other.created; fx.state.containers = fx.state.containers.slice(0, 3); delete fx.mine('web', 1).created; fx.save();
+  const r = run(fx); assert.equal(r.code, 0, r.out); const p = plan(fx);
+  assert.equal(p.items.find((i) => i.id === fx.other.id).decision, 'keep');
+  assert.equal(find(p, 'image', `matlao-web:${rev(1)}`).reason, 'its age is not known');
+  assert.equal(find(p, 'image', `matlao-web:${rev(3)}`).decision, 'candidate');
+});
+
+test('8. a very long plan is shown in full with a warning', () => {
   const fx = server();
   for (let n = 0; n < 200; n++) {
     const d = fx.at('build', `src-${String(1000000 + n)}`); mkdirSync(d); writeFileSync(join(d, '.git'), 'x');
     utimesSync(d, new Date(ago(90)), new Date(ago(90)));
   }
-  const r = run(fx); assert.match(r.out, /STOPPED: the plan is larger than allowed/);
-  assert.ok(plan(fx).items.every((i) => i.decision !== 'candidate'));
+  const r = run(fx); assert.match(r.out, /WARNING: 2\d\d items could go, more than the 50/);
+  assert.equal(chosen(plan(fx), 'build-folder').length, 203);
 });
 
 test('8. every run is recorded, and a changed record is noticed', () => {
@@ -329,6 +406,11 @@ test('8. every run is recorded, and a changed record is noticed', () => {
   assert.match(readFileSync(join(fx.out, 'last-status.txt'), 'utf8'), /^ok /);
   writeFileSync(file, readFileSync(file, 'utf8').replace('"usedPercent"', '"usedPercentage"'));
   const r = run(fx); assert.equal(r.code, 1); assert.match(r.out, /history file was changed or damaged/);
+  assert.ok(readdirSync(fx.out).some((n) => n.startsWith('history-damaged-')), 'the damaged record is kept');
+  assert.equal(run(fx).code, 0, 'the next run is well again');
+  // The report folder may not lead somewhere else, not even for an error message.
+  const linked = server(); symlinkSync(linked.at('outside'), linked.at('state/storage'));
+  assert.equal(run(linked).code, 2); assert.deepEqual(readdirSync(linked.at('outside')), []);
 });
 
 test('8. it can be stopped at any moment: the last good report stays whole', async () => {
@@ -362,16 +444,21 @@ test('the registry is only read, and shared layers are not counted as space to g
     fx.mine(part, n).digests = [digest];
     for (const f of ['etc/app.env', 'etc/app.env.pre-7']) writeFileSync(fx.at(f), readFileSync(fx.at(f), 'utf8').replace(old, digest));
   }
-  fx.save();
+  fx.mine('api', 1).created = ago(1); fx.save();
   const r = await runAsync(fx); http.close();
   assert.equal(r.code, 0, r.out);
   assert.ok(seen.length > 0 && seen.every((m) => m === 'GET'));
   const p = plan(fx), old = chosen(p, 'registry-version');
-  assert.equal(old.length, 10); assert.ok(old.every((i) => i.bytes === 110));
+  // Eight are old, but a stopped container still uses API release 2, and release 1 of the website looks
+  // old here only by its own date: the API image of that commit is newer than the running release.
+  assert.equal(find(p, 'registry-version', `matlao-api:${rev(2)}`).reason, 'a stopped container uses it');
+  assert.equal(find(p, 'registry-version', `matlao-api:${rev(1)}`).reason, 'newer than the running release');
+  assert.equal(find(p, 'registry-version', `matlao-web:${rev(1)}`).decision, 'candidate');
+  assert.equal(old.length, 6); assert.ok(old.every((i) => i.bytes === 110));
   for (const n of [6, 7, 8]) assert.equal(find(p, 'registry-version', `matlao-api:${rev(n)}`).decision, 'keep');
 });
 
 test('production keeps more, and images waiting for the next release', () => {
   const fx = server({ environment: 'production' }); run(fx); const p = plan(fx);
-  assert.deepEqual(chosen(p, 'image').map((i) => i.name.slice(-40, -33)).sort(), ['0000001', '0000001', '0000002', '0000003', '0000003']);
+  assert.deepEqual(chosen(p, 'image').map((i) => i.name.slice(-40, -33)).sort(), ['0000001', '0000001', '0000002']);
 });

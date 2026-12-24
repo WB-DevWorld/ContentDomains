@@ -5,8 +5,8 @@ After=docker.service
 [Service]
 Type=oneshot
 Environment=MATLAO_DEPLOY_CONF=/etc/matlao/deploy.conf
-ExecStart=/usr/bin/python3 -I /usr/local/lib/matlao-storage/matlao-storage.py report
-TimeoutStartSec=15min
+ExecStart=/usr/bin/python3 -I /usr/local/lib/matlao-storage/matlao-storage.py report --wait 600
+TimeoutStartSec=25min
 # The server is shared: give way to every app, build and backup.
 Nice=19
 IOSchedulingClass=idle

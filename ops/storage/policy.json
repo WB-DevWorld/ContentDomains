@@ -6,6 +6,5 @@
     "production": { "keepReleases": 5, "minAgeHours": 168, "dumpsDaily": 30, "dumpsWeekly": 12, "diskWarnPercent": 70, "diskHighPercent": 80 }
   },
   "planLifetimeHours": 24,
-  "maxCandidateShare": 0.9,
-  "buildCacheCapGB": 10
+  "maxItemsPerRun": 50
 }

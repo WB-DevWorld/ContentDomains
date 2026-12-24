@@ -32,15 +32,19 @@ problem itself. Limits are in [policy.json](../ops/storage/policy.json).
 ### What always stays
 
 - Any image, folder or volume that a container uses, running or stopped.
-- The running release, the releases it can go back to, and any release newer than the running one.
-- The newest releases (3 on staging, 5 on production), and anything younger than the minimum age.
+- The running release, the earlier releases recorded as its way back (2 on staging, 4 on production), and any
+  release newer than the running one. A failed release leaves a record too; it takes no place here.
+- The newest releases up to the running one (3 on staging, 5 on production), and anything younger than the minimum age.
+- A registry version whose image a container uses.
 - A commit listed in `$MATLAO_STATE_DIR/storage-pins.txt`, one full commit on each line.
 - Every volume, settings copy and build cache.
-- Every database backup, until a copy off the server is proven for it.
+- Every database backup, until a copy off the server is proven for it. A backup that did not finish is listed for a
+  person, and never counts as the newest good one.
 - Everything that belongs to another team, or that the program does not recognise.
 
-If a fact is missing, for example a settings file for the way back, it refuses to make a plan. It
-does not guess. While a release or backup runs it stops and waits for the next run.
+It makes no plan at all when it cannot read the running release, the way back, the containers, the release lock or
+the pins. An image without a date stays, and does not stop the report. While a release or backup runs it waits up to
+ten minutes, then leaves it to the next run.
 
 ### The owner's eight safety points
 
@@ -64,7 +68,9 @@ delete, so it must pass the same eight points, with real deletions on a test mac
 
 ## Install
 
-After the owner's yes for that server, as root, from the reviewed checkout. Staging:
+After the owner's yes for that server, as root, from the reviewed checkout. First check that `MATLAO_REGISTRY` is a
+loopback address, because the service may reach nothing else. The measuring of Docker's totals happens inside Docker, so
+the service's own limits do not slow it; watch the load during the first run. Staging:
 
 ```bash
 install -d -m 0755 /usr/local/lib/matlao-storage

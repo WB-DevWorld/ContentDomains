@@ -36,8 +36,12 @@ test('a real app, its data, the caches and a running build are unaffected', { sk
     docker('run', '-d', '--name', `${tag}-app`, '-v', `${tag}-data:/data`, `${repo}/matlao-api:${rev(5)}`);
     docker('create', '--name', `${tag}-stopped`, `${repo}/matlao-web:${rev(1)}`);
     writeFileSync(at('etc/app.env'), `APP_REVISION=${rev(5)}\nMATLAO_API_IMAGE=${repo}/matlao-api:${rev(5)}\nMATLAO_WEB_IMAGE=${repo}/matlao-web:${rev(5)}\n`);
+    writeFileSync(at('state/deploy.lock'), '');
+    writeFileSync(at('etc/app.env.pre'), `APP_REVISION=${rev(4)}\nMATLAO_API_IMAGE=${repo}/matlao-api:${rev(4)}\nMATLAO_WEB_IMAGE=${repo}/matlao-web:${rev(4)}\n`);
+    writeFileSync(at('state/rollback-pre-5.txt'), `previous_revision=${rev(4)}\nprevious_env=${at('etc/app.env.pre')}\nrecovery_point=\n`);
     writeFileSync(at('policy.json'), readFileSync(join(root, 'ops/storage/policy.json'), 'utf8').replaceAll(/"minAgeHours": \d+/g, '"minAgeHours": 0'));
     writeFileSync(at('etc/deploy.conf'), `MATLAO_ENVIRONMENT=staging\nMATLAO_ENV_FILE=${at('etc/app.env')}\nMATLAO_BUILD_ROOT=${at('build')}\nMATLAO_BACKUP_DIR=${at('backups')}\nMATLAO_STATE_DIR=${at('state')}\nMATLAO_IMAGE_REPO=${repo}\n`);
+    writeFileSync(at('ctx/Dockerfile'), 'FROM scratch\nLABEL a=b\n'); docker('build', '-q', '-t', `${tag}-undated`, at('ctx'));
     const facts = () => ({
       app: docker('inspect', '--format', '{{.Id}} {{.State.StartedAt}} {{.State.Status}} {{.RestartCount}}', `${tag}-app`, `${tag}-stopped`),
       images: docker('image', 'ls', '-aq', '--no-trunc').split('\n').sort().join(), volumes: docker('volume', 'ls', '-q').split('\n').sort().join(),
@@ -71,6 +75,6 @@ test('a real app, its data, the caches and a running build are unaffected', { sk
   } finally {
     for (const name of ['app', 'stopped', 'late']) spawnSync('docker', ['rm', '-f', `${tag}-${name}`]);
     spawnSync('docker', ['volume', 'rm', `${tag}-data`]);
-    spawnSync('docker', ['image', 'rm', '-f', ...images, `${tag}-build`]);
+    spawnSync('docker', ['image', 'rm', '-f', ...images, `${tag}-build`, `${tag}-undated`]);
   }
 });
