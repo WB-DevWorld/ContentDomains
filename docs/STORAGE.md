@@ -9,22 +9,25 @@ counts where it differs from this page. Server figures and addresses stay out of
 
 ## The rules
 
-1. **Matlao installs no cleaner and no report of its own.** The teams use one shared report, from
+1. **Matlao installs and runs no cleaner and no report of its own.** The teams use one shared report, from
    WB-DevWorld/Tool-Tracker#81, which cannot remove anything. After seven complete daily reports they decide
    whether any cleaner is needed.
 2. **Unknown means protected.** "Unused", "no name" and "old" do not show that nobody needs something.
 3. **No volume is removed** without the owner's written yes that names it, the word of the team that owns it, and
    an entry in the removal log: project, who, time, exact command, each volume with its size and copy, the yes, the
    result. All but the result is written before the command runs. One exception: a volume that a test
-   made itself in the same run.
+   made itself in the same run. Images and build cache removed by hand are logged too. The teams' shared log does not
+   exist yet; until it does, Matlao's entries go in the owner's private records.
 4. **A backup job deletes old copies only after a new one has succeeded.** It keeps the newest copy of each of the
    last 7 days that have one, and the backup made just before each release that is kept as a way back. Until one copy
-   is off the server and one has been restored as a test, nobody shortens how long backups stay.
+   is off the server and one has been restored as a test, nobody shortens how long backups stay. The restore test is
+   repeated every month.
 5. **A way back is a pair:** the old image, and a backup made just before the update. A stopped container or an image
    that exists only on the server is not one, because the nightly job (below) removes both.
 6. **Below 10 GB free on the main disk, as `df -h` shows it, a build that can wait does wait.** Above it, one build
    at a time, announced first on [the shared issue](https://github.com/WB-DevWorld/AccessLobby/issues/367).
-   A merge to `main` starts a release on staging, so it needs a turn too.
+   A merge to `main` starts a release on staging, so it needs a turn too. The release script does not enforce this: it
+   stops only below 4,000 MB. Read `df -h` and take a turn before you merge or turn on auto-merge.
 
 ## Commands nobody runs on a shared server
 
@@ -44,7 +47,7 @@ Safe to read: `docker ps`, `inspect`, `image ls`, `volume ls`, `network ls`, `se
 Containers with `unless-stopped` stay down after such a crash. Bring back Matlao's own containers only:
 
 1. Read which ones ran before the crash. The finished `migrate` container stays stopped.
-2. Get the owner's yes, unless the shared helper has already started them.
+2. Get the owner's yes, unless the teams' shared restart helper is installed and has already started them.
 3. Run `docker start` on the existing containers: database first, until it is healthy, then the image registry, API,
    worker, web and tunnel. No new deployment, no rebuild and no clean-up.
 4. Check the site, the API and the database's row counts against the last backup.
@@ -80,8 +83,8 @@ On 5 January the teams go through the results, and decide on moving Docker's ima
 ## The report Matlao built and withdrew
 
 Matlao wrote a read-only report on 24 December and tested it, but never installed it. Six teams had done the same that
-day, so it was withdrawn. The program and its 29 tests stay readable at commit
-[`5996724`](https://github.com/WB-DevWorld/ContentDomains/tree/5996724d499fef61073328bb92e2a605370df2ed/ops/storage).
+day, so it was withdrawn. The program (`ops/storage/`) and its 29 tests (`scripts/test/`) stay readable at commit
+[`5996724`](https://github.com/WB-DevWorld/ContentDomains/tree/5996724d499fef61073328bb92e2a605370df2ed).
 Its lessons went into the shared list of 35 tests:
 
 - After two failed releases, a count of "the newest three" removes the real way back. Count back from the running

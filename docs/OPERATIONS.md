@@ -281,7 +281,9 @@ then says "waiting for disk space", and the timer tries again by itself once the
 `matlao-backup.timer` runs [backup-nightly.sh](../scripts/backup-nightly.sh) at 02:30 UTC:
 dump, checksum, restore check and, once `MATLAO_BACKUP_COPY_CMD` is set, an off-host copy.
 Nothing is deleted until `MATLAO_BACKUP_KEEP_DAYS` (at least 7) is set (M-039). Until an
-off-host copy exists, backups live only on the staging host.
+off-host copy exists, backups live only on the staging host. Leave it unset on staging until
+rule 4 in [Storage on the servers](STORAGE.md) is met: it deletes by age alone, and would also remove the
+backup that belongs to a kept release.
 
 Install or update, as root on the staging host, from the reviewed checkout:
 
