@@ -41,6 +41,7 @@ before(async () => {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     // 0059 (wallet, deactivation) needs tables this file does not load; only these columns are read here.
     if (name === '0010_account_profiles.sql') await pg.exec('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_at timestamptz, ADD COLUMN IF NOT EXISTS deactivated_by text');
+    if (name === '0010_account_profiles.sql') await pg.exec('ALTER TABLE posts ADD COLUMN IF NOT EXISTS hidden_by_deactivation boolean NOT NULL DEFAULT false');
   }
   // Write limits (M-065) have their own tests; these fixtures write far more than one member would.
   await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
