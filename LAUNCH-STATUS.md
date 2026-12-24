@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 10:32 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 10:47 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 10:32
 **Overall: not ready yet.** Plan payments, delivery choices and manual MoMo are merged, but not yet tested on staging with the real Medusa. The Delivery Engine team tested delivery and MoMo with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com has not been updated for the launch, and no order has gone through all the teams' systems from end to end.
 
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 10:47.** Nothing of ours has started on production. ERPNext's update is still running (its page, 10:36). Staging and matlao.com are healthy. PR 289 (knowledge index) waits for its checks.
 - **24 Dec, 10:32.** Seen that ERPNext's production update started at 10:24. We start nothing on production until its page says it is finished. Our PR 289 (knowledge index and documents check) is reviewed and waits for its checks.
 - **24 Dec, 10:15.** The local copy of this record now refreshes from GitHub by itself every 15 minutes (checked: same content). Knowledge base: its reference pages are generated; a first documents-only pull request is next. No blocker there.
 - **24 Dec, 10:08.** The owner asked for finished work to be merged as soon as it is ready, tested and safe, and for one living record kept the same locally and on GitHub. This page now also lists blockers and decisions, and its older lines are brought up to date. Work started on a knowledge base in our repository.
