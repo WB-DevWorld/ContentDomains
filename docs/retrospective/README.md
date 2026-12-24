@@ -89,3 +89,4 @@ Every three days, counted from 23 December 2026, an agent looks only at what is 
 | Edition | Covers up to | Change |
 | --- | --- | --- |
 | 1 | 23 December 2026, `4c40f91` | First edition. Completed on 24 December from the full project chat, the stored files, the status rows and two threads: L-25 to L-31, the days before the repository, and the test orders that worked |
+| 2 | 24 December 2026, `50148c1` | With the knowledge base (M-159): L-32 to L-34, TD-70 to TD-73, TD-23 closed, the day's merges in the history, [reusable patterns](../knowledge/KNOWLEDGE_TRANSFER.md) |

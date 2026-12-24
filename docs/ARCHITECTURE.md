@@ -1,109 +1,184 @@
-# Architecture and scope
+# Architecture
 
-Decision date: 9 December 2026. Target: controlled production release by
-11 December 2026, Africa/Accra. A date is a target; acceptance evidence decides
-which behaviours can open to real users.
+How Matlao is built today. Read from the code at `50148c1` on 24 December 2026. The first version of this page, from 9 December, is [kept as a record](archive/ARCHITECTURE-2026-12-09.md). Why each choice was made, and whether it was a good one: [technical decisions](retrospective/TECHNICAL_DECISIONS.md).
 
-## Use a modular monolith
+## In one paragraph
 
-One TypeScript workspace contains Next.js for the web experience and NestJS for
-application authority. One PostgreSQL database holds durable ownership,
-identities, posts, places, media references, enquiries, entitlements and work
-records. A separate worker runs from the same API codebase and database.
+One application, in one repository, with one database. The web app shows pages. The API decides everything. A worker does the slow things. Other companies' systems do the parts Matlao should not own: signing in, holding stock, taking money, storing files.
 
-This is one application with clear modules, not a distributed peer platform.
-The worker is a process boundary for slow media operations. It does not require
-a separate business service or a second source of truth.
+```mermaid
+flowchart TB
+  phone([Browser or installed app])
+  subgraph server["One server, one Compose project per environment"]
+    web["web<br/>Next.js 16, React 19"]
+    api["api<br/>NestJS 12"]
+    worker["worker<br/>same code as the API"]
+    db[(postgres 17)]
+    migrate["migrate<br/>runs once per release"]
+  end
+  phone -->|pages and /api| web
+  web -->|"/api passed on"| api
+  api --> db
+  worker --> db
+  migrate --> db
+  phone -->|uploads, by signed address| b2[(Backblaze B2<br/>private originals)]
+  phone -->|public photos and clips| r2[(Cloudflare R2<br/>public copies)]
+  api --> b2
+  worker --> b2
+  worker --> r2
+  api --> accesslobby[AccessLobby<br/>sign-in]
+  api --> medusa[CETECH Medusa<br/>shop and plan payments]
+  api --> paystack[Paystack]
+  worker --> medusa
+  worker --> ai[OpenAI, Anthropic]
+  worker --> mail[Forward Email]
+```
 
-AccessLobby owns identity. Matlao owns its account membership, plans, content
-permissions and staff grants. Backblaze B2 owns byte storage behind Matlao asset
-identifiers. WooCommerce will own official shop orders when commerce is qualified;
-it must not become the authority for social content.
+## The parts
 
-## Durable boundaries
+| Part | What it is | Where |
+| --- | --- | --- |
+| **web** | Next.js pages. Almost every page is a thin file that shows one component from `features/connected`. It passes `/api/` on to the API, so the browser speaks to one address only. It holds no secret and makes no decision about rights | [apps/web](../apps/web/README.md), [all pages](reference/WEB-PAGES.md) |
+| **api** | One NestJS application split into modules. It may run as several processes (`API_PROCESSES`) | [module.ts](../apps/api/src/module.ts), [all addresses](reference/API-ROUTES.md) |
+| **worker** | The same code started from `worker.ts`. It takes jobs from a table and runs timed work | [worker.ts](../apps/api/src/worker.ts) |
+| **postgres** | One database | [Database design](DATABASE.md) |
+| **migrate** | Changes the structure and gives the rights again before the new version starts | [migrate-and-grant.mjs](../ops/migrate-and-grant.mjs) |
 
-- Identity uniqueness is issuer plus subject. Matching email never merges people.
-- New personal accounts start Free; browser fields never grant plans or staff roles.
-- Assets belong to accounts and have independent usage references. Reusing a file
-  does not duplicate stored originals. Every publication use can still consume a
-  processing or video-use allowance.
-- Uploads first enter a temporary prefix. The server copies them to an immutable,
-  server-only original before decoding and producing a sanitized rendition.
-- Library access is private by default. Public use is evaluated through actual
-  published posts or eligible active offerings. Private narration is not a public
-  transcript. Reusing previously private audio publicly requires recorded consent.
-- Post creation and its durable job are committed in one transaction. Repeating an
-  identical client request returns the same operation; changing the body under the
-  same key is rejected.
-- Accounts, collection membership, fine locality, plans, media ownership, geography,
-  blocks and quotas are checked by the API. UI affordances are explanatory only.
-- Staff authorization is a separate identity grant. Being an account owner or
-  paying for Ultra never grants site administration.
+### API modules
 
-## Initial media and publishing limits
+| Module | Does |
+| --- | --- |
+| `auth` | Sign-in through AccessLobby, sessions, invitations, waitlist, organisations, staff duties |
+| `content` | Posts, feed, search, comments, follows, collections, offerings, enquiries, reviews, rankings, notices, download and deletion of an account |
+| `media` (with `media-policy`, `media-edge`, `media-cache`) | Uploads, who may see a file, public copies |
+| `admin` | Review, moderation, members, staff-managed accounts, AI settings, test data |
+| `enrichment` | Voice notes to text, articles, photos made with AI, prices and budgets |
+| `billing` | Plans, invoices, payments through Medusa, Paystack or WooCommerce |
+| `shop`, `commerce` | Products from connected stores, bag, orders, FLAIROC links, revenue report |
+| `promotions` | Promote and ads |
+| `wallet` | Prepaid credit |
+| `bookings` | Appointments with a booking fee |
+| `intelligence`, `surveys`, `analytics` | Data plans and reports, quick questions, event counts |
+| `places`, `countries` | Place catalogue and import, country settings |
+| `push`, `contact` | Device notices, messages to Matlao |
 
-The upload cap is 64 MiB per file; decoded narration is at most five minutes and
-a post video is at most one minute. These are implementation operating limits,
-not approved commercial pricing promises. Narration minimum is 60 seconds,
-except Ultra may submit from 30 seconds. Private narration requires Pro or above.
+`billing`, `bookings`, `shop`, `wallet`, `promotions`, `intelligence`, `commerce`, `auth` and `admin` are owner paths ([rules](DELIVERY.md#what-waits-for-the-owner)).
 
-The connected publisher requires its collection, approved fine locality,
-visual media, separate narration and a rights confirmation. Hair is the only
-enabled content domain in this slice. The schema permits later domain work, but
-the API does not pretend additional domains are already configured.
+### What the worker does
 
-Transcription, keyword research and grounded automated article generation still
-need a qualified provider integration. A human staff-review path is implemented
-to let authorized reviewers verify sources and publish a grounded article.
-It does not qualify as automated AI publication. An insufficient source stays in
-review; never pad or invent 300 words to satisfy a counter.
+| Kind | Work |
+| --- | --- |
+| Jobs from the queue | Prepare photos, video and voice notes; measure a voice note's shape; publish a post; write or rewrite an article; make a photo with AI; import places |
+| About every minute | Expire unfinished uploads, erase accounts whose 30 days have passed, retry file deletions, send invitations and answers by email, plan renewals and reminders, look for late payments, promotions, bookings and stock notices |
+| Every 15 seconds | Send device notices |
+| All the time | Copy newly public files to R2, and remove copies of files that stopped being public |
+
+A job is claimed with a lease of six minutes that is renewed while it runs. If the worker dies, another takes the job. A result from a worker that lost its lease is refused. AI and media jobs run in separate lanes, so a slow article never holds up a photo (M-116).
+
+## Three journeys
+
+**Signing in**
+
+```mermaid
+sequenceDiagram
+  participant P as Person
+  participant M as Matlao API
+  participant A as AccessLobby
+  P->>M: Sign in
+  M->>P: Go to AccessLobby (one-time code challenge)
+  P->>A: Email and password
+  A->>P: Back to Matlao with a one-time code
+  P->>M: The code
+  M->>A: Exchange it, check the signature, ask if this person may enter
+  M->>P: Session cookie. Matlao never saw the password
+```
+
+**Publishing a post**
+
+```mermaid
+sequenceDiagram
+  participant P as Person
+  participant M as API
+  participant B as Private storage
+  participant W as Worker
+  P->>M: I want to upload this file
+  M->>P: A signed address, valid for a short time
+  P->>B: The file
+  P->>M: Done
+  M->>W: Job: prepare the file
+  W->>B: Read the original, write a clean copy
+  P->>M: Publish (photos, voice note, collection, area)
+  M->>M: Check owner, plan, place and limits, save post and job together
+  W->>M: Post is live
+  W->>M: Article written later, from what was said
+```
+
+**Buying in the shop**
+
+```mermaid
+sequenceDiagram
+  participant P as Person
+  participant M as Matlao
+  participant S as Medusa
+  participant K as Paystack
+  P->>M: Bag, delivery choice
+  M->>S: Prices, stock, delivery options
+  P->>M: Pay
+  M->>S: Make the order
+  P->>K: Card or Mobile Money, on Paystack's own page
+  M->>S: Was the full amount captured?
+  M->>P: Paid, only after that answer
+```
+
+The return page and the webhook are hints. The worker keeps asking until it knows, so closing the browser loses nothing. A manual Mobile Money order counts as paid only when staff have confirmed the money in Medusa (M-151).
+
+## Rules that shape everything
+
+1. **AccessLobby says who you are. Matlao says what you may do.** Every request checks the account, role, plan, blocks and ownership again.
+2. **People are matched by issuer and subject**, never by email.
+3. **Originals are private.** Only a cleaned copy is shown. A file gets a public address only while a signed-out visitor may see it (M-118).
+4. **Money moves only on proof** read back from the provider, for the exact amount and currency, and never from test money in live mode (M-056, M-119, M-150).
+5. **The same request twice is safe.** Posts, orders and payments carry an id made by the page.
+6. **Slow partners do not hold a page.** The last good answer is shown and renewed behind it.
+7. **Members on slow phones come first.** About five reads for a first screen, combined addresses for heavy pages (M-111).
+8. **REST only.** No GraphQL, no message broker, no separate services. The jobs table is the queue.
+9. **One owner for each fact.** Medusa and ERPNext own products, stock and orders. Matlao owns people's content, plans, credit and what is hidden on Matlao (M-130).
 
 ## Commercial policy retained
 
-Member listings, official Matlao shop products and FLAIROC products remain
-different entities and surfaces. One owned offering may attach to an owned post.
-Products cannot attach to other people's posts. Service eligibility follows
-current plan, locality overlap, blocks, creator policy and relevance review.
-Unreviewed third-party requests are not displayed as approved providers.
+Member offerings, the official shop and FLAIROC stay separate, and products never attach to another person's post. The first wording is in [the record](archive/ARCHITECTURE-2026-12-09.md#commercial-policy-retained); today's rules are in the [overview](knowledge/PROJECT_OVERVIEW.md#what-must-always-be-true) and the [shop guide](commerce/MEDUSA.md).
 
-Official checkout and plan billing are disabled in this release. FLAIROC requires
-its separate category/country toggle, external product link and label, with no
-FLAIROC price or currency on Matlao. Initial official shopping visibility is Ghana,
-independent of global publishing eligibility.
+## What was chosen, and versions
 
-For official goods, dispatch remains held until the delivery quote is accepted
-and any delivery charge is paid. Declining the quote cancels the order and starts
-the refund. A refund request is not a completed refund; completion must be
-reconciled with the actual gateway. None of this is simulated in connected mode.
+| Need | Choice | Note |
+| --- | --- | --- |
+| Language | TypeScript 5.9, on Node 24 | One language everywhere |
+| Web | Next.js 16.5, React 19.3 | Built as a small standalone server. Read the guides in `node_modules/next/dist/docs/` before using a Next.js feature: it differs from older versions |
+| API | NestJS 12.6 on Express 5 | SQL by hand through `pg`; Drizzle only opens the connection |
+| Database | PostgreSQL 17 | pglite, the same engine in memory, for tests |
+| Maps | MapLibre with OpenFreeMap tiles | Free, no key |
+| Media | ffmpeg in the worker | |
+| Packages | pnpm 11.25, one lockfile | |
+| Delivery | Docker Compose, GitHub Actions, GitHub's image registry | [Delivery](DELIVERY.md) |
 
-The six named plans are Free, Basic, Plus, Pro, Max and Ultra. Historical price,
-storage and featured-placement matrices remain proposals. The initial library
-cap is an operating safeguard. No upgrade checkout sells unimplemented benefits.
+Exact versions are in [apps/api/package.json](../apps/api/package.json) and [apps/web/package.json](../apps/web/package.json).
 
-## Evolution into peer capabilities
+## Environments
 
-Keep stable Matlao account, asset, post, offering, enquiry and order identifiers.
-Use adapters for identity, object storage, enrichment, notifications and commerce.
-Add an event/outbox integration only with a real consumer and retry/reconciliation
-semantics. The PostgreSQL job table already establishes a durable work boundary.
+| | Your computer | Staging | Production |
+| --- | --- | --- | --- |
+| Address | localhost | staging.matlao.com | matlao.com |
+| Version | Yours | Newest green `main`, by itself, every five minutes | One commit the owner approved |
+| Images | None | Built on the server from source | The ones CI published |
+| Money | None | Simulated or test | Off until the owner opens it |
+| Backup | None | Each release and nightly, kept on that server | Every six hours, encrypted, kept elsewhere, restored every night as a test |
 
-DonLoft can later replace object-storage operations without changing post URLs
-or requiring people to recreate their media library. Peer commerce and comms can
-replace qualified responsibilities without replacing the whole frontend.
-Do not require every peer app to finish before Matlao can release.
+## Known limits
 
-## Five continuous practices
+- One server per environment. If it stops, Matlao stops.
+- The largest files are hard to change safely, and `features/connected` is one very large folder ([TD-40](retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#code)).
+- "Hair" is still written into some places that should be per subject (TD-30).
+- The shop reads at most 1,000 products from each Medusa store (TD-25).
+- Capacity figures come from a local copy, not the real server (TD-08).
 
-| Practice | Concrete rule |
-| --- | --- |
-| Development | Small changes complete an end-to-end user behaviour; incomplete modules stay unavailable |
-| Integration | One root lockfile, short-lived branches, shared API contracts and frequent verified merges |
-| Testing | Exercise identity, ownership, privacy, quota, idempotency, migration and recovery boundaries |
-| Delivery | Every accepted revision produces immutable web/API images with source revision recorded |
-| Deployment | Promote the tested digest, observe the deployed journey and retain the previous compatible release |
-
-The repository implements CI and packaging. Server deployment automation remains
-to be wired to the existing Dokploy projects after host inventory and the first
-accepted staging release. Do not equate a green build or skipped deployment job
-with an installed revision.
-
+Partners, data and what happens when one fails: [Integrations](knowledge/INTEGRATIONS.md).

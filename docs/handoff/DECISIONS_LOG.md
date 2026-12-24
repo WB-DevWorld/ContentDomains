@@ -1970,3 +1970,12 @@ The owner asked for everything that does not need them to be finished. These are
 - **Lists that code can produce are produced from code:** API addresses, pages, settings and database tables, in `docs/reference/`.
 - **A check runs with the tests** (`scripts/docs/check-docs.mjs`). On a pull request it refuses. On `main` it only reports, because two good changes can together leave a list out of date, and a list must not stop a release.
 - Alternatives left out: a documentation website (another thing to run), and one file for every usual document name (many would be near-empty; the index maps the names instead).
+
+### M-159 addendum · 24 December 2026 · Where the second part lives
+
+**Authority:** the same request. The arrangement is the agent's choice and open to change.
+
+- **New subjects go in `docs/knowledge/`:** overview, integrations, standards, risks, incidents and recovery, releases, knowledge transfer and glossary. No separate page was made for a subject that already had a good one; the index maps the usual names to it.
+- **The architecture page was written again from the code.** The page of 9 December moved to `docs/archive/` unchanged apart from a line at its top and its links. A heading that this log links to was kept on the new page.
+- **Standards are read as "in place", "partly" or "missing", with evidence.** The project claims no certificate and no compliance.
+- **Releases are a short list named by commit.** Version numbers and a long changelog were rejected: members always have the newest version, and the merged pull requests already hold the detail.

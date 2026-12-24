@@ -8,14 +8,15 @@ Matlao is a social web app for sharing visual ideas, explaining them by voice, a
 
 | Goal | Read, in this order |
 | --- | --- |
-| Know what Matlao is and why | [Success and scope](docs/handoff/PROJECT_HANDOFF.md#what-success-looks-like), [project history](docs/retrospective/PROJECT_HISTORY.md) |
+| Know what Matlao is and why | [Overview](docs/knowledge/PROJECT_OVERVIEW.md), [success and scope](docs/handoff/PROJECT_HANDOFF.md#what-success-looks-like), [project history](docs/retrospective/PROJECT_HISTORY.md) |
 | Know what is true today | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) for the launch, [implementation status](docs/handoff/IMPLEMENTATION_STATUS.md) for each piece of work |
-| Start changing the code | [Contributing](CONTRIBUTING.md), [README](README.md), [engineering guide](docs/handoff/IMPLEMENTATION_GUIDE.md), [reference lists](docs/reference/README.md) |
+| Start changing the code | [Contributing](CONTRIBUTING.md), [README](README.md), [architecture](docs/ARCHITECTURE.md), [reference lists](docs/reference/README.md) |
 | Start as an AI agent | [AGENTS.md](AGENTS.md), then the [AI agent guide](docs/retrospective/AI_AGENT_GUIDE.md). [CLAUDE.md](CLAUDE.md), [Copilot](.github/copilot-instructions.md) and [apps/web/AGENTS.md](apps/web/AGENTS.md) point to the same rules |
-| Run or repair the live app | [Operations](docs/OPERATIONS.md), [operating guide](docs/handoff/OPERATING_GUIDE.md), [production runbook](docs/PRODUCTION-RUNBOOK.md) |
+| Run or repair the live app | [When something goes wrong](docs/knowledge/INCIDENT_AND_RECOVERY.md), [operations](docs/OPERATIONS.md), [operating guide](docs/handoff/OPERATING_GUIDE.md), [production runbook](docs/PRODUCTION-RUNBOOK.md) |
 | Release a change | [How changes reach members](docs/DELIVERY.md) |
 | Know why something is the way it is | [Decision log](docs/handoff/DECISIONS_LOG.md) (M numbers), [technical decisions looked at again](docs/retrospective/TECHNICAL_DECISIONS.md) |
-| Learn from this project for another one | [Lessons learned](docs/retrospective/LESSONS_LEARNED.md), [what we would do differently](docs/retrospective/WHAT_WE_WOULD_DO_DIFFERENTLY.md), [shared ease-of-use lessons](docs/quality/CROSS-APP-LEARNING.md) |
+| Take over Matlao | [Knowledge transfer](docs/knowledge/KNOWLEDGE_TRANSFER.md#taking-over-matlao-itself), [risks](docs/knowledge/RISKS.md) |
+| Learn from this project for another one | [Patterns to copy and to avoid](docs/knowledge/KNOWLEDGE_TRANSFER.md), [lessons learned](docs/retrospective/LESSONS_LEARNED.md), [what we would do differently](docs/retrospective/WHAT_WE_WOULD_DO_DIFFERENTLY.md), [shared ease-of-use lessons](docs/quality/CROSS-APP-LEARNING.md) |
 | Write or correct a document | [Documentation maintenance](DOCUMENTATION_MAINTENANCE.md) |
 
 ## Which source wins
@@ -30,7 +31,12 @@ The running system, then the code on `main`, then a merged pull request, then a 
 
 | Subject | Document | Kind |
 | --- | --- | --- |
-| Overview, layout, quick start | [README](README.md) | Current |
+| Layout, quick start | [README](README.md) | Current |
+| What it is, for whom, what is in and out | [Project overview](docs/knowledge/PROJECT_OVERVIEW.md) | Current |
+| Risks | [Risks](docs/knowledge/RISKS.md) | Read again every three months |
+| Against recognised standards | [Standards assessment](docs/knowledge/STANDARDS.md) | Our own reading, every three months |
+| For other teams | [Knowledge transfer](docs/knowledge/KNOWLEDGE_TRANSFER.md) | Current |
+| Words used here | [Glossary](docs/knowledge/GLOSSARY.md) | Current |
 | Shared memory and handover rules | [Handoff master](docs/handoff/README.md) | Current |
 | Status of each piece of work | [Implementation status](docs/handoff/IMPLEMENTATION_STATUS.md) | Current |
 | Decisions and their reasons | [Decision log](docs/handoff/DECISIONS_LOG.md) | Current, only added to |
@@ -42,7 +48,8 @@ The running system, then the code on `main`, then a merged pull request, then a 
 
 | Subject | Document | Kind |
 | --- | --- | --- |
-| Architecture and boundaries | [Architecture](docs/ARCHITECTURE.md), [system architecture](docs/design/04-SYSTEM-ARCHITECTURE.md) | Written 9 and 12 December. The principles hold; sizes and "not built" lists are out of date |
+| Architecture, parts, data flows | [Architecture](docs/ARCHITECTURE.md) | Current |
+| Outside systems and what they receive | [Integrations](docs/knowledge/INTEGRATIONS.md) | Current |
 | Following a request through the code | [Engineering guide](docs/handoff/IMPLEMENTATION_GUIDE.md) | Written 11 December. Paths checked, versions and counts older |
 | Database | [Database design](docs/DATABASE.md), [all tables](docs/reference/DATABASE-TABLES.md) | Current |
 | API | [API contract](docs/API-CONTRACT.md), [all addresses](docs/reference/API-ROUTES.md) | Current |
@@ -69,6 +76,8 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Subject | Document |
 | --- | --- |
 | Servers, storage, backups, monitoring, staff rights | [Operations](docs/OPERATIONS.md) |
+| Incidents, leaked keys, rebuilding | [When something goes wrong](docs/knowledge/INCIDENT_AND_RECOVERY.md) |
+| Versions given to members | [Releases](docs/knowledge/RELEASES.md) |
 | Production install, backup, restore, rollback | [Production runbook](docs/PRODUCTION-RUNBOOK.md) |
 | Merging, approvals, releases | [Delivery](docs/DELIVERY.md) |
 | Security rules for this public repository | [Security policy](docs/SECURITY.md) |
@@ -81,13 +90,14 @@ Kept because they are evidence. They describe their own date.
 
 - 9 to 11 December: [setup record](docs/STAGING-SETUP-RECORD-2026-12-09.md), [next steps](docs/STAGING-NEXT-STEPS.md), [validation](docs/VALIDATION.md), [launch gates](docs/LAUNCH-STATUS.md), [deployment handoff](docs/CURSOR-HANDOFF.md), [Cursor audit](cursor-handoff/README.md), [email verification](docs/ACCESSLOBBY-EMAIL-VERIFICATION.md), [social repair](docs/V10-SOCIAL-REPAIR-2026-12-10.md), [publication checks](docs/POST-REPAIR-ACCEPTANCE-2026-12-10.md), [Windows SSH](docs/WINDOWS-SSH.md).
 - Prototypes: [v10](docs/PROTOTYPE-V10-INTEGRATION.md) (the design reference), [v8](docs/PROTOTYPE-V8-INTEGRATION.md), [v7](docs/PROTOTYPE-V7-INTEGRATION.md).
+- Architecture: [first page, 9 December](docs/archive/ARCHITECTURE-2026-12-09.md), [system architecture, 12 December](docs/design/04-SYSTEM-ARCHITECTURE.md).
 - Later: [launch assessment, 12 December](docs/launch/LAUNCH-ASSESSMENT-2026-12-12.md), [staging sign-in move, 15 December](docs/ACCESSLOBBY-NEW-STAGING-SWITCH.md), [cross-app adoption, 21 December](docs/quality/CHAMELEON-PORTFOLIO.md).
 
 ## Looking for a usual document name
 
 | Usual name | Here |
 | --- | --- |
-| Vision, objectives, scope | [Project handoff](docs/handoff/PROJECT_HANDOFF.md#what-success-looks-like) |
+| Vision, objectives, scope | [Project overview](docs/knowledge/PROJECT_OVERVIEW.md), [project handoff](docs/handoff/PROJECT_HANDOFF.md#what-success-looks-like) |
 | Project history | [Project history](docs/retrospective/PROJECT_HISTORY.md) |
 | Project status, roadmap, backlog | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264), [implementation status](docs/handoff/IMPLEMENTATION_STATUS.md), [recommendations](docs/retrospective/RECOMMENDATIONS.md) |
 | Key and architectural decisions | [Decision log](docs/handoff/DECISIONS_LOG.md), [reviewed](docs/retrospective/TECHNICAL_DECISIONS.md) |
@@ -96,7 +106,18 @@ Kept because they are evidence. They describe their own date.
 | Build, deployment, CI/CD | [Delivery](docs/DELIVERY.md), [operations](docs/OPERATIONS.md) |
 | Dependency management | [Delivery](docs/DELIVERY.md#dependency-updates) |
 | Troubleshooting | [Operating guide](docs/handoff/OPERATING_GUIDE.md#diagnose-by-symptom), [traps](docs/retrospective/AI_AGENT_GUIDE.md#traps) |
-| Backup, disaster recovery | [Runbook](docs/PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers), [operations](docs/OPERATIONS.md) |
+| System design, tech stack, data flows | [Architecture](docs/ARCHITECTURE.md) |
+| Integrations | [Integrations](docs/knowledge/INTEGRATIONS.md) |
+| Security and privacy | [Security policy](docs/SECURITY.md), [privacy notice](docs/legal/matlao/privacy-notice.md), [what partners receive](docs/knowledge/INTEGRATIONS.md) |
+| Monitoring and logging | [Operations](docs/OPERATIONS.md#logs-request-ids-and-alerts) |
+| Incident response, disaster recovery | [When something goes wrong](docs/knowledge/INCIDENT_AND_RECOVERY.md) |
+| Changelog, release notes | [Releases](docs/knowledge/RELEASES.md), then the merged pull requests |
+| Risks and mitigations | [Risks](docs/knowledge/RISKS.md) |
+| Reusable patterns, team knowledge transfer | [Knowledge transfer](docs/knowledge/KNOWLEDGE_TRANSFER.md) |
+| Future recommendations | [Recommendations](docs/retrospective/RECOMMENDATIONS.md) (R numbers) |
+| Glossary | [Glossary](docs/knowledge/GLOSSARY.md) |
+| References | [Standards](docs/knowledge/STANDARDS.md), [shop research](docs/commerce/RESEARCH-2026-12.md) |
+| Backup | [Runbook](docs/PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers), [operations](docs/OPERATIONS.md) |
 | Known issues, technical debt | [Known issues](docs/retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md) (TD numbers), [experience audit](docs/quality/EXPERIENCE-AUDIT.md) (EA numbers) |
 | Lessons learned, best practices | [Lessons learned](docs/retrospective/LESSONS_LEARNED.md) (L numbers) |
 

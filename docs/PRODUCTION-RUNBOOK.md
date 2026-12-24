@@ -9,8 +9,9 @@ This repository is public. **Never write the server's address, SSH key names, da
 links, keys or secrets into this file, a commit, a pull request or a chat log** (M-013).
 Refer to "the production server".
 
-Nothing in this runbook has run on the real server yet. Every command below was checked
-only in CI or on a development machine (see [what is untested](#what-is-untested)).
+**State, 24 December 2026.** Production was installed on 18 December 2026 and released once more on
+19 December ([releases](knowledge/RELEASES.md)). Steps 1 to 9 are kept for a rebuild. For normal use
+go to [later releases](#later-releases). See also [what is untested](#what-is-untested).
 
 **Owner yes.** Steps marked **OWNER YES** change something users or other apps can see,
 or spend money. The operator stops, describes the step in one sentence and waits for the
@@ -315,12 +316,10 @@ over newer writes ([OPERATIONS.md](OPERATIONS.md#rollback-and-pause)).
 
 ## What is untested
 
-- No step has run on the production server. The scripts were checked with `bash -n`,
-  ShellCheck and the tests in `scripts/test/production.test.mjs` (refusal paths with stub
-  `git`/`docker`, rendered `docker compose config`). The restore drill's decrypt and
-  summary path was exercised with a stub database only.
-- The Traefik labels have not been seen by the server's Traefik: the certificate resolver
-  and entrypoint names must be read from the server in step 1.
-- Whether the GHCR packages are public; if not, step 3's registry login is needed.
-- The rclone image (`MATLAO_RCLONE_IMAGE`, default `rclone/rclone:1.69`) against the chosen
-  backup provider. Pin its digest once it works.
+- Following this whole page on a new, empty server. The first install was done once, on the
+  present one. How long a rebuild takes is not known.
+- Restoring a production backup into production itself. The nightly drill restores the newest
+  copy into a throwaway database and was recorded as passing on 19 December.
+- The production dry run does not run the waiting migrations. They run for the first time in the
+  release, after a backup. A rehearsal on 23 December ran them on a database made at production's version.
+- Bringing back originals from the storage provider. They are not part of the backups.

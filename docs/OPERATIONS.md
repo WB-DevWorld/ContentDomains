@@ -1,7 +1,8 @@
 # Operations and release runbook
 
-This runbook is configuration work for the approved hosts, not a record that
-those hosts were already changed. The owner reports that Cursor has SSH access;
+This runbook began on 9 December as configuration work for the approved hosts.
+Staging and production have since been installed; [releases](knowledge/RELEASES.md) and the
+[production runbook](PRODUCTION-RUNBOOK.md) say what runs now. The owner reports that Cursor has SSH access;
 use the corrected administrator accounts and per-host keys in [WINDOWS-SSH.md](WINDOWS-SSH.md).
 The current [staging setup record](STAGING-SETUP-RECORD-2026-12-09.md) takes
 precedence over the initial routing recipe below. Never run
@@ -111,8 +112,8 @@ services, services attached to others' posts, organisation team seats, biography
 length and the monthly numbers of articles, narration minutes and videos are enforced from there. MEDIA_STORAGE_QUOTA_BYTES, when set, is a
 server-wide storage ceiling below any plan (compose keeps 1 GiB by default; raise
 or clear it when larger plans should get their full storage). The old
-MATLAO_ATTACHMENT_LIMIT_* variables are no longer read. Extra seats cannot be
-bought yet. Months are UTC calendar months.
+MATLAO_ATTACHMENT_LIMIT_* variables are no longer read. Extra seats can be
+bought from an organisation's wallet once the owner puts them on sale (M-156, off by default). Months are UTC calendar months.
 
 ## Backblaze provisioning
 
@@ -348,8 +349,9 @@ boundary, not the default rollback mechanism.
 If development pauses, retain the running accepted images, protected environment,
 schema history, backup schedule, staff access, moderation/report queue, support
 contact, secret-rotation ownership and a documented way to export user data.
-Export and deletion interfaces are still a release task; do not advertise them
-as implemented merely because SQL records exist.
+Members can download their data and delete their account themselves in Settings
+(M-063). Some text stays after a deletion; see TD-53 in the
+[known issues](retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#privacy-and-safety).
 
 ## Watch
 
@@ -392,8 +394,7 @@ docker compose -p matlao logs --since 24h api | grep '"event":"request_failed"'
 docker compose -p matlao logs --since 24h worker | grep '"event":"job_failed_permanently"'
 ```
 
-The worker's lines carry `revision` only when `APP_REVISION` reaches the worker; today
-Compose passes it to the API alone, so worker lines show `development`.
+The worker's lines carry the same `revision`: Compose passes `APP_REVISION` to both.
 
 **Alerts.** Set `MATLAO_ALERT_WEBHOOK_URL` in the protected environment file to an https
 incoming-webhook address and recreate the API and worker. The API posts on 5xx answers;

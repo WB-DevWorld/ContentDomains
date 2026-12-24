@@ -1,5 +1,7 @@
 # Matlao engineering guide
 
+> **HISTORICAL in its details.** Written on 11 December 2026, when there were 10 migrations and far fewer features. The paths and the way a request travels still hold. For versions, modules and sizes read the [architecture](../ARCHITECTURE.md), and for addresses, tables and settings the [generated lists](../reference/README.md).
+
 Read [AGENTS.md](../../AGENTS.md), the [master memory](README.md#mandatory-instructions-for-the-next-ai-agent), [status](IMPLEMENTATION_STATUS.md) and [decisions](DECISIONS_LOG.md) first. This guide follows requests through the connected application at `ee24f1f` on `feat/production-foundation`. It describes source behavior. See the status tracker for what has run, what is deployed and what still needs acceptance.
 
 The [Cursor architecture audit](../../cursor-handoff/ARCHITECTURE.md) remains useful for the process map and route inventory. Three corrections matter when reading it. Explore pagination is committed, migration `0010` and profile editing exist, and public media authorization now covers portraits and checks blocks for an identified viewer.
