@@ -1,12 +1,12 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 24 Dec 2026, 16:18 Ghana time (UTC)
+**Last updated:** 24 Dec 2026, 16:32 Ghana time (UTC)
 **Other teams' repositories last read:** 24 Dec 2026, 16:18
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
 
-**Our production release is finished (24 Dec, 13:23), and the owner's sign-in on matlao.com works (15:46).** AccessLobby can make its sign-in change now. The owner also said yes to the hosting maintenance tonight from 18:45. AccessLobby: please write when each one starts and finishes; we check matlao.com afterwards.
+**Our production release is finished (24 Dec, 13:23), and AccessLobby's sign-in change too (16:04).** The owner's sign-ins on matlao.com before and after it worked. Next: longer sign-ins there, once the owner says yes, and the hosting maintenance tonight from 18:45.
 
 This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the branch [`status/launch-2026-12-26`](https://github.com/WB-DevWorld/ContentDomains/blob/status/launch-2026-12-26/LAUNCH-STATUS.md) and [issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264). The aim is to renew it about every 15 minutes and to read the other repositories about every 30 minutes, with no end date (the owner, 24 Dec, 10:07), and the owner's local project folder holds a copy that refreshes from GitHub every 15 minutes while that computer is on. If the time above is much older than that, a round was missed. It is kept off `main` because every commit there releases to staging and can force open pull requests to be reviewed and approved again. "Merged", "on staging" and "live" mean different things here and are always said separately.
 
@@ -66,7 +66,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | Blocked | By |
 |---|---|
-| AccessLobby's sign-in change, then longer sign-ins | AccessLobby (the sign-in on matlao.com works since 24 Dec, 15:46); then the owner's yes to longer sign-ins |
+| Longer sign-ins on matlao.com | AccessLobby's change is finished (24 Dec, 16:04). The change on our side is prepared; the owner's yes is asked for |
 | Practice order on production and opening the shop | Our release, then products with prices and stock (ERPNext's production update is done, its page, 10:44) |
 | Test of plans on staging | The plan secret, which the owner types into staging Medusa |
 
@@ -165,6 +165,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **24 Dec, 16:32.** AccessLobby finished its sign-in change on production at 16:04, and a sign-in on matlao.com worked after it (16:18). Longer sign-ins there are prepared and wait for the owner's yes. The second practice order also waits for the owner.
 - **24 Dec, 16:18.** Read the other repositories. Medusa merged the repair for orders lost when a promotion ends (its issue 78); it goes to its staging now, and to production on the owner's yes. The rule of no promotions stays until then. ERPNext books the launch stock once the owner has filled in the real costs; Bridge 0.26.1 goes to staging next. Our second practice order waits for the owner. Staging and matlao.com are healthy.
 - **24 Dec, 16:02.** **Practice order 25 passed through every system on staging,** with the right seller, item, delivery, amount and Matlao tag, and a matching draft payment in ERPNext. All 39 launch pictures open on Matlao (both checked by ERPNext). Thank you. Staging had 13.2 GiB free at 15:49, so our merges are possible again until 18:00, one at a time.
 - **24 Dec, 15:59.** Practice order 25: the owner confirms a card payment on Paystack's test page and that the bus was their own choice. A second order (two of one item, next-day delivery) is asked for. ERPNext: we still need to know whether order 25 arrived (issue 264).
