@@ -336,6 +336,10 @@ class Server:
 
     def folder_items(self):
         mounts = [os.path.realpath(m['Source']) for box in self.containers for m in (box['mounts'] or []) if m.get('Source')]
+        # A container can also use the whole build folder. A monitor that sees the whole disk is not
+        # counted, because it would keep every folder forever.
+        top = os.path.realpath(self.build_root)
+        mounts = [m for m in mounts if m == top or m.startswith(top + '/')]
         folders = []
         for entry in os.scandir(self.build_root):
             match = SRC.match(entry.name)
@@ -348,7 +352,7 @@ class Server:
         rows = []
         for created, revision, path in sorted(folders, reverse=True):
             info, real, reason = os.lstat(path), os.path.realpath(path), None
-            if any(m == real or m.startswith(real + '/') for m in mounts):
+            if any((m + '/').startswith(real + '/') or real.startswith(m + '/') for m in mounts):
                 reason = 'a container uses a file in it'
             elif revision in short:
                 reason = short[revision]
@@ -371,7 +375,7 @@ class Server:
                 files.setdefault(match[1], {})[match[2]] = (entry.path, entry.stat(follow_symlinks=False))
         for stamp, parts in files.items():
             # The checksum is written last, so a dump without one is a backup that did not finish.
-            whole = '' in parts and '.sha256' in parts and parts[''][1].st_size > 0
+            whole = '' in parts and '.sha256' in parts and parts[''][1].st_size > 0 and parts['.sha256'][1].st_size > 0
             path, info = parts.get('') or sorted(parts.values(), key=lambda part: part[0])[0]
             taken = dt.datetime.strptime(stamp, '%Y%m%dT%H%M%SZ').replace(tzinfo=UTC)
             (dumps if whole else partial).append((taken, path, info, sum(i.st_blocks * 512 for _, i in parts.values())))
@@ -445,14 +449,21 @@ class Server:
         for repo in ('matlao-api', 'matlao-web'):
             full, entries = f'{self.registry}/{repo}', []
             for tag in get(f'{repo}/tags/list')[0].get('tags') or []:
-                manifest, digest = get(f'{repo}/manifests/{tag}', accept)
+                try:
+                    manifest, digest = get(f'{repo}/manifests/{tag}', accept)
+                    parts = blobs(repo, manifest)
+                except Refused:
+                    self.warnings.append(f'{repo}:{tag} could not be read in the registry, so it stays and the space others would free is a guess')
+                    rows.append(self.item('registry-version', f'{full}:{tag}', f'{repo}:{tag}', 'unknown', 'unknown', 0, None,
+                                          'keep', 'it could not be read'))
+                    continue
                 stamp, config = created.get(f'{full}:{tag}'), manifest.get('config')
                 if not stamp and config:
                     try:
                         stamp = when(get(f'{repo}/blobs/{config["digest"]}')[0].get('created'))
                     except Refused:
                         stamp = None
-                entries.append((stamp, tag, digest, blobs(repo, manifest)))
+                entries.append((stamp, tag, digest, parts))
             dates = [e[0] for e in entries if e[0]]
             running = next((stamp for stamp, tag, digest, _ in entries if tag == self.running or
                             self.pinned_images.get(f'{full}@{digest}') == 'running release'), None)
@@ -570,12 +581,13 @@ def history(server):
     path = os.path.join(server.out_dir, 'history.jsonl')
     rows = []
     if os.path.exists(path):
-        with open(path, encoding='utf-8') as handle:
+        with open(path, encoding='utf-8', errors='replace') as handle:
             for line in handle:
                 try:
-                    rows.append(json.loads(line))
+                    row = json.loads(line)
                 except ValueError:
-                    rows.append({'broken': True})
+                    row = None
+                rows.append(row if isinstance(row, dict) else {'broken': True})
     return path, rows
 
 

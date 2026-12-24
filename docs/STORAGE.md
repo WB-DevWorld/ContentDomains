@@ -13,7 +13,7 @@ tested, and is installed on no server yet.
 | --- | --- | --- |
 | 1. Report | Lists what uses the disk, who owns it, why it stays, and what could go | Review of this change |
 | 2. Less waste at the source | Smaller releases, log limits, copies of staging's backups off the server | Two weeks of reports; build times measured before |
-| 3. Staging cleanup | Removes old Matlao versions from the staging registry, inside the release lock | The eight points below shown again for the program that deletes; the owner's yes |
+| 3. Staging cleanup | Removes old Matlao versions from the staging registry, inside the release lock | The eight points below shown again for the program that deletes; it holds the release lock and does not trust an image's date alone; the owner's yes |
 | 4. Production | A list a person approves each time | 30 days on staging without a wrong deletion; the owner's yes |
 
 ## The report
@@ -31,7 +31,8 @@ problem itself. Limits are in [policy.json](../ops/storage/policy.json).
 
 ### What always stays
 
-- Any image, folder or volume that a container uses, running or stopped.
+- Any image or volume that a container uses, running or stopped, and any release folder it uses, whole or in part. A
+  monitor that can see the whole disk does not count as using every folder.
 - The running release, the earlier releases recorded as its way back (2 on staging, 4 on production), and any
   release newer than the running one. A failed release leaves a record too; it takes no place here.
 - The newest releases up to the running one (3 on staging, 5 on production), and anything younger than the minimum age.
@@ -43,8 +44,8 @@ problem itself. Limits are in [policy.json](../ops/storage/policy.json).
 - Everything that belongs to another team, or that the program does not recognise.
 
 It makes no plan at all when it cannot read the running release, the way back, the containers, the release lock or
-the pins. An image without a date stays, and does not stop the report. While a release or backup runs it waits up to
-ten minutes, then leaves it to the next run.
+the pins. A server with no earlier release recorded therefore gets no plan yet. An image without a date stays, and does not stop the report. While a release or backup runs the timed
+report waits up to ten minutes (`--wait 600`), then leaves it to the next run. A report started by hand does not wait.
 
 ### The owner's eight safety points
 

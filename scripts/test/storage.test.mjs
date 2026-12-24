@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { chmodSync, closeSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const tool = join(root, 'ops/storage/matlao-storage.py');
 const DAY = 86400e3;
+const made = [];
+process.on('exit', () => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 const rev = (n) => String(n).padStart(7, '0') + 'a'.repeat(33);
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 const id = (text) => 'sha256:' + sha(text);
@@ -47,7 +49,7 @@ const box = (name, img, more = {}) => ({ id: id(name), image: img.id, ref: img.d
 
 /** Releases 1 (oldest) to 8 (newest). 7 runs, 6 is the way back, 8 waits to be released. */
 function server({ environment = 'staging', registry } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'matlao-storage-'));
+  const dir = mkdtempSync(join(tmpdir(), 'matlao-storage-')); made.push(dir);
   const at = (...p) => join(dir, ...p);
   for (const d of ['bin', 'build', 'backups', 'state', 'etc', 'outside']) mkdirSync(at(d));
   const repo = registry ?? 'ghcr.io/wb-devworld';
@@ -230,13 +232,23 @@ test('2. the database folder is protected when the build root moved behind a lin
   run(back); assert.equal(find(plan(back), 'build-folder', 'src-0000001').reason, 'a container uses a file in it');
 });
 
+test('2. a container that uses the whole build folder protects every release in it, a disk monitor does not', () => {
+  const fx = server(); fx.state.containers[3].mounts[1].Source = fx.at('build'); fx.save();
+  run(fx); assert.equal(chosen(plan(fx), 'build-folder').length, 0);
+  fx.state.containers[3].mounts[1].Source = '/'; fx.save();
+  run(fx); assert.ok(chosen(plan(fx), 'build-folder').length > 0);
+});
+
 test('2. an unfinished backup never takes the place of a good one, and copies are counted', () => {
   const fx = server(); const later = new Date(Date.now() + 60e3).toISOString().replace(/[-:]|\.\d+/g, '');
   writeFileSync(fx.at('backups', `matlao-${later}.dump`), '');
+  // The disk was full while the checksum was written.
+  writeFileSync(fx.at('backups/matlao-20260102T000000Z.dump'), 'dump'); writeFileSync(fx.at('backups/matlao-20260102T000000Z.dump.sha256'), '');
   writeFileSync(fx.at('backups/matlao-20260101T000000Z.dump.gpg'), 'x'.repeat(100000));
   run(fx); const p = plan(fx), dumps = p.items.filter((i) => i.kind === 'dump');
   assert.match(dumps.find((i) => i.name.includes(later)).reason, /not a finished backup/);
   assert.equal(dumps.filter((i) => i.reason === 'the newest dump').length, 1);
+  assert.match(find(p, 'dump', 'matlao-20260102T000000Z.dump').reason, /not a finished backup/);
   assert.ok(find(p, 'dump', 'matlao-20260101T000000Z.dump').bytes >= 100000);
 });
 
@@ -408,6 +420,9 @@ test('8. every run is recorded, and a changed record is noticed', () => {
   const r = run(fx); assert.equal(r.code, 1); assert.match(r.out, /history file was changed or damaged/);
   assert.ok(readdirSync(fx.out).some((n) => n.startsWith('history-damaged-')), 'the damaged record is kept');
   assert.equal(run(fx).code, 0, 'the next run is well again');
+  for (const damage of [Buffer.from([0xff, 0x0a]), Buffer.from('5\n')]) {
+    writeFileSync(file, damage); assert.equal(run(fx).code, 1); assert.equal(run(fx).code, 0, 'any damage is reported once');
+  }
   // The report folder may not lead somewhere else, not even for an error message.
   const linked = server(); symlinkSync(linked.at('outside'), linked.at('state/storage'));
   assert.equal(run(linked).code, 2); assert.deepEqual(readdirSync(linked.at('outside')), []);
@@ -432,6 +447,7 @@ test('the registry is only read, and shared layers are not counted as space to g
     seen.push(req.method);
     const [, repo, kind, ref] = req.url.match(/^\/v2\/([^/]+)\/(tags|manifests|blobs)\/(.+)$/);
     const body = kind === 'tags' ? JSON.stringify({ tags: [1, 2, 3, 4, 5, 6, 7, 8].map(rev) }) : store.get(`${repo}/${ref}`);
+    if (body === undefined) res.statusCode = 404;
     res.end(body);
   });
   await new Promise((r) => http.listen(0, '127.0.0.1', r));
@@ -445,6 +461,7 @@ test('the registry is only read, and shared layers are not counted as space to g
     for (const f of ['etc/app.env', 'etc/app.env.pre-7']) writeFileSync(fx.at(f), readFileSync(fx.at(f), 'utf8').replace(old, digest));
   }
   fx.mine('api', 1).created = ago(1); fx.save();
+  store.delete(`matlao-web/${rev(3)}`); // one damaged version
   const r = await runAsync(fx); http.close();
   assert.equal(r.code, 0, r.out);
   assert.ok(seen.length > 0 && seen.every((m) => m === 'GET'));
@@ -454,7 +471,8 @@ test('the registry is only read, and shared layers are not counted as space to g
   assert.equal(find(p, 'registry-version', `matlao-api:${rev(2)}`).reason, 'a stopped container uses it');
   assert.equal(find(p, 'registry-version', `matlao-api:${rev(1)}`).reason, 'newer than the running release');
   assert.equal(find(p, 'registry-version', `matlao-web:${rev(1)}`).decision, 'candidate');
-  assert.equal(old.length, 6); assert.ok(old.every((i) => i.bytes === 110));
+  assert.equal(find(p, 'registry-version', `matlao-web:${rev(3)}`).reason, 'it could not be read'); assert.match(r.out, /WARNING: matlao-web/);
+  assert.equal(old.length, 5); assert.ok(old.every((i) => i.bytes === 110));
   for (const n of [6, 7, 8]) assert.equal(find(p, 'registry-version', `matlao-api:${rev(n)}`).decision, 'keep');
 });
 
