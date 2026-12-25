@@ -2235,3 +2235,12 @@ The owner asked for everything that does not need them to be finished. These are
 - **A booking counts as paid only when the right amount arrived in time.** A payment that did not match, or came after the time was given to someone else, is not a booking.
 - **Staff and curated accounts are left out on both sides,** as clients and as makers. Simulated bookings count only on a practice server, and the page says so there.
 - **The steps are counts, not one group of people followed through.** Guests are known for one day only (M-125), and following them longer would need a lasting identifier. That was left out.
+
+### M-151 addendum · 25 December 2026 · Days without delivery beside the choices
+
+**Authority:** the Delivery Engine team reports that the owner wants the list of public holidays built now in every shop (issue 311). How Matlao shows it is the agent's choice and open to change.
+
+- **The shop team keeps the one list.** Medusa sends the closed days with each choice, in `metadata.cetech_delivery.closed`. Matlao keeps no list of its own. Medusa leaves metadata out of the delivery choices unless it is asked for, so the request now asks.
+- **Next-day and same-day say "No deliveries on Friday 1 January."** from seven days before until the end of the day, Ghana time. Bus station and pickup never do. The line stays on the pay step. Several days make one sentence.
+- **Medusa's own description may hold the same sentence.** It is left out only when the line already covers every day it names.
+- A missing list, or a wrong date in it, shows nothing. The choice itself is never hidden, and prices do not change.
