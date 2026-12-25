@@ -321,6 +321,8 @@ test('M-171: a record that moves to a country in another portion keeps its place
   };
   await run([world(777, 'Borderville', 'GH', 6.1, 1.19)], [world(778, 'Other Side', 'TG', 6.2, 1.25)]);
   const before = (await sql.query("SELECT place_id FROM place_sources WHERE source='geonames' AND source_id='777'")).rows[0].place_id;
+  // Its second record, which the source has dropped, does not take the place away either.
+  await sql.query("INSERT INTO place_sources(source,source_id,place_id,source_version) VALUES('geonames','779',$1,'old')", [before]);
   const counts = await run([], [world(778, 'Other Side', 'TG', 6.2, 1.25), world(777, 'Borderville', 'TG', 6.1, 1.19)]);
   assert.deepEqual([counts.add, counts.retire], [0, 0]);
   assert.deepEqual((await sql.query("SELECT p.id,p.status FROM place_sources s JOIN places p ON p.id=s.place_id WHERE s.source='geonames' AND s.source_id='777'")).rows, [{ id: before, status: 'approved' }]);

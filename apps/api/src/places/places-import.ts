@@ -461,8 +461,10 @@ export async function diffCandidates(client: SqlClient, settings: PlacesSettings
     if (Object.keys(next).length || knownMappings.length) changes.push({ action: 'update', placeId, before: SNAPSHOT(place), data: { ...next, mappings: knownMappings } });
   }
   // Records a source no longer has: retire the places that came only from it.
+  // A place any source of this run still names stays, also when that record is in another portion.
+  const stillNamed = new Set(mapped.rows.filter((m) => everySource.has(`${m.source}|${m.source_id}`)).map((m) => m.place_id));
   for (const m of mapped.rows) {
-    if (everySource.has(`${m.source}|${m.source_id}`) || unread(m) || !settings.countries.includes(m.country_code.trim())) continue;
+    if (stillNamed.has(m.place_id) || unread(m) || !settings.countries.includes(m.country_code.trim())) continue;
     const place = byId.get(m.place_id);
     if (!place || place.status !== 'approved' || place.staff_locked || place.source !== m.source || claimed.has(place.id)) continue;
     claimed.add(place.id);

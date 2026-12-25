@@ -29,12 +29,19 @@ export type SearchWord = { typed: string; plain?: string; forms: string[] };
 /** "ọ̀yọ́" is written "oyo" by many people. Only accents may go: a word with other letters stays as it is. */
 function withoutAccents(word: string): string | undefined {
   const plain = placeKey(word);
-  return plain !== word && plain.length === [...word.normalize('NFD').replace(/\p{M}/gu, '')].length ? plain : undefined;
+  return plain !== word && /^[a-z0-9]+$/.test(plain) && plain.length === [...word.normalize('NFD').replace(/\p{M}/gu, '')].length ? plain : undefined;
 }
+
+/**
+ * The words as typed. A word starts with a letter or a number and keeps its accent marks; the
+ * invisible marks inside an emoji are no word ("braids ✂️ tema" is two words).
+ */
+export const typedWords = (q: string): string[] =>
+  q.normalize('NFKC').toLowerCase().replace(/[\uFE00-\uFE0F\u20E3]/g, '').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [];
 
 /** The words of a search, at most eight. */
 export function searchWords(q: string): SearchWord[] {
-  const all = q.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+  const all = typedWords(q);
   const telling = all.filter((word) => !FILLER.has(word));
   return [...new Set(telling.length ? telling : all)].slice(0, 8)
     .map((typed) => {

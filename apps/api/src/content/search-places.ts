@@ -1,7 +1,7 @@
 import type { SqlClient } from '../database.js';
 import { distanceMeters, PLACE_SOURCES } from '../places/places-import.js';
 import { placeKey } from './place-key.js';
-import { isTradeWord, type SearchWord } from './search-words.js';
+import { isTradeWord, typedWords, type SearchWord } from './search-words.js';
 
 // M-171: which place the words of an Explore search mean, anywhere in the world, and which places
 // people use in it and around it. "braids tema" means the city in Greater Accra, not a village of
@@ -84,7 +84,7 @@ export type SearchArea = {
 
 /** The words as typed, folded, each with the search word it became (none for "in", "near", …). */
 function tokensOf(q: string, words: SearchWord[]) {
-  return (q.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? []).slice(0, MAX_TOKENS)
+  return typedWords(q).slice(0, MAX_TOKENS)
     .map((typed) => ({ key: placeKey(typed), word: words.findIndex((word) => word.typed === typed) }));
 }
 

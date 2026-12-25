@@ -1682,6 +1682,9 @@ test('a place is found anywhere in the world, by its city, region, country or pa
   await sql.query('UPDATE posts SET caption=$2 WHERE id=$1', [post.post.id, `${caption}, the way Oyotest does it`]);
   for (const q of ['oyotest', 'Ọ̀yọ́test']) assert.deepEqual(await search(q), inside, q);
   await sql.query('UPDATE posts SET caption=$2 WHERE id=$1', [post.post.id, caption]);
+  // Letters without a plain form and emoji never fail a search or hide what is there.
+  for (const q of ['Sacré-Cœur', 'Aʋegame', 'Đà Nẵng', 'Gießen', '\u0301', '\uFE0F']) await worldwide.searchPublic({ q: `braids ${q}` }, outsider.accountId);
+  assert.deepEqual(await search('✂️ testema ❤️'), inside);
   // "Ghana braids" is a style; a place alone finds what is in it and is never widened.
   await at(suburb);
   const alone = async (q: string) => (await worldwide.searchPublic({ q, limit: '50' }, outsider.accountId) as any);
