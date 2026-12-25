@@ -2173,3 +2173,12 @@ The owner asked for everything that does not need them to be finished. These are
 - **Alternatives.** Making "My work" when an account is created was not chosen: people who never post would get an empty collection. Remembering the place in the browser was not chosen: it would not follow the member to another device.
 - **Consequences.** A replaced recording stays in the library and counts towards storage. A new post is public even in a collection that is not public (migration 0027, older than this change); Studio now says so beside the collection and in the review. Whether a post should follow its collection's setting is a choice for the owner.
 - **Evidence.** `apps/api/test/content.persistence.test.ts`, `apps/web/tests/studio-start.test.ts`, EA-162.
+
+### M-159 addendum · 25 December 2026 · Learning runs both ways, every day
+
+**Authority:** the owner, 25 December 2026, 22:16 UTC, asked that what is learned is written down often and not only at milestones, that every team contributes and reads, and that important lessons are told to the other teams instead of only being filed. How it is done is the agent's choice and open to change.
+
+- **A lesson is written in the pull request that taught it.** The review by the lessons thread goes from every three days to once a day while work is active. A day without anything new adds nothing.
+- **Reading is part of it.** Lessons of other teams are checked against Matlao's own code, and the answer is recorded in [lessons from other teams](../retrospective/FROM_OTHER_TEAMS.md), also when it is "we already have this".
+- **No new noticeboard.** Two teams had opened a shared issue the same evening (POII 446 and the Delivery Engine's 351). Matlao uses those and proposes one.
+- **Alternative left out:** copying other teams' lessons here. Links go stale less often than copies.

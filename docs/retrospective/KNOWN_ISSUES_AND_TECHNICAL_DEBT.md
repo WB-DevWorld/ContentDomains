@@ -10,7 +10,7 @@ These are gaps in evidence. The code may be right.
 
 | ID | What has not been shown | Why it matters | Evidence | When |
 | --- | --- | --- | --- | --- |
-| TD-01 | A signed-in order on the launch versions: bag, delivery, payment, stock, dispatch, refund | It is the launch. Earlier versions took test orders ([history](PROJECT_HISTORY.md#test-orders-that-did-work)) | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) | Now |
+| TD-01 | A signed-in order on the launch versions: bag, delivery, payment, stock, dispatch, refund | It is the launch. One order did on staging on 24 December: bus delivery, paid by card on Paystack's test page, read into ERPNext by hand. Next-day delivery, two of one item, Mobile Money, a refund and a plan are still to be tried | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) | Now |
 | TD-02 | A plan paid through Medusa | Plans cannot open that way before it passes | M-150 | Now |
 | TD-03 | Manual Mobile Money, including a rejected payment and a large screenshot through the web server | A size limit could refuse real proof | M-151 | Now |
 | TD-04 | Bookings, ads, surveys and data plans used by a signed-in person | They were tested by code only | EA-039, M-132 to M-135 | Before each is promoted |
@@ -35,6 +35,9 @@ These are gaps in evidence. The code may be right.
 | TD-71 | GitHub's secret scanning, push protection and Dependabot alerts are off (read from the settings, 24 December) | A leaked key or a new weakness is noticed late | The owner turns them on ([steps](../SECURITY.md#repository-settings-owner-to-enable)) | Now |
 | TD-72 | The public code has no licence file | Nobody else may reuse it, which may not be what is meant | The owner decides; say it in the README | Later |
 | TD-73 | The incident and recovery plan has never been practised | The first time would be the real one | One practice rebuild ([plan](../knowledge/INCIDENT_AND_RECOVERY.md)) | Before opening sign-up |
+| TD-75 | `DATABASE_POOL_MAX` is in the settings template and read by `apps/api/src/database.ts`, but no Compose file hands it to the containers (read in the code, 25 December; found with [lessons from Medusa and POII](FROM_OTHER_TEAMS.md)) | Setting it on a server does nothing; the default of 20 stays | Pass it on in `ops/compose.yml` (owner path), and let a check fail when a setting reaches no server | Before somebody relies on it |
+| TD-76 | The browser journeys waiting in [PR 316](https://github.com/WB-DevWorld/ContentDomains/pull/316) run in Chromium only | A fault that only iPhones show would pass. DonLoft found two such faults | Run the same journeys in WebKit too, at least once a day | After the journeys are on `main` |
+| TD-77 | The API's tests are run with `--experimental-strip-types`, and `apps/api/tsconfig.json` leaves them out, so nothing checks their types (tried on 25 December: the type check does not pass with them included, mostly because the built files have no type descriptions) | A test can use a function wrongly and still pass | Produce the type descriptions, then check the tests in CI | Later |
 
 ## Shop and money
 
@@ -46,7 +49,7 @@ These are gaps in evidence. The code may be right.
 | TD-26 | Same-day delivery can be chosen after closing time | A promise that cannot be kept | Medusa says when an option is closed (EA-093) | Now |
 | TD-27 | Hiding a product waits for every connected store | Slow staff action | Hide first, refresh afterwards | Later |
 | TD-28 | Cards do not renew by themselves. Extra seats can be bought but are switched off ([PR 282](https://github.com/WB-DevWorld/ContentDomains/pull/282)) | Members must act each month | Build after plans are proven | Later |
-| TD-74 | While payments are switched off (`MATLAO_BILLING_MODE` empty), a booking that was already paid can be marked expired, and the worker does not look at it again when payments come back. Only a repeated message from Paystack or the payer's return page can still recover it. Payments sellers owe Matlao have the same fault (`booking.service.ts`, read in the code, not tried) | Someone paid and has no booking | Treat "not connected" as "try later", with a test | Before bookings take real money |
+| TD-74 | While payments are switched off (`MATLAO_BILLING_MODE` empty), a booking that was already paid can be marked expired, and the worker does not look at it again when payments come back. A repeated message from Paystack, the payer's return page or a staff recheck through the API (`check_payment`, no button yet) can still recover it. Payments sellers owe Matlao have the same fault (`booking.service.ts`, read in the code, not tried) | Someone paid and has no booking | Treat "not connected" as "try later", with a test | Before bookings take real money |
 
 ## Product and content
 

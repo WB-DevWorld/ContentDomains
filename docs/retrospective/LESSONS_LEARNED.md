@@ -2,7 +2,7 @@
 
 Each lesson comes from something that happened in Matlao. Part of the [retrospective](README.md). Ease-of-use lessons are in the [cross-app record](../quality/CROSS-APP-LEARNING.md) and are not repeated. Numbers from XL-009 up arrived there with [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276) on 24 December.
 
-- [Main lessons](#main-lessons), L-01 to L-34. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
+- [Main lessons](#main-lessons), L-01 to L-42. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
 - [Lessons thread by thread](#lessons-thread-by-thread), one row for each of the project's 59 threads.
 
 Numbers are never reused. New lessons are added at the end of the main list.
@@ -224,6 +224,54 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **Old pages do not say that they are old.**
 - *What happened:* on 24 December the production runbook still said that none of it had been run, six days after matlao.com opened. The operations page still called data download and account deletion unfinished, which had been built.
 - *Do this:* change the page in the same pull request as the work. Put a dated line at the top of a page that is no longer kept, with a link to the one that replaced it.
+
+### L-35
+
+**A restored backup also undoes decisions.**
+- *What happened:* a backup up to six hours old would have shown removed posts and deleted accounts again, and would have forgotten that a member cancelled a deletion. A practice restore can look perfect and still do this. It came up in a discussion about product data, not in a test. Now each removal is also written outside the database, and an older database gets the removals applied again (M-166, [PR 301](https://github.com/WB-DevWorld/ContentDomains/pull/301)).
+- *Do this:* list everything that people may end, withdraw or delete. For each, ask what a restore does to it, and keep that record where the lost database cannot take it along. DonLoft and AccessLobby found the same on their own ([lessons from other teams](FROM_OTHER_TEAMS.md)).
+
+### L-36
+
+**Ask what two people can do at the same moment, not only what one person can do.**
+- *What happened:* bookings passed all their tests, and two clients could pay for the same seller at the same time. Each booking was correct; nothing compared it with the others. An audit of the whole journey found it, before real money was switched on (M-167, [PR 307](https://github.com/WB-DevWorld/ContentDomains/pull/307)).
+- *Do this:* for everything there is only one of (a time, the last item, a name), write a test with two people and one of it. Let the database refuse the second. Decide what happens to a payment that arrives late.
+
+### L-37
+
+**Write fifty real questions before you improve a search.**
+- *What happened:* "braider osu" found nothing, because all words had to stand in one field and a place was not known as a place. After the first repair "braider spintex" was read as a search near Braidu, a town in Nigeria, and that was seen only on staging. A fixed list of fifty searches, written the way people speak, now measures every change. On staging 47 of 50 gave a useful result on 25 December (M-168, M-173, [PR 307](https://github.com/WB-DevWorld/ContentDomains/pull/307), [PR 310](https://github.com/WB-DevWorld/ContentDomains/pull/310), [PR 322](https://github.com/WB-DevWorld/ContentDomains/pull/322)).
+- *Do this:* keep the list in the repository and run it on each change. Say who wrote it: ours was written by an agent, because there are no real searches yet. Include towns, prices, misspellings and a search that should find nothing.
+
+### L-38
+
+**Work that strips data must know what it may not strip.**
+- *What happened:* making smaller sizes of a photo removed all hidden data, which protects a member's location. It also removed the mark that says "made with AI", so a saved copy no longer said so. Another team asked, and a test with the real tool showed it (M-162, [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299)).
+- *Do this:* when something is cleaned, resized or converted, write down what must go **and** what must stay, and test both on the finished file.
+
+### L-39
+
+**Passing requests on to another company's service passes on more than you see.**
+- *What happened:* to count visits, pages asked our own address, which handed the request to the shared counter. That hand-over would have sent the visitor's cookies too. A review found it. The script now comes through a small route of our own that sends none of the visitor's headers (M-164, [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), [PR 306](https://github.com/WB-DevWorld/ContentDomains/pull/306), [PR 309](https://github.com/WB-DevWorld/ContentDomains/pull/309)).
+- *Do this:* before forwarding a request, look at what arrives on the other side. Name what may pass; do not list what may not.
+
+### L-40
+
+**On a shared server, know what brings you back, and which "read-only" commands are not harmless.**
+- *What happened:* on 24 December one command that only lists builds crashed Docker on the shared staging server. Docker returned in seconds. The apps of most teams stayed down, ours for about 24 minutes, because the setting `unless-stopped` does not start containers again after such a crash. No data was lost. `restart: always` does bring them back (M-165, [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), [storage rules](../STORAGE.md)).
+- *Do this:* on a throwaway machine, kill only Docker and see what returns. Keep one short list of commands that nobody runs on a shared server.
+
+### L-41
+
+**Before you build for a shared problem, ask who else is building it.**
+- *What happened:* when the shared disk filled up, six teams each wrote a storage report on the same day. Five were not needed. Matlao withdrew its own, which was finished and tested, and nine teams agreed on one plan in writing (M-160, [the agreement](https://github.com/WB-DevWorld/AccessLobby/issues/367#issuecomment-8046621645)).
+- *Do this:* open one shared issue first, name one owner for the tool, and give the others the review. Agreement between AI sessions is not the owner's yes.
+
+### L-42
+
+**When each merge is also a release, join finished work into one tested package.**
+- *What happened:* every merge to `main` releases staging, and pull requests that all add to the same two notes files conflict one after another. Eight finished pull requests went in together as [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), and three as [PR 322](https://github.com/WB-DevWorld/ContentDomains/pull/322): one check, one review of the joining, one release.
+- *Do this:* let one person or thread join them. Say in the package which commit each part came from, what was joined by hand, and review that part again. The better cure is a separate file for each entry, as AccessLobby does.
 
 ## Lessons thread by thread
 
