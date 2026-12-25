@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 20:56 Ghana time (UTC)
+**Last updated:** 25 Dec 2026, 21:03 Ghana time (UTC)
 **Other teams' repositories last read:** 25 Dec 2026, 20:46
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -176,8 +176,8 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
-- **25 Dec, 20:56.** 301 and 305 on staging
-- **25 Dec, 20:58.** **301 and 305 are on staging** (d51feb5, healthy since 20:55; public pages checked from outside). Deletions now survive a restored backup, and product pages show the agreed product data. Roadmap release 1 ([322](https://github.com/WB-DevWorld/ContentDomains/pull/322)) waits for two image builds and its turn after Medusa and the CETECH shop.
+- **25 Dec, 21:03.** Every check of roadmap release 1 (322) is green; it waits for Medusa's and the CETECH shop's turn on the shared server
+- **25 Dec, 20:56.** **301 and 305 are on staging** (d51feb5, healthy since 20:55; public pages checked from outside). Deletions now survive a restored backup, and product pages show the agreed product data. Roadmap release 1 ([322](https://github.com/WB-DevWorld/ContentDomains/pull/322)) waits for its turn after Medusa and the CETECH shop.
 - **25 Dec, 20:46.** Still waiting for GitHub's queue: the web image of 301 and 305 is the last piece. Expected on staging between 21:05 and 21:30.
 - **25 Dec, 20:43.** Roadmap release 1 is joined and reviewed ([322](https://github.com/WB-DevWorld/ContentDomains/pull/322)): booking hours and several clients at once, search in everyday words, easier posting. It waits for GitHub's checks and a turn on the shared server. 301 and 305 are merged; staging gets them as soon as GitHub finishes the last image.
 - **25 Dec, 20:32.** 301 and 305 are merged (d51feb5); GitHub's checks are queued, then staging builds them. Expected on staging later than 20:55, because 23 checks wait in line. The holiday line (313) waits for the owner's yes. The roadmap's pull requests 314 to 320 are open.
