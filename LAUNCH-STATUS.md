@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 08:02 Ghana time (UTC)
-**Other teams' repositories last read:** 25 Dec 2026, 08:02
+**Last updated:** 25 Dec 2026, 08:17 Ghana time (UTC)
+**Other teams' repositories last read:** 25 Dec 2026, 08:17
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -177,6 +177,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 08:17.** The nearby-place search was checked on staging and works: "braider spintex" shows 10 posts and 3 services from nearby areas. Known gap: searches for Tema city find nothing, because our place list has no entry for the city itself. All teams' repositories read; nobody needs anything new from us. Both sites healthy.
 - **25 Dec, 08:02.** Staging runs 1366ab7, with 309 and 310: healthy, main pages answer. Still open: 305, 308 and 301, which wait for the owner's yes, and 300 and 278 as before. Signing in to the shared staging server failed again at 07:34; the owner has been asked to look at its firewall.
 - **25 Dec, 07:47.** Merged 309 (Umami: no page addresses with dot segments) and 310 (search by a nearby place) into main as 1366ab7, after green checks and an independent review of each commit. Main's checks are running; staging still runs 9d6eb7e until they pass.
 - **25 Dec, 07:46.** Medusa's team read the free space on the shared staging server at 07:44: about 17 GB, enough for our build. We asked for our turn for 309 and 310. Both sites healthy.
