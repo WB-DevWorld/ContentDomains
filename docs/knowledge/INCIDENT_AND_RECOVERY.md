@@ -94,7 +94,7 @@ An unencrypted copy of recent production backups also stays on the server for so
 
 A backup is a copy of an earlier moment. Put back, it shows posts, comments, reviews and accounts that were removed later, and it forgets that a member cancelled the deletion of an account. So the worker copies every removal, within about a minute, to `removals/<site address>/<day>.json` in the private file storage. The files hold ids, states and times, no names and no text.
 
-With the restored database running and **the old server's worker stopped**:
+With the restored database running and **the old server's worker stopped for good** (`docker update --restart=no` and then `docker stop` on its container; otherwise it starts again with Docker):
 
 ```bash
 matlao-deploy-production --yes-production --compose run --rm --no-deps worker node dist/removals.js --check
@@ -104,6 +104,7 @@ matlao-deploy-production --yes-production --compose run --rm --no-deps worker no
 The first only counts. The second removes the same things again and must end with `REMOVALS UP TO DATE` and `failed=0`. Do not open the site before that. `NOT CHECKED` means the storage could not be read: open nothing, fix the storage settings and run it again.
 
 - **If it is forgotten, the worker does the same when it starts,** and also when a database is put back under a running worker. It sends an alert. But the site may show removed things until it is done, so run the command first.
+- **A member who asks for deletion on the restored copy and then keeps the account,** before the command has run, keeps the account. Posts, comments and files that an earlier deletion had already removed stay removed.
 - **Nobody's account is deleted while the files cannot be read.** Deletions wait and are done later. After ten failed minutes there is an alert.
 - **Not covered, do these by hand:** removals in the last minute or so before the server was lost; posts made private, profiles hidden or cleared by staff, and accounts deactivated after the backup; shop products staff hid (Admin › Shop); anything staff erased by hand on request (repeat it from the request).
 - **A backup from before this record existed** (made before migration 0125 ran) is covered for what was gone when it ran. Reviews that members deleted and blocks they undid between that backup and the migration left no trace.
