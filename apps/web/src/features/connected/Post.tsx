@@ -1,5 +1,6 @@
 "use client";
 import { FeaturePost } from "./Featured";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -8,11 +9,12 @@ import { RichView } from "@/features/studio/RichText";
 import { api, errorText } from "./api";
 import { narrationPlaybackProps } from "./audio-guard";
 import type { Post } from "./contracts";
-import { PublicNarration } from "./Feed";
+import { PublicNarration } from "./NarrationPlayer";
+import "./v10-feed.css";
+import "./v10-post-media.css";
+import "./v10-social.css";
 import { Discussion } from "./Discussion";
 import { PostSafety } from "./Safety";
-import { ModerationPanel } from "./Moderation";
-import { StaffArticlePanel } from "./StaffArticle";
 import { PostOfferings } from "./Offerings";
 import { PostPrivacy, VISIBILITY_LABEL } from "./CollectionPrivacy";
 import { postPhotoPath, selectedVisualIndex, tileImageUrl, visualMedia } from "./media-selection";
@@ -34,6 +36,10 @@ import { PlanHint } from "./plan-hint";
 import { PostQuickQuestion } from "./QuickQuestion";
 import { styleCategories } from "./domains";
 
+// Staff tools load only for staff (M-175).
+const ModerationPanel = dynamic(() => import("./Moderation").then(module => module.ModerationPanel), { ssr: false });
+const StaffArticlePanel = dynamic(() => import("./StaffArticle").then(module => module.StaffArticlePanel), { ssr: false });
+
 type PostTab = "comments" | "services";
 
 function tabForHash(): PostTab {
@@ -53,7 +59,7 @@ function detailHeading(post: Post) {
 
 function publishedOn(value?: string) {
   if (!value) return "";
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" }).format(new Date(value));
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(value));
 }
 
 /** Comments and Services side by side with the post on wide screens, after v10. */
@@ -110,7 +116,7 @@ function RelatedPosts({ postId }: { postId: string }) {
     {related.data.groups.map(group => <section key={group.kind} aria-label={group.title}>
       <h2>{group.title}</h2>
       <div className="ld-related-grid">
-        {group.items.map(item => <Link key={item.id} href={postPath(item.id)}>
+        {group.items.map(item => <Link key={item.id} href={postPath(item)}>
           {relatedCover(item)}
           <strong>{detailHeading(item).title}</strong>
           <small>{item.author.displayName}{item.place ? " · " + item.place.name : ""}</small>
@@ -148,9 +154,10 @@ function PostStyle({ post, onSaved }: { post: Post; onSaved: () => void }) {
   </dd></div>;
 }
 
-export default function ConnectedPost() {
+export default function ConnectedPost({ postId }: { postId?: string }) {
   const search = useSearchParams();
-  const id = search.get("id");
+  // The readable address holds no id parameter; its page passes the id (M-175).
+  const id = postId ?? search.get("id");
   const key = search.get("key");
   const query = search.toString();
   const { session } = useSession();
@@ -159,6 +166,7 @@ export default function ConnectedPost() {
   const result = useResource<{ post: Post }>(id ? postPagePath(id, key) : null, scope, {
     onLoad: page => { for (const [path, data] of postPageParts(page, key)) primeResource(path, data); },
   });
+  const staff = session?.capabilities.editorialReview === true;
   const post = result.data?.post;
   const owner = Boolean(post && session?.account.id === post.accountId);
   // M-091: someone else's public post can be promoted only while its creator allows it, so ask first.
@@ -191,7 +199,7 @@ export default function ConnectedPost() {
   async function copy() {
     if (!post || post.status !== "published") return;
     const selected = photo;
-    const path = postPhotoPath(post.id, selected) + (key ? "&key=" + encodeURIComponent(key) : "");
+    const path = postPhotoPath(post, selected, key ?? undefined);
     try { await navigator.clipboard.writeText(new URL(path, location.origin).href); setCopied("Link copied."); }
     catch { setCopied("Copy the address from your browser to share this post."); }
   }
@@ -208,13 +216,13 @@ export default function ConnectedPost() {
       <div className={"ld-post-layout" + (post.status === "published" ? "" : " ld-single")}>
         <article className="ld-post" aria-labelledby="ld-post-title">
           <header className="ld-author">
-            <Link href={profilePath(post.author.id)} className="ld-author-link">
+            <Link href={profilePath(post.author)} className="ld-author-link">
               <span className="ct-avatar" aria-hidden="true">{initials(post.author.displayName)}</span>
               <span><strong><span className="ld-credit">Posted by </span>{post.author.displayName}</strong>{post.author.curated && <> <CuratedBadge /></>}<small>{place}</small></span>
             </Link>
             {post.status === "published" && !owner && <FollowControl accountId={post.author.id} name={post.author.displayName} following={Boolean(post.authorFollowed)} />}
           </header>
-          <PostMedia postId={post.id} items={post.media} authorName={post.author.displayName} caption={post.caption} index={photo} onIndex={setPhoto} />
+          <PostMedia items={post.media} authorName={post.author.displayName} caption={post.caption} index={photo} onIndex={setPhoto} />
           <PublicNarration post={post} />
           <div className="ld-post-body">
             {owner && post.status === "published" && <JustPublished postId={post.id} />}
@@ -248,8 +256,8 @@ export default function ConnectedPost() {
               {owner && post.status === "published" && <PostPrivacy postId={post.id} current={post.privacy ?? { visibility: "public" }} onChanged={result.reload} />}
               {owner && <DeletePost postId={post.id} />}
             </details>
-            <ModerationPanel kind="post" id={post.id} />
-            {!owner && <StaffArticlePanel postId={post.id} onChanged={result.reload} />}
+            {staff && <ModerationPanel kind="post" id={post.id} />}
+            {staff && !owner && <StaffArticlePanel postId={post.id} onChanged={result.reload} />}
           </div>
         </article>
         {post.status === "published" && <PostPanel post={post} linkKey={key ?? undefined} />}

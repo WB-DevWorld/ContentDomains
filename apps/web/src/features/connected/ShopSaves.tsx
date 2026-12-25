@@ -11,7 +11,7 @@ import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
-import type { Bag, Product } from "./Shop";
+import type { Bag, Product } from "./shop-catalog";
 import { ShopBar, ShopCard, ShopToast, useGuestBag, useGuestBagMove } from "./ShopParts";
 import { noticesOf, removedMessage, savedMessage, savePath, waitingMessage, withNotices, type SaveNotices, type SavesAnswer } from "./shop-saves";
 

@@ -37,6 +37,7 @@ A change to migrations, money, sign-in, staff rights, deleting or exporting pers
 | --- | --- |
 | `pnpm --filter @matlao/api test` | API and worker tests, on a database built in memory |
 | `pnpm --filter matlao-social-pwa test` | Web tests: rules and page source. They do not open a browser |
+| `pnpm test:journeys` | Find, ask, post, book and delete in a real browser. [Prepare it first](tests/journeys/README.md) |
 | `node --test scripts/test/*.test.mjs` | Deployment, approval, quality and document rules |
 | `pnpm verify` | API and web tests, both builds, all types |
 | `node scripts/quality/check-experience.mjs` | No new experience findings |
@@ -44,7 +45,7 @@ A change to migrations, money, sign-in, staff rights, deleting or exporting pers
 
 CI repeats these and adds what a computer usually lacks: a real PostgreSQL 17 with the live app's limited rights, the built containers and their routing.
 
-**There are no browser tests** and no automatic sign-in on staging ([TD-10 and TD-11](docs/retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#delivery-and-running)). So look at the page yourself at 390, 834 and 1440 pixels, by keyboard, signed in and signed out, and write down which of these you could not do. Judge the look on a build served with `next start`: the browser security policy interferes with `next dev`.
+**The browser tests cover five journeys at phone width**, and there is no automatic sign-in on staging ([TD-10 and TD-11](docs/retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#delivery-and-running)). If you change a page on one of those journeys, change its test in the same pull request. For everything else, look at the page yourself at 390, 834 and 1440 pixels, by keyboard, signed in and signed out, and write down which of these you could not do. Judge the look on a build served with `next start`: the browser security policy interferes with `next dev`.
 
 What a good test covers here: the wrong person, the same request twice, the missing right, the late or partial payment, a hundred times more rows. Pass the time in; a fixed date has stopped every pull request twice.
 

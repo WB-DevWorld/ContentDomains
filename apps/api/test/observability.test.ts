@@ -211,6 +211,10 @@ test('security-policy reports are logged by directive, origin and page only, and
   assert.equal(lines.length, CSP_REPORTS_PER_MINUTE + 1);
   handle({ body: 'not a report' } as any, res());
   assert.equal(lines.length, CSP_REPORTS_PER_MINUTE + 1);
+  // M-175: a readable address holds a title or a name; only the kind of page is kept.
+  clock += 60_000;
+  for (const path of ['looks/my-wedding-look-0123456789abcdefghijklmno/', 'people/ama-mensah-0123456789abcdefghijklmno/', 'people/']) handle({ body: { 'csp-report': { 'document-uri': 'https://matlao.com/' + path, 'effective-directive': 'img-src', 'blocked-uri': 'inline' } } } as any, res());
+  assert.deepEqual(lines.slice(-3).map(line => line.page), ['/post/', '/profile/', '/people/']);
   assert.equal(blockedSource('inline'), 'inline');
   assert.equal(blockedSource('data:image/png;base64,AAAA'), 'data');
   assert.equal(blockedSource(42), 'unknown');

@@ -6,7 +6,7 @@ const source = (name: string) => readFileSync(new URL("../src/features/connected
 
 test("a refresh keeps loaded pages and on-screen content, and Try again never submits a form (M-076)", () => {
   assert.match(source("Shell.tsx"), /<button type="button" className="ct-button ct-button-soft" onClick=\{retry\}>Try again<\/button>/);
-  assert.match(source("resource.ts"), /previous\.key === key && previous\.data !== null\s*\? \{ key, data: previous\.data/);
+  assert.match(source("resource.ts"), /previous\.key === key && previous\.data !== null\s*&& keepsAfterFailure\([^\n]*\)\s*\? \{ \.\.\.previous,/);
   assert.match(source("post-pages.tsx"), /paging\.key === key\s*\? \(paging\.base === first\.data \|\| paging\.extra\.length/);
   const discussion = source("Discussion.tsx");
   assert.match(discussion, /\[postId, linkKey\]\);/);

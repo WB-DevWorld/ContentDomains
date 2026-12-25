@@ -7,6 +7,7 @@ import { profilePath } from "./mode";
 import { CollectionPostGrid } from "./ProfilePortfolio";
 import { CollectionPrivacy, CollectionRemoval, VISIBILITY_LABEL } from "./CollectionPrivacy";
 import { MorePosts, usePages, usePostPages } from "./post-pages";
+import { PUBLIC_COLLECTIONS_PATH } from "./page-paths";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
@@ -30,7 +31,7 @@ function useSocialRefresh(session: Session | null, reload: () => void) {
 
 export function ConnectedCollections() {
   const { session } = useSession();
-  const collections = usePages<CollectionSummary>("/api/collections/public", viewerScope(session));
+  const collections = usePages<CollectionSummary>(PUBLIC_COLLECTIONS_PATH, viewerScope(session));
   useSocialRefresh(session, collections.reload);
   return <div className="ct-page cc-page">
     <header className="ct-heading cc-head ct-type-editorial"><div><span className="ct-eyebrow">Collections</span><h1>Looks, gathered</h1><p>Collections members have published, newest first. Drafts and private library material stay with their owner.</p></div>
@@ -52,8 +53,8 @@ export function ConnectedPublicCollection() {
   const missing = Boolean(result.error && /not found/i.test(result.error));
   return <div className="ct-page ct-collection-page">
     {!id ? <p>Open a collection from a profile.</p> : result.loading && !result.data ? <Loading text="Opening the collection…" /> : missing ? <section><h1>This collection is unavailable.</h1><Link className="ct-portfolio-back" href="/collections/">All collections</Link></section> : result.error ? <Problem message={result.error} retry={result.reload} /> : collection ? <>
-      <Link className="ct-portfolio-back" href={profilePath(collection.owner.id)}><span aria-hidden="true">‹</span> All collections</Link>
-      <header className="ct-heading ct-type-editorial"><div><h1>{collection.name}</h1><p>Published by <Link href={profilePath(collection.owner.id)}>{collection.owner.displayName}</Link>{collection.visibility && collection.visibility !== "public" ? <> · {VISIBILITY_LABEL[collection.visibility]}</> : null}</p></div></header>
+      <Link className="ct-portfolio-back" href={profilePath(collection.owner)}><span aria-hidden="true">‹</span> All collections</Link>
+      <header className="ct-heading ct-type-editorial"><div><h1>{collection.name}</h1><p>Published by <Link href={profilePath(collection.owner)}>{collection.owner.displayName}</Link>{collection.visibility && collection.visibility !== "public" ? <> · {VISIBILITY_LABEL[collection.visibility]}</> : null}</p></div></header>
       {session?.account.id === collection.owner.id && <CollectionPrivacy collectionId={collection.id} onChanged={result.reload} />}
       {session?.account.id === collection.owner.id && !result.loading && <CollectionRemoval collectionId={collection.id} postCount={result.items.length} />}
       {result.items.length ? <CollectionPostGrid posts={result.items} /> : <p>This collection has no available posts.</p>}

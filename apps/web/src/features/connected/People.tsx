@@ -31,6 +31,7 @@ function PeopleGrid({ people, sponsored, every }: { people: PublicPerson[]; spon
   const tiles = interleave(people.filter(person => !paid.has(person.id)), sponsored, every);
   return <div className="cc-grid">{tiles.map(tile => tile.kind === "organic" ? <PersonCard key={tile.item.id} person={tile.item} /> : <SponsoredPersonCard key={"ad-" + tile.item.campaignId} slot={tile.item} />)}</div>;
 }
+import { peoplePath } from "./page-paths";
 import "./v10-social.css";
 import "./v10-account.css";
 
@@ -38,14 +39,6 @@ const FREE_FOLLOW_TARGET = 20;
 
 const STYLES = ["Braids", "Natural", "Cuts", "Locs", "Silk press", "Colour", "Wigs", "Hair care"] as const;
 const KINDS = [["", "Everyone"], ["business", "Businesses and salons"], ["personal", "Individuals"]] as const;
-
-/** The address of one filtered people list. Each filter is left out when empty. */
-export function peoplePath(filters: { q?: string; style?: string; kind?: string; area?: string }) {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
-  const query = params.toString();
-  return "/api/people" + (query ? "?" + query : "");
-}
 
 /**
  * /people/: the one page for finding people (owner, 21 Dec 2026, EA-017). It replaces

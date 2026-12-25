@@ -8,6 +8,8 @@
  * - A signed-in member's shared post and profile links carry their `ref` key, so a friend who
  *   joins from one is counted as theirs.
  */
+import { pageOfPath } from "./readable-path.ts";
+
 export const SOURCE_COOKIE = "matlao_src";
 export const SOURCE_DAYS = 30;
 const KEY = /^[A-HJ-NP-Z2-9]{8}$/;
@@ -27,7 +29,8 @@ export function sourceFromUrl(url: URL): string | null {
     if (TAG.test(value)) out.set(short, value);
   }
   if (!out.size) return null;
-  if (/^\/(?!\/)[A-Za-z0-9/_.-]{0,199}$/.test(url.pathname)) out.set("lp", url.pathname);
+  const page = pageOfPath(url.pathname);
+  if (/^\/(?!\/)[A-Za-z0-9/_.-]{0,199}$/.test(page)) out.set("lp", page);
   return out.toString();
 }
 

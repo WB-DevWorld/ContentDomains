@@ -104,7 +104,7 @@ Kept because they are evidence. They describe their own date.
 | Project status, roadmap, backlog | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264), [implementation status](docs/handoff/IMPLEMENTATION_STATUS.md), [recommendations](docs/retrospective/RECOMMENDATIONS.md) |
 | Key and architectural decisions | [Decision log](docs/handoff/DECISIONS_LOG.md), [reviewed](docs/retrospective/TECHNICAL_DECISIONS.md) |
 | Development guide, coding standards, contributing | [Contributing](CONTRIBUTING.md) |
-| Testing strategy | [Contributing](CONTRIBUTING.md#tests) |
+| Testing strategy | [Contributing](CONTRIBUTING.md#tests), [browser journeys](tests/journeys/README.md) |
 | Build, deployment, CI/CD | [Delivery](docs/DELIVERY.md), [operations](docs/OPERATIONS.md) |
 | Dependency management | [Delivery](docs/DELIVERY.md#dependency-updates) |
 | Troubleshooting | [Operating guide](docs/handoff/OPERATING_GUIDE.md#diagnose-by-symptom), [traps](docs/retrospective/AI_AGENT_GUIDE.md#traps) |

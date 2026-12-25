@@ -87,7 +87,7 @@ Partly. It is the project's own standard (M-136): focus, labels, 24-pixel target
 | --- | --- | --- | --- |
 | ISO/IEC/IEEE 12207 (life cycle) | Partly | Requirements, decisions, tests, releases and upkeep are written down. No formal process, and none is needed at this size | 3 |
 | Twelve-Factor app | Mostly in place | Settings outside the code, one build for many environments, separate worker, logs as a stream. **Gap:** staging builds its own images, production uses CI's (TD-14) | 2 |
-| Automated tests and CI | Partly | About 1,000 tests on each change with a real database step. **Gap:** no browser tests (TD-10) | 1 |
+| Automated tests and CI | Partly | About 1,000 tests on each change with a real database step. Five browser journeys since 25 December. **Gap:** none on staging after a release (TD-10) | 2 |
 | Infrastructure as code | Partly | Containers, timers and scripts are here. DNS, firewall, the shared proxy and Cloudflare are set by hand | 3 |
 | GitHub practice | Partly | Templates, code owners, contributing guide, security policy. **Gap:** protected `main` | 1 |
 | Semantic versioning | Not used | An app that is always at its newest version is named by commit. Fine as it is | None |

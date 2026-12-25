@@ -52,7 +52,9 @@ export function beforeSend(type: string, payload: { url?: unknown; referrer?: un
   } catch { return false; }
   if (!path.endsWith("/")) path += "/";
   for (const prefix of privatePaths) if (path === prefix || path.startsWith(prefix.endsWith("/") ? prefix : prefix + "/")) return false;
-  path = path.replace(/^\/maker\/[^/]+\//, "/maker/:name/");
+  path = path.replace(/^\/maker\/[^/]+\//, "/maker/:name/")
+    // A readable address (M-175) holds a title or a name: counted as the page it is.
+    .replace(/^\/looks\/[^/]+\/$/, "/post/").replace(/^\/people\/[^/]+\/$/, "/profile/");
   if (/[0-9a-f]{8}-[0-9a-f]{4}|\d{4,}|[A-Za-z0-9_-]{24,}/i.test(path)) return false;
   const site = origin || page.origin;
   // The decoded path was only for the checks: send it encoded, so a decoded ? or # is not read as a query.

@@ -6,7 +6,7 @@
 # It is safe to run again: it updates the same ruleset by name.
 # What it sets:
 #   - main: changes only through pull requests; no force-push or deletion; required checks:
-#     verify, containers (api), containers (web), Quality gate, Project memory, Owner approval,
+#     verify, journeys, containers (api), containers (web), Quality gate, Project memory, Owner approval,
 #     Second review and CodeQL analyze (branches need not be up to date: approvals are tied to
 #     exact commits, and requiring updates would demand fresh approvals after every merge);
 #   - auto-merge allowed, squash merges, branches deleted after merge;
@@ -21,6 +21,7 @@ apply=false
 
 checks='[
   {"context":"verify"},
+  {"context":"journeys"},
   {"context":"containers (api)"},
   {"context":"containers (web)"},
   {"context":"gate"},

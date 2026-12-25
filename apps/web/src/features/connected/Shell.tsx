@@ -144,8 +144,8 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   const [signOutIssue, setSignOutIssue] = useState("");
   function isActive(item: Destination) {
     const path = pathname.replace(/\/$/, "");
-    if (item.href === "/") return path === "" || path.startsWith("/post");
-    if (item.href === "/explore/") return /^\/(?:explore|domains|collection|collections|profile)(?:\/|$)/.test(path);
+    if (item.href === "/") return path === "" || path.startsWith("/post") || path.startsWith("/looks/");
+    if (item.href === "/explore/") return /^\/(?:explore|domains|collection|collections|profile)(?:\/|$)|^\/people\/./.test(path);
     // The bag, orders and product pages are part of the shop (M-144).
     if (item.href === "/shop/") return /^\/shop(?:\/|$)/.test(path);
     return path === item.href.slice(0, -1);

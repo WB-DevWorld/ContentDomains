@@ -1790,7 +1790,8 @@ export class ContentService {
    */
   async searchPublic(query: Record<string, unknown>, viewerAccountId?: string, context?: SearchContext) {
     const { answer, help } = await this.runSearch(query, viewerAccountId, context);
-    if (!help || answer.posts.length || answer.services.length) return { ...answer, note: undefined as SearchNote | undefined };
+    // A paid match is a match too: only a search that finds nothing at all is tried another way.
+    if (!help || answer.posts.length || answer.sponsored.length || answer.services.length) return { ...answer, note: undefined as SearchNote | undefined };
     const { maxPrice, home, ...rest } = query;
     for (const attempt of await this.otherSearches(help.q, help.typed, help.named, help.said)) {
       const price = attempt.drop.includes('price') ? help.chosen.maxPriceMinor : help.terms.maxPriceMinor;

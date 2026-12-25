@@ -11,7 +11,7 @@ import { canAsk } from "./ask-look";
 import { FirstScreen, useFirstScreen } from "./FirstScreen";
 import { postPhotoPath, slideGesture, slideIndex, tileImageUrl, visualCountLabel, visualItemLabel, visualMedia } from "./media-selection";
 import { collectionPath, feedRequest, postPath, profilePath, safeMediaUrl } from "./mode";
-import { NarrationPlayer } from "./NarrationPlayer";
+import { PublicNarration } from "./NarrationPlayer";
 import { FollowControl, PostActions, signInHere } from "./PostActions";
 import { MediaCarousel } from "./PostMedia";
 import { setDataSaver, useDataSaver } from "./data-saver";
@@ -33,7 +33,7 @@ import { FeedRail } from "./FeedRail";
 import { InterestsCard } from "./Interests";
 import { InviteNudge } from "./InviteFriends";
 import { contextStems, feedGroupAfter, feedGroupEvery } from "./shop-helpers";
-import { useCatalog } from "./Shop";
+import { useCatalog } from "./shop-catalog";
 import { PostSafety } from "./Safety";
 import { useFocusReturn } from "./focus-return";
 
@@ -52,12 +52,6 @@ function postedOn(value?: string) {
 
 function captionTags(caption: string) {
   return [...caption.matchAll(/#([\p{L}\p{N}_]+)/gu)].map(match => match[1].toLowerCase());
-}
-
-export function PublicNarration({ post }: { post: Post }) {
-  const source = post.narrationVisibility === "public" ? safeMediaUrl(post.narration?.url) : undefined;
-  if (!source || !post.narration?.transcript) return null;
-  return <NarrationPlayer audio={source} seconds={post.narration.durationSeconds ?? 0} transcript={post.narration.transcript} subject={post.caption || "this post"} waveform={post.narration.waveform?.length ? post.narration.waveform : undefined} includeTranscript />;
 }
 
 function FeedMedia({ post, index, setIndex, priority }: { post: Post; index: number; setIndex: (value: number) => void; priority: boolean }) {
@@ -132,7 +126,7 @@ function FeedConversation({ post }: { post: Post }) {
         <span className="ma-social-sr">{comment ? " to " + comment.displayName : ""} on {post.caption || "this post"}</span>
       </button>}
     </div>
-    {count > 1 && !open && <Link className="ct-feed-all-comments" href={postPath(post.id) + "#comments"}>View all {count} comments</Link>}
+    {count > 1 && !open && <Link className="ct-feed-all-comments" href={postPath(post) + "#comments"}>View all {count} comments</Link>}
     {open && <form id={composerId} className="ma-comment-compose ct-feed-compose" onSubmit={event => void send(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) close(); }}>
       {target && <div className="ma-reply-target">Replying to {target.displayName}<button type="button" disabled={busy} onClick={() => { setTarget(null); editor.current?.focus(); }}>Comment instead</button></div>}
       <label className="ma-comment-field"><span className="ma-social-sr">{target ? "Write a reply to " + target.displayName : "Write a comment"}</span><textarea ref={editor} value={body} onChange={event => setBody(event.target.value)} rows={2} maxLength={2000} placeholder={target ? "Write a reply…" : "Add a comment…"} required disabled={busy} /></label>
@@ -142,7 +136,7 @@ function FeedConversation({ post }: { post: Post }) {
       </div>
       {issue && <p className="ma-comment-error" role="alert">{issue}</p>}
     </form>}
-    <span className={posted ? "ma-social-feedback" : "ma-social-sr"} role="status" aria-live="polite">{posted}{posted && <> <Link href={postPath(post.id) + "#comments"}>See the conversation</Link></>}</span>
+    <span className={posted ? "ma-social-feedback" : "ma-social-sr"} role="status" aria-live="polite">{posted}{posted && <> <Link href={postPath(post) + "#comments"}>See the conversation</Link></>}</span>
   </div>;
 }
 
@@ -175,15 +169,15 @@ export function ConnectedPostCard({ post, priority = false, label }: { post: Pos
       const start = press.current; press.current = null;
       if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) return;
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
-      if (openFromCard(event.target, event.currentTarget)) router.push(postPhotoPath(post.id, photo)); }}>
+      if (openFromCard(event.target, event.currentTarget)) router.push(postPhotoPath(post, photo)); }}>
     <header className="sf-post-head">
-      <Link href={profilePath(post.author.id)} aria-label={"Open " + post.author.displayName + "’s profile"}><span className="sf-avatar">{initials(post.author.displayName)}</span></Link>
+      <Link href={profilePath(post.author)} aria-label={"Open " + post.author.displayName + "’s profile"}><span className="sf-avatar">{initials(post.author.displayName)}</span></Link>
       <div className="sf-post-by">
-        <Link href={profilePath(post.author.id)}>{post.author.displayName}</Link>{post.author.curated && <> <CuratedBadge /></>}
+        <Link href={profilePath(post.author)}>{post.author.displayName}</Link>{post.author.curated && <> <CuratedBadge /></>}
         <div>
           {place && <span>{place}</span>}
           {place && when && <span>·</span>}
-          {when && <Link href={postPhotoPath(post.id, photo)} aria-label={"Open post from " + when}>{when}</Link>}
+          {when && <Link href={postPhotoPath(post, photo)} aria-label={"Open post from " + when}>{when}</Link>}
           {label && <><span>·</span>{label}</>}
         </div>
       </div>
@@ -195,13 +189,13 @@ export function ConnectedPostCard({ post, priority = false, label }: { post: Pos
     </div>
     <div className="sf-post-copy">
       <PostActions post={post} photoIndex={photo} more={<PostSafety compact postId={post.id} author={post.author} title={post.caption || "this post"} onBlocked={() => setBlockedCard(true)} />} />
-      {(post.title || post.caption) && <p className="sf-caption"><Link href={profilePath(post.author.id)}>{post.author.displayName}</Link> <Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.title ? post.title + (post.caption ? " · " + post.caption : "") : post.caption}</Link></p>}
+      {(post.title || post.caption) && <p className="sf-caption"><Link href={profilePath(post.author)}>{post.author.displayName}</Link> <Link className="ct-caption-open" href={postPhotoPath(post, photo)}>{post.title ? post.title + (post.caption ? " · " + post.caption : "") : post.caption}</Link></p>}
       {post.stylingCredit && <p className="sf-credit">Credit · <strong>{post.stylingCredit}</strong></p>}
       <div className="sf-post-links">
         {post.collection && <Link className="sf-collection" href={collectionPath(post.collection.id)}><Icon name="collection" size={15} />{post.collection.name}</Link>}
         {tag && <Link className="sf-hashtag" href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>}
-        {canAsk(post) && session?.account.id !== post.author.id && !session?.account.managed && <Link className="sf-ask" href={postPath(post.id) + "#ask"}>Ask for this look<span className="sf-sr">: {post.caption || "this post"}</span></Link>}
-        {offering && <Link className="sf-attached" href={postPath(post.id) + "#services"} aria-label={offering + " attached"}><Icon name="pin" size={14} />{offering}</Link>}
+        {canAsk(post) && session?.account.id !== post.author.id && !session?.account.managed && <Link className="sf-ask" href={postPath(post) + "#ask"}>Ask for this look<span className="sf-sr">: {post.caption || "this post"}</span></Link>}
+        {offering && <Link className="sf-attached" href={postPath(post) + "#services"} aria-label={offering + " attached"}><Icon name="pin" size={14} />{offering}</Link>}
       </div>
       <FeedConversation post={post} />
     </div>
@@ -303,7 +297,7 @@ function CommunityAside({ posts }: { posts: Post[] }) {
       const comment = post.latestComment!;
       const image = visualMedia(post.media).find(item => item.kind === "image");
       const source = safeMediaUrl(tileImageUrl(image));
-      return <Link key={post.id} href={postPath(post.id) + "#comments"} className="sf-talking">
+      return <Link key={post.id} href={postPath(post) + "#comments"} className="sf-talking">
         <div className="sf-bubble"><span className="sf-who"><b aria-hidden="true">{initials(comment.displayName).slice(0, 1)}</b><strong>{comment.displayName}</strong></span><span className="sf-thought">{comment.body}</span></div>
         {source && <img width="62" height="72" src={source} alt={post.caption || "Post"} loading="lazy" decoding="async" />}
       </Link>;
@@ -312,7 +306,7 @@ function CommunityAside({ posts }: { posts: Post[] }) {
       <div className="sf-collage">{collage.map(post => {
         const image = visualMedia(post.media).find(item => item.kind === "image");
         const source = safeMediaUrl(tileImageUrl(image));
-        return source ? <Link key={post.id} href={postPath(post.id)} aria-label={(post.caption || "Post") + " posted by " + post.author.displayName}><img src={source} width={160} height={152} loading="lazy" alt={post.caption || "Post"} /></Link> : null;
+        return source ? <Link key={post.id} href={postPath(post)} aria-label={(post.caption || "Post") + " posted by " + post.author.displayName}><img src={source} width={160} height={152} loading="lazy" alt={post.caption || "Post"} /></Link> : null;
       })}</div>
     </section>}
     <FeedRail />
@@ -365,7 +359,9 @@ function FeedContent() {
     if (feed.data?.tags) setKnownTags(feed.data.tags);
   }, [feed.data]);
   const following = feed.data?.following ?? [];
-  const people = mode === "following" ? following : knownPeople;
+  // Until the effect above has run (never on the server), the first answer's people stand in.
+  const everyone = knownPeople.length ? knownPeople : feed.data?.people ?? [];
+  const people = mode === "following" ? following : everyone;
   const selected = people.find(person => person.id === authorId) ?? knownPeople.find(person => person.id === authorId);
   const filterCount = [placeId, tag, style !== allStyles, domain !== "Hair"].filter(Boolean).length;
   const place = knownPlaces.find(item => item.id === placeId);
@@ -410,7 +406,7 @@ function FeedContent() {
       {/* A visitor sees the promise, then real work: the rows of people wait for members (M-173). */}
       {!welcome && mode !== "following" && !selected && <nav className="sf-faces" aria-label="Open a profile or create a post">
         <Link className="sf-quick sf-add" href="/studio/"><span><Icon name="plus" size={27} /></span>Post</Link>
-        {people.slice(0, 5).map(person => <Link key={person.id} title={person.displayName} aria-label={"See " + person.displayName + "’s collections"} href={profilePath(person.id)} className="sf-quick"><span className="sf-avatar">{initials(person.displayName)}</span><span>{person.displayName.split(" ")[0]}</span></Link>)}
+        {people.slice(0, 5).map(person => <Link key={person.id} title={person.displayName} aria-label={"See " + person.displayName + "’s collections"} href={profilePath(person)} className="sf-quick"><span className="sf-avatar">{initials(person.displayName)}</span><span>{person.displayName.split(" ")[0]}</span></Link>)}
         <button type="button" className="sf-quick sf-all" onClick={() => peopleDialog.current?.showModal()} aria-haspopup="dialog" aria-label="Filter by person or account"><span><Icon name="makers" size={23} /></span>People</button>
       </nav>}
       <dialog ref={peopleDialog} className="ma-dialog sf-creator-dialog" aria-labelledby="sf-people-label" onClick={event => { if (event.target === peopleDialog.current) peopleDialog.current.close(); }}>
@@ -423,7 +419,7 @@ function FeedContent() {
               <span className="sf-avatar">{initials(person.displayName)}</span>
               <span><strong>{person.displayName}</strong>{person.publishedCount !== undefined && <small>{person.publishedCount} published</small>}</span>
             </button>
-            <Link href={profilePath(person.id)} aria-label={"Open " + person.displayName + "’s profile"}>Profile <Icon name="next" size={14} /></Link>
+            <Link href={profilePath(person)} aria-label={"Open " + person.displayName + "’s profile"}>Profile <Icon name="next" size={14} /></Link>
           </div>)}
           <Link href="/people/" className="sf-browse-people">Find people <Icon name="next" size={17} /></Link>
         </div>

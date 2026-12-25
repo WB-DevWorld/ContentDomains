@@ -1,19 +1,18 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
-import ConnectedPost from "@/features/connected/Post";
-import { fetchSharePost, firstParam, postMetadata, previewOrigin } from "@/features/connected/link-preview";
-import { indexingOn } from "@/features/connected/site-map";
+import { firstParam } from "@/features/connected/link-preview";
+import { PostPage } from "@/features/connected/PostPage";
+import { forwardPost, postPageMetadata, type Query } from "@/features/connected/public-pages";
 
-type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+type Props = { searchParams: Promise<Query> };
 
-/** Link previews (M-068): public posts only; anything else gets the generic Matlao preview. The link key is never read here. */
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
-  const [params, requestHeaders] = await Promise.all([searchParams, headers()]);
-  const post = await fetchSharePost(firstParam(params.id), { apiOrigin: process.env.INTERNAL_API_ORIGIN });
-  return postMetadata(post, previewOrigin(process.env, requestHeaders), indexingOn());
+  return postPageMetadata(firstParam((await searchParams).id));
 }
 
-export default function Page() {
-  return <Suspense fallback={<p>Opening post…</p>}><ConnectedPost /></Suspense>;
+// The first address of a post. A public one forwards to /looks/ (M-175); private links and a member's own posts stay here.
+export default async function Page({ searchParams }: Props) {
+  const query = await searchParams;
+  const id = firstParam(query.id);
+  await forwardPost(id, query);
+  return <PostPage id={id} privateLink={query.key !== undefined} />;
 }

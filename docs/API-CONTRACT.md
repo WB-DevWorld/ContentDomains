@@ -1215,16 +1215,16 @@ account in fixed UTC windows in `write_limit_counts`; the worker prunes passed w
 Anonymous reads for the web server's Open Graph tags. They never read the session
 or a link key and answer only what a signed-out guest may already see.
 
-- `GET /api/share/posts/:id` → `{ post: { id, caption, author: { id, displayName },
-  image: { url, width, height } | null } }` for a published post whose visibility is
+- `GET /api/share/posts/:id` → `{ post: { id, caption, title, place: { name } | null,
+  author: { id, displayName, kind }, image: { url, width, height } | null } }` for a published post whose visibility is
   `public`. Link-only, private, chosen-people, unpublished, hidden, removed and deleted
   posts are 404; a malformed id is 400.
 - `GET /api/share/accounts/:id` → `{ account: { id, displayName, handle, bio, image } }`
   for a profile Matlao has not hidden that has at least one published public post. `bio`
   is the plan-limited public bio. Otherwise 404.
 - `GET /api/share/sitemap` → `{ pageSize: 5000, posts, profiles }` and
-  `GET /api/share/sitemap/:kind?page=N` (`posts` or `profiles`) → `{ items: [{ id, updatedAt? }] }`
-  (M-146): public posts and visible profiles, without flagged ones or those of hidden profiles.
+  `GET /api/share/sitemap/:kind?page=N` (`posts` or `profiles`) → `{ items: [{ id, updatedAt?, title?, place?, displayName? }] }`
+  (M-146, M-175: `title` is the post's own title or the first line of its caption; the web server makes the readable address from it): public posts and visible profiles, without flagged ones or those of hidden profiles.
   `listed` in the two reads above says whether the item is in it.
   The web server turns them into `/sitemap.xml` and `/sitemaps/*.xml`, which answer 404 until
   the image is built with `MATLAO_INDEXING_ENABLED=true`.
