@@ -8,6 +8,7 @@ import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
 import { AccountDataService, purgeDueAccounts, DELETED_NAME } from '../dist/content/account-data.js';
 import { DeletionSettingsService, eraseOldText, TEXT_KEPT_DAYS } from '../dist/content/erase-text.js';
+import { regenerateArticle, writeLiveArticle } from '../dist/worker.js';
 import { DEFAULT_WALLET_SETTINGS } from '../dist/wallet/wallet-ledger.js';
 
 // M-177: deleting really erases. The first test fills every text column of the whole database.
@@ -40,10 +41,16 @@ const KEPT: [reason: string, columns: string][] = [
     'enquiry_messages: body; enquiries: offering_snapshot; bookings: cancel_reason offering_snapshot'],
   ['Reports and moderation: what was reported, and what staff wrote and decided',
     'content_reports: details reason resolution_note; member_reports: details reason resolved_by; message_reports: details reason; report_appeals: reason decision_note; moderation_actions: new_status note previous_status reason; moderation_reviews: reason; accounts: deactivated_profile_status deactivation_reason'],
-  ['Staff records, which the app cannot change',
-    'audit_events: action metadata resource_id; staff_requests: decision_note reason; bookings: staff_note; featured_members: created_by'],
+  ['The record of who did what, which the app cannot change',
+    'audit_events: action metadata resource_id'],
+  ['Staff notes: what was asked and decided, and why',
+    'staff_requests: decision_note reason; bookings: staff_note; featured_members: created_by'],
   ['Orders: what was bought and where a still open delivery goes',
     'shop_orders: area company delivery_option delivery_option_name delivery_payment_url goods_payment_url lines medusa_cart_id medusa_order_id payment_refusal store woo_synced_stage; shop_store_charges: currency note reference store_key; shop_store_conversions: currency external_order store_key; shop_store_terms: currency store_key tracking_token_hash'],
+  ['Until it is finished: the address of a paid order still on its way, and a booking in dispute',
+    'shop_orders: contact_phone delivery_address note; bookings: dispute_note'],
+  ['An invoice that was paid stays as it was issued, without the email address',
+    'intel_invoices: bill_to note'],
   ['Money records: references, states and notes written by Matlao',
     'billing_invoices: medusa_order_id next_term note payment_method payment_reference payment_url; booking_debt_payments: paystack_reference; booking_seller_ledger: note; bookings: payment_status paystack_reference refund_note refund_reference subaccount_code; intel_invoices: issuer number payment_method paystack_status reference; paystack_transactions: access_code authorization_url channel gateway_response reference status; promote_plan_credits: currency plan; promotion_bundles: currency note payment_url; promotion_campaigns: interests note payment_url placements refund_reason; promotion_ledger: idempotency_key; ad_sponsorships: interests note quote spot_key; wallet_topups: currency note payment_method payment_url'],
   ['Counts without a name: views, taps and how people joined',
@@ -66,6 +73,8 @@ type Column = { table: string; column: string; type: string; required: boolean; 
 const STATES: Record<string, Record<string, string[]>> = {
   posts: { status: ['published', 'deleted'] }, post_comments: { status: ['visible', 'deleted'] }, content_offerings: { status: ['active', 'archived'] },
   collections: { deleted_at: ['', '2026-01-01'] }, media_assets: { status: ['ready', 'deleted'] }, accounts: { kind: ['personal', 'personal'] },
+  // One that is still open and paid: the other side still has to deliver, decide or keep the invoice.
+  shop_orders: { stage: ['awaiting-payment', 'ready-to-dispatch'] }, intel_invoices: { status: ['open', 'paid'] }, bookings: { status: ['awaiting_payment', 'disputed'] },
 };
 
 /** Fills every text column of every table that hangs off one member, and returns what was filled. */
@@ -171,17 +180,27 @@ test('text of a deleted post or comment is erased after 30 days, not before, and
   for (const id of [old, recent, reported]) await content.deletePost(owner, id);
   await db.query("INSERT INTO content_reports(id,account_id,post_id,client_request_id,reason,details,status) VALUES($1,$2,$3,$4,'other','Look at this','pending')", [randomUUID(), friend.accountId, reported, randomUUID()]);
   const age = (id: string, days: number) => db.query('UPDATE posts SET deleted_at=now()-make_interval(days => $2) WHERE id=$1', [id, days]);
-  await age(old, TEXT_KEPT_DAYS + 1); await age(reported, TEXT_KEPT_DAYS + 1); await age(recent, TEXT_KEPT_DAYS - 1);
+  // The report was dismissed and the person who sent it asked for another review.
+  const appealed = await post(db, owner), dismissed = randomUUID();
+  await content.deletePost(owner, appealed);
+  await db.query("INSERT INTO content_reports(id,account_id,post_id,client_request_id,reason,details,status) VALUES($1,$2,$3,$4,'other','Look at this','dismissed')", [dismissed, friend.accountId, appealed, randomUUID()]);
+  await db.query("INSERT INTO report_appeals(id,source,report_id,account_id,reason) VALUES($1,'content',$2,$3,'Please look again')", [randomUUID(), dismissed, friend.accountId]);
+  await age(appealed, TEXT_KEPT_DAYS + 1); await age(old, TEXT_KEPT_DAYS + 1); await age(reported, TEXT_KEPT_DAYS + 1); await age(recent, TEXT_KEPT_DAYS - 1);
   assert.equal((await eraseOldText(db)).posts, 1);
   const text = async (id: string) => { const row = await one(db, 'SELECT caption,title,article,(SELECT count(*)::int FROM article_versions WHERE post_id=p.id) AS versions FROM posts p WHERE id=$1', id); return [row.caption, row.title, row.article, row.versions]; };
   assert.deepEqual(await text(old), ['', null, null, 0]);
-  for (const id of [recent, reported, live]) assert.deepEqual(await text(id), ['A caption', 'A title', 'An article', 1]);
+  for (const id of [recent, reported, appealed, live]) assert.deepEqual(await text(id), ['A caption', 'A title', 'An article', 1]);
   // The 30 days of a comment start when the worker first sees it deleted.
   assert.equal((await one(db, 'SELECT body FROM post_comments WHERE id=$1', comment)).body, 'Take this back');
   await db.query("UPDATE post_comments SET deleted_at=deleted_at-interval '31 days' WHERE id=$1", [comment]);
+  await db.query("INSERT INTO member_reports(id,account_id,target_kind,target_id,reason,details,status) VALUES($1,$2,'comment',$3,'other','Look','resolved')", [dismissed, friend.accountId, comment]);
+  await db.query("INSERT INTO report_appeals(id,source,report_id,account_id,reason) VALUES($1,'member',$2,$3,'Please look again')", [randomUUID(), dismissed, friend.accountId]);
   await db.query("UPDATE content_reports SET status='resolved'");
+  assert.deepEqual([(await eraseOldText(db)).comments, (await one(db, 'SELECT caption FROM posts WHERE id=$1', appealed)).caption], [0, 'A caption']);
+  await db.query("UPDATE report_appeals SET status='kept'");
   const second = await eraseOldText(db);
   assert.deepEqual([second.posts, second.comments], [1, 1]);
+  assert.deepEqual(await text(reported), ['', null, null, 0]);
   assert.equal((await one(db, 'SELECT body FROM post_comments WHERE id=$1', comment)).body, '[deleted]');
   const third = await eraseOldText(db);
   assert.deepEqual([third.posts, third.comments, third.accounts, third.signIns], [0, 0, 0, 0]);
@@ -213,6 +232,8 @@ test('the sign-in name and email go after the time staff set, only for people wh
   await db.query("INSERT INTO handle_holds(handle,account_id,reason,released_at,held_until) VALUES('gone_one',$1,'deleted',now()-interval '40 days',now()-interval '10 days'),('later_one',$2,'deleted',now(),now()+interval '30 days')", [gone.accountId, later.accountId]);
 
   await assert.rejects(settings.view(gone), /Matlao staff/);
+  await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'finance')", [later.identityId]);
+  await assert.rejects(settings.view(later), /Matlao staff/);
   await assert.rejects(settings.update(gone, { signInKeptDays: 1 }), /Only admins/);
   for (const bad of [0, 1.5, '90', undefined, 5000]) await assert.rejects(settings.update(admin, { signInKeptDays: bad }), /whole number of days/);
   await settings.update(admin, { signInKeptDays: null });
@@ -261,4 +282,26 @@ test('a member may give up wallet credit to delete, only where Matlao allows it,
   assert.equal((await purgeDueAccounts(db)).length, 1);
   assert.equal(await balance(), 0);
   assert.deepEqual(await one(db, "SELECT amount_minor::int AS n,reference_type FROM wallet_entries WHERE account_id=$1 AND kind='forfeit'", member.accountId), { n: -2600, reference_type: 'account_deletion' });
+});
+
+test('an article that is being written while its post is erased is not put back (M-177)', async () => {
+  const words = Array.from({ length: 320 }, (_, n) => `word${n}`).join(' ');
+  for (const kind of ['write-article', 'regenerate-article'] as const) {
+    const db = await fresh(), owner = await person(db, 'Owner'), id = await post(db, owner), job = { id: randomUUID(), kind, payload: { postId: id }, attempts: 1, lease_token: randomUUID() };
+    await db.query("UPDATE posts SET article=$2,article_status=$3,article_regeneration=$4,narration_transcript='Spoken words' WHERE id=$1", [id, kind === 'write-article' ? null : 'An article', kind === 'write-article' ? 'writing' : 'ready', kind === 'write-article' ? null : 'pending']);
+    await db.query("INSERT INTO jobs(id,kind,payload,status,attempts,lease_token,locked_until) VALUES($1,$2,$3,'running',1,$4,now()+interval '5 minutes')", [job.id, kind, JSON.stringify(job.payload), job.lease_token]);
+    let asked = 0;
+    const enrichment = { transcribe: async () => 'Spoken words', write: async () => {
+      asked++;
+      await new AccountDataService(db).requestDeletion(owner, { confirm: 'DELETE' });
+      await makeDue(db, owner);
+      assert.equal((await purgeDueAccounts(db)).length, 1);
+      return { article: words, grounded: true, keywords: ['kept'] };
+    } };
+    const run = () => kind === 'write-article' ? writeLiveArticle(db, job as any, { enrichment: enrichment as any, readNarration: async () => new Uint8Array([1]) }) : regenerateArticle(db, job as any, { enrichment: enrichment as any });
+    await run();
+    await run();
+    assert.equal(asked, 1, 'the second time nothing is sent to the writer');
+    assert.deepEqual(await one(db, 'SELECT article,narration_transcript,article_keywords,(SELECT count(*)::int FROM article_versions WHERE post_id=p.id) AS versions FROM posts p WHERE id=$1', id), { article: null, narration_transcript: null, article_keywords: [], versions: 0 });
+  }
 });

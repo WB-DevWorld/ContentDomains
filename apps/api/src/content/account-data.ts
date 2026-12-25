@@ -283,6 +283,8 @@ export type StoredKey = { Key: string; VersionId?: string };
  *
  * `again` names one account that was already deleted once, before the database was put back from
  * an older backup (M-166). Its wallet was empty then, so what the old copy shows does not stop it.
+ * If the member had given up what was left (M-177), that booking is lost with the newer database:
+ * settle this before `giveUpToDelete` is switched on.
  */
 export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5, again?: string) {
   const due = again ? [{ account_id: again }] : (await db.query<{ account_id: string }>(
@@ -486,6 +488,7 @@ async function closeBookingsAndPlans(client: SqlClient, id: string) {
     await notifyOther(row.client_account_id, `booking:cancelled_by_seller:${row.id}`, 'Booking cancelled', `${row.offering_snapshot.name ?? 'Your booking'} is cancelled: ${BOOKING_SELLER_GONE} Your booking fee will be refunded.`);
     await auditBooking(row.client_account_id, row.id, { side: 'seller', to: 'cancelled_by_seller', refund: 'due' });
   }
+  await client.query('UPDATE bookings SET payment_url=NULL WHERE (client_account_id=$1 OR seller_account_id=$1) AND payment_url IS NOT NULL', [id]);
   await client.query("UPDATE bookings SET note='',dispute_note=CASE WHEN status='disputed' THEN dispute_note ELSE NULL END WHERE client_account_id=$1 AND (note<>'' OR dispute_note IS NOT NULL)", [id]);
   await client.query('DELETE FROM booking_payouts WHERE account_id=$1', [id]);
   await client.query('UPDATE offering_booking_fees f SET enabled=false,updated_at=now() FROM content_offerings o WHERE o.id=f.offering_id AND o.account_id=$1 AND f.enabled', [id]);
@@ -506,7 +509,8 @@ async function closeBookingsAndPlans(client: SqlClient, id: string) {
 
   await client.query('DELETE FROM intel_subscriptions WHERE account_id=$1', [id]);
   const voided = (await client.query("UPDATE intel_invoices SET status='void',note='Account deleted.',payment_url=NULL,bill_to=$2::jsonb,updated_at=now() WHERE account_id=$1 AND status IN ('open','awaiting_payment') RETURNING id", [id, BLANK_BILL_TO])).rows.length;
-  await client.query("UPDATE intel_invoices SET bill_to=jsonb_set(bill_to,'{email}','\"\"'::jsonb),payment_url=NULL WHERE account_id=$1 AND bill_to ? 'email'", [id]);
+  await client.query("UPDATE intel_invoices SET bill_to=jsonb_set(bill_to,'{email}','\"\"'::jsonb) WHERE account_id=$1 AND bill_to ? 'email'", [id]);
+  await client.query('UPDATE intel_invoices SET payment_url=NULL WHERE account_id=$1 AND payment_url IS NOT NULL', [id]);
   return { bookings: { asClient: asClient.length, asSeller: asSeller.length }, ads, intelInvoicesVoided: voided };
 }
 

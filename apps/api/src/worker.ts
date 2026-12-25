@@ -210,7 +210,7 @@ export async function makeWaveform(db:WorkerDatabase,job:Job){
  try{
   const input=join(dir,'input.mp3');await writeFile(input,await readRendition(asset));
   const waveform=await measureWaveform(dir,input);
-  if(waveform)await withJobLease(db,job,client=>client.query('UPDATE media_assets SET waveform=$2,updated_at=now() WHERE id=$1 AND waveform IS NULL',[asset.id,waveform]));
+  if(waveform)await withJobLease(db,job,client=>client.query('UPDATE media_assets SET waveform=$2,updated_at=now() WHERE id=$1 AND waveform IS NULL AND text_erased_at IS NULL',[asset.id,waveform]));
  }finally{await rm(dir,{recursive:true,force:true});}
 }
 /** Queue waveforms for up to 50 older voice notes per sweep. */
@@ -389,7 +389,7 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
 export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:PublishOptions={}) {
  const postId=job.payload.postId;
  const r=await db.query<any>('SELECT p.*,a.managed FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$1',[postId]);
- const post=r.rows[0];if(!post||post.article_status!=='writing')return;
+ const post=r.rows[0];if(!post||post.status==='deleted'||post.article_status!=='writing')return;
  const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
  const settings:ArticleSettings=storedArticleSettings(stored.rows[0]?.value);
  let enrichment:Enrichment|null;
@@ -436,9 +436,10 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
   result={kind:'review',transcript:null,message:'Automatic article writing was paused. The Matlao team will add the article.',usage:{inputTokens:0,outputTokens:0}};
  }
  await withJobLease(db,job,async client=>{
-  const current=await client.query<{article_status:string|null;article:string|null;creator_locked_at:Date|null;version:number}>('SELECT article_status,article,creator_locked_at,version FROM posts WHERE id=$1 FOR UPDATE',[postId]);
+  const current=await client.query<{article_status:string|null;article:string|null;creator_locked_at:Date|null;version:number;status:string}>('SELECT article_status,article,creator_locked_at,version,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
   const live=current.rows[0];
-  if(!live||live.article_status!=='writing')return;
+  // Deleted while the writer worked: its text is erased and must not come back (M-177).
+  if(!live||live.status==='deleted'||live.article_status!=='writing')return;
   // The cost ledger shown in admin settings. Estimates only; the provider bill is authoritative.
   const labels=enrichment?.labels;
   if(labels){
@@ -478,7 +479,7 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
  const r=await db.query<any>(`SELECT p.*,c.name AS collection_name,pl.name AS place_name,pl.parent_name FROM posts p
   JOIN collections c ON c.id=p.collection_id JOIN places pl ON pl.id=p.place_id WHERE p.id=$1`,[postId]);
  const post=r.rows[0];
- if(!post||post.article_regeneration!=='pending')return;
+ if(!post||post.status==='deleted'||post.article_regeneration!=='pending')return;
  const finish=(state:'done'|'failed',message:string|null)=>withJobLease(db,job,client=>client.query('UPDATE posts SET article_regeneration=$2,article_regeneration_message=$3,updated_at=now() WHERE id=$1',[postId,state,message]));
  // Account managers keep editing rights on managed-account posts after their own lock (M-020).
  const managerRequest=async()=>Boolean(job.payload.requestedBy)&&(await db.query("SELECT 1 FROM accounts a JOIN staff_roles r ON r.identity_id=$2 AND r.role='account_manager' WHERE a.id=$1 AND a.managed",[post.account_id,job.payload.requestedBy])).rows.length>0;
@@ -497,9 +498,9 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
   placeName:[post.place_name,post.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',keywords,
   mediaDescriptions:(await db.query<{description:string}>("SELECT description FROM post_media WHERE post_id=$1 AND description<>'' ORDER BY position",[postId])).rows.map(item=>item.description),hashtags:post.hashtags??[]});
  await withJobLease(db,job,async client=>{
-  const current=await client.query<{version:number;creator_locked_at:Date|null;article_regeneration:string|null}>('SELECT version,creator_locked_at,article_regeneration FROM posts WHERE id=$1 FOR UPDATE',[postId]);
+  const current=await client.query<{version:number;creator_locked_at:Date|null;article_regeneration:string|null;status:string}>('SELECT version,creator_locked_at,article_regeneration,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
   const live=current.rows[0];
-  if(!live||live.article_regeneration!=='pending')return;
+  if(!live||live.status==='deleted'||live.article_regeneration!=='pending')return;
   if(live.creator_locked_at&&!exempt&&!(await managerRequest())){await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1",[postId,'The creator approved or edited this article first.']);return;}
   const labels=enrichment.labels;
   if(labels)await client.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)

@@ -561,8 +561,8 @@ export class ContentService {
   async deleteCollection(account: ActingAccount, idValue: unknown) {
     const id = uuidInput(idValue, 'Collection');
     return this.db.transaction(async (client) => {
-      const found = await client.query<{ name: string }>(
-        'SELECT name FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR UPDATE', [id, account.accountId],
+      const found = await client.query(
+        'SELECT 1 FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR UPDATE', [id, account.accountId],
       );
       if (!found.rows[0]) throw new NotFoundException('Collection not found.');
       const used = await client.query<{ n: number | string }>(
@@ -573,7 +573,8 @@ export class ContentService {
       await client.query('UPDATE post_drafts SET collection_id=NULL WHERE collection_id=$1', [id]);
       await client.query('UPDATE collections SET deleted_at=now(),link_token=NULL WHERE id=$1', [id]);
       await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
-        [randomUUID(), account.identityId, account.accountId, 'collection.deleted_by_owner', id, JSON.stringify({ name: found.rows[0].name })]);
+        // Without the name: audit records cannot be erased later (M-177).
+        [randomUUID(), account.identityId, account.accountId, 'collection.deleted_by_owner', id, '{}']);
       return { deleted: true };
     });
   }

@@ -73,7 +73,7 @@ export async function eraseAccountText(client: Query, id: string) {
 
 /**
  * Worker, hourly. Erases the text of what members deleted more than 30 days ago, unless staff
- * still have an open report or review about it, then the text of accounts deleted before M-177,
+ * still have an open report or appeal about it, then the text of accounts deleted before M-177,
  * and the sign-in name and email of deleted accounts after the time staff set.
  */
 export async function eraseOldText(db: Database) {
@@ -84,10 +84,12 @@ export async function eraseOldText(db: Database) {
     return ids.length;
   });
   const undecided = (kind: string, row: string) => `NOT EXISTS (SELECT 1 FROM moderation_actions m JOIN moderation_reviews r ON r.action_id=m.id WHERE m.target_kind='${kind}' AND m.target_id=${row}.id AND r.status='pending')
-    AND NOT EXISTS (SELECT 1 FROM member_reports r WHERE r.target_kind='${kind}' AND r.target_id=${row}.id AND r.status='pending')`;
+    AND NOT EXISTS (SELECT 1 FROM member_reports r WHERE r.target_kind='${kind}' AND r.target_id=${row}.id AND r.status='pending')
+    AND NOT EXISTS (SELECT 1 FROM report_appeals ap JOIN member_reports r ON r.id=ap.report_id WHERE ap.source='member' AND ap.status='pending' AND r.target_kind='${kind}' AND r.target_id=${row}.id)`;
   await db.query("UPDATE post_comments SET deleted_at=now() WHERE status='deleted' AND deleted_at IS NULL AND text_erased_at IS NULL");
   const posts = await sweep(erasePosts, `SELECT p.id FROM posts p WHERE p.status='deleted' AND p.text_erased_at IS NULL AND p.deleted_at<${due}
-    AND NOT EXISTS (SELECT 1 FROM content_reports r WHERE r.post_id=p.id AND r.status='pending') AND ${undecided('post', 'p')} ORDER BY p.deleted_at`);
+    AND NOT EXISTS (SELECT 1 FROM content_reports r WHERE r.post_id=p.id AND r.status IN ('pending','reviewing'))
+    AND NOT EXISTS (SELECT 1 FROM report_appeals ap JOIN content_reports r ON r.id=ap.report_id WHERE ap.source='content' AND ap.status='pending' AND r.post_id=p.id) AND ${undecided('post', 'p')} ORDER BY p.deleted_at`);
   const comments = await sweep(eraseComments, `SELECT c.id FROM post_comments c WHERE c.status='deleted' AND c.text_erased_at IS NULL AND c.deleted_at<${due} AND ${undecided('comment', 'c')} ORDER BY c.deleted_at`);
   const collections = await sweep(eraseCollections, `SELECT id FROM collections WHERE deleted_at<${due} AND text_erased_at IS NULL ORDER BY deleted_at`);
   const files = await sweep(eraseFiles, `SELECT id FROM media_assets WHERE status='deleted' AND text_erased_at IS NULL AND deleted_at<${due} ORDER BY deleted_at`);
@@ -147,7 +149,7 @@ export class DeletionSettingsService {
   constructor(private readonly db: DatabaseService) {}
 
   private async requireStaff(account: ActingAccount, admin: boolean) {
-    const row = (await this.db.query<{ role: string }>('SELECT role FROM staff_roles WHERE identity_id=$1', [account.identityId])).rows;
+    const row = (await this.db.query<{ role: string }>("SELECT role FROM staff_roles WHERE identity_id=$1 AND role IN ('admin','moderator')", [account.identityId])).rows;
     if (!row.length || (admin && !row.some((r) => r.role === 'admin'))) throw new ForbiddenException(admin ? 'Only admins can change this.' : 'This page is for Matlao staff.');
   }
 
