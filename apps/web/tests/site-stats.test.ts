@@ -108,7 +108,9 @@ test("the tracker is fetched with no visitor headers at all and kept for an hour
   const failing = (async () => { throw new Error("down"); }) as unknown as typeof fetch;
   assert.equal(await (await trackerResponse(failing, 1000 + 61 * 60 * 1000)).text(), "/*umami*/");
   resetTracker();
-  assert.equal(await (await trackerResponse(failing, 0)).text(), "");
+  const empty = await trackerResponse(failing, 0);
+  assert.equal(await empty.text(), "");
+  assert.equal(empty.headers.get("cache-control"), "no-store");
   const route = read("../src/app/stats-script/route.ts");
   assert.match(route, /return trackerResponse\(\)/);
   assert.doesNotMatch(route, /GET\(\s*request/);
@@ -118,4 +120,31 @@ test("a hand-made event without a filtered address is never passed on", () => {
   assert.equal(serverPageView({ type: "event", payload: { website: ID, hostname: "matlao.com", name: "signup", data: { email: "a@b.c" } } }, ID, "41.66.0.9"), null);
   const view = serverPageView({ type: "event", payload: { website: ID, hostname: "matlao.com", url: "https://matlao.com/explore/", name: "x", data: { a: 1 }, tag: "t", timestamp: 1 } }, ID, null);
   assert.deepEqual(view, { type: "event", payload: { website: ID, hostname: "matlao.com", url: "https://matlao.com/explore/" } });
+});
+
+test("one tracker fetch is shared, a failure waits a minute, and an oversized tracker is refused", async () => {
+  resetTracker();
+  let calls = 0;
+  const slow = (async () => { calls++; await new Promise(r => setTimeout(r, 20)); return new Response("/*u*/"); }) as unknown as typeof fetch;
+  const answers = await Promise.all([trackerResponse(slow, 0), trackerResponse(slow, 0), trackerResponse(slow, 0)]);
+  assert.equal(calls, 1);
+  for (const a of answers) assert.equal(await a.text(), "/*u*/");
+  resetTracker();
+  let tries = 0;
+  const down = (async () => { tries++; throw new Error("down"); }) as unknown as typeof fetch;
+  await trackerResponse(down, 0);
+  await trackerResponse(down, 30_000);
+  assert.equal(tries, 1);
+  await trackerResponse(down, 61_000);
+  assert.equal(tries, 2);
+  resetTracker();
+  const huge = (async () => new Response("é".repeat(40 * 1024))) as unknown as typeof fetch;
+  assert.equal(await (await trackerResponse(huge, 0)).text(), "");
+});
+
+test("the address sent is the encoded path, so a decoded ? or # never becomes a query", () => {
+  const out = beforeSend("event", { url: "https://matlao.com/collection/a%3Fq%3Dx/" }, undefined, "https://matlao.com") as { url: string };
+  assert.equal(out.url, "https://matlao.com/collection/a%3Fq=x/");
+  assert.equal(beforeSend("event", { url: "https://matlao.com/x/%2E%2E%2Fme/" }, undefined, "https://matlao.com"), false);
+  assert.equal((beforeSend("event", { url: "https://matlao.com/look/x%23y/" }, undefined, "https://matlao.com") as { url: string }).url, "https://matlao.com/look/x%23y/");
 });

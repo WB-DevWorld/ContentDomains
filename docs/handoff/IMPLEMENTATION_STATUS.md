@@ -264,6 +264,8 @@ Completed means the named check passed in the stated scope. In progress identifi
 
 ## Exact next action
 
+**25 December 2026 · Umami small points (M-164 addendum):** branch `fix/umami-small-points` on `main`: the page address is sent with `?` and `#` encoded after the checks, dot segments are resolved before the private-page check, the tracker fetch is shared with a one-minute retry, the size cap counts bytes, and an empty fallback is `no-store`. Points 1 and 3 of the 24 December package review had to be in before any website id is set; this does that.
+
 **24 December 2026 · tracker route fix (M-164 addendum):** branch `fix/umami-tracker-route` on top of the merge package. `/stats/script.js` is served by `app/stats-script/route.ts` with no visitor headers (the rewrite passed the sign-in cookie on); events without an address are dropped. No website id on any server before this is merged and released there and pull request 300 is in force.
 
 **24 December 2026 · shared Umami (M-164):** the pull request from `feat/shared-umami` waits. It merges last in the owner's merge window (yes of 24 December, 21:35 UTC, until 05:35 UTC on 25 December), when the thread "Get Matlao ready for 26 December" says so. Do not set `UMAMI_WEBSITE_ID` on any server until the privacy wording pull request (`feat/shared-umami-privacy-wording`) is approved by the owner and merged. After merging, set staging's website id (`34a59d24-e1f9-4036-9557-3d8539690faa`), recreate web, open a public page from two networks. Pass: the shared Umami shows two staging visitors with the right country, an `/me/` or `/shop/orders/` view never appears, a `/profile/` view shows no page title or name, and no Umami container runs beside Matlao.
@@ -373,6 +375,13 @@ Completed means the named check passed in the stated scope. In progress identifi
 On 12 December 2026 the owner asked for every pull request to be merged. PRs 1 to 19 were merged into `main` (merge commit `8d09f52`), so the stacked branches are no longer in review. Nothing is deployed; the operator runs migrations 0013 to 0026 and the deployment and restore gates before release. Before enabling organisation accounts the operator confirms AccessLobby allowlists Matlao for `/v1/my-organizations` and sets `MATLAO_ORGANIZATIONS=true`. Waiting on the owner: a choice of stock photo services and the admin switch for members ([research doc](https://claude.ai/artifact/QwuMEH3pThczrfujK8ULG7)), a direct DataForSEO connection, and feeding imported keywords to the AI writer; never invent rankings or search volumes. M-037 (PR 33) was merged on 12 December with migration 0027; the operator runs migrations 0013 to 0027 before release.
 
 In parallel, use the [independent-person checklist](PROJECT_HANDOFF.md#run-the-independent-person-check-safely) once the tester and operator are ready. Keep the public release gate open until a reviewed deployment verifies these changes.
+
+## Session handoff · 25 December 2026 · Umami small points (M-164 addendum)
+
+- **Done.** Branch `fix/umami-small-points` from `main` `f51d548`, the five non-blocking points of the review of pull request 302. Web only.
+- **Checked.** Web tests, typecheck, production build, minified loader run in Node.
+- **Held.** Visitor-number wording (every day or every month) still waits for the StoreFront project's check of the shared server.
+- **Next.** Independent review, merge, then the steps under Exact next action. No website id before pull request 300 is approved and in force.
 
 ## Session handoff · 24 December 2026 · Tracker route fix (M-164 addendum)
 
