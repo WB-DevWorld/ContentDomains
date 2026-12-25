@@ -14,7 +14,8 @@ export type OfferingKind = 'product' | 'service';
 
 export interface PostInput {
   clientRequestId: string;
-  collectionId: string;
+  /** Null: the member did not choose one, so the post goes in their own "My work" collection (M-174). */
+  collectionId: string | null;
   /** A reference domain id; the service checks it is switched on and ready (M-110). */
   domainId: string;
   placeId: string;
@@ -68,6 +69,8 @@ export interface OfferingInput {
   serviceAreaIds: string[];
   imageIds: string[];
   videoId: string | null;
+  /** M-173: the seller goes to the client. Services only; absent means no. */
+  homeVisits?: boolean;
   /** M-081: "From" price in the currency's minor unit (pesewas for GHS); required for services (M-133). */
   priceMinor: number | null;
   priceCurrency: string | null;
@@ -171,7 +174,7 @@ export function parsePostInput(value: unknown, options: { managed?: boolean; now
   if (body.rightsConfirmed !== true) throw new ContentValidationError('Confirm that you have permission to publish this media and recording.');
   return {
     clientRequestId: textInput(body.clientRequestId, 'Submission reference', 128),
-    collectionId: uuidInput(body.collectionId, 'Collection'),
+    collectionId: body.collectionId === undefined || body.collectionId === null || body.collectionId === '' ? null : uuidInput(body.collectionId, 'Collection'),
     domainId,
     placeId: uuidInput(body.placeId, 'Locality'),
     mediaIds,
@@ -334,6 +337,7 @@ export function validatePostAssets(input: PostInput, plan: string, assets: Asset
 
 export function parseOfferingInput(value: unknown): OfferingInput {
   const body = objectInput(value);
+  if (body.homeVisits && body.kind !== 'service') throw new ContentValidationError('Only a service has home visits.');
   if (body.kind !== 'product' && body.kind !== 'service') throw new ContentValidationError('Choose product or service.');
   const placeId = uuidInput(body.placeId, 'Locality');
   const serviceAreaIds = body.kind === 'service'
@@ -355,6 +359,7 @@ export function parseOfferingInput(value: unknown): OfferingInput {
     imageIds,
     videoId,
     ...parseOfferingTerms(body, body.kind),
+    ...(body.homeVisits === true ? { homeVisits: true } : {}),
   };
 }
 
@@ -457,6 +462,13 @@ export function parseFeedStyle(value: unknown): string {
   if (!style || style.toLowerCase() === 'all styles') return '';
   // Links may write a style in any case. An unknown style stays as written and finds nothing.
   return STYLE_CATEGORIES.find((name) => name.toLowerCase() === style.toLowerCase()) ?? style;
+}
+
+/** ?maxPrice= in cedis and ?home=1: the price and home-visit filters of a search (M-173). */
+export function parseOfferTerms(query: Record<string, unknown>): { maxPriceMinor: number | null; homeVisits: boolean } {
+  const price = query.maxPrice === undefined || query.maxPrice === '' ? null : Number(query.maxPrice);
+  if (price !== null && !(price > 0 && price <= 1_000_000)) throw new ContentValidationError('Enter the highest price as a number in cedis, like 300.');
+  return { maxPriceMinor: price === null ? null : Math.round(price * 100), homeVisits: query.home === '1' };
 }
 
 const feedDomainIds = new Set([

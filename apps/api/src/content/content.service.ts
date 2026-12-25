@@ -1,4 +1,6 @@
-import { searchWords, wordQuery, wordStyles } from './search-words.js';
+import { isTradeWord, searchWords, wordQuery, wordStyles } from './search-words.js';
+import { lookName, parseAskSettings } from './asks.js';
+import { HAIR_WORDS, closestWord, otherSearches, readSearch, type OfferTerms, type ReadSearch, type SearchNote } from './search-help.js';
 import { deactivatedAmong, deactivationNotice } from './deactivation.js';
 import { organizationTypeView } from '../auth/organization-types.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
@@ -13,7 +15,7 @@ import { distanceMeters } from '../places/places-import.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
   biographyParts, ContentValidationError, STYLE_CATEGORIES, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
-  MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor, parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseInterests, parseLimit, parseOfferingInput, parseProfilePatch, DISPLAY_NAME_DAYS,
+  MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor, parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseOfferTerms, parseInterests, parseLimit, parseOfferingInput, parseProfilePatch, DISPLAY_NAME_DAYS,
   parseOptionalTag, parsePostInput, parseRankCursor, hashtagsInput, publicBiography, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
 } from './content.policy.js';
 import type { FeedModeName } from './content.policy.js';
@@ -52,7 +54,7 @@ export interface SponsoredRequest {
   match: (postIds: string[]) => Promise<string[]>;
 }
 export interface SponsoredRef { campaignId: string; postId: string; creatorId?: string; token: string; promotedBy: { id: string; displayName: string } | null; viewability: { percent: number; ms: number } }
-export interface CreatedEnquiry { enquiryId: string; senderAccountId: string; recipientAccountId: string; offeringId: string; postId: string | null }
+export interface CreatedEnquiry { enquiryId: string; senderAccountId: string; recipientAccountId: string; offeringId: string | null; postId: string | null }
 
 interface PlaceRow {
   id: string; name: string; parent_name: string | null; region_name: string | null; country_code: string;
@@ -61,7 +63,7 @@ interface AssetRow extends AssetEvidence {
   content_type: string; byte_length: string | number;
 }
 export interface PostRow {
-  author_managed?: boolean;
+  author_managed?: boolean; author_asks_open?: boolean;
   title?: string | null; style_category?: string | null; styling_credit?: string | null; styling_credit_self?: boolean;
   id: string; account_id: string; collection_id: string; domain_id: string; place_id: string;
   caption: string; private_context: string; narration_asset_id: string;
@@ -75,18 +77,18 @@ export interface PostRow {
 interface OfferingRow {
   id: string; account_id: string; kind: 'product' | 'service'; name: string; description: string;
   place_id: string; status: string; version: number; created_at: Date | string;
-  price_minor?: number | null; price_currency?: string | null; duration_minutes?: number | null;
+  price_minor?: number | null; price_currency?: string | null; duration_minutes?: number | null; home_visits?: boolean;
   display_name: string; place_name: string; parent_name: string | null;
   region_name: string | null; country_code: string; owner_plan: string;
 }
 interface EnquiryRow {
-  id: string; sender_account_id: string; recipient_account_id: string; offering_id: string;
+  id: string; sender_account_id: string; recipient_account_id: string; offering_id: string | null;
   post_id: string | null; offering_snapshot: Record<string, unknown>; status: string;
   created_at: Date | string; updated_at: Date | string;
   sender_name: string; recipient_name: string;
 }
 
-export const POST_SELECT = `SELECT p.*, a.display_name, a.managed AS author_managed, c.name AS collection_name,
+export const POST_SELECT = `SELECT p.*, a.display_name, a.managed AS author_managed, (a.asks_open AND a.deactivated_at IS NULL AND coalesce(a.profile_status,'visible')<>'hidden') AS author_asks_open, c.name AS collection_name,
   l.name AS place_name, l.parent_name, l.region_name, l.country_code
   FROM posts p JOIN accounts a ON a.id=p.account_id
   JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id`;
@@ -152,7 +154,22 @@ type SearchMatch = {
   textIds?: string[] | null;
   /** The same search word by word, so each word may match a different thing about a post (M-168). */
   words: WordMatch[];
+  /** Price and home-visit filters: only posts whose own attached service meets them (M-173). */
+  terms: OfferTerms;
 };
+
+/** What everyone may know about asking an account: that it can be asked. */
+const takesAsks = (managed?: boolean, open?: boolean) => (managed || !open ? {} : { takesAsks: true });
+
+/** Words read for spelling help, and how long they are kept: they change slowly and the read is not small. */
+const SPELLING_WORDS = 20_000;
+const SPELLING_MS = 10 * 60_000;
+const hasTerms = (terms: OfferTerms) => terms.maxPriceMinor !== null || terms.homeVisits;
+/** SQL for services within the price and visit filters. The price is a checked whole number, so it is written in place. */
+const withinTerms = (terms: OfferTerms) => [
+  ...(terms.maxPriceMinor === null ? [] : [`o.price_minor <= ${Math.trunc(terms.maxPriceMinor)} AND o.price_currency='GHS'`]),
+  ...(terms.homeVisits ? ['o.home_visits'] : []),
+].map((condition) => ` AND ${condition}`).join('');
 
 type CoverImage = { url: string; postId: string; width?: number; height?: number };
 
@@ -433,6 +450,21 @@ export class ContentService {
     });
   }
 
+  /**
+   * The collection a post goes in when the member chose none (M-174), so a first post never
+   * meets an empty required list. It is made with the post: a refused post leaves nothing behind.
+   */
+  private async ownWorkCollection(client: SqlClient, accountId: string) {
+    const made = await client.query<{ id: string }>(
+      'INSERT INTO collections(id,account_id,name) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id', [randomUUID(), accountId, OWN_WORK_COLLECTION],
+    );
+    const found = made.rows[0] ?? (await client.query<{ id: string }>(
+      'SELECT id FROM collections WHERE account_id=$1 AND lower(name)=lower($2) AND deleted_at IS NULL', [accountId, OWN_WORK_COLLECTION],
+    )).rows[0];
+    if (!found) throw new ConflictException('Your collections changed while you were posting. Submit again.');
+    return found.id;
+  }
+
   async createPost(account: ActingAccount, value: unknown) {
     const managed = await this.isManaged(this.db, account.accountId);
     const input = parsePostInput(value, { managed });
@@ -451,8 +483,9 @@ export class ContentService {
         return { post: await this.readPost(client, previous.rows[0].id, account.accountId) };
       }
       await enforceWriteLimit(client, account, 'post');
+      const collectionId = input.collectionId ?? await this.ownWorkCollection(client, account.accountId);
       const collection = await client.query<{ id: string }>(
-        'SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR SHARE', [input.collectionId, account.accountId],
+        'SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR SHARE', [collectionId, account.accountId],
       );
       if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
       await assertOpenDomain(client, input.domainId);
@@ -496,7 +529,7 @@ export class ContentService {
           caption,private_context,narration_asset_id,narration_visibility,rights_confirmed_by,allow_public_narration_reuse,status,hashtags,requested_published_at,
           title,style_category,styling_credit,styling_credit_self,creator_transcript)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'processing',$14,$15,$16,$17,$18,$19,$20)`,
-        [id, account.accountId, input.clientRequestId, requestFingerprint, input.collectionId, input.domainId,
+        [id, account.accountId, input.clientRequestId, requestFingerprint, collectionId, input.domainId,
           input.placeId, input.caption, input.privateContext, input.narrationId, input.narrationVisibility, account.identityId, false,
           input.hashtags, input.publishedAt, input.details.title, input.details.styleCategory,
           input.details.stylingCredit?.kind === 'other' ? input.details.stylingCredit.name : null, input.details.stylingCredit?.kind === 'self',
@@ -894,7 +927,7 @@ export class ContentService {
         ...(post.styling_credit_self ? { stylingCredit: post.display_name } : post.styling_credit ? { stylingCredit: post.styling_credit } : {}),
         updatedAt: dateString(post.updated_at), publishedAt: post.published_at ? dateString(post.published_at) : null,
         // Seeded staff-run accounts are always labelled for everyone (M-020).
-        author: { id: post.account_id, displayName: post.display_name, ...(post.author_managed ? { curated: true } : {}) },
+        author: { id: post.account_id, displayName: post.display_name, ...(post.author_managed ? { curated: true } : {}), ...takesAsks(post.author_managed, post.author_asks_open) },
         collection: { id: post.collection_id, name: post.collection_name },
         place: placeDto({ ...post, id: post.place_id, name: post.place_name }),
         media: rows.rows.filter((asset) => asset.post_id === post.id).map((asset) => ({ ...this.assetDto(asset, post.id, undefined, mediaKey), ...(asset.description?.trim() ? { description: asset.description.trim() } : {}) })),
@@ -1000,9 +1033,9 @@ export class ContentService {
       await requireOfferingRoom(client, account.accountId, locked.rows[0].plan, input.kind);
       const id = randomUUID();
       await client.query(
-        `INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,price_minor,price_currency,duration_minutes)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [id, account.accountId, input.clientRequestId, requestFingerprint, input.kind, input.name, input.description, input.placeId, input.priceMinor, input.priceCurrency, input.durationMinutes],
+        `INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,price_minor,price_currency,duration_minutes,home_visits)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [id, account.accountId, input.clientRequestId, requestFingerprint, input.kind, input.name, input.description, input.placeId, input.priceMinor, input.priceCurrency, input.durationMinutes, input.homeVisits ?? false],
       );
       for (const placeId of input.serviceAreaIds) await client.query('INSERT INTO offering_areas(offering_id,place_id) VALUES($1,$2)', [id, placeId]);
       for (const [position, assetId] of mediaIds.entries()) {
@@ -1034,8 +1067,9 @@ export class ContentService {
       });
       const mediaIds = [...input.imageIds, ...(input.videoId ? [input.videoId] : [])];
       validateOfferingAssets({ ...input, kind: 'product' }, plan, await this.ownedAssets(client, account.accountId, mediaIds));
-      await client.query('UPDATE content_offerings SET name=$2,description=$3,price_minor=$4,price_currency=$5,duration_minutes=$6,version=version+1,updated_at=now() WHERE id=$1',
-        [id, input.name, input.description, input.priceMinor, input.priceCurrency, input.durationMinutes]);
+      await client.query('UPDATE content_offerings SET name=$2,description=$3,price_minor=$4,price_currency=$5,duration_minutes=$6,home_visits=coalesce($7,home_visits),version=version+1,updated_at=now() WHERE id=$1',
+        // A page opened before home visits existed does not send them: what the seller chose stays.
+        [id, input.name, input.description, input.priceMinor, input.priceCurrency, input.durationMinutes, body.homeVisits === undefined ? null : input.homeVisits ?? false]);
       await client.query('DELETE FROM offering_media WHERE offering_id=$1', [id]);
       for (const [position, assetId] of mediaIds.entries()) {
         await client.query('INSERT INTO offering_media(offering_id,asset_id,kind,position) VALUES($1,$2,$3,$4)', [id, assetId, assetId === input.videoId ? 'video' : 'image', position]);
@@ -1091,6 +1125,7 @@ export class ContentService {
       // M-081: optional; null means the provider has not given one.
       price: row.price_minor === null || row.price_minor === undefined ? null : { minor: Number(row.price_minor), currency: row.price_currency ?? 'GHS' },
       durationMinutes: row.duration_minutes === null || row.duration_minutes === undefined ? null : Number(row.duration_minutes),
+      ...(row.home_visits ? { homeVisits: true } : {}),
       owner: { id: row.account_id, displayName: row.display_name },
       place: placeDto({ ...row, id: row.place_id, name: row.place_name }),
       serviceAreas: areas.rows.filter((area) => area.offering_id === row.id).map(placeDto),
@@ -1103,11 +1138,13 @@ export class ContentService {
   async createEnquiry(account: ActingAccount, value: unknown) {
     if (await this.isManaged(this.db, account.accountId)) throw new ForbiddenException('Matlao-managed accounts cannot send enquiries.');
     const body = objectInput(value);
+    // Without a listing the message is about a look (its post) or a person (M-173).
     const input = {
       clientRequestId: textInput(body.clientRequestId, 'Enquiry reference', 128),
-      offeringId: uuidInput(body.offeringId, 'Offering'),
+      offeringId: body.offeringId ? uuidInput(body.offeringId, 'Offering') : null,
       postId: body.postId ? uuidInput(body.postId, 'Post') : null,
       message: textInput(body.message, 'Message', 5000),
+      ...(!body.offeringId && !body.postId ? { accountId: uuidInput(body.accountId, 'Account') } : {}),
     };
     const requestFingerprint = fingerprint(input);
     let created: CreatedEnquiry | null = null;
@@ -1121,35 +1158,85 @@ export class ContentService {
         return { enquiry: await this.readEnquiry(client, existing.rows[0].id, account.accountId) };
       }
       await enforceWriteLimit(client, account, 'enquiry');
-      const offering = await this.readOffering(client, input.offeringId);
+      const about = input.offeringId ? null : await this.askTarget(client, account.accountId, input.postId, input.accountId);
+      const offeringId = input.offeringId ?? about?.serviceId ?? null;
+      const id = randomUUID();
+      if (!offeringId) {
+        const { recipient, snapshot } = about!;
+        await client.query(
+          `INSERT INTO enquiries(id,sender_account_id,recipient_account_id,client_request_id,request_fingerprint,offering_id,post_id,offering_snapshot)
+           VALUES($1,$2,$3,$4,$5,NULL,$6,$7::jsonb)`, [id, account.accountId, recipient.id, input.clientRequestId, requestFingerprint, input.postId, JSON.stringify(snapshot)]);
+        await client.query('INSERT INTO enquiry_messages(id,enquiry_id,account_id,client_request_id,body) VALUES($1,$2,$3,$4,$5)', [randomUUID(), id, account.accountId, input.clientRequestId, input.message]);
+        await this.notifyEnquiry(client, recipient.id, `enquiry:${id}`, 'enquiry', account.accountId, input.postId ? 'asked about your look' : 'sent you a message', input.message, input.postId);
+        return { enquiry: await this.readEnquiry(client, id, account.accountId) };
+      }
+      const offering = await this.readOffering(client, offeringId);
       if (offering.accountId === account.accountId) throw new ContentValidationError('Choose another account’s offering to send an enquiry.');
       await this.assertUnblocked(client, account.accountId, offering.accountId);
       if (input.postId) {
-        await this.requireEnquiryAttachment(client, input.postId, input.offeringId, account.accountId);
+        await this.requireEnquiryAttachment(client, input.postId, offeringId, account.accountId);
       }
       const snapshot = {
         id: offering.id, accountId: offering.accountId, owner: offering.owner,
         kind: offering.kind, name: offering.name, description: offering.description,
         version: offering.version, place: offering.place, serviceAreas: offering.serviceAreas,
       };
-      const id = randomUUID();
       await client.query(
         `INSERT INTO enquiries(id,sender_account_id,recipient_account_id,client_request_id,request_fingerprint,offering_id,post_id,offering_snapshot)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb)`,
-        [id, account.accountId, offering.accountId, input.clientRequestId, requestFingerprint, input.offeringId, input.postId, JSON.stringify(snapshot)],
+        [id, account.accountId, offering.accountId, input.clientRequestId, requestFingerprint, offeringId, input.postId, JSON.stringify(snapshot)],
       );
       await client.query(
         'INSERT INTO enquiry_messages(id,enquiry_id,account_id,client_request_id,body) VALUES($1,$2,$3,$4,$5)',
         [randomUUID(), id, account.accountId, input.clientRequestId, input.message],
       );
       await this.notifyEnquiry(client, offering.accountId, `enquiry:${id}`, 'enquiry', account.accountId, 'sent you an enquiry', input.message, input.postId ?? null);
-      created = { enquiryId: id, senderAccountId: account.accountId, recipientAccountId: offering.accountId, offeringId: input.offeringId, postId: input.postId };
+      created = { enquiryId: id, senderAccountId: account.accountId, recipientAccountId: offering.accountId, offeringId, postId: input.postId };
       return { enquiry: await this.readEnquiry(client, id, account.accountId) };
     });
     // After commit: attribution is idempotent and must never fail an enquiry.
     const done = created as CreatedEnquiry | null;
     if (done) for (const listener of this.enquiryListeners) await listener(done).catch(() => undefined);
     return result;
+  }
+
+  /**
+   * Who an ask goes to (M-173), and what it is about: the post's own service when it has one, so the maker
+   * sees the listing; otherwise the look itself, or the person. Refused for curated, closed, hidden and blocked accounts.
+   */
+  private async askTarget(client: SqlClient, senderId: string, postId: string | null, accountId: string | undefined) {
+    const post = postId ? (await client.query<{ account_id: string; title: string | null; caption: string; service_id: string | null }>(
+      `SELECT p.account_id,p.title,p.caption,(SELECT o.id FROM post_attachments pa JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts a ON a.id=o.account_id
+          WHERE pa.post_id=p.id AND pa.kind='own' AND pa.status='active' AND o.kind='service' AND o.status='active' AND matlao_service_shown(a.plan,o.id,o.account_id) LIMIT 1) AS service_id
+       FROM posts p WHERE p.id=$1 AND p.status='published' AND p.flagged_at IS NULL AND ${postSeenSql('$2::uuid', 'NULL::text')}`, [postId, senderId])).rows[0] : null;
+    if (postId && !post) throw new NotFoundException('Post not found.');
+    const recipientId = post?.account_id ?? accountId!;
+    if (recipientId === senderId) throw new ContentValidationError('This is your own account.');
+    const recipient = (await client.query<{ id: string; display_name: string; managed: boolean; asks_open: boolean }>(
+      "SELECT id,display_name,managed,asks_open FROM accounts WHERE id=$1 AND deactivated_at IS NULL AND coalesce(profile_status,'visible')<>'hidden'", [recipientId])).rows[0];
+    if (!recipient) throw new NotFoundException('Account not found.');
+    await this.assertUnblocked(client, senderId, recipientId);
+    // A post's own service can always be asked about, as from its listing.
+    if (recipient.managed && !post?.service_id) throw new ForbiddenException('Matlao-managed accounts do not take messages.');
+    if (!recipient.asks_open && !post?.service_id) throw new ForbiddenException(`${recipient.display_name} is not taking messages about looks right now.`);
+    return {
+      recipient, serviceId: post?.service_id ?? null,
+      snapshot: { accountId: recipient.id, owner: { id: recipient.id, displayName: recipient.display_name }, ...(post ? { kind: 'look', name: lookName(post.title, post.caption) } : { kind: 'person', name: 'General question' }) },
+    };
+  }
+
+  /** GET and PUT /api/me/asks: whether people can ask this account about its looks (M-173). */
+  async askSettings(accountId: string) {
+    const row = (await this.db.query<{ asks_open: boolean }>('SELECT asks_open FROM accounts WHERE id=$1', [accountId])).rows[0];
+    if (!row) throw new NotFoundException('Account not found.');
+    return { open: row.asks_open };
+  }
+
+  async setAskSettings(account: ActingAccount, value: unknown) {
+    if (await this.isManaged(this.db, account.accountId)) throw new ForbiddenException('Matlao-managed accounts do not take messages.');
+    const settings = parseAskSettings(objectInput(value));
+    await this.db.query('UPDATE accounts SET asks_open=$2 WHERE id=$1', [account.accountId, settings.open]);
+    return settings;
   }
 
   /** Tells the other side of an enquiry (M-062). Members can switch enquiry notices off. */
@@ -1414,10 +1501,10 @@ export class ContentService {
   async publicProfile(idValue: unknown, viewerAccountId?: string, query: Record<string, unknown> = {}) {
     const id = uuidInput(idValue, 'Account');
     const accounts = await this.db.query<{
-      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string; organization_type?: string | null; organization_business_category?: string | null;
+      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string; asks_open: boolean; organization_type?: string | null; organization_business_category?: string | null;
       display_name_source?: string; display_name_changed_at?: Date | string | null;
     }>(
-      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status, organization_type, organization_business_category, display_name_source, display_name_changed_at FROM accounts WHERE id=$1', [id],
+      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status, asks_open, organization_type, organization_business_category, display_name_source, display_name_changed_at FROM accounts WHERE id=$1', [id],
     );
     const account = accounts.rows[0];
     if (!account) throw new NotFoundException('Account not found.');
@@ -1515,6 +1602,7 @@ export class ContentService {
         handle: account.handle,
         location: areas.length ? 'Posts from ' + areas.join(' · ') : 'No public posts',
         ...(account.managed ? { curated: true } : {}),
+        ...takesAsks(account.managed, account.asks_open && !profileHidden),
         // Described by the organisation's owner, shown as self-described, never verified (M-028).
         ...(account.kind === 'organization' && (account.organization_type || account.organization_business_category) ? { organizationType: organizationTypeView(account.organization_type ?? null, account.organization_business_category ?? null) } : {}),
         ...(account.portrait_asset_id && showProfile ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content` } : {}),
@@ -1696,8 +1784,32 @@ export class ContentService {
     };
   }
 
+  /**
+   * GET /api/search. A search that finds nothing is tried again spelled right, then without the words that
+   * match nothing, then without a price or home visit read from its words; `note` says what changed (M-173).
+   */
   async searchPublic(query: Record<string, unknown>, viewerAccountId?: string, context?: SearchContext) {
-    const q = textInput(query.q, 'Search', 120, false).trim();
+    const { answer, help } = await this.runSearch(query, viewerAccountId, context);
+    if (!help || answer.posts.length || answer.services.length) return { ...answer, note: undefined as SearchNote | undefined };
+    const { maxPrice, home, ...rest } = query;
+    for (const attempt of await this.otherSearches(help.q, help.typed, help.named, help.said)) {
+      const price = attempt.drop.includes('price') ? help.chosen.maxPriceMinor : help.terms.maxPriceMinor;
+      const visits = attempt.drop.includes('home') ? help.chosen.homeVisits : help.terms.homeVisits;
+      const found = (await this.runSearch({ ...rest, q: attempt.q, ...(price === null ? {} : { maxPrice: String(price / 100) }), ...(visits ? { home: '1' } : {}) }, viewerAccountId, context, true)).answer;
+      if (found.posts.length || found.services.length) return { ...found, note: attempt.note as SearchNote | undefined };
+    }
+    return { ...answer, note: undefined as SearchNote | undefined };
+  }
+
+  /** One search. A second try of the same search is not counted again and carries no paid posts. */
+  private async runSearch(query: Record<string, unknown>, viewerAccountId?: string, context?: SearchContext, secondTry = false) {
+    // M-173: a price or a home visit written in the words ("home service under 200 cedis") is a filter.
+    // A second try gets them as filters: read again, what is left of "over 500 cedis" would become the most.
+    const typedQ = textInput(query.q, 'Search', 120, false).trim();
+    const read: ReadSearch = secondTry ? { q: typedQ, maxPriceMinor: null, homeVisits: false, said: {} } : readSearch(typedQ);
+    const q = read.q;
+    const chosen = parseOfferTerms(query);
+    const terms: OfferTerms = { maxPriceMinor: chosen.maxPriceMinor ?? read.maxPriceMinor, homeVisits: chosen.homeVisits || read.homeVisits };
     const area = textInput(query.area, 'Location', 160, false).trim();
     const domain = query.domain === undefined || query.domain === '' ? 'hair' : parseFeedDomain(query.domain);
     const style = parseFeedStyle(query.style);
@@ -1737,6 +1849,13 @@ export class ContentService {
        FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS w(q, exact, n) ORDER BY w.n`, [queries, words.map((word) => word.typed)],
     )).rows.map(({ exact_places: exact, ...row }, index): WordMatch => ({ ...row, places: exact.length ? exact : row.places, placeAsTyped: exact.length > 0, styles: wordStyles(words[index]) })) : [];
     if (named.length === 1) names.places = named[0].places;
+    // "Hairdresser" and "salon" name everyone who offers a service, whatever they call themselves (M-173).
+    if (words.some((word) => isTradeWord(word.typed))) {
+      const makers = (await this.db.query<{ account_id: string }>(
+        `SELECT DISTINCT o.account_id FROM content_offerings o WHERE o.kind='service' AND o.status='active' AND o.flagged_at IS NULL LIMIT ${SEARCH_NAME_MATCHES}`)).rows.map((row) => row.account_id);
+      for (const [index, word] of words.entries()) if (isTradeWord(word.typed)) named[index].accounts = [...new Set([...named[index].accounts, ...makers])];
+      if (named.length === 1) names.accounts = named[0].accounts;
+    }
     const nameIds = [tsQuery, names.collections, names.places, names.accounts, names.area_places];
     /** Text conditions; n is the number of the first of the five nameIds parameters. */
     const textMatch = (n: number) => `($1::text IS NULL OR ($${n}::text IS NOT NULL AND ${POST_SEARCH_DOCUMENT} @@ to_tsquery('simple', $${n}))
@@ -1752,12 +1871,13 @@ export class ContentService {
               OR (b.blocker_account_id=$3 AND b.blocked_account_id=p.account_id)))`;
     const match: SearchMatch = {
       text: pattern === null ? undefined : tsQuery, collections: names.collections, places: names.places, accounts: names.accounts,
-      areaPlaces: area ? names.area_places : null, viewerAccountId: viewerAccountId ?? null, domain, style: style || null, words: named,
+      areaPlaces: area ? names.area_places : null, viewerAccountId: viewerAccountId ?? null, domain, style: style || null, words: named, terms,
     };
     let ids = await this.searchPostIds(match, cursor, limit + 1);
     // Services sit under hair and under every domain; a style filter is about posts only.
-    const wantsServices = named.length > 0 && !cursor && !style && (domain === 'hair' || domain === 'all');
-    let serviceIds = wantsServices ? await this.searchServiceIds(named, match.areaPlaces, viewerAccountId) : [];
+    // A place, a price or a home visit alone also asks for services (M-173).
+    const wantsServices = !handle && (named.length > 0 || (!q && (area !== '' || hasTerms(terms)))) && !cursor && !style && (domain === 'hair' || domain === 'all');
+    let serviceIds = wantsServices ? await this.searchServiceIds(named, match.areaPlaces, viewerAccountId, terms) : [];
     // Nothing in the place that was named: look around it, and say so (M-168).
     let nearby: { place: string } | undefined;
     if (!ids.length && !serviceIds.length && named.length > 1) {
@@ -1766,7 +1886,7 @@ export class ContentService {
         // Only the word-by-word match: the whole search has just found nothing.
         const wider: SearchMatch = { ...match, text: null, collections: [], places: [], accounts: [], words: around.words };
         ids = await this.searchPostIds(wider, cursor, limit + 1);
-        if (wantsServices) serviceIds = await this.searchServiceIds(around.words, match.areaPlaces, viewerAccountId);
+        if (wantsServices) serviceIds = await this.searchServiceIds(around.words, match.areaPlaces, viewerAccountId, terms);
         if (ids.length || serviceIds.length) nearby = { place: around.place };
       }
     }
@@ -1775,10 +1895,12 @@ export class ContentService {
     ) : { rows: [] as PostRow[] };
     const selected = posts.rows.slice(0, limit);
     const last = selected.at(-1);
-    const sponsored = cursor ? [] : await this.sponsoredSlots({
+    // Every search is counted here for the measured audience, also one that finds nothing. Paid posts are
+    // not matched against a price or a home visit, so a search that asks for one shows none.
+    const sponsored = cursor || secondTry ? [] : await this.sponsoredSlots({
       q, area, domain, filtered: Boolean(q || area || style || domain !== 'hair'), viewerAccountId, context,
       match: async (ids) => {
-        if (!ids.length) return [];
+        if (!ids.length || hasTerms(terms)) return [];
         const found = await this.db.query<{ id: string }>(
           `SELECT p.id FROM posts p JOIN accounts a ON a.id=p.account_id
            JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id
@@ -1812,7 +1934,7 @@ export class ContentService {
       [[...new Set([...names.accounts, ...found])], viewerAccountId ?? null, domain, exactHandle, names.accounts],
     ) : { rows: [] as { id: string; display_name: string; handle: string | null }[] };
     // Places named among the newest matching posts (M-116: not every match, which read every post).
-    const placePosts = cursor ? [] : await this.searchPostIds({ ...match, areaPlaces: null }, null, SEARCH_PLACE_POSTS);
+    const placePosts = cursor || (secondTry && !ids.length) ? [] : await this.searchPostIds({ ...match, areaPlaces: null }, null, SEARCH_PLACE_POSTS);
     const places = !placePosts.length ? { rows: [] as { id: string; name: string; parent_name: string | null; country_code: string }[] } : await this.db.query<{ id: string; name: string; parent_name: string | null; country_code: string }>(
       `SELECT DISTINCT l.id, l.name, l.parent_name, l.country_code
        FROM posts p JOIN places l ON l.id=p.place_id
@@ -1820,12 +1942,14 @@ export class ContentService {
        ORDER BY l.name, l.id LIMIT 80`,
       [placePosts],
     );
-    return {
+    const answer = {
       posts: projected,
       items: projected,
       // M-168: services whose words, seller or places match, and whether results are from around the place named.
       services,
       ...(nearby ? { nearby } : {}),
+      // M-173: the filters in force, also when they were read from the words.
+      filters: { maxPrice: terms.maxPriceMinor === null ? null : terms.maxPriceMinor / 100, homeVisits: terms.homeVisits },
       sponsored,
       // M-132: paid results sit among the organic ones, never first; the page places them.
       sponsoredEvery: sponsored.length ? (await loadAdsSettings(this.db)).settings.listEvery : undefined,
@@ -1835,6 +1959,7 @@ export class ContentService {
       styleAvailable: !style || (STYLE_CATEGORIES as readonly string[]).includes(style),
       nextCursor: posts.rows.length > limit && last?.published_at ? encodeCursor(last.published_at, last.id) : null,
     };
+    return { answer, help: handle || !(named.length || read.said.price || read.said.home) ? null : { q, typed: words.map((word) => word.typed), named, said: read.said, terms, chosen } };
   }
 
   /**
@@ -1855,7 +1980,10 @@ export class ContentService {
            SELECT 1 FROM account_blocks b
            WHERE (b.blocker_account_id=p.account_id AND b.blocked_account_id=$5)
               OR (b.blocker_account_id=$5 AND b.blocked_account_id=p.account_id)))
-         AND ($6::text IS NULL OR p.style_category = $6)`;
+         AND ($6::text IS NULL OR p.style_category = $6)${hasTerms(match.terms) ? `
+         AND p.id IN (SELECT pa.post_id FROM post_attachments pa JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts oa ON oa.id=o.account_id
+           WHERE pa.kind='own' AND pa.status='active' AND o.kind='service' AND o.status='active' AND o.flagged_at IS NULL
+             AND matlao_service_shown(oa.plan,o.id,o.account_id)${withinTerms(match.terms)})` : ''}`;
     const base = [match.areaPlaces, match.domain, cursor?.createdAt ?? null, cursor?.id ?? null, match.viewerAccountId, match.style];
     type Found = { id: string; published_at: Date | string | null };
     const branch = (condition: string, value: unknown) => this.db.query<Found>(
@@ -1919,7 +2047,7 @@ export class ContentService {
    * Active services where every word matches the service's words, its seller or a place it is
    * offered in (M-168). Only services anyone may see, from sellers with a public profile.
    */
-  private async searchServiceIds(words: WordMatch[], areaPlaces: string[] | null, viewerAccountId?: string): Promise<string[]> {
+  private async searchServiceIds(words: WordMatch[], areaPlaces: string[] | null, viewerAccountId: string | undefined, terms: OfferTerms): Promise<string[]> {
     const values: unknown[] = [viewerAccountId ?? null, areaPlaces];
     const bind = (value: unknown) => { values.push(value); return `$${values.length}`; };
     const matched = words.map((word) => {
@@ -1931,7 +2059,7 @@ export class ContentService {
     }).join(' INTERSECT ');
     const rows = await this.db.query<{ id: string }>(
       `SELECT o.id FROM content_offerings o JOIN accounts a ON a.id=o.account_id
-       WHERE o.id IN (${matched}) AND o.kind='service' AND o.status='active' AND o.flagged_at IS NULL
+       WHERE ${matched ? `o.id IN (${matched}) AND ` : ''}o.kind='service' AND o.status='active' AND o.flagged_at IS NULL${withinTerms(terms)}
          AND a.deactivated_at IS NULL AND coalesce(a.profile_status,'visible')<>'hidden'
          AND matlao_service_shown(a.plan,o.id,o.account_id)
          AND EXISTS (SELECT 1 FROM posts p WHERE p.account_id=o.account_id AND p.status='published' AND p.visibility='public')
@@ -1942,6 +2070,49 @@ export class ContentService {
               OR (b.blocker_account_id=$1 AND b.blocked_account_id=o.account_id)))
        ORDER BY o.created_at DESC, o.id DESC LIMIT ${SEARCH_SERVICES}`, values);
     return rows.rows.map((row) => row.id);
+  }
+
+  private spelling: { at: number; lists: Promise<string[][]> } | null = null;
+
+  /** Words worth suggesting: hair words, places in use, then the names of services, collections and people with public posts. */
+  private spellingLists(): Promise<string[][]> {
+    if (this.spelling && Date.now() - this.spelling.at < SPELLING_MS) return this.spelling.lists;
+    // Searches that arrive together share one read.
+    const lists = this.readSpellingLists();
+    this.spelling = { at: Date.now(), lists };
+    lists.catch(() => { if (this.spelling?.lists === lists) this.spelling = null; });
+    return lists;
+  }
+
+  private async readSpellingLists(): Promise<string[][]> {
+    const wordsOf = async (names: string) => (await this.db.query<{ word: string }>(
+      `SELECT DISTINCT w.word FROM (${names}) AS n(name), regexp_split_to_table(lower(n.name), '[^[:alnum:]]+') AS w(word) WHERE length(w.word) > 2 LIMIT ${SPELLING_WORDS}`)).rows.map((row) => row.word);
+    const seen = "p.status='published' AND p.visibility='public'";
+    return [[...HAIR_WORDS], ...await Promise.all([
+      `SELECT l.name || ' ' || coalesce(l.parent_name, '') FROM places l WHERE l.status='approved' AND (l.source='matlao-catalogue'
+         OR EXISTS (SELECT 1 FROM posts p WHERE p.place_id=l.id AND ${seen})
+         OR EXISTS (SELECT 1 FROM content_offerings o WHERE o.place_id=l.id AND o.kind='service' AND o.status='active'))`,
+      "SELECT o.name FROM content_offerings o WHERE o.kind='service' AND o.status='active' AND o.flagged_at IS NULL",
+      `SELECT c.name FROM collections c WHERE EXISTS (SELECT 1 FROM posts p WHERE p.collection_id=c.id AND ${seen})`,
+      `SELECT a.display_name FROM accounts a WHERE coalesce(a.profile_status,'visible')<>'hidden' AND EXISTS (SELECT 1 FROM posts p WHERE p.account_id=a.id AND ${seen})`,
+    ].map(wordsOf))];
+  }
+
+  /** What else to try for a search that found nothing (M-173). A word that names a place by itself is left as typed. */
+  private async otherSearches(q: string, typed: string[], named: WordMatch[], said: ReadSearch['said']) {
+    const services = named.length ? new Set((await this.db.query<{ query: string }>(
+      `SELECT w.q AS query FROM unnest($1::text[]) AS w(q) WHERE EXISTS (SELECT 1 FROM content_offerings o
+         WHERE o.kind='service' AND o.status='active' AND ${SERVICE_SEARCH_DOCUMENT} @@ to_tsquery('simple', w.q))`, [named.map((word) => word.query)])).rows.map((row) => row.query)) : new Set<string>();
+    const unmatched = new Set<string>();
+    for (const [index, word] of named.entries()) {
+      if (word.placeAsTyped || word.styles.length || services.has(word.query)) continue;
+      // Someone's or a collection's name is known, unless it only looks like a misspelt hair word ("barbar", Barbara).
+      if ((word.accounts.length || word.collections.length) && !closestWord(typed[index], [HAIR_WORDS])) continue;
+      const texts = word.textIds === undefined ? await this.searchTextIds(word.query) : word.textIds;
+      if (texts !== null && !texts.length) unmatched.add(typed[index]);
+    }
+    const places = new Set(typed.filter((word, index) => named[index].placeAsTyped));
+    return otherSearches(q, unmatched, unmatched.size ? await this.spellingLists() : [], said, places);
   }
 
   private async searchServices(ids: string[], viewerAccountId?: string) {
@@ -2293,8 +2464,32 @@ export class ContentService {
   }
 
   async readDraft(account: ActingAccount) {
-    const row = await this.db.query<DraftRow>(draftSelectSql, [account.accountId]);
-    return { draft: row.rows[0] ? await this.presentDraft(this.db, account.accountId, row.rows[0]) : null };
+    const [row, start] = await Promise.all([
+      this.db.query<DraftRow>(draftSelectSql, [account.accountId]),
+      this.draftStart(account.accountId),
+    ]);
+    return { draft: row.rows[0] ? await this.presentDraft(this.db, account.accountId, row.rows[0]) : null, start };
+  }
+
+  /**
+   * What a new draft starts with (M-174): the collection and place of this account's newest
+   * post, when each can still be used. A collection that is not public is never filled in: a new
+   * post is public whatever its collection's setting. Nothing is stored; only the owner reads it.
+   */
+  private async draftStart(accountId: string) {
+    const found = await this.db.query<{ collection_id: string | null; place_id: string | null; name: string | null; parent_name: string | null; country_code: string | null; status: string | null }>(
+      `SELECT c.id AS collection_id,l.id AS place_id,l.name,l.parent_name,l.country_code,l.status
+       FROM (SELECT p.collection_id,p.place_id FROM posts p WHERE p.account_id=$1 AND p.status NOT IN ('failed','removed','deleted')
+             ORDER BY p.created_at DESC,p.id DESC LIMIT 1) last
+       LEFT JOIN collections c ON c.id=last.collection_id AND c.account_id=$1 AND c.deleted_at IS NULL AND c.visibility='public'
+       LEFT JOIN places l ON l.id=last.place_id AND l.is_fine AND (l.status='approved' OR (l.status='pending'
+         AND EXISTS (SELECT 1 FROM place_requests r WHERE r.provisional_place_id=l.id AND r.account_id=$1 AND r.status='pending')))`, [accountId],
+    );
+    const row = found.rows[0];
+    return {
+      collectionId: row?.collection_id ?? null,
+      place: row?.place_id ? { id: row.place_id, name: row.name!, parentName: row.parent_name, countryCode: row.country_code!.trim(), ...(row.status === 'pending' ? { provisional: true } : {}) } : null,
+    };
   }
 
   async saveDraft(account: ActingAccount, value: unknown) {
@@ -2385,6 +2580,9 @@ export class ContentService {
     };
   }
 }
+
+/** Made for a member's first post when they chose no collection (M-174). */
+export const OWN_WORK_COLLECTION = 'My work';
 
 const draftSelectSql = 'SELECT generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,details,updated_at FROM post_drafts WHERE account_id=$1';
 
