@@ -1,0 +1,212 @@
+ way |          part          |  mb  
+-----+------------------------+------
+ a   | TOTAL                  | 4790
+ a   | table                  | 2308
+ a   | val_current            |  755
+ a   | val_choice             |  652
+ a   | val_business           |  517
+ a   | val_number             |  291
+ a   | val_source             |  185
+ a   | val_older              |   81
+ b   | TOTAL                  | 1994
+ b   | table and its overflow | 1111
+ b   | b_doc                  |  820
+ b   | b_sources              |   28
+ b   | prod_b_pkey            |   21
+ b   | b_kind                 |    7
+ b   | b_business             |    7
+ b2  | TOTAL                  | 1360
+ b2  | table and its overflow | 1128
+ b2  | b_values               |  166
+ b2  | b_sources              |   30
+ b2  | prod_b_pkey            |   22
+ b2  | b_business             |    7
+ b2  | b_kind                 |    7
+ c   | TOTAL                  | 3946
+ c   | log                    | 2332
+ c   | said_product           |  801
+ c   | documents              |  432
+ c   | said_source            |  185
+ c   | c_doc                  |  161
+ c   | prod_c_pkey            |   21
+ c   | c_business             |    7
+ c   | c_kind                 |    7
+(31 rows)
+
+                     test                     | way | state | runs | median_ms |  p95_ms  | slowest_ms 
+----------------------------------------------+-----+-------+------+-----------+----------+------------
+ filter by 3, big kind                        | a   | cold  |    5 |      5.21 |    29.61 |      35.30
+ filter by 3, big kind                        | b   | cold  |    5 |     24.04 |   108.40 |     127.48
+ filter by 3, big kind                        | c   | cold  |    5 |     28.79 |    93.14 |     107.08
+ filter by 3, big kind                        | a   | first |    5 |      4.17 |    17.76 |      20.84
+ filter by 3, big kind                        | b   | first |    5 |      3.11 |    10.00 |      11.57
+ filter by 3, big kind                        | b2  | first |    5 |     11.89 |    60.14 |      70.73
+ filter by 3, big kind                        | c   | first |    5 |      2.01 |     5.83 |       6.58
+ filter by 3, big kind                        | a   | warm  |   30 |      4.54 |    23.83 |      25.38
+ filter by 3, big kind                        | b   | warm  |   30 |      3.20 |    12.58 |      13.12
+ filter by 3, big kind                        | b2  | warm  |   30 |     11.10 |    64.02 |      68.06
+ filter by 3, big kind                        | c   | warm  |   30 |      2.02 |     6.82 |      11.86
+ filter by 3, middle kind                     | a   | first |    5 |      0.49 |     0.68 |       0.69
+ filter by 3, middle kind                     | b   | first |    5 |      0.72 |     0.90 |       0.93
+ filter by 3, middle kind                     | b2  | first |    5 |      0.94 |     1.00 |       1.00
+ filter by 3, middle kind                     | c   | first |    5 |      1.14 |     2.40 |       2.65
+ filter by 3, middle kind                     | a   | warm  |   30 |      0.58 |     0.62 |       0.70
+ filter by 3, middle kind                     | b   | warm  |   30 |      0.82 |     1.43 |       1.47
+ filter by 3, middle kind                     | b2  | warm  |   30 |      1.12 |     1.78 |       1.83
+ filter by 3, middle kind                     | c   | warm  |   30 |      1.14 |     1.24 |       1.26
+ find all from one AI run                     | a   | first |    5 |      4.76 |     5.90 |       6.06
+ find all from one AI run                     | b   | first |    5 |     37.68 |    41.74 |      42.08
+ find all from one AI run                     | c   | first |    5 |      9.01 |    10.38 |      10.57
+ find all from one AI run                     | a   | warm  |   15 |      3.87 |     5.06 |       5.12
+ find all from one AI run                     | b   | warm  |   15 |     40.20 |    49.06 |      49.71
+ find all from one AI run                     | c   | warm  |   15 |      5.79 |     6.42 |       6.49
+ find all from one file                       | a   | first |    5 |      4.12 |     4.48 |       4.55
+ find all from one file                       | b   | first |    5 |     18.78 |    21.69 |      22.29
+ find all from one file                       | c   | first |    5 |      5.96 |     6.50 |       6.58
+ find all from one file                       | a   | warm  |   15 |      3.26 |     3.44 |       3.44
+ find all from one file                       | b   | warm  |   15 |     15.63 |    18.99 |      21.50
+ find all from one file                       | c   | warm  |   15 |      3.60 |     3.90 |       4.42
+ market filter, security off                  | a   | first |    5 |      4.23 |    20.14 |      23.60
+ market filter, security off                  | b   | first |    5 |      5.03 |    11.11 |      12.39
+ market filter, security off                  | c   | first |    5 |      2.57 |     6.20 |       7.07
+ market filter, security off                  | a   | warm  |   30 |      4.01 |    20.91 |      23.57
+ market filter, security off                  | b   | warm  |   30 |      3.54 |    13.52 |      15.39
+ market filter, security off                  | c   | warm  |   30 |      1.98 |     6.32 |       6.36
+ market filter, security on                   | a   | first |    5 |     38.59 |   255.21 |     303.84
+ market filter, security on                   | b   | first |    5 |     40.11 |   160.79 |     188.00
+ market filter, security on                   | c   | first |    5 |     19.32 |    76.53 |      88.76
+ market filter, security on                   | a   | warm  |   30 |     29.18 |   160.01 |     175.21
+ market filter, security on                   | b   | warm  |   30 |     37.58 |   194.72 |     195.80
+ market filter, security on                   | c   | warm  |   30 |     19.97 |    79.83 |      88.38
+ market filter, security on, contains trusted | a   | first |    5 |     35.90 |   136.45 |     161.42
+ market filter, security on, contains trusted | b   | first |    5 |      3.68 |    11.53 |      13.26
+ market filter, security on, contains trusted | c   | first |    5 |      3.12 |     8.55 |       9.65
+ market filter, security on, contains trusted | a   | warm  |   30 |     25.91 |   141.58 |     151.31
+ market filter, security on, contains trusted | b   | warm  |   30 |      3.55 |    13.22 |      13.52
+ market filter, security on, contains trusted | c   | warm  |   30 |      3.18 |     9.31 |       9.70
+ new rule: all products                       | a   | first |    1 |  15256.27 | 15256.27 |   15256.27
+ new rule: all products                       | b   | first |    1 |   3748.48 |  3748.48 |    3748.48
+ new rule: all products                       | c   | first |    1 |   1416.04 |  1416.04 |    1416.04
+ new rule: all products                       | a   | warm  |    4 |   9620.71 |  9731.78 |    9738.72
+ new rule: all products                       | b   | warm  |    4 |   3007.45 |  3059.83 |    3063.64
+ new rule: all products                       | c   | warm  |    4 |   1518.07 |  1602.62 |    1609.25
+ new rule: one branch                         | a   | first |    5 |   1470.54 |  5565.16 |    6527.16
+ new rule: one branch                         | b   | first |    5 |    516.13 |  2755.51 |    3243.80
+ new rule: one branch                         | c   | first |    5 |     84.97 |  1199.24 |    1464.34
+ new rule: one branch                         | a   | warm  |   15 |    190.11 |   384.17 |     387.68
+ new rule: one branch                         | b   | warm  |   15 |     73.43 |   184.84 |     210.50
+ new rule: one branch                         | c   | warm  |   15 |     35.12 |    93.04 |     109.77
+ one page                                     | a   | cold  |  300 |      0.45 |     0.85 |       5.87
+ one page                                     | b   | cold  |  300 |      0.23 |     0.53 |       5.71
+ one page                                     | c   | cold  |  300 |      0.17 |     0.41 |       4.93
+ one page                                     | a   | first |  300 |      0.06 |     0.10 |       0.17
+ one page                                     | b   | first |  300 |      0.03 |     0.05 |       0.14
+ one page                                     | c   | first |  300 |      0.04 |     0.06 |       0.13
+ one page                                     | a   | warm  |  600 |      0.08 |     0.12 |       0.18
+ one page                                     | b   | warm  |  600 |      0.03 |     0.05 |       0.10
+ one page                                     | c   | warm  |  600 |      0.04 |     0.06 |       0.12
+ one page with sources                        | a   | first |  300 |      0.18 |     0.24 |       0.65
+ one page with sources                        | b   | first |  300 |      0.03 |     0.07 |       0.41
+ one page with sources                        | c   | first |  300 |      0.34 |     0.40 |       1.46
+ one page with sources                        | a   | warm  |  600 |      0.18 |     0.24 |       0.30
+ one page with sources                        | b   | warm  |  600 |      0.03 |     0.05 |       0.09
+ one page with sources                        | c   | warm  |  600 |      0.34 |     0.39 |       0.50
+ one value changed                            | a   | warm  |  300 |      0.31 |     0.63 |       2.33
+ one value changed                            | b   | warm  |  300 |      0.93 |     1.50 |       7.01
+ one value changed                            | b2  | warm  |  300 |      0.70 |     1.06 |       2.75
+ one value changed                            | c   | warm  |  300 |      0.61 |     1.04 |       4.27
+ own filter, security off 1                   | a   | first |    1 |      1.07 |     1.07 |       1.07
+ own filter, security off 1                   | b   | first |    1 |     28.80 |    28.80 |      28.80
+ own filter, security off 1                   | c   | first |    1 |     17.16 |    17.16 |      17.16
+ own filter, security off 1                   | a   | warm  |    6 |      0.12 |     0.19 |       0.21
+ own filter, security off 1                   | b   | warm  |    6 |     26.39 |    29.31 |      29.40
+ own filter, security off 1                   | c   | warm  |    6 |     14.64 |    15.49 |      15.75
+ own filter, security off 3172                | a   | first |    1 |      0.19 |     0.19 |       0.19
+ own filter, security off 3172                | b   | first |    1 |     18.47 |    18.47 |      18.47
+ own filter, security off 3172                | c   | first |    1 |      0.89 |     0.89 |       0.89
+ own filter, security off 3172                | a   | warm  |    6 |      0.04 |     0.06 |       0.06
+ own filter, security off 3172                | b   | warm  |    6 |     17.83 |    18.20 |      18.23
+ own filter, security off 3172                | c   | warm  |    6 |      0.23 |     0.40 |       0.44
+ own filter, security off 4905                | a   | first |    1 |      0.24 |     0.24 |       0.24
+ own filter, security off 4905                | b   | first |    1 |     17.53 |    17.53 |      17.53
+ own filter, security off 4905                | c   | first |    1 |      0.71 |     0.71 |       0.71
+ own filter, security off 4905                | a   | warm  |    6 |      0.04 |     0.06 |       0.07
+ own filter, security off 4905                | b   | warm  |    6 |     16.77 |    17.17 |      17.19
+ own filter, security off 4905                | c   | warm  |    6 |      0.10 |     0.27 |       0.30
+ own filter, security off 507                 | a   | first |    1 |      0.23 |     0.23 |       0.23
+ own filter, security off 507                 | b   | first |    1 |     16.58 |    16.58 |      16.58
+ own filter, security off 507                 | c   | first |    1 |      1.78 |     1.78 |       1.78
+ own filter, security off 507                 | a   | warm  |    6 |      0.04 |     0.07 |       0.08
+ own filter, security off 507                 | b   | warm  |    6 |     15.34 |    16.25 |      16.30
+ own filter, security off 507                 | c   | warm  |    6 |      0.21 |     0.44 |       0.50
+ own filter, security off 52                  | a   | first |    1 |      0.23 |     0.23 |       0.23
+ own filter, security off 52                  | b   | first |    1 |     24.22 |    24.22 |      24.22
+ own filter, security off 52                  | c   | first |    1 |     11.37 |    11.37 |      11.37
+ own filter, security off 52                  | a   | warm  |    6 |      0.06 |     0.07 |       0.07
+ own filter, security off 52                  | b   | warm  |    6 |     15.01 |    20.29 |      21.83
+ own filter, security off 52                  | c   | warm  |    6 |     10.39 |    10.58 |      10.63
+ own filter, security on 1                    | a   | first |    1 |      0.57 |     0.57 |       0.57
+ own filter, security on 1                    | b   | first |    1 |     44.79 |    44.79 |      44.79
+ own filter, security on 1                    | c   | first |    1 |     35.21 |    35.21 |      35.21
+ own filter, security on 1                    | a   | warm  |    6 |      0.23 |     0.30 |       0.30
+ own filter, security on 1                    | b   | warm  |    6 |     41.40 |    42.62 |      42.81
+ own filter, security on 1                    | c   | warm  |    6 |     22.64 |    24.18 |      24.37
+ own filter, security on 3172                 | a   | first |    1 |      0.09 |     0.09 |       0.09
+ own filter, security on 3172                 | b   | first |    1 |      0.61 |     0.61 |       0.61
+ own filter, security on 3172                 | c   | first |    1 |      0.37 |     0.37 |       0.37
+ own filter, security on 3172                 | a   | warm  |    6 |      0.05 |     0.08 |       0.09
+ own filter, security on 3172                 | b   | warm  |    6 |      0.47 |     0.51 |       0.52
+ own filter, security on 3172                 | c   | warm  |    6 |      0.08 |     0.10 |       0.11
+ own filter, security on 4905                 | a   | first |    1 |      0.08 |     0.08 |       0.08
+ own filter, security on 4905                 | b   | first |    1 |      0.42 |     0.42 |       0.42
+ own filter, security on 4905                 | c   | first |    1 |      0.23 |     0.23 |       0.23
+ own filter, security on 4905                 | a   | warm  |    6 |      0.05 |     0.08 |       0.08
+ own filter, security on 4905                 | b   | warm  |    6 |      0.17 |     0.24 |       0.26
+ own filter, security on 4905                 | c   | warm  |    6 |      0.06 |     0.07 |       0.07
+ own filter, security on 507                  | a   | first |    1 |      0.16 |     0.16 |       0.16
+ own filter, security on 507                  | b   | first |    1 |      1.22 |     1.22 |       1.22
+ own filter, security on 507                  | c   | first |    1 |      0.74 |     0.74 |       0.74
+ own filter, security on 507                  | a   | warm  |    6 |      0.07 |     0.11 |       0.12
+ own filter, security on 507                  | b   | warm  |    6 |      0.80 |     1.06 |       1.12
+ own filter, security on 507                  | c   | warm  |    6 |      0.17 |     0.21 |       0.21
+ own filter, security on 52                   | a   | first |    1 |      0.11 |     0.11 |       0.11
+ own filter, security on 52                   | b   | first |    1 |      2.94 |     2.94 |       2.94
+ own filter, security on 52                   | c   | first |    1 |      2.24 |     2.24 |       2.24
+ own filter, security on 52                   | a   | warm  |    6 |      0.08 |     0.11 |       0.12
+ own filter, security on 52                   | b   | warm  |    6 |      2.37 |     2.51 |       2.52
+ own filter, security on 52                   | c   | warm  |    6 |      0.58 |     1.02 |       1.14
+ own page, security off                       | a   | first |    5 |      0.08 |     0.45 |       0.53
+ own page, security off                       | b   | first |    5 |      0.47 |     0.53 |       0.54
+ own page, security off                       | c   | first |    5 |      0.32 |     0.52 |       0.55
+ own page, security off                       | a   | warm  |  195 |      0.05 |     0.07 |       0.10
+ own page, security off                       | b   | warm  |  195 |      0.05 |     0.08 |       0.16
+ own page, security off                       | c   | warm  |  195 |      0.02 |     0.04 |       0.10
+ own page, security on                        | a   | first |    5 |      0.31 |     0.68 |       0.77
+ own page, security on                        | b   | first |    5 |      0.14 |     0.57 |       0.65
+ own page, security on                        | c   | first |    5 |      0.25 |     0.98 |       1.15
+ own page, security on                        | a   | warm  |  195 |      0.10 |     0.18 |       0.25
+ own page, security on                        | b   | warm  |  195 |      0.04 |     0.08 |       0.15
+ own page, security on                        | c   | warm  |  195 |      0.04 |     0.12 |       0.52
+ undo one AI run                              | a   | warm  |    5 |    742.49 |   919.21 |     947.42
+ undo one AI run                              | b   | warm  |    5 |   4131.82 |  5440.34 |    5697.19
+ undo one AI run                              | b2  | warm  |    5 |   1116.06 |  1572.13 |    1619.78
+ undo one AI run                              | c   | warm  |    5 |   1106.38 |  1617.34 |    1676.22
+ undo one file                                | a   | warm  |    5 |    391.18 |   466.20 |     474.65
+ undo one file                                | b   | warm  |    5 |    187.02 |  2921.91 |    3334.89
+ undo one file                                | b2  | warm  |    5 |     93.19 |   117.57 |     121.56
+ undo one file                                | c   | warm  |    5 |     96.87 |   131.03 |     133.41
+(160 rows)
+
+                     test                     | ways | different 
+----------------------------------------------+------+-----------
+ filter by 3, big kind                        |    3 |         1
+ filter by 3, middle kind                     |    3 |         1
+ find all from one AI run                     |    3 |         1
+ find all from one file                       |    3 |         1
+ market filter, security off                  |    3 |         1
+ market filter, security on                   |    3 |         1
+ market filter, security on, contains trusted |    3 |         1
+ new rule: all products                       |    3 |         1
+ new rule: one branch                         |    3 |         1
+(9 rows)
+

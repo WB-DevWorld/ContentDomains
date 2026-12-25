@@ -1,0 +1,10 @@
+insert into thing(label,level,kind_id) values('repair visit','trade_item',k('repair')),('spare part','trade_item',k('goods')); insert into thing(label,level,parent_id) values('technician 1','piece',n('repair visit'));
+insert into stock(thing_id,owner_id,place,quantity) values(n('technician 1'),1,'GH',1),(n('spare part'),1,'GH',2);
+insert into offer(seller_id,thing_id,currency,ships_from,supply) values(1,n('repair visit'),'GHS','GH','time'),(1,n('spare part'),'GHS','GH','stock'); insert into price(offer_id,amount) values(off('Seller A','repair visit'),150),(off('Seller A','spare part'),80);
+create function visit(f text, t text) returns text language sql as $$ select format('[{"offer":%s,"q":1,"mode":"visit"},{"offer":%s,"q":1,"mode":"visit","from":"2027-01-05 %s+00","to":"2027-01-05 %s+00"}]',off('Seller A','spare part'),off('Seller A','repair visit'),f,t) $$;
+select place_order(4,'GH',visit('10:00','12:00')::jsonb);
+select ok('H13','part and time in one order, one visit',(select count(*) from delivery where order_id=(select max(id) from sales_order))=1 and (select count(*) from order_line where order_id=(select max(id) from sales_order))=2);
+select refused('H13','an overlapping visit is refused',format($q$select place_order(4,'GH','%s')$q$,visit('11:00','13:00')),'NO_TIME_LEFT');
+select ok('H13','and the refused order did not keep the spare part',promised=1) from stock where thing_id=n('spare part');
+select place_order(4,'GH',visit('12:00','14:00')::jsonb);
+select ok('H13','the next slot is free',promised=2) from stock where thing_id=n('spare part');

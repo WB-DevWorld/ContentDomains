@@ -203,6 +203,12 @@ Rollback: `matlao-deploy-production --yes-production --compose stop api worker w
 database (still empty of users) stays for inspection; to discard the attempt completely,
 `--compose down` (keeps the volume) and, only with the owner's yes, `docker volume rm matlao-prod-postgres-data`.
 
+Containers use `restart: always` (M-165). One that you only stopped starts again when Docker
+or the server restarts. To keep it away, remove it (it asks first):
+`matlao-deploy-production --yes-production --compose rm -s api worker web`. A release does not
+make the database container anew, so that one gets the setting by `docker update --restart always`.
+After going back to a release from before M-165, do the same for the API, worker and web.
+
 ### 6. Backups and restore drill (15 min) — no owner yes needed (Matlao-only timers)
 
 ```bash
