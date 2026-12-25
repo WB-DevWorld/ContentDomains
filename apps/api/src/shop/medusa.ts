@@ -1,7 +1,7 @@
 import type { Fetcher } from '../billing/woocommerce.js';
 import { isPaystackCheckoutUrl } from '../billing/paystack.js';
 import type { MedusaMomo } from './momo.js';
-import { firstParagraph, medusaText } from './plain-text.js';
+import { firstParagraph, fullText, medusaText } from './plain-text.js';
 import type { Product, ProductAttribute, ProductVariation } from './shop.service.js';
 
 // CETECH's Medusa commerce core as the Matlao shop's catalogue, cart and payment authority
@@ -189,7 +189,7 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
   const base = {
     title: text(product.title, 200), description: firstParagraph(product.subtitle || product.description, 220), category: categories[0] ?? 'Shop', currency,
     image: images[0] ?? null, pickup: product.metadata?.no_pickup !== true, sample: false,
-    images: images.map((src) => ({ src, alt: text(product.title, 200) })), details: medusaText(product.description, 4000), attributes: specifications(product.metadata), categories,
+    images: images.map((src) => ({ src, alt: text(product.title, 200) })), details: fullText(product.description), attributes: specifications(product.metadata), categories,
     createdAt: product.created_at && Number.isFinite(Date.parse(product.created_at)) ? new Date(product.created_at).toISOString() : null,
     ...(dollars && !chosen.named ? {} : { company: company.code, companyName: company.name }), ...(dollars ? { canBuy: false as const } : {}), owner: productOwner(product, company),
     store: { key: store.key, label: store.label, mode: store.mode },
