@@ -349,7 +349,7 @@ test('a limit on MoMo in Medusa is told in its own words, the bag stays, and Pay
     const who = await buyer(2); const placed = orders.size; momoRule = rule;
     await assert.rejects(shop.checkout(who, { ...same, payment: 'momo' }), (e: any) => e.getStatus() === 409 && e.message === `${rule.message} Nothing was charged and your items are back in your bag.`);
     assert.equal(orders.size, placed); assert.equal((await shop.bag(who)).lines[0].quantity, 2);
-    const paid = await shop.checkout(who, same); assert.equal(paid.payment, 'paystack'); assert.match(paid.goodsPaymentUrl, /checkout\.paystack\.com/);
+    const paid = await shop.checkout(who, same); assert.equal(paid.payment, 'paystack'); assert.equal(paid.goodsPaymentUrl, 'https://checkout.paystack.com/x');
     momoRule = null;
   }
 });

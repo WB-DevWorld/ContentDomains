@@ -953,7 +953,7 @@ export class ShopService implements OnApplicationBootstrap {
       }
     } catch (error) {
       if (error instanceof ServiceUnavailableException || error instanceof ConflictException) throw error;
-      const reason = momo ? momoRefusal(error) : null;
+      const reason = momo && !notSoldHere(error) ? momoRefusal(error) : null;
       if (reason) return await momoRefused(reason);
       // M-130: Medusa refuses a product taken out of the Matlao channel (CM-026, "Not sold in
       // this shop"). Nothing was charged: put the items back in the bag, forget the store's
