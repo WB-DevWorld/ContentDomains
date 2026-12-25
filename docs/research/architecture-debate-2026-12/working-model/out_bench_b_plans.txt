@@ -1,0 +1,141 @@
+ ?column? 
+----------
+        1
+(1 row)
+
+psql:4_warm.sql:12: NOTICE:  policy "p" for relation "prod_b" does not exist, skipping
+=== plans ===
+Index Scan using prod_b_pkey on prod_b  (cost=0.42..2.65 rows=1 width=4) (actual rows=1 loops=1)
+  Index Cond: (id = 4242)
+  Buffers: shared hit=3 read=1
+  I/O Timings: shared read=0.307
+Planning Time: 0.055 ms
+Execution Time: 0.372 ms
+Index Scan using prod_b_pkey on prod_b  (cost=0.42..2.65 rows=1 width=4) (actual rows=1 loops=1)
+  Index Cond: (id = 4242)
+  Buffers: shared hit=4
+Planning Time: 0.050 ms
+Execution Time: 0.053 ms
+Aggregate  (cost=713.31..713.32 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=1774
+  ->  Bitmap Heap Scan on prod_b t  (cost=25.25..713.31 rows=3 width=0) (actual rows=586 loops=1)
+        Recheck Cond: ((kind_id = 1000) AND (doc @> '{"1": {"v": "v2"}, "1823": {"v": "v1"}}'::jsonb))
+        Filter: (((((doc -> '1629'::text) ->> 'v'::text))::numeric >= '200'::numeric) AND ((((doc -> '1629'::text) ->> 'v'::text))::numeric <= '600'::numeric))
+        Rows Removed by Filter: 1092
+        Heap Blocks: exact=1676
+        Buffers: shared hit=1774
+        ->  Bitmap Index Scan on b_doc  (cost=0.00..25.25 rows=608 width=0) (actual rows=1678 loops=1)
+              Index Cond: ((kind_id = 1000) AND (doc @> '{"1": {"v": "v2"}, "1823": {"v": "v1"}}'::jsonb))
+              Buffers: shared hit=98
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.150 ms
+Execution Time: 14.650 ms
+Aggregate  (cost=46054.76..46054.77 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=67763
+  CTE ks
+    ->  Recursive Union  (cost=0.00..989.11 rows=911 width=4) (actual rows=100 loops=1)
+          Buffers: shared hit=84
+          ->  Result  (cost=0.00..0.01 rows=1 width=4) (actual rows=1 loops=1)
+          ->  Hash Join  (cost=0.33..98.00 rows=91 width=4) (actual rows=33 loops=3)
+                Hash Cond: (k.parent_id = ks_1.id)
+                Buffers: shared hit=84
+                ->  Seq Scan on kind k  (cost=0.00..78.01 rows=5001 width=8) (actual rows=5001 loops=3)
+                      Buffers: shared hit=84
+                ->  Hash  (cost=0.20..0.20 rows=10 width=4) (actual rows=33 loops=3)
+                      Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                      ->  WorkTable Scan on ks ks_1  (cost=0.00..0.20 rows=10 width=4) (actual rows=33 loops=3)
+  ->  Nested Loop  (cost=20.92..45063.02 rows=1050 width=0) (actual rows=7540 loops=1)
+        Buffers: shared hit=67763
+        ->  HashAggregate  (cost=20.50..22.50 rows=200 width=4) (actual rows=100 loops=1)
+              Group Key: ks.id
+              Batches: 1  Memory Usage: 40kB
+              Buffers: shared hit=84
+              ->  CTE Scan on ks  (cost=0.00..18.22 rows=911 width=4) (actual rows=100 loops=1)
+                    Buffers: shared hit=84
+        ->  Index Scan using b_kind on prod_b  (cost=0.42..225.19 rows=1 width=4) (actual rows=75 loops=100)
+              Index Cond: (kind_id = ks.id)
+              Filter: (((doc -> '6'::text) ->> 'v'::text) IS NULL)
+              Rows Removed by Filter: 698
+              Buffers: shared hit=67679
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.371 ms
+Execution Time: 190.819 ms
+Aggregate  (cost=46054.76..46054.77 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=1002189
+  CTE ks
+    ->  Recursive Union  (cost=0.00..989.11 rows=911 width=4) (actual rows=5001 loops=1)
+          Buffers: shared hit=112
+          ->  Result  (cost=0.00..0.01 rows=1 width=4) (actual rows=1 loops=1)
+          ->  Hash Join  (cost=0.33..98.00 rows=91 width=4) (actual rows=1250 loops=4)
+                Hash Cond: (k.parent_id = ks_1.id)
+                Buffers: shared hit=112
+                ->  Seq Scan on kind k  (cost=0.00..78.01 rows=5001 width=8) (actual rows=5001 loops=4)
+                      Buffers: shared hit=112
+                ->  Hash  (cost=0.20..0.20 rows=10 width=4) (actual rows=1250 loops=4)
+                      Buckets: 8192 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 221kB
+                      ->  WorkTable Scan on ks ks_1  (cost=0.00..0.20 rows=10 width=4) (actual rows=1250 loops=4)
+  ->  Nested Loop  (cost=20.92..45063.02 rows=1050 width=0) (actual rows=97575 loops=1)
+        Buffers: shared hit=1002189
+        ->  HashAggregate  (cost=20.50..22.50 rows=200 width=4) (actual rows=5001 loops=1)
+              Group Key: ks.id
+              Batches: 1  Memory Usage: 481kB
+              Buffers: shared hit=112
+              ->  CTE Scan on ks  (cost=0.00..18.22 rows=911 width=4) (actual rows=5001 loops=1)
+                    Buffers: shared hit=112
+        ->  Index Scan using b_kind on prod_b  (cost=0.42..225.19 rows=1 width=4) (actual rows=20 loops=5001)
+              Index Cond: (kind_id = ks.id)
+              Filter: (((doc -> '2'::text) ->> 'v'::text) IS NULL)
+              Rows Removed by Filter: 180
+              Buffers: shared hit=1002077
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.296 ms
+Execution Time: 2995.052 ms
+Finalize Aggregate  (cost=4290.04..4290.06 rows=1 width=32) (actual rows=1 loops=1)
+  Buffers: shared hit=1000
+  ->  Gather  (cost=4289.92..4290.03 rows=1 width=16) (actual rows=2 loops=1)
+        Workers Planned: 1
+        Workers Launched: 1
+        Buffers: shared hit=1000
+        ->  Partial Aggregate  (cost=3289.92..3289.93 rows=1 width=16) (actual rows=1 loops=2)
+              Buffers: shared hit=1000
+              ->  Nested Loop  (cost=11.99..3275.01 rows=1491 width=32) (actual rows=7554 loops=2)
+                    Buffers: shared hit=1000
+                    ->  Parallel Bitmap Heap Scan on prod_b  (cost=11.99..1397.61 rows=745 width=983) (actual rows=500 loops=2)
+                          Recheck Cond: (sources @> '{100}'::integer[])
+                          Heap Blocks: exact=684
+                          Buffers: shared hit=1000
+                          ->  Bitmap Index Scan on b_sources  (cost=0.00..11.67 rows=1267 width=0) (actual rows=1000 loops=1)
+                                Index Cond: (sources @> '{100}'::integer[])
+                                Buffers: shared hit=4
+                    ->  Function Scan on jsonb_each e  (cost=0.00..2.50 rows=2 width=32) (actual rows=15 loops=1000)
+                          Filter: (((value ->> 's'::text) = '100'::text) OR ((((value -> 'h'::text) -> 0) ->> 's'::text) = '100'::text))
+                          Rows Removed by Filter: 10
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.233 ms
+Execution Time: 17.715 ms
+=== the market filter with row-level security on ===
+Aggregate  (cost=55069.41..55069.42 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=50908
+  InitPlan 1 (returns $0)
+    ->  Result  (cost=0.00..0.02 rows=1 width=4) (actual rows=1 loops=1)
+  ->  Bitmap Heap Scan on prod_b t  (cost=339.32..55069.39 rows=3 width=0) (actual rows=526 loops=1)
+        Recheck Cond: (kind_id = 1000)
+        Filter: ((shared OR (business_id = $0)) AND (doc @> '{"1": {"v": "v2"}, "1823": {"v": "v1"}}'::jsonb) AND ((((doc -> '1629'::text) ->> 'v'::text))::numeric >= '200'::numeric) AND ((((doc -> '1629'::text) ->> 'v'::text))::numeric <= '600'::numeric))
+        Rows Removed by Filter: 60371
+        Heap Blocks: exact=50888
+        Buffers: shared hit=50908
+        ->  Bitmap Index Scan on b_doc  (cost=0.00..339.32 rows=60831 width=0) (actual rows=60897 loops=1)
+              Index Cond: (kind_id = 1000)
+              Buffers: shared hit=20
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.195 ms
+Execution Time: 182.619 ms
+
+real	0m33.968s
+user	0m0.134s
+sys	0m0.199s

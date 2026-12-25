@@ -11,6 +11,7 @@ import { bottomCover, money, productPrice, sellerName, storeHref, type Bag, type
 import { addable, productPath, type ShopVariation } from "./shop-helpers";
 import { clearSeen, guestBagRaw, moveGuestBag, movedMessage, parseGuestBag, parseSeen, seenRaw, setGuestQuantity, subscribeShopLocal, type GuestLine } from "./shop-local";
 import { choicesLine, deliverySentence, isNew, lowStock, pricedBeforePayment } from "./shop-journey";
+import { conditionBadge, perUnit, wasPrice } from "./shop-facts";
 import { SaveProduct, type ShopSaves } from "./ShopSaves";
 import { ReturnsPromise } from "./ShopPromise";
 import { SHOP_CURRENCIES, chooseCurrency, parseCurrency, useShopCurrency } from "./shop-currency";
@@ -85,25 +86,33 @@ export function ShopPhoto({ src, alt = "", category, size = 400, eager = false }
   return <span className="shp-nophoto" role={alt ? "img" : undefined} aria-label={alt ? alt + ", no photo yet" : undefined}><span aria-hidden="true">{category}</span><small aria-hidden="true">No photo yet</small></span>;
 }
 
+/** M-161: the price before a sale, crossed out and said in words for screen readers. */
+export function WasPrice({ product, chosen = null }: { product: Product; chosen?: ShopVariation | null }) {
+  const was = wasPrice(product, chosen);
+  return was === null ? null : <> <span className="shp-was"><span className="ms-sr">Before the sale: </span><s>{money(was, product.currency)}</s></span></>;
+}
+
 /** One product on a shelf. The whole card leads to its page; the button adds it without leaving. */
 export function ShopCard({ product, inBag, busy, onAdd, impression, eager = false, now, saves }: { product: Product; inBag: number; busy: boolean; onAdd: (product: Product) => void; impression?: (element: Element | null) => void; eager?: boolean; now: number; saves?: ShopSaves }) {
   const seller = sellerName(product);
   const redirect = product.store?.mode === "redirect";
   const choices = product.variable ? choicesLine(product.variationAttributes) : "";
   const few = product.variable || redirect ? "" : lowStock(product.stock);
+  // M-161: goods that are not new say so, and are never marked as new arrivals.
+  const badge = conditionBadge(product);
   const room = addable(product.stock, inBag);
   return <article id={"item-" + product.id} ref={impression} className="shp-card">
     {/* The picture repeats the title link below, so it is skipped by keyboards and screen readers (M-136). */}
     <Link href={productPath(product.id)} className="shp-card-photo" tabIndex={-1} aria-hidden="true">
       <ShopPhoto src={product.image} category={product.category} eager={eager} />
-      {product.stock <= 0 ? <em>Out of stock</em> : isNew(product.createdAt, now) && <em>New</em>}
+      {product.stock <= 0 ? <em>Out of stock</em> : !badge && isNew(product.createdAt, now) && <em>New</em>}
     </Link>
     <div className="shp-card-text">
       <small>{product.category}</small>
       <h3><Link href={productPath(product.id)}>{product.title}</Link></h3>
       {product.description && <p>{product.description}</p>}
-      <strong className="shp-price">{productPrice(product)}</strong>
-      <span className="shp-card-note">{[few, choices, seller && (redirect ? "On " : product.seller ? "Sold by " : "From ") + seller].filter(Boolean).join(" · ")}</span>
+      <span className="shp-price-line"><strong className="shp-price">{productPrice(product)}</strong>{perUnit(product)}<WasPrice product={product} /></span>
+      <span className="shp-card-note">{[badge, few, choices, seller && (redirect ? "On " : product.seller ? "Sold by " : "From ") + seller].filter(Boolean).join(" · ")}</span>
     </div>
     {redirect
       ? <a className="shp-card-action" href={storeHref(product.id, "shop")} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${product.title} on ${seller} (opens in a new tab)`}>Buy on {seller} <span aria-hidden="true">↗</span></a>

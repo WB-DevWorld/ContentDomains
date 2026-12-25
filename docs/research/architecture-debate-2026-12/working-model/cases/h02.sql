@@ -1,0 +1,13 @@
+insert into thing(label,level,kind_id,base_unit,step,one_cut) values('blue cloth','trade_item',k('cloth'),'yd',0.25,true);
+insert into thing(label,level,parent_id) select 'roll '||i,'lot',n('blue cloth') from generate_series(1,3) i;
+select told(n('roll 1'),'shade','"sky"',1); select told(n('roll 2'),'shade','"deep sky"',1); select told(n('roll 3'),'shade','"sky, a little grey"',1);
+insert into stock(thing_id,owner_id,place,quantity) values(n('roll 1'),1,'GH',12),(n('roll 2'),1,'GH',9.5),(n('roll 3'),1,'GH',5);
+insert into offer(seller_id,thing_id,currency,ships_from) values(1,n('blue cloth'),'GHS','GH'),(1,n('roll 2'),'GHS','GH'); insert into price(offer_id,amount) values(off('Seller A','blue cloth'),40),(off('Seller A','roll 2'),40);
+select ok('H2','26.5 yards in all, but the longest cut is 12',sum(quantity-promised)=26.5 and max(quantity-promised)=12,'total '||sum(quantity-promised)||', longest cut '||max(quantity-promised)) from stock where thing_id in(select id from thing where parent_id=n('blue cloth'));
+select refused('H2','14 yards in one piece is refused',format($q$select place_order(4,'GH','[{"offer":%s,"q":14}]')$q$,off('Seller A','blue cloth')),'one piece needed');
+select place_order(4,'GH',format('[{"offer":%s,"q":4.75}]',off('Seller A','blue cloth'))::jsonb);
+select ok('H2','4.75 yards comes from one roll, the shortest that fits',count(*)=1 and min(th.label)='roll 3',min(th.label)) from commitment c join stock s on s.id=c.stock_id join thing th on th.id=s.thing_id where c.quantity=4.75;
+select place_order(4,'GH',format('[{"offer":%s,"q":9}]',off('Seller A','roll 2'))::jsonb);
+select ok('H2','a buyer who picked the shade of roll 2 gets roll 2',promised=9) from stock where thing_id=n('roll 2');
+select refused('H2','0.3 yard is refused, cloth is cut by the quarter',format($q$select place_order(4,'GH','[{"offer":%s,"q":0.3}]')$q$,off('Seller A','blue cloth')),'BAD_AMOUNT');
+select ok('H2','the 0.25 yard end of roll 3 is still counted as stock (a remnant needs a person)',quantity-promised=0.25,(quantity-promised)||' yard left') from stock where thing_id=n('roll 3');

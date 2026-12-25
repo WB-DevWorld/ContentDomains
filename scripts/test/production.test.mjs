@@ -183,7 +183,8 @@ test('production compose: isolated project, no host ports, limits, proxy only on
     else assert.deepEqual(nets, ['internal'], `${name} must stay on the project network`);
     assert.ok(s.deploy?.resources?.limits?.memory, `${name} has no memory limit`);
     if (limits[name]) assert.equal(Number(s.deploy.resources.limits.memory), limits[name], name);
-    if (name !== 'migrate') assert.equal(s.restart, 'unless-stopped', name);
+    // M-165: after Docker alone crashes, "unless-stopped" leaves containers down until a person starts them.
+    assert.equal(s.restart, name === 'migrate' ? 'no' : 'always', name);
     if (['postgres', 'api', 'web'].includes(name)) assert.ok(s.healthcheck, `${name} has no healthcheck`);
     assert.ok(!s.env_file, `${name} must not receive the whole env file`);
   }

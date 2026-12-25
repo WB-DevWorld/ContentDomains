@@ -176,6 +176,7 @@ export class ContentService {
     const ids = parseSharedIds(body);
     return this.db.transaction(async (client) => {
       await requirePlanFor(client, account.accountId, visibility);
+      if (visibility !== 'private') await refuseWhileDeactivated(client, account.accountId, 'Your account is deactivated, so your collections stay hidden. Reactivate it in Account and settings first.');
       const current = (await client.query<{ link_token: string | null }>('SELECT link_token FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR UPDATE', [id, account.accountId])).rows[0];
       if (!current) throw new NotFoundException('Collection not found.');
       const people = visibility === 'person' ? ids ?? await this.currentShares(client, 'collection_shares', 'collection_id', id) : [];
@@ -236,7 +237,7 @@ export class ContentService {
     for (const post of posts.rows) {
       // A following post keeps a link of its own for its owner; others use the collection's.
       const token = collection.visibility === 'link' ? post.link_token ?? newLinkToken() : null;
-      await client.query('UPDATE posts SET visibility=$2,shared_with_account_id=NULL,link_token=$3,updated_at=now() WHERE id=$1', [post.id, collection.visibility, token]);
+      await client.query('UPDATE posts SET visibility=$2,shared_with_account_id=NULL,link_token=$3,hidden_by_deactivation=false,updated_at=now() WHERE id=$1', [post.id, collection.visibility, token]);
     }
     const ids = posts.rows.map((post) => post.id);
     if (ids.length) {
@@ -733,7 +734,8 @@ export class ContentService {
       const people = visibility === 'person' ? ids ?? await this.currentShares(client, 'post_shares', 'post_id', id) : [];
       if (visibility === 'person') await checkSharedPeople(client, account.accountId, people);
       const token = visibility === 'link' ? (current.link_token && body.newLink !== true ? current.link_token : newLinkToken()) : null;
-      await client.query("UPDATE posts SET visibility=$3,shared_with_account_id=NULL,link_token=$4,privacy_from='own',updated_at=now() WHERE id=$1 AND account_id=$2", [id, account.accountId, visibility, token]);
+      // Chosen now, so the end of a deactivation must not open it.
+      await client.query("UPDATE posts SET visibility=$3,shared_with_account_id=NULL,link_token=$4,privacy_from='own',hidden_by_deactivation=false,updated_at=now() WHERE id=$1 AND account_id=$2", [id, account.accountId, visibility, token]);
       await replaceShares(client, 'post', id, people, account.accountId);
       if (applyTo === 'everything') await this.followPost(client, account.accountId, [id]);
       else if (applyTo === 'each') {

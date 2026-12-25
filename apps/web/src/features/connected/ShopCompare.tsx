@@ -11,6 +11,7 @@ import { Loading, Problem } from "./Shell";
 import { productPrice, sellerName, type Bag, type Product } from "./Shop";
 import { ShopBar, ShopPhoto, useGuestBag } from "./ShopParts";
 import { compareRows } from "./shop-compare";
+import { perUnit } from "./shop-facts";
 import { productPath } from "./shop-helpers";
 import { COMPARE_LIMIT, compareRaw, parseCompare, setCompared, subscribeShopLocal } from "./shop-local";
 
@@ -70,7 +71,7 @@ function CompareFor() {
           <button type="button" className="ms-linkish" aria-label={"Remove " + product.title + " from Compare"} onClick={() => remove(product.id, product.title)}><Icon name="x" size={16} />Remove</button>
         </th>)}</tr></thead>
         <tbody>
-          <tr><th scope="row">Price</th>{products.map(product => <td key={product.id}><strong>{productPrice(product)}</strong></td>)}</tr>
+          <tr><th scope="row">Price</th>{products.map(product => <td key={product.id}><strong>{productPrice(product)}</strong>{perUnit(product)}</td>)}</tr>
           <tr><th scope="row">Reviews</th>{products.map(product => <td key={product.id}>{product.store?.mode === "redirect" ? "Not reviewed on Matlao" : <ReviewSummary summary={data.reviews[product.id] ?? { count: 0, average: null }} />}</td>)}</tr>
           <tr><th scope="row">Availability</th>{products.map(product => <td key={product.id}>{product.stock > 0 ? "In stock" : "Out of stock"}</td>)}</tr>
           <tr><th scope="row">Sold by</th>{products.map(product => <td key={product.id}>{sellerName(product) || "Matlao"}{product.store?.mode === "redirect" && ", on its own site"}</td>)}</tr>

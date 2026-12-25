@@ -40,6 +40,7 @@ A plan for the first hour and for the worst day. RECOMMENDED: put together on 24
 | New posts stay "being prepared" | The worker: is it running, and are jobs waiting or blocked? |
 | Shop empty or slow | The connected store. Matlao shows the last list it had |
 | "Waiting for payment" for long | The provider's record. The worker asks again by itself |
+| Every container is stopped, though the server runs | Docker itself crashed. `docker ps -a`, then start them. Since M-165 they start again by themselves, once the setting is on the server. Never run `docker buildx history` on a server: it crashed Docker on staging on 24 December 2026 |
 | Staging does not take a merge | Its status file, disk space, and whether checks finished ([details](../OPERATIONS.md#automatic-staging-deployment-and-nightly-backup-m-038)) |
 
 More: [diagnose by symptom](../handoff/OPERATING_GUIDE.md#diagnose-by-symptom).
