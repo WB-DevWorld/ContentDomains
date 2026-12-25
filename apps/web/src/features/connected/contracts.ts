@@ -80,7 +80,7 @@ export type Post = {
   processingMessage?: string;
   createdAt: string;
   publishedAt?: string;
-  author: { id: string; displayName: string; /** Shown as "Curated by Matlao". */ curated?: boolean; /** M-173: people can ask about this look, and by WhatsApp too. */ takesAsks?: boolean; whatsapp?: boolean };
+  author: { id: string; displayName: string; /** Shown as "Curated by Matlao". */ curated?: boolean; /** M-173: people can ask about this look. */ takesAsks?: boolean };
   collection?: Collection;
   hashtags?: string[];
   place?: Place;
@@ -127,7 +127,7 @@ export type ProfileCover = { url: string; width?: number; height?: number };
 export type PublicProfile = {
   /** M-100: set when the account is deactivated; nothing else about it is shown. */
   deactivated?: { by: "owner" | "moderation" | "unavailable"; at: string; message: string };
-  account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string; curated?: boolean; takesAsks?: boolean; whatsapp?: boolean; organizationType?: { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string } };
+  account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string; curated?: boolean; takesAsks?: boolean; organizationType?: { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string } };
   bio: ProfileBioPart[];
   followerCount: number;
   followingCount: number;

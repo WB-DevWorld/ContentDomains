@@ -8,9 +8,9 @@ import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { BookingService } from '../dist/bookings/booking.service.js';
 import { AccountDataService, purgeDueAccounts } from '../dist/content/account-data.js';
-import { lookName, parseWhatsapp } from '../dist/content/asks.js';
+import { lookName } from '../dist/content/asks.js';
 
-// M-173: "Ask for this look", with WhatsApp as a choice, and home visits on a service.
+// M-173: "Ask for this look", and home visits on a service.
 const pg = new PGlite();
 const client = (connection: any) => ({ query: async (statement: string, params: unknown[] = []) => {
   const result = await connection.query(statement, params);
@@ -62,11 +62,7 @@ before(async () => {
 });
 after(async () => { await pg.close(); });
 
-test('a WhatsApp number is read the way people write it', () => {
-  for (const typed of ['024 123 4567', '0241234567', '+233 24 123 4567', '00233241234567', '233-24-123-4567']) assert.equal(parseWhatsapp(typed), '233241234567', typed);
-  assert.equal(parseWhatsapp('+44 7700 900123'), '447700900123');
-  assert.equal(parseWhatsapp(''), null);
-  for (const wrong of ['12345', '024 123', 'call me', '02412345678', '+0241234567', 5]) assert.throws(() => parseWhatsapp(wrong), /WhatsApp number/, String(wrong));
+test('an ask is named after the title or the first line of the caption', () => {
   assert.equal(lookName(null, 'Fulani braids\nmore'), 'Fulani braids');
   assert.equal(lookName('', 'x'.repeat(200)).length, 100);
 });
@@ -96,16 +92,15 @@ test('a profile can be asked; nobody can ask themselves, a managed, closed, hidd
   await assert.rejects(ask({ postId: picked }), /managed/);
   await assert.rejects(ask({}), /Account/);
   await assert.rejects(ask({ postId: randomUUID() }), /not found/);
-  await content.setAskSettings(maker, { open: false, whatsapp: '0241234567' });
+  await content.setAskSettings(maker, { open: false });
   await assert.rejects(ask({ postId: look }), /not taking messages/);
-  await assert.rejects(content.askOnWhatsapp(asker, { postId: look }), /not taking messages/);
-  await assert.rejects(content.askOnWhatsapp(asker, { postId: withService }), /WhatsApp/);
   assert.equal((await ask({ postId: withService })).enquiry.offering.id, service, 'a listed service can still be asked about');
   assert.equal(((await content.getPost(look, asker.accountId)) as any).post.author.takesAsks, undefined);
-  await content.setAskSettings(maker, { open: true, whatsapp: null });
+  await content.setAskSettings(maker, { open: true });
+  assert.deepEqual([((await content.getPost(look, asker.accountId)) as any).post.author.takesAsks, ((await content.publicProfile(maker.accountId, asker.accountId)) as any).account.takesAsks, await content.askSettings(maker.accountId)], [true, true, { open: true }]);
   for (const [on, off] of [["UPDATE accounts SET profile_status='hidden' WHERE id=$1", "UPDATE accounts SET profile_status='visible' WHERE id=$1"], ['UPDATE accounts SET deactivated_at=now() WHERE id=$1', 'UPDATE accounts SET deactivated_at=NULL WHERE id=$1']]) {
     await sql.query(on!, [maker.accountId]);
-    try { await assert.rejects(ask({ accountId: maker.accountId }), /not found/); } finally { await sql.query(off!, [maker.accountId]); }
+    try { await assert.rejects(ask({ accountId: maker.accountId }), /not found/); assert.equal(((await content.getPost(look, asker.accountId).catch(() => null)) as any)?.post.author.takesAsks, undefined, 'nothing offers to ask'); } finally { await sql.query(off!, [maker.accountId]); }
   }
   await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [maker.accountId, asker.accountId]);
   await assert.rejects(ask({ accountId: maker.accountId }));
@@ -113,18 +108,6 @@ test('a profile can be asked; nobody can ask themselves, a managed, closed, hidd
   await sql.query("UPDATE posts SET visibility='private' WHERE id=$1", [look]);
   await assert.rejects(ask({ postId: look }), /not found/);
   await sql.query("UPDATE posts SET visibility='public' WHERE id=$1", [look]);
-});
-
-test('the WhatsApp number is never in a public answer; one signed-in person at a time gets the link, within the limit', async () => {
-  await assert.rejects(content.askOnWhatsapp(asker, { postId: look }), /does not take WhatsApp/);
-  await content.setAskSettings(maker, { open: true, whatsapp: '024 123 4567' });
-  assert.deepEqual(await content.askSettings(maker.accountId), { open: true, whatsapp: '233241234567' });
-  const seen = [await content.getPost(look, asker.accountId), await content.publicProfile(maker.accountId, asker.accountId), await content.searchPublic({ q: 'fulani braids' }, asker.accountId), await content.getOffering(service, asker.accountId), await ask({ postId: look })] as any[];
-  assert.deepEqual([seen[0].post.author.takesAsks, seen[0].post.author.whatsapp, seen[1].account.takesAsks, seen[1].account.whatsapp], [true, true, true, true]);
-  assert.ok(!/241234567/.test(JSON.stringify(seen)));
-  assert.deepEqual(await content.askOnWhatsapp(asker, { postId: look }), { url: 'https://wa.me/233241234567' });
-  assert.deepEqual(await content.askOnWhatsapp(asker, { accountId: maker.accountId }), { url: 'https://wa.me/233241234567' });
-  await assert.rejects(content.askOnWhatsapp(curated, { postId: look }), /cannot send/);
 });
 
 test('home visits: only a service has them, an older page does not clear them, and a home booking fee sets them', async () => {
@@ -141,23 +124,14 @@ test('home visits: only a service has them, an older page does not clear them, a
   await assert.rejects(content.createOffering(maker, { clientRequestId: randomUUID(), kind: 'product', name: 'Comb', description: 'A comb.', placeId: osu, imageIds: [], homeVisits: true }), /home visits/);
 });
 
-test('taking a number counts as an enquiry against the daily limit', async () => {
-  const strict = structuredClone(unlimitedWrites()) as any;
-  for (const level of Object.values(strict.levels ?? strict) as any[]) if (level?.enquiry) Object.assign(level.enquiry, { day: 1 });
-  await limits(strict);
-  try {
-    await sql.query('DELETE FROM write_counts').catch(() => undefined);
-    await content.askOnWhatsapp(asker, { postId: look });
-    await assert.rejects(content.askOnWhatsapp(asker, { postId: look }), /limit|today|tomorrow|too many/i);
-  } finally { await limits(unlimitedWrites()); }
-});
-
-test('the download holds the setting and the number; deleting the account erases them', async () => {
-  await content.setAskSettings(leaving, { open: true, whatsapp: '+233 20 765 4321' });
+test('the download holds the setting; deleting the account closes it and takes the caption and name out of asks', async () => {
+  const caption = 'Private-sounding caption line';
+  const { enquiry } = await ask({ postId: await post(leaving, caption) });
   const data = new AccountDataService(database as any);
-  const exported = await data.exportData(leaving) as any;
-  assert.deepEqual([exported.account.asksOpen, exported.account.whatsappNumber], [true, '233207654321']);
+  assert.equal((await data.exportData(leaving) as any).account.asksOpen, true);
   await sql.query("INSERT INTO account_deletions(id,account_id,requested_at,due_at) VALUES($1,$2,now()-interval '31 days',now()-interval '1 day')", [randomUUID(), leaving.accountId]);
   await purgeDueAccounts(database as any);
-  assert.deepEqual((await sql.query('SELECT asks_open,whatsapp_number FROM accounts WHERE id=$1', [leaving.accountId])).rows[0], { asks_open: false, whatsapp_number: null });
+  assert.equal((await sql.query('SELECT asks_open FROM accounts WHERE id=$1', [leaving.accountId])).rows[0].asks_open, false);
+  const kept = JSON.stringify(await content.getEnquiry(asker, enquiry.id));
+  assert.ok(!kept.includes(caption) && !kept.includes('Leaving Maker'), kept);
 });

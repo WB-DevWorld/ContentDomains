@@ -59,7 +59,7 @@ export class AccountDataService {
     const id = account.accountId;
     const q = async <T extends object>(sql: string) => (await this.db.query<T>(sql, [id])).rows;
     const [profile] = await q<Record<string, unknown>>(
-      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,asks_open AS "asksOpen",whatsapp_number AS "whatsappNumber",created_at AS "createdAt" FROM accounts WHERE id=$1`);
+      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,asks_open AS "asksOpen",created_at AS "createdAt" FROM accounts WHERE id=$1`);
     const collections = await q(`SELECT id,name,visibility,created_at AS "createdAt" FROM collections WHERE account_id=$1 AND deleted_at IS NULL ORDER BY created_at`);
     const posts = await q(`SELECT p.id,p.status,p.caption,p.private_context AS "privateContext",p.narration_visibility AS "narrationVisibility",
         p.narration_transcript AS "narrationTranscript",p.article,p.hashtags,p.visibility,c.name AS collection,pl.name AS place,
@@ -337,7 +337,10 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       const freed = (await client.query<{ handle: string | null; owner: string | null }>(
         "SELECT a.handle,(SELECT i.id FROM identities i WHERE i.account_id=a.id ORDER BY i.created_at LIMIT 1) AS owner FROM accounts a WHERE a.id=$1", [id])).rows[0];
       if (freed?.handle) await holdHandle(client, freed.handle, { accountId: id, identityId: freed.owner }, 'deleted');
-      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,whatsapp_number=NULL,asks_open=false,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
+      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,asks_open=false,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
+      // M-173: an ask about a look or a person carries the name and the first line of a caption; neither outlives the account.
+      await client.query(`UPDATE enquiries SET offering_snapshot=offering_snapshot || jsonb_build_object('name', CASE offering_snapshot->>'kind' WHEN 'look' THEN 'A look' ELSE 'General question' END,
+        'owner', jsonb_build_object('id', $1::text, 'displayName', $2::text)) WHERE recipient_account_id=$1::uuid AND offering_snapshot->>'kind' IN ('look','person')`, [id, DELETED_NAME]);
       // Again, now that the handle is gone: a comment written during this purge may have mentioned it.
       await client.query('DELETE FROM comment_mentions WHERE account_id=$1', [id]);
       // M-146: sessions acting for an organisation end, their seat there is free again and its notifications stop.

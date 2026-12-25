@@ -324,8 +324,9 @@ of what was found. When nothing matches in the place that was named, results com
 `maxPrice` (cedis) and `home=1` (M-173) keep the services, and the posts with an attached service, that
 cost that much or less or come to the client. Both are also read from the words ("home service braids
 under 500 cedis"); `filters: { maxPrice, homeVisits }` names what is in force. A search that finds nothing
-is tried again with near spellings and then without the words nothing matches; `note: { corrected?, leftOut? }`
-says what was searched instead. The place, and the only look or trade named, are never left out.
+is tried again, at most seven times: with near spellings, with fewer words, then without the price, then
+without the home visit. `note: { corrected?, leftOut? }` says what was searched instead. A place Matlao
+knows and the only look or trade named are never left out, and neither is a filter that was chosen.
 area matches a place name or its parent exactly. Blocked accounts, unpublished
 posts and posts that are still processing, failed or removed are left out.
 Continuation uses the published time and post id. The first page also returns
@@ -504,11 +505,8 @@ attachment on that post. The recipient is derived from the offering.
 Without offeringId the enquiry is about a look (postId) or a person (accountId) (M-173). The recipient
 must take questions, and offering in the answer then only names the look or "General question".
 
-A post's author and a profile's account carry `takesAsks: true` when they take questions, and
-`whatsapp: true` when they also added a number. The number is never in a public answer. POST /asks/whatsapp {postId} or {accountId} (signed in, CSRF, counted in the
-enquiry limit) -> {url}, a wa.me link; 404 when that person takes no WhatsApp messages.
-GET and PUT /me/asks {open,whatsapp} hold the member's own choice. A number starting with 0 is read as
-Ghanaian; null or an empty text removes it. Managed accounts take no messages.
+A post's author and a profile's account carry `takesAsks: true` when they take questions.
+GET and PUT /me/asks {open} hold the member's own choice. Managed accounts take no messages.
 A service offering has `homeVisits`, true when the seller goes to the client.
 
 GET /enquiries -> {items}; GET /enquiries/:id -> {enquiry:{...,messages}}.

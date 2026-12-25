@@ -6,19 +6,23 @@ import { isTradeWord, searchWords, wordStyles } from './search-words.js';
 
 /** Price and visit filters on services, and on posts through the service attached to them. */
 export type OfferTerms = { maxPriceMinor: number | null; homeVisits: boolean };
-export type ReadSearch = OfferTerms & { q: string; /** The words the price and the home visit were read from. */ said: string[] };
+export type ReadSearch = OfferTerms & { q: string; /** The words the price and the home visit were read from. */ said: { price?: string; home?: string } };
 
 const CURRENCY = String.raw`(?:ghs|gh₵|gh¢|ghc|₵|¢|cedis?)`;
 const AMOUNT = String.raw`(\d{1,3}(?:,\d{3})+|\d{1,6})(?:\.\d{1,2})?`;
 const PRICES = [
   // "under 200", "less than GHS 1,500", "up to 300 cedis". Not "under 18s", "under 5 km" or "under 30 minutes".
-  new RegExp(String.raw`(?<![\p{L}\p{N}])(?:under|below|less than|not more than|up to|maximum|max)\s+${CURRENCY}?\s*${AMOUNT}(?:\s*${CURRENCY})?(?![\p{L}\p{N}])(?!\s*(?:km|kilomet|min|hour|hr|day|week|month|year|inch|cm))`, 'iu'),
+  new RegExp(String.raw`(?<![\p{L}\p{N}])(?:under|below|less than|(?:not|no) more than|up to|maximum|max)\s+${CURRENCY}?\s*${AMOUNT}(?:\s*${CURRENCY})?(?![\p{L}\p{N}])(?!\s*(?:km|kilomet|min|hour|hr|day|week|month|year|inch|cm))`, 'iu'),
   // An amount with its currency: "GHS 200", "200 cedis".
   new RegExp(String.raw`(?<![\p{L}\p{N}])${CURRENCY}\s*${AMOUNT}(?![\p{L}\p{N}])`, 'iu'),
   new RegExp(String.raw`(?<![\p{L}\p{N}])${AMOUNT}\s*${CURRENCY}(?![\p{L}\p{N}])`, 'iu'),
 ];
 /** "at home" is left alone: people look for care they can do at home themselves. */
 const HOME = /(?<![\p{L}\p{N}])(?:(?:home|house)[\s-]*(?:services?|visits?|calls?)|(?:comes?|coming) to (?:me|you|my (?:home|house|place))|mobile(?=\s+(?:hair|braid|barber|stylist|loctician|salon)))(?![\p{L}\p{N}])/iu;
+/** "over 500 cedis" and "from GHS 200" name the least, not the most: there is no such filter, so they stay words. */
+const LEAST = /(?:^|\s)(?:over|above|(?<!(?:not|no) )more than|at least|from|minimum|min|starting at)\s*$/iu;
+/** The highest price a search can ask for, the same as in parseOfferTerms. */
+const MOST_PRICE = 1_000_000;
 /** Below this a bare number is more likely an age or a size than a price in cedis. */
 const LEAST_BARE_PRICE = 20;
 
@@ -26,19 +30,20 @@ const LEAST_BARE_PRICE = 20;
 export function readSearch(q: string): ReadSearch {
   let rest = q;
   let maxPriceMinor: number | null = null;
-  const said: string[] = [];
+  const said: ReadSearch['said'] = {};
   for (const pattern of PRICES) {
     const found = pattern.exec(rest);
     const amount = Number(found?.[1]?.replace(/,/g, ''));
     if (!found || !amount || (amount < LEAST_BARE_PRICE && !new RegExp(CURRENCY, 'iu').test(found[0]))) continue;
-    maxPriceMinor = amount * 100;
-    said.push(found[0].trim());
+    if (LEAST.test(rest.slice(0, found.index))) continue;
+    maxPriceMinor = Math.min(amount, MOST_PRICE) * 100;
+    said.price = found[0].trim();
     rest = rest.replace(found[0], ' ');
     break;
   }
   const home = HOME.exec(rest);
-  if (home) { said.push(home[0].trim()); rest = rest.replace(home[0], ' '); }
-  return { q: said.length ? rest.replace(/\s+/g, ' ').trim() : q, maxPriceMinor, homeVisits: Boolean(home), said };
+  if (home) { said.home = home[0].trim(); rest = rest.replace(home[0], ' '); }
+  return { q: said.price || said.home ? rest.replace(/\s+/g, ' ').trim() : q, maxPriceMinor, homeVisits: Boolean(home), said };
 }
 
 /**
@@ -109,32 +114,36 @@ export function joinWords(q: string): string | null {
 }
 
 /** What Matlao changed to find something, told to the person who searched. */
-export type SearchNote = { /** The words searched instead. */ corrected?: string; /** Parts of the search left out because nothing matches them. */ leftOut?: string[] };
-export type SearchAttempt = { q: string; keepTerms: boolean; note: SearchNote };
+export type SearchNote = { /** The words searched instead. */ corrected?: string; /** Parts of the search left out because nothing has all of them. */ leftOut?: string[] };
+export type SearchAttempt = { q: string; /** What was read from the words and is left out this time. */ drop: ('price' | 'home')[]; note: SearchNote };
+/** A search that finds nothing is run again at most this often, before the price and the visit are left out. */
+const MOST_TRIES = 4;
+/** Comparing spellings takes time, so only this many words are looked at. */
+const MOST_FIXES = 4;
 
 /**
  * Other ways to run a search that found nothing, best first: spelled right, then without the words
  * that match nothing, then with fewer words where no one thing matches them all, then without the price
- * or home visit it asked for in words. The place is kept, and so is the look or the trade when it is the
+ * and then the home visit it asked for in words. A place Matlao knows is kept, and so is the look or the trade when it is the
  * only one named: braids are no answer to a search for a barber.
  */
-export function otherSearches(q: string, unmatched: Set<string>, lists: Iterable<string>[], said: string[], places = new Set<string>()): SearchAttempt[] {
+export function otherSearches(q: string, unmatched: Set<string>, lists: Iterable<string>[], said: ReadSearch['said'], places = new Set<string>()): SearchAttempt[] {
   const read = searchWords(q);
   const words = read.map((word) => word.typed);
   const core = new Set(read.filter((word) => isTradeWord(word.typed) || word.typed.startsWith('barber') || wordStyles(word).length).map((word) => word.typed));
   const attempts: SearchAttempt[] = [];
   const add = (attempt: SearchAttempt) => {
-    if (attempt.q && !attempts.some((other) => other.q === attempt.q && other.keepTerms === attempt.keepTerms)) attempts.push(attempt);
+    if (attempt.q && !attempts.some((other) => other.q === attempt.q && other.drop.join() === attempt.drop.join())) attempts.push(attempt);
   };
   const joined = joinWords(q);
-  if (joined) add({ q: joined, keepTerms: true, note: { corrected: joined } });
-  const fixes = new Map([...unmatched].map((word) => [word, closestWord(word, lists)] as const));
+  if (joined) add({ q: joined, drop: [], note: { corrected: joined } });
+  const fixes = new Map([...unmatched].slice(0, MOST_FIXES).map((word) => [word, closestWord(word, lists)] as const));
   const fixed = [...fixes.values()].some(Boolean);
   const spelled = words.map((word) => fixes.get(word) ?? word).join(' ');
-  if (fixed) add({ q: spelled, keepTerms: true, note: { corrected: spelled } });
+  if (fixed) add({ q: spelled, drop: [], note: { corrected: spelled } });
   const unknown = words.filter((word) => unmatched.has(word) && !fixes.get(word));
   const known = unknown.some((word) => core.has(word)) ? '' : words.filter((word) => !unknown.includes(word)).map((word) => fixes.get(word) ?? word).join(' ');
-  if (unknown.length && known) add({ q: known, keepTerms: true, note: { ...(fixed ? { corrected: known } : {}), leftOut: unknown } });
+  if (unknown.length && known) add({ q: known, drop: [], note: { ...(fixed ? { corrected: known } : {}), leftOut: unknown } });
   // "cornrow styles for kids": each word matches something, but no one thing matches both.
   if (!unknown.some((word) => core.has(word))) {
     const left = words.filter((word) => !unknown.includes(word));
@@ -143,7 +152,7 @@ export function otherSearches(q: string, unmatched: Set<string>, lists: Iterable
     const looks = left.filter(isLook);
     const without = (dropped: string[]) => {
       const kept = left.filter((word) => !dropped.includes(word)).map((word) => fixes.get(word) ?? word).join(' ');
-      if (dropped.length) add({ q: kept, keepTerms: true, note: { ...(fixed ? { corrected: kept } : {}), leftOut: [...unknown, ...dropped] } });
+      if (dropped.length) add({ q: kept, drop: [], note: { ...(fixed ? { corrected: kept } : {}), leftOut: [...unknown, ...dropped] } });
     };
     if (looks.length) without(extras);
     const styles = new Map(read.map((word) => [word.typed, wordStyles(word)] as const));
@@ -152,9 +161,9 @@ export function otherSearches(q: string, unmatched: Set<string>, lists: Iterable
     const alone = looks.filter((word) => !looks.some((other) => other !== word && styles.get(word)?.some((style) => styles.get(other)?.includes(style))));
     if (looks.length > 1) for (const word of [...alone].sort((a, b) => weight(a) - weight(b)).slice(0, 3)) without([...extras, word]);
   }
-  if (said.length) {
-    const all = known || spelled;
-    add({ q: all, keepTerms: false, note: { ...(fixed ? { corrected: all } : {}), leftOut: [...(known ? unknown : []), ...said] } });
-  }
+  attempts.splice(MOST_TRIES);
+  const all = known || spelled;
+  const drops: ('price' | 'home')[][] = [...(said.price ? [['price' as const]] : []), ...(said.home ? [['home' as const]] : []), ...(said.price && said.home ? [['price' as const, 'home' as const]] : [])];
+  for (const drop of drops) add({ q: all, drop, note: { ...(fixed ? { corrected: all } : {}), leftOut: [...(known ? unknown : []), ...drop.map((part) => said[part]!)] } });
   return attempts;
 }

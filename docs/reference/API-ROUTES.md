@@ -171,7 +171,6 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/ads/sponsorships/:id/cancel` | Signed in, allowed to change | [ads.controller.ts](../../apps/api/src/promotions/ads.controller.ts) |
 | POST | `/api/ads/sponsorships/quote` | Signed in | [ads.controller.ts](../../apps/api/src/promotions/ads.controller.ts) |
 | GET | `/api/ads/spot` | Anyone; knows a signed-in viewer | [ads.controller.ts](../../apps/api/src/promotions/ads.controller.ts) |
-| POST | `/api/asks/whatsapp` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | GET | `/api/auth/callback` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | GET | `/api/auth/login` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | POST | `/api/auth/logout` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |

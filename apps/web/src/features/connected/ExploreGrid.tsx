@@ -151,7 +151,8 @@ export function ConnectedExplore() {
   const askedStyle = (search.get("style") ?? "").trim();
   const style = topicStyles.find(name => name.toLowerCase() === askedStyle.toLowerCase()) ?? askedStyle;
   const chosenStyle = style === allStyles ? "" : style;
-  const maxPrice = /^[1-9]\d{0,6}$/.test(search.get("maxPrice") ?? "") ? search.get("maxPrice")! : "";
+  // The highest price the server takes is a million.
+  const maxPrice = /^[1-9]\d{0,6}$/.test(search.get("maxPrice") ?? "") ? String(Math.min(1_000_000, Number(search.get("maxPrice")))) : "";
   const home = search.get("home") === "1";
   const [draftQ, setDraftQ] = useState(q);
   const [draftArea, setDraftArea] = useState(area);
@@ -221,7 +222,7 @@ export function ConnectedExplore() {
     </div>}
     {category ? <SponsorBand page="category" scope={category} area={area} /> : domain !== "all" && !q && <SponsorBand page="hub" scope={domain} area={area} />}
     {!q && <FeaturedMembers area={area} />}
-    {note && <p className="ct-ex-nearby" role="status">{note.corrected ? <>Showing results for “{note.corrected}”. </> : null}{note.leftOut?.length ? <>Nothing matched {note.leftOut.map((part, index) => <span key={part}>{index ? (index === note.leftOut!.length - 1 ? " and " : ", ") : ""}“{part}”</span>)}, so {note.leftOut.length === 1 ? "it was" : "they were"} left out.</> : null}</p>}
+    {note && <p className="ct-ex-nearby" role="status">{note.corrected ? <>Showing results for “{note.corrected}”. </> : null}{note.leftOut?.length ? <>Nothing had all of these words, so {note.leftOut.map((part, index) => <span key={part}>{index ? (index === note.leftOut!.length - 1 ? " and " : ", ") : ""}“{part}”</span>)} {note.leftOut.length === 1 ? "was" : "were"} left out.</> : null}</p>}
     {nearby && <p className="ct-ex-nearby">Nothing in {nearby.place} yet. These are from places nearby.</p>}
     <ServiceResults services={services} />
     {result.loading && !result.data ? <Loading text={q || area ? "Searching…" : "Opening posts…"} /> : result.error ? <Problem message={result.error} retry={result.reload} /> : <>

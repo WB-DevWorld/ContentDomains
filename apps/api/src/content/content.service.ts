@@ -1,6 +1,6 @@
 import { isTradeWord, searchWords, wordQuery, wordStyles } from './search-words.js';
 import { lookName, parseAskSettings } from './asks.js';
-import { HAIR_WORDS, otherSearches, readSearch, type OfferTerms, type SearchNote } from './search-help.js';
+import { HAIR_WORDS, closestWord, otherSearches, readSearch, type OfferTerms, type ReadSearch, type SearchNote } from './search-help.js';
 import { deactivatedAmong, deactivationNotice } from './deactivation.js';
 import { organizationTypeView } from '../auth/organization-types.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
@@ -63,7 +63,7 @@ interface AssetRow extends AssetEvidence {
   content_type: string; byte_length: string | number;
 }
 export interface PostRow {
-  author_managed?: boolean; author_asks_open?: boolean; author_whatsapp?: boolean;
+  author_managed?: boolean; author_asks_open?: boolean;
   title?: string | null; style_category?: string | null; styling_credit?: string | null; styling_credit_self?: boolean;
   id: string; account_id: string; collection_id: string; domain_id: string; place_id: string;
   caption: string; private_context: string; narration_asset_id: string;
@@ -88,7 +88,7 @@ interface EnquiryRow {
   sender_name: string; recipient_name: string;
 }
 
-export const POST_SELECT = `SELECT p.*, a.display_name, a.managed AS author_managed, a.asks_open AS author_asks_open, a.whatsapp_number IS NOT NULL AS author_whatsapp, c.name AS collection_name,
+export const POST_SELECT = `SELECT p.*, a.display_name, a.managed AS author_managed, (a.asks_open AND a.deactivated_at IS NULL AND coalesce(a.profile_status,'visible')<>'hidden') AS author_asks_open, c.name AS collection_name,
   l.name AS place_name, l.parent_name, l.region_name, l.country_code
   FROM posts p JOIN accounts a ON a.id=p.account_id
   JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id`;
@@ -158,8 +158,8 @@ type SearchMatch = {
   terms: OfferTerms;
 };
 
-/** What everyone may know about asking an account: that it can be asked, and that WhatsApp is a choice. Never the number. */
-const takesAsks = (managed?: boolean, open?: boolean, whatsapp?: boolean) => (managed || !open ? {} : { takesAsks: true, ...(whatsapp ? { whatsapp: true } : {}) });
+/** What everyone may know about asking an account: that it can be asked. */
+const takesAsks = (managed?: boolean, open?: boolean) => (managed || !open ? {} : { takesAsks: true });
 
 /** Words read for spelling help, and how long they are kept: they change slowly and the read is not small. */
 const SPELLING_WORDS = 20_000;
@@ -911,7 +911,7 @@ export class ContentService {
         ...(post.styling_credit_self ? { stylingCredit: post.display_name } : post.styling_credit ? { stylingCredit: post.styling_credit } : {}),
         updatedAt: dateString(post.updated_at), publishedAt: post.published_at ? dateString(post.published_at) : null,
         // Seeded staff-run accounts are always labelled for everyone (M-020).
-        author: { id: post.account_id, displayName: post.display_name, ...(post.author_managed ? { curated: true } : {}), ...takesAsks(post.author_managed, post.author_asks_open, post.author_whatsapp) },
+        author: { id: post.account_id, displayName: post.display_name, ...(post.author_managed ? { curated: true } : {}), ...takesAsks(post.author_managed, post.author_asks_open) },
         collection: { id: post.collection_id, name: post.collection_name },
         place: placeDto({ ...post, id: post.place_id, name: post.place_name }),
         media: rows.rows.filter((asset) => asset.post_id === post.id).map((asset) => ({ ...this.assetDto(asset, post.id, undefined, mediaKey), ...(asset.description?.trim() ? { description: asset.description.trim() } : {}) })),
@@ -1196,8 +1196,8 @@ export class ContentService {
     if (postId && !post) throw new NotFoundException('Post not found.');
     const recipientId = post?.account_id ?? accountId!;
     if (recipientId === senderId) throw new ContentValidationError('This is your own account.');
-    const recipient = (await client.query<{ id: string; display_name: string; managed: boolean; asks_open: boolean; whatsapp_number: string | null }>(
-      "SELECT id,display_name,managed,asks_open,whatsapp_number FROM accounts WHERE id=$1 AND deactivated_at IS NULL AND coalesce(profile_status,'visible')<>'hidden'", [recipientId])).rows[0];
+    const recipient = (await client.query<{ id: string; display_name: string; managed: boolean; asks_open: boolean }>(
+      "SELECT id,display_name,managed,asks_open FROM accounts WHERE id=$1 AND deactivated_at IS NULL AND coalesce(profile_status,'visible')<>'hidden'", [recipientId])).rows[0];
     if (!recipient) throw new NotFoundException('Account not found.');
     await this.assertUnblocked(client, senderId, recipientId);
     // A post's own service can always be asked about, as from its listing.
@@ -1209,34 +1209,17 @@ export class ContentService {
     };
   }
 
-  /**
-   * POST /api/asks/whatsapp {postId | accountId}: the WhatsApp link of someone who added a number (M-173).
-   * Signed-in people only, one at a time and under the enquiry limit, so numbers cannot be collected in bulk.
-   */
-  async askOnWhatsapp(account: ActingAccount, value: unknown) {
-    if (await this.isManaged(this.db, account.accountId)) throw new ForbiddenException('Matlao-managed accounts cannot send enquiries.');
-    const body = objectInput(value);
-    const postId = body.postId ? uuidInput(body.postId, 'Post') : null;
-    const accountId = postId ? undefined : uuidInput(body.accountId, 'Account');
-    return this.db.transaction(async (client) => {
-      const { recipient } = await this.askTarget(client, account.accountId, postId, accountId);
-      if (!recipient.asks_open || !recipient.whatsapp_number) throw new NotFoundException(`${recipient.display_name} does not take WhatsApp messages.`);
-      await enforceWriteLimit(client, account, 'enquiry');
-      return { url: `https://wa.me/${recipient.whatsapp_number}` };
-    });
-  }
-
-  /** GET and PUT /api/me/asks: whether people can ask this account about its looks, and its WhatsApp number (M-173). */
+  /** GET and PUT /api/me/asks: whether people can ask this account about its looks (M-173). */
   async askSettings(accountId: string) {
-    const row = (await this.db.query<{ asks_open: boolean; whatsapp_number: string | null }>('SELECT asks_open,whatsapp_number FROM accounts WHERE id=$1', [accountId])).rows[0];
+    const row = (await this.db.query<{ asks_open: boolean }>('SELECT asks_open FROM accounts WHERE id=$1', [accountId])).rows[0];
     if (!row) throw new NotFoundException('Account not found.');
-    return { open: row.asks_open, whatsapp: row.whatsapp_number };
+    return { open: row.asks_open };
   }
 
   async setAskSettings(account: ActingAccount, value: unknown) {
     if (await this.isManaged(this.db, account.accountId)) throw new ForbiddenException('Matlao-managed accounts do not take messages.');
     const settings = parseAskSettings(objectInput(value));
-    await this.db.query('UPDATE accounts SET asks_open=$2,whatsapp_number=$3 WHERE id=$1', [account.accountId, settings.open, settings.whatsapp]);
+    await this.db.query('UPDATE accounts SET asks_open=$2 WHERE id=$1', [account.accountId, settings.open]);
     return settings;
   }
 
@@ -1502,10 +1485,10 @@ export class ContentService {
   async publicProfile(idValue: unknown, viewerAccountId?: string, query: Record<string, unknown> = {}) {
     const id = uuidInput(idValue, 'Account');
     const accounts = await this.db.query<{
-      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string; asks_open: boolean; whatsapp_number: string | null; organization_type?: string | null; organization_business_category?: string | null;
+      id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string; asks_open: boolean; organization_type?: string | null; organization_business_category?: string | null;
       display_name_source?: string; display_name_changed_at?: Date | string | null;
     }>(
-      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status, asks_open, whatsapp_number, organization_type, organization_business_category, display_name_source, display_name_changed_at FROM accounts WHERE id=$1', [id],
+      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status, asks_open, organization_type, organization_business_category, display_name_source, display_name_changed_at FROM accounts WHERE id=$1', [id],
     );
     const account = accounts.rows[0];
     if (!account) throw new NotFoundException('Account not found.');
@@ -1603,7 +1586,7 @@ export class ContentService {
         handle: account.handle,
         location: areas.length ? 'Posts from ' + areas.join(' · ') : 'No public posts',
         ...(account.managed ? { curated: true } : {}),
-        ...takesAsks(account.managed, account.asks_open, account.whatsapp_number !== null),
+        ...takesAsks(account.managed, account.asks_open && !profileHidden),
         // Described by the organisation's owner, shown as self-described, never verified (M-028).
         ...(account.kind === 'organization' && (account.organization_type || account.organization_business_category) ? { organizationType: organizationTypeView(account.organization_type ?? null, account.organization_business_category ?? null) } : {}),
         ...(account.portrait_asset_id && showProfile ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content` } : {}),
@@ -1794,8 +1777,9 @@ export class ContentService {
     if (!help || answer.posts.length || answer.services.length) return { ...answer, note: undefined as SearchNote | undefined };
     const { maxPrice, home, ...rest } = query;
     for (const attempt of await this.otherSearches(help.q, help.typed, help.named, help.said)) {
-      const kept = attempt.keepTerms ? help.terms : help.chosen;
-      const found = (await this.runSearch({ ...rest, q: attempt.q, ...(kept.maxPriceMinor === null ? {} : { maxPrice: String(kept.maxPriceMinor / 100) }), ...(kept.homeVisits ? { home: '1' } : {}) }, viewerAccountId, context, true)).answer;
+      const price = attempt.drop.includes('price') ? help.chosen.maxPriceMinor : help.terms.maxPriceMinor;
+      const visits = attempt.drop.includes('home') ? help.chosen.homeVisits : help.terms.homeVisits;
+      const found = (await this.runSearch({ ...rest, q: attempt.q, ...(price === null ? {} : { maxPrice: String(price / 100) }), ...(visits ? { home: '1' } : {}) }, viewerAccountId, context, true)).answer;
       if (found.posts.length || found.services.length) return { ...found, note: attempt.note as SearchNote | undefined };
     }
     return { ...answer, note: undefined as SearchNote | undefined };
@@ -1932,7 +1916,7 @@ export class ContentService {
       [[...new Set([...names.accounts, ...found])], viewerAccountId ?? null, domain, exactHandle, names.accounts],
     ) : { rows: [] as { id: string; display_name: string; handle: string | null }[] };
     // Places named among the newest matching posts (M-116: not every match, which read every post).
-    const placePosts = cursor ? [] : await this.searchPostIds({ ...match, areaPlaces: null }, null, SEARCH_PLACE_POSTS);
+    const placePosts = cursor || (secondTry && !ids.length) ? [] : await this.searchPostIds({ ...match, areaPlaces: null }, null, SEARCH_PLACE_POSTS);
     const places = !placePosts.length ? { rows: [] as { id: string; name: string; parent_name: string | null; country_code: string }[] } : await this.db.query<{ id: string; name: string; parent_name: string | null; country_code: string }>(
       `SELECT DISTINCT l.id, l.name, l.parent_name, l.country_code
        FROM posts p JOIN places l ON l.id=p.place_id
@@ -1957,7 +1941,7 @@ export class ContentService {
       styleAvailable: !style || (STYLE_CATEGORIES as readonly string[]).includes(style),
       nextCursor: posts.rows.length > limit && last?.published_at ? encodeCursor(last.published_at, last.id) : null,
     };
-    return { answer, help: handle || !(named.length || read.said.length) ? null : { q, typed: words.map((word) => word.typed), named, said: read.said, terms, chosen } };
+    return { answer, help: handle || !(named.length || read.said.price || read.said.home) ? null : { q, typed: words.map((word) => word.typed), named, said: read.said, terms, chosen } };
   }
 
   /**
@@ -2070,15 +2054,23 @@ export class ContentService {
     return rows.rows.map((row) => row.id);
   }
 
-  private spelling: { at: number; lists: string[][] } | null = null;
+  private spelling: { at: number; lists: Promise<string[][]> } | null = null;
 
   /** Words worth suggesting: hair words, places in use, then the names of services, collections and people with public posts. */
-  private async spellingLists(): Promise<string[][]> {
+  private spellingLists(): Promise<string[][]> {
     if (this.spelling && Date.now() - this.spelling.at < SPELLING_MS) return this.spelling.lists;
+    // Searches that arrive together share one read.
+    const lists = this.readSpellingLists();
+    this.spelling = { at: Date.now(), lists };
+    lists.catch(() => { if (this.spelling?.lists === lists) this.spelling = null; });
+    return lists;
+  }
+
+  private async readSpellingLists(): Promise<string[][]> {
     const wordsOf = async (names: string) => (await this.db.query<{ word: string }>(
       `SELECT DISTINCT w.word FROM (${names}) AS n(name), regexp_split_to_table(lower(n.name), '[^[:alnum:]]+') AS w(word) WHERE length(w.word) > 2 LIMIT ${SPELLING_WORDS}`)).rows.map((row) => row.word);
     const seen = "p.status='published' AND p.visibility='public'";
-    const lists = [[...HAIR_WORDS], ...await Promise.all([
+    return [[...HAIR_WORDS], ...await Promise.all([
       `SELECT l.name || ' ' || coalesce(l.parent_name, '') FROM places l WHERE l.status='approved' AND (l.source='matlao-catalogue'
          OR EXISTS (SELECT 1 FROM posts p WHERE p.place_id=l.id AND ${seen})
          OR EXISTS (SELECT 1 FROM content_offerings o WHERE o.place_id=l.id AND o.kind='service' AND o.status='active'))`,
@@ -2086,18 +2078,18 @@ export class ContentService {
       `SELECT c.name FROM collections c WHERE EXISTS (SELECT 1 FROM posts p WHERE p.collection_id=c.id AND ${seen})`,
       `SELECT a.display_name FROM accounts a WHERE coalesce(a.profile_status,'visible')<>'hidden' AND EXISTS (SELECT 1 FROM posts p WHERE p.account_id=a.id AND ${seen})`,
     ].map(wordsOf))];
-    this.spelling = { at: Date.now(), lists };
-    return lists;
   }
 
   /** What else to try for a search that found nothing (M-173). A word that names a place by itself is left as typed. */
-  private async otherSearches(q: string, typed: string[], named: WordMatch[], said: string[]) {
+  private async otherSearches(q: string, typed: string[], named: WordMatch[], said: ReadSearch['said']) {
     const services = named.length ? new Set((await this.db.query<{ query: string }>(
       `SELECT w.q AS query FROM unnest($1::text[]) AS w(q) WHERE EXISTS (SELECT 1 FROM content_offerings o
          WHERE o.kind='service' AND o.status='active' AND ${SERVICE_SEARCH_DOCUMENT} @@ to_tsquery('simple', w.q))`, [named.map((word) => word.query)])).rows.map((row) => row.query)) : new Set<string>();
     const unmatched = new Set<string>();
     for (const [index, word] of named.entries()) {
       if (word.placeAsTyped || word.styles.length || services.has(word.query)) continue;
+      // Someone's or a collection's name is known, unless it only looks like a misspelt hair word ("barbar", Barbara).
+      if ((word.accounts.length || word.collections.length) && !closestWord(typed[index], [HAIR_WORDS])) continue;
       const texts = word.textIds === undefined ? await this.searchTextIds(word.query) : word.textIds;
       if (texts !== null && !texts.length) unmatched.add(typed[index]);
     }

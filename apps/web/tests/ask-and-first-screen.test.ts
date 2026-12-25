@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { canAsk, findMakerHref, firstMessage, whatsappLink } from "../src/features/connected/ask-look.ts";
+import { canAsk, findMakerHref, firstMessage } from "../src/features/connected/ask-look.ts";
 import { exploreHref } from "../src/features/connected/explore-href.ts";
 import { showsOffer } from "../src/features/connected/install-rules.ts";
 
@@ -15,13 +15,6 @@ test("a look can be asked about when its maker takes messages or offers a servic
   assert.equal(canAsk({ author, ownOfferingKind: "product" }), false);
   assert.equal(canAsk({ author: { ...author, takesAsks: true }, visibility: "link" }), false);
   assert.match(firstMessage(author, "look"), /^Hi Esi, I would like this look\./);
-});
-
-test("WhatsApp opens the chat with the message and the look, and only at wa.me", () => {
-  const link = new URL(whatsappLink("https://wa.me/233241234567", " How much? ", "https://matlao.com/post/?id=1&x=2"));
-  assert.equal(link.origin + link.pathname, "https://wa.me/233241234567");
-  assert.equal(link.searchParams.get("text"), "How much?\nhttps://matlao.com/post/?id=1&x=2");
-  assert.throws(() => whatsappLink("https://example.com/1", "a", "b"));
 });
 
 test("when nobody can be asked, the button finds who does the look near it", () => {

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
-import { canAsk, findMakerHref, firstMessage, whatsappLink } from "./ask-look";
+import { canAsk, findMakerHref, firstMessage } from "./ask-look";
 import type { Post, Thread } from "./contracts";
 import { useFocusReturn } from "./focus-return";
 import { GuestActions } from "./guest-prompt";
@@ -11,7 +11,7 @@ import { PlanHint } from "./plan-hint";
 import { useSession } from "./session";
 import "./ask-look.css";
 
-type Asked = { id: string; displayName: string; whatsapp?: boolean };
+type Asked = { id: string; displayName: string };
 
 /** The next step on a look (M-173): ask whoever made it, or find someone who does it. */
 export function AskForLook({ post, linkKey }: { post: Post; linkKey?: string }) {
@@ -26,7 +26,7 @@ export function AskPerson({ person }: { person: Asked }) {
   return <AskForm key={person.id} person={person} body={{ accountId: person.id }} about="person" label="Ask a question" path={profilePath(person.id)} />;
 }
 
-/** One message in place: sent on Matlao, or continued on WhatsApp when the maker added a number. */
+/** One message in place: sent on Matlao, answered in Activity. */
 function AskForm({ person, body, about, label, path }: { person: Asked; body: { postId: string } | { accountId: string }; about: "look" | "person"; label: string; path: string }) {
   const { session, status } = useSession();
   const fieldId = useId();
@@ -34,7 +34,7 @@ function AskForm({ person, body, about, label, path }: { person: Asked; body: { 
   const { trigger, close } = useFocusReturn(setOpen);
   const panel = useRef<HTMLElement>(null);
   const [message, setMessage] = useState(() => firstMessage(person, about));
-  const [busy, setBusy] = useState<"" | "matlao" | "whatsapp">("");
+  const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [sent, setSent] = useState("");
   const request = useRef<{ payload: string; id: string } | null>(null);
@@ -58,21 +58,12 @@ function AskForm({ person, body, about, label, path }: { person: Asked; body: { 
     const value = { ...body, message: message.trim() };
     const payload = JSON.stringify(value);
     if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
-    setBusy("matlao"); setIssue("");
+    setBusy(true); setIssue("");
     try {
       const result = await api<{ enquiry: Thread }>("/api/enquiries", { method: "POST", csrfToken: session.csrfToken, body: { ...value, clientRequestId: request.current.id } });
       setSent(result.enquiry.id); request.current = null;
     } catch (error) { setIssue(errorText(error)); }
-    finally { setBusy(""); }
-  }
-  async function whatsapp() {
-    if (!session || busy) return;
-    setBusy("whatsapp"); setIssue("");
-    try {
-      const { url } = await api<{ url: string }>("/api/asks/whatsapp", { method: "POST", csrfToken: session.csrfToken, body });
-      location.assign(whatsappLink(url, message, new URL(path, location.origin).href));
-    } catch (error) { setIssue(errorText(error)); }
-    finally { setBusy(""); }
+    finally { setBusy(false); }
   }
   if (sent) return <p className="al-sent" role="status">Sent to {person.displayName}. Their reply arrives in Activity. <Link className="ct-text-link" href={"/activity/?thread=" + encodeURIComponent(sent)}>Open your message</Link></p>;
   if (!open) return <p className="al-ask"><button ref={trigger} type="button" className="ct-button al-open" aria-expanded={false} onClick={() => { setIssue(""); setOpen(true); }}>{label}</button></p>;
@@ -83,14 +74,13 @@ function AskForm({ person, body, about, label, path }: { person: Asked; body: { 
       <button type="button" className="ct-text-button" onClick={close}>Not now</button>
     </> : !session.capabilities.enquiries ? <p>Messages are temporarily unavailable. Try again later.</p> : <form onSubmit={event => void send(event)}>
       <label htmlFor={fieldId}>Message to {person.displayName}</label>
-      <textarea id={fieldId} autoFocus required rows={3} maxLength={1500} value={message} onChange={event => setMessage(event.target.value)} disabled={Boolean(busy)} />
+      <textarea id={fieldId} autoFocus required rows={3} maxLength={1500} value={message} onChange={event => setMessage(event.target.value)} disabled={busy} />
       {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
       <div className="ct-actions">
-        <button className="ct-button" type="submit" disabled={Boolean(busy) || !message.trim()}>{busy === "matlao" ? "Sending…" : "Send"}</button>
-        {person.whatsapp && <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy) || !message.trim()} onClick={() => void whatsapp()}>{busy === "whatsapp" ? "Opening WhatsApp…" : "Send on WhatsApp"}</button>}
-        <button className="ct-text-button" type="button" disabled={Boolean(busy)} onClick={close}>Cancel</button>
+        <button className="ct-button" type="submit" disabled={busy || !message.trim()}>{busy ? "Sending…" : "Send"}</button>
+        <button className="ct-text-button" type="button" disabled={busy} onClick={close}>Cancel</button>
       </div>
-      <small>{person.whatsapp ? "Send keeps the conversation on Matlao. WhatsApp opens a chat there, and " + person.displayName + " sees your number." : "Only " + person.displayName + " sees this. Their reply arrives in Activity."}</small>
+      <small>Only {person.displayName} sees this. Their reply arrives in Activity.</small>
     </form>}
   </section>;
 }

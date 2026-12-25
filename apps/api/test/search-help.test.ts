@@ -19,6 +19,10 @@ test('a price and a home visit are read out of the words, and nothing else is (M
   assert.deepEqual(read('home service barber'), ['barber', null, true]);
   assert.deepEqual(read('braider who comes to my house'), ['braider who', null, true]);
   assert.deepEqual(read('home service braids up to GH₵300'), ['braids', 30000, true]);
+  assert.deepEqual(read('braids no more than 300 cedis'), ['braids', 30000, false]);
+  assert.deepEqual(read('braids under 2,000,000 cedis'), ['braids', 100000000, false], 'the most a search can ask for');
+  // The least, not the most.
+  for (const q of ['braids over 500 cedis', 'braids more than 500 cedis', 'wigs from GHS 600', 'locs at least 1000 cedis']) assert.deepEqual(read(q), [q, null, false], q);
   // Ages, sizes, distances and care done at home are words.
   for (const q of ['braids under 18', 'barber under 5 km', 'braids under 30 minutes', 'relaxer at home', '24 inch wig', '4c hair']) assert.deepEqual(read(q), [q, null, false], q);
 });
@@ -32,13 +36,15 @@ test('a misspelt word finds the closest known one; a right or a short word is le
 });
 
 test('the look or the trade is never left out of a search (M-173)', () => {
-  const tries = (q: string, unmatched: string[], said: string[] = []) => otherSearches(q, new Set(unmatched), [HAIR_WORDS], said);
+  const tries = (q: string, unmatched: string[], said = {}) => otherSearches(q, new Set(unmatched), [HAIR_WORDS], said);
   assert.deepEqual(tries('barber zoxville', ['barber']), []);
-  assert.deepEqual(tries('braids zoxville', ['zoxville']), [{ q: 'braids', keepTerms: true, note: { leftOut: ['zoxville'] } }]);
-  assert.deepEqual(tries('braids', [], ['under 200']), [{ q: 'braids', keepTerms: false, note: { leftOut: ['under 200'] } }]);
-  assert.deepEqual(otherSearches('silk press osu', new Set(), [HAIR_WORDS], [], new Set(['osu'])), [], 'a look of two words stays whole');
+  assert.deepEqual(tries('braids zoxville', ['zoxville']), [{ q: 'braids', drop: [], note: { leftOut: ['zoxville'] } }]);
+  assert.deepEqual(tries('braids', [], { price: 'under 200', home: 'home service' }), [
+    { q: 'braids', drop: ['price'], note: { leftOut: ['under 200'] } }, { q: 'braids', drop: ['home'], note: { leftOut: ['home service'] } },
+    { q: 'braids', drop: ['price', 'home'], note: { leftOut: ['under 200', 'home service'] } }]);
+  assert.deepEqual(otherSearches('silk press osu', new Set(), [HAIR_WORDS], {}, new Set(['osu'])), [], 'a look of two words stays whole');
   // Each word matches something, but nothing matches them all: fewer words, the place kept.
-  const fewer = otherSearches('cornrow styles for kids in osu tonight', new Set(), [HAIR_WORDS], [], new Set(['osu'])) as any[];
+  const fewer = otherSearches('cornrow styles for kids in osu tonight', new Set(), [HAIR_WORDS], {}, new Set(['osu'])) as any[];
   assert.deepEqual(fewer.map((one) => [one.q, one.note.leftOut]), [
     ['cornrow kids osu', ['tonight']], ['cornrow osu', ['tonight', 'kids']], ['kids osu', ['tonight', 'cornrow']]]);
 });
@@ -104,7 +110,20 @@ test('price and home visits filter services, and posts through their own service
   const none = await search({ q: 'knotless braids under 100 cedis' });
   assert.ok(none.services.length > 0);
   assert.deepEqual(none.note, { leftOut: ['under 100 cedis'] });
+  // Only the price is in the way, so the home visit stays.
+  const visit = await search({ q: 'home service knotless braids under 100 cedis' });
+  assert.deepEqual([visit.note, visit.filters], [{ leftOut: ['under 100 cedis'] }, { maxPrice: null, homeVisits: true }]);
+  // A price above the limit, and words nothing matches: an empty page or a note, never an error.
+  assert.ok((await search({ q: 'braids zzkq under 2,000,000 cedis' })).posts.length > 0);
   // A filter that was chosen is never left out.
   assert.deepEqual((await search({ q: 'knotless braids', maxPrice: '100' })).services, []);
   await assert.rejects(search({ maxPrice: 'cheap' }), /price/i);
+});
+
+test('a search that finds nothing stays within a bounded number of reads (M-173)', async () => {
+  let reads = 0;
+  const counting = new ContentService({ ...database, query: (...args: [string, unknown[]?]) => { reads++; return sql.query(...args); } } as any);
+  await counting.searchPublic({ q: 'corn rows locs wigs asktown tonigt home service under 90 cedis' });
+  console.log(`${reads} reads`);
+  assert.ok(reads <= 60, `${reads} reads`);
 });

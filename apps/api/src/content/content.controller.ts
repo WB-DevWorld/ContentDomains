@@ -373,9 +373,6 @@ export class ContentController {
   @Put('me/asks')
   async setAskSettings(@Req() request: Request, @Body() body: unknown) { return this.content.setAskSettings(await this.auth.assertMutation(request), body); }
 
-  @Post('asks/whatsapp')
-  async askOnWhatsapp(@Req() request: Request, @Body() body: unknown) { return this.content.askOnWhatsapp(await this.auth.assertMutation(request), body); }
-
   @Get('me/blocks')
   async blocks(@Req() request: Request) {
     return this.engagement.blocks(await this.auth.requireAccount(request));

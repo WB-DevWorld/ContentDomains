@@ -19,14 +19,6 @@ export function firstMessage(author: Pick<Author, "displayName">, about: "look" 
     : `Hi ${firstName(author.displayName)}, I like your work. How much do you charge, and when are you free?`;
 }
 
-/** The WhatsApp chat with the message in it, and the look it is about. */
-export function whatsappLink(url: string, message: string, about: string) {
-  const target = new URL(url);
-  if (target.origin !== "https://wa.me") throw new Error("WhatsApp could not be opened.");
-  target.searchParams.set("text", message.trim() + "\n" + about);
-  return target.href;
-}
-
 /** Where to find someone who does a look whose own maker cannot be asked. */
 export function findMakerHref(post: Pick<Post, "styleCategory" | "hashtags" | "place">) {
   const look = post.styleCategory || post.hashtags?.[0] || "";

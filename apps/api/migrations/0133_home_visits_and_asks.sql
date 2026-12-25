@@ -17,9 +17,5 @@ END $$;
 -- required: it names the look or the person the message is about.
 ALTER TABLE enquiries ALTER COLUMN offering_id DROP NOT NULL;
 
--- Each account decides whether people can ask about its looks, and may add a WhatsApp number.
--- The number is never part of a public answer: a signed-in person gets it by choosing WhatsApp.
+-- Each account decides whether people can ask about its looks.
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS asks_open boolean NOT NULL DEFAULT true;
-ALTER TABLE accounts ADD COLUMN IF NOT EXISTS whatsapp_number text;
-ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_whatsapp_number_check;
-ALTER TABLE accounts ADD CONSTRAINT accounts_whatsapp_number_check CHECK (whatsapp_number IS NULL OR whatsapp_number ~ '^[1-9][0-9]{7,14}$');
