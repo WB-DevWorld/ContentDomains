@@ -409,7 +409,11 @@ It also carries (EA-054) bookings {asClient (with the member's own note), asSell
 bookings, the seller's side only, no client note or identity), payout (business name, kind,
 bank, last four digits; no booking-link key), team, clientsAtOnce, hours, daysOff, owedToMatlao (ledger), owedPayments},
 adSponsorships the member paid for, and intelligence {subscription, invoices (as issued,
-no payment links)}.
+no payment links)}. M-178 adds the member's own `whatsappNumber` and each shop order's `contactWhatsapp`.
+GET /me/whatsapp and PUT /me/whatsapp {number|null} (M-178) read and save the signed-in account's private
+WhatsApp number; a number written the Ghana way (024…) is kept as 233…. A number
+without + or 00 must be Ghanaian (400 otherwise). A viewer of an organisation gets 403. No other answer about a
+post, a profile or a member carries it.
 GET /me/deletion returns {deletion:{requestedAt,dueAt}|null}. POST /me/deletion with
 {confirm:"DELETE"} needs a recent password (403 reauth_required otherwise) and
 schedules deletion 30 days ahead, personal accounts only; repeating keeps the date.
@@ -1059,6 +1063,8 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 
 M-151: for a connected Medusa store, `POST /api/shop/checkout` also takes `deliveryOption` (a `code` from `checkout-options`), `deliveryPrice` and `total` (the prices the member saw) and `payment` (`momo`, or Paystack when absent). 409 with the bag kept when the choice is gone, its price moved, or another MoMo order is still unpaid. The same 409 carries Medusa's own sentence when it refuses manual MoMo for this basket or person (CETECH_Medusa CM-045: at most 10 pieces of one product, one unpaid MoMo order for each email or phone); the member can pay the same bag with Paystack. Orders add `deliveryOption` `{code,name}`, `payment`, `momoExpiresAt` and `momoSubmittedAt`.
 
+M-178: for a connected Medusa store, `POST /api/shop/checkout` takes an optional `whatsapp` for a delivery (a pickup's `phone` already is one; 400 when it is not a number) and `saveWhatsapp: true` to keep it in the account. Orders add `whatsapp` for the member and staff.
+
 M-087: shop settings also carry `quoteValidityHours` (1–720, default 72) and `feedGroupEvery` (0 = off, or 4–50; default 12). A settings save without them keeps the stored values. See [order lifecycle](commerce/ORDER-LIFECYCLE.md).
 
 WooCommerce order webhooks for shop orders arrive at `POST /api/billing/woocommerce/webhook` (M-052).
@@ -1287,5 +1293,6 @@ Any member with an active service can take bookings. Money goes to the seller's 
 - Opening hours and days off (M-170, plans from `hoursFromPlan`, Plus to start). `PUT /api/bookings/schedule` `{ timeZone, finishByClose, closedOnHolidays, days }`: seven days, Sunday first, each `null` (closed) or `{ opens, closes, breakFrom, breakTo }` as "08:00". `DELETE` removes the hours. `POST /api/bookings/days-off` `{ from, to?, note? }` and `DELETE /api/bookings/days-off/:id`. Each answers with the same view as `GET /api/bookings/seller`, whose `schedule` holds the hours, `daysOff[]` (with the number of bookings already on them) and the coming public `holidays[]`. Existing bookings stay. Hours saved on a higher plan still hold after a step down and can then only be removed. `POST /api/bookings` outside them answers 409 with the reason and charges nothing.
 - `GET /api/bookings/availability?offeringId=&startsAt=` (signed in): `{ hours: { timeZone, days, closed[] }, time: { open, placesLeft, yours, reason, endsAt, nextOpenAt } }`; `yours` means the caller already holds that time, and then no other time is offered; `time` is `null` without `startsAt`. `nextOpenAt` looks up to 31 days ahead. It never says who booked or why the seller is off.
 - `POST /api/bookings/:id/simulate` (staging only) · `POST /api/bookings/:id/steps` `{ action, reason? }`: seller `confirm`, `decline` (reason, refund), `cancel` (reason, refund), `complete`, `client_no_show`; client `cancel` (fee kept), `report_no_show` (reason, goes to staff).
+- Confirmation on WhatsApp (M-178, plans from `whatsappFromPlan`, Max to start). `POST /api/bookings/:id/whatsapp` (the client, CSRF): `{ url: "https://wa.me/…", timeZone }` (the seller's, for the time in the message) for a paid booking still waiting or confirmed, when neither has blocked the other, the seller's plan includes it and the seller has saved a number; refused otherwise, and for anyone else. `GET /api/bookings/me` marks such a booking `whatsapp: true` and never carries the number. `GET /api/bookings/seller` adds `whatsapp { allowed, plans }`. Matlao sends nothing itself.
 - `GET /api/bookings/paystack/callback?reference=` verifies with Paystack and redirects to `/bookings/?payment=paid|taken|pending|review`. Paystack webhooks for bookings arrive on `/api/billing/paystack/webhook`.
 - Staff: `GET /api/admin/bookings`, `PUT /api/admin/bookings/settings` (admin, recent password; key `bookings`), `POST /api/admin/bookings/:id/steps` `{ action: 'seller_no_show'|'client_kept'|'check_payment'|'retry_refund'|'mark_refunded', note }`, `POST /api/admin/bookings/sellers/:sellerId/owed` (admin, recent password) `{ amountMinor, note }` changes what a seller owes (positive adds, negative reduces). `GET /api/admin/bookings` adds `owing[]`.

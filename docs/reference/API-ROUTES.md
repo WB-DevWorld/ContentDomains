@@ -202,6 +202,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/bookings` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | POST | `/api/bookings/:id/simulate` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | POST | `/api/bookings/:id/steps` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| POST | `/api/bookings/:id/whatsapp` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | GET | `/api/bookings/availability` | Signed in | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | POST | `/api/bookings/days-off` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | DELETE | `/api/bookings/days-off/:id` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
@@ -280,6 +281,8 @@ Every address the API answers. "Who" is the check made in the request handler it
 | PUT | `/api/me/interests` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | GET | `/api/me/reports` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/me/reports/:kind/:id/appeal` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| GET | `/api/me/whatsapp` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| PUT | `/api/me/whatsapp` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | GET | `/api/media` | Decided in the service | [media.ts](../../apps/api/src/media.ts) |
 | DELETE | `/api/media/:id` | Decided in the service | [media.ts](../../apps/api/src/media.ts) |
 | POST | `/api/media/:id/complete` | Decided in the service | [media.ts](../../apps/api/src/media.ts) |

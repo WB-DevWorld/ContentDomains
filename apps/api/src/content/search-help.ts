@@ -14,14 +14,14 @@ const PRICES = [
   // "under 200", "less than GHS 1,500", "up to 300 cedis". Not "under 18s", "under 5 km" or "under 30 minutes".
   new RegExp(String.raw`(?<![\p{L}\p{N}])(?:under|below|less than|(?:not|no) more than|up to|maximum|max)\s+${CURRENCY}?\s*${AMOUNT}(?:\s*${CURRENCY})?(?![\p{L}\p{N}])(?!\s*(?:km|kilomet|min|hour|hr|day|week|month|year|inch|cm))`, 'iu'),
   // An amount with its currency: "GHS 200", "200 cedis".
-  new RegExp(String.raw`(?<![\p{L}\p{N}])${CURRENCY}\s*${AMOUNT}(?![\p{L}\p{N}])`, 'iu'),
+  new RegExp(String.raw`(?<![\p{L}\p{N}])${CURRENCY}\s*${AMOUNT}(?:\s*${CURRENCY})?(?![\p{L}\p{N}])`, 'iu'),
   new RegExp(String.raw`(?<![\p{L}\p{N}])${AMOUNT}\s*${CURRENCY}(?![\p{L}\p{N}])`, 'iu'),
 ];
 /** "at home" is left alone: people look for care they can do at home themselves. */
 const HOME = /(?<![\p{L}\p{N}])(?:(?:home|house)[\s-]*(?:services?|visits?|calls?)|(?:comes?|coming) to (?:me|you|my (?:home|house|place))|mobile(?=\s+(?:hair|braid|barber|stylist|loctician|salon)))(?![\p{L}\p{N}])/iu;
 /** "over 500 cedis" and "from GHS 200" name the least, not the most: there is no such filter, so they stay words. */
-const LEAST = new RegExp(String.raw`(?:^|\s)(?:over|above|(?<!(?:not|no) )more than|at least|from|minimum|min|starting at|not|no)(?:\s+${CURRENCY})?\s*$`, 'iu');
-const OR_MORE = /^\s*(?:(?:and|or)\s+(?:above|over|more|up|upwards)|upwards|\+)/iu;
+const LEAST = new RegExp(String.raw`(?:^|\s)(?:over|above|(?<!(?:not|no) )more than|greater than|at least|from|minimum|min|start(?:s|ing) (?:at|from)|not|no)(?:\s+${CURRENCY})?\s*$`, 'iu');
+const OR_MORE = /^\s*(?:(?:(?:and|or)\s+(?:above|over|more|higher|up|upwards)|upwards|minimum|min|plus(?!\s+siz))(?![\p{L}\p{N}])|\+)/iu;
 /** The highest price a search can ask for, the same as in parseOfferTerms. */
 const MOST_PRICE = 1_000_000;
 /** Below this a bare number is more likely an age or a size than a price in cedis. */

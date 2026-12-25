@@ -883,6 +883,7 @@ test('settings: the plans and holidays are admin-set and checked', () => {
   assert.throws(() => parseBookingSettings({ ...base, publicHolidays: [{ date: '2027-02-30', name: 'No day' }] }), /public holiday/);
   const { capacityFromPlan, maximumTeam, hoursFromPlan, publicHolidays, ...older } = base;
   assert.deepEqual([capacityFromPlan, maximumTeam, hoursFromPlan], ['Pro', 50, 'Plus']);
+  assert.equal(parseBookingSettings(older).whatsappFromPlan, 'Max');
   assert.deepEqual(parseBookingSettings(older).publicHolidays, publicHolidays, 'settings saved earlier keep working');
 });
 
@@ -901,4 +902,40 @@ test('a long booking may not run into a day off or a closed holiday (M-170)', as
   assert.equal(from('2027-07-05T14:00:00Z', 10), null, 'ending at midnight is fine');
   assert.match(from('2027-07-06T10:00:00Z', 1)!, /off that day/);
   assert.match(from('2027-07-09T20:00:00Z', 6)!, /Test day/);
+});
+
+test('WhatsApp: only the client of a paid, standing booking gets the number, and only of a seller on Max or above (M-178)', async () => {
+  const { seller, service } = await timedSeller('Esi WhatsApp', 60);
+  const client = clients[7];
+  const number = '233241234567';
+  const booked = await sim.create(client, { offeringId: service, mode: 'salon', startsAt: start(), clientRequestId: randomUUID(), acceptRules: true }) as any;
+  const offered = async () => ((await sim.mine(client)) as any).asClient.find((b: any) => b.id === booked.id).whatsapp === true;
+  const refused = () => assert.rejects(sim.whatsapp(client, booked.id), (e: any) => e.getStatus() === 409);
+  await sql.query('UPDATE accounts SET whatsapp_number=$2 WHERE id=$1', [seller.accountId, number]);
+  await plan(seller, 'Max');
+  assert.equal(await offered(), false, 'not paid yet'); await refused();
+  await sim.simulatePayment(client, booked.id);
+  assert.equal(await offered(), true);
+  assert.deepEqual(await sim.whatsapp(client, booked.id), { url: `https://wa.me/${number}`, timeZone: 'Africa/Accra' });
+  await plan(seller, 'Ultra'); assert.equal(await offered(), true);
+  for (const lower of ['Free', 'Pro']) { await plan(seller, lower); assert.equal(await offered(), false, lower); await refused(); }
+  await plan(seller, 'Max');
+  await setSettings({ whatsappFromPlan: 'Ultra' }); assert.equal(await offered(), false, 'the admin setting decides'); await refused();
+  await setSettings({}); assert.equal(await offered(), true);
+  await assert.rejects(sim.whatsapp(clients[6], booked.id), (e: any) => e.getStatus() === 404, 'someone else');
+  await assert.rejects(sim.whatsapp(seller, booked.id), (e: any) => e.getStatus() === 404, 'the seller has no use for it');
+  assert.ok(!JSON.stringify([await sim.mine(client), await sim.mine(seller), await sim.options(service)]).includes(number), 'no list holds the number');
+  for (const pair of [[seller, client], [client, seller]]) {
+    await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', pair.map((a) => a.accountId));
+    assert.equal(await offered(), false); await refused();
+    await sql.query('DELETE FROM account_blocks');
+  }
+  await sql.query('UPDATE accounts SET deactivated_at=now() WHERE id=$1', [seller.accountId]);
+  assert.equal(await offered(), false, 'a deactivated seller'); await refused();
+  await sql.query('UPDATE accounts SET deactivated_at=NULL WHERE id=$1', [seller.accountId]);
+  await sql.query('UPDATE accounts SET whatsapp_number=NULL WHERE id=$1', [seller.accountId]);
+  assert.equal(await offered(), false); await refused();
+  await sql.query('UPDATE accounts SET whatsapp_number=$2 WHERE id=$1', [seller.accountId, number]);
+  await sim.act(client, booked.id, { action: 'cancel' });
+  assert.equal(await offered(), false, 'cancelled'); await refused();
 });

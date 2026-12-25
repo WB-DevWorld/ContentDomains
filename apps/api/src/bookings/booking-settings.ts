@@ -57,6 +57,8 @@ export type BookingSettings = {
   maximumTeam: number;
   /** Sellers on this plan and above may set opening hours and days off (owner, 25 Dec 2026: Plus and above). */
   hoursFromPlan: PlanName;
+  /** Clients of sellers on this plan and above can send their booking confirmation on WhatsApp (owner, 25 Dec 2026: Max and above). */
+  whatsappFromPlan: PlanName;
   /** Public holidays sellers can close on. The government moves some and announces the Eid days, so staff keep the list. */
   publicHolidays: Holiday[];
 };
@@ -88,6 +90,7 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   capacityFromPlan: 'Pro',
   maximumTeam: 50,
   hoursFromPlan: 'Plus',
+  whatsappFromPlan: 'Max',
   // Ghana: 28 December 2026 as declared; 2027 from the statutory days (Interior Ministry list),
   // without the Eid days and any day the government moves, which staff add when announced.
   publicHolidays: [
@@ -124,7 +127,7 @@ export function parseBookingSettings(value: unknown): BookingSettings {
   if (newClientMaximumMinor !== 0 && newClientMaximumMinor < newClientMinimumMinor) throw new BadRequestException('newClientMaximumMinor must be 0 (no cap) or at least newClientMinimumMinor.');
   const bearer = body.paystackFeeBearer;
   if (bearer !== 'subaccount' && bearer !== 'account') throw new BadRequestException('paystackFeeBearer must be subaccount (the seller) or account (Matlao).');
-  const plan = (key: 'capacityFromPlan' | 'hoursFromPlan') => {
+  const plan = (key: 'capacityFromPlan' | 'hoursFromPlan' | 'whatsappFromPlan') => {
     const value = body[key] === undefined ? DEFAULT_BOOKING_SETTINGS[key] : body[key] as PlanName;
     if (!PLAN_ORDER.includes(value)) throw new BadRequestException(`${key} must be one of ${PLAN_ORDER.join(', ')}.`);
     return value;
@@ -150,6 +153,7 @@ export function parseBookingSettings(value: unknown): BookingSettings {
     sellerAnswerHours: int(body, 'sellerAnswerHours', 1, 24 * 14),
     capacityFromPlan: plan('capacityFromPlan'),
     hoursFromPlan: plan('hoursFromPlan'),
+    whatsappFromPlan: plan('whatsappFromPlan'),
     publicHolidays: body.publicHolidays === undefined ? DEFAULT_BOOKING_SETTINGS.publicHolidays : parseHolidays(body.publicHolidays),
     maximumTeam: body.maximumTeam === undefined ? DEFAULT_BOOKING_SETTINGS.maximumTeam : int(body, 'maximumTeam', 1, 500),
   };

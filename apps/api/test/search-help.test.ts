@@ -21,8 +21,10 @@ test('a price and a home visit are read out of the words, and nothing else is (M
   assert.deepEqual(read('home service braids up to GH₵300'), ['braids', 30000, true]);
   assert.deepEqual(read('braids no more than 300 cedis'), ['braids', 30000, false]);
   assert.deepEqual(read('braids under 2,000,000 cedis'), ['braids', 100000000, false], 'the most a search can ask for');
+  assert.deepEqual(read('cornrows under 200 cedis and updo'), ['cornrows and updo', 20000, false]);
   // The least, not the most.
-  for (const q of ['braids over 500 cedis', 'braids more than 500 cedis', 'wigs from GHS 600', 'locs at least 1000 cedis', 'braids not less than 500 cedis', 'braids 500 cedis and above', 'wigs 500 cedis or more', 'braids over GHS 500 cedis']) assert.deepEqual(read(q), [q, null, false], q);
+  assert.deepEqual(read('dress under 200 cedis plus size'), ['dress plus size', 20000, false]);
+  for (const q of ['braids over 500 cedis', 'braids more than 500 cedis', 'wigs from GHS 600', 'locs at least 1000 cedis', 'braids not less than 500 cedis', 'braids 500 cedis and above', 'wigs 500 cedis or more', 'braids over GHS 500 cedis', 'braids GHS 500 cedis and above', 'braids 500 cedis minimum', 'locs greater than 500 cedis', 'braids 500 cedis plus']) assert.deepEqual(read(q), [q, null, false], q);
   // Ages, sizes, distances and care done at home are words.
   for (const q of ['braids under 18', 'barber under 5 km', 'braids under 30 minutes', 'relaxer at home', '24 inch wig', '4c hair']) assert.deepEqual(read(q), [q, null, false], q);
 });

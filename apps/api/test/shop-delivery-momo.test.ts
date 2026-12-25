@@ -253,8 +253,8 @@ test('the bus station choice takes any town and an Accra station; other deliveri
   await assert.rejects(shop.checkout(who, { ...same, area: 'Tamale' }), /don’t deliver to Tamale/);
   await assert.rejects(shop.checkout(who, { ...station, address: '' }), /bus station/);
   await assert.rejects(shop.checkout(who, { ...station, phone: '1' }), /the station can call/);
-  const order = await shop.checkout(who, station);
-  assert.deepEqual([order.area, order.address, order.quote], ['Tamale', 'Neoplan, Circle', 30]);
+  const order = await shop.checkout(who, { ...station, whatsapp: '020 765 4321' });
+  assert.deepEqual([order.area, order.address, order.quote, order.phone, order.whatsapp], ['Tamale', 'Neoplan, Circle', 30, '+233241234567', '233207654321']);
   const cart = basket.get(`cart_${carts}`);
   assert.equal(cart.shipping_address.address_1, 'Bus station: Neoplan, Circle'); assert.equal(cart.shipping_address.city, 'Tamale');
 });
@@ -486,4 +486,32 @@ test('the bag and the delivery step agree on what can be bought, even when the s
   const { lines } = await shop.bag(who);
   assert.equal(lines[0].available, true, 'the bag asks for the list of the last minute');
   assert.equal((await shop.checkoutOptions(who, 'cetech')).options.length, 4);
+});
+
+test('a delivery can carry a WhatsApp number; it is kept in the account only when asked, and never over a saved one (M-178)', async () => {
+  const saved = async (a: any) => (await sql.query('SELECT whatsapp_number AS n FROM accounts WHERE id=$1', [a.accountId])).rows[0].n;
+  const who = await buyer();
+  const order = await shop.checkout(who, { ...same, deliveryPrice: 80, whatsapp: '020 765 4321' });
+  assert.equal(order.whatsapp, '233207654321');
+  assert.equal(await saved(who), null, 'not kept without a yes');
+  // Once the account is gone and the order finished, its number goes too.
+  await sql.query("UPDATE shop_orders SET stage='dispatched' WHERE id=$1", [order.id]);
+  const gone = (await sql.query("INSERT INTO account_deletions(id,account_id,requested_by,due_at,completed_at) VALUES($1,$2,$3,now()+interval '1 day',now()) RETURNING id", [randomUUID(), who.accountId, who.identityId])).rows[0].id;
+  await shop.clearDeletedContacts();
+  assert.equal((await row(order.id)).contact_whatsapp, null);
+  await sql.query('DELETE FROM account_deletions WHERE id=$1', [gone]);
+  await shop.setQuantity(who, ITEM, { quantity: 1 });
+  await shop.checkout(who, { ...same, deliveryPrice: 80, whatsapp: '020 765 4321', saveWhatsapp: true });
+  assert.equal(await saved(who), '233207654321');
+  await shop.setQuantity(who, ITEM, { quantity: 1 });
+  const other = await shop.checkout(who, { ...same, deliveryPrice: 80, whatsapp: '+44 7700 900123', saveWhatsapp: true });
+  assert.deepEqual([other.whatsapp, await saved(who)], ['447700900123', '233207654321']);
+  // A pickup's one number is a WhatsApp number; an empty one blocks nothing; a wrong one is refused before any order.
+  const collects = await buyer();
+  assert.equal((await shop.checkout(collects, pickup)).whatsapp, null);
+  await shop.setQuantity(collects, ITEM, { quantity: 1 });
+  await shop.checkout(collects, { ...pickup, phone: '024 123 4567', saveWhatsapp: true });
+  assert.equal(await saved(collects), '233241234567');
+  await shop.setQuantity(collects, ITEM, { quantity: 1 });
+  await assert.rejects(shop.checkout(collects, { ...same, deliveryPrice: 80, whatsapp: '12' }), /WhatsApp number/);
 });

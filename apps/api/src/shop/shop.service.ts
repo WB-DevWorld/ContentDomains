@@ -15,6 +15,7 @@ import { DELIVERY_OPTION, deliveryKind, deliveryOptions, hasNamedDelivery, type 
 import { MOMO_PROVIDER, momoView, parseMomoProof, type MedusaMomo, type MomoView } from './momo.js';
 import { StoreBilling } from './store-billing.js';
 import { parseDeliveryContact, parsePickupPhone, parseStationContact } from './delivery-contact.js';
+import { parseWhatsapp } from '../content/whatsapp.js';
 import { ShopHides, isHidden } from './shop-hides.js';
 import { WOO_STORE_PRODUCT_ID, connectedStores, listWooStoreProducts, productFromWooStore, sellerGroup, type ConnectedStore } from './stores.js';
 import { requireDuty } from '../auth/staff-duties.js';
@@ -95,7 +96,7 @@ type OrderRow = {
   /** M-124 (migration 0073): Medusa's display_id, ERPNext's "Store order number". */
   medusa_display_id?: string | number | null;
   /** M-143 (migration 0102). */
-  contact_phone?: string | null; delivery_address?: string | null; ready_at?: Date | string | null; delivered_at?: Date | string | null;
+  contact_phone?: string | null; contact_whatsapp?: string | null; delivery_address?: string | null; ready_at?: Date | string | null; delivered_at?: Date | string | null;
   refunded_total?: string | number; payment_refusal?: string | null; backend_checked_at?: Date | string | null;
   /** M-151 (migration 0119). */
   delivery_option?: string | null; delivery_option_name?: string | null; payment_method?: 'paystack' | 'momo' | null; momo_expires_at?: Date | string | null; momo_submitted_at?: Date | string | null;
@@ -838,6 +839,9 @@ export class ShopService implements OnApplicationBootstrap {
     const station = deliveryKind(choice) === 'station';
     const contact = method !== 'delivery' ? null : station ? parseStationContact(body, area) : parseDeliveryContact(body, area, settings.deliveryAreas);
     const phone = contact ? contact.phone : parsePickupPhone(body.phone);
+    // M-178: a pickup's number is already a WhatsApp number, so only the others ask for a second one.
+    const whatsapp = contact ? parseWhatsapp(body.whatsapp) : null;
+    const toKeep = body.saveWhatsapp === true ? whatsapp ?? (contact ? null : parseWhatsapp(phone)) : null;
     const place = contact ? contact.area : settings.pickupDesk;
     await this.events?.record({ kind: 'checkout_start', surface: 'shop', product: null }, { accountId: account.accountId, visitorHash: null });
     const prepared = await this.db.transaction(async (client) => {
@@ -868,9 +872,11 @@ export class ShopService implements OnApplicationBootstrap {
       await enforceWriteLimit(client, account, 'checkout');
       const id = randomUUID();
       const goods = round(lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0));
-      await client.query(`INSERT INTO shop_orders(id,account_id,stage,method,country,area,lines,goods_total,currency,simulated,backend,store,company,contact_phone,delivery_address,delivery_option,payment_method)
-        VALUES($1,$2,'awaiting-payment',$3,$4,$5,$6::jsonb,$7,'GHS',$8,'medusa',$9,$10,$11,$12,$13,$14)`,
-        [id, account.accountId, method, method === 'pickup' ? 'GH' : country, place, JSON.stringify(lines), goods, simulated, store.key, company, phone, contact?.address ?? null, choice, momo ? 'momo' : 'paystack']);
+      await client.query(`INSERT INTO shop_orders(id,account_id,stage,method,country,area,lines,goods_total,currency,simulated,backend,store,company,contact_phone,delivery_address,delivery_option,payment_method,contact_whatsapp)
+        VALUES($1,$2,'awaiting-payment',$3,$4,$5,$6::jsonb,$7,'GHS',$8,'medusa',$9,$10,$11,$12,$13,$14,$15)`,
+        [id, account.accountId, method, method === 'pickup' ? 'GH' : country, place, JSON.stringify(lines), goods, simulated, store.key, company, phone, contact?.address ?? null, choice, momo ? 'momo' : 'paystack', whatsapp]);
+      // Only when the member asked for it, and never over a number they saved before.
+      if (toKeep) await client.query('UPDATE accounts SET whatsapp_number=$2 WHERE id=$1 AND whatsapp_number IS NULL', [account.accountId, toKeep]);
       await client.query('DELETE FROM shop_bag_items WHERE account_id=$1 AND product_id = ANY($2::text[])', [account.accountId, rows.map((row) => row.product_id)]);
       await audit(client, account.identityId, account.accountId, 'shop.order_created', { order: id, goods, method, option: choice, payment: momo ? 'momo' : 'paystack', simulated, store: store.key, company });
       return { id, lines, email, name: acc.rows[0]?.display_name ?? account.displayName };
@@ -1342,7 +1348,7 @@ export class ShopService implements OnApplicationBootstrap {
       quoteExpiresAt: row.quote_expires_at ? iso(row.quote_expires_at) : null,
       deliveryPaidAt: iso(row.delivery_paid_at),
       // M-143: where the courier goes and whom they call, and what the shop has confirmed since.
-      phone: row.contact_phone ?? null, address: row.delivery_address ?? null, readyAt: iso(row.ready_at ?? null), deliveredAt: iso(row.delivered_at ?? null), refunded: Number(row.refunded_total ?? 0),
+      phone: row.contact_phone ?? null, whatsapp: row.contact_whatsapp ?? null, address: row.delivery_address ?? null, readyAt: iso(row.ready_at ?? null), deliveredAt: iso(row.delivered_at ?? null), refunded: Number(row.refunded_total ?? 0),
       // A closed order that may still turn out to be paid; Matlao keeps asking until this is false.
       checkingPayment: row.backend === 'medusa' && row.stage === 'cancelled' && !row.medusa_order_id && Boolean(row.goods_payment_url) && Date.now() - new Date(row.created_at).getTime() < LATE_PAYMENT_DAYS * 86400_000,
       refund: row.refund_amount === null ? null : Number(row.refund_amount), note: row.note,
@@ -1545,8 +1551,8 @@ export class ShopService implements OnApplicationBootstrap {
    * already finished then). Once it has, where it went and whom the courier called are removed.
    */
   async clearDeletedContacts(): Promise<number> {
-    const cleared = await this.db.query(`UPDATE shop_orders o SET area=CASE WHEN o.method='delivery' THEN '' ELSE o.area END,delivery_address=NULL,contact_phone=NULL
-      WHERE o.stage IN ('dispatched','collected','refunded','cancelled') AND ((o.method='delivery' AND o.area<>'') OR o.delivery_address IS NOT NULL OR o.contact_phone IS NOT NULL)
+    const cleared = await this.db.query(`UPDATE shop_orders o SET area=CASE WHEN o.method='delivery' THEN '' ELSE o.area END,delivery_address=NULL,contact_phone=NULL,contact_whatsapp=NULL
+      WHERE o.stage IN ('dispatched','collected','refunded','cancelled') AND ((o.method='delivery' AND o.area<>'') OR o.delivery_address IS NOT NULL OR o.contact_phone IS NOT NULL OR o.contact_whatsapp IS NOT NULL)
         AND EXISTS (SELECT 1 FROM account_deletions d WHERE d.account_id=o.account_id AND d.completed_at IS NOT NULL) RETURNING o.id`);
     return cleared.rows.length;
   }

@@ -2173,3 +2173,18 @@ The owner asked for everything that does not need them to be finished. These are
 - **Alternatives.** Making "My work" when an account is created was not chosen: people who never post would get an empty collection. Remembering the place in the browser was not chosen: it would not follow the member to another device.
 - **Consequences.** A replaced recording stays in the library and counts towards storage. A new post is public even in a collection that is not public (migration 0027, older than this change); Studio now says so beside the collection and in the review. Whether a post should follow its collection's setting is a choice for the owner.
 - **Evidence.** `apps/api/test/content.persistence.test.ts`, `apps/web/tests/studio-start.test.ts`, EA-162.
+
+## M-178 · 25 December 2026 · WhatsApp only after a shop order or a booking
+
+**Authority:** the owner's two messages on 25 December 2026 (20:21 and 20:23). In short: ask for the number at the shop checkout when the account has none; from Max, the client can send a booking's confirmation to the seller on WhatsApp, for bookings and not for enquiries; never show or add the number on a profile; WhatsApp only once a shop order or a booking is made. It is for staging and does not release matlao.com.
+
+- **One private number for each account**, added in Account, at checkout or under Bookings. No post, profile, search or enquiry carries it.
+- **Checkout asks only when it helps.** A delivery has an optional WhatsApp field beside the courier's phone, filled from the account. When the account has none, a tick keeps the typed number; it is off to begin with. A pickup already asked for a WhatsApp number and keeps that one field.
+- **A booking's confirmation opens the client's own WhatsApp** with the message written, for them to send. The button shows while a paid booking is waiting or confirmed, and not when either has blocked the other. The server gives the number only to that client, and only when they press the button. Matlao sends nothing, so there is no message cost and no WhatsApp company account to run.
+- **The message gives the seller's own time**, because a client in another country sees the booking in theirs.
+- **A number without + or 00 must be Ghanaian**, with or without its 0, so that one typed short is never read as another country's. The checkout tick says that clients who paid can use a kept number when the member takes bookings on such a plan.
+- **"200 cedis plus"** is now read as a least price in search, and "plus size" is not (an addition to M-173).
+- **From Max**, as an admin setting (`whatsappFromPlan`). On a lower plan the number stays saved and the button is not offered.
+- **No message from a customer to the shop yet.** The Delivery Engine team plans one shared by all shops (contentdomains issue 311), so Matlao does not build its own.
+- **The privacy notice** needs a sentence about this number. The owner's answer on the wording is awaited; until then the change stays off matlao.com.
+- Deleting an account, or its data being erased after a restore, clears both columns. The member's data export carries them.

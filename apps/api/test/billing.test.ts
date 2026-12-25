@@ -66,7 +66,7 @@ async function plan(account: { accountId: string }) {
 }
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0018_live_first_articles.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0079_invoice_shown_currency.sql', '0078_business_ladder.sql', '0133_home_visits_and_asks.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0018_live_first_articles.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0079_invoice_shown_currency.sql', '0078_business_ladder.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   // Checkout write limits (M-065) are tested in write-limits.test.ts.
@@ -128,7 +128,7 @@ test('admins edit prices and rules within safe limits', async () => {
   assert.equal(((await billing.catalog()) as any).plans.find((p: any) => p.plan === 'Max').prices.monthly, 320);
   // M-095: what each plan unlocks comes from the enforcing rules and settings.
   const features = Object.fromEntries(((await billing.catalog()) as any).features.map((f: any) => [f.key, f.from]));
-  assert.deepEqual(features, { privatePosts: 'Basic', chosenPeople: 'Plus', privateLink: 'Pro', privateNarration: 'Pro', shortNarration: 'Ultra', attachOthers: 'Plus', controlAttachments: 'Pro', bookingHours: 'Plus', bookingCapacity: 'Pro', featured: 'Max', insights: 'Basic', insightsTrends: 'Plus', insightsAudience: 'Pro', insightsHistory: 'Ultra' });
+  assert.deepEqual(features, { privatePosts: 'Basic', chosenPeople: 'Plus', privateLink: 'Pro', privateNarration: 'Pro', shortNarration: 'Ultra', attachOthers: 'Plus', controlAttachments: 'Pro', bookingHours: 'Plus', bookingCapacity: 'Pro', bookingWhatsapp: 'Max', featured: 'Max', insights: 'Basic', insightsTrends: 'Plus', insightsAudience: 'Pro', insightsHistory: 'Ultra' });
   draft.plans.Max.prices.monthly = 300;
   await billing.updatePlans(admin, draft);
   const audit = await sql.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.plans_changed'");
