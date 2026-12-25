@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 02:46 Ghana time (UTC)
+**Last updated:** 25 Dec 2026, 02:47 Ghana time (UTC)
 **Other teams' repositories last read:** 25 Dec 2026, 02:32
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -49,7 +49,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| **Merge queue** (the owner, 24 Dec, 21:35: merge the pending pull requests until 05:35 on 25 Dec) | **Merged 25 Dec, 00:47:** [299](https://github.com/WB-DevWorld/ContentDomains/pull/299) (holds 292, 294 to 298 and 302: product facts, the "made with AI" mark, documents, visit counting switched **off**, containers that restart after a Docker crash) and [304](https://github.com/WB-DevWorld/ContentDomains/pull/304) (privacy repair). On shared staging since 01:01 (seen from outside, signed out). **Next, one at a time, each with the owner's yes:** 305 (readable product descriptions) with 306, then 301 (removed things stay removed after a restored backup; now holds 303). 300 (privacy wording) waits for the owner; 278 after the opening |
+| **Merge queue** (the owner, 24 Dec, 21:35: merge the pending pull requests until 05:35 on 25 Dec) | **Merged 25 Dec, 00:47:** [299](https://github.com/WB-DevWorld/ContentDomains/pull/299) (holds 292, 294 to 298 and 302: product facts, the "made with AI" mark, documents, visit counting switched **off**, containers that restart after a Docker crash) and [304](https://github.com/WB-DevWorld/ContentDomains/pull/304) (privacy repair). On shared staging since 01:01 (seen from outside, signed out). **Merged 25 Dec, 02:48:** 306 and [307](https://github.com/WB-DevWorld/ContentDomains/pull/307) (one client per seller's time; Explore finds a style in a place). **Waiting for the owner's yes:** 305 (readable product descriptions), 308 (the right reason when Mobile Money is refused; needed before it opens), 301 (removed things stay removed after a restored backup). 300 (privacy wording) waits for the owner; 278 after the opening |
 | When it reaches staging | On our turn on the shared staging server, with 10 GB free or more (AccessLobby issue 367): tonight if there is room, otherwise after about 00:30 |
 | matlao.com | Stays on `27e41a1`. None of this goes there without the owner's typed approval of a named commit |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
@@ -177,6 +177,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 02:47.** **Merged to main: 306 (c311214) and 307 (9d6eb7e).** GitHub checks main; staging then builds 9d6eb7e once, with migrations 0127 and 0128. matlao.com does not change.
 - **25 Dec, 02:46.** Both sites healthy. PRs 307, 306, 305, 301 and 308 have every check green and an independent review. 307 (asked for by the owner) and 306 go to staging as soon as Tool Tracker's build there is done. 305, 301 and 308 wait for the owner's yes.
 - **25 Dec, 02:37.** **New: PR 308, needed before Mobile Money opens.** CETECH Medusa will limit manual Mobile Money (at most 10 pieces of one product, one unpaid order for each person). Our checkout would have answered with the wrong reason; now the customer reads the right one and can pay the same bag with Paystack. Its review is running; then it needs the owner's yes. PR 307 merges cleanly beside all others; its full tests are running. Medusa merged its PRs 82, 75 and 83, and its staging runs f57be45.
 - **25 Dec, 02:23.** **New and next: PR 307, asked for by the owner at 02:09.** Two people can no longer pay for the same time with one seller, and Explore finds who does a style in a place ("braider osu"). Its review and checks are running; it goes to staging with 306 after Tool Tracker's build. matlao.com doesn't change until its next approved release.
