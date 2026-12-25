@@ -141,6 +141,11 @@ export class AccountDataService {
       FROM bookings WHERE seller_account_id=$1 AND paid_at IS NOT NULL AND payment_status<>'time_taken' ORDER BY created_at`);
     const [bookingPayout] = await q(`SELECT business_name AS "businessName",settlement_kind AS "settlementKind",bank_name AS "bankName",account_last4 AS "accountLast4",
         mode,created_at AS "createdAt",updated_at AS "updatedAt" FROM booking_payouts WHERE account_id=$1`);
+    const [bookingTeam] = await q(`SELECT people,updated_at AS "updatedAt" FROM booking_teams WHERE account_id=$1`);
+    const bookingCapacity = await q(`SELECT o.name AS service,f.clients_at_once AS "clientsAtOnce",f.people_per_client AS "peoplePerClient"
+      FROM offering_booking_fees f JOIN content_offerings o ON o.id=f.offering_id WHERE o.account_id=$1 ORDER BY o.created_at`);
+    const [bookingHours] = await q(`SELECT time_zone AS "timeZone",days,finish_by_close AS "finishByClose",closed_on_holidays AS "closedOnHolidays",updated_at AS "updatedAt" FROM booking_schedules WHERE account_id=$1`);
+    const bookingDaysOff = await q(`SELECT to_char(first_day,'YYYY-MM-DD') AS "from",to_char(last_day,'YYYY-MM-DD') AS "to",note FROM booking_days_off WHERE account_id=$1 ORDER BY first_day`);
     const bookingBalance = await q(`SELECT kind,amount_minor::float8 AS "amountMinor",currency,note,booking_id AS "bookingId",created_at AS "createdAt"
       FROM booking_seller_ledger WHERE seller_account_id=$1 ORDER BY created_at`);
     const bookingBalancePayments = await q(`SELECT amount_minor::float8 AS "amountMinor",currency,status,simulated,created_at AS "createdAt",paid_at AS "paidAt"
@@ -171,7 +176,7 @@ export class AccountDataService {
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, contentDecisions, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
       signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, reviews, signIns,
-      bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, payout: bookingPayout ?? null, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
+      bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, payout: bookingPayout ?? null, team: bookingTeam ?? null, clientsAtOnce: bookingCapacity, hours: bookingHours ?? null, daysOff: bookingDaysOff, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
       adSponsorships, intelligence: { subscription: intelSubscription ?? null, invoices: intelInvoices },
     };
   }
@@ -473,6 +478,7 @@ async function closeBookingsAndPlans(client: SqlClient, id: string) {
   }
   await client.query("UPDATE bookings SET note='',dispute_note=CASE WHEN status='disputed' THEN dispute_note ELSE NULL END WHERE client_account_id=$1 AND (note<>'' OR dispute_note IS NOT NULL)", [id]);
   await client.query('DELETE FROM booking_payouts WHERE account_id=$1', [id]);
+  for (const table of ['booking_teams', 'booking_schedules', 'booking_days_off']) await client.query(`DELETE FROM ${table} WHERE account_id=$1`, [id]);
   await client.query('UPDATE offering_booking_fees f SET enabled=false,updated_at=now() FROM content_offerings o WHERE o.id=f.offering_id AND o.account_id=$1 AND f.enabled', [id]);
   await client.query("UPDATE booking_debt_payments SET status='expired',payment_url=NULL WHERE seller_account_id=$1 AND status='pending'", [id]);
 

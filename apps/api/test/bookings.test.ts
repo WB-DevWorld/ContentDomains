@@ -8,6 +8,8 @@ import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { BillingService } from '../dist/billing/billing.service.js';
 import { BookingService } from '../dist/bookings/booking.service.js';
 import { DEFAULT_BOOKING_SETTINGS, parseBookingSettings } from '../dist/bookings/booking-settings.js';
+import { effectiveCapacity, placesLeft } from '../dist/bookings/booking-capacity.js';
+import { instantOf } from '../dist/bookings/booking-schedule.js';
 import { bookingFeeFor, matlaoFee, owedSummary, parseFees, monthStart, splitCharge } from '../dist/bookings/booking-fees.js';
 
 // M-133: bookings with a seller-set fee and Matlao's new-client fee (owner, 21 Dec 2026).
@@ -707,4 +709,176 @@ test('the database refuses two paid bookings for one time; an old pair can be co
   await assert.rejects(sim.act(seller, waiting, { action: 'confirm' }), /already confirmed another booking at that time/);
   const declined: any = await sim.act(seller, waiting, { action: 'decline', reason: 'Two people booked this time' });
   assert.equal(declined.refundStatus, 'simulated');
+});
+
+// ---------- M-169: several clients at once ----------
+async function plan(seller: typeof salon, name: string) { await sql.query('UPDATE accounts SET plan=$2 WHERE id=$1', [seller.accountId, name]); }
+const capacity = (seller: typeof salon, service: string, teamSize: number, clientsAtOnce: number, peoplePerClient = 1) =>
+  live.setFees(seller, service, { salonPercent: 10, capacity: { teamSize, clientsAtOnce, peoplePerClient } });
+const pay = async (id: string) => { settle(id); return (await live.paystackReturn('mtl-book-' + id)).outcome; };
+
+test('capacity: the fullest moment counts, not every booking that touches the time', () => {
+  const held = [{ offeringId: 'a', startsAt: 0, endsAt: 30, people: 1 }, { offeringId: 'a', startsAt: 30, endsAt: 60, people: 1 }, { offeringId: 'b', startsAt: 60, endsAt: 90, people: 2 }];
+  const want = (startsAt: number, endsAt: number, offeringId = 'a') => ({ offeringId, startsAt, endsAt });
+  assert.equal(placesLeft(want(0, 60), { team: 2, clients: 2, people: 1 }, held), 1, 'two short bookings one after the other use one person');
+  assert.equal(placesLeft(want(0, 90), { team: 2, clients: 2, people: 1 }, held), 0, 'both people are busy later on');
+  assert.equal(placesLeft(want(0, 90), { team: 4, clients: 5, people: 2 }, held), 1);
+  assert.equal(placesLeft(want(0, 30), { team: 9, clients: 1, people: 1 }, held), 0, 'the service has its own limit');
+  assert.equal(placesLeft(want(0, 30, 'b'), { team: 9, clients: 1, people: 1 }, held), 1);
+  assert.deepEqual(effectiveCapacity('Plus', { team: 5, clients: 5, people: 1 }, DEFAULT_BOOKING_SETTINGS), { team: 1, clients: 1, people: 1 });
+  assert.deepEqual(effectiveCapacity('Pro', { team: 2, clients: 5, people: 3 }, DEFAULT_BOOKING_SETTINGS), { team: 2, clients: 5, people: 2 }, 'a smaller team still serves one client');
+});
+
+test('a salon with staff takes several clients at once, up to its limits, on Pro and above', async () => {
+  clock = Date.parse('2027-07-01T10:00:00Z');
+  const { seller, service } = await timedSeller('Big salon', 60);
+  await assert.rejects(capacity(seller, service, 3, 2), /part of Pro, Max, Ultra/);
+  await plan(seller, 'Plus');
+  await assert.rejects(capacity(seller, service, 3, 2), /part of Pro, Max, Ultra/);
+  await plan(seller, 'Pro');
+  for (const bad of [[0, 1, 1], [1.5, 1, 1], [51, 1, 1], [2, 1, 3]]) await assert.rejects(capacity(seller, service, bad[0], bad[1], bad[2]), /must be a whole number|more people than you have/);
+  await capacity(seller, service, 3, 2);
+  const view: any = await live.sellerView(seller);
+  assert.deepEqual([view.capacity.allowed, view.capacity.teamSize, view.services[0].clientsAtOnce, view.services[0].peoplePerClient], [true, 3, 2, 1]);
+  // Saving only the fee leaves the numbers alone.
+  await live.setFees(seller, service, { salonPercent: 12 });
+  assert.equal((await live.sellerView(seller) as any).services[0].clientsAtOnce, 2);
+
+  const a: any = await book(live, clients[0], service, { startsAt: start() });
+  const free: any = await live.availability(clients[1], service, start(30));
+  assert.deepEqual([free.time.open, free.time.placesLeft], [true, 1]);
+  const b: any = await book(live, clients[1], service, { startsAt: start(30) });
+  await assert.rejects(book(live, clients[2], service, { startsAt: start(45) }), /That time is fully booked.*Nothing was charged/);
+  const full: any = await live.availability(clients[2], service, start(45));
+  assert.deepEqual([full.time.open, full.time.reason, full.time.nextOpenAt], [false, 'That time is fully booked.', start(60)]);
+  await assert.rejects(book(live, clients[0], service, { startsAt: start(10) }), /You already have a booking/);
+  // One person is left, for another service that needs one.
+  const other = await offering(seller, 'service', 'Wash', 10000);
+  await live.setFees(seller, other, { salonPercent: 10, capacity: { teamSize: 3, clientsAtOnce: 3, peoplePerClient: 1 } });
+  const c: any = await book(live, clients[2], other, { startsAt: start(30) });
+  await assert.rejects(book(live, clients[3], other, { startsAt: start(30) }), /fully booked/, 'all three people are busy');
+  for (const booking of [a, b, c]) assert.equal(await pay(booking.id), 'paid');
+  for (const booking of [c, b, a]) assert.equal((await sim.act(seller, booking.id, { action: 'confirm' }) as any).status, 'confirmed');
+  // Stepping down: what is booked stays, new bookings are one at a time again, the numbers wait.
+  await plan(seller, 'Plus');
+  await assert.rejects(book(live, clients[3], other, { startsAt: start(30) }), /already booked that time/);
+  assert.equal((await live.sellerView(seller) as any).capacity.teamSize, 3);
+});
+
+test('numbers changed while a client pays: a held time is kept, a late payment meets the new numbers', async () => {
+  clock = Date.parse('2027-07-20T10:00:00Z');
+  const { seller, service } = await timedSeller('Changing salon', 60);
+  await plan(seller, 'Max');
+  await capacity(seller, service, 2, 2);
+  const [first, second]: any[] = [await book(live, clients[0], service, { startsAt: start() }), await book(live, clients[1], service, { startsAt: start() })];
+  await capacity(seller, service, 1, 1);
+  assert.equal(await pay(first.id), 'paid');
+  assert.equal(await pay(second.id), 'paid', 'paid in time');
+  for (const booking of [first, second]) assert.equal((await sim.act(seller, booking.id, { action: 'confirm' }) as any).status, 'confirmed');
+  // Booked under one client at a time, then the seller raises the numbers and more clients join.
+  const old: any = await book(live, clients[2], service, { startsAt: start(300) });
+  await capacity(seller, service, 3, 3);
+  const joined: any[] = [await book(live, clients[3], service, { startsAt: start(300) }), await book(live, clients[4], service, { startsAt: start(330) })];
+  for (const booking of [...joined, old]) assert.equal(await pay(booking.id), 'paid');
+  for (const booking of [...joined, old]) assert.equal((await sim.act(seller, booking.id, { action: 'confirm' }) as any).status, 'confirmed', 'the oldest is confirmed last');
+  // Late: the hold is over and the seller now takes one at a time.
+  const late: any = await book(live, clients[5], service, { startsAt: start(600) });
+  clock += 40 * MINUTE;
+  const at = new Date((await row(late.id)).starts_at).toISOString();
+  await capacity(seller, service, 1, 1);
+  await book(live, clients[6], service, { startsAt: at });
+  assert.equal(await pay(late.id), 'time_taken');
+});
+
+test('the database holds the accepted limits', async () => {
+  clock = Date.parse('2027-08-10T10:00:00Z');
+  const { seller, service } = await timedSeller('Trigger salon', 60);
+  const insert = (who: typeof seller, from: number, minutes: number, team: number, limit: number, people = 1) => sql.query(
+    `INSERT INTO bookings(id,client_account_id,seller_account_id,offering_id,client_request_id,offering_snapshot,mode,starts_at,ends_at,status,currency,fee_minor,basis_minor,fee_reason,new_client,simulated,paid_at,payment_expires_at,team_size,clients_at_once,people_needed)
+     VALUES($1,$2,$3,$4,$5,'{"name":"Timed braids"}'::jsonb,'salon',$6,$7,'requested','GHS',4000,40000,'intro_free',true,true,now(),now(),$8,$9,$10)`,
+    [randomUUID(), who.accountId, seller.accountId, service, randomUUID(), start(from), start(from + minutes), team, limit, people]);
+  const refused = (error: any) => error.code === '23P01';
+  await insert(clients[0], 0, 30, 2, 2);
+  await insert(clients[1], 30, 30, 2, 2);
+  await insert(clients[2], 0, 60, 2, 2);
+  await assert.rejects(insert(clients[3], 0, 60, 2, 2), refused);
+  await assert.rejects(insert(clients[3], 45, 60, 5, 2), refused, 'the service limit');
+  await assert.rejects(insert(clients[3], 45, 60, 3, 5, 2), refused, 'the people');
+  await insert(clients[3], 45, 60, 3, 3);
+});
+
+// ---------- M-170: opening hours and days off ----------
+const week = (open: Record<number, unknown>) => Array.from({ length: 7 }, (_, i) => open[i] ?? null);
+test('opening hours: weekday, closing time, break, time zone, days off and public holidays', async () => {
+  clock = Date.parse('2027-02-28T10:00:00Z'); // a Sunday
+  const { seller, service } = await timedSeller('Hours salon', 120);
+  const at = (day: string, time: string) => `2027-03-${day}T${time}:00.000Z`;
+  const day = { opens: '08:00', closes: '18:00', breakFrom: '13:00', breakTo: '14:00' };
+  const hours = { timeZone: 'Africa/Accra', finishByClose: true, closedOnHolidays: true, days: week({ 1: day, 2: day, 5: day, 6: { opens: '10:00', closes: '00:00' } }) };
+  await assert.rejects(live.setSchedule(seller, hours), /part of Plus, Pro, Max, Ultra/);
+  await assert.rejects(live.addDayOff(seller, { from: '2027-03-02' }), /part of Plus/);
+  assert.equal((await live.sellerView(seller) as any).schedule.set, false);
+  await plan(seller, 'Plus');
+  await assert.rejects(live.setSchedule(clients[0], hours), /cannot change|part of/);
+  await assert.rejects(live.setSchedule(seller, { ...hours, days: week({}) }), /at least one day/);
+  await assert.rejects(live.setSchedule(seller, { ...hours, days: week({ 1: { opens: '18:00', closes: '08:00' } }) }), /Monday: closing time must be after/);
+  await assert.rejects(live.setSchedule(seller, { ...hours, days: week({ 1: { ...day, breakTo: '19:00' } }) }), /break must be inside/);
+  await assert.rejects(live.setSchedule(seller, { ...hours, timeZone: 'Mars/Base' }), /time zone/);
+  const saved: any = await live.setSchedule(seller, hours);
+  assert.deepEqual([saved.schedule.days[0], saved.schedule.days[1], saved.schedule.days[6].closes], [null, day, '24:00']);
+  const refuse = (time: string, reason: RegExp) => assert.rejects(book(live, clients[0], service, { startsAt: time }), reason, time);
+  await refuse(at('03', '10:00'), /closed on Wednesdays.*Nothing was charged/);
+  await refuse(at('01', '07:59'), /open from 08:00 to 18:00/);
+  await refuse(at('01', '18:00'), /open from 08:00 to 18:00/);
+  await refuse(at('01', '13:30'), /break from 13:00 to 14:00/);
+  await refuse(at('01', '16:30'), /latest start for this service is 16:00/);
+  await refuse(at('06', '12:00'), /closed that day \(Independence Day\)/);
+  assert.equal((await live.availability(clients[0], service, at('01', '13:30')) as any).time.nextOpenAt, at('01', '14:00'));
+  assert.equal((await live.availability(clients[0], service, at('01', '17:00')) as any).time.nextOpenAt, at('02', '08:00'));
+  const through: any = await book(live, clients[0], service, { startsAt: at('01', '12:30') });
+  assert.equal(through.status, 'awaiting_payment', 'a booking may carry on through the break');
+  assert.equal(await pay(through.id), 'paid');
+  // A day off added over a booking keeps it and says so.
+  const off: any = await live.addDayOff(seller, { from: '2027-03-01', to: '2027-03-02', note: 'Private reason' });
+  await live.addDayOff(seller, { from: '2027-03-01', to: '2027-03-02' });
+  assert.deepEqual(off.schedule.daysOff.map((d: any) => [d.from, d.to, d.bookings]), [['2027-03-01', '2027-03-02', 1]]);
+  assert.equal((await live.sellerView(seller) as any).schedule.daysOff.length, 1, 'the same days once');
+  await refuse(at('02', '09:00'), /The seller is off that day/);
+  const asked: any = await live.availability(clients[1], service, at('02', '09:00'));
+  assert.equal(asked.time.nextOpenAt, at('05', '08:00'));
+  assert.ok(!JSON.stringify(asked).includes('Private reason'), 'the note stays with the seller');
+  assert.equal((await live.availability(clients[1], service, undefined) as any).time, null);
+  // Ending after closing time, and hours in another time zone.
+  await live.setSchedule(seller, { ...hours, finishByClose: false, closedOnHolidays: false, timeZone: 'America/New_York' });
+  await refuse(at('05', '08:00'), /open from|closed on/);
+  assert.equal((await book(live, clients[1], service, { startsAt: at('05', '22:30') }) as any).status, 'awaiting_payment', '17:30 in New York');
+  // Stepping down keeps the hours in force; they can be removed, not changed.
+  await plan(seller, 'Basic');
+  await assert.rejects(live.setSchedule(seller, hours), /part of Plus/);
+  await refuse(at('09', '03:00'), /open from|closed on/);
+  await live.removeDayOff(seller, off.schedule.daysOff[0].id);
+  const removed: any = await live.removeSchedule(seller);
+  assert.deepEqual([removed.schedule.set, removed.schedule.daysOff.length], [false, 0]);
+  assert.equal((await book(live, clients[2], service, { startsAt: at('09', '03:00') }) as any).status, 'awaiting_payment');
+});
+
+test('clock changes: hours follow the seller’s own clock', () => {
+  assert.equal(new Date(instantOf('2027-03-13', 480, 'America/New_York')).toISOString(), '2027-03-13T13:00:00.000Z');
+  assert.equal(new Date(instantOf('2027-03-15', 480, 'America/New_York')).toISOString(), '2027-03-15T12:00:00.000Z');
+});
+
+test('settings: the plans and holidays are admin-set and checked', () => {
+  const base = { ...DEFAULT_BOOKING_SETTINGS } as Record<string, unknown>;
+  assert.throws(() => parseBookingSettings({ ...base, capacityFromPlan: 'Gold' }), /capacityFromPlan/);
+  assert.throws(() => parseBookingSettings({ ...base, publicHolidays: [{ date: '2027-02-30', name: 'No day' }] }), /public holiday/);
+  const { capacityFromPlan, maximumTeam, hoursFromPlan, publicHolidays, ...older } = base;
+  assert.deepEqual([capacityFromPlan, maximumTeam, hoursFromPlan], ['Pro', 50, 'Plus']);
+  assert.deepEqual(parseBookingSettings(older).publicHolidays, publicHolidays, 'settings saved earlier keep working');
+});
+
+test('a mistyped day is refused with words, never a server error (M-170)', async () => {
+  const { isDay, parseHolidays } = await import('../dist/bookings/booking-schedule.js');
+  assert.equal(isDay('2027-02-28'), true);
+  for (const day of ['2027-13-40', '2027-02-30', '27-02-01', '', null]) assert.equal(isDay(day), false);
+  assert.throws(() => parseHolidays([{ date: '2027-13-40', name: 'No such day' }]), /needs a date such as/);
 });

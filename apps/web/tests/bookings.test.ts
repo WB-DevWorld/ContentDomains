@@ -51,3 +51,25 @@ test("booking fee is a share of the price set on the service form; clients see t
   assert.match(admin, /\/owed`/);
   assert.ok(!/feeMustCoverMatlaoFee/.test(admin));
 });
+
+test("clients at once: the default is explained to everyone, the numbers come with the plans the server names (M-169)", async () => {
+  const { clientsTogether, hoursLines, lengthText, planList } = await import("../src/features/connected/booking-words.ts");
+  assert.equal(clientsTogether({ teamSize: "3", clientsAtOnce: "2", peoplePerClient: "1" }), 2);
+  assert.equal(clientsTogether({ teamSize: "3", clientsAtOnce: "5", peoplePerClient: "2" }), 1);
+  assert.equal(clientsTogether({ teamSize: "", clientsAtOnce: "5", peoplePerClient: "2" }), null);
+  assert.equal(planList(["Pro", "Max", "Ultra"]), "Pro, Max and Ultra");
+  assert.equal(lengthText(210), "3 hours 30 minutes");
+  const day = { opens: "08:00", closes: "18:00", breakFrom: null, breakTo: null };
+  assert.deepEqual(hoursLines([null, day, day, day, day, day, { ...day, closes: "14:00", breakFrom: "12:00", breakTo: "12:30" }]),
+    ["Mon to Fri 08:00–18:00", "Sat 08:00–14:00, break 12:00–12:30", "Sun closed"]);
+  const form = read("features/connected/Offerings.tsx");
+  assert.match(form, /<CapacityFields /);
+  assert.match(read("features/connected/BookingSchedule.tsx"), /One client can book at a time\. Until that booking ends/);
+});
+
+test("clients see when the seller is open and whether the time is free before paying (M-169, M-170)", () => {
+  const book = read("features/connected/Book.tsx");
+  assert.match(book, /"\/api\/bookings\/availability\?offeringId="/);
+  assert.match(book, /Use the next free time/);
+  assert.match(book, /slot\?\.open === false/);
+});

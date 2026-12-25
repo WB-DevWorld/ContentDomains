@@ -9,6 +9,8 @@ import { useSession } from "./session";
 import { GuestActions } from "./guest-prompt";
 import { Loading, Problem } from "./Shell";
 import { bookingFeeText, bookingMoney, bookingOptionsPath, bookingPercent, type BookingOptionsView } from "./bookings-shared";
+import { daysText, hoursLines, lengthText, type DayView } from "./booking-words";
+import { viewerScope } from "./social-scope";
 import "./v10-promote.css";
 import "./bookings.css";
 
@@ -17,6 +19,10 @@ import "./bookings.css";
 // prepays the seller's booking fee by card or Mobile Money on Paystack's page; on staging the
 // payment is a labelled simulation recorded on the server.
 type LinkView = { seller: { accountId: string; displayName: string }; rules: string[]; services: { offeringId: string; name: string; description: string; durationMinutes: number | null; price: { minor: number; currency: string } | null; salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null; currency: string }[] };
+type Availability = {
+  hours: { timeZone: string; days: (DayView | null)[] | null; closed: { from: string; to: string }[] };
+  time: { open: boolean; placesLeft: number; reason: string | null; endsAt: string; nextOpenAt: string | null } | null;
+};
 type Created = { id: string; status: string; paymentUrl: string | null; simulated: boolean; feeMinor: number; currency: string };
 type Choice = { offeringId: string; name: string; sellerName: string; price: { minor: number; currency: string } | null; durationMinutes: number | null; salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null; currency: string };
 
@@ -69,6 +75,13 @@ function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: str
   const [issue, setIssue] = useState("");
   const [created, setCreated] = useState<Created | null>(null);
   const request = useRef<string | null>(null);
+  // The seller's hours first, then the chosen time once both fields are filled (M-169, M-170).
+  const chosenAt = date && time ? new Date(`${date}T${time}`) : null;
+  const startsAtIso = chosenAt && !Number.isNaN(chosenAt.getTime()) ? chosenAt.toISOString() : "";
+  const availabilityPath = "/api/bookings/availability?offeringId=" + encodeURIComponent(choice.offeringId);
+  const hours = useResource<Availability>(session ? availabilityPath : null, viewerScope(session));
+  const check = useResource<Availability>(session && startsAtIso ? availabilityPath + "&startsAt=" + encodeURIComponent(startsAtIso) : null, viewerScope(session));
+  const slot = startsAtIso ? check.data?.time ?? null : null;
   const fee = mode === "home" ? choice.homeFeeMinor : choice.salonFeeMinor;
   const feeBps = mode === "home" ? choice.homeFeeBps : choice.salonFeeBps;
   const here = typeof window === "undefined" ? "/book/" : window.location.pathname + window.location.search;
@@ -85,7 +98,7 @@ function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: str
       const booking = await api<Created>("/api/bookings", { method: "POST", csrfToken: session.csrfToken, body: { offeringId: choice.offeringId, mode, startsAt: startsAt.toISOString(), note, acceptRules: accepted, clientRequestId: request.current, ...(linkKey ? { linkKey } : {}) } });
       setCreated(booking);
       if (booking.paymentUrl) window.location.assign(booking.paymentUrl);
-    } catch (error) { setIssue(errorText(error)); request.current = null; }
+    } catch (error) { setIssue(errorText(error)); request.current = null; check.reload(); }
     finally { setBusy(false); }
   }
   async function simulate() {
@@ -101,10 +114,10 @@ function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: str
   if (created && created.simulated) return <section className="mb-card"><p className="mb-test" role="note">Staging preview: this payment is simulated and recorded on the server. No money moves, and production never offers this.</p><button type="button" className="ct-button" disabled={busy} onClick={() => void simulate()}>Simulate paying {bookingMoney(created.currency, created.feeMinor)}</button>{issue && <p className="ct-error-text" role="alert">{issue}</p>}</section>;
   if (created) return <section className="mb-card" role="status"><p>Opening Paystack… If nothing happens, <a href={created.paymentUrl ?? "/bookings/"}>open the payment page</a>.</p></section>;
 
-  const today = new Date(); const min = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const min = localDay(new Date());
   return <form className="mb-card bk-form" onSubmit={event => void submit(event)}>
     {back && <button type="button" className="ct-text-button" onClick={back}>‹ Other services</button>}
-    {(choice.price || choice.durationMinutes) && <p className="ct-muted">{choice.price ? `Price ${bookingMoney(choice.price.currency, choice.price.minor)}` : ""}{choice.price && choice.durationMinutes ? " · " : ""}{choice.durationMinutes ? `About ${choice.durationMinutes} minutes` : ""}</p>}
+    {(choice.price || choice.durationMinutes) && <p className="ct-muted">{choice.price ? `Price ${bookingMoney(choice.price.currency, choice.price.minor)}` : ""}{choice.price && choice.durationMinutes ? " · " : ""}{choice.durationMinutes ? `About ${lengthText(choice.durationMinutes)}` : ""}</p>}
     <fieldset className="bk-modes"><legend>Where</legend>
       {choice.salonFeeMinor !== null && <label className={"bk-mode" + (mode === "salon" ? " is-active" : "")}><input type="radio" name="mode" checked={mode === "salon"} onChange={() => setMode("salon")} /> At the salon<small>Booking fee {bookingFeeText(choice.currency, choice.salonFeeMinor, choice.salonFeeBps)}</small></label>}
       {choice.homeFeeMinor !== null && <label className={"bk-mode" + (mode === "home" ? " is-active" : "")}><input type="radio" name="mode" checked={mode === "home"} onChange={() => setMode("home")} /> Home service<small>Booking fee {bookingFeeText(choice.currency, choice.homeFeeMinor, choice.homeFeeBps)}</small></label>}
@@ -113,11 +126,37 @@ function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: str
       <label className="ct-field">Date<input type="date" required min={min} value={date} onChange={e => setDate(e.target.value)} /></label>
       <label className="ct-field">Time<input type="time" required value={time} onChange={e => setTime(e.target.value)} /></label>
     </div>
+    {hours.data && <SellerHours hours={hours.data.hours} sellerName={choice.sellerName} />}
+    <div className="bk-slot" role="status">
+      {startsAtIso && check.loading && !slot && <p className="ct-muted">Checking that time…</p>}
+      {startsAtIso && check.error && <p className="ct-error-text">{check.error}</p>}
+      {slot?.open && <p className="bk-note">That time is free{slot.placesLeft > 1 ? `, with ${slot.placesLeft} places left` : ""}. It ends about {clockText(slot.endsAt)}.</p>}
+      {slot && !slot.open && <div className="mb-test"><p>{slot.reason}</p>{slot.nextOpenAt
+        ? <button type="button" className="ct-button ct-button-soft" onClick={() => { const next = new Date(slot.nextOpenAt!); setDate(localDay(next)); setTime(localClock(next)); }}>Use the next free time: {nextText(slot.nextOpenAt)}</button>
+        : <p>Nothing is free in the month after it. Try a later date.</p>}</div>}
+    </div>
     <label className="ct-field">Note for {choice.sellerName} (optional)<textarea rows={3} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder={mode === "home" ? "Your area and how to find you" : "Hair length, style details…"} /></label>
     {fee !== null && choice.price && <p className="bk-note" role="note">You pay {bookingMoney(choice.currency, fee)} now{feeBps ? ` (${bookingPercent(feeBps)} of the ${bookingMoney(choice.price.currency, choice.price.minor)} price)` : ""}. It comes off the price, so you pay {bookingMoney(choice.currency, Math.max(0, choice.price.minor - fee))} to {choice.sellerName} at the appointment.</p>}
     <div className="mb-model" role="note"><strong>Before you book</strong><ul>{rules.map(rule => <li key={rule}>{rule}</li>)}</ul></div>
     <label className="wl-accept"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} /> I understand the booking fee is not refundable if I cancel or don’t show.</label>
-    <button type="submit" className="ct-button" disabled={busy || !accepted || fee === null}>{busy ? "Working…" : `Pay ${fee !== null ? bookingMoney(choice.currency, fee) : ""} booking fee`}</button>
+    <button type="submit" className="ct-button" disabled={busy || !accepted || fee === null || slot?.open === false}>{busy ? "Working…" : `Pay ${fee !== null ? bookingMoney(choice.currency, fee) : ""} booking fee`}</button>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
   </form>;
+}
+
+const two = (n: number) => String(n).padStart(2, "0");
+const localDay = (at: Date) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+const localClock = (at: Date) => `${two(at.getHours())}:${two(at.getMinutes())}`;
+const clockText = (iso: string) => localClock(new Date(iso));
+const nextText = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function SellerHours({ hours, sellerName }: { hours: Availability["hours"]; sellerName: string }) {
+  if (!hours.days && !hours.closed.length) return null;
+  let elsewhere = false;
+  try { elsewhere = Intl.DateTimeFormat().resolvedOptions().timeZone !== hours.timeZone; } catch { /* the device does not say */ }
+  return <details className="bk-holidays"><summary>When {sellerName} takes bookings</summary>
+    {hours.days && <ul>{hoursLines(hours.days).map(line => <li key={line}>{line}</li>)}</ul>}
+    {hours.closed.length > 0 && <p>Closed {hours.closed.map(day => daysText(day.from, day.to)).join("; ")}.</p>}
+    {hours.days && elsewhere && <p className="ct-field-note">These hours are in {hours.timeZone.replace(/_/g, " ")} time. The time you choose is on your own clock.</p>}
+  </details>;
 }

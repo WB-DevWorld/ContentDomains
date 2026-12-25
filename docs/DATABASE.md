@@ -17,7 +17,7 @@ One database belongs to Matlao. No other app reads or writes it, and Matlao read
 | Plans and money | `account_subscriptions`, `billing_invoices`, `billing_events`, `paystack_transactions`, `wallet_entries`, `wallet_topups`, `extra_team_seats` | A plan changes only on a payment checked with its provider. The wallet is a list of entries; the balance is their sum |
 | Shop | `shop_orders`, `shop_bag_items`, `shop_order_refunds`, `shop_hides`, `shop_store_terms`, `shop_store_charges` | Matlao's record of an order. The shop system (Medusa) stays the authority for stock, price and payment |
 | Promote and ads | `promotion_campaigns`, `promotion_impressions`, `promotion_ledger`, `ad_spots`, `ad_sponsorships` | Every charge is a ledger line tied to what was shown |
-| Bookings | `bookings`, `booking_payouts`, `booking_seller_ledger`, `offering_booking_fees` | See M-133. The trigger `bookings_time_free` refuses two paid bookings for one seller and time (M-167) |
+| Bookings | `bookings`, `booking_payouts`, `booking_seller_ledger`, `offering_booking_fees`, `booking_teams`, `booking_schedules`, `booking_days_off` | See M-133. The trigger `bookings_time_free` refuses more paid bookings at one time than the limits they were accepted under, one by default (M-167, M-169). Hours and days off: M-170 |
 | Rankings and research | `ranking_lists`, `ranking_entries`, `keyword_batches`, `keyword_records` | Each list names its sources |
 | Figures | `analytics_events`, `commerce_events`, `install_counts`, `survey_answers`, `intel_reports` | See the [event dictionary](analytics/EVENTS.md) |
 | Running the app | `jobs`, `platform_settings`, `commercial_settings`, `platform_secrets`, `audit_events`, `schema_migrations` | `jobs` is the queue between the API and the worker |
