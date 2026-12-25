@@ -36,7 +36,14 @@ status() { printf '%s\n' "$*" > "$MATLAO_STATE_DIR/last-backup-status.txt"; }
 
 exec 8>"$MATLAO_STATE_DIR/backup.lock"
 flock -w 600 8 || { log "Another backup is still running."; exit 1; }
-on_exit() { local rc=$?; [ "$rc" = 0 ] || status "backup FAILED exit=$rc $(date -u +%FT%TZ)"; }
+# M-172: people hear about a backup that failed, or that has not run for too long: 8 hours in
+# production (every 6), 26 hours on staging (every night).
+expect=1560; [ "${MATLAO_ENVIRONMENT:-}" != production ] || expect=480
+tell() {
+  local script="${src:-/nonexistent}/scripts/signal.sh"
+  [ ! -f "$script" ] || MATLAO_COMPOSE_PROJECT="${MATLAO_COMPOSE_PROJECT:-matlao}" bash "$script" "$@" </dev/null || true
+}
+on_exit() { local rc=$?; [ "$rc" = 0 ] || { status "backup FAILED exit=$rc $(date -u +%FT%TZ)"; tell backup failed "exit $rc, see the backup log" "$expect"; }; }
 trap on_exit EXIT
 
 if [ "${MATLAO_ENVIRONMENT:-}" = production ] && [ "${MATLAO_BACKUP_OFFSITE:-}" != s3 ]; then
@@ -103,3 +110,4 @@ fi
 drill_note="restore-check=$([ "$restore_check" = 1 ] && echo yes || echo skipped)"
 status "backup $dump ok $drill_note $(date -u +%FT%TZ)"
 log "Backup $dump verified ($drill_note)."
+tell backup ok "$drill_note" "$expect"

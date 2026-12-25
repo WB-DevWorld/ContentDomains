@@ -1,0 +1,32 @@
+name: Outside check
+# Looks at matlao.com and staging from outside (M-172) and opens one issue, assigned to the owner,
+# while something is wrong. GitHub starts scheduled runs late when it is busy, sometimes by many
+# minutes: this is the safety net under Matlao's own alerts, not a replacement for a monitor that
+# runs every minute (docs/OPERATIONS.md).
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  issues: write
+concurrency:
+  group: outside-check
+  cancel-in-progress: false
+jobs:
+  look:
+    name: Look at the sites
+    # Never in a copy of the repository.
+    if: github.repository == 'WB-DevWorld/ContentDomains'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: node scripts/outside-check.mjs --tell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALERT_ASSIGNEE: wbdevworld
+          ALERT_PHONE_TOPIC: ${{ secrets.ALERT_PHONE_TOPIC }}

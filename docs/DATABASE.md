@@ -20,7 +20,7 @@ One database belongs to Matlao. No other app reads or writes it, and Matlao read
 | Bookings | `bookings`, `booking_payouts`, `booking_seller_ledger`, `offering_booking_fees` | See M-133. The trigger `bookings_time_free` refuses two paid bookings for one seller and time (M-167) |
 | Rankings and research | `ranking_lists`, `ranking_entries`, `keyword_batches`, `keyword_records` | Each list names its sources |
 | Figures | `analytics_events`, `commerce_events`, `install_counts`, `survey_answers`, `intel_reports` | See the [event dictionary](analytics/EVENTS.md) |
-| Running the app | `jobs`, `platform_settings`, `commercial_settings`, `platform_secrets`, `audit_events`, `schema_migrations` | `jobs` is the queue between the API and the worker |
+| Running the app | `jobs`, `platform_settings`, `commercial_settings`, `platform_secrets`, `audit_events`, `schema_migrations` | `jobs` is the queue between the API and the worker. `ops_signals` and `ops_faults` (M-172) hold what each part last said about itself and what is wrong now; the server's scripts write in the first one too |
 
 ```mermaid
 erDiagram

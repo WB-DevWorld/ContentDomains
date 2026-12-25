@@ -37,6 +37,18 @@ lock="$MATLAO_STATE_DIR/deploy.lock"
 exec 9>"$lock"; flock -n 9 || { echo "Another deployment is running."; exit 0; }
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 status() { printf '%s\n' "$*" > "$MATLAO_STATE_DIR/last-deploy-status.txt"; }
+# M-172: people hear about a release that failed. The helper comes from a release folder, because
+# this script is installed on its own; releases from before M-172 have none.
+tell() {
+  local dir
+  for dir in "${src:-}" "$MATLAO_BUILD_ROOT/src-${current:0:7}"; do
+    [ -n "$dir" ] && [ -f "$dir/scripts/signal.sh" ] || continue
+    MATLAO_COMPOSE_PROJECT=matlao bash "$dir/scripts/signal.sh" "$@" </dev/null || true
+    return 0
+  done
+}
+fault=""
+on_exit() { local rc=$?; [ "$rc" = 0 ] || tell release failed "${sha:0:7} ${fault:-stopped before the switch, see the release log}"; }
 
 git -C "$MATLAO_SRC" fetch -q origin main
 current="$(sed -n 's/^APP_REVISION=//p' "$MATLAO_ENV_FILE" | tail -1)"
@@ -91,12 +103,14 @@ fi
 if [ "$ci_ok" != ok ]; then log "CI for $sha is $ci_ok; not deploying."; status "skipped $sha ci=$ci_ok $(date -u +%FT%TZ)"; exit 0; fi
 log "Deploying $sha (running $current)"
 [ "$dry_run" = 1 ] && { log "Dry run: stopping before any change."; exit 0; }
+trap on_exit EXIT
 # Building images on a nearly full disk could stop every app on this shared server
 # (23 December: 99% full). Wait for space; this does not count as an attempt.
 min_free_mb="${MATLAO_MIN_FREE_MB:-4000}"; [[ "$min_free_mb" =~ ^[0-9]+$ ]] || min_free_mb=4000
 free_mb="$(df -Pm "$MATLAO_BUILD_ROOT" | awk 'NR==2{print $4}')"
 if [ "$free_mb" -lt "$min_free_mb" ]; then
   log "Only $free_mb MB free, $min_free_mb MB needed; not deploying $sha."
+  fault="is waiting for disk space"
   status "waiting for disk space: $free_mb MB free, $min_free_mb MB needed, for $sha $(date -u +%FT%TZ)"; exit 1
 fi
 # A release that stops before the switch (backup, restore check, build) is not in
@@ -142,6 +156,7 @@ sed -i -e "s|^APP_REVISION=.*|APP_REVISION=$sha|" -e "s|^MATLAO_API_IMAGE=.*|MAT
 
 rollback() {
   log "Release failed: $1. Restoring $current."
+  fault="$1, so the version before it was put back"
   cp -p "$MATLAO_ENV_FILE.pre-$short-$stamp" "$MATLAO_ENV_FILE"
   compose_old up -d --no-deps --remove-orphans api worker web </dev/null || true
   status "failed $sha: $1; rolled back to $current $(date -u +%FT%TZ)"
@@ -192,6 +207,8 @@ for path in /api/health/live /api/health/ready; do
 done
 log "Deployed $sha; health and revision verified."
 status "deployed $sha $(date -u +%FT%TZ) recovery_point=$dump"
+tell release ok "$short"
+trap - EXIT
 
 # 5. Keep only the newest releases (running one and the one before it at least). This
 # removes Matlao's own build folders and image tags only, never other projects' images.

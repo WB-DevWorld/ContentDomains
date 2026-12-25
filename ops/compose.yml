@@ -86,6 +86,11 @@ services:
       ACCESSLOBBY_ACCOUNT_URL: ${ACCESSLOBBY_ACCOUNT_URL:-}
       # Optional alerts on 5xx answers (M-067, docs/OPERATIONS.md#logs-request-ids-and-alerts).
       MATLAO_ALERT_WEBHOOK_URL: ${MATLAO_ALERT_WEBHOOK_URL:-}
+      # Alerts by email to the people named in Admin > Alerts (M-172). The API needs the mail settings
+      # too: when the worker has stopped, the API is the one that tells.
+      MATLAO_SMTP_URL: ${MATLAO_SMTP_URL:-}
+      MATLAO_MAIL_FROM: ${MATLAO_MAIL_FROM:-}
+      FORWARDEMAIL_API_TOKEN: ${FORWARDEMAIL_API_TOKEN:-}
       # Optional Prometheus metrics at /api/metrics, bearer token of 24+ characters (M-125).
       MATLAO_METRICS_TOKEN: ${MATLAO_METRICS_TOKEN:-}
       # Optional error reports to the shared GlitchTip (M-125, M-128).

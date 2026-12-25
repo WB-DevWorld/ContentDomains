@@ -25,16 +25,16 @@ These are gaps in evidence. The code may be right.
 | --- | --- | --- | --- | --- |
 | TD-10 | No browser journey tests | Faults reach staging and wait for a person | Five journeys in CI and after each staging release | Now |
 | TD-11 | No automation identity on staging | Signed-in checks wait for the owner | Ask AccessLobby for a staging-only one | Now |
-| TD-12 | GitHub does not enforce the merge rules: no ruleset, auto-merge off. The `Governance` and `Dependency auto-merge` workflows end in `startup_failure` every time: 23 of 23 and 12 of 12 in the latest 100 runs on 24 December | Owner approval and second review are not checked by any machine | The owner's two steps in [DELIVERY.md](../DELIVERY.md#switching-it-on), in that order | Now |
-| TD-13 | No alert when a release or backup fails, or when none has succeeded; no outside check that the site is up | Failures were found by chance ([PR 253](https://github.com/WB-DevWorld/ContentDomains/pull/253), [PR 270](https://github.com/WB-DevWorld/ContentDomains/pull/270)) | Alerts, plus "no success in N hours" | Now |
+| TD-12 | GitHub does not enforce the merge rules: no ruleset, auto-merge off. The check itself was rebuilt so that GitHub starts it (M-172) | Owner approval and second review are checked by hand until the ruleset is on | The owner switches it on, in the order in [delivery](../DELIVERY.md#switching-it-on) | Now |
+| TD-13 | Alerts and an outside check are built (M-172), but nobody is named to hear them, and the server's own copies of the scripts must be installed again | Failures are still found by chance until then | Name the people in Admin › Alerts, send a test, install the scripts ([steps](../OPERATIONS.md#logs-request-ids-and-alerts)) | Now |
 | TD-14 | Staging builds from source; production uses finished images | Staging does not prove the exact production package | Release the same image to both | Later |
 | TD-15 | Migrations are not checked for long locks | A large table could block members | A check in CI, and a rehearsal on production-sized data | Later |
 | TD-16 | Staging's backups are kept only on that server | Loss of the server loses them. Production's are copied elsewhere | Copy off the server, or accept in writing that staging can be lost | Later |
 | TD-17 | The status page and decision log are about 630 KB, with 109 rows still "In review" | Slow starts, wrong statements, conflicts | [R-05](RECOMMENDATIONS.md#r-05) | After the release |
-| TD-70 | The database backup does not hold uploaded originals, and nothing else copies them | A lost bucket loses every original | Version history at the provider, or a second copy | Before opening sign-up |
+| TD-70 | The second copy of uploaded originals is built (M-172) but not switched on | A lost bucket loses every original | The owner chooses a second store; then its bucket and key go into the settings ([steps](../STORAGE.md#the-second-copy-of-members-files)) | Before opening sign-up |
 | TD-71 | GitHub's secret scanning, push protection and Dependabot alerts are off (read from the settings, 24 December) | A leaked key or a new weakness is noticed late | The owner turns them on ([steps](../SECURITY.md#repository-settings-owner-to-enable)) | Now |
 | TD-72 | The public code has no licence file | Nobody else may reuse it, which may not be what is meant | The owner decides; say it in the README | Later |
-| TD-73 | The incident and recovery plan has never been practised | The first time would be the real one | One practice rebuild ([plan](../knowledge/INCIDENT_AND_RECOVERY.md)) | Before opening sign-up |
+| TD-73 | Recovery is written and practised with made-up data (17 seconds, M-172), but not with a real backup on a real empty server | The first real time still holds surprises: server, images, DNS, sign-in | One practice with the owner's keys ([plan](../knowledge/INCIDENT_AND_RECOVERY.md)) | Before opening sign-up |
 
 ## Shop and money
 

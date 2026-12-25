@@ -11,6 +11,7 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/activity` | Page | [code](../../apps/web/src/app/activity/page.tsx) |
 | `/admin` | Page | [code](../../apps/web/src/app/admin/page.tsx) |
 | `/admin/ads` | Page | [code](../../apps/web/src/app/admin/ads/page.tsx) |
+| `/admin/alerts` | Page | [code](../../apps/web/src/app/admin/alerts/page.tsx) |
 | `/admin/articles` | Page | [code](../../apps/web/src/app/admin/articles/page.tsx) |
 | `/admin/bookings` | Page | [code](../../apps/web/src/app/admin/bookings/page.tsx) |
 | `/admin/contact` | Page | [code](../../apps/web/src/app/admin/contact/page.tsx) |

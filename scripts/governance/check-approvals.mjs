@@ -7,12 +7,18 @@
 // with a line "Reviewed-SHA: <head sha>" (second review) or "Approved-SHA: <head sha>" (owner),
 // plus the matching label (ai-review-passed / owner-approved) that re-runs this check. A new
 // commit therefore needs a new approval, whatever happens to labels or workflow runs.
-// The workflow runs this file from the BASE branch with the union of the base and head
-// CODEOWNERS, so a pull request cannot switch off its own gate (pull_request_target, read-only).
+// How it runs (M-172): GitHub no longer starts workflows on pull_request_target in public
+// repositories, so "Governance signal" (no rights, no steps of the pull request) runs on the pull
+// request, and when it ends "Governance" runs from MAIN on workflow_run, or by hand. That run may
+// write commit statuses: it answers "Owner approval" and "Second review" on the exact head commit.
+// Main's own copy of this file and of CODEOWNERS decides, together with the pull request's
+// CODEOWNERS read as text, so a pull request cannot switch off its own gate.
+// Only the pull request's number is taken from outside; everything else is read from GitHub.
 // Dependency bots skip the second review; owner paths still apply to them.
-// Usage in Actions: node scripts/governance/check-approvals.mjs owner|review
-//   env: GITHUB_EVENT_PATH, GH_TOKEN, GITHUB_REPOSITORY, OWNER_PATHS_HEAD (head CODEOWNERS text)
-import { readFileSync, existsSync } from 'node:fs';
+// Usage in Actions: node scripts/governance/check-approvals.mjs   (GH_TOKEN, GITHUB_REPOSITORY)
+//   HEAD_SHA=<sha>  every open pull request to main with this head (from workflow_run)
+//   PR_NUMBER=<n>   one pull request (by hand); --dry-run prints and writes nothing
+import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -57,35 +63,70 @@ export function decide(kind, { labels, paths, author, patterns, sha, comments })
     : { ok: false, note: `This changes owner paths (migrations, money, sign-in, CI or deployment), so it waits for the owner (M-138). After the owner says yes, comment "Approved-SHA: ${sha}" linking her message, and add "${OWNER_LABEL}":\n${list}` };
 }
 
-function api(path) {
-  return JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }));
+export const CONTEXTS = { owner: 'Owner approval', review: 'Second review' };
+
+function api(path, fields) {
+  const args = ['api', path, ...(fields ? ['-X', 'POST', ...Object.entries(fields).flatMap(([k, v]) => ['-f', `${k}=${v}`])] : [])];
+  return JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }));
 }
 
-function allComments(repo, number) {
+/** Every page of a list, or an error: a list cut short could hide an owner path. */
+export function pages(read, path, most) {
   const out = [];
-  for (let page = 1; page <= 20; page++) {
-    const batch = api(`repos/${repo}/issues/${number}/comments?per_page=100&page=${page}`);
+  for (let page = 1; page <= most; page++) {
+    const batch = read(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
     out.push(...batch);
-    if (batch.length < 100) break;
+    if (batch.length < 100) return out;
   }
-  return out;
+  throw new Error(`${path} has more than ${most * 100} entries.`);
+}
+
+/** Old and new name of every changed file: moving a file out of an owner path touches it too. */
+export function changedPaths(files, expected) {
+  // GitHub lists at most 3000 files. Fewer than the pull request has means we did not see them all.
+  if (files.length < expected) throw new Error(`Only ${files.length} of ${expected} changed files could be read.`);
+  return [...new Set(files.flatMap((f) => [f.filename, f.previous_filename]).filter(Boolean))];
+}
+
+/** Both answers for one pull request, on the exact commit that was read. */
+export function judge(read, repo, number) {
+  const pr = read(`repos/${repo}/pulls/${number}`);
+  const sha = pr.head.sha;
+  const codeowners = (ref) => {
+    try { return Buffer.from(read(`repos/${repo}/contents/.github/CODEOWNERS?ref=${ref}`).content, 'base64').toString('utf8'); }
+    catch (error) { if (/HTTP 404/.test(String(error.stderr ?? error.message))) return ''; throw error; }
+  };
+  const main = codeowners(pr.base.ref);
+  if (!ownerPaths(main).length) throw new Error('CODEOWNERS on the base branch is missing or empty.');
+  const patterns = [...new Set([...ownerPaths(main), ...ownerPaths(codeowners(sha))])];
+  const labels = pages(read, `repos/${repo}/issues/${number}/labels`, 5).map((l) => l.name);
+  const comments = pages(read, `repos/${repo}/issues/${number}/comments`, 50);
+  const paths = changedPaths(pages(read, `repos/${repo}/pulls/${number}/files`, 30), pr.changed_files);
+  const input = { labels, paths, author: pr.user?.login || '', patterns, sha, comments };
+  return { sha, open: pr.state === 'open', answers: { owner: decide('owner', input), review: decide('review', input) } };
+}
+
+export function openPullsWith(read, repo, sha) {
+  return pages(read, `repos/${repo}/pulls?state=open&base=main`, 10).filter((pr) => pr.head.sha === sha).map((pr) => pr.number);
 }
 
 function main() {
-  const [kind] = process.argv.slice(2);
-  if (!['owner', 'review'].includes(kind)) { console.error('Usage: check-approvals.mjs owner|review'); process.exitCode = 2; return; }
-  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-  const pr = event.pull_request;
-  if (!pr) { console.log('Not a pull request.'); return; }
-  const repo = process.env.GITHUB_REPOSITORY;
-  const base = existsSync('.github/CODEOWNERS') ? readFileSync('.github/CODEOWNERS', 'utf8') : '';
-  const patterns = [...new Set([...ownerPaths(base), ...ownerPaths(process.env.OWNER_PATHS_HEAD || '')])];
-  const labels = api(`repos/${repo}/issues/${pr.number}/labels`).map(l => l.name);
-  const paths = execFileSync('git', ['diff', '--name-only', '--no-renames', `${pr.base.sha}...${pr.head.sha}`], { encoding: 'utf8' }).split('\n').filter(Boolean);
-  const comments = allComments(repo, pr.number);
-  const { ok, note } = decide(kind, { labels, paths, author: pr.user?.login || '', patterns, sha: pr.head.sha, comments });
-  (ok ? console.log : console.error)(note);
-  if (!ok) process.exitCode = 1;
+  const repo = process.env.GITHUB_REPOSITORY, dry = process.argv.includes('--dry-run');
+  const given = process.env.PR_NUMBER || '', head = process.env.HEAD_SHA || '';
+  if (!(/^\d{1,7}$/.test(given) || /^[0-9a-f]{40}$/.test(head))) { console.error('Set PR_NUMBER or HEAD_SHA.'); process.exitCode = 2; return; }
+  const numbers = given ? [Number(given)] : openPullsWith(api, repo, head);
+  if (!numbers.length) console.log('No open pull request to main has this commit as its last one.');
+  for (const number of numbers) {
+    const { sha, answers } = judge(api, repo, number);
+    for (const kind of ['owner', 'review']) {
+      const { ok, note } = answers[kind];
+      console.log(`#${number} ${CONTEXTS[kind]}: ${ok ? 'yes' : 'not yet'}. ${note}`);
+      if (dry) continue;
+      // "pending" and not "failure" while it waits: nothing is broken, and the pull request still cannot merge.
+      api(`repos/${repo}/statuses/${sha}`, { state: ok ? 'success' : 'pending', context: CONTEXTS[kind], description: note.split('\n')[0].slice(0, 139),
+        ...(process.env.RUN_URL ? { target_url: process.env.RUN_URL } : {}) });
+    }
+  }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

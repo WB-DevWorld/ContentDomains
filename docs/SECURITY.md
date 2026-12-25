@@ -18,7 +18,7 @@ Public product hostnames (for example `matlao.com`, `staging.matlao.com`, `media
 
 ## Repository settings (owner to enable)
 
-In GitHub, Settings › Code security, turn on **Secret scanning** and **Push protection**, so a pushed secret is blocked or reported at once. Also keep Dependabot alerts on.
+In GitHub, Settings › Code security, turn on **Secret scanning** and **Push protection**, so a pushed secret is blocked or reported at once. Also keep Dependabot alerts on. Or run `scripts/github/apply-repo-settings.sh --security --apply` with an admin sign-in; it changes nothing else (M-172). On 25 December 2026 all three were still off.
 
 ## What git history still holds
 

@@ -45,6 +45,8 @@ import {nextUtcDay,pruneWriteLimits,reserveAiArticle} from './content/write-limi
 import {pruneAnalytics} from './analytics/analytics-events.js';
 import {pruneSurveyAnswers} from './surveys/surveys.js';
 import {pruneContactMessages,sendDueContactAnswers} from './contact/contact.js';
+import {alertRelay} from './alerts/channels.js';
+import {reported,signal,startWatch} from './alerts/watch.js';
 import {Alerts,type LogWriter,logEvent,revision,scrub} from './observability.js';
 import {type ErrorReporter,errorReporter} from './error-reporting.js';
 
@@ -518,7 +520,7 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
 /** Minutes to wait before trying a paused job again: 5, 10, 20, then every 30. */
 export function limitBackoffMinutes(pauses:number){return Math.min(30,5*2**Math.max(0,pauses));}
 
-/** Optional alerts for permanent failures and crashes (M-067); off unless MATLAO_ALERT_WEBHOOK_URL is set. */
+/** Alerts for permanent failures and crashes (M-067): the server's webhook when set, and the people named in Admin › Alerts (M-172). */
 let workerAlerts:Alerts|undefined;
 function defaultAlerts(){return workerAlerts??=new Alerts();}
 export type JobObserver={log?:LogWriter;alerts?:Alerts;reporter?:ErrorReporter};
@@ -677,6 +679,8 @@ async function runWorker() {
   const wallet=new WalletService(db,billing);
   const intelligence=new IntelligenceService(db);
   const mail=smtpSender();
+ workerAlerts=new Alerts({relay:alertRelay(db)});
+ const stopWatch=startWatch(db,'worker',()=>logEvent({level:'warn',event:'watch_failed'}));
  await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
  const stop=()=>{stopping=true;};
  process.on('SIGTERM',stop);process.on('SIGINT',stop);
@@ -731,10 +735,22 @@ async function runWorker() {
   // Daily published-price check, only when an admin turned it on (M-032).
   await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));
   // Renewal reminders, grace, move to Free and waiting WooCommerce orders (M-052).
-  if(Date.now()>=nextBilling){await billing.runCycle().catch(()=>process.stderr.write('Billing cycle failed.\n'));await shop.tick().catch(()=>process.stderr.write('Shop payment check failed.\n'));await shopSaves.tick().catch(()=>process.stderr.write('Saved product notices failed.\n'));await promotions.tick().catch(()=>process.stderr.write('Promotion cycle failed.\n'));await ads.tick().catch(()=>process.stderr.write('Ads cycle failed.\n'));await wallet.tick().catch(()=>process.stderr.write('Wallet top-up check failed.\n'));await intelligence.tick().catch(()=>process.stderr.write('Data & Intelligence cycle failed.\n'));await bookings.tick().catch(()=>process.stderr.write('Booking check failed.\n'));nextBilling=Date.now()+300000;}
+  // A check that keeps failing is told to staff (M-172).
+  if(Date.now()>=nextBilling){
+   for(const [name,work,note] of [
+    ['money:plans',()=>billing.runCycle(),'Billing cycle failed.'],['money:shop',()=>shop.tick(),'Shop payment check failed.'],
+    ['money:promote',()=>promotions.tick(),'Promotion cycle failed.'],['money:ads',()=>ads.tick(),'Ads cycle failed.'],
+    ['money:wallet',()=>wallet.tick(),'Wallet top-up check failed.'],['money:data-plans',()=>intelligence.tick(),'Data & Intelligence cycle failed.'],
+    ['money:bookings',()=>bookings.tick(),'Booking check failed.'],
+   ] as [string,()=>Promise<unknown>,string][])await reported(db,name,work,()=>process.stderr.write(note+'\n'));
+   await shopSaves.tick().catch(()=>process.stderr.write('Saved product notices failed.\n'));
+   nextBilling=Date.now()+300000;
+  }
   // Finished jobs older than 30 days, hourly and in small batches. Media processing history
   // stays: upload recovery reads it (M-071).
   if(Date.now()>=nextJobPrune){await db.query("DELETE FROM jobs WHERE id IN (SELECT id FROM jobs WHERE status='completed' AND kind<>'process-media' AND updated_at<now()-interval '30 days' LIMIT 5000)").catch(()=>process.stderr.write('Old jobs could not be pruned.\n'));await pruneAnalytics(db).catch(()=>process.stderr.write('Old analytics events could not be pruned.\n'));await pruneSurveyAnswers(db).catch(()=>process.stderr.write('Old quick-question answers could not be pruned.\n'));await pruneContactMessages(db).catch(()=>process.stderr.write('Old contact messages could not be pruned.\n'));nextJobPrune=Date.now()+3600000;}
+  // M-172: the heartbeat above runs on its own, so this says that the round itself still turns.
+  await signal(db,'worker-loop','ok',{expectMinutes:20});
   nextSweep=Date.now()+60000;
  }
  // Notifications on phones and computers (M-061): every 15 seconds.
@@ -745,7 +761,7 @@ async function runWorker() {
  await new Promise(resolve=>setTimeout(resolve,Math.min(poll,1000)));
  }
  await Promise.all([...laneRuns,edgeRun]);
- }finally{stopping=true;await Promise.allSettled([...laneRuns,edgeRun]);process.off('SIGTERM',stop);process.off('SIGINT',stop);await app.close();}
+ }finally{stopping=true;stopWatch();await Promise.allSettled([...laneRuns,edgeRun]);process.off('SIGTERM',stop);process.off('SIGINT',stop);await app.close();}
 }
 /** Logs and alerts when the worker loop itself stops on an error, then lets it exit (Compose restarts it). */
 export async function reportWorkerCrash(error:unknown,observe:JobObserver={}){

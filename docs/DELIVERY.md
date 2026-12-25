@@ -23,7 +23,9 @@ Owner decisions of 21 December 2026: **M-138** (agent pull requests merge on the
 
 Agents open these pull requests as the owner's own GitHub account, so GitHub cannot record her "review". The `Approved-SHA` comment is the record: an agent writes it only after the owner approves that change in her own words, and links her message. Writing it any other way breaks M-138. Only comments from the repository's owner, members or collaborators count, so strangers on this public repository cannot approve anything.
 
-The `Governance` workflow runs from the base branch (`pull_request_target`) and reads CODEOWNERS from both the base and the pull request, so a pull request cannot switch off its own gate by editing the checker, the workflow or CODEOWNERS. It never runs the pull request's code.
+**How the two answers are given (M-172).** The `Governance signal` workflow runs on the pull request and has no rights. When it ends, `Governance` runs **from `main`**, reads the pull request from GitHub, and writes two commit statuses on its last commit: `Owner approval` and `Second review`. `pending` means it still waits. It reads CODEOWNERS from both `main` and the pull request and never runs the pull request's code, so a pull request cannot switch off its own gate by editing the checker, a workflow or CODEOWNERS. When a list cannot be read in full it gives no answer, and nothing merges. Write the approval comment first and add the label after it: the label starts the check. To ask again by hand: Actions › Governance › Run workflow, with the pull request's number.
+
+What this does not stop: anyone who can push a branch here can write a workflow that posts a status of the same name. It guards against mistakes and against strangers, not against someone who already has write access and means harm. Such a change shows as a change to `.github/`.
 
 ## Dependency updates
 
@@ -33,7 +35,14 @@ Dependabot waits 3 days after a release (14 for majors) before proposing it, so 
 
 The settings that enforce this are GitHub repository settings, which agents in this project cannot change through their connection. `scripts/github/apply-repo-settings.sh --apply` sets them once: a ruleset on `main` with no bypass (pull requests only, no force-push or deletion, the eight required checks), auto-merge, squash merges, deleting merged branches, secret scanning with push protection, vulnerability alerts and Dependabot security updates. Branches need not be up to date before merging, because approvals are tied to exact commits and every merge would otherwise demand fresh ones. Run it without `--apply` first to see the changes. Until it runs, the checks still report but nothing blocks a merge, so agents follow the rules by hand.
 
-Since 2 December 2026 GitHub blocks `pull_request_target` in public repositories unless an Actions event policy allows it, and blocked runs end in `startup_failure` without running. Before the ruleset is applied, the owner adds a policy in Settings › Actions › Policies that allows `pull_request_target` only for `.github/workflows/governance.yml` and `.github/workflows/dependabot-auto-merge.yml` (both read the pull request as data and never run its code). Applying the ruleset first would block every merge, because `Owner approval` and `Second review` would never report.
+**Order (M-172):**
+
+1. `--security --apply` switches on secret scanning, push protection and Dependabot fixes. It stops no pull request, so it can go first.
+2. With M-172 on `main`, one pull request must show both statuses. Every open pull request gets them at its next commit or label, or by hand.
+3. `--apply` switches on the ruleset. Do it when no package of pull requests is halfway, and only require checks whose job is already on `main`.
+4. Prove it: a pull request that touches an owner path without approval must be refused.
+
+Since 2 December 2026 GitHub blocks `pull_request_target` in public repositories unless an Actions event policy allows it. `Governance` no longer uses it. `Dependency auto-merge` still does and does not start, so dependency updates wait for an agent to merge them. RECOMMENDED: leave that so until after the opening. To allow it later, the owner adds a policy in Settings › Actions › Policies for `.github/workflows/dependabot-auto-merge.yml` only.
 
 ## Kill switch
 
@@ -43,6 +52,5 @@ Pause auto-merge (stop writing `Reviewed-SHA` approvals) and tell the owner if, 
 
 - A browser journey suite (Playwright, axe, screenshots at 390/834/1440) in CI and after each staging release, with rollback to the last good image on failure.
 - Staging deploying the exact GHCR image digest that production uses (it rebuilds from source today).
-- Alerts for failed staging releases and backups, and an outside uptime check.
 - Migration linting for locking hazards, and a check that the previous app still runs on the new schema.
 - An in-CI AI review job (needs an API key stored as a repository secret by the owner).

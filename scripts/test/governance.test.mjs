@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ownerPaths, protectedChanges, decide, approvedFor, OWNER_LABEL, REVIEW_LABEL } from '../governance/check-approvals.mjs';
+import { ownerPaths, protectedChanges, decide, approvedFor, judge, changedPaths, pages, openPullsWith, OWNER_LABEL, REVIEW_LABEL } from '../governance/check-approvals.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const patterns = ownerPaths(readFileSync(join(root, '.github', 'CODEOWNERS'), 'utf8'));
@@ -42,4 +42,46 @@ test('every agent change needs the second review; dependency bots are exempt fro
   assert.equal(decide('review', { author: 'dependabot[bot]', labels: [], paths: ['apps/web/package.json'], patterns, sha, comments: [] }).ok, true);
   assert.equal(decide('review', { author: 'github-actions[bot]', labels: [], paths: ['docs/a.md'], patterns, sha, comments: [] }).ok, false);
   assert.equal(decide('owner', { author: 'dependabot[bot]', labels: [], paths: ['.github/workflows/verify.yml'], patterns, sha, comments: [] }).ok, false);
+});
+
+/** GitHub's answers for one pull request, from a table of addresses. */
+function github(over = {}) {
+  const b64 = (text) => ({ content: Buffer.from(text).toString('base64') });
+  const answers = {
+    'repos/o/r/pulls/7': { state: 'open', changed_files: 1, user: { login: 'wbdevworld' }, head: { sha }, base: { ref: 'main' } },
+    'repos/o/r/contents/.github/CODEOWNERS?ref=main': b64('ops/ @x\n'),
+    [`repos/o/r/contents/.github/CODEOWNERS?ref=${sha}`]: b64('# emptied by the pull request\n'),
+    'repos/o/r/issues/7/labels?per_page=100&page=1': [],
+    'repos/o/r/issues/7/comments?per_page=100&page=1': [],
+    'repos/o/r/pulls/7/files?per_page=100&page=1': [{ filename: 'docs/a.md' }],
+    ...over };
+  return (path) => { if (!(path in answers)) throw new Error('HTTP 404 ' + path); return answers[path]; };
+}
+
+test('a bad change is refused: owner path, emptied CODEOWNERS, moved file, no review', () => {
+  assert.deepEqual(Object.values(judge(github(), 'o/r', 7).answers).map((a) => a.ok), [true, false]);
+  const files = (...list) => ({ 'repos/o/r/pulls/7/files?per_page=100&page=1': list });
+  assert.equal(judge(github(files({ filename: 'ops/compose.yml' })), 'o/r', 7).answers.owner.ok, false, 'main decides which paths wait for the owner');
+  assert.equal(judge(github(files({ filename: 'docs/compose.yml', previous_filename: 'ops/compose.yml' })), 'o/r', 7).answers.owner.ok, false);
+  const approved = { ...files({ filename: 'ops/compose.yml' }),
+    'repos/o/r/issues/7/labels?per_page=100&page=1': [{ name: OWNER_LABEL }, { name: REVIEW_LABEL }],
+    'repos/o/r/issues/7/comments?per_page=100&page=1': [said('Approved-SHA', sha), said('Reviewed-SHA', sha)] };
+  assert.deepEqual(Object.values(judge(github(approved), 'o/r', 7).answers).map((a) => a.ok), [true, true]);
+});
+
+test('when something cannot be read in full there is no answer, so nothing merges', () => {
+  assert.throws(() => changedPaths([{ filename: 'a' }], 2), /Only 1 of 2/);
+  assert.throws(() => pages(() => Array(100).fill({}), 'x', 2), /more than 200/);
+  assert.throws(() => judge(github({ 'repos/o/r/contents/.github/CODEOWNERS?ref=main': { content: '' } }), 'o/r', 7), /missing or empty/);
+  assert.deepEqual(openPullsWith(() => [{ number: 1, head: { sha } }, { number: 2, head: { sha: old } }], 'o/r', sha), [1]);
+});
+
+test('the workflow with rights runs main only, and the one on the pull request has no rights', () => {
+  const read = (name) => readFileSync(join(root, '.github/workflows', name), 'utf8');
+  const strong = read('governance.yml'), weak = read('governance-signal.yml');
+  assert.doesNotMatch(strong.replace(/^\s*#.*$/gm, ''), /pull_request/);
+  assert.match(strong, /ref: main/);
+  assert.match(weak, /permissions: \{\}/);
+  assert.doesNotMatch(weak, /uses:|secrets\./);
+  assert.match(strong, new RegExp(`workflows: \\[${weak.match(/^name: (.*)$/m)[1]}\\]`));
 });

@@ -2097,3 +2097,14 @@ The owner asked for everything that does not need them to be finished. These are
 - **Free sellers' service pages open.** The page of a service that Free shows on the profile answered "not found" to everyone else; it now follows the same rule as the profile (M-131).
 - Kept from M-116: a search never reads every post. Migration 0128 adds the indexes for services.
 - Alternative left out: a separate search engine, which is another server to run for a catalogue this small.
+
+## M-172 · 25 December 2026 · Failures are told, files get a second copy, and GitHub can check the merge rules
+
+**Authority:** the owner's instruction on 25 December 2026 to build, merge and deploy on staging the roadmap's points P0-3 (hear about failures), P0-4 (protect files, practise recovery) and P0-6 (enforce the merge rules). matlao.com is not included. The owner still chooses who is told, the second store and its cost, and switches on the GitHub settings.
+
+- **Matlao watches itself.** The API and the worker each tell when the other has stopped. Release, backup and file copy scripts write how they went into the database, and one place decides what is a fault and tells it once. Alternative left out: each script sending its own message, which needs secrets on the host and cannot notice a job that never ran.
+- **People are named in Admin › Alerts**, not in a settings file, so the owner can change them without a server. Email and the free phone app ntfy; WhatsApp and SMS need a paid service and were left out.
+- **A check from outside runs in GitHub Actions** and opens one issue. GitHub starts it late at times, so it is a safety net and not the main monitor.
+- **The second copy of files is a copy, not only version history at the provider.** Version history does not help when the account or the bucket itself is lost. Deleted files are kept for 30 days, then removed for good.
+- **Recovery is a script that is rehearsed**, every Monday and when it changes, on made-up data with every table compared. It refuses a server that already holds data, and leaves the worker off.
+- **The merge checks no longer use `pull_request_target`.** A workflow without rights on the pull request starts one that runs from `main` and writes the two answers as commit statuses. This replaces the workflow part of M-138; the rules themselves are unchanged. Dependency auto-merge stays off.

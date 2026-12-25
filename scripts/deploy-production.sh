@@ -180,8 +180,10 @@ rollback_record="$MATLAO_STATE_DIR/rollback-pre-$short-$stamp.txt"
 printf 'previous_revision=%s\nprevious_env=%s\nrecovery_point=%s\n' "$current" "$prev_env" "$dump" > "$rollback_record"
 mv "$candidate" "$MATLAO_ENV_FILE"
 compose_new() { compose_for "$src" "$MATLAO_ENV_FILE" "$@"; }
+tell() { [ ! -f "$src/scripts/signal.sh" ] || MATLAO_COMPOSE_PROJECT="$project" bash "$src/scripts/signal.sh" "$@" </dev/null || true; } # M-172
 rollback() {
   log "Release failed: $1."
+  tell release failed "$short $1"
   if [ "$first_install" = 1 ]; then
     compose_new stop api worker web </dev/null || true
     printf 'failed first install %s: %s %s\n' "$sha" "$1" "$(date -u +%FT%TZ)" > "$MATLAO_STATE_DIR/last-deploy-status.txt"
@@ -221,6 +223,7 @@ for path in /api/health/live /api/health/ready; do
 done
 printf 'deployed %s %s recovery_point=%s\n' "$sha" "$(date -u +%FT%TZ)" "$dump" > "$MATLAO_STATE_DIR/last-deploy-status.txt"
 log "Deployed $sha to $project; health and revision verified."
+tell release ok "$short"
 if [ "$first_install" = 0 ]; then
   log "Rollback: $0 --rollback $rollback_record --yes-production"
 else

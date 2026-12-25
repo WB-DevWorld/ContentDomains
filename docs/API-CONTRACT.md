@@ -517,6 +517,14 @@ Staff capability is an operator-assigned identity grant, independent of plan.
 - POST /admin/reports/:id/resolve records a staff disposition and note.
 - POST /admin/place-requests/:id/approve requires confirmedFine:true and evidence;
   it may merge an existing approved locality or create a reviewed fine locality.
+- GET /admin/alerts (admin role only, M-172) -> {faults:[{key,message,since,toldAt,overAt}],
+  parts:[{name,label,state:"ok"|"failed",detail,heardAt,okAt}],
+  channels:{emails,phoneTopic},emailReady,webhook}. Faults that are over stay for 30 days.
+- PUT /admin/alerts/channels with {emails:[at most 5],phoneTopic:string|null}: a recent
+  password, an audit entry with the number of people only. A topic has 20 to 64 letters,
+  digits, - or _.
+- POST /admin/alerts/test -> 202 {started:true}. The next check tells it as a real fault.
+- GET /health/watch (public) -> {status:"ok"|"attention"|"not_watching",unheard:boolean}.
 - GET /admin/settings/articles (admin role only) -> {settings,version,saved,
   updatedAt,pricesCheckedOn,transcription,typicalArticle,options,worker,health,
   lastThirtyDays}. health counts article jobs by kind and status (waiting,
