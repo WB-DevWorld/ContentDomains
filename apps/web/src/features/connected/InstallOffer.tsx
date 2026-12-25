@@ -76,13 +76,13 @@ function subscribe(update: () => void) {
 function snapshot() {
   const now = Date.now();
   const state = { now, standalone: standalone(), installedAt: storedTime(read(storageKeys.installedAt), now, "installed"), hiddenUntil: storedTime(read(storageKeys.hiddenUntil), now, "hidden", settings.hideDays), online: navigator.onLine };
-  return JSON.stringify({ route: currentRoute(), installed: isInstalled(state), hiddenUntil: state.hiddenUntil, online: state.online, computer: isComputer({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints }), settings });
+  return JSON.stringify({ route: currentRoute(), installed: isInstalled(state), lookedAround: read(storageKeys.lookedAround) !== null, hiddenUntil: state.hiddenUntil, online: state.online, computer: isComputer({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints }), settings });
 }
 
-const serverSnapshot = JSON.stringify({ route: "browser-menu", installed: true, hiddenUntil: null, online: true, computer: false, settings: DEFAULT_SETTINGS });
+const serverSnapshot = JSON.stringify({ route: "browser-menu", installed: true, lookedAround: false, hiddenUntil: null, online: true, computer: false, settings: DEFAULT_SETTINGS });
 
 function useInstall() {
-  return JSON.parse(useSyncExternalStore(subscribe, snapshot, () => serverSnapshot)) as { route: InstallRoute; installed: boolean; hiddenUntil: number | null; online: boolean; computer: boolean; settings: InstallSettings };
+  return JSON.parse(useSyncExternalStore(subscribe, snapshot, () => serverSnapshot)) as { route: InstallRoute; installed: boolean; lookedAround: boolean; hiddenUntil: number | null; online: boolean; computer: boolean; settings: InstallSettings };
 }
 
 type GuideMode = "install" | "phone";
@@ -192,11 +192,14 @@ export default function InstallOffer() {
   const dataSaver = useDataSaver();
   const install = useInstall();
   const { settings: switches } = install;
-  const state = { now: Date.now(), standalone: false, installedAt: null, hiddenUntil: install.hiddenUntil, online: install.online };
-  const visible = switches.bar && !install.installed && showsOffer({ ...state, pathname });
+  const state = { now: Date.now(), standalone: false, installedAt: null, hiddenUntil: install.hiddenUntil, online: install.online, lookedAround: install.lookedAround };
+  const arrivedOn = useRef(pathname);
+  useEffect(() => { if (pathname !== arrivedOn.current && read(storageKeys.lookedAround) === null) { write(storageKeys.lookedAround, "1"); notify(); } }, [pathname]);
   // Moments count only while the offer is not hidden, so a hidden bar does not use them up.
   // A post submitted in Studio is shown on the post page that follows.
-  const moment = useMoment(switches.bar && switches.moments && !install.installed && showsOffer({ ...state, pathname: "/" }));
+  const moment = useMoment(switches.bar && switches.moments && !install.installed && showsOffer({ ...state, lookedAround: true, pathname: "/" }));
+  // Saving, following or posting is doing something too.
+  const visible = switches.bar && !install.installed && showsOffer({ ...state, lookedAround: install.lookedAround || moment !== null, pathname });
   const place: InstallPlace = moment ? "moment" : "bar";
   useEffect(() => { if (visible) count("shown", place); }, [visible, place]);
   if (install.installed) return null;

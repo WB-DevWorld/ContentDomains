@@ -166,6 +166,13 @@ POST /posts body:
 }
 ```
 
+collectionId may be null or left out (M-174): the post then goes in the account's own
+"My work" collection, which is made with the post if it does not exist yet.
+
+GET /studio/draft returns {draft,start}. start holds {collectionId,place} from the
+account's newest post, each null when there is none or it can no longer be used; a collection that is not public is left out. A new
+post in Studio begins with them; nothing is stored until the member changes something.
+
 Response {post} begins processing. Retrying the same request body with the same
 clientRequestId returns the existing post; a different body conflicts.
 
@@ -327,6 +334,13 @@ When nothing matches in the place that was named, results come from around it: t
 measured from the edge of a city. `nearby: { place, withinKm? }` names the place that had nothing; `withinKm` is left out for
 the first step. When there is nothing there either, `nothingNear: { place, withinKm? }` says what was looked at, without
 `withinKm` for a region, country, part of the world or a place without a map position. Only places with a public post or an active service are looked at.
+`maxPrice` (cedis) and `home=1` (M-173) keep the services, and the posts with an attached service, that
+cost that much or less or come to the client. Both are also read from the words ("home service braids
+under 500 cedis"); `filters: { maxPrice, homeVisits }` names what is in force. A search that finds nothing
+is tried again, at most seven times: with near spellings, with fewer words, then without the price, then
+without the home visit. `note: { corrected?, leftOut? }` says what was searched instead. A place Matlao
+knows and the only look or trade named are never left out, and neither is a filter that was chosen.
+When a second try finds something the answer has `note` and no `nothingNear`; when none does, `nothingNear` and no `note`.
 area matches a place name or its parent exactly. Blocked accounts, unpublished
 posts and posts that are still processing, failed or removed are left out.
 Continuation uses the published time and post id. The first page also returns
@@ -400,7 +414,7 @@ links) and promotionCampaigns the member paid for (post, targeting, budget, stat
 delivery totals, refund outcome). Commerce events are counts only and not exported.
 It also carries (EA-054) bookings {asClient (with the member's own note), asSeller (paid
 bookings, the seller's side only, no client note or identity), payout (business name, kind,
-bank, last four digits; no booking-link key), owedToMatlao (ledger), owedPayments},
+bank, last four digits; no booking-link key), team, clientsAtOnce, hours, daysOff, owedToMatlao (ledger), owedPayments},
 adSponsorships the member paid for, and intelligence {subscription, invoices (as issued,
 no payment links)}.
 GET /me/deletion returns {deletion:{requestedAt,dueAt}|null}. POST /me/deletion with
@@ -502,6 +516,12 @@ POST /enquiries:
 {clientRequestId,offeringId,postId?,message} -> {enquiry}.
 When postId is supplied the offering must actually be an eligible active
 attachment on that post. The recipient is derived from the offering.
+Without offeringId the enquiry is about a look (postId) or a person (accountId) (M-173). The recipient
+must take questions, and offering in the answer then only names the look or "General question".
+
+A post's author and a profile's account carry `takesAsks: true` when they take questions.
+GET and PUT /me/asks {open} hold the member's own choice. Managed accounts take no messages.
+A service offering has `homeVisits`, true when the seller goes to the client.
 
 GET /enquiries -> {items}; GET /enquiries/:id -> {enquiry:{...,messages}}.
 POST /enquiries/:id/replies uses {clientRequestId,message}, not /messages.
@@ -1269,7 +1289,10 @@ Any member with an active service can take bookings. Money goes to the seller's 
 - `PUT /api/bookings/payout` (owner, recent password): `{ settlementKind: 'bank'|'mobile_money', bankCode, accountNumber, businessName }` creates the Paystack subaccount (a labelled test record on simulated staging).
 - `PUT /api/bookings/services/:offeringId` `{ salonPercent?, homePercent? }` (percent of the service price, such as 20 or 12.5; within the admin range; a set percentage means that visit is offered; home must be higher when both). The service needs a price above zero (409 otherwise). · `DELETE` turns bookings off. A service itself cannot be created or edited without a price (`POST`/`PATCH /api/offerings`, 400).
 - `POST /api/bookings` `{ offeringId, mode: 'salon'|'home', startsAt, note?, linkKey?, acceptRules: true, clientRequestId }`: returns the booking with `feeBps` and `paymentUrl` (Paystack) or, on staging, `actions: ['simulate', …]`. Idempotent per `clientRequestId`. 409 when the seller's bookings are paused for unpaid debt. Matlao's fee (`matlaoDueMinor` on seller rows) is worked out from the service price; the split's `transaction_charge` (`matlaoFeeMinor`) takes it from the booking fee as far as it goes (leaving `paystackChargeRoomBps` for Paystack when the seller bears its charge) plus earlier debt (`debtRecoveredMinor`); the rest is added to what the seller owes.
-- One client per seller's time (M-167). A booking holds the service's length from `startsAt` (one hour when the service has none), across all of the seller's services. An overlapping `POST /api/bookings` answers 409 and charges nothing. An unpaid booking holds its time only while its payment window is open, plus 5 minutes for a payment reported late. A payment that arrives later, when someone else has the time, is recorded as `declined` and refunded in full (`payment=taken`); it never becomes a second booking.
+- One client per seller's time by default (M-167). A booking holds the service's length from `startsAt` (one hour when the service has none), across all of the seller's services. An overlapping `POST /api/bookings` answers 409 and charges nothing. An unpaid booking holds its time only while its payment window is open, plus 5 minutes for a payment reported late. A payment that arrives later, when someone else has the time, is recorded as `declined` and refunded in full (`payment=taken`); it never becomes a second booking.
+- Several clients at once (M-169, plans from `capacityFromPlan`, Pro to start). `PUT /api/bookings/services/:offeringId` also takes `capacity: { teamSize, clientsAtOnce, peoplePerClient }` (1 to `maximumTeam`; 403 on a lower plan; left out, the saved numbers stay). `teamSize` is one number for the whole account. At every moment a service has at most `clientsAtOnce` bookings and all of the seller's bookings need at most `teamSize` people. On a lower plan the saved numbers wait and one client at a time counts. `GET /api/bookings/seller` adds `capacity { allowed, plans, maximum, teamSize, defaultMinutes }`, and `durationMinutes`, `clientsAtOnce` and `peoplePerClient` to each service.
+- Opening hours and days off (M-170, plans from `hoursFromPlan`, Plus to start). `PUT /api/bookings/schedule` `{ timeZone, finishByClose, closedOnHolidays, days }`: seven days, Sunday first, each `null` (closed) or `{ opens, closes, breakFrom, breakTo }` as "08:00". `DELETE` removes the hours. `POST /api/bookings/days-off` `{ from, to?, note? }` and `DELETE /api/bookings/days-off/:id`. Each answers with the same view as `GET /api/bookings/seller`, whose `schedule` holds the hours, `daysOff[]` (with the number of bookings already on them) and the coming public `holidays[]`. Existing bookings stay. Hours saved on a higher plan still hold after a step down and can then only be removed. `POST /api/bookings` outside them answers 409 with the reason and charges nothing.
+- `GET /api/bookings/availability?offeringId=&startsAt=` (signed in): `{ hours: { timeZone, days, closed[] }, time: { open, placesLeft, yours, reason, endsAt, nextOpenAt } }`; `yours` means the caller already holds that time, and then no other time is offered; `time` is `null` without `startsAt`. `nextOpenAt` looks up to 31 days ahead. It never says who booked or why the seller is off.
 - `POST /api/bookings/:id/simulate` (staging only) · `POST /api/bookings/:id/steps` `{ action, reason? }`: seller `confirm`, `decline` (reason, refund), `cancel` (reason, refund), `complete`, `client_no_show`; client `cancel` (fee kept), `report_no_show` (reason, goes to staff).
 - `GET /api/bookings/paystack/callback?reference=` verifies with Paystack and redirects to `/bookings/?payment=paid|taken|pending|review`. Paystack webhooks for bookings arrive on `/api/billing/paystack/webhook`.
 - Staff: `GET /api/admin/bookings`, `PUT /api/admin/bookings/settings` (admin, recent password; key `bookings`), `POST /api/admin/bookings/:id/steps` `{ action: 'seller_no_show'|'client_kept'|'check_payment'|'retry_refund'|'mark_refunded', note }`, `POST /api/admin/bookings/sellers/:sellerId/owed` (admin, recent password) `{ amountMinor, note }` changes what a seller owes (positive adds, negative reduces). `GET /api/admin/bookings` adds `owing[]`.

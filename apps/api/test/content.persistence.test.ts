@@ -37,7 +37,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     // 0059 (wallet, deactivation) needs tables this file does not load; only these columns are read here.
     if (name === '0010_account_profiles.sql') await pg.exec('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_at timestamptz, ADD COLUMN IF NOT EXISTS deactivated_by text');
@@ -832,9 +832,11 @@ test('explore lists published posts by default and continues after its anchor', 
   assert.equal((await content.searchPublic({ area: 'Missing neighbourhood' }, outsider.accountId)).posts.some((post: { id: string }) => post.id === newer.post.id), false);
   assert.equal(open.places.some((place: { name: string }) => place.name === 'Test neighbourhood A'), true);
   await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [older.post.id]);
-  assert.equal((await content.searchPublic({ q: 'Older explore discovery' }, outsider.accountId)).posts.length, 0);
+  const withoutOlder = await content.searchPublic({ q: 'Older explore discovery' }, outsider.accountId);
+  assert.equal(withoutOlder.posts.some((post: { id: string }) => post.id === older.post.id), false);
+  assert.deepEqual(withoutOlder.note, { leftOut: ['older'] }, 'M-173: the word nothing matches is left out, and named');
   await sql.query("UPDATE posts SET status='failed' WHERE id=$1", [hidden.post.id]);
-  assert.equal((await content.searchPublic({ q: 'Unpublished explore discovery' }, outsider.accountId)).posts.length, 0);
+  assert.equal((await content.searchPublic({ q: 'Unpublished explore discovery' }, outsider.accountId)).posts.some((post: { id: string }) => post.id === hidden.post.id), false);
   await sql.query("UPDATE posts SET status='published' WHERE id=$1", [older.post.id]);
   await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [creator.accountId, outsider.accountId]);
   try {
@@ -1071,6 +1073,64 @@ test('hydration rechecks publication, blocks and follows without skipping the ne
     await sql.query('DELETE FROM account_follows WHERE follower_account_id=$1 AND followee_account_id=$2', [viewer.accountId, provider.accountId]);
   });
   await engagement.setFollow(viewer, provider.accountId, true);
+});
+
+test('a first post without a collection goes in "My work", made once and only with the post (M-174)', async () => {
+  const starter = actor('Free', 'First poster');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [starter.accountId, starter.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [starter.identityId, 'https://identity.example.test', starter.identityId, starter.accountId, starter.displayName]);
+  const input = async (extra: Record<string, unknown> = {}) => ({
+    clientRequestId: randomUUID(), collectionId: null, domainId: 'hair', placeId: firstPlace, mediaIds: [await media(starter)],
+    narrationId: await media(starter, 'audio', 60), narrationVisibility: 'public', caption: '', rightsConfirmed: true, ...extra,
+  });
+  const names = async () => (await content.listCollections(starter)).items.map((item: { name: string }) => item.name);
+  assert.deepEqual((await content.readDraft(starter)).start, { collectionId: null, place: null });
+  // The 60-second rule still holds, and a refused post leaves no collection behind.
+  await assert.rejects(async () => content.createPost(starter, await input({ narrationId: await media(starter, 'audio', 20) })));
+  assert.deepEqual(await names(), []);
+
+  const first = await input();
+  const { post } = await content.createPost(starter, first);
+  assert.equal((await content.createPost(starter, first)).post.id, post.id);
+  const { collectionId: _none, ...without } = await input();
+  await content.createPost(starter, without);
+  assert.deepEqual(await names(), ['My work']);
+  const own = (await content.listCollections(starter)).items[0]!.id;
+  const used = await sql.query<{ collection_id: string }>('SELECT DISTINCT collection_id FROM posts WHERE account_id=$1', [starter.accountId]);
+  assert.deepEqual(used.rows.map((row: any) => row.collection_id), [own]);
+  // Someone else's collection is still refused.
+  await assert.rejects(async () => content.createPost(starter, await input({ collectionId })), /collection owned/);
+});
+
+test('a new draft starts with the collection and place of the newest post, while both can be used (M-174)', async () => {
+  const maker = actor('Free', 'Returning poster');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [maker.accountId, maker.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [maker.identityId, 'https://identity.example.test', maker.identityId, maker.accountId, maker.displayName]);
+  const older = await publishedPost(maker, { placeId: firstPlace });
+  await sql.query("UPDATE posts SET created_at=now()-interval '1 day' WHERE id=$1", [older.post.id]);
+  const braids = (await content.createCollection(maker, { name: 'Braids' })).collection.id;
+  const newest = await publishedPost(maker, { placeId: secondPlace, collectionId: braids });
+  const { draft, start } = await content.readDraft(maker);
+  assert.equal(draft, null);
+  assert.equal(start.collectionId, braids);
+  assert.deepEqual(start.place, { id: secondPlace, name: 'Test neighbourhood B', parentName: 'Test city', countryCode: 'GH' });
+  // Another account gets nothing from it.
+  assert.notEqual((await content.readDraft(outsider)).start.collectionId, braids);
+  // A place that can no longer be used is not offered.
+  await sql.query("UPDATE places SET status='retired' WHERE id=$1", [secondPlace]);
+  assert.equal((await content.readDraft(maker)).start.place, null);
+  await sql.query("UPDATE places SET status='approved' WHERE id=$1", [secondPlace]);
+  // A collection that is not public is not filled in, because a new post in it is public.
+  await sql.query("UPDATE collections SET visibility='private' WHERE id=$1", [braids]);
+  assert.equal((await content.readDraft(maker)).start.collectionId, null);
+  const inPrivate = await content.createPost(maker, await postInput(maker, { collectionId: braids }));
+  assert.equal((await sql.query<{ visibility: string }>('SELECT visibility FROM posts WHERE id=$1', [inPrivate.post.id])).rows[0].visibility, 'public');
+  await content.deletePost(maker, inPrivate.post.id);
+  await sql.query("UPDATE collections SET visibility='public',deleted_at=now() WHERE id=$1", [braids]);
+  assert.equal((await content.readDraft(maker)).start.collectionId, null);
+  // A deleted post no longer decides.
+  await content.deletePost(maker, newest.post.id);
+  assert.equal((await content.readDraft(maker)).start.place?.id, firstPlace);
 });
 
 test('a studio draft stays with its owner, conflicts by generation, and discard leaves media in place', async () => {
@@ -1687,6 +1747,13 @@ test('a place is found anywhere in the world, by its city, region, country or pa
   // Letters without a plain form and emoji never fail a search or hide what is there.
   for (const q of ['Sacré-Cœur', 'Aʋegame', 'Đà Nẵng', 'Gießen', 'constructor', '__proto__', '\u0301', '\uFE0F']) await worldwide.searchPublic({ q: `braids ${q}` }, outsider.accountId);
   assert.deepEqual(await search('✂️ testema ❤️'), inside);
+  // With a word nothing has (M-173): results say what was left out, an empty page where was looked, never both.
+  // The place itself is never the word left out, also when it is a country or has small words in its name.
+  await place(['Isle of Testing', 'Island Region', 'Island Region', 'SH', -15.7, -5.7, { population: 9_000 }]);
+  const both = async (q: string) => { const { posts, note, nothingNear } = await worldwide.searchPublic({ q: `zanzitwist ${q}`, limit: '50' }, outsider.accountId) as any; return [posts.length, note, nothingNear?.place]; };
+  await at(suburb);
+  for (const q of ['qqwwxx testema', 'qqwwxx in ghana']) assert.deepEqual(await both(q), [1, { leftOut: ['qqwwxx'] }, undefined], q);
+  for (const [q, name] of [['grandville', 'Grandville, United Kingdom'], ['nigeria', 'Nigeria'], ['isle of testing', 'Isle of Testing, St. Helena']]) assert.deepEqual(await both(`qqwwxx ${q}`), [0, undefined, name], q);
   // "Ghana braids" is a style; a place alone finds what is in it and is never widened.
   await at(suburb);
   const alone = async (q: string) => (await worldwide.searchPublic({ q, limit: '50' }, outsider.accountId) as any);
@@ -1786,7 +1853,8 @@ test('search matches words, their start, collection, place and author names, and
   assert.deepEqual(await ids('zebrawave'), [words.post.id]);
   assert.deepEqual(await ids('ZEBRA'), [words.post.id], 'the start of a word matches, any case');
   assert.deepEqual(await ids('zebrawave wash'), [words.post.id], 'every word must match');
-  assert.deepEqual(await ids('zebrawave marmalade'), []);
+  // M-173: a word nothing matches is left out and named; a private transcript still gives nothing away.
+  assert.deepEqual((await content.searchPublic({ q: 'zebrawave marmalade' }, outsider.accountId)).note, { leftOut: ['marmalade'] });
   assert.deepEqual(await ids('quillfeather'), [words.post.id], 'a public transcript is searched');
   assert.deepEqual(await ids('marmalade'), [], 'a private transcript never is');
   assert.ok((await ids('Test collection')).includes(words.post.id), 'collection names match');

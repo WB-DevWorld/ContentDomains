@@ -8,6 +8,10 @@ import { placeKey } from './place-key.js';
 /** Words that say nothing about what or where; dropped when other words remain. */
 const FILLER = new Set(['a', 'an', 'the', 'and', 'or', 'in', 'at', 'on', 'for', 'of', 'to', 'by', 'with', 'near', 'nearby', 'around', 'me', 'my', 'who', 'does', 'do', 'anywhere', 'worldwide']);
 
+/** Everything here is about hair, and these say how people feel or what they want: also dropped when other words remain (M-173). */
+const ASIDES = new Set(['hair', 'hairs', 'hairstyle', 'hairstyles', 'hairdo', 'style', 'styles', 'best', 'good', 'nice', 'beautiful', 'cheap', 'affordable', 'price', 'prices', 'cost', 'costs',
+  'how', 'much', 'is', 'are', 'i', 'im', 'want', 'need', 'looking', 'find', 'get', 'someone', 'somebody', 'person', 'people', 'can', 'that', 'please', 'latest', 'done', 'place', 'places', 'where', 'what', 'maker', 'makers']);
+
 /** Trade words whose posts and services use other words. A trailing * matches the start of a word. */
 const RELATED: [RegExp, string[]][] = [
   [/^(?:locs?|dreads?|dreadlocks?|locticians?)$/, ['loc', 'locs', 'dread*', 'loctician*']],
@@ -15,7 +19,20 @@ const RELATED: [RegExp, string[]][] = [
   [/^barber(?:s|ing|shop|shops)?$/, ['barber*', 'haircut*', 'fade*']],
   [/^(?:hair)?(?:stylists?|dressers?|dressing)$/, ['stylist*', 'hairstylist*', 'hairdress*', 'salon*']],
   [/^wigs?$/, ['wig', 'wigs', 'wigmak*']],
+  // M-173: other everyday words for the same thing.
+  [/^(?:salons?|saloons?)$/, ['salon*', 'stylist*', 'hairstylist*', 'hairdress*']],
+  [/^(?:hair)?cuts?$/, ['cut', 'cuts', 'haircut*', 'lowcut*', 'fade*', 'trim*']],
+  [/^rastas?$/, ['rasta*', 'braid*']],
+  [/^plait(?:s|ed|ing|er|ers)?$/, ['plait*', 'braid*', 'cornrow*']],
+  [/^(?:kids?|child|childrens?|girls?|boys?)$/, ['kid', 'kids', 'child', 'children*', 'girl', 'girls', 'boy', 'boys', 'school*']],
+  [/^(?:mens?|man|mans|guys?|gents?|males?)$/, ['men', 'mens', 'man', 'guy', 'guys', 'gents', 'gentlemen', 'male', 'barber*']],
+  [/^(?:colou?r(?:s|ing|ed)?|dye(?:s|d|ing)?|tint(?:s|ed|ing)?|highlights?)$/, ['colour*', 'color*', 'dye*', 'tint*', 'highlight*']],
+  [/^(?:treatments?|conditioning|condition(?:er)?|steaming)$/, ['treatment*', 'condition*', 'steam*']],
+  [/^(?:perms?|perming|relax(?:er|ers|ed|ing)|retouch(?:ing)?)$/, ['perm', 'perms', 'relax*', 'retouch*']],
 ];
+
+/** Words for the trade itself: anyone who offers a service in hair is one (M-173). */
+export const isTradeWord = (typed: string) => /^(?:(?:hair)?(?:stylists?|dressers?)|salons?|saloons?)$/.test(typed);
 
 /** "braider", "braiding", "braided" and "braids" all start with "braid". Short words stay whole. */
 function stem(word: string): string {
@@ -43,7 +60,8 @@ export const typedWords = (q: string): string[] =>
 export function searchWords(q: string): SearchWord[] {
   const all = typedWords(q);
   const telling = all.filter((word) => !FILLER.has(word));
-  return [...new Set(telling.length ? telling : all)].slice(0, 8)
+  const wanted = telling.filter((word) => !ASIDES.has(word));
+  return [...new Set(wanted.length ? wanted : telling.length ? telling : all)].slice(0, 8)
     .map((typed) => {
       const plain = withoutAccents(typed);
       const forms = RELATED.find(([pattern]) => pattern.test(plain ?? typed))?.[1] ?? [...(plain ? [stem(plain) + '*'] : []), stem(typed) + '*'];
@@ -63,5 +81,5 @@ export function wordStyles({ forms }: SearchWord): string[] {
     forms.some((form) => (form.endsWith('*') ? part.startsWith(form.slice(0, -1)) : part === form))));
 }
 
-/** A word for a style or a trade ("braider", "bob wig", "locs"): never read as a place on its own. */
-export const isTradeWord = (word: SearchWord) => wordStyles(word).length > 0 || RELATED.some(([pattern]) => pattern.test(word.plain ?? word.typed));
+/** A word for a look, a trade or who it is for ("braider", "bob", "locs", "kids"): never read as a place on its own. */
+export const isLookWord = (word: SearchWord) => wordStyles(word).length > 0 || RELATED.some(([pattern]) => pattern.test(word.plain ?? word.typed));

@@ -1,7 +1,7 @@
 import type { SqlClient } from '../database.js';
 import { distanceMeters, PLACE_SOURCES } from '../places/places-import.js';
 import { placeKey } from './place-key.js';
-import { isTradeWord, typedWords, type SearchWord } from './search-words.js';
+import { isLookWord, typedWords, type SearchWord } from './search-words.js';
 
 // M-171: which place the words of an Explore search mean, anywhere in the world, and which places
 // people use in it and around it. "braids tema" means the city in Greater Accra, not a village of
@@ -96,7 +96,7 @@ function phrasesOf(tokens: ReturnType<typeof tokensOf>, words: SearchWord[]): Ph
       const run = tokens.slice(start, end);
       if (run.some((token) => !token.key)) break;
       if (run.every((token) => token.word < 0)) continue;
-      if (run.length === 1 && isTradeWord(words[run[0].word])) continue;
+      if (run.length === 1 && isLookWord(words[run[0].word])) continue;
       phrases.push({ key: run.map((token) => token.key).join(' '), start, end });
     }
   }
@@ -154,7 +154,7 @@ export class SearchPlaces {
     const area = await this.area(candidate, [...covered], home ?? HOME_COUNTRY);
     // A name of one or two letters before a word nothing explains may be the start of another name: "da nang" is not Da.
     const next = tokens[candidate.end]?.word ?? -1;
-    const half = candidate.key.length <= 2 && next >= 0 && !covered.has(next) && !isTradeWord(words[next]);
+    const half = candidate.key.length <= 2 && next >= 0 && !covered.has(next) && !isLookWord(words[next]);
     return { ...area, sure: !half && (candidate.scope !== 'place' || people(candidate.place) > UNLISTED || covered.size > 1) };
   }
 
