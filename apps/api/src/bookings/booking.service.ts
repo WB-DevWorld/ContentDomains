@@ -276,6 +276,8 @@ export class BookingService {
        ON CONFLICT(offering_id) DO UPDATE SET enabled=excluded.enabled,salon_fee_bps=excluded.salon_fee_bps,home_fee_bps=excluded.home_fee_bps,
          salon_fee_minor=NULL,home_fee_minor=NULL,currency=excluded.currency,updated_at=now()`,
       [offeringId, fees.enabled, fees.salonFeeBps, fees.homeFeeBps, settings.currency]);
+    // A home booking fee says the seller goes to the client; search filters on it (M-173).
+    if (fees.enabled && fees.homeFeeBps !== null) await this.db.query('UPDATE content_offerings SET home_visits=true WHERE id=$1 AND NOT home_visits', [offeringId]);
     await audit(this.db, account.identityId, account.accountId, 'booking.fees_set', offeringId, fees);
     return { offeringId, enabled: fees.enabled, ...feeView({ salon_fee_bps: fees.salonFeeBps, home_fee_bps: fees.homeFeeBps, currency: settings.currency }, priceMinor, settings) };
   }

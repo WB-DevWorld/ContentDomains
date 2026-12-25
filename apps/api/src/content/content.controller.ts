@@ -122,7 +122,7 @@ export class ContentController {
       const words = text(query.q), area = text(query.area);
       if (words.trim() || area.trim()) {
         void this.analytics.recordSearch(
-          { words, area, domain: text(query.domain) || 'hair', results: result.posts.length + result.services.length, filtered: Boolean(query.style && query.style !== 'All styles') },
+          { words, area, domain: text(query.domain) || 'hair', results: result.posts.length + result.services.length, filtered: Boolean((query.style && query.style !== 'All styles') || result.filters?.maxPrice || result.filters?.homeVisits) },
           this.analytics.visitor(viewer ?? null, context.address ?? '', context.userAgent ?? ''),
         );
       }
@@ -366,6 +366,15 @@ export class ContentController {
 
   @Put('me/interests')
   async setInterests(@Req() request: Request, @Body() body: unknown) { return this.content.setInterests(await this.auth.assertMutation(request), body); }
+
+  @Get('me/asks')
+  async askSettings(@Req() request: Request) { return this.content.askSettings((await this.auth.requireAccount(request)).accountId); }
+
+  @Put('me/asks')
+  async setAskSettings(@Req() request: Request, @Body() body: unknown) { return this.content.setAskSettings(await this.auth.assertMutation(request), body); }
+
+  @Post('asks/whatsapp')
+  async askOnWhatsapp(@Req() request: Request, @Body() body: unknown) { return this.content.askOnWhatsapp(await this.auth.assertMutation(request), body); }
 
   @Get('me/blocks')
   async blocks(@Req() request: Request) {
