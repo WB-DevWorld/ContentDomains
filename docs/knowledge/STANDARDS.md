@@ -56,7 +56,7 @@ Relevant: Ghana's Data Protection Act 2012 (Act 843), and GDPR if people in Euro
 | Needed | State | Next step | Priority |
 | --- | --- | --- | --- |
 | Clear notice | In place, not reviewed by a lawyer (owner's choice, M-152) | One legal review ([R-11](../retrospective/RECOMMENDATIONS.md#r-11)) | 2 |
-| See and take your data; delete it | Partly: both exist; some text stays after deletion (TD-53) | Erase it | 1 |
+| See and take your data; delete it | Both exist, and a test finds no text left behind (M-177) | Set how long the sign-in name and email stay | 1 |
 | Keep only what is needed | Partly: no rule for how long originals are kept (TD-52) | The owner's rule, then a job | 2 |
 | Registration with Ghana's Data Protection Commission | UNKNOWN from this repository | The owner confirms | 1 |
 | Agreements with suppliers that receive personal data | UNKNOWN | List them from [integrations](INTEGRATIONS.md#personal-data-where-it-goes) | 2 |
@@ -100,7 +100,7 @@ Partly. It is the project's own standard (M-136): focus, labels, 24-pixel target
 1. The owner turns on secret scanning, push protection and Dependabot alerts. A few minutes, no cost for a public repository.
 2. The owner's two steps that make the approval rules real ([DELIVERY.md](../DELIVERY.md#switching-it-on)).
 3. Alerts that reach a person when a release or backup fails or the site is down.
-4. Erase the text that stays after deletion.
+4. Set how long the sign-in name and email of a deleted account stay (the text itself is erased, M-177).
 5. Signed-in checks with two people, one using a screen reader.
 
 Look at this page again every three months, after a serious incident, and before opening to everyone. Sources: [OWASP Top 10:2025](https://owasp.org/Top10/2025/0x00_2025-Introduction/), [ISO/IEC 25010:2023](https://www.iso.org/standard/78176.html).

@@ -50,7 +50,7 @@ Matlao speaks only to Medusa. It never writes to ERPNext or the PIM. A product a
 | What people look at | Our database, without names for visitors | Cloudflare and Umami may count page visits |
 | Everything in the database | Encrypted backups | The backup storage provider, which cannot read them |
 
-Members can download their data in Settings. A personal account can be deleted there too: it takes 30 days and is refused while the wallet holds money. Organisation accounts are closed with staff. Some text stays after deletion today ([TD-53](../retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#privacy-and-safety)). What members are told: [privacy notice](../legal/matlao/privacy-notice.md).
+Members can download their data in Settings. A personal account can be deleted there too: it takes 30 days and is refused while the wallet holds money. Organisation accounts are closed with staff. Their text is erased with the account (M-177); the sign-in name and email go after the time set in Admin › Limits. What members are told: [privacy notice](../legal/matlao/privacy-notice.md).
 
 ## Adding a partner
 

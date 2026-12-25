@@ -239,9 +239,10 @@ test('an old state noted by the migration never looks newer than the files (M-16
   const [before, after] = [await person(db, 'Cancels before the migration'), await person(db, 'Cancels after it')];
   const hidden = await post(db, before);
   await db.query("UPDATE posts SET status='hidden' WHERE id=$1", [hidden.id]);
-  for (const who of [before, after]) { await data.requestDeletion(who, { confirm: 'DELETE' }); await makeDue(db, who); }
+  // Plain SQL: today's code asks for columns that this older database does not have yet.
+  for (const who of [before, after]) { await db.query("INSERT INTO account_deletions(id,account_id,due_at) VALUES($1,$2,now()+interval '30 days')", [randomUUID(), who.accountId]); await makeDue(db, who); }
   const old = await backup(db);
-  await data.cancelDeletion(before);
+  await db.query('UPDATE account_deletions SET cancelled_at=now() WHERE account_id=$1', [before.accountId]);
   await migrate(db.pg, later);
   await data.cancelDeletion(after);
   await content.deletePost(before, hidden.id);
