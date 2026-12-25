@@ -301,6 +301,9 @@ export class MedusaError extends Error {
 /** M-130: Medusa refuses a basket holding a product that has left the Matlao shop. */
 export const notSoldHere = (error: unknown): error is MedusaError => error instanceof MedusaError && error.status < 500 && /not sold in this shop/i.test(error.message);
 
+/** M-151, CETECH_Medusa CM-045: Medusa refuses manual MoMo for this basket or this member, in words written for the customer. */
+export const momoRefusal = (error: unknown): string | null => error instanceof MedusaError && error.status === 400 && /mobile money/i.test(error.message) ? error.message : null;
+
 /** A small Store API client. Every call carries the publishable key; nothing uses an admin key. */
 export class MedusaClient {
   constructor(private readonly config: MedusaConfig, private readonly fetcher: Fetcher = fetch) {}
@@ -410,14 +413,14 @@ export class MedusaClient {
    * `refused` means Medusa would not place the order for another reason than an unconfirmed
    * payment, such as stock so it says nothing about whether the member paid. `busy` is no answer at all: ask again later.
    */
-  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null; refused?: boolean; busy?: boolean }> {
+  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null; refused?: boolean; busy?: boolean; momoRefusal?: string }> {
     try {
       const result = await this.call<{ type: 'order' | 'cart'; order?: MedusaOrder; error?: { message?: string } }>(`/store/carts/${encodeURIComponent(cartId)}/complete`, { method: 'POST', body: {} });
       return result.type === 'order' && result.order ? { order: result.order, error: null } : { order: null, error: text(result.error?.message, 300) || 'Payment not confirmed yet.' };
     } catch (error) {
       // Medusa's usual answer for a payment page that was left: not paid, which is no refusal (M-158).
       if (error instanceof MedusaError && error.status === 400 && /was not authorized with the provider/i.test(error.message)) return { order: null, error: 'Payment not confirmed yet.' };
-      if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message, ...([401, 409, 429].includes(error.status) ? { busy: true } : { refused: true }) };
+      if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message, ...([401, 409, 429].includes(error.status) ? { busy: true } : { refused: true, momoRefusal: momoRefusal(error) ?? undefined }) };
       throw error;
     }
   }

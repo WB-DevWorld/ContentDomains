@@ -10,7 +10,7 @@ import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-s
 import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
 import { plainText } from './plain-text.js';
-import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaLineAmounts, medusaStoreKey, medusaVariantId, isWarning, notSoldHere, productFromMedusa, type ShippingOption } from './medusa.js';
+import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaLineAmounts, medusaStoreKey, medusaVariantId, momoRefusal, isWarning, notSoldHere, productFromMedusa, type ShippingOption } from './medusa.js';
 import { DELIVERY_OPTION, deliveryKind, deliveryOptions, hasNamedDelivery, type DeliveryOption } from './delivery-options.js';
 import { MOMO_PROVIDER, momoView, parseMomoProof, type MedusaMomo, type MomoView } from './momo.js';
 import { StoreBilling } from './store-billing.js';
@@ -896,6 +896,8 @@ export class ShopService implements OnApplicationBootstrap {
       await cancelBeforePayment(note);
       throw new ConflictException(message);
     };
+    /** M-151, CETECH_Medusa CM-045: Medusa's own reason, then what that means for the bag. */
+    const momoRefused = (reason: string) => chooseAgain('Medusa refused manual MoMo.', `${reason} Nothing was charged and your items are back in your bag.`);
     let cartId: string | null = null;
     try {
       const region = await medusa.region();
@@ -942,7 +944,8 @@ export class ShopService implements OnApplicationBootstrap {
       if (momo) {
         // M-151: the order is placed at once, so its goods are held; its payment is only promised,
         // never paid, until staff confirm it in Medusa.
-        const { order } = await medusa.complete(cart.id);
+        const { order, momoRefusal: reason } = await medusa.complete(cart.id);
+        if (reason) return await momoRefused(reason);
         if (!order) return await chooseAgain('Medusa did not place the MoMo order.', 'The order could not be placed. Something may have just sold out. Nothing was charged and your items are back in your bag: check it, then try again.');
         this.rememberEmail(order.id, prepared.email);
         await this.db.query("UPDATE shop_orders SET medusa_order_id=$2,medusa_display_id=$3,momo_expires_at=now()+interval '15 minutes',updated_at=now() WHERE id=$1", [prepared.id, order.id, displayId(order)]);
@@ -950,6 +953,8 @@ export class ShopService implements OnApplicationBootstrap {
       }
     } catch (error) {
       if (error instanceof ServiceUnavailableException || error instanceof ConflictException) throw error;
+      const reason = momo ? momoRefusal(error) : null;
+      if (reason) return await momoRefused(reason);
       // M-130: Medusa refuses a product taken out of the Matlao channel (CM-026, "Not sold in
       // this shop"). Nothing was charged: put the items back in the bag, forget the store's
       // cached list so the product drops out now, and say which step to take.

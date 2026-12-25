@@ -28,6 +28,8 @@ const second = { ...product, id: `prod_${'D'.padEnd(26, '0')}`, title: 'Satin sc
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 
 let carts = 0; let named = true; let flat = true; let momoOn = true; let soldOut = false; let orderDown = false; let dayPrice = 80; let quoteCarts = 0; let unit = 1000; let lowerEmails = false; let odd = false; let bulk = 0; let split = false; let gone = ''; let lists = 0;
+// A limit Medusa puts on manual MoMo (its CM-045), and the call that answers with it.
+let momoRule: { at: 'session' | 'complete'; message: string } | null = null;
 const basket = new Map<string, any>(); const orders = new Map<string, any>(); const momos = new Map<string, any>(); const sent: any[] = [];
 const goodsOf = (cart: any) => cart.items.reduce((sum: number, i: any) => sum + lineOf(i), 0);
 /** Medusa's quantity price: from three of the same, each costs `bulk` less. */
@@ -62,10 +64,12 @@ const fetcher = async (url: string, init: any = {}) => {
   if (cart?.[2] === 'shipping-methods') { const b = basket.get(cart[1]); const goods = goodsOf(b); b.option = body.option_id; b.fee = fees(goods).find((o) => o.id === body.option_id)!.amount; return Response.json({ cart: { id: cart[1], total: goods + b.fee, shipping_total: b.fee, ...itemsOf(b) } }); }
   if (path === '/store/payment-collections') return Response.json({ payment_collection: { id: body.cart_id } });
   const session = /payment-collections\/(cart_\d+)\/payment-sessions$/.exec(path);
+  if (session && momoRule?.at === 'session' && body.provider_id === 'pp_momo_momo') return Response.json({ type: 'not_allowed', message: momoRule.message }, { status: 400 });
   if (session) { basket.get(session[1]).provider = body.provider_id; return Response.json({ payment_collection: { payment_sessions: [{ provider_id: body.provider_id, data: body.provider_id === 'pp_momo_momo' ? {} : { paystackTxAuthorizationUrl: 'https://checkout.paystack.com/x' } }] } }); }
   if (cart?.[2] === 'complete') {
     const b = basket.get(cart[1]);
     if (b.provider !== 'pp_momo_momo') return Response.json({ type: 'cart', error: { message: 'not paid' } });
+    if (momoRule?.at === 'complete') return Response.json({ type: 'not_allowed', message: momoRule.message }, { status: 400 });
     if (soldOut) return Response.json({ message: 'Some variant does not have the required inventory' }, { status: 400 });
     const id = `order_${cart[1]}`;
     orders.set(id, { id, email: lowerEmails ? b.email.toLowerCase() : b.email, display_id: carts, total: goodsOf(b) + b.fee, currency_code: 'ghs', status: 'pending', payment_status: 'authorized', fulfillment_status: 'not_fulfilled', payment_collections: [{ captured_amount: 0, refunded_amount: 0 }] });
@@ -119,7 +123,7 @@ before(async () => {
   for (const name of [...all, '0119_shop_delivery_options_momo.sql']) await pg.exec(await readFile(new URL(name, dir), 'utf8'));
   await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
 });
-beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; unit = 1000; lowerEmails = false; odd = false; bulk = 0; split = false; gone = ''; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
+beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; unit = 1000; lowerEmails = false; odd = false; bulk = 0; split = false; gone = ''; momoRule = null; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
 
 test('the migration moves the pickup desk only where it was still the first example', async () => {
   const desk = async () => (await sql.query("SELECT value->>'pickupDesk' AS d FROM commercial_settings WHERE key='shop'")).rows[0].d;
@@ -336,6 +340,18 @@ test('refused by staff, or cancelled on the order itself: closed with the reason
   assert.equal((await shop.bag(a.who)).lines.length, 0, 'a payment was claimed, so the bag is left alone');
   const b = await momoOrder(); await shop.sendMomoProof(b.who, b.id, proof); b.o.status = 'canceled';
   await old(b.id); await shop.tick(); assert.equal((await row(b.id)).stage, 'cancelled');
+});
+
+test('a limit on MoMo in Medusa is told in its own words, the bag stays, and Paystack still works', async () => {
+  const pieces = 'An order paid by Mobile Money can have at most 10 pieces of one product. Lower the number, or choose another way to pay.';
+  const unpaid = 'You already have a Mobile Money order that is waiting for its payment or for our check. Finish that one first, or choose another way to pay.';
+  for (const rule of [{ at: 'session', message: pieces }, { at: 'complete', message: unpaid }] as const) {
+    const who = await buyer(2); const placed = orders.size; momoRule = rule;
+    await assert.rejects(shop.checkout(who, { ...same, payment: 'momo' }), (e: any) => e.getStatus() === 409 && e.message === `${rule.message} Nothing was charged and your items are back in your bag.`);
+    assert.equal(orders.size, placed); assert.equal((await shop.bag(who)).lines[0].quantity, 2);
+    const paid = await shop.checkout(who, same); assert.equal(paid.payment, 'paystack'); assert.match(paid.goodsPaymentUrl, /checkout\.paystack\.com/);
+    momoRule = null;
+  }
 });
 
 test('one unpaid MoMo order at a time; not offered means nothing is placed', async () => {
