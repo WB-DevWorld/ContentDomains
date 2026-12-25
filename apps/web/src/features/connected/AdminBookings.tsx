@@ -12,7 +12,10 @@ import { bookingMoney } from "./bookings-shared";
 // Admin > Bookings (M-133): every number of the bookings fee rules, totals, no-show reports
 // to decide, and refunds that need a hand. Staff with a review role decide reports; settings
 // and marking a refund done by hand need the admin role.
-type Settings = Record<string, number | boolean | string>;
+type Holiday = { date: string; name: string };
+type Settings = Record<string, number | boolean | string | Holiday[]>;
+const PLANS = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"];
+const PLAN_KEYS = ["capacityFromPlan", "hoursFromPlan"];
 type Row = {
   id: string; service: { name: string }; mode: string; startsAt: string; status: string; statusLabel: string; currency: string; feeMinor: number; matlaoFeeMinor: number; feeReason: string;
   matlaoDueMinor?: number; debtRecoveredMinor?: number; feeBps?: number | null;
@@ -39,6 +42,7 @@ const FIELDS: [string, string, string?][] = [
   ["paystackChargeRoomBps", "When the seller pays Paystack's charge, leave them this share of the fee, basis points", "300 = 3%; the rest of Matlao's fee is owed."],
   ["paymentWindowMinutes", "Minutes to pay before a booking lapses"], ["maxDaysAhead", "Book up to this many days ahead"], ["minimumNoticeHours", "Shortest notice, hours"],
   ["sellerAnswerHours", "Hours a seller has to confirm (then declined and refunded)"], ["noShowReportHours", "Hours after the time a client may report a no-show"],
+  ["maximumTeam", "Most people, and most clients at once, a seller may enter", "One client at a time stays the default."],
 ];
 
 export default function AdminBookings() {
@@ -61,7 +65,7 @@ function Content() {
     const s = result.data?.settings;
     if (!s) return;
     const d: Record<string, string | boolean> = {};
-    for (const [k, v] of Object.entries(s)) d[k] = typeof v === "boolean" ? v : MONEY_KEYS.includes(k) ? (Number(v) / 100).toFixed(2) : String(v);
+    for (const [k, v] of Object.entries(s)) d[k] = Array.isArray(v) ? v.map(day => `${day.date} ${day.name}`).join("\n") : typeof v === "boolean" ? v : MONEY_KEYS.includes(k) ? (Number(v) / 100).toFixed(2) : String(v);
     setDraft(d);
   }, [result.data]);
 
@@ -82,7 +86,8 @@ function Content() {
     const body: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(draft!)) {
       if (typeof v === "boolean") body[k] = v;
-      else if (k === "currency" || k === "paystackFeeBearer") body[k] = v.trim();
+      else if (k === "currency" || k === "paystackFeeBearer" || PLAN_KEYS.includes(k)) body[k] = v.trim();
+      else if (k === "publicHolidays") body[k] = v.split("\n").map(line => line.trim()).filter(Boolean).map(line => ({ date: line.slice(0, 10), name: line.slice(10).trim() }));
       else if (MONEY_KEYS.includes(k)) { const m = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(v.trim()); if (!m) { setIssue("Enter amounts as plain numbers, for example 5.00."); return; } body[k] = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")); }
       else body[k] = Number(v);
     }
@@ -136,6 +141,9 @@ function Content() {
         <div className="ap-grid">
           {FIELDS.map(([key, label, hint]) => <label className="ct-field" key={key}>{label}<input value={String(draft[key] ?? "")} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />{hint && <small className="ap-hint">{hint}</small>}</label>)}
           <label className="ct-field">Who pays Paystack’s charge<select value={String(draft.paystackFeeBearer)} onChange={e => setDraft({ ...draft, paystackFeeBearer: e.target.value })}><option value="subaccount">The seller</option><option value="account">Matlao</option></select></label>
+          <label className="ct-field">Several clients at once, from plan<select value={String(draft.capacityFromPlan)} onChange={e => setDraft({ ...draft, capacityFromPlan: e.target.value })}>{PLANS.map(plan => <option key={plan}>{plan}</option>)}</select><small className="ap-hint">Owner rule: above Plus, so Pro.</small></label>
+          <label className="ct-field">Opening hours and days off, from plan<select value={String(draft.hoursFromPlan)} onChange={e => setDraft({ ...draft, hoursFromPlan: e.target.value })}>{PLANS.map(plan => <option key={plan}>{plan}</option>)}</select><small className="ap-hint">Owner rule: Plus.</small></label>
+          <label className="ct-field">Public holidays sellers can close on<textarea rows={8} value={String(draft.publicHolidays ?? "")} onChange={e => setDraft({ ...draft, publicHolidays: e.target.value })} /><small className="ap-hint">One a line, such as “2027-03-06 Independence Day”. Add the Eid days and any day the government moves when they are announced.</small></label>
         </div>
         {view.updated && <p className="ct-muted">Last changed {new Date(view.updated.at).toLocaleString("en-GB")}.</p>}
         <button type="button" className="ct-button" disabled={busy} onClick={save}>Save booking settings</button>

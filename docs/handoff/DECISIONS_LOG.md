@@ -2123,3 +2123,28 @@ The owner asked for everything that does not need them to be finished. These are
 - **Changing a share list now removes only the people taken off,** instead of everyone first. Otherwise adding one person would have been noted as removing all of them.
 - **A post the member closed is not opened by a deactivation that ends,** also when the backup says that only the deactivation hid it, and also when the member came back on the restored copy before the files were read.
 - **From the independent review:** posts that follow a collection are left to the collection's note, because one note for each person and post made shortening a long list on a large collection slow, and at 4,000 posts impossible. A day's file keeps only the last state of each thing.
+
+## M-169 · 25 December 2026 · Sellers with staff can take several clients at once
+
+**Authority:** the owner's instruction on 25 December 2026: one client at a time stays the default and is explained to the seller; sellers on plans higher than Plus may set how many clients book at the same time, for how long, and with how many staff and helpers; the service form tells them so. Later that day: build, merge and deploy to staging. Not a release to matlao.com.
+
+- **Decision.** Three numbers: people serving clients (one for the whole account), clients at the same time (per service) and people each client needs (per service). At every moment each service stays within its own limit and all bookings together within the people. All start at one, which is M-167's rule.
+- **Service length** stays open to every plan, because it already was. Without one, a booking holds one hour.
+- **Plans and the highest number are admin settings:** `capacityFromPlan` (Pro) and `maximumTeam` (50, an engineering default).
+- **Stepping down a plan** returns new bookings to one at a time. Bookings made stay, and the numbers wait.
+- **A booking carries the limits it was accepted under,** and the database trigger checks those (migration 0129), so a client who pays in time keeps the time even if the seller lowers the numbers meanwhile.
+- **Kept from M-167:** one client cannot hold two bookings with a seller at the same time, which prevents paying twice by mistake. A parent booking two children at one time therefore needs an enquiry for now.
+- **Not covered:** choosing a named stylist, and hours for each member of staff.
+
+## M-170 · 25 December 2026 · Opening hours, breaks, days off and public holidays for bookings
+
+**Authority:** the owner's instruction on 25 December 2026 to build the schedule, working hours, holidays and days off, from the Plus plan up (`hoursFromPlan`).
+
+- **Decision.** Hours for each weekday with one optional break, in the seller's time zone; days off as single days or ranges with a private note; a switch to close on public holidays. A booking outside them is refused before any payment, with the reason and the next free time.
+- **No hours means any time,** as before: the seller confirms or declines.
+- **Bookings must end by closing time unless the seller says otherwise.** Nobody starts during a break; a longer booking may run through it, or a six-hour style could never be booked.
+- **A booking may not run into a day off** or a holiday the seller closes on, even when it starts the day before.
+- **Days off do not cancel bookings already made.** The seller sees how many there are and decides, because cancelling gives the fee back.
+- **Hours still apply after stepping down below Plus;** they can be removed, not changed. Dropping them silently would let clients pay for a time when nobody is there.
+- **Public holidays are a list staff keep in Admin > Bookings.** It starts with Ghana's declared December 2026 days and the statutory days of 2027. The Eid days and days the government moves are added when announced.
+- **Not covered:** opening past midnight, travel time between home visits, and holidays of other countries.

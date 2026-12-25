@@ -202,6 +202,9 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/bookings` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | POST | `/api/bookings/:id/simulate` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | POST | `/api/bookings/:id/steps` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| GET | `/api/bookings/availability` | Signed in | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| POST | `/api/bookings/days-off` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| DELETE | `/api/bookings/days-off/:id` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | GET | `/api/bookings/link/:sellerId` | No member check | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | GET | `/api/bookings/me` | Signed in | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | GET | `/api/bookings/options` | No member check | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
@@ -209,6 +212,8 @@ Every address the API answers. "Who" is the check made in the request handler it
 | PUT | `/api/bookings/payout` | Signed in, password just entered | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | GET | `/api/bookings/payout/banks` | Signed in | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | GET | `/api/bookings/paystack/callback` | No member check | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| DELETE | `/api/bookings/schedule` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| PUT | `/api/bookings/schedule` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | GET | `/api/bookings/seller` | Signed in | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | DELETE | `/api/bookings/services/:offeringId` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | PUT | `/api/bookings/services/:offeringId` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
