@@ -83,7 +83,7 @@ export function NarrationRecorder({ minimum, chosenId, onUploaded, onActivity }:
     let stream: MediaStream | undefined;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      if (!mounted.current) { stream.getTracks().forEach(track => track.stop()); return; }
+      if (!mounted.current) { stream.getTracks().forEach(track => track.stop()); setStage("idle"); return; }
       const type = recordingType(value => MediaRecorder.isTypeSupported(value));
       const next = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
       const chunks: Blob[] = [];
@@ -110,8 +110,8 @@ export function NarrationRecorder({ minimum, chosenId, onUploaded, onActivity }:
     } catch (error) {
       stream?.getTracks().forEach(track => track.stop());
       recorder.current = null;
-      if (!mounted.current) return;
       setStage("idle");
+      if (!mounted.current) return;
       setIssue(error instanceof DOMException && error.name === "NotAllowedError"
         ? "Microphone access was declined. Allow it in your browser settings, or upload a recording instead."
         : "The microphone is unavailable. Try another microphone, or upload a recording instead.");

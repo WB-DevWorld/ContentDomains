@@ -312,6 +312,8 @@ function StudioContent() {
   const [arrivals, setArrivals] = useState<{ item: MediaItem; recorded: boolean }[]>([]);
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [mediaNote, setMediaNote] = useState("");
+  // Stays until the member closes it: the next upload must not wipe the news that a file was taken out.
+  const [takenOut, setTakenOut] = useState<string[]>([]);
   const [photoActivity, setPhotoActivity] = useState<UploadActivity>("idle");
   const [voiceActivity, setVoiceActivity] = useState<VoiceActivity>("idle");
   // A discarded post takes its unfinished uploads with it: the upload and recording panels start again.
@@ -332,7 +334,7 @@ function StudioContent() {
     rememberDraft(null);
     loaded.current = true;
     setDraftState("saved");
-    setIssue(""); setMediaNote(""); setSharedNote(""); setArrivals([]); setShared(undefined);
+    setIssue(""); setMediaNote(""); setTakenOut([]); setSharedNote(""); setArrivals([]); setShared(undefined);
     setRound(current => current + 1);
   }
   const draftOpen = draftState !== "loading" && draftState !== "conflict";
@@ -360,7 +362,7 @@ function StudioContent() {
     if (!refused.length || !draftOpen || busy) return;
     setMediaIds(ids => ids.filter(id => !refused.some(item => item.id === id)));
     if (refused.some(item => item.id === narrationId)) setNarrationId("");
-    setMediaNote(`${refused.map(item => item.fileName || "A file").join(", ")} couldn’t be used and was taken out of this post. Choose or record another.`);
+    setTakenOut(names => [...names, ...refused.map(item => item.fileName || "A file")]);
   }, [refused.map(item => item.id).join(), draftOpen, busy]);
   function changeNarration(value: string) {
     setNarrationId(value);
@@ -489,6 +491,7 @@ function StudioContent() {
     { label: "Spoken explanation", step: 1, value: voiceActivity === "uploading" ? "Uploading…" : narration ? (narration.fileName || "Recording") + (typeof narration.durationSeconds === "number" ? " · " + Math.round(narration.durationSeconds) + " sec" : "") : curated ? "Optional" : "Missing", done: complete[1] },
     { label: "Collection and place", step: 2, value: place ? `${collectionLabel} · ${place.name}` : "Choose a place", done: complete[2] },
   ];
+  const takenOutNote = takenOut.length > 0 && <p className="ct-info st-upload-note" role="alert">{takenOut.join(", ")} couldn’t be used and {takenOut.length === 1 ? "was" : "were"} taken out of this post. Choose or record another. <button className="ct-text-button" type="button" onClick={() => setTakenOut([])}>Close<span className="ct-sr"> this message</span></button></p>;
   const thumbs = (items: MediaItem[], size: "small" | "large") => <div className={"st-thumbs st-thumbs-" + size} data-count={Math.min(items.length, 4)}>{items.slice(0, 4).map((item, index) => <span key={item.id} className="st-thumb">{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}{index === 3 && items.length > 4 ? <b>+{items.length - 4}</b> : null}</span>)}</div>;
 
   return <div className="ct-page ct-composer st-page"><header className="ct-heading ct-type-studio st-head"><div><span className="ct-eyebrow">Studio</span><h1>Create a post</h1><p>There’s more to the look. Add your media, tell the story and place it in the world.</p></div><Link className="cc-pill st-head-link" href="/library/">Open your library</Link></header>
@@ -499,6 +502,7 @@ function StudioContent() {
         {sharedNote && <p className="ct-info" role="status">{sharedNote}</p>}
         <UploadPanel key={"files-" + round} onUploaded={(item, file) => arrived(item, false, file)} camera incoming={shared} room={mediaLimit - mediaIds.length} onActivity={setPhotoActivity} />
         {mediaNote && <p className="ct-info" role="status">{mediaNote}</p>}
+        {step === 0 && takenOutNote}
         {library.loading && !library.data ? <Loading text="Opening your media…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <>
           <div className="ct-select-heading st-pick-head"><span>Your photos & clips</span>{visuals.length > 0 && <span className={"st-count" + (mediaIds.length ? " is-on" : "")} role="status">{mediaIds.length} of {mediaLimit} chosen.{mediaIds.length >= mediaLimit ? " Clear one to choose another." : ""}</span>}<button type="button" className="ct-text-button" onClick={library.reload}>Refresh</button></div>
           {!visuals.length ? <p className="ct-muted st-empty">Nothing here yet. Add a photo or video above.</p> : <div className="ct-asset-choices st-tiles">{visuals.map(item => { const order = mediaIds.indexOf(item.id); return <label className={"ct-asset-choice st-tile" + (order >= 0 ? " selected" : "")} key={item.id}><input type="checkbox" checked={mediaIds.includes(item.id)} disabled={!mediaIds.includes(item.id) && mediaIds.length >= mediaLimit} onChange={event => setMediaIds(ids => event.target.checked ? (ids.length >= mediaLimit ? ids : [...ids, item.id]) : ids.filter(id => id !== item.id))} />{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span className="ct-asset-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span className="st-tile-mark" aria-hidden="true">{order >= 0 ? order + 1 : ""}</span><span className="st-tile-text"><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>; })}</div>}
@@ -564,7 +568,8 @@ function StudioContent() {
         {issue && <Problem message={issue} />}
         <div className="st-fine-block"><p className="ct-field-note">Posts must follow the <a href="/rules/" target="_blank" rel="noopener">community rules<span className="sf-sr"> (opens in a new tab, so your draft stays open)</span></a>: only your own or permitted media, no misleading AI images and no unsafe hair or beauty claims.</p><p className="ct-field-note">Your post goes live as soon as its media checks pass. Its article is written in the background from your narration, and we let you know when it is ready to check.</p><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload. Discarding a draft does not delete library files. <button className="ct-text-button st-discard" type="button" onClick={() => void discardDraft()}>Discard draft</button></p></div>
       </section>
-      {step !== 0 && mediaNote && <p className="ct-info st-upload-note" role="alert">{mediaNote}</p>}
+      {step !== 0 && takenOutNote}
+      {step !== 0 && mediaNote && <p className="ct-info st-upload-note" role="status">{mediaNote}</p>}
       {step !== 0 && photoActivity !== "idle" && <p className="ct-info st-upload-note" role="status">{photoActivity === "uploading" ? "Your photos and clips are still uploading. You can carry on." : <>A photo or clip has not finished uploading. <button className="ct-text-button" type="button" onClick={() => go(0)}>Go back to it</button></>}</p>}
       {step !== 1 && voiceActivity !== "idle" && <p className="ct-info st-upload-note" role="status">{voiceActivity === "uploading" ? "Your recording is still uploading. You can carry on." : <>{voiceActivity === "recording" ? "You are still recording." : "Your latest recording has not been added to this post."} <button className="ct-text-button" type="button" onClick={() => { setStepProblem(""); moved.current = true; setStep(1); }}>Go back to it</button></>}</p>}
       {stepProblem && <p className="ct-error-text st-problem" role="alert">{stepProblem}<PlanHint message={stepProblem} /></p>}
