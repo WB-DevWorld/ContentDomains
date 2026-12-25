@@ -1,9 +1,9 @@
 "use client";
-import dynamic from "next/dynamic";
 import type { ComponentProps } from "react";
+import { lazyPart } from "./lazy-part";
 import { useSession } from "./session";
 
-const Panel = dynamic(() => import("./Moderation").then(module => module.ModerationPanel), { ssr: false });
+const Panel = lazyPart(() => import("./Moderation").then(module => module.ModerationPanel), "The staff tools didn’t load.");
 
 /** The staff tools beside a comment, a review or an offering. Their code loads only for staff (M-180); the API checks again. */
 export function ModerationPanel(props: ComponentProps<typeof Panel>) {

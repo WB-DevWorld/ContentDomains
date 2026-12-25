@@ -1,6 +1,5 @@
 "use client";
 import { FeaturePost } from "./Featured";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -16,6 +15,7 @@ import "./v10-social.css";
 import { Discussion } from "./Discussion";
 import { PostSafety } from "./Safety";
 import { PostOfferings } from "./Offerings";
+import { lazyPart } from "./lazy-part";
 import { VISIBILITY_LABEL } from "./visibility";
 import { WhenNear } from "./WhenNear";
 import { postPhotoPath, selectedVisualIndex, tileImageUrl, visualMedia } from "./media-selection";
@@ -37,12 +37,12 @@ import { PostQuickQuestion } from "./QuickQuestion";
 import { styleCategories } from "./domains";
 
 // Staff tools load only for staff (M-175).
-const ModerationPanel = dynamic(() => import("./Moderation").then(module => module.ModerationPanel), { ssr: false });
-const StaffArticlePanel = dynamic(() => import("./StaffArticle").then(module => module.StaffArticlePanel), { ssr: false });
+const ModerationPanel = lazyPart(() => import("./Moderation").then(module => module.ModerationPanel), "The staff tools didn’t load.");
+const StaffArticlePanel = lazyPart(() => import("./StaffArticle").then(module => module.StaffArticlePanel), "The article tools didn’t load.");
 
 // The author's own control, and the shop's suggestion under the post (M-180).
-const PostPrivacy = dynamic(() => import("./CollectionPrivacy").then(module => module.PostPrivacy), { ssr: false });
-const PostShopSuggestions = dynamic(() => import("./ShopRails").then(module => module.PostShopSuggestions), { ssr: false });
+const PostPrivacy = lazyPart(() => import("./CollectionPrivacy").then(module => module.PostPrivacy), "The setting for who can see this didn’t load.");
+const PostShopSuggestions = lazyPart(() => import("./ShopRails").then(module => module.PostShopSuggestions));
 
 type PostTab = "comments" | "services";
 

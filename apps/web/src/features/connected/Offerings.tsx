@@ -1,5 +1,4 @@
 "use client";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Icon from "@/components/Icon";
@@ -9,6 +8,7 @@ import { ReportPost } from "./Discussion";
 import type { Attachment, Offering, Page, Place, Post, Thread } from "./contracts";
 import { postPath, profilePath, safeMediaUrl, signInPath } from "./mode";
 import { GuestCreate } from "./guest-prompt";
+import { lazyPart } from "./lazy-part";
 import { useResource } from "./resource";
 import { postAttachmentsPath, profileOfferingsPath } from "./page-paths";
 import { useSession } from "./session";
@@ -20,10 +20,8 @@ import { useFocusReturn } from "./focus-return";
 import { BookButton, BookingOptions, offeringDuration } from "./bookings-shared";
 import "./v10-post-detail.css";
 
-
-
 // Visitors never add or attach anything, so that code loads only for the person whose post it is (M-180).
-const OwnAttachment = dynamic(() => import("./OwnOfferings").then(module => module.OwnAttachment), { ssr: false });
+const OwnAttachment = lazyPart(() => import("./OwnOfferings").then(module => module.OwnAttachment), "Attaching a product or service didn’t load.");
 
 /** "GH₵320" for a minor-unit amount, like v10's Services card. */
 export function offeringPrice(price: { minor: number; currency: string }) {
@@ -44,7 +42,6 @@ export function OfferingFacts({ offering }: { offering: Offering }) {
   </dl>;
 }
 
-/** Adds an offering, or edits one (`existing`): kind and place stay as created. */
 function areaKey(place: Place) { return place.id || place.name; }
 
 /**

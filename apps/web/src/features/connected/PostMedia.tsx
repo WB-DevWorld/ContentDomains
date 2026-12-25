@@ -9,11 +9,11 @@ import { useNearView } from "./WhenNear";
 import "./v10-post-media.css";
 
 /**
- * How wide a post's photo counts when the browser picks a file. A phone is told 200 pixels, not its
+ * How wide a post's photo counts when the browser picks a file. A phone is told 180 pixels, not its
  * real width, so it takes the 720-pixel WebP: counted at full width, a phone with a sharp screen takes
  * the 1600-pixel one, about eight times the data (M-180). Opening the photo still loads the full one.
  */
-export const POST_PHOTO_SIZES = "(max-width: 480px) 200px, (max-width: 760px) 100vw, 680px";
+export const POST_PHOTO_SIZES = "(max-width: 480px) 180px, (max-width: 760px) 100vw, 680px";
 
 /** A clip further down a page asks for its still and its length only when it comes near, so the first photo is not kept waiting. */
 function PostVideo({ item, source, label, preview, lazy, saver }: { item: MediaItem; source: string; label: string; preview: boolean; lazy: boolean; saver: boolean }) {

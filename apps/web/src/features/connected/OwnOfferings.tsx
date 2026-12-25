@@ -1,11 +1,11 @@
 "use client";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { ModerationPanel } from "./StaffModeration";
 import type { Attachment, MediaItem, Offering, Page, Place } from "./contracts";
 import { safeMediaUrl } from "./mode";
+import { lazyPart } from "./lazy-part";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
@@ -21,7 +21,7 @@ import "./v10-post-detail.css";
 // A member's own products and services: the list, the form, and attaching one to a post.
 
 // Only the form for adding a product or service needs it, and it brings Studio along (M-175).
-const PlacePicker = dynamic(() => import("./Studio").then(module => module.PlacePicker), { ssr: false, loading: () => <p className="ct-field-note">Loading places…</p> });
+const PlacePicker = lazyPart(() => import("./Studio").then(module => module.PlacePicker), "The list of places didn’t load.", "Loading places…");
 
 export default function ConnectedOfferings() { return <AccountRequired><OwnOfferings /></AccountRequired>; }
 
@@ -59,6 +59,7 @@ export function offeringTerms(price: string, hours: string, minutes: string): { 
   return { priceMinor, ...(priceMinor === null ? {} : { priceCurrency: "GHS" }), durationMinutes };
 }
 
+/** Adds an offering, or edits one (`existing`): kind and place stay as created. */
 function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offering): void; existing?: Offering; onCancel?(): void }) {
   const { session } = useSession();
   const library = useResource<Page<MediaItem>>("/api/media", session!.account.id);
