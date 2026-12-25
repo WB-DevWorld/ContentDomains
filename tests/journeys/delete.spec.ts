@@ -11,6 +11,9 @@ test('a maker deletes a look, then the account, and nothing public is left', asy
   expect(profile).toContain(maker.name);
   expect(look).toContain(second);
   expect(search).toContain(maker.serviceId);
+  const { rows: [file] } = await db.query('SELECT m.object_key FROM post_media p JOIN media_assets m ON m.id=p.asset_id WHERE p.post_id=$1', [second]);
+  const photo = '/journey-media/' + file.object_key;
+  expect((await page.request.get(photo)).status()).toBe(200);
 
   const making = await open(maker.name, '/post/?id=' + maker.postId);
   await making.getByText('Post details').click();
@@ -35,6 +38,8 @@ test('a maker deletes a look, then the account, and nothing public is left', asy
   expect(stored.rows[0]).toEqual({ display_name: 'Deleted account', services: 0, looks: 0 });
   for (const answer of await publicPages()) for (const trace of [maker.name, maker.serviceId, second]) expect(answer).not.toContain(trace);
   expect((await page.request.get('/api/posts/' + second)).status()).toBe(404);
+  // The photo leaves the file store a moment after the account does.
+  await expect.poll(async () => (await page.request.get(photo)).status(), { timeout: 20_000 }).toBe(404);
   // And from the pages, once each has its final answer.
   await page.goto('/profile/?id=' + maker.accountId);
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(/unavailable|deleted account/i);

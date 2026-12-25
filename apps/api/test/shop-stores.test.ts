@@ -302,6 +302,34 @@ test('EA-131: ERPNext descriptions arrive as HTML and are shown as words, never 
   assert.equal(show({ subtitle: 'Short line', description: '<p>Longer words.</p>' }).description, 'Short line');
 });
 
+test('EA-154: headings, lists and tables in a description still read as words', () => {
+  const store = { key: 'cetech', label: 'CETECH', mode: 'sell' as const };
+  const show = (description: string): any => productFromMedusa({ ...medusaProducts[0], subtitle: null, description } as any, store);
+  const wig = show(`<h2>About this wig</h2>
+<p>A <strong>soft</strong>, <em>light</em> wig for <a href="https://shop.example.test/a">daily wear</a>. Covers 20 cm<sup>2</sup>.</p>
+<h3>What you get</h3><ul><li><p>One wig</p></li><li>One net cap</li></ul>
+<table><caption>Sizes</caption><thead><tr><th>Size</th><th>Length</th><th>Weight</th></tr></thead>
+<tbody><tr><td>S</td><td>20 cm</td><td><p>100 g</p></td></tr><tr><td>M</td><td></td><td>120 g</td></tr></tbody></table>
+<table><tr><th>Colour</th><td>Black<br>Brown</td></tr><tr><td>Cap:</td><td>Lace</td></tr></table><blockquote>Keep dry</blockquote>`);
+  assert.equal(wig.details, ['About this wig', 'A soft, light wig for daily wear. Covers 20 cm².', 'What you get', '• One wig', '• One net cap',
+    'Sizes', 'Size · Length · Weight', 'S · 20 cm · 100 g', 'M · – · 120 g', 'Colour: Black, Brown', 'Cap: Lace', 'Keep dry'].join('\n'));
+  assert.equal(wig.description, 'A soft, light wig for daily wear. Covers 20 cm².', 'a card says what the product is, not "About this wig"');
+  assert.equal(show('<h2>Work gloves</h2>').description, 'Work gloves', 'a heading is better than nothing');
+  assert.equal(show('<table><tr><td>Length<td>2 m</table>').description, 'Length: 2 m', 'closing tags are optional in HTML');
+  assert.equal(show('<h2>Uses</h2><ul><li>Painting</li><li>Cleaning</li></ul>').description, 'Painting');
+  const words = (description: string) => show(description).details;
+  assert.equal(words('<p>1<sup>1/2</sup> inch, 10<sup>-3</sup> mm, H<sub>2</sub>O, the 5<sup>th</sup></p>'), '1 1/2 inch, 10⁻³ mm, H₂O, the 5th');
+  assert.equal(words('<p><strong>10</strong><sup><strong>3</strong></sup> pieces, 1<sup><strong>1/2</strong></sup> inch, 10<sup><em>-3</em></sup>, 10<sup class="a">3</sup>, 10<sup>+3</sup></p>'), '10³ pieces, 1 1/2 inch, 10⁻³, 10³, 10 +3');
+  assert.equal(words('<table><tr><th>Care</th><td><blockquote>Hand wash</blockquote>Never bleach</td><td>All year</td></tr></table>'), 'Care · Hand wash, Never bleach · All year');
+  assert.equal(words('<p>Wrap it in a <td> cell</p>'), 'Wrap it in a cell');
+  assert.equal(words('<table><tr><td>Colours</td><td><ul><li>Red</li><li>Blue</li></ul></td></tr><tr><td>Size</td><td><p>&nbsp;</p><strong>5<br></strong></td></tr></table>'), 'Colours: Red, Blue\nSize: 5');
+  assert.equal(words('<table><tr><td rowspan="2">S</td><td>20</td><td>1</td></tr><tr><td>30</td><td>2</td></tr></table><table><tr><td>Cap</td><td>Lace</td></tr></table>'), 'S · 20 · 1\n30 · 2\nCap: Lace');
+  assert.equal(words('<table><tr><td>Fit</td><td><p>&#160;</p><p>Loose</p></td></tr></table><p>10<sup>&ndash;3</sup> and 10<sup>.5</sup></p>'), 'Fit: Loose\n10⁻³ and 10 .5');
+  assert.equal(words('<p>Soft wool.</p><img src="data:image/png;base64,' + 'A'.repeat(30_000) + '">'), 'Soft wool.');
+  assert.equal(show('<h2>Gloves</h2><p>&#160;</p>').description, 'Gloves');
+  assert.equal(show('<table><tr><td><script>alert(1)</script>Safe</td><td><img src="x" onerror="alert(1)">words</td></tr></table>').details, 'Safe: words');
+});
+
 test('M-130: a product Medusa no longer sells here is refused without a charge, and the bag is kept', async () => {
   const shop = fresh();
   const buyer = actor('Yaw Boateng');
