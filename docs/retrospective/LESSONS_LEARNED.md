@@ -258,19 +258,19 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-40
 
 **On a shared server, know what brings you back, and which "read-only" commands are not harmless.**
-- *What happened:* on 24 December one command that only lists builds crashed Docker on the shared staging server. Docker returned in seconds. The apps of most teams stayed down, ours for about 24 minutes, because the setting `unless-stopped` does not start containers again after such a crash. No data was lost. `restart: always` does bring them back (M-165, [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), [storage rules](../STORAGE.md)).
+- *What happened:* on 24 December one command that only lists builds crashed Docker on the shared staging server. Docker returned in seconds. The apps of most teams stayed down, ours for about 24 minutes, because the setting `unless-stopped` does not start containers again after such a crash. No data loss is known. `restart: always` does bring them back (M-165, [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), [storage rules](../STORAGE.md)).
 - *Do this:* on a throwaway machine, kill only Docker and see what returns. Keep one short list of commands that nobody runs on a shared server.
 
 ### L-41
 
 **Before you build for a shared problem, ask who else is building it.**
-- *What happened:* when the shared disk filled up, six teams each wrote a storage report on the same day. Five were not needed. Matlao withdrew its own, which was finished and tested, and nine teams agreed on one plan in writing (M-160, [the agreement](https://github.com/WB-DevWorld/AccessLobby/issues/367#issuecomment-8046621645)).
+- *What happened:* when the shared disk was running out of space, six teams each wrote a storage report on the same day. Five were not needed. Matlao withdrew its own, which was finished and tested, and nine teams agreed on one plan in writing (M-160, [the agreement](https://github.com/WB-DevWorld/AccessLobby/issues/367#issuecomment-8046621645)).
 - *Do this:* open one shared issue first, name one owner for the tool, and give the others the review. Agreement between AI sessions is not the owner's yes.
 
 ### L-42
 
 **When each merge is also a release, join finished work into one tested package.**
-- *What happened:* every merge to `main` releases staging, and pull requests that all add to the same two notes files conflict one after another. Eight finished pull requests went in together as [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), and three as [PR 322](https://github.com/WB-DevWorld/ContentDomains/pull/322): one check, one review of the joining, one release.
+- *What happened:* every merge to `main` releases staging, and pull requests that all add to the same two notes files conflict one after another. Seven pull requests and one new change went in together as [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), and three pull requests as [PR 322](https://github.com/WB-DevWorld/ContentDomains/pull/322): one check, one review of the joining, one release.
 - *Do this:* let one person or thread join them. Say in the package which commit each part came from, what was joined by hand, and review that part again. The better cure is a separate file for each entry, as AccessLobby does.
 
 ## Lessons thread by thread
