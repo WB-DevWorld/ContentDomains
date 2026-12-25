@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 02:47 Ghana time (UTC)
-**Other teams' repositories last read:** 25 Dec 2026, 02:32
+**Last updated:** 25 Dec 2026, 03:01 Ghana time (UTC)
+**Other teams' repositories last read:** 25 Dec 2026, 03:01
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -177,6 +177,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 03:01.** Both sites healthy; other teams' repositories read. GitHub is still checking main (9d6eb7e) for the staging release. 301 has main in it again and waits for the owner. New and small: 309, the last rule for visit counting (still off).
 - **25 Dec, 02:47.** **Merged to main: 306 (c311214) and 307 (9d6eb7e).** GitHub checks main; staging then builds 9d6eb7e once, with migrations 0127 and 0128. matlao.com does not change.
 - **25 Dec, 02:46.** Both sites healthy. PRs 307, 306, 305, 301 and 308 have every check green and an independent review. 307 (asked for by the owner) and 306 go to staging as soon as Tool Tracker's build there is done. 305, 301 and 308 wait for the owner's yes.
 - **25 Dec, 02:37.** **New: PR 308, needed before Mobile Money opens.** CETECH Medusa will limit manual Mobile Money (at most 10 pieces of one product, one unpaid order for each person). Our checkout would have answered with the wrong reason; now the customer reads the right one and can pay the same bag with Paystack. Its review is running; then it needs the owner's yes. PR 307 merges cleanly beside all others; its full tests are running. Medusa merged its PRs 82, 75 and 83, and its staging runs f57be45.
