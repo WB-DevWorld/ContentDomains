@@ -2224,3 +2224,14 @@ The owner asked for everything that does not need them to be finished. These are
 - **Reading is part of it.** Lessons of other teams are checked against Matlao's own code, and the answer is recorded in [lessons from other teams](../retrospective/FROM_OTHER_TEAMS.md), also when it is "we already have this".
 - **No new noticeboard.** Two teams had opened a shared issue the same evening (POII 446 and the Delivery Engine's 351). Matlao uses those and proposes one.
 - **Alternative left out:** copying other teams' lessons here. Links go stale less often than copies.
+
+### M-176 addendum · 25 December 2026 · One staff page from search to completed visit
+
+**Authority:** the same instruction, for the roadmap item "One staff page from search to completed visit", with weekly numbers without manual work. The definitions below are the agent's choice and open to change.
+
+- **Decision.** Admin › Search to visit shows the last full week, where people stop, and nine weeks side by side. It reads records Matlao already keeps, so nothing new is recorded about anyone, and nothing on the page names a member.
+- **A useful search** found something, and the same person opened a look or a profile, or started a booking, within 30 minutes. Results alone say nothing about whether they helped.
+- **A visit counts in the week it took place,** once marked completed. A new client is a first completed visit with that maker; a returning client had another completed visit on an earlier day, at most 60 days before.
+- **A booking counts as paid only when the right amount arrived in time.** A payment that did not match, or came after the time was given to someone else, is not a booking.
+- **Staff and curated accounts are left out on both sides,** as clients and as makers. Simulated bookings count only on a practice server, and the page says so there.
+- **The steps are counts, not one group of people followed through.** Guests are known for one day only (M-125), and following them longer would need a lasting identifier. That was left out.

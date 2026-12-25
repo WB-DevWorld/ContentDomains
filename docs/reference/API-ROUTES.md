@@ -125,6 +125,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/admin/requests/:id/reject` | Signed in, allowed to change | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | GET | `/api/admin/revenue` | Signed in, checked with AccessLobby now | [commerce.controller.ts](../../apps/api/src/commerce/commerce.controller.ts) |
 | GET | `/api/admin/review` | Signed in, checked with AccessLobby now | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
+| GET | `/api/admin/search-to-visit` | Signed in, checked with AccessLobby now | [analytics.controller.ts](../../apps/api/src/analytics/analytics.controller.ts) |
 | POST | `/api/admin/service-attachments/:id/review` | Signed in, allowed to change | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | GET | `/api/admin/settings/ai` | Signed in, checked with AccessLobby now | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | PUT | `/api/admin/settings/ai` | Signed in, allowed to change | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
