@@ -99,6 +99,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   { id: "system", label: "AI and system", pages: [
     { href: "/admin/settings/ai/", also: ["/admin/settings/articles/", "/admin/settings/keys/"], label: "AI", show: admin,
       text: "AI features and the monthly budget, the automatic article writer, and providers’ keys." },
+    { href: "/admin/alerts/", label: "Alerts", show: admin,
+      text: "What is wrong with Matlao now, who is told when something fails, and a test alert." },
     { href: "/admin/test-data/", label: "Test data", show: admin,
       text: "Load or remove sample accounts, posts and activity on staging." },
   ] },

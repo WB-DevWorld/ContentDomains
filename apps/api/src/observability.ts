@@ -65,7 +65,23 @@ export function alertWebhookUrl(value = process.env.MATLAO_ALERT_WEBHOOK_URL): s
   } catch { return null; }
 }
 
-type Fetch = (input: string, init: RequestInit) => Promise<{ ok: boolean; status: number }>;
+export type AlertFetch = (input: string, init: RequestInit) => Promise<{ ok: boolean; status: number }>;
+
+/** Posts one message to an incoming webhook, in the shape its host reads. Throws when it was not taken. */
+export async function postWebhook(fetcher: AlertFetch, url: string, message: string, timeoutMs: number, title = 'Matlao alert'): Promise<void> {
+  const plain = /(^|\.)ntfy\./i.test(new URL(url).hostname);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException('Alert webhook timed out', 'TimeoutError')), timeoutMs);
+  try {
+    const response = await fetcher(url, {
+      method: 'POST', redirect: 'error', signal: controller.signal,
+      headers: plain ? { 'Content-Type': 'text/plain; charset=utf-8', Title: title } : { 'Content-Type': 'application/json' },
+      // `text` for Slack-style hooks, `content` for Discord's own format.
+      body: plain ? message : JSON.stringify({ text: message, content: message }),
+    });
+    if (!response.ok) throw Object.assign(new Error('The alert address did not take the message.'), { status: response.status });
+  } finally { clearTimeout(timer); }
+}
 
 /**
  * Sends short alerts to an incoming webhook (Slack, Discord, Mattermost, ntfy and the
@@ -74,22 +90,24 @@ type Fetch = (input: string, init: RequestInit) => Promise<{ ok: boolean; status
  */
 export class Alerts {
   private readonly url: string | null;
-  private readonly fetch: Fetch;
+  private readonly fetch: AlertFetch;
+  private readonly relay: ((message: string) => Promise<boolean>) | null;
   private readonly now: () => number;
   private readonly windowMs: number;
   private readonly timeoutMs: number;
   private readonly last = new Map<string, { at: number; suppressed: number }>();
-  constructor(options: { url?: string | null; fetch?: Fetch; now?: () => number; windowMs?: number; timeoutMs?: number } = {}) {
+  constructor(options: { url?: string | null; relay?: (message: string) => Promise<boolean>; fetch?: AlertFetch; now?: () => number; windowMs?: number; timeoutMs?: number } = {}) {
     this.url = options.url === undefined ? alertWebhookUrl() : options.url;
     this.fetch = options.fetch ?? ((input, init) => fetch(input, init));
+    this.relay = options.relay ?? null;
     this.now = options.now ?? Date.now;
     this.windowMs = options.windowMs ?? 10 * 60 * 1000;
     this.timeoutMs = options.timeoutMs ?? 3000;
   }
-  get enabled() { return this.url !== null; }
+  get enabled() { return this.url !== null || this.relay !== null; }
   /** Resolves true when an alert was sent, false when off, de-duplicated or the webhook failed. */
   async send(key: string, text: string): Promise<boolean> {
-    if (!this.url) return false;
+    if (!this.enabled) return false;
     const now = this.now();
     const seen = this.last.get(key);
     if (seen && now - seen.at < this.windowMs) { seen.suppressed++; return false; }
@@ -97,22 +115,17 @@ export class Alerts {
     this.last.set(key, { at: now, suppressed: 0 });
     const extra = seen?.suppressed ? ` (${seen.suppressed} more since the last alert)` : '';
     const message = scrub(text, 400) + extra;
-    const plain = /(^|\.)ntfy\./i.test(new URL(this.url).hostname);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new DOMException('Alert webhook timed out', 'TimeoutError')), this.timeoutMs);
+    const relayed = this.relay ? this.relay(message).catch(() => false) : Promise.resolve(false);
+    if (!this.url) return relayed;
     try {
-      const response = await this.fetch(this.url, {
-        method: 'POST', redirect: 'error', signal: controller.signal,
-        headers: plain ? { 'Content-Type': 'text/plain; charset=utf-8', Title: 'Matlao alert' } : { 'Content-Type': 'application/json' },
-        // `text` for Slack-style hooks, `content` for Discord's own format.
-        body: plain ? message : JSON.stringify({ text: message, content: message }),
-      });
-      if (!response.ok) logEvent({ level: 'warn', event: 'alert_failed', status: response.status, key });
-      return response.ok;
+      await postWebhook(this.fetch, this.url, message, this.timeoutMs);
+      await relayed;
+      return true;
     } catch (error) {
-      logEvent({ level: 'warn', event: 'alert_failed', error: error instanceof Error ? error.name : 'Error', key });
-      return false;
-    } finally { clearTimeout(timer); }
+      const status = (error as { status?: number }).status;
+      logEvent({ level: 'warn', event: 'alert_failed', ...(status ? { status } : { error: error instanceof Error ? error.name : 'Error' }), key });
+      return relayed;
+    }
   }
 }
 

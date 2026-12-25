@@ -2276,3 +2276,14 @@ The owner asked for everything that does not need them to be finished. These are
 - **Before `giveUpToDelete` is switched on:** the `removals/` files do not say that a member gave up money. After a restore, such a request becomes a deactivation, and an account that is deleted again keeps its old balance in the ledger without a `forfeit` line. Add this to the files first.
 - **Rejected:** erasing at once (a report could no longer be judged); erasing inside the migration (it cannot be undone and would hold locks, so the worker does it in small steps).
 - **Erasing cannot be undone.** Going back one release does not bring text back; only a backup from before holds it, and after a restore it is erased again.
+
+## M-172 · 25 December 2026 · Failures are told, files get a second copy, and GitHub can check the merge rules
+
+**Authority:** the owner's instruction on 25 December 2026 to build, merge and deploy on staging the roadmap's points P0-3 (hear about failures), P0-4 (protect files, practise recovery) and P0-6 (enforce the merge rules). matlao.com is not included. The owner still chooses who is told, the second store and its cost, and switches on the GitHub settings.
+
+- **Matlao watches itself.** The API and the worker each tell when the other has stopped. Release, backup and file copy scripts write how they went into the database, and one place decides what is a fault and tells it once. Alternative left out: each script sending its own message, which needs secrets on the host and cannot notice a job that never ran.
+- **People are named in Admin › Alerts**, not in a settings file, so the owner can change them without a server. Email and the free phone app ntfy; WhatsApp and SMS need a paid service and were left out.
+- **A check from outside runs in GitHub Actions** and opens one issue. GitHub starts it late at times, so it is a safety net and not the main monitor. It runs every 30 minutes for now: each scheduled run hangs on the newest commit of `main`, where the release scripts installed on the servers count checks. Both scripts now count only what the merge itself started.
+- **The second copy of files is a copy, not only version history at the provider.** Version history does not help when the account or the bucket itself is lost. Deleted files are kept for 30 days, then removed for good.
+- **Recovery is a script that is rehearsed**, every Monday and when it changes, on made-up data with every table compared. It refuses a server that already holds data, and leaves the worker off.
+- **The merge checks no longer use `pull_request_target`.** A workflow without rights on the pull request starts one that runs from `main` and writes the two answers as commit statuses. This replaces the workflow part of M-138; the rules themselves are unchanged. Dependency auto-merge stays off.

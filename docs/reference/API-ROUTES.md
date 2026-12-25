@@ -21,6 +21,9 @@ Every address the API answers. "Who" is the check made in the request handler it
 | PUT | `/api/admin/ads/settings` | Signed in, password just entered | [ads.controller.ts](../../apps/api/src/promotions/ads.controller.ts) |
 | POST | `/api/admin/ads/sponsorships/:id/steps` | Signed in, allowed to change | [ads.controller.ts](../../apps/api/src/promotions/ads.controller.ts) |
 | PUT | `/api/admin/ads/spots/:key` | Signed in, password just entered | [ads.controller.ts](../../apps/api/src/promotions/ads.controller.ts) |
+| GET | `/api/admin/alerts` | Signed in, checked with AccessLobby now | [alerts.module.ts](../../apps/api/src/alerts/alerts.module.ts) |
+| PUT | `/api/admin/alerts/channels` | Signed in, password just entered | [alerts.module.ts](../../apps/api/src/alerts/alerts.module.ts) |
+| POST | `/api/admin/alerts/test` | Signed in, allowed to change | [alerts.module.ts](../../apps/api/src/alerts/alerts.module.ts) |
 | GET | `/api/admin/articles` | Signed in, checked with AccessLobby now | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | POST | `/api/admin/articles/generate` | Signed in, allowed to change | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | GET | `/api/admin/billing` | Signed in, checked with AccessLobby now | [billing.controller.ts](../../apps/api/src/billing/billing.controller.ts) |
@@ -252,6 +255,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/feed/sponsored` | Anyone; knows a signed-in viewer | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | GET | `/api/health/live` | No member check | [health.ts](../../apps/api/src/health.ts) |
 | GET | `/api/health/ready` | No member check | [health.ts](../../apps/api/src/health.ts) |
+| GET | `/api/health/watch` | No member check | [health.ts](../../apps/api/src/health.ts) |
 | GET | `/api/insights` | Signed in | [analytics.controller.ts](../../apps/api/src/analytics/analytics.controller.ts) |
 | POST | `/api/install/events` | No member check | [install.controller.ts](../../apps/api/src/content/install.controller.ts) |
 | GET | `/api/install/settings` | No member check | [install.controller.ts](../../apps/api/src/content/install.controller.ts) |
