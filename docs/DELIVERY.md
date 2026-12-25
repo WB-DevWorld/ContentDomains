@@ -8,7 +8,7 @@ Owner decisions of 21 December 2026: **M-138** (agent pull requests merge on the
 | --- | --- | --- |
 | 1. Branch | One goal per branch, from fresh `main`, in its own worktree. Unfinished work stays behind a setting or is not linked, so `main` is always releasable. | Agent |
 | 2. Pull request | The template's change notes, the quality gate (Q01–Q10, M-136/M-140) and the project memory section are filled in honestly. | Agent |
-| 3. Checks | `verify` (tests, build, typecheck, migrations twice on real PostgreSQL, grants, API smoke, experience ratchet against the base), `containers (api)`, `containers (web)`, `gate`, `continuity`, `CodeQL analyze`. | CI |
+| 3. Checks | `verify` (tests, build, typecheck, migrations twice on real PostgreSQL, grants, API smoke, experience ratchet against the base), `journeys` (find, ask, post, book and delete in a real browser, [guide](../tests/journeys/README.md)), `containers (api)`, `containers (web)`, `gate`, `continuity`, `CodeQL analyze`. | CI |
 | 4. Second review | A reviewer that did not write the change reads the final diff and the gate answers, and posts its findings on the pull request. Blocking findings are fixed first. With none left, it comments `Reviewed-SHA: <final commit>` and adds `ai-review-passed`. | Second agent |
 | 5. Owner approval | Only when the change touches an owner path in [.github/CODEOWNERS](../.github/CODEOWNERS). The owner says yes in her own words; the agent then comments `Approved-SHA: <final commit>` linking her message, and adds `owner-approved`. | Owner |
 | 6. Merge | The agent turns on auto-merge (squash); GitHub merges as soon as every required check is green. Approvals name an exact commit, so any new commit needs new approvals. | GitHub |
@@ -31,7 +31,7 @@ Dependabot waits 3 days after a release (14 for majors) before proposing it, so 
 
 ## Switching it on
 
-The settings that enforce this are GitHub repository settings, which agents in this project cannot change through their connection. `scripts/github/apply-repo-settings.sh --apply` sets them once: a ruleset on `main` with no bypass (pull requests only, no force-push or deletion, the eight required checks), auto-merge, squash merges, deleting merged branches, secret scanning with push protection, vulnerability alerts and Dependabot security updates. Branches need not be up to date before merging, because approvals are tied to exact commits and every merge would otherwise demand fresh ones. Run it without `--apply` first to see the changes. Until it runs, the checks still report but nothing blocks a merge, so agents follow the rules by hand.
+The settings that enforce this are GitHub repository settings, which agents in this project cannot change through their connection. `scripts/github/apply-repo-settings.sh --apply` sets them once: a ruleset on `main` with no bypass (pull requests only, no force-push or deletion, the nine required checks), auto-merge, squash merges, deleting merged branches, secret scanning with push protection, vulnerability alerts and Dependabot security updates. Branches need not be up to date before merging, because approvals are tied to exact commits and every merge would otherwise demand fresh ones. Run it without `--apply` first to see the changes. Until it runs, the checks still report but nothing blocks a merge, so agents follow the rules by hand.
 
 Since 2 December 2026 GitHub blocks `pull_request_target` in public repositories unless an Actions event policy allows it, and blocked runs end in `startup_failure` without running. Before the ruleset is applied, the owner adds a policy in Settings › Actions › Policies that allows `pull_request_target` only for `.github/workflows/governance.yml` and `.github/workflows/dependabot-auto-merge.yml` (both read the pull request as data and never run its code). Applying the ruleset first would block every merge, because `Owner approval` and `Second review` would never report.
 
@@ -41,7 +41,7 @@ Pause auto-merge (stop writing `Reviewed-SHA` approvals) and tell the owner if, 
 
 ## Not built yet
 
-- A browser journey suite (Playwright, axe, screenshots at 390/834/1440) in CI and after each staging release, with rollback to the last good image on failure.
+- The browser journeys at 834 and 1440 px, with axe, and again after each staging release (that needs a staging-only test sign-in from AccessLobby), with rollback to the last good image on failure. The five journeys at 390 px run on every pull request since M-176.
 - Staging deploying the exact GHCR image digest that production uses (it rebuilds from source today).
 - Alerts for failed staging releases and backups, and an outside uptime check.
 - Migration linting for locking hazards, and a check that the previous app still runs on the new schema.
