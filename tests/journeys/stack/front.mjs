@@ -3,12 +3,14 @@
 // else goes to the web app. One address keeps the real security policy in force: uploads go to
 // "self", so no exception is needed for the tests.
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer, request as forward } from 'node:http';
 
 export const BUCKET = 'journey-media';
 
 export async function startFront({ port, webPort }) {
-  const files = new Map();
+  // One picture is in the store from the start, for looks that were published before a journey.
+  const files = new Map([[`/${BUCKET}/look.jpg`, { bytes: readFileSync(new URL('../files/look.jpg', import.meta.url)), type: 'image/jpeg', etag: '"look"' }]]);
   const server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, 'http://localhost');
     if (!pathname.startsWith(`/${BUCKET}/`)) {
@@ -24,7 +26,7 @@ export async function startFront({ port, webPort }) {
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
       const source = request.headers['x-amz-copy-source'];
-      const from = source && files.get('/' + decodeURIComponent(String(source)).replace(/^\//, '').replace(/\?.*$/, ''));
+      const from = source && files.get('/' + decodeURIComponent(String(source).split('?')[0]).replace(/^\//, ''));
       if (source && !from) { response.writeHead(404); return response.end(); }
       const file = from ?? { bytes: Buffer.concat(chunks), type: request.headers['content-type'] ?? 'application/octet-stream' };
       const etag = `"${createHash('md5').update(file.bytes).digest('hex')}"`;
@@ -44,6 +46,6 @@ export async function startFront({ port, webPort }) {
     });
     response.end(request.method === 'HEAD' ? undefined : file.bytes.subarray(start, end + 1));
   });
-  await new Promise(resolve => server.listen(port, resolve));
+  await new Promise(resolve => server.listen(port, 'localhost', resolve));
   return { close: () => server.close() };
 }

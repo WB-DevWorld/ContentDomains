@@ -1,12 +1,12 @@
 import { createRequire } from 'node:module';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { test as base, expect, type BrowserContext, type Page } from 'playwright/test';
 import { ORIGIN } from './stack/ports.mjs';
 
 const { Pool } = createRequire(new URL('../../apps/api/package.json', import.meta.url))('pg');
 export const db = new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
-const photo = readFileSync(new URL('./files/look.jpg', import.meta.url));
+const photoBytes = statSync(new URL('./files/look.jpg', import.meta.url)).size;
 
 /** Names differ on every run, so a second run on the same database cannot pass on old rows. */
 export const unique = (name: string) => `${name} ${randomBytes(3).toString('hex')}`;
@@ -39,11 +39,11 @@ async function makerInOsu(open: Open): Promise<Maker> {
   const service = unique('Knotless braids');
   const title = unique('Waist-length knotless braids');
   const key = `ready/${assetId}`;
-  const stored = await fetch(`${ORIGIN}/journey-media/${key}`, { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body: photo });
+  const stored = await fetch(`${ORIGIN}/journey-media/${key}`, { method: 'PUT', headers: { 'x-amz-copy-source': 'journey-media/look.jpg' } });
   expect(stored.ok).toBe(true);
   const place = (await db.query("SELECT id FROM places WHERE name='Osu' AND parent_name='Accra' AND status='approved'")).rows[0].id;
   await db.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,small_key,small_width,small_height,share_key,content_type,rendered_content_type,byte_length,width,height,upload_expires_at)
-    VALUES($1,$2,'image','ready','look.jpg',$3,$4,$3,$3,480,600,$3,'image/jpeg','image/jpeg',$5,480,600,now())`, [assetId, accountId, key, 'incoming/' + assetId, photo.length]);
+    VALUES($1,$2,'image','ready','look.jpg',$3,$4,$3,$3,480,600,$3,'image/jpeg','image/jpeg',$5,480,600,now())`, [assetId, accountId, key, 'incoming/' + assetId, photoBytes]);
   await db.query('INSERT INTO collections(id,account_id,name) VALUES($1,$2,$3)', [collectionId, accountId, 'Braids']);
   await db.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,title,caption,style_category,status,published_at)
     VALUES($1,$2,$3,'journey',$4,$5,$6,'Neat parts, light on the scalp.','Braids','published',now())`, [postId, accountId, postId, collectionId, place, title]);
