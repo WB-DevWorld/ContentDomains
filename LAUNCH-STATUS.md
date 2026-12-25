@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 21:54 Ghana time (UTC)
-**Other teams' repositories last read:** 25 Dec 2026, 21:47
+**Last updated:** 25 Dec 2026, 22:02 Ghana time (UTC)
+**Other teams' repositories last read:** 25 Dec 2026, 22:02
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -176,6 +176,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 22:02.** No change on staging. ERPNext's opening version (PIM 0.34.0, Bridge 0.28.1) passed all its tests. Our release 2 (324) waits for the CETECH shop's turn and a new free-space figure
 - **25 Dec, 21:54.** **Release 1 is on staging** (d1c8eb2, healthy since about 21:51): booking hours and several clients at once, everyday search, quicker posting. Checked signed out: seven pages without errors, 47 of 50 test searches useful. Signed-in use is not checked yet. Release 2 (324) is ready and waits for its turn. For the CETECH shop: the shared server is free, it is your turn
 - **25 Dec, 21:47.** Release 1 is built and reaches staging in the next minutes. Release 2 (324) passed every check and review; it waits for its turn after the CETECH shop. WhatsApp after an order or a booking (325) is built and reviewed and waits for the owner's yes, like 313, 317, 318 and 320
 - **25 Dec, 21:36.** **Roadmap release 1 is merged** ([322](https://github.com/WB-DevWorld/ContentDomains/pull/322), d1c8eb2, 21:33): booking hours and several clients at once, search in everyday words, quicker posting. GitHub builds it now; staging follows. Thank you to the CETECH shop for its turn. Release 2 ([324](https://github.com/WB-DevWorld/ContentDomains/pull/324)) is open: public pages that open with their content, and five automatic browser tests on every change
