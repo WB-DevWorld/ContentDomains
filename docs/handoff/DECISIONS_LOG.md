@@ -2183,3 +2183,19 @@ The owner asked for everything that does not need them to be finished. These are
 - **Files and payments are stand-ins too:** a store in memory, and the labelled simulated payments of M-056.
 - **Whoever changes a page on a journey changes its test** in the same pull request. Steps are found by role and purpose, so a new colour or layout does not break them. No journey is skipped or retried to get a green run.
 - Alternatives left out: a shared test password on staging (above), and running against staging from CI (it tests what is already merged).
+
+## M-175 · 25 December 2026 · Pages people and search engines can read, with readable addresses
+
+**Authority:** the owner's instruction on 25 December 2026 to build, merge and deploy the roadmap's "Fast and visible" phase on staging (item P1-5). It does not release matlao.com, and it does not turn search indexing on: that question is still the owner's, so `MATLAO_INDEXING_ENABLED` stays unset.
+
+- **Fault.** A public page held no text until its scripts had run and asked the API. On a slow phone that took 3.5 to 4.6 seconds, and a search engine or a preview saw an empty page.
+- **Content comes inside the page** for visitors without a sign-in cookie: home, Explore (with the search in its address), the plain shop shelf, a product, people, collections, a post and a profile. The web server asks the API without any cookie, so the page holds only what a signed-out visitor may see. Anyone with a sign-in cookie gets the page without content, and their browser asks as before, with their own blocks and follows. A post opened with its private link is never read on the server.
+- **Members and moves inside the app keep the ready-made pages** of home, Explore, shop, people and collections. Only opening one of them signed out gives the page made on the server (`/guest/…`, which has no address of its own).
+- **Readable addresses:** `/looks/<title>-<place>-<code>/` and `/people/<name>-<code>/`. The code is the item's id written shorter, so a changed title or name never breaks a link and no new column or migration is needed. The first addresses forward for good. A post that is not public, or is opened with its link key, keeps an address without its title.
+- **Page facts** (JSON-LD) state only what the page shows and we know: no reviews, no place of residence, no price for a sample product or one nobody sells, photos made with AI marked as such.
+- **Our own counts and error reports never keep the title or name** in such an address: they record "a post" or "a profile".
+- **The feed, Explore and a post no longer download the whole shop,** and posts and profiles no longer download Studio. `shop-catalog.ts` holds what the shop cards need.
+- **Alternatives left out:** a stored, unique short name for each post (a migration, clashes and renames to handle, for the same address); making every page on the server for members too (slower moves inside the app, and private answers in pages); keeping whole pages in Cloudflare (a removed post could stay visible).
+- **Not reached:** first-visit scripts are still above the roadmap's 170 KB, because the framework alone is about 137 KB. Rankings still shows only its heading without scripts, because its country comes from the visitor's browser.
+- **From the independent review:** an answer that came inside the page gives way when the API says the item is gone (a removed post stayed after the browser's Back), and is asked again when the visitor turns out to be a member. Security-policy reports keep only the kind of page. An address without a valid code answers 404.
+- **Going back:** the web version before this one does not know `/looks/` or `/people/<name>-<code>/`, so links shared since would not open while it runs.

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { lookAddress, personAddress } from "../src/features/connected/readable-path.ts";
 import {
   APP_ICON, GENERIC_DESCRIPTION, captionParts, fetchShareAccount, fetchSharePost, firstParam, genericMetadata, plainText,
   postMetadata, previewOrigin, profileMetadata, truncateText, type SharePost,
@@ -25,7 +26,7 @@ test("a public post gets its heading, a short plain description, a canonical add
   const og = metadata.openGraph as Record<string, any>;
   assert.equal(metadata.title, "Knotless braids for the weekend");
   assert.equal(og.title, "Knotless braids for the weekend");
-  assert.equal(og.url, `${origin}/post/?id=${postId}`);
+  assert.equal(og.url, origin + lookAddress(publicPost));
   assert.ok(Array.from(og.description as string).length <= 80);
   assert.match(og.description, /^Took four hours with my sister in Osu/);
   assert.ok((og.description as string).endsWith("\u2026"));
@@ -62,7 +63,7 @@ test("profiles use the name, the start of the bio, the profile address and their
   const og = metadata.openGraph as Record<string, any>;
   assert.equal(og.title, "Ama Mensah on Matlao");
   assert.equal(metadata.title, "Ama Mensah", "the layout template adds \" | Matlao\"");
-  assert.equal(og.url, `${origin}/profile/?id=${accountId}`);
+  assert.equal(og.url, origin + personAddress(account));
   assert.ok(!og.description.includes("\n"));
   assert.ok(Array.from(og.description as string).length <= 80);
   assert.equal(og.images[0].url, origin + "/icons/icon-512.png");
@@ -104,7 +105,7 @@ test("the share read sends no cookies or key, and any failure gives null", async
   let seen: { url: string; init: RequestInit } | undefined;
   const ok = await fetchSharePost(postId.toUpperCase(), { apiOrigin: "http://matlao-api:3001", fetcher: async (url, init) => { seen = { url, init }; return json(200, { post: publicPost })(); } });
   // An API that does not say whether it is in the site map keeps it out of search.
-  assert.deepEqual(ok, { ...publicPost, listed: false });
+  assert.deepEqual(ok, { ...publicPost, title: null, place: null, listed: false });
   assert.equal(seen?.url, `http://matlao-api:3001/api/share/posts/${postId}`);
   assert.equal(seen?.init.credentials, "omit");
   assert.equal(new Headers(seen?.init.headers).get("cookie"), null);
@@ -140,10 +141,14 @@ test("the post and profile pages build server metadata from the share reads and 
   for (const page of ["src/app/post/page.tsx", "src/app/profile/page.tsx"]) {
     const source = read(page);
     assert.match(source, /export async function generateMetadata/);
-    assert.match(source, /params\.id/);
-    assert.doesNotMatch(source, /params\.key|\.key\b/);
+    assert.match(source, /PageMetadata\(firstParam\(\(await searchParams\)\.id\)\)/);
     assert.doesNotMatch(source, /cookies\(/);
   }
+  // A private link's key only says "leave this one to the browser" (M-175); its value goes nowhere.
+  assert.match(read("src/app/post/page.tsx"), /privateLink=\{query\.key !== undefined\}/);
+  assert.equal(read("src/app/post/page.tsx").match(/\.key/g)?.length, 1);
+  assert.match(read("src/features/connected/public-pages.tsx"), /if \(query\.key !== undefined \|\| /);
+  assert.match(read("src/features/connected/PostPage.tsx"), /&& !privateLink \? await firstParts\(postPagePath\(id\)\) : \[\]/);
   assert.match(read("next.config.ts"), /output: "standalone"/);
 });
 

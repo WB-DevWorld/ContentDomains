@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { featuredPath } from "../src/features/connected/page-paths.ts";
 import { api, ApiError } from "../src/features/connected/api.ts";
 import { parseSession } from "../src/features/connected/contracts.ts";
 import { mediaWaitCopy, postPhotoPath, selectedVisualIndex, slideGesture, slideIndex, tileImageUrl, visualCountLabel, visualItemLabel, visualMedia } from "../src/features/connected/media-selection.ts";
@@ -226,8 +227,8 @@ test("explore uses the discovery grid instead of the feed card", () => {
   const destinations = readFileSync(new URL("../src/features/connected/Destinations.tsx", import.meta.url), "utf8");
   const styles = readFileSync(new URL("../src/features/connected/v10-explore.css", import.meta.url), "utf8");
   assert.match(explore, /className="ct-ex-grid"/);
-  assert.match(explore, /postPath\(post\.id\)/);
-  assert.match(explore, /profilePath\(post\.author\.id\)/);
+  assert.match(explore, /postPath\(post\)/);
+  assert.match(explore, /profilePath\(post\.author\)/);
   assert.match(explore, /collectionPath\(post\.collection\.id\)/);
   assert.match(explore, /signInPath\(returnTo\)|PostSaveButton/);
   assert.match(explore, /width=\{width\}/);
@@ -306,7 +307,7 @@ test("staff keywords stay in a staff-only panel that locks once the creator appr
   assert.match(panel, /staff && open \?/);
   assert.match(panel, /disabled=\{busy \|\| locked/);
   assert.match(panel, /\/regenerate/);
-  assert.match(post, /\{!owner && <StaffArticlePanel/);
+  assert.match(post, /\{staff && !owner && <StaffArticlePanel/);
   assert.match(post, /\/article\/approve/);
 });
 
@@ -373,11 +374,11 @@ test("featured members is a Max and Ultra benefit that counts real views and hid
   assert.match(feed, /mode === "discover" && !selected && <FeaturedMembers area=\{place\?\.name\} \/>/);
   const explore = readFileSync(new URL("../src/features/connected/ExploreGrid.tsx", import.meta.url), "utf8");
   assert.match(explore, /\{!q && <FeaturedMembers area=\{area\} \/>\}/);
-  assert.match(rail, /params\.set\("area", area\.trim\(\)\.slice\(0, 120\)\)/);
+  assert.equal(featuredPath("gh", "  Osu "), "/api/featured?country=GH&area=Osu");
+  assert.equal(featuredPath("ghana", "x".repeat(200)), "/api/featured?area=" + "x".repeat(120));
   assert.match(post, /owner && post\.status === "published" && <FeaturePost postId=\{post\.id\} \/>/);
   assert.match(admin, /\/api\/admin\/featured\/settings/);
   assert.match(admin, /session\?\.capabilities\.platformSettings && list\.data && <SettingsForm/);
-  assert.match(rail, /\/\^\[A-Za-z\]\{2\}\$\/\.test\(country\)/);
 });
 
 test("narration waveform bars are scaled to fit the player", () => {

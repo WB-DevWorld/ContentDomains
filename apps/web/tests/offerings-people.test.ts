@@ -32,7 +32,7 @@ test("one People page at /people/: Explore, Collections, Account, your own profi
 test("offering price and time read like v10's Services card, and profiles show a member's offerings (M-081)", async () => {
   const offerings = read("features/connected/Offerings.tsx");
   const profile = read("features/connected/ProfilePortfolio.tsx");
-  assert.match(offerings, /"\/api\/offerings\?accountId=" \+ encodeURIComponent\(accountId\)/);
+  assert.match(offerings, /profileOfferingsPath\(accountId\)/);
   assert.match(profile, /<ProfileOfferings accountId=\{profile\.account\.id\}/);
   assert.match(profile, /href="\/people\/">[^]*?People<\//);
   assert.match(profile, /href="\/listings\/">[^]*Your products and services/);
@@ -72,11 +72,11 @@ test("header shows Feed, Explore, Shop and Rankings; phones get a scrolling bar 
   assert.ok(read("features/connected/connected.css").includes(".ct-bottom-more {\n    position: relative; z-index: 2;"));
   const feed = read("features/connected/Feed.tsx");
   assert.ok(!feed.includes("openHref"));
-  assert.ok(feed.includes("if (openFromCard(event.target, event.currentTarget)) router.push(postPhotoPath(post.id, photo));"));
+  assert.ok(feed.includes("if (openFromCard(event.target, event.currentTarget)) router.push(postPhotoPath(post, photo));"));
   assert.ok(feed.includes(".sf-media, .sf-movie"));
   assert.ok(feed.includes("Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10"));
   assert.ok(!feed.includes("touch-action"));
-  assert.ok(feed.includes('<Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.title ? post.title + (post.caption ? " · " + post.caption : "") : post.caption}</Link>'));
+  assert.ok(feed.includes('<Link className="ct-caption-open" href={postPhotoPath(post, photo)}>{post.title ? post.title + (post.caption ? " · " + post.caption : "") : post.caption}</Link>'));
   assert.ok(read("features/connected/ProfilePortfolio.tsx").includes('<Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>'));
   assert.ok(read("features/connected/People.tsx").includes('href="/rankings/">Rankings</Link>'));
 });

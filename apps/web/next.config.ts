@@ -39,15 +39,29 @@ const contentSecurityPolicy = [
   "form-action 'self'",
   "report-uri /api/csp-report",
 ].join("; ");
+const guestPages = [["/", "home"], ["/explore/", "explore"], ["/shop/", "shop"], ["/people/", "people"], ["/collections/", "collections"]];
 const config: NextConfig = {
   output: "standalone",
   trailingSlash: true,
   skipTrailingSlashRedirect: true,
   images: { unoptimized: true },
   devIndicators: false,
+  async redirects() {
+    // The made-on-the-server pages below have no address of their own.
+    return guestPages.flatMap(([path, page]) => [`/guest/${page}`, `/guest/${page}/`].map(source => ({ source, destination: path, permanent: false })));
+  },
   async rewrites() {
     return {
       beforeFiles: [
+        // M-175: opening one of these pages without a sign-in gives the page with its content in it.
+        // Members, and moves between pages inside the app (which carry the rsc header), keep the ready-made page.
+        ...guestPages.flatMap(([path, page]) => (path === "/" ? [path] : [path, path.slice(0, -1)]).map(source => ({
+          source, destination: `/guest/${page}/`,
+          missing: [
+            { type: "cookie" as const, key: "__Host-matlao_session" }, { type: "cookie" as const, key: "matlao_session" },
+            { type: "header" as const, key: "rsc" },
+          ],
+        }))),
         // Every v10 page goes on staging (M-055). Plans (M-052) and Promote (M-058) are live pages.
         // v10's responsive preview harness is a static page.
         { source: "/views/", destination: "/views/index.html" },
@@ -66,7 +80,7 @@ const config: NextConfig = {
       ...["/fonts/:path*", "/icons/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] })),
       // The app worker must be re-checked on every visit so a fix reaches installed apps quickly (M-053).
       { source: "/app-sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "Service-Worker-Allowed", value: "/" }] },
-      ...["/api/:path*", "/auth-complete/:path*", "/account/:path*", "/studio/:path*", "/library/:path*", "/activity/:path*", "/me/:path*", "/review-queue/:path*", "/admin/:path*", "/moderation/:path*", "/curated-accounts/:path*", "/listings/:path*", "/settings/:path*", "/offerings/:path*", "/saved/:path*", "/explore/:path*", "/profile/:path*", "/collection/:path*", "/collections/:path*", "/people/:path*", "/domains/:path*", "/shop/:path*", "/promote/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "private, no-store" }] })),
+      ...["/api/:path*", "/auth-complete/:path*", "/account/:path*", "/studio/:path*", "/library/:path*", "/activity/:path*", "/me/:path*", "/review-queue/:path*", "/admin/:path*", "/moderation/:path*", "/curated-accounts/:path*", "/listings/:path*", "/settings/:path*", "/offerings/:path*", "/saved/:path*", "/explore/:path*", "/profile/:path*", "/post/:path*", "/looks/:path*", "/collection/:path*", "/collections/:path*", "/people/:path*", "/domains/:path*", "/shop/:path*", "/promote/:path*"].map(source => ({ source, headers: [{ key: "Cache-Control", value: "private, no-store" }] })),
     ];
   },
 };

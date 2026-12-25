@@ -11,6 +11,7 @@ import { exploreHref, type ExploreSearch } from "./explore-href";
 import { collectionPath, postPath, profilePath, routeReturnTo, safeMediaUrl } from "./mode";
 import { MorePosts, usePostPages } from "./post-pages";
 import { tileImageUrl } from "./media-selection";
+import { exploreChoice, explorePath } from "./page-paths";
 import { PostSaveButton, postExploreTitle } from "./PostActions";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
@@ -30,11 +31,6 @@ type SponsoredSlot = { campaignId: string; token: string; promotedBy: { id: stri
 type ExplorePage = Page<Post> & { services?: Offering[]; nearby?: { place: string }; /** M-173: what was changed to find something, and the filters in force, also when read from the words. */ note?: { corrected?: string; leftOut?: string[] }; filters?: { maxPrice: number | null; homeVisits: boolean }; people: PublicPerson[]; places?: ExplorePlace[]; styleAvailable?: boolean; sponsored?: SponsoredSlot[]; sponsoredEvery?: number };
 /** The style category a search names, for its sponsor band (M-132): the style filter, or a search for exactly that style. */
 const categoryOf = (style: string, q: string) => styleCategories.find(name => name.toLowerCase() === style.trim().toLowerCase() || name.toLowerCase() === q.trim().replace(/^#/, "").toLowerCase()) ?? "";
-
-function domainIdFromQuery(value: string | null) {
-  if (!value || value === "hair") return "hair";
-  return value;
-}
 
 function domainName(id: string) {
   return feedDomains.find(domain => domain.id === id)?.name ?? id;
@@ -82,14 +78,14 @@ export function ExploreTile({ post, first, returnTo, areaHref }: { post: Post; f
   const title = postExploreTitle(post);
   return <article className="ct-ex-tile" aria-label={title + " by " + post.author.displayName}>
     <div className="ct-ex-cover">
-      <Link className="ct-ex-work" href={postPath(post.id)} aria-label={"Explore " + title}>
+      <Link className="ct-ex-work" href={postPath(post)} aria-label={"Explore " + title}>
         <ExploreFrame post={post} first={first} />
         <h3>{title}</h3>
       </Link>
       <PostSaveButton post={post} returnTo={returnTo} className="ct-ex-save" />
     </div>
     <div className="ct-ex-credit">
-      <Link href={profilePath(post.author.id)}><span className="ct-ex-initial" aria-hidden="true">{initials(post.author.displayName)}</span><span>{post.author.displayName}</span></Link>{post.author.curated && <CuratedBadge />}
+      <Link href={profilePath(post.author)}><span className="ct-ex-initial" aria-hidden="true">{initials(post.author.displayName)}</span><span>{post.author.displayName}</span></Link>{post.author.curated && <CuratedBadge />}
       {post.place && <Link className="ct-ex-place" href={areaHref(post.place.name)}>{post.place.name}</Link>}
     </div>
     {post.collection && <Link className="ct-ex-collection" href={collectionPath(post.collection.id)}>{post.collection.name}</Link>}
@@ -106,7 +102,7 @@ function SponsoredTile({ slot, returnTo, areaHref }: { slot: SponsoredSlot; retu
   const title = postExploreTitle(post);
   return <article ref={ref} className="ct-ex-tile ct-ex-sponsored" aria-label={"Sponsored: " + title + " by " + post.author.displayName}>
     <div className="ct-ex-cover">
-      <Link className="ct-ex-work" href={postPath(post.id)} aria-label={"Explore " + title + " (sponsored)"} onClick={() => promotionEvent("click", { token: slot.token })}>
+      <Link className="ct-ex-work" href={postPath(post)} aria-label={"Explore " + title + " (sponsored)"} onClick={() => promotionEvent("click", { token: slot.token })}>
         <ExploreFrame post={post} first={false} />
         <h3>{title}</h3>
       </Link>
@@ -114,7 +110,7 @@ function SponsoredTile({ slot, returnTo, areaHref }: { slot: SponsoredSlot; retu
     </div>
     <p className="ct-ex-sponsored-label"><SponsoredLabel search by={slot.promotedBy?.displayName ?? post.author.displayName} byHref={profilePath(slot.promotedBy?.id ?? post.author.id)} />{slot.promotedBy && <span> · Promoted by <Link href={profilePath(slot.promotedBy.id)}>{slot.promotedBy.displayName}</Link></span>}</p>
     <div className="ct-ex-credit">
-      <Link href={profilePath(post.author.id)}><span className="ct-ex-initial" aria-hidden="true">{initials(post.author.displayName)}</span><span>{post.author.displayName}</span></Link>{post.author.curated && <CuratedBadge />}
+      <Link href={profilePath(post.author)}><span className="ct-ex-initial" aria-hidden="true">{initials(post.author.displayName)}</span><span>{post.author.displayName}</span></Link>{post.author.curated && <CuratedBadge />}
       {post.place && <Link className="ct-ex-place" href={areaHref(post.place.name)}>{post.place.name}</Link>}
     </div>
   </article>;
@@ -127,7 +123,7 @@ function ServiceResults({ services }: { services: Offering[] }) {
     <BookingOptions offerings={services}><ul>{services.map(service => {
       const image = service.media.find(item => item.kind === "image" && item.status === "ready" && item.url);
       const places = [...new Set([service.place, ...service.serviceAreas].map(place => place.name))];
-      const offers = profilePath(service.owner.id) + "#products";
+      const offers = profilePath(service.owner) + "#products";
       return <li key={service.id}>
         {image ? <img src={safeMediaUrl(tileImageUrl(image))} alt="" width={72} height={72} loading="lazy" decoding="async" /> : <span className="ct-ex-service-blank" aria-hidden="true">{initials(service.owner.displayName)}</span>}
         <div><h3><Link href={offers}>{service.name}</Link></h3>
@@ -144,16 +140,7 @@ export function ConnectedExplore() {
   const router = useRouter();
   const search = useSearchParams();
   const { session, status } = useSession();
-  const q = search.get("q") ?? "";
-  const area = search.get("area") ?? "";
-  const domain = domainIdFromQuery(search.get("domain"));
-  // A link may write the style in any case; an unknown one stays as written and finds nothing.
-  const askedStyle = (search.get("style") ?? "").trim();
-  const style = topicStyles.find(name => name.toLowerCase() === askedStyle.toLowerCase()) ?? askedStyle;
-  const chosenStyle = style === allStyles ? "" : style;
-  // The highest price the server takes is a million.
-  const maxPrice = /^[1-9]\d{0,6}$/.test(search.get("maxPrice") ?? "") ? String(Math.min(1_000_000, Number(search.get("maxPrice")))) : "";
-  const home = search.get("home") === "1";
+  const { q, area, domain, style: chosenStyle, maxPrice, home } = exploreChoice(search);
   const [draftQ, setDraftQ] = useState(q);
   const [draftArea, setDraftArea] = useState(area);
   const [draftDomain, setDraftDomain] = useState(domain);
@@ -161,14 +148,7 @@ export function ConnectedExplore() {
   const [draftHome, setDraftHome] = useState(home);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { setDraftQ(q); }, [q]);
-  const params = new URLSearchParams();
-  if (q) params.set("q", q);
-  if (area) params.set("area", area);
-  params.set("domain", domain);
-  if (chosenStyle) params.set("style", chosenStyle);
-  if (maxPrice) params.set("maxPrice", maxPrice);
-  if (home) params.set("home", "1");
-  const result = usePostPages<ExplorePage>("/api/search?" + params.toString(), viewerScope(session));
+  const result = usePostPages<ExplorePage>(explorePath({ q, area, domain, style: chosenStyle, maxPrice, home }), viewerScope(session));
   const returnTo = routeReturnTo("/explore/", search.toString() ? "?" + search.toString() : "");
   const places = result.data?.places ?? [];
   const placeOptions = places.some(place => place.name === area) || !area ? places : [{ id: area, name: area, countryCode: "" }, ...places];
@@ -233,7 +213,7 @@ export function ConnectedExplore() {
     </>}
     {q && <ShopSearchResults query={q} />}
     {q && <section className="ct-ex-people"><h2>People</h2>
-      {result.loading && !result.data ? null : result.data?.people.length ? <div className="ct-profile-links">{result.data.people.map(person => <Link key={person.id} href={profilePath(person.id)}><strong>{person.displayName}</strong><span>{person.handle ? "@" + person.handle : "Published posts"}</span></Link>)}</div> : <p>No published accounts match.</p>}
+      {result.loading && !result.data ? null : result.data?.people.length ? <div className="ct-profile-links">{result.data.people.map(person => <Link key={person.id} href={profilePath(person)}><strong>{person.displayName}</strong><span>{person.handle ? "@" + person.handle : "Published posts"}</span></Link>)}</div> : <p>No published accounts match.</p>}
     </section>}
     <dialog className="ma-dialog ct-ex-filter-dialog" ref={dialog} aria-labelledby="explore-filter-title" onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }}>
       <div className="dialog-pad">

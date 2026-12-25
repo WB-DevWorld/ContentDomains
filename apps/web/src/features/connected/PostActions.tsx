@@ -11,6 +11,8 @@ import { useSession } from "./session";
 import { referralKeyFor, withReferral } from "./referral";
 import { socialReadDecision, uncertainSocialWrite, unconfirmedSocialWrite } from "./social-recovery";
 import { socialEventDetail, SocialAttempts, viewerScope, type SocialAttempt } from "./social-scope";
+import "./v10-social.css";
+import "./v10-account.css";
 
 function useSocialAction(resourceKey: string) {
   const context = useSession();
@@ -212,7 +214,7 @@ export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Pos
   async function share() {
     // A link-only post keeps its key so the person receiving it can open it (M-037).
     // M-090: a signed-in member's link carries their ref key, so a friend who joins from it counts as theirs.
-    const url = withReferral(new URL(postPhotoPath(post.id, photoIndex) + (linkKey ? "&key=" + encodeURIComponent(linkKey) : ""), location.origin).href, referralKeyFor(session?.account.id));
+    const url = withReferral(new URL(postPhotoPath(post, photoIndex, linkKey), location.origin).href, referralKeyFor(session?.account.id));
     setStatus(""); setManualUrl("");
     if (navigator.share) {
       try { await navigator.share({ title, url }); return; }
@@ -226,7 +228,7 @@ export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Pos
       <button type="button" className={"ma-social-icon ma-like" + (liked ? " ma-is-liked" : "")} aria-pressed={liked} aria-describedby={likeCountId} aria-label={(liked ? "Unlike " : "Like ") + title} disabled={Boolean(busy)} onClick={() => void mutate("like", !liked)}>
         <Glyph name="like" filled={liked} /><span id={likeCountId}>{likeCount}<span className="ma-social-sr"> likes</span></span>
       </button>
-      <Link className="ma-social-icon ma-comments" href={postPath(post.id, linkKey) + "#comments"} aria-label={"Open comments on " + title + ", " + (post.commentCount ?? 0) + " comments"}>
+      <Link className="ma-social-icon ma-comments" href={postPath(post, linkKey) + "#comments"} aria-label={"Open comments on " + title + ", " + (post.commentCount ?? 0) + " comments"}>
         <Glyph name="comments" /><span>{post.commentCount ?? 0}</span>
       </Link>
       <button type="button" className="ma-social-icon ma-share" aria-label={"Share " + title} title="Share" onClick={() => void share()}><Glyph name="share" /></button>

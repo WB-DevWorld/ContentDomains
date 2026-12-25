@@ -28,7 +28,7 @@ test("the post page, the profile and the feed lead to the same form, and sign-in
   assert.match(form, /location\.hash !== "#ask"/);
   assert.match(read("Post.tsx"), /<AskForLook post=\{post\}/);
   assert.match(read("ProfilePortfolio.tsx"), /takesAsks && <AskPerson/);
-  assert.match(read("Feed.tsx"), /postPath\(post\.id\) \+ "#ask"/);
+  assert.match(read("Feed.tsx"), /postPath\(post\) \+ "#ask"/);
 });
 
 test("the first screen states the promise once, as the page's heading, to visitors only", () => {

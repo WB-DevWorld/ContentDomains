@@ -45,6 +45,11 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/curated-accounts` | Page | [code](../../apps/web/src/app/curated-accounts/page.tsx) |
 | `/domains` | Page | [code](../../apps/web/src/app/domains/page.tsx) |
 | `/explore` | Page | [code](../../apps/web/src/app/explore/page.tsx) |
+| `/guest/collections` | Page | [code](../../apps/web/src/app/guest/collections/page.tsx) |
+| `/guest/explore` | Page | [code](../../apps/web/src/app/guest/explore/page.tsx) |
+| `/guest/home` | Page | [code](../../apps/web/src/app/guest/home/page.tsx) |
+| `/guest/people` | Page | [code](../../apps/web/src/app/guest/people/page.tsx) |
+| `/guest/shop` | Page | [code](../../apps/web/src/app/guest/shop/page.tsx) |
 | `/help` | Page | [code](../../apps/web/src/app/help/page.tsx) |
 | `/help/contact` | Page | [code](../../apps/web/src/app/help/contact/page.tsx) |
 | `/help/rankings` | Page | [code](../../apps/web/src/app/help/rankings/page.tsx) |
@@ -56,11 +61,13 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/library` | Page | [code](../../apps/web/src/app/library/page.tsx) |
 | `/listings` | Page | [code](../../apps/web/src/app/listings/page.tsx) |
 | `/look/[slug]` | Page | [code](../../apps/web/src/app/look/[slug]/page.tsx) |
+| `/looks/[slug]` | Page | [code](../../apps/web/src/app/looks/[slug]/page.tsx) |
 | `/maker/[slug]` | Page | [code](../../apps/web/src/app/maker/[slug]/page.tsx) |
 | `/me` | Page | [code](../../apps/web/src/app/me/page.tsx) |
 | `/moderation` | Page | [code](../../apps/web/src/app/moderation/page.tsx) |
 | `/offerings` | Page | [code](../../apps/web/src/app/offerings/page.tsx) |
 | `/people` | Page | [code](../../apps/web/src/app/people/page.tsx) |
+| `/people/[slug]` | Page | [code](../../apps/web/src/app/people/[slug]/page.tsx) |
 | `/plans` | Page | [code](../../apps/web/src/app/plans/page.tsx) |
 | `/post` | Page | [code](../../apps/web/src/app/post/page.tsx) |
 | `/privacy` | Page | [code](../../apps/web/src/app/privacy/page.tsx) |

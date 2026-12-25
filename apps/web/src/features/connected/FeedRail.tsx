@@ -9,7 +9,7 @@ import { postExploreTitle } from "./PostActions";
 import { promotionEvent, useViewabilityBeacon } from "./promotion-beacon";
 import { SponsoredLabel } from "./ads";
 import { nextInvite, useInvites } from "./InviteFriends";
-import { permitted, productPrice, useCatalog, useMarket } from "./Shop";
+import { permitted, productPrice, useCatalog, useMarket } from "./shop-catalog";
 import { productPath } from "./shop-helpers";
 import { useResource } from "./resource";
 import { useSession } from "./session";

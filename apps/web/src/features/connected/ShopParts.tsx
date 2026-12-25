@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Icon from "@/components/Icon";
 import { api, ApiError } from "./api";
 import { signInPath, signupPath } from "./mode";
 import { useSession } from "./session";
 import { Loading } from "./Shell";
 import { SignupConsent } from "./legal-links";
-import { bottomCover, money, productPrice, sellerName, storeHref, type Bag, type Catalog, type Product } from "./Shop";
+import { bottomCover, money, productPrice, sellerName, storeHref, type Bag, type Catalog, type Product } from "./shop-catalog";
 import { addable, productPath, type ShopVariation } from "./shop-helpers";
 import { clearSeen, guestBagRaw, moveGuestBag, movedMessage, parseGuestBag, parseSeen, seenRaw, setGuestQuantity, subscribeShopLocal, type GuestLine } from "./shop-local";
 import { choicesLine, deliverySentence, isNew, lowStock, pricedBeforePayment } from "./shop-journey";
@@ -15,6 +15,7 @@ import { conditionBadge, perUnit, wasPrice } from "./shop-facts";
 import { SaveProduct, type ShopSaves } from "./ShopSaves";
 import { ReturnsPromise } from "./ShopPromise";
 import { SHOP_CURRENCIES, chooseCurrency, parseCurrency, useShopCurrency } from "./shop-currency";
+import "./v10-shop.css";
 import "./shop-front.css";
 
 const none = () => "";
@@ -82,7 +83,9 @@ export function ShopFacts({ catalog, products }: { catalog: Catalog; products: P
 /** A photo, or an honest panel naming the category when the shop has no photo yet. */
 export function ShopPhoto({ src, alt = "", category, size = 400, eager = false }: { src: string | null; alt?: string; category: string; size?: number; eager?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
-  if (src && failed !== src) return <img src={src} alt={alt} width={size} height={size} loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setFailed(src)} />;
+  // The page may arrive with its photos in it (M-175): one that failed before React was ready sent its error unheard.
+  const failedEarly = useCallback((photo: HTMLImageElement | null) => { if (photo?.complete && photo.currentSrc && !photo.naturalWidth) setFailed(src); }, [src]);
+  if (src && failed !== src) return <img ref={failedEarly} src={src} alt={alt} width={size} height={size} loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setFailed(src)} />;
   return <span className="shp-nophoto" role={alt ? "img" : undefined} aria-label={alt ? alt + ", no photo yet" : undefined}><span aria-hidden="true">{category}</span><small aria-hidden="true">No photo yet</small></span>;
 }
 

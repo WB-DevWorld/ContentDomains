@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { BillingNameField, type useBillingName } from "./BillingName";
-import { money } from "./Shop";
+import { money } from "./shop-catalog";
 import { Problem } from "./Shell";
 import { CHECKOUT_STEPS, placeLine, type CheckoutOptions, type CheckoutStep, type DeliveryChoice, type DeliveryDetails, type MissingPart } from "./shop-delivery";
 

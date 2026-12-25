@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import type { Session } from "./contracts";
-import type { Product } from "./Shop";
+import type { Product } from "./shop-catalog";
 import { viewerScope } from "./social-scope";
 
 // M-130: hide a product, or every product of one owner in one store, from Matlao only. What

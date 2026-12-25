@@ -1,4 +1,5 @@
 "use client";
+import { idFromAddress } from "./readable-path";
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api, errorText } from "./api";
@@ -19,6 +20,8 @@ type Page = { limit: number; settings: FeaturedSettings; items: Feature[] };
 
 /** Accepts a post link or a bare post ID. */
 export function postIdFrom(value: string) {
+  const readable = /\/looks\/([^/?#]+)/.exec(value)?.[1];
+  if (readable) return idFromAddress(readable) ?? "";
   return value.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0]?.toLowerCase() ?? "";
 }
 
