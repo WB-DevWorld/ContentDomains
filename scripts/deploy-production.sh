@@ -123,12 +123,12 @@ git -C "$MATLAO_SRC" merge-base --is-ancestor "$sha" origin/main || die "$sha is
 if [ -n "$current" ] && [ "$first_install" = 0 ] && ! git -C "$MATLAO_SRC" merge-base --is-ancestor "$current" "$sha"; then
   die "$sha does not contain the running $current (use --rollback to go back)"
 fi
-ci="$(curl -fsS -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/commits/$sha/check-runs?per_page=100" | python3 -c '
+# Only what the merge itself started: scheduled runs hang on the same commit (M-172).
+ci="$(curl -fsS -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/actions/runs?head_sha=$sha&event=push&per_page=100" | python3 -c '
 import json,sys
-runs=json.load(sys.stdin)["check_runs"]
-need={"verify","containers (api)","containers (web)","publish (api)","publish (web)"}
-ok={r["name"] for r in runs if r["status"]=="completed" and r["conclusion"]=="success"}
-print("ok" if need<=ok else "missing: "+", ".join(sorted(need-ok)))')"
+# Green means that verify, both containers and both published images succeeded.
+runs=[r for r in json.load(sys.stdin)["workflow_runs"] if r["path"].split("@")[0]==".github/workflows/verify.yml"]
+print("ok" if any(r["status"]=="completed" and r["conclusion"]=="success" for r in runs) else "Verify and package has not succeeded")')"
 [ "$ci" = ok ] || die "CI for $sha is not green ($ci)"
 
 # Resolve the published images to digests.

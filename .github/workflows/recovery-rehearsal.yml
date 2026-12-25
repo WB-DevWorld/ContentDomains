@@ -18,6 +18,8 @@ jobs:
     name: Lose everything and recover
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    outputs:
+      result: ${{ steps.rehearse.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -28,7 +30,25 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with: {context: ., file: ops/Dockerfile.web, push: false, load: true, tags: 'matlao-web:rehearsal', cache-from: 'type=gha,scope=web'}
       - name: Rehearse
+        id: rehearse
+        # On the schedule it hangs on main's newest commit: a failure is told below and stops no release.
+        continue-on-error: ${{ github.event_name == 'schedule' }}
         shell: bash
         run: |
           bash scripts/recovery-rehearsal.sh matlao-api:rehearsal matlao-web:rehearsal 2>&1 | tee rehearsal.log
           tail -1 rehearsal.log >> "$GITHUB_STEP_SUMMARY"
+  tell:
+    name: Tell the owner when the weekly rehearsal fails
+    needs: rehearse
+    if: github.event_name == 'schedule' && needs.rehearse.outputs.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    steps:
+      - run: >-
+          gh api "repos/$GITHUB_REPOSITORY/issues" -f title="The weekly recovery rehearsal failed"
+          -f body="See $RUN_URL. Until it passes, do not count on scripts/recover.sh." -f 'assignees[]=wbdevworld'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

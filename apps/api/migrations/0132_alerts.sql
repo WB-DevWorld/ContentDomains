@@ -25,3 +25,22 @@ CREATE TABLE IF NOT EXISTS ops_faults (
   told_level integer NOT NULL DEFAULT 0,
   closed_at timestamptz
 );
+
+-- Since when a client has waited for a booking refund. The worker's retries change updated_at
+-- every few minutes, so that time cannot show that a refund is stuck. Back to empty once the
+-- provider has accepted it, it failed, or it is done.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_waiting_since timestamptz;
+CREATE OR REPLACE FUNCTION matlao_refund_waiting() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF NEW.refund_status IN ('due','requesting') THEN
+    NEW.refund_waiting_since := coalesce(NEW.refund_waiting_since, now());
+  ELSE
+    NEW.refund_waiting_since := NULL;
+  END IF;
+  RETURN NEW;
+END
+$fn$;
+DROP TRIGGER IF EXISTS bookings_refund_waiting ON bookings;
+CREATE TRIGGER bookings_refund_waiting BEFORE INSERT OR UPDATE OF refund_status ON bookings
+  FOR EACH ROW EXECUTE FUNCTION matlao_refund_waiting();
+UPDATE bookings SET refund_waiting_since=now() WHERE refund_status IN ('due','requesting') AND refund_waiting_since IS NULL;

@@ -411,7 +411,9 @@ write that they run, and whichever comes first looks for faults:
 | The second copy of members' files failed or did not run | At once; or nothing for 26 hours |
 | Background work waits | A job has been ready for 20 minutes |
 | A regular payment check fails | From the second time in a row |
-| A payment or refund needs a person | When one appears, and again when there are more |
+| A payment needs a person, or a shop order or Promote campaign waits for a refund | When one appears, and again when there are more |
+| A booking refund failed, or has waited an hour for the payment provider | The same |
+| An address or phone did not take the last message | Through the ones that work |
 
 Each fault is told once, again when it grows and once a day while it lasts, and once when it is
 over. Who is told is set in **Admin › Alerts**: up to five email addresses and a phone topic of
@@ -435,17 +437,19 @@ repository and chat.
 
 **The check from outside.** Matlao cannot tell anyone when its whole server is down.
 `.github/workflows/outside-check.yml` runs [scripts/outside-check.mjs](../scripts/outside-check.mjs)
-on a five-minute schedule. It reads the home page, `/api/health/ready` and `/api/health/watch` of
+every 30 minutes. It reads the home page, `/api/health/ready` and `/api/health/watch` of
 matlao.com and staging, and compares staging with the newest green commit of `main`. A fault it
 sees twice opens one issue, "Matlao needs attention: outside check", assigned to the owner, which
 GitHub mails; the issue closes by itself. With the repository secret `ALERT_PHONE_TOPIC` (an ntfy
 topic) it also rings the phone. **GitHub often starts scheduled runs late**, sometimes by many
-minutes, and stops them after 60 days without activity in the repository. RECOMMENDED: let the
+minutes, and stops them after 60 days without activity in the repository. Every scheduled run also
+hangs on `main`'s newest commit, where the release scripts from before M-172 count checks; once the
+new ones are installed on both servers, change the schedule to five minutes. RECOMMENDED: let the
 owner's existing monitoring read `https://matlao.com/api/health/ready` every minute as well; that
 waits for the owner's yes.
 
 `/api/health/watch` answers `ok`, `attention` or `not_watching`, and `unheard: true` when a fault
-has reached nobody for five minutes. It says nothing about what is wrong.
+has reached nobody for five minutes. `not_watching` also means that the rounds start but break. It says nothing about what is wrong.
 
 Measured on 25 December 2026 with the real containers: a worker that was stopped was noticed after
 171 seconds. The message leaves in the same round.

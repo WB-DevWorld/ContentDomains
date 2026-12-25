@@ -19,7 +19,7 @@ const JOBS_WAIT_MINUTES = 20;
 const NAMES: Record<string, string> = {
   api: 'The API', worker: 'The worker (photos, posts, payment checks, emails)', 'worker-loop': 'The worker’s regular round',
   backup: 'The database backup', 'file-copy': 'The second copy of members’ files', release: 'The release',
-  test: 'The test alert', 'money:plans': 'The check of plan payments', 'money:shop': 'The check of shop payments',
+  test: 'The test alert', channels: 'Telling everyone who is named', 'money:plans': 'The check of plan payments', 'money:shop': 'The check of shop payments',
   'money:promote': 'The check of Promote payments', 'money:ads': 'The check of ads', 'money:wallet': 'The check of wallet top-ups',
   'money:data-plans': 'The check of data plan payments', 'money:bookings': 'The check of booking payments and refunds',
 };
@@ -66,7 +66,9 @@ async function paymentFaults(db: Database): Promise<Fault[]> {
     (SELECT count(*) FROM intel_invoices WHERE status='needs_review')::int AS data_plans,
     (SELECT count(*) FROM bookings WHERE status='needs_review')::int + (SELECT count(*) FROM booking_debt_payments WHERE status='needs_review')::int AS bookings,
     (SELECT count(*) FROM bookings WHERE NOT simulated AND (refund_status='failed'
-      OR (refund_status IN ('due','requesting') AND updated_at < now()-interval '1 hour')))::int AS refunds`)).rows[0];
+      OR refund_waiting_since < now()-interval '1 hour'))::int AS refunds,
+    (SELECT count(*) FROM shop_orders WHERE stage='refund-pending')::int AS shop_refunds,
+    (SELECT count(*) FROM promotion_campaigns WHERE refund_status='due')::int AS promote_refunds`)).rows[0];
   if (!row) return [];
   const faults: Fault[] = [];
   const parts = ([['plans', 'plan payment', 'plan payments', 'Admin › Plans'], ['shop', 'shop order', 'shop orders', 'Admin › Shop'],
@@ -78,6 +80,10 @@ async function paymentFaults(db: Database): Promise<Fault[]> {
   }
   const refunds = Number(row.refunds);
   if (refunds > 0) faults.push({ key: 'payments:refunds', level: refunds, message: `${plural(refunds, 'booking refund', 'booking refunds')} failed or ${refunds === 1 ? 'is' : 'are'} not moving. See Admin › Bookings.` });
+  for (const [key, one, many, where] of [['shop_refunds', 'shop order waits', 'shop orders wait', 'Admin › Shop'], ['promote_refunds', 'Promote campaign waits', 'Promote campaigns wait', 'Admin › Promotions']] as const) {
+    const count = Number(row[key]);
+    if (count > 0) faults.push({ key: `payments:${key}`, level: count, message: `${plural(count, one, many)} for a refund. See ${where}.` });
+  }
   return faults;
 }
 
@@ -129,6 +135,8 @@ export async function watchRound(db: Database, options: TellOptions = {}): Promi
     const sent = await tell(channels, `${site} needs attention`, open.rows.map((row) => row.message).join('\n'), options);
     if (sent.told) {
       told += open.rows.length;
+      // One address that no longer works must not stay unnoticed because another one does.
+      await signal(db, 'channels', sent.failed ? 'failed' : 'ok', { detail: sent.failed ? `${sent.failed} of ${sent.told + sent.failed} addresses or phones did not take the last message` : '' });
       for (const row of open.rows) await db.query('UPDATE ops_faults SET told_at=now(),told_level=$2 WHERE key=$1 AND closed_at IS NULL', [row.key, row.level]);
       // The test has done its work; the next round says that it is over.
       if (open.rows.some((row) => row.key === 'signal:test')) await db.query("DELETE FROM ops_signals WHERE name='test'");
@@ -143,6 +151,8 @@ export async function watchRound(db: Database, options: TellOptions = {}): Promi
     if (sent.told) for (const row of over.rows) await db.query('UPDATE ops_faults SET told_level=0 WHERE key=$1 AND closed_at IS NOT NULL', [row.key]);
   }
   await db.query("DELETE FROM ops_faults WHERE closed_at<now()-interval '30 days'");
+  // Only a round that got this far counts as watching (watchState).
+  await db.query("UPDATE ops_signals SET ok_at=now() WHERE name='watch'");
   return { faults: faults.length, told };
 }
 
@@ -152,7 +162,7 @@ export async function watchRound(db: Database, options: TellOptions = {}): Promi
  */
 export async function watchState(db: Database): Promise<{ status: 'ok' | 'attention' | 'not_watching'; unheard: boolean }> {
   const row = (await db.query<{ watching: boolean; open: number; unheard: number }>(`SELECT
-    coalesce((SELECT heard_at>now()-interval '5 minutes' FROM ops_signals WHERE name='watch'),false) AS watching,
+    coalesce((SELECT ok_at>now()-interval '5 minutes' FROM ops_signals WHERE name='watch'),false) AS watching,
     (SELECT count(*) FROM ops_faults WHERE closed_at IS NULL)::int AS open,
     (SELECT count(*) FROM ops_faults WHERE closed_at IS NULL AND told_at IS NULL AND opened_at<now()-interval '5 minutes')::int AS unheard`)).rows[0];
   if (!row?.watching) return { status: 'not_watching', unheard: false };

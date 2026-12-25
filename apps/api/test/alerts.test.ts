@@ -133,8 +133,26 @@ test('news that reached nobody is sent again, and the outside check can see it',
   await minutePasses(); await watchRound(database, box.options);
   assert.equal(box.mails.length, 1);
   assert.deepEqual(await watchState(database), { status: 'attention', unheard: false });
-  await sql.query("UPDATE ops_signals SET heard_at=now()-interval '6 minutes' WHERE name='watch'");
+  await sql.query("UPDATE ops_signals SET ok_at=now()-interval '6 minutes' WHERE name='watch'");
   assert.equal((await watchState(database)).status, 'not_watching');
+});
+
+test('a watch whose rounds break is not watching, though it keeps trying', async () => {
+  const broken: any = { query: (text: string, params?: unknown[]) => /billing_invoices/.test(text) ? Promise.reject(new Error('no such table')) : database.query(text, params) };
+  await assert.rejects(watchRound(broken, outbox().options), /no such table/);
+  assert.equal((await watchState(database)).status, 'not_watching');
+});
+
+test('an address that does not work is itself a fault, told by the one that does', async () => {
+  await listen(['ops@example.test'], TOPIC);
+  const box = outbox();
+  const half = { ...box.options, mail: async () => { throw new Error('refused'); } };
+  await signal(database, 'backup', 'failed');
+  await watchRound(database, half);
+  await minutePasses(); await watchRound(database, half);
+  assert.match(box.posts[1].body, /Telling everyone who is named failed: 1 of 2 addresses or phones/);
+  await minutePasses(); await watchRound(database, half);
+  assert.equal(box.posts.length, 2, 'told once');
 });
 
 test('a fault nobody was told about closes quietly', async () => {

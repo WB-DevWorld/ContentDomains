@@ -76,6 +76,13 @@ test('when something cannot be read in full there is no answer, so nothing merge
   assert.deepEqual(openPullsWith(() => [{ number: 1, head: { sha } }, { number: 2, head: { sha: old } }], 'o/r', sha), [1]);
 });
 
+test('a pull request to another branch, or a closed one, gets no answer on its commit', () => {
+  const pr = { state: 'open', changed_files: 1, user: { login: 'wbdevworld' }, head: { sha }, base: { ref: 'main' } };
+  assert.equal(judge(github({ 'repos/o/r/pulls/7': { ...pr, base: { ref: 'feature-a' } } }), 'o/r', 7).answers, null);
+  assert.equal(judge(github({ 'repos/o/r/pulls/7': { ...pr, state: 'closed' } }), 'o/r', 7).answers, null);
+  assert.match(readFileSync(join(root, '.github/workflows/governance-signal.yml'), 'utf8'), /edited/, 'a changed base asks again');
+});
+
 test('the workflow with rights runs main only, and the one on the pull request has no rights', () => {
   const read = (name) => readFileSync(join(root, '.github/workflows', name), 'utf8');
   const strong = read('governance.yml'), weak = read('governance-signal.yml');

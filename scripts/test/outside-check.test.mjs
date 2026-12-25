@@ -20,13 +20,13 @@ test('a site that is well gives no fault, also before its release knows the watc
 
 test('down, not ready, no longer watching, unheard and a stuck release are faults', async () => {
   const one = async (change, newest = null) => { const faults = await faultsOf(site, web({ ...well, ...change }), newest); assert.equal(faults.length, 1, faults.join()); return faults[0]; };
-  assert.match(await one({ '/': [0] }), /home page did not answer/);
-  assert.match(await one({ '/api/health/ready': [503, { status: 'not_ready' }] }), /not ready \(it answered 503\)/);
+  assert.match(await one({ '/': [0] }), /home page does not open/);
+  assert.match(await one({ '/api/health/ready': [503, { status: 'not_ready' }] }), /not ready/);
   assert.match(await one({ '/api/health/watch': [200, { status: 'not_watching', unheard: false }] }), /watch has stopped/);
   assert.match(await one({ '/api/health/watch': [200, { status: 'attention', unheard: true }] }), /reached nobody/);
   assert.match(await one({ '/api/health/watch': [502, null] }), /cannot be read/);
   const newer = 'b'.repeat(40), ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
-  assert.match(await one({}, { sha: newer, at: ago(70) }), /runs aaaaaaa, but bbbbbbb/);
+  assert.match(await one({}, { sha: newer, at: ago(70) }), /still runs aaaaaaa/);
   assert.deepEqual(await faultsOf(site, web(well), { sha: newer, at: ago(30) }), [], 'staging still has time');
 });
 

@@ -43,7 +43,7 @@ tell() {
   local script="${src:-/nonexistent}/scripts/signal.sh"
   [ ! -f "$script" ] || MATLAO_COMPOSE_PROJECT="${MATLAO_COMPOSE_PROJECT:-matlao}" bash "$script" "$@" </dev/null || true
 }
-on_exit() { local rc=$?; [ "$rc" = 0 ] || { status "backup FAILED exit=$rc $(date -u +%FT%TZ)"; tell backup failed "exit $rc, see the backup log" "$expect"; }; }
+on_exit() { local rc=$?; [ "$rc" = 0 ] || { tell backup failed "exit $rc, see the backup log" "$expect"; status "backup FAILED exit=$rc $(date -u +%FT%TZ)" || true; }; }
 trap on_exit EXIT
 
 if [ "${MATLAO_ENVIRONMENT:-}" = production ] && [ "${MATLAO_BACKUP_OFFSITE:-}" != s3 ]; then

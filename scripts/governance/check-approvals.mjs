@@ -92,18 +92,21 @@ export function changedPaths(files, expected) {
 export function judge(read, repo, number) {
   const pr = read(`repos/${repo}/pulls/${number}`);
   const sha = pr.head.sha;
+  // A status belongs to the commit. An answer for another base, which may already hold unapproved
+  // work, would still stand there when the pull request is pointed at main.
+  if (pr.state !== 'open' || pr.base.ref !== 'main') return { sha, answers: null };
   const codeowners = (ref) => {
     try { return Buffer.from(read(`repos/${repo}/contents/.github/CODEOWNERS?ref=${ref}`).content, 'base64').toString('utf8'); }
     catch (error) { if (/HTTP 404/.test(String(error.stderr ?? error.message))) return ''; throw error; }
   };
-  const main = codeowners(pr.base.ref);
-  if (!ownerPaths(main).length) throw new Error('CODEOWNERS on the base branch is missing or empty.');
+  const main = codeowners('main');
+  if (!ownerPaths(main).length) throw new Error('CODEOWNERS on main is missing or empty.');
   const patterns = [...new Set([...ownerPaths(main), ...ownerPaths(codeowners(sha))])];
   const labels = pages(read, `repos/${repo}/issues/${number}/labels`, 5).map((l) => l.name);
   const comments = pages(read, `repos/${repo}/issues/${number}/comments`, 50);
   const paths = changedPaths(pages(read, `repos/${repo}/pulls/${number}/files`, 30), pr.changed_files);
   const input = { labels, paths, author: pr.user?.login || '', patterns, sha, comments };
-  return { sha, open: pr.state === 'open', answers: { owner: decide('owner', input), review: decide('review', input) } };
+  return { sha, answers: { owner: decide('owner', input), review: decide('review', input) } };
 }
 
 export function openPullsWith(read, repo, sha) {
@@ -118,6 +121,7 @@ function main() {
   if (!numbers.length) console.log('No open pull request to main has this commit as its last one.');
   for (const number of numbers) {
     const { sha, answers } = judge(api, repo, number);
+    if (!answers) { console.log(`#${number} is not an open pull request to main: no answer is written.`); continue; }
     for (const kind of ['owner', 'review']) {
       const { ok, note } = answers[kind];
       console.log(`#${number} ${CONTEXTS[kind]}: ${ok ? 'yes' : 'not yet'}. ${note}`);

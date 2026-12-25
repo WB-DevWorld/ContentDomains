@@ -104,7 +104,9 @@ while read -r day; do
 done < "$work/days"
 
 # 4. Read it back: every original is in the copy with the same size.
-rclone check "$from" "$to/current" --one-way --size-only </dev/null || fail "the copy does not match the original"
+matches() { rclone check "$from" "$to/current" --one-way --size-only </dev/null; }
+# Members add files while this runs. Those are copied once more, without removing anything.
+matches || { rclone copy "$from" "$to/current" </dev/null && matches; } || fail "the copy does not match the original"
 printf 'file copy ok originals=%s %s\n' "$originals" "$(date -u +%FT%TZ)" > "$MATLAO_STATE_DIR/last-media-copy-status.txt"
 tell file-copy ok "$originals files" 1560
 log "File copy verified."

@@ -54,18 +54,19 @@ git -C "$MATLAO_SRC" fetch -q origin main
 current="$(sed -n 's/^APP_REVISION=//p' "$MATLAO_ENV_FILE" | tail -1)"
 failed_list="$MATLAO_STATE_DIR/failed-revisions"
 
-# Deploy only a commit whose CI passed: verify and both container builds. "none" means
-# GitHub ran no checks at all for the commit; it is reported in the status file and the
-# next merge to main supersedes it.
+# Deploy only a commit whose own checks passed: every workflow its merge started, and with them
+# verify and both container builds. "none" means GitHub ran none for it; that is reported in the
+# status file and the next merge to main supersedes it. Runs on a schedule and runs that answer
+# for pull requests (M-172) also hang on main's newest commit. They say nothing about it, and there
+# are many, so only event=push counts.
 ci_state() {
-  curl -fsS -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/commits/$1/check-runs?per_page=100" | python3 -c '
+  curl -fsS -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/actions/runs?head_sha=$1&event=push&per_page=100" | python3 -c '
 import json,sys
-runs=json.load(sys.stdin)["check_runs"]
-need={"verify","containers (api)","containers (web)"}
-done={r["name"] for r in runs if r["status"]=="completed" and r["conclusion"]=="success"}
-pending=[r["name"] for r in runs if r["status"]!="completed"]
-failed=[r["name"] for r in runs if r["status"]=="completed" and r["conclusion"] not in ("success","skipped","neutral")]
-print("failed" if failed else "ok" if need<=done else "none" if not runs else "pending")'
+runs=json.load(sys.stdin)["workflow_runs"]
+ended=[r for r in runs if r["status"]=="completed"]
+failed=[r for r in ended if r["conclusion"] not in ("success","skipped","neutral")]
+built=any(r["path"].split("@")[0]==".github/workflows/verify.yml" and r["conclusion"]=="success" for r in ended)
+print("failed" if failed else "ok" if built and len(ended)==len(runs) else "none" if not runs else "pending")'
 }
 
 if [ -n "$want_sha" ]; then
@@ -153,6 +154,8 @@ web_ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$MATLAO_REGISTRY/
 cp -p "$MATLAO_ENV_FILE" "$MATLAO_ENV_FILE.pre-$short-$stamp"
 printf 'previous_revision=%s\nprevious_env=%s\nrecovery_point=%s\n' "$current" "$MATLAO_ENV_FILE.pre-$short-$stamp" "$dump" > "$MATLAO_STATE_DIR/rollback-pre-$short-$stamp.txt"
 sed -i -e "s|^APP_REVISION=.*|APP_REVISION=$sha|" -e "s|^MATLAO_API_IMAGE=.*|MATLAO_API_IMAGE=$api_ref|" -e "s|^MATLAO_WEB_IMAGE=.*|MATLAO_WEB_IMAGE=$web_ref|" "$MATLAO_ENV_FILE"
+
+fault="stopped in the middle of the switch: look at staging now"
 
 rollback() {
   log "Release failed: $1. Restoring $current."

@@ -26,20 +26,19 @@ export async function read(fetcher, url) {
   } catch { return { status: 0, body: null }; }
 }
 
-const answer = (status) => status ? `answered ${status}` : 'did not answer';
-/** What is wrong with one site, in plain sentences. An empty list means all is well. */
+/** What is wrong with one site, in plain sentences without numbers that change on every look. An empty list means all is well. */
 export async function faultsOf(site, fetcher, newest, now = Date.now()) {
   const [home, ready, watch] = await Promise.all(['/', '/api/health/ready', '/api/health/watch'].map((path) => read(fetcher, site.origin + path)));
   const faults = [];
-  if (home.status !== 200) faults.push(`${site.name}: the home page ${answer(home.status)}.`);
-  if (ready.status !== 200 || ready.body?.status !== 'ready') faults.push(`${site.name}: the API is not ready (it ${answer(ready.status)}).`);
+  if (home.status !== 200) faults.push(`${site.name}: the home page does not open.`);
+  if (ready.status !== 200 || ready.body?.status !== 'ready') faults.push(`${site.name}: the API is not ready.`);
   // The rest only means something while the site is up. 404: a release from before M-172.
   if (faults.length || watch.status === 404) { /* nothing more to say */ }
   else if (watch.status !== 200 || !['ok', 'attention', 'not_watching'].includes(watch.body?.status)) faults.push(`${site.name}: its own watch cannot be read.`);
   else if (watch.body.status === 'not_watching') faults.push(`${site.name}: its own watch has stopped.`);
   else if (watch.body.unheard === true) faults.push(`${site.name}: something is wrong and the alert reached nobody. Look in Admin › Alerts.`);
   if (!faults.length && site.follows && newest && ready.body.revision !== newest.sha && now - Date.parse(newest.at) > RELEASE_MINUTES * 60_000)
-    faults.push(`${site.name}: runs ${String(ready.body.revision).slice(0, 7)}, but ${newest.sha.slice(0, 7)} has been ready for release for over ${RELEASE_MINUTES} minutes.`);
+    faults.push(`${site.name}: still runs ${String(ready.body.revision).slice(0, 7)}, though newer work has been ready for over ${RELEASE_MINUTES} minutes.`);
   return faults;
 }
 

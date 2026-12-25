@@ -6,6 +6,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { BillingService } from '../dist/billing/billing.service.js';
+import { findFaults } from '../dist/alerts/watch.js';
 import { BookingService } from '../dist/bookings/booking.service.js';
 import { DEFAULT_BOOKING_SETTINGS, parseBookingSettings } from '../dist/bookings/booking-settings.js';
 import { bookingFeeFor, matlaoFee, owedSummary, parseFees, monthStart, splitCharge } from '../dist/bookings/booking-fees.js';
@@ -452,6 +453,23 @@ test('EA-052: a refund is sent to Paystack once, even when the seller, staff and
   const r = await row(id);
   assert.equal(r.refund_status, 'requested');
   assert.equal(r.refund_reference, String(refundOf(reference)[0].id));
+});
+
+test('M-172: a refund the provider never takes is told after an hour, although the worker keeps trying', async () => {
+  const { id } = await paidLive(await payingClient('Stuck Refund'));
+  const told = async () => (await findFaults(database as any)).some((fault) => fault.key === 'payments:refunds');
+  paystackDown = true;
+  try {
+    await live.act(salon, id, { action: 'decline', reason: 'Closed' });
+    assert.equal(await told(), false);
+    await sql.query("UPDATE bookings SET refund_waiting_since=refund_waiting_since-interval '61 minutes' WHERE id=$1", [id]);
+    await live.tick();
+    assert.equal((await row(id)).refund_status, 'due');
+    assert.equal(await told(), true, 'a retry must not start the hour again');
+  } finally { paystackDown = false; }
+  await live.tick();
+  assert.equal((await row(id)).refund_status, 'requested');
+  assert.equal(await told(), false);
 });
 
 test('EA-052: a refund whose answer was lost is found at Paystack before asking again', async () => {
