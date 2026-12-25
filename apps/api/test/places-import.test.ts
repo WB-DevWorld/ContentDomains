@@ -295,7 +295,34 @@ test('M-171: the CETECH open places list joins places we have and adds the rest;
   setFiles(baseRows);
   assert.equal((await run())['cetech-open-places:GH'].missing, true);
   assert.equal((await named('Openville Test')).length, 1);
+  // A broken or empty file is a missing one.
+  files[OPEN_PLACES_BASE + 'GH.zip'] = pack(rows).slice(0, 60);
+  assert.equal((await run())['cetech-open-places:GH'].missing, true);
+  assert.equal((await named('Openville Test')).length, 1);
   files[OPEN_PLACES_BASE + 'GH.zip'] = pack(rows.slice(0, 2));
   await run();
   assert.equal((await named('Openville Test')).length, 0);
+});
+
+test('M-171: a record that moves to a country in another portion keeps its place, and the portions agree', async () => {
+  const world = (id: number, name: string, country: string, lat: number, lng: number) =>
+    [id, name, name, '', lat, lng, 'P', 'PPL', country, '', '07', '', '', '', 2000, '', '', '', '2026-12-01'].join('\t');
+  await sql.query("UPDATE place_import_runs SET status='discarded' WHERE status IN ('ready','running')");
+  await places.saveSettings(admin, { countries: ['GH', 'TG'], broadPopulation: 1_000_000, weekly: true });
+  const many = Array.from({ length: 25_100 }, (_, i) => geo(9500000 + i, `Portion Hamlet ${i}`, '', 5 + (i % 500) / 100, -3 + Math.floor(i / 500) / 20, 'PPL', 100));
+  const run = async (gh: string[], tg: string[]) => {
+    setFiles([...baseRows, ...gh, ...many]);
+    files[GEONAMES_BASE + 'TG.zip'] = zipSync({ 'TG.txt': strToU8(tg.join('\n') + '\n') });
+    const runId = randomUUID();
+    await sql.query("INSERT INTO place_import_runs(id,status,countries) VALUES($1,'running','{}')", [runId]);
+    await stagePlacesImport(database as any, fetcher as any, runId);
+    await places.decide(admin, runId, 'activate');
+    return (await sql.query('SELECT counts FROM place_import_runs WHERE id=$1', [runId])).rows[0].counts;
+  };
+  await run([world(777, 'Borderville', 'GH', 6.1, 1.19)], [world(778, 'Other Side', 'TG', 6.2, 1.25)]);
+  const before = (await sql.query("SELECT place_id FROM place_sources WHERE source='geonames' AND source_id='777'")).rows[0].place_id;
+  const counts = await run([], [world(778, 'Other Side', 'TG', 6.2, 1.25), world(777, 'Borderville', 'TG', 6.1, 1.19)]);
+  assert.deepEqual([counts.add, counts.retire], [0, 0]);
+  assert.deepEqual((await sql.query("SELECT p.id,p.status FROM place_sources s JOIN places p ON p.id=s.place_id WHERE s.source='geonames' AND s.source_id='777'")).rows, [{ id: before, status: 'approved' }]);
+  await places.saveSettings(admin, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true });
 });

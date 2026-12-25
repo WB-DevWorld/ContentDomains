@@ -326,7 +326,7 @@ also means the places within its reach; a region ("ashanti"), a country ("ghana"
 When nothing matches in the place that was named, results come from around it: the same town or about 10 km, then 30, then 100 km,
 measured from the edge of a city. `nearby: { place, withinKm? }` names the place that had nothing; `withinKm` is left out for
 the first step. When there is nothing there either, `nothingNear: { place, withinKm? }` says what was looked at, without
-`withinKm` for a region, country or part of the world. Only places with a public post or an active service are looked at.
+`withinKm` for a region, country, part of the world or a place without a map position. Only places with a public post or an active service are looked at.
 area matches a place name or its parent exactly. Blocked accounts, unpublished
 posts and posts that are still processing, failed or removed are left out.
 Continuation uses the published time and post id. The first page also returns

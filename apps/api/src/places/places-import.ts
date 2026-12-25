@@ -203,12 +203,16 @@ export function geonamesCandidate(line: string, admin1: Map<string, string>, bro
  */
 async function addOpenPlaces(fetcher: Fetcher, country: string, list: Candidate[], keys: Map<string, Candidate[]>, report: Record<string, SourceReport>) {
   const url = `${OPEN_PLACES_BASE}${country}.zip`;
-  const response = await fetcher(url).catch(() => null);
-  if (!response?.ok || !response.body) { report[openPlacesReport(country)] = { url, rows: 0, missing: true }; return; }
+  // Read whole before anything is used, so a file that breaks off half way counts as missing.
+  const lines: string[] = [];
+  try {
+    const response = await fetcher(url);
+    if (response.ok && response.body) for await (const line of zipLines(response.body, `${country}.txt`)) lines.push(line);
+  } catch { lines.length = 0; }
   const byGeonames = new Map(list.filter((c) => c.source === PLACE_SOURCES.geonames).map((c) => [c.sourceId, c]));
   const regions = new Map<string, string>();
   let rows = 0;
-  for await (const line of zipLines(response.body, `${country}.txt`)) {
+  for (const line of lines) {
     const f = line.split('\t');
     const name = (f[1] ?? '').trim();
     if (f[7] === 'ADM1') regions.set(f[10] ?? '', name);
@@ -234,7 +238,7 @@ async function addOpenPlaces(fetcher: Fetcher, country: string, list: Candidate[
     list.push(added);
     keys.set(placeKey(name), [...(keys.get(placeKey(name)) ?? []), added]);
   }
-  report[openPlacesReport(country)] = { url, rows };
+  report[openPlacesReport(country)] = rows ? { url, rows } : { url, rows, missing: true };
 }
 
 /** Every country a run covers: the detailed ones plus, when worldwide, each country it found. */
@@ -340,10 +344,16 @@ async function refuseShrunkenSource(client: SqlClient, countries: string[], cand
     `SELECT s.source,p.country_code,count(*)::int AS n FROM place_sources s JOIN places p ON p.id=s.place_id
      WHERE s.source=ANY($1::text[]) AND p.country_code=ANY($2::text[]) GROUP BY 1,2`, [Object.values(PLACE_SOURCES), countries]);
   const unread = unreadBy(report);
-  for (const source of Object.values(PLACE_SOURCES)) {
-    const before = mapped.rows.filter((m) => m.source === source && !unread(m)).reduce((total, m) => total + m.n, 0);
-    const now = candidates.filter((c) => c.source === source || c.also.some((a) => a.source === source)).length;
-    if (before >= 100 && now < before / 2) throw new Error(`${source} returned ${now} places, under half of the ${before} already imported. Nothing was staged.`);
+  const share = (source: string, rows: { n: number }[], list: Candidate[], where = '') => {
+    const before = rows.reduce((total, m) => total + m.n, 0);
+    const now = list.filter((c) => c.source === source || c.also.some((a) => a.source === source)).length;
+    if (before >= 100 && now < before / 2) throw new Error(`${source}${where} returned ${now} places, under half of the ${before} already imported. Nothing was staged.`);
+  };
+  for (const source of [PLACE_SOURCES.geonames, PLACE_SOURCES.csc]) share(source, mapped.rows.filter((m) => m.source === source), candidates);
+  // One file per country: each is judged on its own.
+  for (const row of mapped.rows.filter((m) => m.source === PLACE_SOURCES.open && !unread(m))) {
+    const country = row.country_code.trim();
+    share(row.source, [row], candidates.filter((c) => c.country === country), ` ${country}`);
   }
 }
 
@@ -361,12 +371,22 @@ function portions(countries: string[], candidates: Candidate[]) {
   return out;
 }
 
-/** Compares candidates with the catalogue of the countries given. */
-export async function diffCandidates(client: SqlClient, settings: PlacesSettings, candidates: Candidate[], report: Record<string, SourceReport> = {}) {
+const sourceIds = (candidates: Candidate[]) => candidates.flatMap((c) => [{ source: c.source, sourceId: c.sourceId }, ...c.also]);
+/**
+ * Compares candidates with the catalogue of the countries given. everySource holds the source ids of
+ * the whole run: a record that moved to a country in another portion is not one the source dropped.
+ */
+export async function diffCandidates(client: SqlClient, settings: PlacesSettings, candidates: Candidate[], report: Record<string, SourceReport> = {},
+  everySource = new Set(sourceIds(candidates).map((id) => `${id.source}|${id.sourceId}`))) {
+  // Also what these records were matched to before, even when that place is in another country now.
+  const mapped = await client.query<{ source: string; source_id: string; place_id: string; country_code: string }>(
+    `SELECT s.source,s.source_id,s.place_id,p.country_code FROM place_sources s JOIN places p ON p.id=s.place_id
+     WHERE s.source=ANY($1::text[]) AND (p.country_code=ANY($2::text[]) OR s.source_id=ANY($3::text[]))`,
+    [Object.values(PLACE_SOURCES), settings.countries, sourceIds(candidates).map((id) => id.sourceId)]);
   const places = await client.query<PlaceRow>(
     `SELECT id,name,aliases,parent_name,region_name,country_code,kind,is_fine,status,source,staff_locked,latitude,longitude,population,name_keys
-     FROM places WHERE country_code=ANY($1::text[]) AND status IN ('approved','retired')`, [settings.countries],
-  );
+     FROM places WHERE (country_code=ANY($1::text[]) OR id=ANY($2::uuid[])) AND status IN ('approved','retired')`,
+    [settings.countries, mapped.rows.filter((m) => !settings.countries.includes(m.country_code.trim())).map((m) => m.place_id)]);
   const byId = new Map(places.rows.map((p) => [p.id, { ...p, country_code: p.country_code.trim() }]));
   const byKey = new Map<string, PlaceRow[]>();
   for (const p of byId.values()) {
@@ -375,10 +395,6 @@ export async function diffCandidates(client: SqlClient, settings: PlacesSettings
       byKey.set(k, [...(byKey.get(k) ?? []), p]);
     }
   }
-  const mapped = await client.query<{ source: string; source_id: string; place_id: string; country_code: string }>(
-    `SELECT s.source,s.source_id,s.place_id,p.country_code FROM place_sources s JOIN places p ON p.id=s.place_id
-     WHERE s.source=ANY($1::text[]) AND p.country_code=ANY($2::text[])`, [Object.values(PLACE_SOURCES), settings.countries],
-  );
   const mapping = new Map(mapped.rows.map((m) => [`${m.source}|${m.source_id}`, m.place_id]));
   const unread = unreadBy(report);
   const changes: Change[] = [];
@@ -387,11 +403,9 @@ export async function diffCandidates(client: SqlClient, settings: PlacesSettings
   // the first record matched to it, so a second record of the same place nearby joins it too (M-102).
   const located = new Map<string, { latitude: number; longitude: number }>();
   const position = (p: PlaceRow) => p.latitude !== null && p.longitude !== null ? { latitude: p.latitude, longitude: p.longitude } : located.get(p.id) ?? null;
-  const seen = new Set<string>();
   const added = new Map<string, { latitude: number; longitude: number; change: Change }[]>();
   for (const c of candidates) {
     const ids = [{ source: c.source, sourceId: c.sourceId }, ...c.also];
-    for (const id of ids) seen.add(`${id.source}|${id.sourceId}`);
     const mappings = ids.map((id) => ({ source: id.source, sourceId: id.sourceId, version: new Date().toISOString().slice(0, 10) }));
     let placeId = ids.map((id) => mapping.get(`${id.source}|${id.sourceId}`)).find(Boolean) ?? null;
     if (!placeId) {
@@ -448,7 +462,7 @@ export async function diffCandidates(client: SqlClient, settings: PlacesSettings
   }
   // Records a source no longer has: retire the places that came only from it.
   for (const m of mapped.rows) {
-    if (seen.has(`${m.source}|${m.source_id}`) || unread(m)) continue;
+    if (everySource.has(`${m.source}|${m.source_id}`) || unread(m) || !settings.countries.includes(m.country_code.trim())) continue;
     const place = byId.get(m.place_id);
     if (!place || place.status !== 'approved' || place.staff_locked || place.source !== m.source || claimed.has(place.id)) continue;
     claimed.add(place.id);
@@ -477,8 +491,9 @@ export async function stagePlacesImport(db: { query: SqlClient['query']; transac
       await refuseShrunkenSource(client, scope, candidates, report);
       const counts: Record<string, number> = { add: 0, update: 0, retire: 0, candidates: candidates.length };
       let position = 0;
+      const everySource = new Set(sourceIds(candidates).map((id) => `${id.source}|${id.sourceId}`));
       for (const portion of portions(scope, candidates)) {
-        const changes = await diffCandidates(client, { ...settings, countries: portion.countries }, portion.candidates, report);
+        const changes = await diffCandidates(client, { ...settings, countries: portion.countries }, portion.candidates, report, everySource);
         for (let start = 0; start < changes.length; start += 2000) {
           const batch = changes.slice(start, start + 2000).map((change) => ({ p: position++, a: change.action, id: change.placeId, d: change.data, b: change.before }));
           await client.query(

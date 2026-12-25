@@ -1,4 +1,4 @@
-import { searchWords, wordQuery, wordStyles } from './search-words.js';
+import { exactQuery, searchWords, wordQuery, wordStyles } from './search-words.js';
 import { SearchPlaces, type SearchArea } from './search-places.js';
 import { deactivatedAmong, deactivationNotice } from './deactivation.js';
 import { organizationTypeView } from '../auth/organization-types.js';
@@ -1734,7 +1734,7 @@ export class ContentService {
               ARRAY(SELECT id FROM places WHERE to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS places,
               ARRAY(SELECT id FROM places WHERE to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', w.exact) LIMIT ${SEARCH_NAME_MATCHES}) AS exact_places,
               ARRAY(SELECT id FROM accounts WHERE to_tsvector('simple'::regconfig, display_name) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS accounts
-       FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS w(q, exact, n) ORDER BY w.n`, [queries, words.map((word) => word.typed)],
+       FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS w(q, exact, n) ORDER BY w.n`, [queries, words.map(exactQuery)],
     )).rows.map(({ exact_places: exact, ...row }, index): WordMatch => ({ ...row, places: exact.length ? exact : row.places, placeAsTyped: exact.length > 0, styles: wordStyles(words[index]) })) : [];
     // M-171: a city, region or country typed by its name also means the places in it.
     const home = named.length ? await this.homeCountry(viewerAccountId, context) : null;
@@ -1980,14 +1980,14 @@ export class ContentService {
   }
 
   /** The place to look around: the one named in full, or, when more words fit it, one typed only in part. */
-  private async areaMeant(words: WordMatch[], full: SearchArea | null, home: string | null): Promise<(SearchArea & { sure?: boolean }) | null> {
+  private async areaMeant(words: WordMatch[], full: SearchArea | null, home: string | null): Promise<SearchArea | null> {
     // The place meant is the one most words name ("east legon h"), then the shortest name ("osu").
     const named = new Map<string, number>();
     // A style is not half a place name: "knotless braids" does not mean Braidu.
     const partly = words.filter((word) => word.placeAsTyped || !word.styles.length);
     for (const word of partly) for (const id of word.places) named.set(id, (named.get(id) ?? 0) + 1);
     const most = named.size ? Math.max(...named.values()) : 0;
-    if (full && full.words.length >= most) return { ...full, sure: true };
+    if (full && full.words.length >= most) return full;
     if (!named.size) return null;
     const tied = [...named].filter(([, count]) => count === most).map(([id]) => id);
     // Of places named by equally many words, one named by a whole word comes before one that only

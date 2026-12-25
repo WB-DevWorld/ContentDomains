@@ -61,7 +61,7 @@ type Point = { latitude: number; longitude: number };
 /** What a run of words names: a place, or a whole region, country or part of the world. */
 type Candidate = Phrase & { score: number; label: string } & (
   | { scope: 'place'; place: PlaceHit }
-  | { scope: 'region'; region: string; country: string }
+  | { scope: 'region'; regions: string[]; country: string }
   | { scope: 'countries'; codes: string[] });
 
 export type SearchArea = {
@@ -76,13 +76,15 @@ export type SearchArea = {
    * first step also holds the places of the same town, however far apart, so it names no distance.
    */
   around: { withinKm?: number; ids: string[] }[];
-  /** How far from its centre was looked, or null for a region, a country or a wider area. */
+  /** How far from its centre was looked, or null when nothing was measured: a region, a country, a place without a map position. */
   lookedKm: number | null;
+  /** Whether the words surely mean this place: "home braids" may not mean a hamlet called Home. */
+  sure: boolean;
 };
 
 /** The words as typed, folded, each with the search word it became (none for "in", "near", …). */
 function tokensOf(q: string, words: SearchWord[]) {
-  return (q.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, MAX_TOKENS)
+  return (q.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? []).slice(0, MAX_TOKENS)
     .map((typed) => ({ key: placeKey(typed), word: words.findIndex((word) => word.typed === typed) }));
 }
 
@@ -104,8 +106,9 @@ function phrasesOf(tokens: ReturnType<typeof tokensOf>, words: SearchWord[]): Ph
 const IMPORTED = new Set<string>(Object.values(PLACE_SOURCES));
 const isCity = (place: PlaceHit) => !place.is_fine || (place.population ?? 0) >= 100_000;
 /** People, or a fair guess: a place on Matlao's own list is better known than an unlisted hamlet. */
+const UNLISTED = 200;
 const people = (place: PlaceHit) => Math.max(place.population ?? 0,
-  !place.is_fine ? 1_000_000 : IMPORTED.has(place.source ?? '') ? 200 : 20_000);
+  !place.is_fine ? 1_000_000 : IMPORTED.has(place.source ?? '') ? UNLISTED : 20_000);
 /** How far a city reaches from its centre: 8 km for a small one, up to 40 km for the largest. */
 const reachKm = (place: PlaceHit) => isCity(place) ? Math.min(40, Math.max(8, Math.sqrt(people(place) / 12_000) * 1.3)) : 0;
 const aboutKm = (distance: number) => Math.ceil(distance / 10) * 10;
@@ -141,7 +144,15 @@ export class SearchPlaces {
       for (const phrase of [candidate, ...context, ...explained]) for (let i = phrase.start; i < phrase.end; i++) if (tokens[i].word >= 0) covered.add(tokens[i].word);
       return { candidate, covered };
     }).sort((a, b) => b.covered.size - a.covered.size || b.candidate.score - a.candidate.score)[0];
-    return this.area(best.candidate, [...best.covered], home ?? HOME_COUNTRY);
+    const { candidate, covered } = best;
+    if (candidate.scope === 'place' && !point(candidate.place)) {
+      // The same place from another source may know where it is.
+      const twins = hits.filter((hit) => point(hit) && hit.country_code === candidate.place.country_code && hit.keys.includes(candidate.key) && !isCity(hit));
+      const twin = twins.find((hit) => same(hit.region_name, candidate.place.region_name)) ?? (twins.length === 1 ? twins[0] : undefined);
+      if (twin && !isCity(candidate.place)) candidate.place = { ...candidate.place, latitude: twin.latitude, longitude: twin.longitude };
+    }
+    const area = await this.area(candidate, [...covered], home ?? HOME_COUNTRY);
+    return { ...area, sure: candidate.scope !== 'place' || people(candidate.place) > UNLISTED || covered.size > 1 };
   }
 
   /** The area of one known place, for a name typed only in part. */
@@ -187,10 +198,17 @@ export class SearchPlaces {
       else if (country && !(styleName && country === 'GH')) found.push({ ...phrase, scope: 'countries', codes: [country], label: countryLabel(country), score: 2e7 });
       else if (country) continue;
       // Below any city, above a village: "lagos" is the city, "ashanti" the region.
-      for (const region of regions.get(phrase.key) ?? []) found.push({ ...phrase, scope: 'region', region: region.name, country: region.country, label: region.name, score: 90_000 * near(region.country) });
+      // In the visitor's own country it is above a country of that name: Georgia, for someone in the US.
+      const named = regions.get(phrase.key) ?? [];
+      for (const code of new Set(named.map((region) => region.country))) {
+        const spellings = named.filter((region) => region.country === code).map((region) => region.name);
+        found.push({ ...phrase, scope: 'region', regions: spellings, country: code, label: spellings[0], score: country && code === home ? 3e7 : 90_000 * near(code) });
+      }
       for (const place of hits) {
         // Regions and countries on the list are read as the areas above.
         if (place.kind === 'region' || place.kind === 'country' || !place.keys.includes(phrase.key)) continue;
+        // A name of one or two letters counts only as the place's own (Ho, Wa), not as another spelling ("no").
+        if (phrase.key.length <= 2 && place.keys[0] !== phrase.key) continue;
         found.push({ ...phrase, scope: 'place', place, label: place.name, score: people(place) * near(place.country_code) });
       }
     }
@@ -201,8 +219,8 @@ export class SearchPlaces {
     const country = meant.scope === 'place' ? meant.place.country_code : meant.scope === 'region' ? meant.country : null;
     const label = country && country !== home ? `${meant.label}, ${countryLabel(country)}` : meant.label;
     if (meant.scope !== 'place') {
-      const used = await this.placesInUse(meant.scope === 'countries' ? meant.codes : [meant.country], meant.scope === 'region' ? meant.region : null, null, null);
-      return { label, words, inside: used.map((row) => row.id), around: [], lookedKm: null };
+      const used = await this.placesInUse(meant.scope === 'countries' ? meant.codes : [meant.country], meant.scope === 'region' ? meant.regions : null, null, null);
+      return { label, words, inside: used.map((row) => row.id), around: [], lookedKm: null, sure: false };
     }
     const { place } = meant;
     const centre = point(place) ?? await this.centreOf(place);
@@ -221,7 +239,7 @@ export class SearchPlaces {
       ...(index > 0 ? { withinKm: aboutKm(reach + step) } : {}),
       ids: used.filter((row) => partOf(row) || sameTown(row) || away.get(row.id)! <= reach + step).map((row) => row.id),
     })).filter((step, index, all) => step.ids.length > 0 && (index === 0 || step.ids.length > all[index - 1].ids.length));
-    return { label, words, inside, around, lookedKm: aboutKm(reach + NEARBY_STEPS_KM[NEARBY_STEPS_KM.length - 1]) };
+    return { label, words, inside, around, lookedKm: centre ? aboutKm(reach + NEARBY_STEPS_KM[NEARBY_STEPS_KM.length - 1]) : null, sure: false };
   }
 
   /** The middle of the places that belong to a place without a map position, or of its town. */
@@ -243,7 +261,7 @@ export class SearchPlaces {
    * one place), or close to a point. The places of posts are read by stepping through the
    * place index of migration 0067, one step per place in use, never post by post.
    */
-  private async placesInUse(countries: string[], region: string | null, place: PlaceHit | null, circle: { centre: Point; km: number } | null): Promise<Used[]> {
+  private async placesInUse(countries: string[], regions: string[] | null, place: PlaceHit | null, circle: { centre: Point; km: number } | null): Promise<Used[]> {
     const span = circle ? circle.km / 110.5 : 0;
     const wide = circle ? span / Math.max(0.05, Math.cos((circle.centre.latitude * Math.PI) / 180)) : 0;
     const rows = await this.db.query<Used>(
@@ -257,13 +275,13 @@ export class SearchPlaces {
          UNION SELECT place_id FROM content_offerings WHERE kind='service' AND status='active' AND place_id IS NOT NULL
          UNION SELECT place_id FROM offering_areas)
        SELECT l.id, l.parent_name, l.region_name, l.country_code, l.latitude, l.longitude FROM used JOIN places l ON l.id=used.id
-       WHERE (l.country_code = ANY($1::text[]) AND ($2::text IS NULL OR l.region_name=$2)
+       WHERE (l.country_code = ANY($1::text[]) AND ($2::text[] IS NULL OR l.region_name=ANY($2::text[]))
               AND ($3::uuid IS NULL OR l.id=$3 OR lower(l.parent_name) = ANY($8::text[])))
           OR ($4::float8 IS NOT NULL AND abs(l.latitude-$4::float8) <= $6::float8
               -- Either way round the world: Fiji lies on both sides of the date line.
               AND least(abs(l.longitude-$5::float8), 360-abs(l.longitude-$5::float8)) <= $7::float8)
        LIMIT ${MAX_PLACES_IN_USE}`,
-      [countries, region, place?.id ?? null, circle?.centre.latitude ?? null, circle?.centre.longitude ?? null, span, wide,
+      [countries, regions, place?.id ?? null, circle?.centre.latitude ?? null, circle?.centre.longitude ?? null, span, wide,
         place ? [place.name, place.parent_name ?? ''].filter(Boolean).map((name) => name.toLowerCase()) : null]);
     return rows.rows.map((row) => ({ ...row, country_code: row.country_code.trim() }));
   }
@@ -278,7 +296,7 @@ function contains(outer: Candidate, inner: Candidate): boolean {
   if (outer.scope === 'countries') return inner.scope === 'place' ? outer.codes.includes(inner.place.country_code)
     : inner.scope === 'region' ? outer.codes.includes(inner.country) : outer.codes.length > inner.codes.length && inner.codes.every((code) => outer.codes.includes(code));
   if (inner.scope !== 'place') return false;
-  if (outer.scope === 'region') return outer.country === inner.place.country_code && same(outer.region, inner.place.region_name);
+  if (outer.scope === 'region') return outer.country === inner.place.country_code && outer.regions.some((region) => same(region, inner.place.region_name));
   const [big, small] = [outer.place, inner.place];
   if (big.country_code !== small.country_code || people(big) <= people(small)) return false;
   if (same(small.parent_name, big.name)) return true;
