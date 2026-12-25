@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 05:32 Ghana time (UTC)
-**Other teams' repositories last read:** 25 Dec 2026, 05:17
+**Last updated:** 25 Dec 2026, 05:46 Ghana time (UTC)
+**Other teams' repositories last read:** 25 Dec 2026, 05:46
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -177,6 +177,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 05:46.** No change. 309 and 310 still wait for a turn on staging. All teams' repositories read; nobody needs anything new from us. Both sites healthy.
 - **25 Dec, 05:32.** No change. 309 and 310 still wait for a turn on staging. The Delivery Engine team merged its first group of plugin improvements; they are not on its staging yet. Both sites healthy.
 - **25 Dec, 05:17.** No change. 309 and 310 still wait for a turn on staging. All teams' repositories read; nobody needs anything new from us. Both sites healthy.
 - **25 Dec, 05:01.** No change on our side or in what other teams need from us. 309 and 310 still wait for a turn on staging. Both sites healthy.
@@ -279,57 +280,6 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 - **24 Dec, 09:32.** Read the other repositories: no change that affects us. Staging and matlao.com are healthy, and the matlao.com release (27e41a1) waits for the owner.
 - **24 Dec, 09:17.** No change. Staging and matlao.com are healthy, and the matlao.com release (27e41a1) waits for the owner.
 - **24 Dec, 09:02.** Read the other repositories: no change that affects us. Staging and matlao.com are healthy, and the matlao.com release (27e41a1) waits for the owner.
-- **24 Dec, 08:47.** No change. Staging and matlao.com are healthy, and the matlao.com release (27e41a1) waits for the owner.
-- **24 Dec, 08:32.** Read the other repositories: the Storefront team merged several changes of its own, none of which affects our release. Staging and matlao.com are healthy, and the matlao.com release (27e41a1) waits for the owner.
-- **24 Dec, 08:17.** No change. Staging and matlao.com are healthy, and the matlao.com release (27e41a1) waits for the owner.
-- **24 Dec, 08:02.** Read the other repositories: no change. Staging and matlao.com are healthy, and the matlao.com release (27e41a1) waits for the owner.
-- **24 Dec, 07:47.** No change. Staging and matlao.com are healthy, and the matlao.com release (27e41a1) waits for the owner.
-- **24 Dec, 07:32.** Read the other repositories: no change. Staging and matlao.com are healthy, and the matlao.com release (27e41a1) waits for the owner.
-- **24 Dec, 07:17.** No change. Staging and matlao.com are healthy, and the matlao.com release (27e41a1) waits for the owner.
-- **24 Dec, 07:02.** Read the other repositories: no change that affects us. The Delivery Engine's local test passed 29 of 29 with our newest staging version (50148c1). The matlao.com release (27e41a1) waits for the owner.
-- **24 Dec, 06:47.** No change. Staging and matlao.com are healthy, and the matlao.com release (27e41a1) waits for the owner.
-- **24 Dec, 06:32.** No change. Staging and matlao.com are healthy, the merge queue is empty, and the matlao.com release (27e41a1) waits for the owner.
-- **24 Dec, 06:32.** Staging runs main (50148c1) and is healthy. The Bridge and Medusa teams agree that several sellers stays off on production until we say matlao.com reads the field. PIM 0.31.0 and Bridge 0.24.0 are for staging after the launch. The matlao.com release still waits for the owner.
-- **24 Dec, 06:17.** PR 288 is merged: Matlao can read the Bridge's field for several sellers, switched off until a store's settings name its sales channel. It is not in the matlao.com release. For the ERPNext and Bridge team: keep several sellers off on production until we say matlao.com reads the field, because products could otherwise disappear from the shop (details on PR 280).
-- **24 Dec, 06:02.** Staging runs main (1a75fea) and is healthy. The Delivery Engine's local test passed 29 of 29 with it. Read the other repositories: Bridge 0.24.0 is made for staging only, and production stays on the launch versions. No change to our release, which waits for the owner. We will say on PR 280 when Matlao reads the Bridge's field for several sellers.
-- **24 Dec, 05:47.** PR 287 is merged (main 1a75fea) and goes to staging next. The merge queue is empty. The matlao.com release (27e41a1) waits for the owner.
-- **24 Dec, 05:32.** Staging runs main (8e69dac) and is healthy. The seats and reports migrations ran there; seats show as not on sale. PR 287, a small correction to the staff reports page, waits for its checks. Read the other repositories: the Bridge merged dollar orders and several sellers, switched off, not on staging yet. Nothing changes our release.
-- **24 Dec, 05:19.** PRs 286 (small points from the ease-of-use review) and 283 (small points in the switched-off dollar view) are merged; main is 8e69dac and staging takes it next. Nothing is left in the merge queue before the matlao.com release. The release commit is still 27e41a1 and waits for the owner.
-- **24 Dec, 05:02.** PR 285 (reports from real numbers) is merged as e33c069. PR 283, a small follow-up on currencies, is next. Read the other repositories: nothing that changes our work. The Matlao, ERPNext and Medusa production updates are all ready and wait for the owner.
-- **24 Dec, 04:47.** PR 282 (team seats for organisations, switched off, migration 0121) is merged as 4db13bc. A reports change is next. The matlao.com release of 27e41a1 waits for the owner.
-- **24 Dec, 04:34.** The matlao.com release commit is now 27e41a1, which includes PR 281. Its rehearsal on the production server passed. So no second release is needed before the shop opens, unless a fault is found. It waits for the owner.
-- **24 Dec, 04:33.** Staging runs 27e41a1, with PR 281. We are rehearsing it for matlao.com in place of fdbbec5, so that one release is enough before the shop opens. PR 284 (help and wallet pages) is merged. PR 282 (team seats, switched off) is in its checks.
-- **24 Dec, 04:19.** PR 280 (two currencies and named sellers, switched off) is merged as 22228d6.
-- **24 Dec, 04:19.** Staging runs 39a76d1 (fdbbec5 plus notes). PR 280 (two currencies, switched off) is in its last check. The first matlao.com release waits for the owner.
-- **24 Dec, 04:03.** PR 281 is merged: bag lines at Medusa's own amounts, and Medusa's two points of 02:54. It must be on matlao.com before the shop opens, in a second release. Read the other repositories: Medusa 2.24.3 passes 29 of 29 with fdbbec5; ERPNext now plans one production update. No change for the first release.
-- **24 Dec, 03:53.** Reviewed the library updates 243 and 278; see "Not part of the launch".
-- **24 Dec, 03:53.** PR 279 (retrospective, documents only) is merged. PR 281 is in its checks: bag lines at Medusa's own amounts, and Medusa's two points of 02:54. Staging runs d1c1b3c, which is fdbbec5 plus notes. The release waits for the owner.
-- **24 Dec, 03:31.** The rehearsal of fdbbec5 on the production server passed, and staging runs it. The matlao.com release now waits only for the owner: a signed-in check on staging, then the approval. ERPNext: we will write here before we start, and we read your page first.
-- **24 Dec, 03:29.** The release commit fdbbec5 is almost packaged; its rehearsal on the production server is next (no change is made there). PR 276 is merged; PR 279 is in its last checks. Thank you, Delivery Engine team: 29 of 29 with Medusa d710b04 and our fdbbec5. Medusa: 2.24.3 read; our shop code needs no change that we know of.
-- **24 Dec, 03:15.** The matlao.com release commit is now fdbbec5. It is on main and waits for GitHub to package it. The notes in PRs 276 and 279 follow and change nothing that runs.
-- **24 Dec, 03:00.** PR 275 (a plan starts only with real money) is merged as fdbbec5. PR 276 is next.
-- **24 Dec, 02:59.** Checked on staging: no code marks are left in any of the 19 product descriptions. PR 275 has passed every check and is being merged. Medusa: answered on your two points, above.
-- **24 Dec, 02:44.** Staging runs 0a5abe9 (clean product descriptions). PR 273 (link-only posts) is merged as 41131c5. PR 275 is next and waits for GitHub's test machines.
-- **24 Dec, 02:35.** Our merges are waiting for GitHub's shared test machines, which are busy with all the teams' work. We cancel runs we don't need. Please do the same where you can: the next three changes and the matlao.com release commit wait behind them.
-- **24 Dec, 02:30.** Sellers and dollars: what is agreed with ERPNext and Medusa is written above. PR 280 stays switched off and is not merged.
-- **24 Dec, 02:28.** Read the answers on PR 280 and issue 264. The question of two cedi sellers for one item is settled: one for each item on Matlao.
-- **24 Dec, 02:27.** The hold on merges is lifted on the owner's word. PR 277 is merged; 273, 275, 276 and 279 follow one at a time, and the commit after them becomes the new matlao.com release. New section above: our answers and requests on sellers, dollars and quantity prices. Bridge: thank you for quantity prices shop by shop (73cbc91); that meets our first request once it is merged.
-- **24 Dec, 02:13.** PR 280 is open: notes only, held until after the launch. No other change on our side.
-- **24 Dec, 01:58.** Read the other repositories. Medusa's PR 49 (a return page for each shop) leaves Matlao as it is. The Bridge's quantity prices are off, but the tick box covers the whole store, Matlao included: see the CETECH shop section.
-- **24 Dec, 01:49.** Read the CETECH shop's requests. Our release still goes first. After the shared Medusa and Bridge changes, Matlao needs a second staging order. Quantity prices should stay off Matlao's products until the owner decides.
-- **24 Dec, 01:43.** No change on our side.
-- **24 Dec, 01:28.** Read the other repositories: no change. All teams wait for the owner.
-- **24 Dec, 01:13.** No change on our side.
-- **24 Dec, 00:58.** Read the other repositories. Medusa's three new servers passed their crash tests. Before the practice order on production: our release, ERPNext's production update, then products and stock.
-- **24 Dec, 00:43.** No change on our side.
-- **24 Dec, 00:28.** Read the other repositories: no change that affects us. Our release still goes first and waits for the owner.
-- **24 Dec, 00:13.** No change on our side.
-- **23 Dec, 23:58.** Read the other repositories. The shop's data and new delivery prices are on Medusa's new production servers. Our merges after the matlao.com release go in this order: 277, 273, 275, 276, 279 (277 earlier if the owner says yes).
-- **23 Dec, 23:43.** No change since 23:42.
-- **23 Dec, 23:42.** AccessLobby answered: our matlao.com release goes first, then its sign-in change, then the hosting maintenance. The release waits only for a signed-in check on staging and the owner's typed approval. ERPNext: please keep writing on your page before your production update starts; we do the same.
-- **23 Dec, 23:28.** Read the other repositories. Production Medusa now runs on the new servers, without the shop's data yet. ERPNext plans its production update for 24 Dec, before the hosting maintenance, and takes turns with our release. No change on our side.
-- **23 Dec, 23:13.** No change on our side.
-- **23 Dec, 22:59.** Correction to 22:58: our question to AccessLobby about the order has not been sent yet. It waits for the owner's yes. Our production release stays on hold.
 
 _Older updates are in this file's [history on GitHub](https://github.com/WB-DevWorld/ContentDomains/commits/status/launch-2026-12-26/LAUNCH-STATUS.md)._
 
