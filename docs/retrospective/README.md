@@ -1,6 +1,6 @@
 # Matlao retrospective and shared lessons
 
-What was built between 7 and 23 December 2026, what it taught us, and what the next person or AI agent should do with it. Written for someone who was not there. The owner asked for it on 23 December 2026 and asked for it to be renewed every three days (M-155).
+What was built between 7 and 23 December 2026, what it taught us, and what the next person or AI agent should do with it. Written for someone who was not there. The owner asked for it on 23 December 2026 and asked for it to be renewed every three days (M-155). On 25 December the owner asked for more: write lessons down as they happen, read what other teams learned, and tell them what is new.
 
 **It is a dated record, not the live status.** For what is true today read the [implementation status](../handoff/IMPLEMENTATION_STATUS.md), and for the reason behind a rule read the [decision log](../handoff/DECISIONS_LOG.md). If this folder disagrees with either, or with the code, they win: correct this folder.
 
@@ -16,6 +16,7 @@ What was built between 7 and 23 December 2026, what it taught us, and what the n
 | Know why the system is shaped this way | [Technical decisions](TECHNICAL_DECISIONS.md) |
 | Know what is weak or unfinished | [Known issues and technical debt](KNOWN_ISSUES_AND_TECHNICAL_DEBT.md) |
 | Decide what to do next | [Recommendations](RECOMMENDATIONS.md) |
+| Use what other teams learned, or tell them something | [Lessons from other teams](FROM_OTHER_TEAMS.md) |
 
 Ease-of-use lessons are kept in the [cross-app learning record](../quality/CROSS-APP-LEARNING.md) (XL numbers) and are not repeated here.
 
@@ -77,16 +78,20 @@ Threads are working conversations inside the private project, so they are named 
 
 ## Keeping it current
 
-Every three days, counted from 23 December 2026, an agent looks only at what is new since the last date below.
+**The same day:** whoever learns something that would change what the next person does adds the lesson in the pull request that taught it. If it could cost another team money, data or a day, they are [told the same day](FROM_OTHER_TEAMS.md#how-we-share).
+
+**Once a day while work is active,** an agent looks only at what is new since the last date below, here and in the other teams' lessons. A day without anything new adds nothing. Every third day, counted from 23 December 2026, it also does steps 3 and 4 below in full.
 
 1. Read the new commits, pull requests, decisions and threads.
 2. Add a lesson only if it is new, tied to something that happened, and useful to someone else. Give it the next L number. Never reuse a number.
 3. Move fixed items out of [known issues](KNOWN_ISSUES_AND_TECHNICAL_DEBT.md) with the pull request that fixed them, and close finished [recommendations](RECOMMENDATIONS.md).
 4. If a lesson helps every product, add a row to the [cross-app record](../quality/CROSS-APP-LEARNING.md) too.
-5. If nothing is worth adding, add nothing.
-6. This repository is public. No names, addresses, keys, server details, private conversations or customer information. Say "the owner".
+5. Read the shared issue and the other teams' new lessons. Check each useful one against our code, and write the answer in [lessons from other teams](FROM_OTHER_TEAMS.md).
+6. If nothing is worth adding, add nothing.
+7. This repository is public. No names, addresses, keys, server details, private conversations or customer information. Say "the owner".
 
 | Edition | Covers up to | Change |
 | --- | --- | --- |
 | 1 | 23 December 2026, `4c40f91` | First edition. Completed on 24 December from the full project chat, the stored files, the status rows and two threads: L-25 to L-31, the days before the repository, and the test orders that worked |
 | 2 | 24 December 2026, `50148c1` | With the knowledge base (M-159): L-32 to L-34, TD-70 to TD-74, TD-23 closed, the day's merges in the history, [reusable patterns](../knowledge/KNOWLEDGE_TRANSFER.md) |
+| 3 | 25 December 2026, `d1c8eb2` | L-35 to L-42, TD-75 to TD-77, history section 23, corrected sign-in and order statements, and the first [lessons from other teams](FROM_OTHER_TEAMS.md) |

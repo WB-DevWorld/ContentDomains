@@ -2215,3 +2215,12 @@ The owner asked for everything that does not need them to be finished. These are
 - **What is not said.** Without a map position no distance is claimed, and an empty answer does not name a hamlet that may only be an ordinary word ("home braids").
 - **Together with M-173, one answer.** First every word in the place named, then around it (10, 30, 100 km), then near spellings and fewer words. A place typed in full is never the word left out, a country and a region included. So a page says either what was left out (`note`) or that there is no match in or near the place (`nothingNear`), never both. A hamlet's name one or two letters from a hair word ("barbar") may be read as that word, because a list of the whole world has a hamlet for almost any word. The fifty test searches gave 48 useful results with 154,000 places imported.
 - **Not covered:** names typed in a script other than Latin; villages under 1,000 people outside West Africa, which members can add.
+
+### M-159 addendum · 25 December 2026 · Learning runs both ways, every day
+
+**Authority:** the owner, 25 December 2026, 22:16 UTC, asked that what is learned is written down often and not only at milestones, that every team contributes and reads, and that important lessons are told to the other teams instead of only being filed. How it is done is the agent's choice and open to change.
+
+- **A lesson is written in the pull request that taught it.** The review by the lessons thread goes from every three days to once a day while work is active. A day without anything new adds nothing.
+- **Reading is part of it.** Lessons of other teams are checked against Matlao's own code, and the answer is recorded in [lessons from other teams](../retrospective/FROM_OTHER_TEAMS.md), also when it is "we already have this".
+- **No new noticeboard.** Two teams had opened a shared issue the same evening (POII 446 and the Delivery Engine's 351). Matlao uses those and proposes one.
+- **Alternative left out:** copying other teams' lessons here. Links go stale less often than copies.
