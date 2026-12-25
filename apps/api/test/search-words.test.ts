@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { searchWords, wordQuery, wordStyles } from '../dist/content/search-words.js';
+
+const query = (q: string) => searchWords(q).map(wordQuery).join(' & ');
+
+test('one word finds its other forms, and short words and names stay whole (M-168)', () => {
+  for (const word of ['braider', 'Braiders', 'braiding', 'braided', 'braids']) assert.equal(query(word), '(braid:*)', word);
+  for (const word of ['Osu', 'Tema', 'Madina', 'Adenta', 'knotless', 'silk']) assert.equal(query(word), `(${word.toLowerCase()}:*)`, word);
+  assert.equal(query('locs'), '(loc | locs | dread:* | loctician:*)', 'never "local" or "location"');
+  assert.equal(query('hairdresser'), query('stylists'));
+  assert.equal(query('barbering'), query('barbershop'));
+});
+
+test('filler words are dropped only when something else is asked; at most eight words, no operators', () => {
+  assert.equal(query('who does braids near me in Osu?'), '(braid:*) & (osu:*)');
+  assert.equal(query('near me'), '(near:*) & (me:*)');
+  assert.equal(query("osu | !braids:* & 'x'"), '(osu:*) & (braid:*) & (x:*)');
+  assert.equal(query('%_'), '');
+  assert.equal(searchWords('1 2 3 4 5 6 7 8 9 10').length, 8);
+});
+
+test('a word names its style categories', () => {
+  const styles = (q: string) => searchWords(q).map(wordStyles);
+  assert.deepEqual(styles('braider'), [['Braids']]);
+  assert.deepEqual(styles('loctician osu'), [['Locs'], []]);
+  assert.deepEqual(styles('wig'), [['Wigs']]);
+});

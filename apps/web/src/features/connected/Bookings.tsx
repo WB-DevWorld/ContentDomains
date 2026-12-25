@@ -72,6 +72,7 @@ function BookingsContent() {
   return <div className="ct-page mb-page bk-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Activity</span><h1>Bookings</h1><p>Book services with a prepaid booking fee, and take bookings for your own services.</p></div></header>
     {payment === "paid" && <p className="mb-notice" role="status">Payment received. The seller will confirm your booking soon.</p>}
+    {payment === "taken" && <p className="mb-test" role="status">Someone else booked that time before your payment arrived. Your whole booking fee is being refunded. You can book another time.</p>}
     {payment === "pending" && <p className="mb-test" role="status">We haven’t seen your payment yet. If you paid, it will show here within a few minutes.</p>}
     {payment === "review" && <p className="mb-test" role="status">Matlao staff are checking this payment. Nothing more is needed from you.</p>}
     {params.get("owed") === "paid" && <p className="mb-notice" role="status">Thank you. Your payment to Matlao is received.</p>}

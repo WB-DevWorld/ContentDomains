@@ -122,7 +122,7 @@ export class ContentController {
       const words = text(query.q), area = text(query.area);
       if (words.trim() || area.trim()) {
         void this.analytics.recordSearch(
-          { words, area, domain: text(query.domain) || 'hair', results: result.posts.length, filtered: Boolean(query.style && query.style !== 'All styles') },
+          { words, area, domain: text(query.domain) || 'hair', results: result.posts.length + result.services.length, filtered: Boolean(query.style && query.style !== 'All styles') },
           this.analytics.visitor(viewer ?? null, context.address ?? '', context.userAgent ?? ''),
         );
       }

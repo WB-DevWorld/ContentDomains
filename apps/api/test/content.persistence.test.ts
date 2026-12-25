@@ -1612,6 +1612,65 @@ test('v10 Studio details are stored on the post and the draft, and shown publicl
   assert.equal(((await content.readDraft(viewer)).draft as any).details.title, 'Half done');
 });
 
+test('a search for work in a place finds the posts, services and people there, or nearby (M-168)', async () => {
+  const place = async (name: string, parent: string) => {
+    const id = randomUUID();
+    await sql.query("INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source) VALUES($1,$2,$3,'GH','neighbourhood',true,'approved','test-fixture')", [id, name, parent]);
+    return id;
+  };
+  const near = await place('Zongoville', 'Searchtown'), next = await place('Upper Quayside', 'Searchtown'), far = await place('Farawayton', 'Othertown');
+  await sql.query("UPDATE accounts SET plan='Free' WHERE id=$1", [viewer.accountId]);
+  const braids = await publishedPost(viewer, { caption: 'Small knotless braids, waist length' });
+  const locs = await publishedPost(viewer, { caption: 'Fresh retwist' });
+  await sql.query("UPDATE posts SET place_id=$2, style_category=NULL WHERE id=$1", [braids.post.id, near]);
+  await sql.query("UPDATE posts SET place_id=$2, style_category='Locs' WHERE id=$1", [locs.post.id, near]);
+  const old = (await sql.query("SELECT id FROM content_offerings WHERE account_id=$1 AND kind='service' AND status='active'", [viewer.accountId])).rows.map((row: any) => row.id);
+  await sql.query("UPDATE content_offerings SET status='archived' WHERE id=ANY($1::uuid[])", [old]);
+  const service = await offering(viewer, 'service', { name: 'Knotless braiding', description: 'Neat parting and light tension.' });
+  await sql.query('UPDATE content_offerings SET place_id=$2 WHERE id=$1', [service.id, near]);
+  await sql.query('DELETE FROM offering_areas WHERE offering_id=$1', [service.id]);
+  const search = async (q: string, extra: Record<string, unknown> = {}, who: string | undefined = outsider.accountId) => {
+    const found = await content.searchPublic({ q, limit: '50', ...extra }, who) as any;
+    return { posts: found.posts.map((post: any) => post.id), services: found.services.map((item: any) => item.id), people: found.people.map((person: any) => person.id), nearby: found.nearby };
+  };
+  const all = { posts: [braids.post.id], services: [service.id], people: [viewer.accountId], nearby: undefined };
+  for (const q of ['braider zongoville', 'Zongoville braiders', 'braiding in Zongoville', 'who braids near me in zongoville?', 'BRAIDED zongo', 'braider zongoville searchtown']) {
+    assert.deepEqual(await search(q), all, q);
+  }
+  // A style counts as a word of the post, and a trade word finds its style.
+  assert.deepEqual((await search('loctician zongoville')).posts, [locs.post.id]);
+  assert.deepEqual((await search('locs zongoville')).posts, [locs.post.id]);
+  // Every word still has to match something.
+  assert.deepEqual(await search('barber zongoville'), { posts: [], services: [], people: [], nearby: undefined });
+  assert.deepEqual((await search('braider farawayton')).posts, [], 'a place far away does not borrow results');
+  // Nothing in the place asked for: the places around it, labelled.
+  assert.deepEqual(await search('braider upper quayside'), { ...all, nearby: { place: 'Upper Quayside' } });
+  assert.equal((await search('upper quayside')).nearby, undefined, 'a place alone is not widened');
+  // A service is found by each area it is offered in.
+  await sql.query('INSERT INTO offering_areas(offering_id,place_id) VALUES($1,$2)', [service.id, far]);
+  assert.deepEqual((await search('braider farawayton')).services, [service.id]);
+  assert.deepEqual((await search('braiding', { area: 'Farawayton' })).services, [service.id]);
+  assert.deepEqual((await search('braiding', { area: 'Upper Quayside' })).services, []);
+  // The service page a result opens is readable: Free shows its first services.
+  assert.equal((await content.getOffering(service.id, outsider.accountId) as any).offering.id, service.id);
+  // Paging repeats the same answer without the lists that belong to the first page.
+  const page = await content.searchPublic({ q: 'braider zongoville', cursor: Buffer.from(JSON.stringify({ createdAt: '2099-01-01T00:00:00.000Z', id: braids.post.id })).toString('base64url') }, outsider.accountId) as any;
+  assert.deepEqual([page.posts.length, page.services.length], [1, 0]);
+  // Never shown: blocked, archived, flagged, hidden or deactivated.
+  const gone = async (change: string, undo: string, values: unknown[]) => {
+    await sql.query(change, values);
+    try { assert.deepEqual((await search('braider zongoville')).services, [], change); } finally { await sql.query(undo, values); }
+  };
+  await gone("INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)", 'DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [viewer.accountId, outsider.accountId]);
+  await gone("UPDATE content_offerings SET status='archived' WHERE id=$1", "UPDATE content_offerings SET status='active' WHERE id=$1", [service.id]);
+  await gone('UPDATE content_offerings SET flagged_at=now() WHERE id=$1', 'UPDATE content_offerings SET flagged_at=NULL WHERE id=$1', [service.id]);
+  await gone("UPDATE accounts SET profile_status='hidden' WHERE id=$1", "UPDATE accounts SET profile_status='visible' WHERE id=$1", [viewer.accountId]);
+  await gone('UPDATE accounts SET deactivated_at=now() WHERE id=$1', 'UPDATE accounts SET deactivated_at=NULL WHERE id=$1', [viewer.accountId]);
+  await sql.query("UPDATE content_offerings SET status='archived' WHERE id=$1", [service.id]);
+  await sql.query("UPDATE content_offerings SET status='active' WHERE id=ANY($1::uuid[])", [old]);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=ANY($1::uuid[])", [[braids.post.id, locs.post.id]]);
+});
+
 test('search matches words, their start, collection, place and author names, and never a private transcript (M-116)', async () => {
   const words = await publishedPost(creator, { caption: 'Zebrawave knotless bob for wash day' });
   await sql.query("UPDATE posts SET narration_transcript='Public quillfeather transcript words' WHERE id=$1", [words.post.id]);

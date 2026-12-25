@@ -71,8 +71,22 @@ try {
   assert.equal((await c.query(`DELETE FROM ${table} WHERE ${where}`,values)).rowCount,1,table+' runtime delete');
   assert.equal((await c.query(`SELECT 1 FROM ${table} WHERE ${where}`,values)).rowCount,0,table+' removal');
  }
+ // M-167: the runtime role cannot store two paid bookings for one seller and time.
+ const serviceId=randomUUID();
+ await c.query(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id)
+   VALUES($1,$2,$3,'disposable-booking-fixture','service','Acceptance service','Disposable.',$4)`,[serviceId,accountId,randomUUID(),placeId]);
+ const book=(hours,status)=>c.query(`INSERT INTO bookings(id,client_account_id,seller_account_id,offering_id,client_request_id,offering_snapshot,mode,starts_at,status,
+     currency,fee_minor,basis_minor,fee_reason,new_client,simulated,paid_at,payment_expires_at)
+   VALUES($1,$2,$3,$4,$5,'{"name":"Acceptance service","durationMinutes":60}'::jsonb,'salon',now()+make_interval(hours=>$6),$7,'GHS',100,1000,'intro_free',true,true,now(),now())`,
+ [randomUUID(),peerId,accountId,serviceId,randomUUID(),hours,status]);
+ await book(48,'requested');
+ await book(49,'confirmed');
+ await c.query('SAVEPOINT taken_time');
+ let taken=false;
+ try{await book(48,'requested');}catch(error){taken=error.code==='23P01';await c.query('ROLLBACK TO SAVEPOINT taken_time');}
+ if(!taken)throw new Error('Two paid bookings for one time were not refused');
  await c.query('ROLLBACK');
  transaction=false;
- console.log('Real PostgreSQL migrations, exact checksums, Free default, ownership foreign key and runtime DML on all four social tables verified; fixtures rolled back.');
+ console.log('Real PostgreSQL migrations, exact checksums, Free default, ownership foreign key, one booking per time and runtime DML on all four social tables verified; fixtures rolled back.');
 } finally {if(transaction)await c.query('ROLLBACK').catch(()=>{});c.release();await pool.end();}
 
