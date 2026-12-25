@@ -2199,3 +2199,16 @@ The owner asked for everything that does not need them to be finished. These are
 - **Not reached:** first-visit scripts are still above the roadmap's 170 KB, because the framework alone is about 137 KB. Rankings still shows only its heading without scripts, because its country comes from the visitor's browser.
 - **From the independent review:** an answer that came inside the page gives way when the API says the item is gone (a removed post stayed after the browser's Back), and is asked again when the visitor turns out to be a member. Security-policy reports keep only the kind of page. An address without a valid code answers 404.
 - **Going back:** the web version before this one does not know `/looks/` or `/people/<name>-<code>/`, so links shared since would not open while it runs.
+
+## M-179 · 25 December 2026 · Reminders before an appointment
+
+**Authority:** the owner's ecosystem launch brief of 25 December 2026, which asks for complete appointment management, and Matlao's row in the storefront team's readiness list, which names reminders as missing. The details below are the agent's choices and can be changed. It does not release matlao.com.
+
+- **Fault.** A client pays a booking fee that is not refunded when they forget, and a seller loses the time. Nobody was reminded of a confirmed booking.
+- **Decision.** Both sides get a notice two days and two hours before, in Activity and on their device. The two numbers are the roadmap's proposal (P2-2) and staff can change them; 0 switches one off.
+- **The notice names the day and time on the seller's clock,** never "tomorrow", so one that waits for quiet hours is still true.
+- **Not repeated:** a booking confirmed inside a reminder's window skips that reminder. Each is written once, even with two workers.
+- **Only free channels.** Text message, email or WhatsApp is the owner's choice (roadmap P2-2), and the owner's WhatsApp rules of 25 December (M-178) stay as they are.
+- **Alternatives left out:** a stored reminder for each booking (a migration, and copies to correct when a booking changes); a switch for each member (booking notices are not switchable today).
+- **Limits.** A device message follows the admin's quiet hours and daily limit, so for an early appointment the last one can come late or stay in Activity only. A member without device messages sees it only when they open Matlao. Moving a booking to another time is not built: how late, how often and by whom is for the owner.
+- **Evidence.** `apps/api/test/bookings.test.ts` (four tests), `push.test.ts`, EA-168.

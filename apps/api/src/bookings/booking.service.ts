@@ -90,6 +90,11 @@ function feeView(row: Pick<FeeRow, 'salon_fee_bps' | 'home_fee_bps' | 'currency'
   return { salonFeeBps: row.salon_fee_bps, homeFeeBps: row.home_fee_bps, salonFeeMinor: amount(row.salon_fee_bps), homeFeeMinor: amount(row.home_fee_bps), currency: row.currency };
 }
 
+/** "Friday 15 January at 10:00" on the seller's clock. */
+const whenText = (at: number, timeZone: string) => {
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long' }).format(at).replace(',', '');
+  return `${day} at ${clock(localTime(at, timeZone).minute)}`;
+};
 const asHeld = (row: BookingRow): Held => ({ offeringId: row.offering_id, startsAt: new Date(row.starts_at).getTime(), endsAt: new Date(row.ends_at).getTime(), people: row.people_needed });
 /** Hours as the pages show them: "08:00", with midnight at the end of a day as "24:00". */
 const scheduleView = (schedule: Schedule) => ({
@@ -1211,6 +1216,7 @@ export class BookingService {
     for (const row of unanswered.rows) {
       await notify(this.db, row.client_account_id, `booking:declined:${row.id}`, 'Booking not confirmed', `The seller did not confirm ${row.offering_snapshot.name} in time. Your booking fee will be refunded.`);
     }
+    const reminders = await this.remind(settings);
     const owedPayments = await this.db.query<DebtPaymentRow>("SELECT * FROM booking_debt_payments WHERE status='pending' AND expires_at < $1 ORDER BY expires_at LIMIT 50", [now]);
     for (const row of owedPayments.rows) {
       let outcome = 'none';
@@ -1231,7 +1237,46 @@ export class BookingService {
        ORDER BY updated_at LIMIT 20`,
       [REFUND_CLAIM_STALE_MS / 1000, REFUND_CHECK_AFTER_HOURS * 3600, REFUND_CHECK_EVERY_MS / 1000]);
     for (const row of stuck.rows) await this.reconcileRefund(row).catch(() => undefined);
-    return { expired: unpaid.rows.length, unanswered: unanswered.rows.length, refunds: due.rows.length, refundsChecked: stuck.rows.length };
+    return { expired: unpaid.rows.length, unanswered: unanswered.rows.length, reminders, refunds: due.rows.length, refundsChecked: stuck.rows.length };
+  }
+
+  /**
+   * Reminds both sides of a confirmed booking, first some days and then some hours before it
+   * (M-179). The notice names the day and time on the seller's clock, so one sent late is still
+   * true. A booking made or confirmed inside a reminder's window skips that reminder: the
+   * confirmation has just said the same. The event key holds the time, and each notice is
+   * written once, however many workers look.
+   */
+  private async remind(settings: BookingSettings): Promise<number> {
+    const now = this.now();
+    const at = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
+    const steps = [
+      { name: 'last', from: 0, to: settings.lastReminderHours },
+      { name: 'first', from: settings.lastReminderHours, to: settings.firstReminderHours },
+    ];
+    let sent = 0;
+    for (const step of steps) {
+      if (step.to === 0) continue;
+      const due = await this.db.query<BookingRow & { seller_name: string; client_name: string; time_zone: string | null }>(
+        `SELECT b.*,s.display_name AS seller_name,c.display_name AS client_name,h.time_zone
+         FROM bookings b JOIN accounts s ON s.id=b.seller_account_id JOIN accounts c ON c.id=b.client_account_id
+         LEFT JOIN booking_schedules h ON h.account_id=b.seller_account_id
+         WHERE b.status='confirmed' AND b.starts_at > $1 AND b.starts_at <= $2
+           AND b.updated_at <= b.starts_at - make_interval(hours => $3)
+           AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.event_key='booking:reminder-' || $4 || ':' || b.id)
+         ORDER BY b.starts_at LIMIT 200`, [at(step.from), at(step.to), step.to, step.name]);
+      for (const row of due.rows) {
+        const when = whenText(new Date(row.starts_at).getTime(), row.time_zone ?? DEFAULT_TIME_ZONE);
+        const service = row.offering_snapshot.name;
+        const place = row.mode === 'home' ? 'home service' : 'salon visit';
+        await this.db.transaction(async (client) => {
+          await notify(client, row.seller_account_id, `booking:reminder-seller-${step.name}:${row.id}`, 'Coming up', `${service} for ${row.client_name}, ${when} (${place}).`);
+          await notify(client, row.client_account_id, `booking:reminder-${step.name}:${row.id}`, 'Coming up', `${service} with ${row.seller_name}, ${when} (${place}).`);
+        });
+        sent += 1;
+      }
+    }
+    return sent;
   }
 
   // ---------- Staff ----------

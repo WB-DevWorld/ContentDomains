@@ -902,3 +902,88 @@ test('a long booking may not run into a day off or a closed holiday (M-170)', as
   assert.match(from('2027-07-06T10:00:00Z', 1)!, /off that day/);
   assert.match(from('2027-07-09T20:00:00Z', 6)!, /Test day/);
 });
+
+
+// ---------- M-179: reminders before an appointment ----------
+const reminders = async (id: string) => (await sql.query("SELECT account_id,event_key,body FROM notifications WHERE event_key LIKE 'booking:reminder-%' AND event_key LIKE '%' || $1 ORDER BY event_key", [id])).rows;
+async function confirmed(seller: typeof salon, service: string, who: typeof salon, startsAt: string) {
+  const made: any = await book(live, who, service, { startsAt });
+  settle(made.id);
+  await live.paystackReturn('mtl-book-' + made.id);
+  await sim.act(seller, made.id, { action: 'confirm' });
+  // The database stamps real time; the tests run on their own clock.
+  await sql.query('UPDATE bookings SET updated_at=$2 WHERE id=$1', [made.id, new Date(clock).toISOString()]);
+  return made.id as string;
+}
+
+test('both sides of a confirmed booking are reminded two days and two hours before, once each', async () => {
+  clock = Date.parse('2027-06-07T08:00:00Z');
+  const { seller, service } = await timedSeller('Reminder salon', 60);
+  const at = '2027-06-11T14:30:00.000Z';
+  const id = await confirmed(seller, service, clients[0], at);
+  const unconfirmed: any = await book(live, clients[1], service, { startsAt: '2027-06-11T17:00:00.000Z' });
+  settle(unconfirmed.id);
+  await live.paystackReturn('mtl-book-' + unconfirmed.id);
+
+  clock = Date.parse(at) - 48 * HOUR - MINUTE;
+  await sim.tick();
+  assert.equal((await reminders(id)).length, 0, 'not before its time');
+  clock = Date.parse(at) - 47 * HOUR;
+  await Promise.all([sim.tick(), sim.tick()]);
+  await sim.tick();
+  const first = await reminders(id);
+  assert.deepEqual(first.map((n: any) => [n.account_id, n.event_key.split(':')[1]]), [[clients[0].accountId, 'reminder-first'], [seller.accountId, 'reminder-seller-first']]);
+  assert.match(first[0].body, /^Timed braids with Reminder salon, Friday 11 June at 14:30 \(salon visit\)\.$/);
+  assert.match(first[1].body, new RegExp(`^Timed braids for ${clients[0].displayName}, Friday 11 June at 14:30`));
+
+  clock = Date.parse(at) - 90 * MINUTE;
+  await sim.tick(); await sim.tick();
+  assert.equal((await reminders(id)).length, 4);
+  clock = Date.parse(at) + MINUTE;
+  await sim.tick();
+  assert.equal((await reminders(id)).length, 4, 'nothing after it began');
+  assert.equal((await reminders(unconfirmed.id)).length, 0, 'only confirmed bookings');
+});
+
+test('no reminder repeats a confirmation just given, follows a cancelled booking, or goes out when staff switch it off', async () => {
+  clock = Date.parse('2027-06-14T08:00:00Z');
+  const { seller, service } = await timedSeller('Late booker salon', 60);
+  const soon = await confirmed(seller, service, clients[0], new Date(clock + 20 * HOUR).toISOString());
+  await sim.tick();
+  assert.equal((await reminders(soon)).length, 0, 'booked inside the two days: the confirmation said it');
+  const cancelled = await confirmed(seller, service, clients[1], new Date(clock + 72 * HOUR).toISOString());
+  await sim.act(clients[1], cancelled, { action: 'cancel' });
+  const off = await confirmed(seller, service, clients[2], new Date(clock + 76 * HOUR).toISOString());
+  const before = (await sql.query("SELECT value FROM commercial_settings WHERE key='bookings'")).rows[0];
+  const save = (value: unknown) => sql.query("INSERT INTO commercial_settings(key,value) VALUES('bookings',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [JSON.stringify(value)]);
+  const current = { ...DEFAULT_BOOKING_SETTINGS, ...(before ? (typeof before.value === 'string' ? JSON.parse(before.value) : before.value) : {}) };
+  await save({ ...current, firstReminderHours: 0 });
+  clock += 18.5 * HOUR;
+  await sim.tick();
+  assert.equal((await reminders(soon)).length, 2, 'the two-hour reminder still helps');
+  clock += 20 * HOUR; // 33.5 and 37.5 hours before the other two
+  await sim.tick();
+  assert.equal((await reminders(off)).length, 0, 'the first reminder is switched off');
+  await save(current);
+  await sim.tick();
+  assert.equal((await reminders(off)).length, 2);
+  assert.equal((await reminders(cancelled)).length, 0);
+});
+
+test('a reminder names the time on the seller’s clock', async () => {
+  clock = Date.parse('2027-06-21T08:00:00Z');
+  const { seller, service } = await timedSeller('Lagos salon', 60);
+  await sql.query("INSERT INTO booking_schedules(account_id,time_zone,days) VALUES($1,'Africa/Lagos',$2::jsonb)", [seller.accountId, JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, { opens: 0, closes: 1440 }])))]);
+  const id = await confirmed(seller, service, clients[3], '2027-06-24T23:30:00.000Z');
+  clock = Date.parse('2027-06-23T08:00:00Z');
+  await sim.tick();
+  assert.match((await reminders(id))[0].body, /Friday 25 June at 00:30/);
+});
+
+test('reminder settings: older saved settings get the defaults, and the two must be in order', () => {
+  const { firstReminderHours: _f, lastReminderHours: _l, ...older } = DEFAULT_BOOKING_SETTINGS;
+  assert.deepEqual([parseBookingSettings(older).firstReminderHours, parseBookingSettings(older).lastReminderHours], [48, 2]);
+  assert.throws(() => parseBookingSettings({ ...DEFAULT_BOOKING_SETTINGS, firstReminderHours: 2 }), /earlier than the last/);
+  assert.equal(parseBookingSettings({ ...DEFAULT_BOOKING_SETTINGS, firstReminderHours: 0 }).firstReminderHours, 0);
+  assert.equal(parseBookingSettings({ ...DEFAULT_BOOKING_SETTINGS, lastReminderHours: 0 }).lastReminderHours, 0);
+});
