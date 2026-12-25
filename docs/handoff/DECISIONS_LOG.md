@@ -2148,3 +2148,17 @@ The owner asked for everything that does not need them to be finished. These are
 - **Hours still apply after stepping down below Plus;** they can be removed, not changed. Dropping them silently would let clients pay for a time when nobody is there.
 - **Public holidays are a list staff keep in Admin > Bookings.** It starts with Ghana's declared December 2026 days and the statutory days of 2027. The Eid days and days the government moves are added when announced.
 - **Not covered:** opening past midnight, travel time between home visits, and holidays of other countries.
+
+## M-173 · 25 December 2026 · Search in everyday words, a first screen that says what Matlao is, and "Ask for this look"
+
+**Authority:** the owner's instruction on 25 December 2026 to build, merge and deploy roadmap items P1-2, P1-3 and P1-6 on staging. It does not release matlao.com.
+
+- **A search reads prices and home visits from its words.** "home service braids under 500 cedis" searches for braids up to GHS 500 from people who go to the client. The same two filters are in Explore's Filters. A post passes them only through its own attached service, because nothing else states a price.
+- **A search that finds nothing is tried again**, first with spellings Matlao knows, then without words that nothing has together with the rest, then without the price, then without the home visit. At most seven tries. The page says what it searched instead. A place Matlao knows is always kept, and so is the only look or trade named: braids are no answer to a search for a barber. The second try is not counted as another search and carries no paid posts.
+- **Fifty test searches** (`apps/api/test/fixtures/searches.json`, run by `scripts/quality/search-check.mjs`) measure it. The goal is a useful result for 90%. The agent wrote the list in the way members speak, because there are no real searches to draw from yet. Replace it with real ones when there are enough.
+- **Visitors who are not signed in** see one promise, one search for a look and an area, and then real work. Signed-in members keep their feed as it was. The offer to install waits until someone has looked around.
+- **"Ask for this look"** is on posts and "Ask a question" on profiles, and neither needs a listing. A message goes to Activity as an enquiry about the look or the person. Where the poster takes no questions (curated and managed accounts) the button is "Find who does this look" and opens a search.
+- **WhatsApp is not on posts or profiles.** On 25 December 2026 the owner decided that a WhatsApp number is never shown on or added to a profile, and that WhatsApp opens only from a shop order or a booking. That is separate work. Asking about a look stays a message on Matlao.
+- **Questions are open to begin with** for members' own accounts, as comments are, and can be switched off in Account.
+- **Deleting an account** also takes the name and the caption line out of the asks it received.
+- Alternatives left out: a separate search engine (M-168) and a model that reads searches (cost and delay for each search).

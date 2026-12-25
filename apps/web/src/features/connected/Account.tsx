@@ -13,6 +13,7 @@ import { postPath, profileSignInReturn } from "./mode";
 import { GuestActions } from "./guest-prompt";
 import { useSession } from "./session";
 import { initials, Loading, Problem } from "./Shell";
+import { AskSetting } from "./AskSetting";
 import { useResource } from "./resource";
 import type { Page, Post } from "./contracts";
 import { LegalLinks } from "./legal-links";
@@ -85,6 +86,7 @@ function AccountSettings({ managed, personal, plan }: { managed: boolean; person
       <li><div><strong>Profile</strong><small>Your Matlao name, @handle, photo and About you are set in Edit profile.</small></div><Link className="ct-text-link" href="/me/">Edit profile</Link></li>
       <li><div><strong>Privacy</strong><small>Choose who sees each collection and post. Open a collection or post to change it.</small></div><Link className="ct-text-link" href="/me/">Your collections</Link></li>
       <InterestsSetting />
+      {!managed && <AskSetting />}
       <li><div><strong>Notifications</strong><small>Choose what reaches you. Safety, moderation and billing notices always do.</small></div><Link className="ct-text-link" href="/activity/#notification-settings">Choose</Link></li>
     </ul></div>
     <div className="ct-settings-group"><h3 id="settings-sign-in">Sign-in and this device</h3><ul className="ct-settings-list" aria-labelledby="settings-sign-in">

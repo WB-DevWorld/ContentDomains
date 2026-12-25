@@ -307,6 +307,8 @@ export class BookingService {
       if (capacity) {
         await client.query('INSERT INTO booking_teams(account_id,people) VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET people=excluded.people,updated_at=now()', [account.accountId, capacity.team]);
       }
+      // A home booking fee says the seller goes to the client; search filters on it (M-173).
+      if (fees.enabled && fees.homeFeeBps !== null) await client.query('UPDATE content_offerings SET home_visits=true WHERE id=$1 AND NOT home_visits', [offeringId]);
       await audit(client, account.identityId, account.accountId, 'booking.fees_set', offeringId, { ...fees, ...(capacity ? { capacity } : {}) });
     });
     return { offeringId, enabled: fees.enabled, ...feeView({ salon_fee_bps: fees.salonFeeBps, home_fee_bps: fees.homeFeeBps, currency: settings.currency }, priceMinor, settings) };

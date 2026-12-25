@@ -18,6 +18,7 @@ import { PostPrivacy, VISIBILITY_LABEL } from "./CollectionPrivacy";
 import { postPhotoPath, selectedVisualIndex, tileImageUrl, visualMedia } from "./media-selection";
 import { collectionPath, postPath, profilePath, publicationMessage, safeMediaUrl } from "./mode";
 import { FollowControl, PostActions, postExploreTitle } from "./PostActions";
+import { AskForLook } from "./AskForLook";
 import { PostMedia } from "./PostMedia";
 import { primeResource, useResource } from "./resource";
 import { useView } from "./view-beacon";
@@ -218,6 +219,7 @@ export default function ConnectedPost() {
           <div className="ld-post-body">
             {owner && post.status === "published" && <JustPublished postId={post.id} />}
             {post.status === "published" && <PostActions post={post} photoIndex={photo} linkKey={key ?? undefined} more={!owner && <PostSafety compact postId={post.id} linkKey={key ?? undefined} author={post.author} title={detailHeading(post).title} />} />}
+            <AskForLook post={post} linkKey={key ?? undefined} />
             <h1 id="ld-post-title" className="ld-title">{detailHeading(post).title}</h1>
             {detailHeading(post).rest && <p className="ld-caption ct-preserve-text">{detailHeading(post).rest}</p>}
             {Boolean(post.hashtags?.length) && <p className="ld-tags">{post.hashtags!.map(tag => <Link key={tag} href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>)}</p>}
