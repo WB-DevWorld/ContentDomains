@@ -46,9 +46,9 @@ export function beforeSend(type: string, payload: { url?: unknown; referrer?: un
   let path = page.pathname || "/";
   try {
     path = decodeURIComponent(path).replace(/\/{2,}/g, "/");
-    const parts: string[] = [];
-    for (const part of path.split("/").slice(1)) { if (part === "..") parts.pop(); else if (part !== ".") parts.push(part); }
-    path = "/" + parts.join("/");
+    // Next does not treat an encoded slash as a separator, so /me/..%2Fexplore/ is still a /me/
+    // address: any "." or ".." segment drops the page rather than being resolved.
+    if (path.split("/").some(part => part === "." || part === "..")) return false;
   } catch { return false; }
   if (!path.endsWith("/")) path += "/";
   for (const prefix of privatePaths) if (path === prefix || path.startsWith(prefix.endsWith("/") ? prefix : prefix + "/")) return false;

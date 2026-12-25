@@ -146,5 +146,7 @@ test("the address sent is the encoded path, so a decoded ? or # never becomes a 
   const out = beforeSend("event", { url: "https://matlao.com/collection/a%3Fq%3Dx/" }, undefined, "https://matlao.com") as { url: string };
   assert.equal(out.url, "https://matlao.com/collection/a%3Fq=x/");
   assert.equal(beforeSend("event", { url: "https://matlao.com/x/%2E%2E%2Fme/" }, undefined, "https://matlao.com"), false);
+  assert.equal(beforeSend("event", { url: "https://matlao.com/me/..%2Fexplore/" }, undefined, "https://matlao.com"), false);
+  assert.equal(beforeSend("event", { url: "https://matlao.com/shop/orders/%2E/" }, undefined, "https://matlao.com"), false);
   assert.equal((beforeSend("event", { url: "https://matlao.com/look/x%23y/" }, undefined, "https://matlao.com") as { url: string }).url, "https://matlao.com/look/x%23y/");
 });

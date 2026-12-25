@@ -50,6 +50,8 @@ before(async () => {
 
 test('WooCommerce HTML becomes plain text with its paragraphs and no script', () => {
   assert.equal(plainText('<p>Line one &amp; more.</p><script>alert(1)</script><ul><li>Satin</li></ul>', 4000), 'Line one & more.\n• Satin');
+  assert.equal(plainText('<table><tr><td>Size</td><td>< 50 mm</td></tr><tr><td>Weight</td><td>2 kg</td></tr></table><p>Next</p>', 4000), 'Size: < 50 mm\nWeight: 2 kg\nNext');
+  assert.equal(plainText('<p>Soft wool.</p><img src="data:image/png;base64,' + 'A'.repeat(120_000) + '">', 4000), 'Soft wool.');
   assert.equal(plainText('<p>' + 'a'.repeat(50) + '</p>', 10), 'aaaaaaaaaa');
 });
 
