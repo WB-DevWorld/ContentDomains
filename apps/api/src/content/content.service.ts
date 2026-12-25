@@ -1,4 +1,4 @@
-import { searchWords, wordQuery, wordStyles } from './search-words.js';
+import { exactWordQuery, searchWords, wordQuery, wordStyles } from './search-words.js';
 import { deactivatedAmong, deactivationNotice } from './deactivation.js';
 import { organizationTypeView } from '../auth/organization-types.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
@@ -133,7 +133,7 @@ const POST_SEARCH_DOCUMENT = `to_tsvector('simple'::regconfig, coalesce(p.captio
 const SERVICE_SEARCH_DOCUMENT = "to_tsvector('simple'::regconfig, o.name || ' ' || o.description)";
 /** Services shown with a search, and posts and people a nearby search looks for around a place. */
 const SEARCH_SERVICES = 12;
-/** "Nearby" is the same town or district, or within about this many degrees (10 km). */
+/** "Nearby" is the same town (never a whole region), or within about this many degrees (10 km). */
 const NEARBY_DEGREES = 0.09;
 
 /** One word of a search and everything it names; any of them may match (M-168). */
@@ -1723,13 +1723,16 @@ export class ContentService {
               ARRAY(SELECT id FROM places WHERE $2::text IS NOT NULL AND (lower(name)=lower($2) OR lower(coalesce(parent_name,''))=lower($2))) AS area_places`,
       [tsQuery, area || null, exactHandle, handle ? handle.replace(/[\\%_]/g, '\\$&') + '%' : null],
     )).rows[0] : { collections: [], places: [], accounts: [], area_places: [] };
-    const named = queries.length ? (await this.db.query<{ query: string; collections: string[]; places: string[]; accounts: string[] }>(
+    // A word that is a whole word of some place's name means that place; only otherwise its start.
+    const named = queries.length ? (await this.db.query<{ query: string; collections: string[]; places: string[]; exact_places: string[]; accounts: string[] }>(
       `SELECT w.q AS query,
               ARRAY(SELECT id FROM collections WHERE to_tsvector('simple'::regconfig, name) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS collections,
               ARRAY(SELECT id FROM places WHERE to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS places,
+              ARRAY(SELECT id FROM places WHERE to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', w.exact) LIMIT ${SEARCH_NAME_MATCHES}) AS exact_places,
               ARRAY(SELECT id FROM accounts WHERE to_tsvector('simple'::regconfig, display_name) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS accounts
-       FROM unnest($1::text[]) WITH ORDINALITY AS w(q, n) ORDER BY w.n`, [queries],
-    )).rows.map((row, index): WordMatch => ({ ...row, styles: wordStyles(words[index]) })) : [];
+       FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS w(q, exact, n) ORDER BY w.n`, [queries, words.map(exactWordQuery)],
+    )).rows.map(({ exact_places: exact, ...row }, index): WordMatch => ({ ...row, places: exact.length ? exact : row.places, styles: wordStyles(words[index]) })) : [];
+    if (named.length === 1) names.places = named[0].places;
     const nameIds = [tsQuery, names.collections, names.places, names.accounts, names.area_places];
     /** Text conditions; n is the number of the first of the five nameIds parameters. */
     const textMatch = (n: number) => `($1::text IS NULL OR ($${n}::text IS NOT NULL AND ${POST_SEARCH_DOCUMENT} @@ to_tsquery('simple', $${n}))
@@ -1953,13 +1956,15 @@ export class ContentService {
     const candidates = [...named].filter(([, count]) => count === most).map(([id]) => id);
     const rows = await this.db.query<{ id: string; name: string; ids: string[] }>(
       `WITH named AS (
-         SELECT l.id, l.name, l.parent_name, l.country_code, l.latitude, l.longitude FROM places l
+         SELECT l.id, l.name, l.parent_name, l.region_name, l.country_code, l.latitude, l.longitude FROM places l
          WHERE l.id = ANY($1::uuid[]) AND l.status='approved' AND to_tsvector('simple'::regconfig, l.name) @@ to_tsquery('simple', $2)
-         ORDER BY length(l.name), l.id LIMIT 1)
+         -- Matlao opens in Ghana first, so of two places with one name the Ghanaian one is meant.
+         ORDER BY length(l.name), (l.country_code = 'GH') DESC, l.id LIMIT 1)
        SELECT named.id, named.name, ARRAY(
          SELECT n.id FROM places n
          WHERE n.country_code = named.country_code AND n.status='approved'
-           AND (n.parent_name = named.parent_name
+           -- A parent that is itself the region ("Volta") or a country is far too wide to be nearby.
+           AND ((n.parent_name = named.parent_name AND n.region_name = named.region_name AND named.parent_name <> named.region_name)
              OR (abs(n.latitude - named.latitude) < ${NEARBY_DEGREES} AND abs(n.longitude - named.longitude) < ${NEARBY_DEGREES}))
          LIMIT ${SEARCH_NAME_MATCHES}) AS ids
        FROM named`, [candidates, words.filter((word) => word.places.length).map((word) => word.query).join(' | ')]);

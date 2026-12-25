@@ -2081,8 +2081,8 @@ The owner asked for everything that does not need them to be finished. These are
 - **Fault.** Nothing compared a new booking with the seller's other bookings, so two clients could pay for one time and the seller could confirm both.
 - **Decision.** A booking holds the seller's time from its start for the service's length, across all of the seller's services. An overlapping booking is refused before any payment. Bookings may touch: one can start as another ends.
 - **A service without a length holds one hour.** This is an engineering default (`DEFAULT_BOOKING_MINUTES`), not an owner rule.
-- **An unpaid booking holds its time only while its payment window is open** (30 minutes unless an admin changes it).
-- **A payment that arrives too late, when someone else has the time, is refunded in full.** The seller is not told of a booking and owes Matlao nothing for it.
+- **An unpaid booking holds its time only while its payment window is open** (30 minutes unless an admin changes it), plus 5 minutes so that a payment made in time but reported late keeps the time.
+- **A payment that arrives too late, when someone else has the time, is refunded in full.** The seller sees no booking and owes Matlao nothing for it.
 - **The database refuses it too** (migration 0127, trigger `bookings_time_free`). An exclusion constraint was left out: it needs a database extension Matlao does not install, and it would fail on a server that already holds such a pair. The seller can confirm one of an old pair and must decline the other.
 - **Not covered:** working hours, days off, travel time, and salons where several people work at once. Such a salon can take only one booking per time for now.
 
@@ -2093,7 +2093,7 @@ The owner asked for everything that does not need them to be finished. These are
 - **Fault.** All words of a search had to be in one field of a post, "braider" did not match "braids", and services were not searched at all.
 - **Decision.** Every word must match, but each may match a different thing: the text, the style, the collection, the author or seller, or the place. A word finds its other forms. A short list in `search-words.ts` joins trade words to the words posts use.
 - **Services come first in the results**, with the seller, places, price and, where the seller takes bookings, Book. Only services anyone may see, from sellers with at least one public post, because the seller's page opens only then.
-- **Nothing in the place asked for** shows results from the same town or within about 10 km, and the page says so. A search for a place alone is never widened.
+- **Nothing in the place asked for** shows results from the same town or, where coordinates are known, within about 10 km, and the page says so. A whole region is never called nearby. A word that is exactly a place's name means that place: "osu" is not Osun State. A search for a place alone is never widened.
 - **Free sellers' service pages open.** The page of a service that Free shows on the profile answered "not found" to everyone else; it now follows the same rule as the profile (M-131).
 - Kept from M-116: a search never reads every post. Migration 0128 adds the indexes for services.
 - Alternative left out: a separate search engine, which is another server to run for a catalogue this small.

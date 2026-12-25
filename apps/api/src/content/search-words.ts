@@ -33,6 +33,9 @@ export function searchWords(q: string): string[][] {
 /** A PostgreSQL 'simple' text query for one word: only letters, numbers and the operators written here. */
 export const wordQuery = (forms: string[]) => `(${forms.map((form) => (form.endsWith('*') ? `${form.slice(0, -1)}:*` : form)).join(' | ')})`;
 
+/** The same word matched whole, for place names: "osu" is Osu, not every place in Osun State. */
+export const exactWordQuery = (forms: string[]) => `(${forms.map((form) => form.replace('*', '')).join(' | ')})`;
+
 /** The style categories one word names ("braider" names Braids). */
 export function wordStyles(forms: string[]): string[] {
   return STYLE_CATEGORIES.filter((style) => style.toLowerCase().split(' ').some((part) =>

@@ -646,17 +646,24 @@ test('an unpaid hold ends with its payment window; a payment that arrives too la
   const { seller, service } = await timedSeller('Late payment salon', 60);
   const late: any = await book(live, clients[0], service, { startsAt: start() });
   const alone: any = await book(live, clients[2], service, { startsAt: start(300) });
-  clock += 31 * MINUTE;
-  const at = new Date(Date.parse(start()) - 31 * MINUTE).toISOString();
+  const at = start();
+  // Paid in time but reported a little late: the time is still held for a few minutes.
+  clock += 33 * MINUTE;
+  await assert.rejects(book(live, clients[1], service, { startsAt: at }), /already booked that time/);
+  clock += 3 * MINUTE;
   const winner: any = await book(live, clients[1], service, { startsAt: at });
   settle(late.id); settle(alone.id);
   const refundsBefore = refunds.length;
-  const result = await live.paystackReturn('mtl-book-' + late.id);
-  assert.deepEqual(result, { outcome: 'time_taken', bookingId: late.id });
+  // Paystack's return and its webhook arrive together: everyone hears the same, and one refund is sent.
+  const together = await Promise.all([1, 2, 3].map(() => live.paystackReturn('mtl-book-' + late.id)));
+  const result = together[0];
+  for (const answer of together) assert.deepEqual(answer, { outcome: 'time_taken', bookingId: late.id });
   assert.match(live.returnUrl(result), /payment=taken/);
   const r = await row(late.id);
   assert.deepEqual([r.status, r.refund_status, r.payment_status], ['declined', 'requested', 'time_taken']);
   assert.equal(refunds.length, refundsBefore + 1);
+  assert.match(refunds.at(-1).customer_note, /time was taken/);
+  assert.equal((await sim.mine(seller) as any).asSeller.length, 0, 'the seller does not see it');
   assert.equal((await sql.query('SELECT count(*)::int AS n FROM booking_seller_ledger WHERE booking_id=$1', [late.id])).rows[0].n, 0, 'the seller owes nothing for it');
   assert.equal((await sql.query('SELECT count(*)::int AS n FROM notifications WHERE event_key=$1', ['booking:new:' + late.id])).rows[0].n, 0, 'the seller is not told of a new booking');
   assert.equal((await sql.query('SELECT count(*)::int AS n FROM notifications WHERE event_key=$1', ['booking:time_taken:' + late.id])).rows[0].n, 1);

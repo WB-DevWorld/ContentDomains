@@ -69,6 +69,8 @@ const claimOf = (row: Pick<BookingRow, 'refund_status' | 'refund_claimed_at'>) =
 export const REFUND_NEEDS_ATTENTION_NOTE = 'Needs staff: Paystack could not pay this refund out. In the Paystack dashboard open the refund and use Retry Refund with the client’s bank or Mobile Money account details (ask the client for them).';
 /** A service whose seller gave no length holds this much of their time (migration 0127 uses the same number). */
 export const DEFAULT_BOOKING_MINUTES = 60;
+/** Minutes a time stays held after its payment window, so a payment made in time but reported late keeps it. */
+const HOLD_GRACE_MINUTES = 5;
 /** payment_status of a payment that arrived after its unpaid hold ended and the time went to someone else. */
 const TIME_TAKEN = 'time_taken';
 /** The database's own refusal of two paid bookings for one time (trigger bookings_time_free). */
@@ -440,7 +442,7 @@ export class BookingService {
   /**
    * The booking that already holds part of this time with this seller, or null (M-167). Paid
    * bookings hold their time until they end or are cancelled; an unpaid one only while its
-   * payment window is open. Call it inside a transaction that holds the seller's payout lock.
+   * payment window is open, and a few minutes more. Call it inside a transaction that holds the seller's payout lock.
    */
   private async timeTaken(client: Pick<SqlClient, 'query'>, time: { sellerId: string; startsAt: Date; endsAt: Date; exceptId?: string }) {
     const found = await client.query<BookingRow>(
@@ -448,7 +450,7 @@ export class BookingService {
        WHERE seller_account_id=$1 AND starts_at < $3 AND ends_at > $2 AND ($4::uuid IS NULL OR id <> $4)
          AND (status IN ('requested','confirmed') OR (status='awaiting_payment' AND payment_expires_at > $5))
        ORDER BY created_at LIMIT 1`,
-      [time.sellerId, time.startsAt.toISOString(), time.endsAt.toISOString(), time.exceptId ?? null, new Date(this.now()).toISOString()]);
+      [time.sellerId, time.startsAt.toISOString(), time.endsAt.toISOString(), time.exceptId ?? null, new Date(this.now() - HOLD_GRACE_MINUTES * 60_000).toISOString()]);
     return found.rows[0] ?? null;
   }
 
@@ -498,7 +500,9 @@ export class BookingService {
       await audit(client, null, paid.client_account_id, 'booking.paid', paid.id, { simulated: input.simulated, feeMinor: Number(paid.fee_minor), matlaoFeeMinor: Number(paid.matlao_fee_minor) });
       return paid;
     });
-    if (moved?.payment_status !== TIME_TAKEN) return 'paid';
+    // Paystack's return and its webhook often arrive together: the second one gives the first one's answer.
+    if (!moved) return (await this.row(row.id)).payment_status === TIME_TAKEN ? 'time_taken' : 'paid';
+    if (moved.payment_status !== TIME_TAKEN) return 'paid';
     await this.refund(moved.id);
     return 'time_taken';
   }
@@ -753,7 +757,7 @@ export class BookingService {
       this.db.query<BookingRow & { seller_name: string }>(`SELECT b.*,a.display_name AS seller_name FROM bookings b JOIN accounts a ON a.id=b.seller_account_id
         WHERE b.client_account_id=$1 AND NOT (b.status='expired' AND b.paid_at IS NULL AND b.created_at < now() - interval '2 days') ORDER BY b.starts_at DESC LIMIT 50`, [account.accountId]),
       this.db.query<BookingRow & { client_name: string }>(`SELECT b.*,a.display_name AS client_name FROM bookings b JOIN accounts a ON a.id=b.client_account_id
-        WHERE b.seller_account_id=$1 AND b.paid_at IS NOT NULL ORDER BY b.starts_at DESC LIMIT 50`, [account.accountId]),
+        WHERE b.seller_account_id=$1 AND b.paid_at IS NOT NULL AND b.payment_status<>$2 ORDER BY b.starts_at DESC LIMIT 50`, [account.accountId, TIME_TAKEN]),
     ]);
     return {
       rules: BOOKING_RULES,
@@ -851,7 +855,7 @@ export class BookingService {
       throw error;
     }
     try {
-      const done = await paystack.refund({ reference: claimed.paystack_reference, merchantNote: `Matlao booking ${id}: ${claimed.status}`, customerNote: 'Booking fee refunded because the seller could not keep the booking.' });
+      const done = await paystack.refund({ reference: claimed.paystack_reference, merchantNote: `Matlao booking ${id}: ${claimed.status}`, customerNote: claimed.payment_status === TIME_TAKEN ? 'Booking fee refunded because the time was taken before the payment arrived.' : 'Booking fee refunded because the seller could not keep the booking.' });
       await this.db.transaction(async (client) => {
         const moved = await client.query(`UPDATE bookings SET refund_status='requested',refund_requested_at=now(),refund_claimed_at=NULL,refund_reference=coalesce($3,refund_reference),refund_note=$2,updated_at=now()
           WHERE id=$1 AND ${refundOpen([], 4)} RETURNING id`, [id, `Paystack refund ${done.status}.`, done.id === null ? null : String(done.id), claim]);
