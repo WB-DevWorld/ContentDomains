@@ -367,6 +367,13 @@ export class ContentController {
   @Put('me/interests')
   async setInterests(@Req() request: Request, @Body() body: unknown) { return this.content.setInterests(await this.auth.assertMutation(request), body); }
 
+  /** M-178: the member's own WhatsApp number, which nobody else can read here. */
+  @Get('me/whatsapp')
+  async whatsapp(@Req() request: Request) { return this.content.whatsapp(await this.auth.requireAccount(request)); }
+
+  @Put('me/whatsapp')
+  async setWhatsapp(@Req() request: Request, @Body() body: unknown) { return this.content.setWhatsapp((await this.auth.assertMutation(request)).accountId, body); }
+
   @Get('me/asks')
   async askSettings(@Req() request: Request) { return this.content.askSettings((await this.auth.requireAccount(request)).accountId); }
 

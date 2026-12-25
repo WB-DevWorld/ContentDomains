@@ -281,6 +281,8 @@ body:has(.shp-checkout) .mn-install { display: none; }
 .shp-chosen > div { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .shp-chosen small { color: var(--color-text-secondary); font-size: var(--text-sm); }
 .ms-shop :is(.shp-chosen, .shp-receipt-name) button { flex: none; min-height: var(--target-min); }
+.ms-shop .ms-fields > .ct-check { display: flex; align-items: flex-start; gap: var(--space-3); grid-column: 1 / -1; min-height: var(--target-min); margin: 0; font-weight: var(--weight-regular); }
+.ms-fields > .ct-check input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; padding: 0; }
 .ms-shop .shp-field-issue { color: var(--color-danger); font-weight: var(--weight-bold); }
 @media (min-width: 761px) {
   .ms-shop .shp-bag form.shp-checkout { grid-template-columns: minmax(0, 1fr) minmax(270px, 340px); gap: var(--space-8); align-items: start; }

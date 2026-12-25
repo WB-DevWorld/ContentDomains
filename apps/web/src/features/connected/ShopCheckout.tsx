@@ -20,8 +20,9 @@ export function DeliveryChosen({ choice, details, change }: { choice: DeliveryCh
   const station = choice.kind === "station", pickup = choice.kind === "pickup";
   const place = pickup ? details.phone.trim() ? `WhatsApp ${details.phone}` : ""
     : placeLine({ method: "delivery", area: station ? details.town : details.area, address: station ? details.station : details.address, phone: details.phone, deliveryOption: station ? { code: "delivery-station", name: choice.title } : null });
+  const whatsapp = pickup ? "" : details.whatsapp?.trim();
   return <section className="shp-chosen" aria-label="Delivery">
-    <div><strong>{choice.title}</strong>{place && <span>{place}</span>}{choice.notice && <small className="shp-closed">{choice.notice}</small>}{choice.description && <small>{choice.description}</small>}</div>
+    <div><strong>{choice.title}</strong>{place && <span>{place}</span>}{whatsapp && <span>WhatsApp {whatsapp}</span>}{choice.notice && <small className="shp-closed">{choice.notice}</small>}{choice.description && <small>{choice.description}</small>}</div>
     <button type="button" className="ms-linkish" onClick={change} aria-label="Change delivery">Change</button>
   </section>;
 }
@@ -41,7 +42,7 @@ export function DeliveryChoices({ currency, options, value, onChange, busy, erro
 }
 
 /** Only what the chosen way needs. */
-export function DeliveryFields({ choice, details, change, areas, missing }: { choice: DeliveryChoice; details: DeliveryDetails; change: (next: Partial<DeliveryDetails>) => void; areas: string[]; /** Set once the member has tried to go on. */ missing: MissingPart | null }) {
+export function DeliveryFields({ choice, details, change, areas, missing, askToKeep }: { /** The account has no WhatsApp number yet (M-178). */ askToKeep: boolean; choice: DeliveryChoice; details: DeliveryDetails; change: (next: Partial<DeliveryDetails>) => void; areas: string[]; /** Set once the member has tried to go on. */ missing: MissingPart | null }) {
   const pickup = choice.kind === "pickup"; const station = choice.kind === "station";
   const wrong = (field: MissingPart["field"]) => missing?.field === field;
   /** The help under a field, or what to put right in its place. */
@@ -75,6 +76,13 @@ export function DeliveryFields({ choice, details, change, areas, missing }: { ch
       <input required={!pickup} type="tel" inputMode="tel" {...marks("phone", true)} autoComplete="tel" value={details.phone} maxLength={20} placeholder="024 123 4567" onChange={event => change({ phone: event.target.value })} />
       {hint("phone", pickup ? "The shop confirms your pickup there. We tell you here too." : station ? "The station calls you when the goods are with them." : "Only the shop and its courier use it, for this order.")}
     </label>
+    {!pickup && <label>WhatsApp number (optional)
+      <input type="tel" inputMode="tel" {...marks("whatsapp", true)} autoComplete="tel" value={details.whatsapp ?? ""} maxLength={40} placeholder="024 123 4567" onChange={event => change({ whatsapp: event.target.value })} />
+      {hint("whatsapp", "The shop can write to you there about this order.")}
+    </label>}
+    {askToKeep && (pickup ? details.phone : details.whatsapp ?? "").trim() !== "" && <label className="ct-check">
+      <input type="checkbox" checked={details.keepWhatsapp ?? false} onChange={event => change({ keepWhatsapp: event.target.checked })} /><span>Keep this number in my account. It is never on my posts or profile. If I take bookings on a plan that includes it, clients who paid to book me can use it too.</span>
+    </label>}
   </div>;
 }
 

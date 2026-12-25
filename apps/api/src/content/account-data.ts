@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { onlyLooks } from './whatsapp.js';
 import { walletBalance, walletCredit } from '../wallet/wallet-ledger.js';
 
 /** The wallet balance, or null before migration 0059 (M-100). */
@@ -59,7 +60,8 @@ export class AccountDataService {
     const id = account.accountId;
     const q = async <T extends object>(sql: string) => (await this.db.query<T>(sql, [id])).rows;
     const [profile] = await q<Record<string, unknown>>(
-      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,asks_open AS "asksOpen",created_at AS "createdAt" FROM accounts WHERE id=$1`);
+      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,asks_open AS "asksOpen",whatsapp_number AS "whatsappNumber",created_at AS "createdAt" FROM accounts WHERE id=$1`);
+    if (profile && await onlyLooks(this.db, account)) delete profile.whatsappNumber;
     const collections = await q(`SELECT id,name,visibility,created_at AS "createdAt" FROM collections WHERE account_id=$1 AND deleted_at IS NULL ORDER BY created_at`);
     const posts = await q(`SELECT p.id,p.status,p.caption,p.private_context AS "privateContext",p.narration_visibility AS "narrationVisibility",
         p.narration_transcript AS "narrationTranscript",p.article,p.hashtags,p.visibility,c.name AS collection,pl.name AS place,
@@ -94,7 +96,7 @@ export class AccountDataService {
     // M-079: the member's shop orders and the campaigns they paid for. Payment links, order
     // keys and internal WooCommerce addresses are left out; the WooCommerce order number is
     // the one on the member's receipt.
-    const shopOrders = await q(`SELECT id,stage,method,country,area,delivery_address AS "deliveryAddress",contact_phone AS "contactPhone",delivery_option_name AS "deliveryOption",payment_method AS "paymentMethod",momo_submitted_at AS "momoProofSentAt",ready_at AS "readyAt",delivered_at AS "deliveredAt",refunded_total::float8 AS "refunded",lines,goods_total::float8 AS "goodsTotal",delivery_quote::float8 AS "deliveryQuote",
+    const shopOrders = await q(`SELECT id,stage,method,country,area,delivery_address AS "deliveryAddress",contact_phone AS "contactPhone",contact_whatsapp AS "contactWhatsapp",delivery_option_name AS "deliveryOption",payment_method AS "paymentMethod",momo_submitted_at AS "momoProofSentAt",ready_at AS "readyAt",delivered_at AS "deliveredAt",refunded_total::float8 AS "refunded",lines,goods_total::float8 AS "goodsTotal",delivery_quote::float8 AS "deliveryQuote",
         refund_amount::float8 AS "refundAmount",currency,simulated,goods_woo_order_id::text AS "wooOrderNumber",goods_paid_at AS "goodsPaidAt",
         delivery_paid_at AS "deliveryPaidAt",note,created_at AS "createdAt",updated_at AS "updatedAt"
       FROM shop_orders WHERE account_id=$1 ORDER BY created_at`);
@@ -350,7 +352,7 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       const freed = (await client.query<{ handle: string | null; owner: string | null }>(
         "SELECT a.handle,(SELECT i.id FROM identities i WHERE i.account_id=a.id ORDER BY i.created_at LIMIT 1) AS owner FROM accounts a WHERE a.id=$1", [id])).rows[0];
       if (freed?.handle) await holdHandle(client, freed.handle, { accountId: id, identityId: freed.owner }, 'deleted');
-      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,asks_open=false,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
+      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,whatsapp_number=NULL,asks_open=false,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
       // M-173: an ask about a look or a person carries the name and the first line of a caption; neither outlives the account.
       await client.query(`UPDATE enquiries SET offering_snapshot=offering_snapshot || jsonb_build_object('name', CASE offering_snapshot->>'kind' WHEN 'look' THEN 'A look' ELSE 'General question' END,
         'owner', jsonb_build_object('id', $1::text, 'displayName', $2::text)) WHERE recipient_account_id=$1::uuid AND offering_snapshot->>'kind' IN ('look','person')`, [id, DELETED_NAME]);
@@ -400,7 +402,7 @@ async function closeCommerce(client: SqlClient, id: string) {
   await client.query('DELETE FROM shop_saves WHERE account_id=$1', [id]);
   const cancelledOrders = await client.query(`UPDATE shop_orders SET stage='cancelled',note='Cancelled before payment because the account was deleted.',version=version+1,updated_at=now()
     WHERE account_id=$1 AND stage='awaiting-payment' AND goods_paid_at IS NULL AND momo_submitted_at IS NULL RETURNING id`, [id]);
-  await client.query(`UPDATE shop_orders SET area=CASE WHEN method='delivery' THEN '' ELSE area END,delivery_address=NULL,contact_phone=NULL WHERE account_id=$1 AND ((method='delivery' AND area<>'') OR delivery_address IS NOT NULL OR contact_phone IS NOT NULL) AND stage IN ('dispatched','collected','refunded','cancelled')`, [id]);
+  await client.query(`UPDATE shop_orders SET area=CASE WHEN method='delivery' THEN '' ELSE area END,delivery_address=NULL,contact_phone=NULL,contact_whatsapp=NULL WHERE account_id=$1 AND ((method='delivery' AND area<>'') OR delivery_address IS NOT NULL OR contact_phone IS NOT NULL OR contact_whatsapp IS NOT NULL) AND stage IN ('dispatched','collected','refunded','cancelled')`, [id]);
   await client.query('UPDATE accounts SET allow_promotion=false WHERE id=$1', [id]);
   await client.query('UPDATE promotion_impressions SET viewer_account_id=NULL WHERE viewer_account_id=$1', [id]);
 

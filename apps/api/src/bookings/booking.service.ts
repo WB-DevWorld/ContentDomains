@@ -122,6 +122,13 @@ export const BOOKING_RULES = [
   'The booking fee comes off the price: pay the rest to the seller at the appointment.',
 ];
 
+/**
+ * Whether the client of booking b may write to seller a on WhatsApp (M-178): the fee is paid and the booking
+ * stands, the seller's plan ($2) has it and they added a number, and neither has blocked the other.
+ */
+const CONFIRMS_ON_WHATSAPP = `(b.paid_at IS NOT NULL AND b.status IN ('requested','confirmed') AND a.plan = ANY($2::text[]) AND a.whatsapp_number IS NOT NULL AND a.deactivated_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM account_blocks k WHERE (k.blocker_account_id=a.id AND k.blocked_account_id=b.client_account_id) OR (k.blocker_account_id=b.client_account_id AND k.blocked_account_id=a.id)))`;
+
 @Injectable()
 export class BookingService {
   private readonly env: NodeJS.ProcessEnv;
@@ -192,6 +199,8 @@ export class BookingService {
       // Several clients at once (M-169): the numbers saved; on a plan without it they wait and one client at a time counts.
       capacity: { allowed: planHas(team?.plan ?? 'Free', settings.capacityFromPlan), plans: plansFrom(settings.capacityFromPlan), maximum: settings.maximumTeam, teamSize: team?.people ?? 1, defaultMinutes: DEFAULT_BOOKING_MINUTES },
       schedule: { allowed: planHas(team?.plan ?? 'Free', settings.hoursFromPlan), plans: plansFrom(settings.hoursFromPlan), ...scheduleView(await this.schedule(this.db, account.accountId)), ...await this.ownDaysOff(account.accountId, settings) },
+      // M-178: clients can confirm on WhatsApp once the seller has added a number.
+      whatsapp: { allowed: planHas(team?.plan ?? 'Free', settings.whatsappFromPlan), plans: plansFrom(settings.whatsappFromPlan) },
       owed: await this.owedView(this.db, account.accountId, settings),
       matlaoFee: {
         introFree: settings.introFreeNewClients, monthlyFree: settings.monthlyFreeNewClients, rateBps: settings.newClientRateBps, thresholdMinor: settings.newClientTierThresholdMinor, upperRateBps: settings.newClientUpperRateBps,
@@ -955,17 +964,35 @@ export class BookingService {
   /** The account's bookings, as client and as seller, newest first (50 each). */
   async mine(account: ActingAccount) {
     if (!await this.role(this.db, account)) throw new ForbiddenException('You are not a member of this account.');
+    const { settings } = await loadBookingSettings(this.db);
     const [asClient, asSeller] = await Promise.all([
-      this.db.query<BookingRow & { seller_name: string }>(`SELECT b.*,a.display_name AS seller_name FROM bookings b JOIN accounts a ON a.id=b.seller_account_id
-        WHERE b.client_account_id=$1 AND NOT (b.status='expired' AND b.paid_at IS NULL AND b.created_at < now() - interval '2 days') ORDER BY b.starts_at DESC LIMIT 50`, [account.accountId]),
+      this.db.query<BookingRow & { seller_name: string; whatsapp: boolean }>(`SELECT b.*,a.display_name AS seller_name,${CONFIRMS_ON_WHATSAPP} AS whatsapp FROM bookings b JOIN accounts a ON a.id=b.seller_account_id
+        WHERE b.client_account_id=$1 AND NOT (b.status='expired' AND b.paid_at IS NULL AND b.created_at < now() - interval '2 days') ORDER BY b.starts_at DESC LIMIT 50`, [account.accountId, plansFrom(settings.whatsappFromPlan)]),
       this.db.query<BookingRow & { client_name: string }>(`SELECT b.*,a.display_name AS client_name FROM bookings b JOIN accounts a ON a.id=b.client_account_id
         WHERE b.seller_account_id=$1 AND b.paid_at IS NOT NULL AND b.payment_status<>$2 ORDER BY b.starts_at DESC LIMIT 50`, [account.accountId, TIME_TAKEN]),
     ]);
     return {
       rules: BOOKING_RULES,
-      asClient: asClient.rows.map((row) => ({ ...this.clientView(row), sellerName: row.seller_name })),
+      asClient: asClient.rows.map((row) => ({ ...this.clientView(row), sellerName: row.seller_name, ...(row.whatsapp ? { whatsapp: true } : {}) })),
       asSeller: asSeller.rows.map((row) => ({ ...this.sellerView_(row), clientName: row.client_name })),
     };
+  }
+
+  /**
+   * POST /api/bookings/:id/whatsapp (M-178): the seller's WhatsApp chat, for the client of a paid booking.
+   * This is the only place that gives a seller's number to someone else; the booking on Matlao stays the record.
+   */
+  async whatsapp(account: ActingAccount, idValue: unknown) {
+    const id = uuid(idValue, 'Booking');
+    if (!await this.role(this.db, account)) throw new ForbiddenException('You are not a member of this account.');
+    const { settings } = await loadBookingSettings(this.db);
+    const row = (await this.db.query<{ number: string; allowed: boolean; name: string; time_zone: string | null }>(
+      `SELECT a.whatsapp_number AS number,a.display_name AS name,s.time_zone,${CONFIRMS_ON_WHATSAPP} AS allowed FROM bookings b JOIN accounts a ON a.id=b.seller_account_id
+       LEFT JOIN booking_schedules s ON s.account_id=a.id
+       WHERE b.id=$3 AND b.client_account_id=$1`, [account.accountId, plansFrom(settings.whatsappFromPlan), id])).rows[0];
+    if (!row) throw new NotFoundException('Booking not found.');
+    if (!row.allowed) throw new ConflictException(`${row.name} does not take confirmations on WhatsApp for this booking. Your booking on Matlao is enough.`);
+    return { url: `https://wa.me/${row.number}`, timeZone: row.time_zone ?? DEFAULT_TIME_ZONE };
   }
 
   /** Seller and client steps. */

@@ -24,6 +24,7 @@ import type { AssetEvidence } from './content.policy.js';
 import { requireDifferentServiceAreas } from './content.attachment-policy.js';
 import { requireOfferingRoom } from './content.reviews.js';
 import { MODERATION_REASONS } from '../admin/moderation.policy.js';
+import { readWhatsapp, saveWhatsapp } from './whatsapp.js';
 import { enforceWriteLimit } from './write-limits.js';
 import { loadAdsSettings } from '../promotions/ads-settings.js';
 import { assertOpenDomain } from './content-domains.js';
@@ -1226,6 +1227,9 @@ export class ContentService {
       snapshot: { accountId: recipient.id, owner: { id: recipient.id, displayName: recipient.display_name }, ...(post ? { kind: 'look', name: lookName(post.title, post.caption) } : { kind: 'person', name: 'General question' }) },
     };
   }
+
+  whatsapp(account: ActingAccount) { return readWhatsapp(this.db, account); }
+  setWhatsapp(accountId: string, value: unknown) { return saveWhatsapp(this.db, accountId, value); }
 
   /** GET and PUT /api/me/asks: whether people can ask this account about its looks (M-173). */
   async askSettings(accountId: string) {
