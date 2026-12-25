@@ -650,6 +650,10 @@ test('an unpaid hold ends with its payment window; a payment that arrives too la
   // Paid in time but reported a little late: the time is still held for a few minutes.
   clock += 33 * MINUTE;
   await assert.rejects(book(live, clients[1], service, { startsAt: at }), /already booked that time/);
+  // The worker does not give the time away early either.
+  await sim.tick();
+  assert.equal((await row(late.id)).status, 'awaiting_payment');
+  await assert.rejects(book(live, clients[1], service, { startsAt: at }), /already booked that time/);
   clock += 3 * MINUTE;
   const winner: any = await book(live, clients[1], service, { startsAt: at });
   settle(late.id); settle(alone.id);
@@ -661,6 +665,7 @@ test('an unpaid hold ends with its payment window; a payment that arrives too la
   assert.match(live.returnUrl(result), /payment=taken/);
   const r = await row(late.id);
   assert.deepEqual([r.status, r.refund_status, r.payment_status], ['declined', 'requested', 'time_taken']);
+  assert.equal((await live.mine(clients[0]) as any).asClient.find((b: any) => b.id === late.id).statusLabel, 'Time already taken (fee refunded)');
   assert.equal(refunds.length, refundsBefore + 1);
   assert.match(refunds.at(-1).customer_note, /time was taken/);
   assert.equal((await sim.mine(seller) as any).asSeller.length, 0, 'the seller does not see it');

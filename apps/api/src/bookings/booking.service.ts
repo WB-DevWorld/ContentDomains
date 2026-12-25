@@ -476,12 +476,12 @@ export class BookingService {
       const taken = await this.timeTaken(client, { sellerId: row.seller_account_id, startsAt: new Date(row.starts_at), endsAt: new Date(row.ends_at), exceptId: row.id });
       if (taken) {
         const late = (await client.query<BookingRow>(
-          `UPDATE bookings SET status='declined',refund_status='due',cancel_reason='Someone else booked this time before your payment arrived.',
+          `UPDATE bookings SET status='declined',refund_status='due',cancel_reason='This time was booked again before your payment arrived.',
              payment_status=$4,paystack_id=$2,paid_at=$3,version=version+1,updated_at=now()
            WHERE id=$1 AND paid_at IS NULL AND status IN ('awaiting_payment','expired') RETURNING *`, [row.id, input.paystackId, input.at.toISOString(), TIME_TAKEN])).rows[0];
         if (late) {
           await notify(client, late.client_account_id, `booking:time_taken:${late.id}`, 'That time is taken',
-            `Your payment for ${late.offering_snapshot.name} arrived after the time was given to someone else. Your whole booking fee will be refunded. You can book another time.`);
+            `Your payment for ${late.offering_snapshot.name} arrived after your time had run out and it was booked again. Your whole booking fee will be refunded. You can book another time.`);
           await audit(client, null, late.client_account_id, 'booking.paid_time_taken', late.id, { simulated: input.simulated, feeMinor: Number(late.fee_minor), heldBy: taken.id });
           return late;
         }
@@ -720,7 +720,7 @@ export class BookingService {
   private baseView(row: BookingRow) {
     return {
       id: row.id, offeringId: row.offering_id, service: row.offering_snapshot, mode: row.mode, startsAt: iso(row.starts_at), note: row.note,
-      status: row.status, statusLabel: STATUS_LABEL[row.status] ?? row.status, currency: row.currency, feeMinor: Number(row.fee_minor), feeBps: row.fee_bps,
+      status: row.status, statusLabel: row.payment_status === TIME_TAKEN ? 'Time already taken (fee refunded)' : STATUS_LABEL[row.status] ?? row.status, currency: row.currency, feeMinor: Number(row.fee_minor), feeBps: row.fee_bps,
       simulated: row.simulated, paidAt: iso(row.paid_at), refundStatus: row.refund_status, refundedAt: iso(row.refunded_at), cancelReason: row.cancel_reason,
       createdAt: iso(row.created_at), version: row.version,
     };
@@ -1001,6 +1001,8 @@ export class BookingService {
       let outcome = 'none';
       if (row.paystack_reference) { try { outcome = await this.reconcile(row); } catch { outcome = 'unavailable'; } }
       if (outcome === 'paid' || outcome === 'time_taken' || outcome === 'needs_review' || outcome === 'unavailable') continue;
+      // Asked early, closed only when the few minutes for a late report are over (timeTaken).
+      if (new Date(row.payment_expires_at).getTime() > this.now() - HOLD_GRACE_MINUTES * 60_000) continue;
       // Paystack pages stay payable for a while; a late payment still arrives by webhook and is recorded.
       await this.db.query("UPDATE bookings SET status='expired',updated_at=now() WHERE id=$1 AND status='awaiting_payment' AND paid_at IS NULL", [row.id]);
     }

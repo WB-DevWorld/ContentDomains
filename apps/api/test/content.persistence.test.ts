@@ -1649,6 +1649,11 @@ test('a search for work in a place finds the posts, services and people there, o
   // "zox" names Zoxville only while no place is called Zox; then it is that place alone, and nearby is said.
   await place('Zox', 'Searchtown');
   assert.deepEqual(await search('braider zox'), { ...all, nearby: { place: 'Zox' } });
+  // A place is found by its own name even when a shorter form of the word names another place.
+  const plural = await place('Zebrivers', 'Othertown'); await place('Zebriver', 'Othertown');
+  await sql.query('UPDATE posts SET place_id=$2 WHERE id=$1', [braids.post.id, plural]);
+  assert.deepEqual((await search('zebrivers')).posts, [braids.post.id]);
+  assert.deepEqual((await search('braider zebrivers')).posts, [braids.post.id]);
   // Two towns of one region are not nearby.
   await place('Lakeside', 'Wideregion', 'Wideregion'); const other = await place('Hillside', 'Wideregion', 'Wideregion');
   await sql.query('UPDATE posts SET place_id=$2 WHERE id=$1', [braids.post.id, other]); await sql.query('UPDATE content_offerings SET place_id=$2 WHERE id=$1', [service.id, other]);

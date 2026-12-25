@@ -1,4 +1,4 @@
-import { exactWordQuery, searchWords, wordQuery, wordStyles } from './search-words.js';
+import { searchWords, wordQuery, wordStyles } from './search-words.js';
 import { deactivatedAmong, deactivationNotice } from './deactivation.js';
 import { organizationTypeView } from '../auth/organization-types.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
@@ -1723,14 +1723,15 @@ export class ContentService {
               ARRAY(SELECT id FROM places WHERE $2::text IS NOT NULL AND (lower(name)=lower($2) OR lower(coalesce(parent_name,''))=lower($2))) AS area_places`,
       [tsQuery, area || null, exactHandle, handle ? handle.replace(/[\\%_]/g, '\\$&') + '%' : null],
     )).rows[0] : { collections: [], places: [], accounts: [], area_places: [] };
-    // A word that is a whole word of some place's name means that place; only otherwise its start.
+    // A word that, as typed, is a whole word of a place's name means that place ("osu" is not Osun
+    // State); only otherwise its start.
     const named = queries.length ? (await this.db.query<{ query: string; collections: string[]; places: string[]; exact_places: string[]; accounts: string[] }>(
       `SELECT w.q AS query,
               ARRAY(SELECT id FROM collections WHERE to_tsvector('simple'::regconfig, name) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS collections,
               ARRAY(SELECT id FROM places WHERE to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS places,
               ARRAY(SELECT id FROM places WHERE to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', w.exact) LIMIT ${SEARCH_NAME_MATCHES}) AS exact_places,
               ARRAY(SELECT id FROM accounts WHERE to_tsvector('simple'::regconfig, display_name) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS accounts
-       FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS w(q, exact, n) ORDER BY w.n`, [queries, words.map(exactWordQuery)],
+       FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS w(q, exact, n) ORDER BY w.n`, [queries, words.map((word) => word.typed)],
     )).rows.map(({ exact_places: exact, ...row }, index): WordMatch => ({ ...row, places: exact.length ? exact : row.places, styles: wordStyles(words[index]) })) : [];
     if (named.length === 1) names.places = named[0].places;
     const nameIds = [tsQuery, names.collections, names.places, names.accounts, names.area_places];

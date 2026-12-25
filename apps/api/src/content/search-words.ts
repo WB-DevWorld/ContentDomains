@@ -22,22 +22,22 @@ function stem(word: string): string {
   return cut ?? word;
 }
 
-/** The words of a search as forms (any one may match), at most eight words. */
-export function searchWords(q: string): string[][] {
+/** A word as typed, and its forms (any one may match). */
+export type SearchWord = { typed: string; forms: string[] };
+
+/** The words of a search, at most eight. */
+export function searchWords(q: string): SearchWord[] {
   const all = q.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const telling = all.filter((word) => !FILLER.has(word));
   return [...new Set(telling.length ? telling : all)].slice(0, 8)
-    .map((word) => RELATED.find(([pattern]) => pattern.test(word))?.[1] ?? [stem(word) + '*']);
+    .map((word) => ({ typed: word, forms: RELATED.find(([pattern]) => pattern.test(word))?.[1] ?? [stem(word) + '*'] }));
 }
 
 /** A PostgreSQL 'simple' text query for one word: only letters, numbers and the operators written here. */
-export const wordQuery = (forms: string[]) => `(${forms.map((form) => (form.endsWith('*') ? `${form.slice(0, -1)}:*` : form)).join(' | ')})`;
-
-/** The same word matched whole, for place names: "osu" is Osu, not every place in Osun State. */
-export const exactWordQuery = (forms: string[]) => `(${forms.map((form) => form.replace('*', '')).join(' | ')})`;
+export const wordQuery = ({ forms }: SearchWord) => `(${forms.map((form) => (form.endsWith('*') ? `${form.slice(0, -1)}:*` : form)).join(' | ')})`;
 
 /** The style categories one word names ("braider" names Braids). */
-export function wordStyles(forms: string[]): string[] {
+export function wordStyles({ forms }: SearchWord): string[] {
   return STYLE_CATEGORIES.filter((style) => style.toLowerCase().split(' ').some((part) =>
     forms.some((form) => (form.endsWith('*') ? part.startsWith(form.slice(0, -1)) : part === form))));
 }
