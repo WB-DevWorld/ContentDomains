@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 02:16 Ghana time (UTC)
+**Last updated:** 25 Dec 2026, 02:23 Ghana time (UTC)
 **Other teams' repositories last read:** 25 Dec 2026, 02:01
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -177,6 +177,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 02:23.** **New and next: PR 307, asked for by the owner at 02:09.** Two people can no longer pay for the same time with one seller, and Explore finds who does a style in a place ("braider osu"). Its review and checks are running; it goes to staging with 306 after Tool Tracker's build. matlao.com doesn't change until its next approved release.
 - **25 Dec, 02:16.** Both sites healthy. Tool Tracker builds next on shared staging. Our next release (305 with 306) has every check green and waits only for the owner's yes to 305; if it comes after 05:00, we go after ERPNext's morning release.
 - **25 Dec, 02:01.** Both sites healthy; the other teams' repositories read. Bookings with payment stay closed at the opening: an audit found that two people can pay for the same time with one seller. It is repaired before they open; the shop is not affected.
 - **25 Dec, 01:46.** Both sites healthy; no change since 01:32.
