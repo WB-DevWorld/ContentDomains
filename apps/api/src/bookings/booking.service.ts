@@ -297,6 +297,11 @@ export class BookingService {
       if (!planHas(await this.plan(account), settings.capacityFromPlan)) throw new ForbiddenException(`Taking several clients at once is part of ${plansFrom(settings.capacityFromPlan).join(', ')}. On your plan, one client at a time can book.`);
     }
     await this.db.transaction(async (client) => {
+      // The service first, then its fees: closing an account locks them in that order too.
+      const own = await client.query("SELECT 1 FROM content_offerings WHERE id=$1 AND account_id=$2 AND status='active' FOR UPDATE", [offeringId, account.accountId]);
+      if (!own.rows.length) throw new ConflictException('Relist this service before turning on bookings.');
+      // A home booking fee says the seller goes to the client; search filters on it (M-173).
+      if (fees.enabled && fees.homeFeeBps !== null) await client.query('UPDATE content_offerings SET home_visits=true WHERE id=$1 AND NOT home_visits', [offeringId]);
       await client.query(
         `INSERT INTO offering_booking_fees(offering_id,enabled,salon_fee_bps,home_fee_bps,salon_fee_minor,home_fee_minor,currency,clients_at_once,people_per_client)
          VALUES($1,$2,$3,$4,NULL,NULL,$5,coalesce($6::int,1),coalesce($7::int,1))
@@ -307,8 +312,6 @@ export class BookingService {
       if (capacity) {
         await client.query('INSERT INTO booking_teams(account_id,people) VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET people=excluded.people,updated_at=now()', [account.accountId, capacity.team]);
       }
-      // A home booking fee says the seller goes to the client; search filters on it (M-173).
-      if (fees.enabled && fees.homeFeeBps !== null) await client.query('UPDATE content_offerings SET home_visits=true WHERE id=$1 AND NOT home_visits', [offeringId]);
       await audit(client, account.identityId, account.accountId, 'booking.fees_set', offeringId, { ...fees, ...(capacity ? { capacity } : {}) });
     });
     return { offeringId, enabled: fees.enabled, ...feeView({ salon_fee_bps: fees.salonFeeBps, home_fee_bps: fees.homeFeeBps, currency: settings.currency }, priceMinor, settings) };
