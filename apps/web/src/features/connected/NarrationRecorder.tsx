@@ -9,6 +9,9 @@ import { uploadFile, type UploadReservation } from "./upload";
 import { PlanHint } from "./plan-hint";
 import type { UploadActivity } from "./Library";
 
+/** "recording" also covers asking for the microphone. */
+export type VoiceActivity = UploadActivity | "recording";
+
 /** Audio uploads stop at five minutes (Library's stated limit), so recording does too. */
 export const RECORDING_LIMIT_SECONDS = 300;
 const PREFERRED_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus", "audio/ogg"];
@@ -37,7 +40,7 @@ type Take = { blob: Blob; url: string; seconds: number | null; recorded: number;
  * unless the member records again (M-174); the server measures it again before the post
  * can publish.
  */
-export function NarrationRecorder({ minimum, chosenId, onUploaded, onActivity }: { minimum: number; chosenId: string; onUploaded(item: MediaItem): void; onActivity?(activity: UploadActivity): void }) {
+export function NarrationRecorder({ minimum, chosenId, onUploaded, onActivity }: { minimum: number; chosenId: string; onUploaded(item: MediaItem): void; onActivity?(activity: VoiceActivity): void }) {
   const { session, status } = useSession();
   const enabled = status === "authenticated" && Boolean(session?.capabilities.media);
   const [supported, setSupported] = useState(false);
@@ -92,11 +95,12 @@ export function NarrationRecorder({ minimum, chosenId, onUploaded, onActivity }:
       next.onstop = () => {
         next.stream.getTracks().forEach(track => { track.onended = null; track.stop(); });
         recorder.current = null;
-        if (!mounted.current) return;
+        // A page hidden by an ended session keeps what was said, ready when it shows again.
+        const hidden = !mounted.current;
         const blob = new Blob(chunks, { type: next.mimeType || type || chunks[0]?.type || "audio/webm" });
         const recorded = (Date.now() - started.current) / 1000;
         if (blob.size < MIN_RECORDING_BYTES || recorded < 1) { setStage("idle"); setIssue("Nothing was recorded. Check your microphone and try again."); return; }
-        void review(blob, interrupted, recorded);
+        void review(blob, interrupted || hidden, recorded);
       };
       recorder.current = next;
       started.current = Date.now();
@@ -117,13 +121,12 @@ export function NarrationRecorder({ minimum, chosenId, onUploaded, onActivity }:
   async function review(blob: Blob, interrupted: boolean, recorded: number) {
     let seconds: number | null = null;
     try { seconds = await measureNarration(blob); } catch { seconds = null; }
-    if (!mounted.current) return;
     reservation.current = null;
     const next: Take = { blob, url: URL.createObjectURL(blob), seconds, recorded, type: blob.type, at: new Date() };
     setTake(next);
     setStage("review");
-    if (interrupted) setIssue("Recording stopped early because the microphone was disconnected. Listen back before you use it.");
-    else if ((seconds ?? recorded) >= minimum) void send(next);
+    if (interrupted) setIssue("Recording stopped before you ended it. Listen back before you use it.");
+    else if (mounted.current && (seconds ?? recorded) >= minimum) void send(next);
   }
 
   async function send(take: Take) {
@@ -134,13 +137,15 @@ export function NarrationRecorder({ minimum, chosenId, onUploaded, onActivity }:
     setStage("uploading"); setPercent(0); setIssue("");
     try {
       const item = await uploadFile(new File([take.blob], name, { type }), session.csrfToken, setPercent, attempt.signal, reservation, { accountId: session.account.id, userId: session.user.id });
-      if (attempt.signal.aborted || sessionWorkEpoch() !== epoch || !mounted.current) return;
+      if (controller.current !== attempt) return;
+      if (attempt.signal.aborted || sessionWorkEpoch() !== epoch) { setStage("review"); return; }
       reservation.current = null;
       setAdded(item); setStage("added");
       onUploaded(item);
     } catch (error) {
       // Recording again puts this take aside, so its stopped upload says nothing.
-      if (!mounted.current || sessionWorkEpoch() !== epoch || controller.current !== attempt) return;
+      // Any other stop, an ended session included, keeps the take so the member can send it again.
+      if (controller.current !== attempt) return;
       setStage("review");
       setIssue(attempt.signal.aborted ? "Upload paused. Use this recording again to resume." : errorText(error));
     } finally { if (controller.current === attempt) controller.current = null; }
@@ -152,7 +157,7 @@ export function NarrationRecorder({ minimum, chosenId, onUploaded, onActivity }:
     reservation.current = null;
     setTake(null); setAdded(null); setStage("idle"); setIssue("");
   }
-  const activity: UploadActivity = stage === "uploading" ? "uploading" : stage === "review" ? "stopped" : "idle";
+  const activity: VoiceActivity = stage === "asking" || stage === "recording" ? "recording" : stage === "uploading" ? "uploading" : stage === "review" ? "stopped" : "idle";
   useEffect(() => { onActivity?.(activity); }, [activity]);
 
   if (!supported) return <p className="ct-field-note">Recording in the app isn’t available in this browser. Upload a recording below instead.</p>;

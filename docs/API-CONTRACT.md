@@ -170,7 +170,7 @@ collectionId may be null or left out (M-174): the post then goes in the account'
 "My work" collection, which is made with the post if it does not exist yet.
 
 GET /studio/draft returns {draft,start}. start holds {collectionId,place} from the
-account's newest post, each null when there is none or it can no longer be used. A new
+account's newest post, each null when there is none or it can no longer be used; a collection that is not public is left out. A new
 post in Studio begins with them; nothing is stored until the member changes something.
 
 Response {post} begins processing. Retrying the same request body with the same

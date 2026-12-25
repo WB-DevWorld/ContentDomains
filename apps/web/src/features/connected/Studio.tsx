@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import RichText from "@/features/studio/RichText";
-import { NarrationRecorder } from "./NarrationRecorder";
+import { NarrationRecorder, type VoiceActivity } from "./NarrationRecorder";
 import { api, ApiError, errorText } from "./api";
 import { draftAbsenceChoice, draftLoadChoice, draftSaveAcknowledged } from "./draft-state";
 import type { Collection, MediaItem, Page, Place, PlaceSearch, Post } from "./contracts";
@@ -142,6 +142,7 @@ function StudioContent() {
   // What the form holds before the member touches it: empty, or their last collection and place.
   const start = useRef<DraftStart>(nothingToStartWith);
   const untouched = useRef(emptyDraftMark);
+  const filledIn = useRef(false);
   const loaded = useRef(false);
   const versionRef = useRef(0);
   const generationRef = useRef<string | null>(null);
@@ -182,6 +183,8 @@ function StudioContent() {
     setDraftProblem("");
     void api<{ draft: ServerDraft | null; start?: DraftStart }>("/api/studio/draft", { signal: controller.signal }).then(result => {
       if (cancel || controller.signal.aborted || epoch !== sessionWorkEpoch()) return;
+      const first = !filledIn.current;
+      filledIn.current = true;
       start.current = result.start ?? nothingToStartWith;
       const choice = draftLoadChoice(markRef.current, untouched.current, Boolean(result.draft), result.draft ? draftContentMark(result.draft) : untouched.current);
       if (choice === "review-conflict") {
@@ -201,9 +204,12 @@ function StudioContent() {
         versionRef.current = 0;
         setDraftVersion(0);
         baseline.current = untouched.current;
-        // Typing that began before this answer stays; only what is still empty is filled in.
-        setCollectionId(current => current || (start.current.collectionId ?? ""));
-        setPlace(current => current ?? placeOf(start.current.place));
+        // Typing that began before this answer stays; only what is still empty is filled in,
+        // and only once: a place the member cleared later stays cleared.
+        if (first) {
+          setCollectionId(current => current || (start.current.collectionId ?? ""));
+          setPlace(current => current ?? placeOf(start.current.place));
+        }
         loaded.current = true;
         setDraftState("saved");
         return;
@@ -283,19 +289,13 @@ function StudioContent() {
     const epoch = sessionWorkEpoch();
     editTicket.current += 1;
     if (!generation || version < 1) {
-      rememberDraft(null);
-      loaded.current = true;
-      setDraftState("saved");
-      setIssue("");
+      startAgain();
       return;
     }
     try {
       await api("/api/studio/draft", { method: "DELETE", csrfToken: session.csrfToken, body: { expectedGeneration: generation, expectedVersion: version } });
       if (epoch !== sessionWorkEpoch()) return;
-      rememberDraft(null);
-      loaded.current = true;
-      setDraftState("saved");
-      setIssue("");
+      startAgain();
     } catch (error) {
       if (epoch !== sessionWorkEpoch()) return;
       if (error instanceof ApiError && error.code === "draft_conflict") {
@@ -313,7 +313,9 @@ function StudioContent() {
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [mediaNote, setMediaNote] = useState("");
   const [photoActivity, setPhotoActivity] = useState<UploadActivity>("idle");
-  const [voiceActivity, setVoiceActivity] = useState<UploadActivity>("idle");
+  const [voiceActivity, setVoiceActivity] = useState<VoiceActivity>("idle");
+  // A discarded post takes its unfinished uploads with it: the upload and recording panels start again.
+  const [round, setRound] = useState(0);
   const previewUrls = useRef<string[]>([]);
   useEffect(() => () => { for (const url of previewUrls.current) URL.revokeObjectURL(url); }, []);
   function arrived(item: MediaItem, recorded: boolean, file?: File) {
@@ -326,15 +328,23 @@ function StudioContent() {
     setArrivals(waiting => [...waiting, { item, recorded }]);
     library.reload();
   }
+  function startAgain() {
+    rememberDraft(null);
+    loaded.current = true;
+    setDraftState("saved");
+    setIssue(""); setMediaNote(""); setSharedNote(""); setArrivals([]); setShared(undefined);
+    setRound(current => current + 1);
+  }
   const draftOpen = draftState !== "loading" && draftState !== "conflict";
   useEffect(() => {
     if (!arrivals.length || !draftOpen) return;
     setArrivals([]);
+    setMediaNote("");
     const files = arrivals.filter(({ item }) => item.kind !== "audio").map(({ item }) => item.id);
     if (files.length) {
       const next = addToPost(mediaIds, files, mediaLimit);
       setMediaIds(next);
-      setMediaNote(files.every(id => next.includes(id)) ? "" : `This post already has ${mediaLimit}. Your new file is in your library.`);
+      if (!files.every(id => next.includes(id))) setMediaNote(`This post already has ${mediaLimit}. Your new file is in your library.`);
     }
     // A recording made here takes the place of the one before it. An uploaded audio file does
     // not push out a recording the member already has on this post.
@@ -386,7 +396,7 @@ function StudioContent() {
   const complete = [mediaIds.length > 0, curated || (Boolean(narration) && !knownTooShort && !allowanceNote?.blocked), Boolean(place && rights), false];
   // Files keep uploading while the member goes on to the next step (M-174).
   const passable = [complete[0] || photoActivity === "uploading", complete[1] || voiceActivity === "uploading", complete[2]];
-  const uploading = photoActivity === "uploading" || voiceActivity === "uploading";
+  const uploading = photoActivity === "uploading" || voiceActivity === "uploading" || voiceActivity === "recording";
   const stepMessages = ["Choose at least one photo or clip to continue.", allowanceNote?.blocked ? allowanceNote.text : `Choose a spoken explanation of at least ${minimum} seconds to continue.`, "Choose a place, and confirm you have permission to share, to continue."];
   useEffect(() => {
     if (!moved.current) return;
@@ -423,7 +433,7 @@ function StudioContent() {
     if (step !== 3) { go(Math.min(step + 1, 3)); return; }
     if (status !== "authenticated" || busy || !session!.capabilities.publishing) return;
     if (!mediaIds.length || (!curated && !narration) || (narrationId && !narration) || knownTooShort || allowanceNote?.blocked || !place || !rights || uploading) {
-      setIssue(uploading ? "Your files are still uploading. Submit when they have finished." : curated ? "Choose your media and an approved town or area, then confirm permission." : "Choose your media, a qualifying spoken explanation and an approved town or area, then confirm permission."); return;
+      setIssue(uploading ? voiceActivity === "recording" ? "You are still recording. Stop the recording first." : "Your files are still uploading. Submit when they have finished." : curated ? "Choose your media and an approved town or area, then confirm permission." : "Choose your media, a qualifying spoken explanation and an approved town or area, then confirm permission."); return;
     }
     if (details.stylingCredit?.kind === "other" && !details.stylingCredit.name.trim()) { setIssue("Enter a name for the credit or choose No credit."); return; }
     const curatedFields = curated ? {
@@ -487,7 +497,7 @@ function StudioContent() {
       <nav className="st-steps" aria-label="Publishing steps">{STEPS.map((label, index) => <button key={label} type="button" aria-current={index === step ? "step" : undefined} data-done={complete[index] ? "" : undefined} disabled={index > step && !passable.slice(0, index).every(Boolean)} onClick={() => go(index)}><span aria-hidden="true">{complete[index] ? "✓" : index + 1}</span>{label}{complete[index] ? <span className="ct-sr"> (done)</span> : null}</button>)}</nav>
       <section className="ct-form-section st-card" hidden={step !== 0}><div className="ct-step-heading"><span>01</span><div><h2 id="studio-step-0" tabIndex={-1}>Start with the visual</h2><p>Take or choose photos and clips, up to {mediaLimit}. New ones go on your post by themselves.</p></div></div>
         {sharedNote && <p className="ct-info" role="status">{sharedNote}</p>}
-        <UploadPanel onUploaded={(item, file) => arrived(item, false, file)} camera incoming={shared} room={mediaLimit - mediaIds.length} onActivity={setPhotoActivity} />
+        <UploadPanel key={"files-" + round} onUploaded={(item, file) => arrived(item, false, file)} camera incoming={shared} room={mediaLimit - mediaIds.length} onActivity={setPhotoActivity} />
         {mediaNote && <p className="ct-info" role="status">{mediaNote}</p>}
         {library.loading && !library.data ? <Loading text="Opening your media…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <>
           <div className="ct-select-heading st-pick-head"><span>Your photos & clips</span>{visuals.length > 0 && <span className={"st-count" + (mediaIds.length ? " is-on" : "")} role="status">{mediaIds.length} of {mediaLimit} chosen.{mediaIds.length >= mediaLimit ? " Clear one to choose another." : ""}</span>}<button type="button" className="ct-text-button" onClick={library.reload}>Refresh</button></div>
@@ -498,7 +508,7 @@ function StudioContent() {
         </details>}
       </section>
       <section className="ct-form-section st-card" hidden={step !== 1}><div className="ct-step-heading"><span>02</span><div><h2 id="studio-step-1" tabIndex={-1}>Tell the story</h2><p>{curated ? `Narration is optional for curated accounts. If you add one, it must be at least ${minimum} seconds.` : `Add a separate spoken explanation of at least ${minimum} seconds.`}</p></div></div>
-        <NarrationRecorder minimum={minimum} chosenId={narrationId} onUploaded={item => arrived(item, true)} onActivity={setVoiceActivity} />
+        <NarrationRecorder key={"voice-" + round} minimum={minimum} chosenId={narrationId} onUploaded={item => arrived(item, true)} onActivity={setVoiceActivity} />
         <div className="st-or" aria-hidden="true"><span>or</span></div>
         <label className="ct-field">Choose a recording from your library<select value={narrationId} onChange={event => changeNarration(event.target.value)} required={!curated}><option value="">{curated ? "No narration" : "Choose a new audio recording"}</option>{available.filter(item => item.kind === "audio" && !item.usedAsNarration).map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
         {knownTooShort && <p className="ct-error-text" role="alert">This recording is shorter than {minimum} seconds. Choose a longer explanation.</p>}
@@ -518,7 +528,7 @@ function StudioContent() {
         <div className="st-group"><h3 className="st-group-title">Place</h3><PlacePicker value={place} onChange={setPlace} allowProvisional />{samePlace && <p className="ct-field-note">Filled in from your last post. Change it if this one is from somewhere else.</p>}</div>
         <div className="st-group"><h3 className="st-group-title">Collection</h3>
           <label className="ct-field">Collection<select value={selectedCollection?.id ?? collectionId} onChange={event => setCollectionId(event.target.value)}>{!ownWork && <option value="">{OWN_WORK_COLLECTION} (made for you)</option>}{collectionId && !selectedCollection && <option value={collectionId}>{collectionLabel}</option>}{options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-          {collectionLimited && <p className="ct-field-note">This collection is not public, so only the people who can see it will see this post.</p>}
+          {collectionLimited && <p className="ct-field-note">This collection is not public, but a new post in it is: everyone will be able to see this post.</p>}
           {collections.error && <Problem message={collections.error} retry={collections.reload} />}
           <details className="ct-context"><summary>Create a collection</summary><div className="ct-inline-form"><label className="ct-field">Collection name<input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} /></label><button className="ct-button ct-button-soft" type="button" disabled={collectionBusy || !collectionName.trim()} onClick={() => void addCollection()}>{collectionBusy ? "Creating…" : "Add collection"}</button></div>{collectionError && <p className="ct-error-text" role="alert">{collectionError}<PlanHint message={collectionError} /></p>}</details>
         </div>
@@ -543,7 +553,7 @@ function StudioContent() {
           <div><dt>Spoken explanation</dt><dd>{narration ? (narration.fileName || "Recording") + (typeof narration.durationSeconds === "number" ? " · " + Math.round(narration.durationSeconds) + " sec" : "") + (visibility === "private" ? " · private playback" : " · public, with transcript") : curated ? "None (optional for curated accounts)" : "Missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(1)}>Edit<span className="ct-sr"> spoken explanation</span></button></dd></div>
           {details.title.trim() && <div><dt>Title</dt><dd>{details.title.trim()}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> title</span></button></dd></div>}
           <div><dt>Caption</dt><dd>{caption.trim() || "No caption"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> caption</span></button></dd></div>
-          <div><dt>Collection</dt><dd>{collectionLabel}{collectionLimited ? " · not public" : ""}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> collection</span></button></dd></div>
+          <div><dt>Collection</dt><dd>{collectionLabel}{collectionLimited ? " · not public, but this post will be" : ""}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> collection</span></button></dd></div>
           <div><dt>Post location</dt><dd>{place ? [place.name, place.parentName].filter(Boolean).join(", ") : "Missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> post location</span></button></dd></div>
           {details.styleCategory && <div><dt>Style</dt><dd>{details.styleCategory}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> style</span></button></dd></div>}
           {details.stylingCredit && <div><dt>Credit</dt><dd>{details.stylingCredit.kind === "self" ? account.displayName : details.stylingCredit.name.trim() || "Name missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> credit</span></button></dd></div>}
@@ -554,14 +564,15 @@ function StudioContent() {
         {issue && <Problem message={issue} />}
         <div className="st-fine-block"><p className="ct-field-note">Posts must follow the <a href="/rules/" target="_blank" rel="noopener">community rules<span className="sf-sr"> (opens in a new tab, so your draft stays open)</span></a>: only your own or permitted media, no misleading AI images and no unsafe hair or beauty claims.</p><p className="ct-field-note">Your post goes live as soon as its media checks pass. Its article is written in the background from your narration, and we let you know when it is ready to check.</p><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload. Discarding a draft does not delete library files. <button className="ct-text-button st-discard" type="button" onClick={() => void discardDraft()}>Discard draft</button></p></div>
       </section>
+      {step !== 0 && mediaNote && <p className="ct-info st-upload-note" role="alert">{mediaNote}</p>}
       {step !== 0 && photoActivity !== "idle" && <p className="ct-info st-upload-note" role="status">{photoActivity === "uploading" ? "Your photos and clips are still uploading. You can carry on." : <>A photo or clip has not finished uploading. <button className="ct-text-button" type="button" onClick={() => go(0)}>Go back to it</button></>}</p>}
-      {step !== 1 && voiceActivity !== "idle" && <p className="ct-info st-upload-note" role="status">{voiceActivity === "uploading" ? "Your recording is still uploading. You can carry on." : <>Your recording is not on this post yet. <button className="ct-text-button" type="button" onClick={() => { setStepProblem(""); moved.current = true; setStep(1); }}>Go back to it</button></>}</p>}
+      {step !== 1 && voiceActivity !== "idle" && <p className="ct-info st-upload-note" role="status">{voiceActivity === "uploading" ? "Your recording is still uploading. You can carry on." : <>{voiceActivity === "recording" ? "You are still recording." : "Your latest recording has not been added to this post."} <button className="ct-text-button" type="button" onClick={() => { setStepProblem(""); moved.current = true; setStep(1); }}>Go back to it</button></>}</p>}
       {stepProblem && <p className="ct-error-text st-problem" role="alert">{stepProblem}<PlanHint message={stepProblem} /></p>}
       <div className="ct-actions ct-step-actions st-bar">
         {step > 0 ? <button className="ct-button ct-button-soft" type="button" onClick={() => go(step - 1)}>Back</button> : <span />}
         <span className={"st-draft " + draftTone} role="status">{draftText}</span>
         {/* Separate keys: React must not turn the clicked Continue button into Submit mid-click, or the form would publish. */}
-        {step < 3 ? <button key="continue" className="ct-button" type="button" onClick={() => go(step + 1)}>Continue</button> : <button key="submit" className="ct-button st-submit" type="submit" disabled={busy || uploading || !mediaIds.length || (!curated && !narrationId) || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : uploading ? "Waiting for your files…" : "Submit post"}</button>}
+        {step < 3 ? <button key="continue" className="ct-button" type="button" onClick={() => go(step + 1)}>Continue</button> : <button key="submit" className="ct-button st-submit" type="submit" disabled={busy || uploading || !mediaIds.length || (!curated && !narrationId) || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : voiceActivity === "recording" ? "Still recording…" : uploading ? "Waiting for your files…" : "Submit post"}</button>}
       </div>
     </fieldset></form>
     <aside className="st-aside" aria-label="Your post so far">

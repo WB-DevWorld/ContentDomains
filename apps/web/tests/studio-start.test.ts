@@ -37,10 +37,16 @@ test("a post without a chosen collection goes in My work, as the server names it
 
 test("the voice rule is unchanged: only a take of the full length is added by itself (M-174)", () => {
   assert.match(read("Studio.tsx"), /const minimum = account\.plan === "Ultra" \? 30 : 60;/);
-  assert.match(read("NarrationRecorder.tsx"), /else if \(\(seconds \?\? recorded\) >= minimum\) void send\(next\);/);
+  assert.match(read("NarrationRecorder.tsx"), /else if \(mounted\.current && \(seconds \?\? recorded\) >= minimum\) void send\(next\);/);
 });
 
 test("a post is never sent while its files are still on their way", () => {
   assert.match(read("Studio.tsx"), /!place \|\| !rights \|\| uploading\) \{/);
   assert.match(read("Studio.tsx"), /disabled=\{busy \|\| uploading \|\|/);
+});
+
+test("Studio says that a post in a collection that is not public is itself public (M-174)", () => {
+  // createPost gives every new post its own public setting, whatever the collection's is.
+  assert.match(read("Studio.tsx"), /This collection is not public, but a new post in it is: everyone will be able to see this post\./);
+  assert.doesNotMatch(read("Studio.tsx"), /only the people who can see it will see this post/);
 });

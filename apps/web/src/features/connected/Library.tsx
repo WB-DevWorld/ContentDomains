@@ -86,7 +86,9 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
   // Files shared from another app arrive here one at a time (M-078).
   const [queue, setQueue] = useState<File[]>([]);
   const [left, setLeft] = useState("");
-  useEffect(() => { if (incoming?.length) pick(incoming); }, [incoming]);
+  // Once each: this effect runs again when an ended session comes back.
+  const taken = useRef<File[] | undefined>(undefined);
+  useEffect(() => { if (incoming?.length && taken.current !== incoming) { taken.current = incoming; pick(incoming); } }, [incoming]);
   const startNext = useRef(false);
   function choose(selected: File | null) {
     startNext.current = Boolean(selected && fileKind(selected) && selected.size);

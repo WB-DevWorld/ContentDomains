@@ -2318,14 +2318,15 @@ export class ContentService {
 
   /**
    * What a new draft starts with (M-174): the collection and place of this account's newest
-   * post, when both can still be used. Nothing new is stored, and only the owner reads it.
+   * post, when each can still be used. A collection that is not public is never filled in: a new
+   * post is public whatever its collection's setting. Nothing is stored; only the owner reads it.
    */
   private async draftStart(accountId: string) {
     const found = await this.db.query<{ collection_id: string | null; place_id: string | null; name: string | null; parent_name: string | null; country_code: string | null; status: string | null }>(
       `SELECT c.id AS collection_id,l.id AS place_id,l.name,l.parent_name,l.country_code,l.status
        FROM (SELECT p.collection_id,p.place_id FROM posts p WHERE p.account_id=$1 AND p.status NOT IN ('failed','removed','deleted')
              ORDER BY p.created_at DESC,p.id DESC LIMIT 1) last
-       LEFT JOIN collections c ON c.id=last.collection_id AND c.account_id=$1 AND c.deleted_at IS NULL
+       LEFT JOIN collections c ON c.id=last.collection_id AND c.account_id=$1 AND c.deleted_at IS NULL AND c.visibility='public'
        LEFT JOIN places l ON l.id=last.place_id AND l.is_fine AND (l.status='approved' OR (l.status='pending'
          AND EXISTS (SELECT 1 FROM place_requests r WHERE r.provisional_place_id=l.id AND r.account_id=$1 AND r.status='pending')))`, [accountId],
     );

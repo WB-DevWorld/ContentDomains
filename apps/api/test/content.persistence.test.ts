@@ -1118,7 +1118,15 @@ test('a new draft starts with the collection and place of the newest post, while
   await sql.query("UPDATE places SET status='retired' WHERE id=$1", [secondPlace]);
   assert.equal((await content.readDraft(maker)).start.place, null);
   await sql.query("UPDATE places SET status='approved' WHERE id=$1", [secondPlace]);
-  // A deleted post no longer decides, and a deleted collection is not offered.
+  // A collection that is not public is not filled in, because a new post in it is public.
+  await sql.query("UPDATE collections SET visibility='private' WHERE id=$1", [braids]);
+  assert.equal((await content.readDraft(maker)).start.collectionId, null);
+  const inPrivate = await content.createPost(maker, await postInput(maker, { collectionId: braids }));
+  assert.equal((await sql.query<{ visibility: string }>('SELECT visibility FROM posts WHERE id=$1', [inPrivate.post.id])).rows[0].visibility, 'public');
+  await content.deletePost(maker, inPrivate.post.id);
+  await sql.query("UPDATE collections SET visibility='public',deleted_at=now() WHERE id=$1", [braids]);
+  assert.equal((await content.readDraft(maker)).start.collectionId, null);
+  // A deleted post no longer decides.
   await content.deletePost(maker, newest.post.id);
   assert.equal((await content.readDraft(maker)).start.place?.id, firstPlace);
 });
