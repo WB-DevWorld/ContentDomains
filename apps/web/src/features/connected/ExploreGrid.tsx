@@ -19,7 +19,7 @@ import { initials, Loading, Problem } from "./Shell";
 import "./v10-explore.css";
 import { CuratedBadge } from "./Curated";
 import { useDataSaver } from "./data-saver";
-import { withoutSponsored } from "./promotion-rules";
+import { exploreResults } from "./promotion-rules";
 import { BookButton, BookingOptions, bookingMoney, offeringDuration } from "./bookings-shared";
 import { SponsorBand, SponsoredLabel, interleave } from "./ads";
 import { promotionEvent, useViewabilityBeacon } from "./promotion-beacon";
@@ -154,9 +154,8 @@ export function ConnectedExplore() {
   const placeOptions = places.some(place => place.name === area) || !area ? places : [{ id: area, name: area, countryCode: "" }, ...places];
   const filtered = Boolean(q || area || domain !== "hair" || chosenStyle || maxPrice || home);
   const filterCount = [area, domain !== "hair", maxPrice, home].filter(Boolean).length;
-  const sponsored = result.data?.sponsored ?? [];
   // A sponsored post is not repeated in the organic results, on any loaded page.
-  const organic = withoutSponsored(result.items, sponsored.map(slot => slot.post.id));
+  const { organic, sponsored } = exploreResults(result.items, result.data?.sponsored ?? []);
   const count = organic.length;
   const services = result.data?.services ?? [];
   const note = result.data?.note;

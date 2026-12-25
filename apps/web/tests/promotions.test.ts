@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { budgetMinor, formatMicros, formatMinor, guaranteedImpressions, microsInput, parseMicros, priceTable, spendFormula, viewable, withoutSponsored } from "../src/features/connected/promotion-rules.ts";
+import { budgetMinor, formatMicros, formatMinor, guaranteedImpressions, microsInput, parseMicros, priceTable, spendFormula, viewable, exploreResults, withoutSponsored } from "../src/features/connected/promotion-rules.ts";
 
 const read = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
@@ -33,6 +33,11 @@ test("a sponsored post is not repeated in organic results, and only visible fore
   const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
   assert.deepEqual(withoutSponsored(items, ["b"]).map(item => item.id), ["a", "c"]);
   assert.equal(withoutSponsored(items, []), items);
+  const slot = { post: { id: "b" }, token: "t" };
+  assert.deepEqual(exploreResults(items, [slot]), { organic: [{ id: "a" }, { id: "c" }], sponsored: [slot] });
+  // Every match is a paid one: the post is shown as an ordinary result, not "No matching posts".
+  assert.deepEqual(exploreResults([], [slot]), { organic: [{ id: "b" }], sponsored: [] });
+  assert.deepEqual(exploreResults([], []), { organic: [], sponsored: [] });
   assert.equal(viewable(0.5, 50, false), true);
   assert.equal(viewable(0.49, 50, false), false);
   assert.equal(viewable(1, 50, true), false);

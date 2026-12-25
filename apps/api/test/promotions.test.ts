@@ -272,6 +272,11 @@ test('a full simulated campaign: review, relevant sponsored slot with organic de
   assert.equal(page.sponsored[0].post.id, crownPost);
   assert.deepEqual(page.sponsored[0].promotedBy, { id: payer.accountId, displayName: payer.displayName });
   assert.equal(page.items.some((post: any) => post.id === crownPost), false, 'the organic copy is removed');
+  // M-173: a paid match is a match, so the search is not tried again with fewer words.
+  const fringe = await publishedPost(creator, 'Braided fringe');
+  const both = await search(viewer, 'braided weddings');
+  assert.deepEqual([both.sponsored.map((slot: any) => slot.post.id), both.items.length, both.note], [[crownPost], 0, undefined]);
+  await sql.query("UPDATE posts SET status='deleted' WHERE id=$1", [fringe]);
   // M-146: a style filter applies to paid results too.
   await sql.query("UPDATE posts SET style_category='Braids' WHERE id=$1", [crownPost]);
   assert.equal((await search(viewer, 'braids', { style: 'Braids' })).sponsored.length, 1);
