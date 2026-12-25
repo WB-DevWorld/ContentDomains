@@ -1,0 +1,188 @@
+ ?column? 
+----------
+        1
+(1 row)
+
+psql:4_warm.sql:12: NOTICE:  policy "p" for relation "val" does not exist, skipping
+=== plans ===
+Aggregate  (cost=121.12..121.13 rows=1 width=4) (actual rows=1 loops=1)
+  Buffers: shared hit=14 read=2
+  I/O Timings: shared read=0.008
+  ->  Index Scan using val_current on val  (cost=0.56..120.24 rows=117 width=11) (actual rows=26 loops=1)
+        Index Cond: (product_id = 4242)
+        Buffers: shared hit=14 read=2
+        I/O Timings: shared read=0.008
+Planning Time: 0.084 ms
+Execution Time: 0.104 ms
+Aggregate  (cost=120.82..120.84 rows=1 width=4) (actual rows=1 loops=1)
+  Buffers: shared hit=16
+  ->  Index Scan using val_current on val  (cost=0.56..120.24 rows=117 width=30) (actual rows=26 loops=1)
+        Index Cond: (product_id = 4242)
+        Buffers: shared hit=16
+Planning Time: 0.053 ms
+Execution Time: 0.099 ms
+Aggregate  (cost=69.96..69.97 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=45922
+  ->  Nested Loop  (cost=37.85..69.96 rows=1 width=0) (actual rows=586 loops=1)
+        Buffers: shared hit=45922
+        ->  Merge Join  (cost=37.29..66.58 rows=2 width=16) (actual rows=5566 loops=1)
+              Merge Cond: (y.product_id = z.product_id)
+              Buffers: shared hit=23308
+              ->  Index Only Scan using val_choice on val y  (cost=0.56..25.50 rows=815 width=8) (actual rows=15719 loops=1)
+                    Index Cond: ((kind_id = 1000) AND (attribute_id = 1823) AND (txt = 'v1'::text))
+                    Heap Fetches: 0
+                    Buffers: shared hit=9355
+              ->  Sort  (cost=36.73..37.87 rows=459 width=8) (actual rows=22009 loops=1)
+                    Sort Key: z.product_id
+                    Sort Method: quicksort  Memory: 769kB
+                    Buffers: shared hit=13953
+                    ->  Index Only Scan using val_number on val z  (cost=0.56..16.43 rows=459 width=8) (actual rows=22009 loops=1)
+                          Index Cond: ((kind_id = 1000) AND (attribute_id = 1629) AND (num >= '200'::numeric) AND (num <= '600'::numeric))
+                          Heap Fetches: 0
+                          Buffers: shared hit=13953
+        ->  Index Only Scan using val_choice on val x  (cost=0.56..1.68 rows=1 width=8) (actual rows=0 loops=5566)
+              Index Cond: ((kind_id = 1000) AND (attribute_id = 1) AND (txt = 'v2'::text) AND (product_id = y.product_id))
+              Heap Fetches: 0
+              Buffers: shared hit=22614
+Planning Time: 0.385 ms
+Execution Time: 23.066 ms
+Aggregate  (cost=222609.50..222609.51 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=378630 read=25559
+  I/O Timings: shared read=69.222
+  CTE ks
+    ->  Recursive Union  (cost=0.00..989.11 rows=911 width=4) (actual rows=100 loops=1)
+          Buffers: shared hit=56 read=28
+          I/O Timings: shared read=0.056
+          ->  Result  (cost=0.00..0.01 rows=1 width=4) (actual rows=1 loops=1)
+          ->  Hash Join  (cost=0.33..98.00 rows=91 width=4) (actual rows=33 loops=3)
+                Hash Cond: (k.parent_id = ks_1.id)
+                Buffers: shared hit=56 read=28
+                I/O Timings: shared read=0.056
+                ->  Seq Scan on kind k  (cost=0.00..78.01 rows=5001 width=8) (actual rows=5001 loops=3)
+                      Buffers: shared hit=56 read=28
+                      I/O Timings: shared read=0.056
+                ->  Hash  (cost=0.20..0.20 rows=10 width=4) (actual rows=33 loops=3)
+                      Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                      ->  WorkTable Scan on ks ks_1  (cost=0.00..0.20 rows=10 width=4) (actual rows=33 loops=3)
+  ->  Nested Loop Anti Join  (cost=21.48..221137.43 rows=193185 width=0) (actual rows=7540 loops=1)
+        Buffers: shared hit=378630 read=25559
+        I/O Timings: shared read=69.222
+        ->  Nested Loop  (cost=20.92..8604.57 rows=208993 width=8) (actual rows=77351 loops=1)
+              Buffers: shared hit=22761 read=28
+              I/O Timings: shared read=0.056
+              ->  HashAggregate  (cost=20.50..22.50 rows=200 width=4) (actual rows=100 loops=1)
+                    Group Key: ks.id
+                    Batches: 1  Memory Usage: 40kB
+                    Buffers: shared hit=56 read=28
+                    I/O Timings: shared read=0.056
+                    ->  CTE Scan on ks  (cost=0.00..18.22 rows=911 width=4) (actual rows=100 loops=1)
+                          Buffers: shared hit=56 read=28
+                          I/O Timings: shared read=0.056
+              ->  Index Scan using product_kind_id_idx on product p  (cost=0.42..40.62 rows=229 width=12) (actual rows=774 loops=100)
+                    Index Cond: (kind_id = ks.id)
+                    Buffers: shared hit=22705
+        ->  Index Scan using val_current on val v  (cost=0.56..1.02 rows=1 width=8) (actual rows=1 loops=77351)
+              Index Cond: ((product_id = p.id) AND (attribute_id = 6))
+              Filter: (state = 'v'::"char")
+              Rows Removed by Filter: 0
+              Buffers: shared hit=355869 read=25531
+              I/O Timings: shared read=69.166
+Planning:
+  Buffers: shared hit=6 read=2
+  I/O Timings: shared read=0.008
+Planning Time: 0.301 ms
+JIT:
+  Functions: 27
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+Execution Time: 434.134 ms
+Aggregate  (cost=157099.31..157099.32 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=5329019 read=495290
+  I/O Timings: shared read=1544.580
+  CTE ks
+    ->  Recursive Union  (cost=0.00..989.11 rows=911 width=4) (actual rows=5001 loops=1)
+          Buffers: shared hit=112
+          ->  Result  (cost=0.00..0.01 rows=1 width=4) (actual rows=1 loops=1)
+          ->  Hash Join  (cost=0.33..98.00 rows=91 width=4) (actual rows=1250 loops=4)
+                Hash Cond: (k.parent_id = ks_1.id)
+                Buffers: shared hit=112
+                ->  Seq Scan on kind k  (cost=0.00..78.01 rows=5001 width=8) (actual rows=5001 loops=4)
+                      Buffers: shared hit=112
+                ->  Hash  (cost=0.20..0.20 rows=10 width=4) (actual rows=1250 loops=4)
+                      Buckets: 8192 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 221kB
+                      ->  WorkTable Scan on ks ks_1  (cost=0.00..0.20 rows=10 width=4) (actual rows=1250 loops=4)
+  ->  Nested Loop Anti Join  (cost=21.48..155699.68 rows=164208 width=0) (actual rows=97575 loops=1)
+        Buffers: shared hit=5329019 read=495290
+        I/O Timings: shared read=1544.580
+        ->  Nested Loop  (cost=20.92..8604.57 rows=208993 width=8) (actual rows=1000000 loops=1)
+              Buffers: shared hit=893278 read=514
+              I/O Timings: shared read=1.960
+              ->  HashAggregate  (cost=20.50..22.50 rows=200 width=4) (actual rows=5001 loops=1)
+                    Group Key: ks.id
+                    Batches: 1  Memory Usage: 481kB
+                    Buffers: shared hit=112
+                    ->  CTE Scan on ks  (cost=0.00..18.22 rows=911 width=4) (actual rows=5001 loops=1)
+                          Buffers: shared hit=112
+              ->  Index Scan using product_kind_id_idx on product p  (cost=0.42..40.62 rows=229 width=12) (actual rows=200 loops=5001)
+                    Index Cond: (kind_id = ks.id)
+                    Buffers: shared hit=893166 read=514
+                    I/O Timings: shared read=1.960
+        ->  Index Scan using val_current on val v  (cost=0.56..1.05 rows=4 width=8) (actual rows=1 loops=1000000)
+              Index Cond: ((product_id = p.id) AND (attribute_id = 2))
+              Filter: (state = 'v'::"char")
+              Rows Removed by Filter: 0
+              Buffers: shared hit=4435741 read=494776
+              I/O Timings: shared read=1542.620
+Planning:
+  Buffers: shared hit=8
+Planning Time: 0.334 ms
+JIT:
+  Functions: 27
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+Execution Time: 9196.405 ms
+Aggregate  (cost=1460.73..1460.75 rows=1 width=32) (actual rows=1 loops=1)
+  Buffers: shared hit=92 read=113
+  I/O Timings: shared read=0.318
+  ->  Index Scan using val_source on val  (cost=0.44..1359.00 rows=8138 width=7) (actual rows=15108 loops=1)
+        Index Cond: (source_id = 100)
+        Buffers: shared hit=92 read=113
+        I/O Timings: shared read=0.318
+Planning Time: 0.140 ms
+Execution Time: 4.476 ms
+=== the market filter with row-level security on ===
+Aggregate  (cost=1268.85..1268.86 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=118427 read=27002
+  I/O Timings: shared read=77.033
+  InitPlan 1 (returns $0)
+    ->  Result  (cost=0.00..0.02 rows=1 width=4) (never executed)
+  InitPlan 2 (returns $1)
+    ->  Result  (cost=0.00..0.02 rows=1 width=4) (never executed)
+  InitPlan 3 (returns $2)
+    ->  Result  (cost=0.00..0.02 rows=1 width=4) (actual rows=1 loops=1)
+  ->  Nested Loop  (cost=1.68..1268.79 rows=1 width=0) (actual rows=526 loops=1)
+        Buffers: shared hit=118427 read=27002
+        I/O Timings: shared read=77.033
+        ->  Nested Loop  (cost=1.12..1266.03 rows=1 width=16) (actual rows=2109 loops=1)
+              Buffers: shared hit=109632 read=26835
+              I/O Timings: shared read=76.600
+              ->  Index Scan using val_number on val z  (cost=0.56..1263.23 rows=1 width=8) (actual rows=19767 loops=1)
+                    Index Cond: ((kind_id = 1000) AND (attribute_id = 1629))
+                    Filter: ((shared OR (business_id = $2)) AND (num >= '200'::numeric) AND (num <= '600'::numeric))
+                    Rows Removed by Filter: 35252
+                    Buffers: shared hit=29082 read=26208
+                    I/O Timings: shared read=74.873
+              ->  Index Scan using val_choice on val x  (cost=0.56..2.79 rows=1 width=8) (actual rows=0 loops=19767)
+                    Index Cond: ((kind_id = 1000) AND (attribute_id = 1) AND (txt = 'v2'::text) AND (product_id = z.product_id))
+                    Filter: (shared OR (business_id = $0))
+                    Buffers: shared hit=80550 read=627
+                    I/O Timings: shared read=1.727
+        ->  Index Scan using val_choice on val y  (cost=0.56..2.75 rows=1 width=8) (actual rows=0 loops=2109)
+              Index Cond: ((kind_id = 1000) AND (attribute_id = 1823) AND (txt = 'v1'::text) AND (product_id = x.product_id))
+              Filter: (shared OR (business_id = $1))
+              Buffers: shared hit=8795 read=167
+              I/O Timings: shared read=0.433
+Planning Time: 0.427 ms
+Execution Time: 225.061 ms
+
+real	1m26.063s
+user	0m0.103s
+sys	0m0.388s

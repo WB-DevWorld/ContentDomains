@@ -59,13 +59,19 @@ The owner asked on 14 December 2026 that the API always be handled well. Members
 - Never load every item at once: lists are paged and capped. Counting beacons are batched into one request.
 - For a new or changed page, count its `/api` reads and rounds on staging before and after. Give the counts in the pull request.
 
+## Documents are part of the change (M-159)
+On 24 December 2026 the owner made one complete, current knowledge base a permanent rule of this project.
+- Every document can be reached from the [knowledge index](PROJECT_KNOWLEDGE_INDEX.md). Extend the page that already covers a subject before adding one.
+- Change the documents in the same pull request as the code; [Documentation maintenance](DOCUMENTATION_MAINTENANCE.md) says which. After changing an API address, a page, a setting or a migration run `node scripts/docs/generate-reference.mjs`.
+- `node scripts/docs/check-docs.mjs` must pass: links, index, generated lists, settings template, and nothing private in this public repository.
+
 ## Task-specific reading
 
 After the mandatory files, use the [project handoff](docs/handoff/PROJECT_HANDOFF.md) for acceptance scenarios, the [engineering guide](docs/handoff/IMPLEMENTATION_GUIDE.md) for code paths and the [operating guide](docs/handoff/OPERATING_GUIDE.md) for procedures. [Cursor’s 11 December audit](cursor-handoff/README.md) is historical. Its instructions to maintain a parallel tracker or decision log are retired. Preserve the audit and update only the living memory in `docs/handoff/`.
 
-After the three memory files, read the [launch gates](docs/LAUNCH-STATUS.md),
-[API contract](docs/API-CONTRACT.md) and [operational handoff](docs/CURSOR-HANDOFF.md)
-in light of the current status. For frontend work read the [v10 integration map](docs/PROTOTYPE-V10-INTEGRATION.md). For any staff or admin page read the [admin doctrine](docs/design/07-ADMIN-DOCTRINE.md) (M-101).
+After the three memory files, find what your task needs in the [knowledge index](PROJECT_KNOWLEDGE_INDEX.md),
+which marks each document as current or a dated record. For API work read the [API contract](docs/API-CONTRACT.md)
+and the [generated lists](docs/reference/README.md); for running and releasing read [operations](docs/OPERATIONS.md) and [delivery](docs/DELIVERY.md). For frontend work read the [v10 integration map](docs/PROTOTYPE-V10-INTEGRATION.md). For any staff or admin page read the [admin doctrine](docs/design/07-ADMIN-DOCTRINE.md) (M-101).
 For experience from earlier work, traps and known issues read the [AI agent guide](docs/retrospective/AI_AGENT_GUIDE.md) and the [retrospective](docs/retrospective/README.md) (M-155).
 Preserve visible real sign-in and the connected social experience. Work in an isolated worktree for parallel changes.
 Use the [handoff block](docs/handoff/README.md#mandatory-instructions-for-the-next-ai-agent) for the next agent.

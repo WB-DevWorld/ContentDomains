@@ -1,7 +1,8 @@
 # Operations and release runbook
 
-This runbook is configuration work for the approved hosts, not a record that
-those hosts were already changed. The owner reports that Cursor has SSH access;
+This runbook began on 9 December as configuration work for the approved hosts.
+Staging and production have since been installed; [releases](knowledge/RELEASES.md) and the
+[production runbook](PRODUCTION-RUNBOOK.md) say what runs now. The owner reports that Cursor has SSH access;
 use the corrected administrator accounts and per-host keys in [WINDOWS-SSH.md](WINDOWS-SSH.md).
 The current [staging setup record](STAGING-SETUP-RECORD-2026-12-09.md) takes
 precedence over the initial routing recipe below. Never run
@@ -111,8 +112,8 @@ services, services attached to others' posts, organisation team seats, biography
 length and the monthly numbers of articles, narration minutes and videos are enforced from there. MEDIA_STORAGE_QUOTA_BYTES, when set, is a
 server-wide storage ceiling below any plan (compose keeps 1 GiB by default; raise
 or clear it when larger plans should get their full storage). The old
-MATLAO_ATTACHMENT_LIMIT_* variables are no longer read. Extra seats cannot be
-bought yet. Months are UTC calendar months.
+MATLAO_ATTACHMENT_LIMIT_* variables are no longer read. Extra seats can be
+bought from an organisation's wallet once the owner puts them on sale (M-156, off by default). Months are UTC calendar months.
 
 ## Backblaze provisioning
 
@@ -272,14 +273,17 @@ check or build) is given up after three attempts (`deploy-attempts`). A commit w
 checks at all shows `ci=none` in the status file and waits for the next merge; fix the cause, then retry by hand with `--sha`. After a
 successful release the script keeps the three newest build folders and Matlao image tags
 (`MATLAO_KEEP_RELEASES`, at least 2, always including the running and previous release).
-Blobs in the local registry are not garbage-collected; watch free disk space.
+Blobs in the local registry are not garbage-collected; watch free disk space, and see
+[Storage on the servers](STORAGE.md) before removing anything there or running Docker commands by hand (M-160).
 A release does not start with less than `MATLAO_MIN_FREE_MB` (4,000) free; the status file
 then says "waiting for disk space", and the timer tries again by itself once there is room.
 
 `matlao-backup.timer` runs [backup-nightly.sh](../scripts/backup-nightly.sh) at 02:30 UTC:
 dump, checksum, restore check and, once `MATLAO_BACKUP_COPY_CMD` is set, an off-host copy.
 Nothing is deleted until `MATLAO_BACKUP_KEEP_DAYS` (at least 7) is set (M-039). Until an
-off-host copy exists, backups live only on the staging host.
+off-host copy exists, backups live only on the staging host. Leave it unset on staging until
+rule 4 in [Storage on the servers](STORAGE.md) is met: it deletes by age alone, and would also remove the
+backup that belongs to a kept release.
 
 Install or update, as root on the staging host, from the reviewed checkout:
 
@@ -348,8 +352,9 @@ boundary, not the default rollback mechanism.
 If development pauses, retain the running accepted images, protected environment,
 schema history, backup schedule, staff access, moderation/report queue, support
 contact, secret-rotation ownership and a documented way to export user data.
-Export and deletion interfaces are still a release task; do not advertise them
-as implemented merely because SQL records exist.
+Members can download their data, and delete a personal account, themselves in Settings
+(M-063). Deletion takes 30 days; organisation accounts are closed with staff. Some text stays after a deletion; see TD-53 in the
+[known issues](retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#privacy-and-safety).
 
 ## Watch
 
@@ -392,8 +397,7 @@ docker compose -p matlao logs --since 24h api | grep '"event":"request_failed"'
 docker compose -p matlao logs --since 24h worker | grep '"event":"job_failed_permanently"'
 ```
 
-The worker's lines carry `revision` only when `APP_REVISION` reaches the worker; today
-Compose passes it to the API alone, so worker lines show `development`.
+The worker's lines carry the same `revision`: Compose passes `APP_REVISION` to both.
 
 **Alerts.** Set `MATLAO_ALERT_WEBHOOK_URL` in the protected environment file to an https
 incoming-webhook address and recreate the API and worker. The API posts on 5xx answers;
@@ -449,27 +453,49 @@ a scrubbed message, the stack, route pattern, method, status, request id and rev
 At most one report a minute per error and place; a failed delivery logs
 `error_report_failed`. An unusable DSN is ignored and the API logs `error_dsn_ignored`. The app also posts uncaught browser errors to `POST /api/client-errors` (at most 5 a page load, each message once, none from extensions or other sites' scripts); the API passes them on as `source: web` with the page path pattern (ids replaced), at most 30 a minute from everyone, and answers 204 whether GlitchTip is set up or not.
 
-**Umami's containers.** `ops/compose.analytics.yml` runs Umami with its own Postgres as
-the Compose project `matlao-analytics`, joined to Matlao's internal network
-(`MATLAO_NETWORK`, default `matlao_internal`; production is `matlao-prod_internal`):
+**Site analytics (shared Umami, M-164).** Matlao counts page views in the one Umami that
+serves all of the owner's sites, at `https://visits.cetechbpa.com` (Monitoring-Stack, its
+`visits` part). Matlao runs no Umami of its own and has no Umami settings file. Its two
+websites already exist there; their ids are not secret:
 
-```sh
-sudo install -m 600 /dev/null /etc/matlao/analytics.env   # then fill it, see below
-docker compose -p matlao-analytics -f ops/compose.analytics.yml --env-file /etc/matlao/analytics.env up -d
-```
+| Environment | `UMAMI_WEBSITE_ID` in that server's Matlao env file |
+|---|---|
+| staging | `34a59d24-e1f9-4036-9557-3d8539690faa` |
+| production | `d7d17294-2875-4dec-a6a0-66923d1848d5` |
 
-`analytics.env` holds `UMAMI_IMAGE` (pinned by digest) and optionally `MATLAO_NETWORK`.
-Secrets go in the root-only file `/etc/matlao/umami.env` (`POSTGRES_PASSWORD`,
-`DATABASE_URL` for `umami-db:5432/umami` with that password, `APP_SECRET`). Umami's
-dashboard listens on 127.0.0.1:3300 only: open it through an SSH tunnel.
+Setting the id and recreating web turns counting on; unset means an empty loader and no
+counting. No website id may be set on any server before the tracker route fix (M-164
+addendum: `/stats/script.js` served by Matlao's own `stats-script` route, which forwards no
+visitor headers) is merged and released to that server, and before the privacy wording is in force. Do not set it before the privacy notice names the counting (section 3) and the
+owner has said when counting starts. Pages load `/stats-loader/`, which first defines a
+filter and then adds Umami's tracker from `/stats/script.js`, which the `stats-script` route
+fetches from `UMAMI_INTERNAL_ORIGIN` (by default the shared address, set in `ops/Dockerfile.web`)
+with no visitor headers and keeps for an hour. A plain rewrite would pass the visitor's sign-in
+cookie to the shared Umami.
+Page views post to `/stats/api/send`. The `stats-send` route passes on only page views for
+this server's own website id, runs the same filter again (a visitor can skip the browser one),
+removes anything the visitor claims about their address or device, and sets the visitor's
+address itself: in the page view's `ip` field, which Umami reads before any header, and in
+`X-Visitor-Ip`, which the shared Umami is reported to read first (Monitoring-Stack PR 4; not
+checked from this repository). If the shared Umami takes the country from Cloudflare's headers
+instead, every visit would show the server's country: the two-network check below catches it.
+That address is `CF-Connecting-IP` when `AUTH_TRUST_CF_CONNECTING_IP=true` (only behind
+Cloudflare, as for the API), otherwise the last `X-Forwarded-For` hop, which the server's own
+proxy adds. So the security policy is unchanged, no cookie is set, search strings and
+#hashes are left out and Do Not Track is respected. The filter drops every page that can
+hold an order, a person or a private link (account, settings, orders, payment, wallet,
+bookings, staff pages, share links and others, listed in `site-stats.ts`) and any path with
+an id or code in it, never sends the page title (it can hold a member's name), replaces a maker's name with a pattern, and keeps only the site of a
+referrer. Umami keeps no cookie, gives a visitor a number that changes every day, and keeps
+data 25 months.
 
-**Site analytics (Umami).** In Umami add the website (domain of this server) and copy its
-website id into the Matlao env file as `UMAMI_WEBSITE_ID`; recreate web. Pages then load
-`/stats-loader/`, which adds Umami's tracker from `/stats/script.js`; visits post to
-`/stats/api/send`. Both are rewrites to `matlao-umami:3000` on the private network, so
-the security policy is unchanged, the Umami dashboard has no public route, no cookie is
-set, search strings and #hashes are left out and Do Not Track is respected. Unset means
-an empty loader and no tracking.
+To check on staging: open a public page from two different networks (for example Wi-Fi and
+mobile data), and one `/profile/` page, then in the shared Umami the staging website shows two visitors
+with the right country, no page title or member name anywhere, and `docker ps` on the staging server shows no Umami container.
+
+Earlier servers may still run the `matlao-analytics` Compose project from before M-164
+(`docker compose -p matlao-analytics ls`); stop and remove it only with the owner's yes,
+because its database holds any visits counted there.
 
 Sources:
 [Docker network aliases](https://docs.docker.com/reference/compose-file/services/#aliases),

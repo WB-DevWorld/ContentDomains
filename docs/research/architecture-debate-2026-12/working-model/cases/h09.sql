@@ -1,0 +1,7 @@
+insert into thing(label,level,kind_id) values('drill D','trade_item',k('drill')); insert into stock(thing_id,owner_id,place,quantity) values(n('drill D'),who('Seller A'),'GH',5),(n('drill D'),who('Seller Abroad'),'US',50);
+insert into offer(seller_id,thing_id,currency,ships_from) values(who('Seller A'),n('drill D'),'GHS','GH'),(who('Seller Abroad'),n('drill D'),'USD','US'); insert into price(offer_id,amount) values(off('Seller A','drill D'),900),(off('Seller Abroad','drill D'),50);
+insert into tax(place,name,rate,on_top,only_from_abroad) values('GH','levies',0.05,false,false),('GH','import duty',0.10,false,true),('GH','vat',0.15,true,false);   -- made-up rates
+create temp table o9 as select place_order(4,'GH',format('[{"offer":%s,"q":1},{"offer":%s,"q":1}]',off('Seller A','drill D'),off('Seller Abroad','drill D'))::jsonb) id;
+select ok('H9','one page, two offers, one product record',count(*)=2) from offer where thing_id=n('drill D');
+select ok('H9','one basket, two parcels, two currencies',(select count(*) from delivery where order_id=(select id from o9))=2 and (select count(distinct currency) from order_line where order_id=(select id from o9))=2);
+select ok('H9','duty only on the one from abroad',string_agg(currency||' '||(snapshot->>'with_tax'),' / ' order by id)='GHS 1086.75 / USD 66.13',string_agg(currency||' '||(snapshot->>'with_tax'),' / ' order by id)) from order_line where order_id=(select id from o9);

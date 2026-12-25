@@ -37,6 +37,8 @@ These are supporting guides. Maintain one current status in [implementation stat
 
 ## Documentation index
 
+The [knowledge index](../../PROJECT_KNOWLEDGE_INDEX.md) is the entry point to every document and says which are current and which are dated records (M-159). [Documentation maintenance](../../DOCUMENTATION_MAINTENANCE.md) has the rules for keeping them true. The list below adds notes on the ones most used in handovers.
+
 - [Workspace setup](../../README.md), [architecture](../ARCHITECTURE.md), [API contract](../API-CONTRACT.md), [web](../../apps/web/README.md) and the [v10 prototype](../PROTOTYPE-V10-INTEGRATION.md).
 - [Plans and billing through WooCommerce](../BILLING-WOOCOMMERCE.md) (M-052), including the shop's variable products and the operator steps for them (M-077).
 - [Plan payments through Medusa](../BILLING-MEDUSA.md) (M-150, owner 23 December): how plans will be paid from now on, settings, switching on and the staging acceptance list. Off until chosen.
@@ -69,7 +71,7 @@ These are supporting guides. Maintain one current status in [implementation stat
 
 1. Save the scoped changes. Inspect `git diff`, `git diff --cached` and `git status --short --branch` or the equivalent connector comparison. Preserve other people's work.
 2. Update the tracker with an accurate dated handoff, including reviews with no implementation changes. Append decisions as warranted. Update this master and affected guides if facts or procedures changed. Keep one authoritative account of progress.
-3. Run relevant checks. From the repository root use `node docs/handoff/check-memory.mjs` for the memory structure. Pass a previous commit as an optional argument to check preserved decision history. For application changes see [development](../../README.md#development) and [validation](../VALIDATION.md). Record checks actually performed, failures, skipped steps and their limits.
+3. Run relevant checks. From the repository root use `node docs/handoff/check-memory.mjs` for the memory structure. Pass a previous commit as an optional argument to check preserved decision history. For application changes see [check your work](../../README.md#check-your-work) and [validation](../VALIDATION.md). Record checks actually performed, failures, skipped steps and their limits.
 4. Verify the saved files in the actual working tree or at the remote commit. Report whether they are local, pushed, in review or merged. Recheck for concurrent changes. Without write access, provide the complete patch or replacements against the verified revision and leave the handoff explicitly pending.
 5. Give the next person the branch and revision, changes and paths, tests and evidence, decisions, open risks, blockers and **one exact next action** with its pass condition. Include the mandatory block above or its repository link. Never imply that CI, staging or production changed without proof.
 

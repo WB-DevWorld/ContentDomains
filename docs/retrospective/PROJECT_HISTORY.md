@@ -230,6 +230,15 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 - **Challenges.** Merges while others waited could force their branches to take in `main`, which needed new approvals. For that evening nothing was merged to `main`; the hold ended early on 24 December.
 - **Left.** The release itself, and everything in the [live status](https://github.com/WB-DevWorld/ContentDomains/issues/264).
 
+### 22. The night and day before launch (24 Dec)
+
+- **What and why.** Finish what waited, so that the launch version could be fixed.
+- **Released.** matlao.com moved from `84a21e7` to `27e41a1` at 13:23 UTC, on the owner's typed approval, after their staging sign-in worked and renewed. The number of migrations went from 68 to 98. Payments stayed off.
+- **Done, all merged to `main`.** The first four are in the release, the rest are on staging only. Link-only posts that people with the link can take part in ([PR 273](https://github.com/WB-DevWorld/ContentDomains/pull/273)), plans that start only on real money in live mode ([PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275)), clean product descriptions ([PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277)), bag amounts taken from Medusa ([PR 281](https://github.com/WB-DevWorld/ContentDomains/pull/281)), shorter Help and a wallet tick tied to one amount ([PR 284](https://github.com/WB-DevWorld/ContentDomains/pull/284), [PR 286](https://github.com/WB-DevWorld/ContentDomains/pull/286)), and reports made only from real numbers ([PR 285](https://github.com/WB-DevWorld/ContentDomains/pull/285), [PR 287](https://github.com/WB-DevWorld/ContentDomains/pull/287)).
+- **Built but switched off.** Prices in dollars and the seller's name ([PR 280](https://github.com/WB-DevWorld/ContentDomains/pull/280), [PR 283](https://github.com/WB-DevWorld/ContentDomains/pull/283), [PR 288](https://github.com/WB-DevWorld/ContentDomains/pull/288), M-157) and extra team seats ([PR 282](https://github.com/WB-DevWorld/ContentDomains/pull/282), M-156).
+- **Knowledge.** The retrospective ([PR 279](https://github.com/WB-DevWorld/ContentDomains/pull/279)) and this knowledge base ([PR 289](https://github.com/WB-DevWorld/ContentDomains/pull/289), M-159).
+- **Left.** A finished sign-in on matlao.com, a signed-in practice order through all the systems, and opening payments.
+
 ## Things that were tried and dropped
 
 | What | Why it ended |

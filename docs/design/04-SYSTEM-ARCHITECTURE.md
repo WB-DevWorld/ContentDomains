@@ -1,6 +1,8 @@
 # Document 4 · Matlao system architecture
 
-12 December 2026 · Revision inspected: `main` at `febf1ff`. Complements [ARCHITECTURE.md](../ARCHITECTURE.md) (decisions and scope) and the [engineering guide](../handoff/IMPLEMENTATION_GUIDE.md) (request tracing). Labels: **Verified** (read in code or observed), **Hypothesis** (needs checking).
+> **HISTORICAL.** True on 12 December 2026, with 30 migrations. Much that it lists as missing has been built since. The current page is [Architecture](../ARCHITECTURE.md).
+
+12 December 2026 · Revision inspected: `main` at `febf1ff`. Complements [the first architecture page](../archive/ARCHITECTURE-2026-12-09.md) (decisions and scope) and the [engineering guide](../handoff/IMPLEMENTATION_GUIDE.md) (request tracing). Labels: **Verified** (read in code or observed), **Hypothesis** (needs checking).
 
 ## 1. System as built (verified)
 

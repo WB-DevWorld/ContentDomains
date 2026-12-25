@@ -27,6 +27,7 @@ import {DeleteObjectCommand,GetObjectCommand,PutObjectCommand} from '@aws-sdk/cl
 import {DatabaseModule,DatabaseService,type SqlClient} from './database.js';
 import {storageClient,storageConfigured,type Asset} from './media.js';
 import {checkStoredLength,inspectProbe} from './media-policy.js';
+import {type AiMark,aiMarkFor,markRendition} from './ai-mark.js';
 import {enrich,writeArticle,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult,ProviderLimitError} from './enrichment/enrichment.js';
 import './enrichment/providers.js';
 import {loadImageGenerator,type ImageGenerator} from './enrichment/images.js';
@@ -109,6 +110,9 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   else args.push('-vn','-c:a','libmp3lame','-b:a','96k');
   args.push('-y',output);
   await exec('ffmpeg',args,{timeout:150000,maxBuffer:128*1024});
+  // Every size of a photo made with AI keeps that one word of its metadata (M-162).
+  const mark=asset.kind==='image'?aiMarkFor(asset.source,bytes):null;
+  await markRendition(output,mark);
   // In-app recordings (MediaRecorder WebM) carry no duration; measure the rendered copy and check the limits on it.
   if(asset.kind!=='image'&&info.durationSeconds===null)info.durationSeconds=inspectProbe(asset.kind,await probeFile(output)).durationSeconds;
   // Each lease gets an immutable rendition key. An old worker cannot overwrite
@@ -118,10 +122,10 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   // Photos also get a small rendition for Data Saver and feed tiles.
   // Clips get a still of their first frame in the same small slot, for Explore tiles and video posters.
   // A failure here never stops the clip being ready.
-  const small=asset.kind==='image'?await renderSmall(dir,output,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3)
+  const small=asset.kind==='image'?await renderSmall(dir,output,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3,mark)
    :asset.kind==='video'?await renderPoster(dir,output,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-poster.webp',s3).catch(()=>null):null;
   // And a JPEG copy of the small one for link previews (M-085). A failure here never stops the photo being ready.
-  const share=small&&asset.kind==='image'?await renderShare(dir,join(dir,'small.webp'),'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-og.jpg',s3).catch(()=>null):null;
+  const share=small&&asset.kind==='image'?await renderShare(dir,join(dir,'small.webp'),'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-og.jpg',s3,mark).catch(()=>null):null;
   // Voice notes get a measured waveform. A failure here never stops the file being ready.
   const waveform=asset.kind==='audio'?await measureWaveform(dir,output).catch(()=>null):null;
   try {
@@ -222,9 +226,10 @@ export const SMALL_WIDTH=720;
 export function smallRenditionArgs(input:string,output:string){
  return ['-nostdin','-v','error','-protocol_whitelist','file,pipe','-i',input,'-map_metadata','-1','-threads','2','-frames:v','1','-vf',`scale='min(${SMALL_WIDTH},iw)':-2`,'-c:v','libwebp','-quality','72','-y',output];
 }
-async function renderSmall(dir:string,input:string,key:string,s3:ReturnType<typeof storageClient>){
+async function renderSmall(dir:string,input:string,key:string,s3:ReturnType<typeof storageClient>,mark:AiMark|null){
  const output=join(dir,'small.webp');
  await exec('ffmpeg',smallRenditionArgs(input,output),{timeout:60000,maxBuffer:128*1024});
+ await markRendition(output,mark);
  const probe=await exec('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=width,height','-of','json',output],{timeout:15000,maxBuffer:1024*1024});
  const stream=(JSON.parse(probe.stdout).streams??[])[0]??{};
  await s3.send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:await readFile(output),ContentType:'image/webp',CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});
@@ -252,9 +257,10 @@ async function renderPoster(dir:string,input:string,key:string,s3:ReturnType<typ
 export function shareRenditionArgs(input:string,output:string){
  return ['-nostdin','-v','error','-protocol_whitelist','file,pipe','-i',input,'-map_metadata','-1','-threads','2','-frames:v','1','-pix_fmt','yuvj420p','-c:v','mjpeg','-q:v','4','-y',output];
 }
-async function renderShare(dir:string,input:string,key:string,s3:ReturnType<typeof storageClient>){
+async function renderShare(dir:string,input:string,key:string,s3:ReturnType<typeof storageClient>,mark:AiMark|null){
  const output=join(dir,'share.jpg');
  await exec('ffmpeg',shareRenditionArgs(input,output),{timeout:60000,maxBuffer:128*1024});
+ await markRendition(output,mark);
  await s3.send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:await readFile(output),ContentType:'image/jpeg',CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});
  return key;
 }
@@ -270,7 +276,7 @@ export async function makeShareRendition(db:WorkerDatabase,job:Job){
   const result=await s3.send(new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:asset.small_key}),{abortSignal:AbortSignal.timeout(45000)});
   const bytes=await result.Body?.transformToByteArray();if(!bytes)throw new Error('Rendition unavailable.');
   const input=join(dir,'small.webp');await writeFile(input,bytes);
-  const key=await renderShare(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-og.jpg',s3);
+  const key=await renderShare(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-og.jpg',s3,aiMarkFor(asset.source,bytes));
   await withJobLease(db,job,client=>client.query('UPDATE media_assets SET share_key=$2,updated_at=now() WHERE id=$1 AND share_key IS NULL',[asset.id,key]));
  }finally{await rm(dir,{recursive:true,force:true});}
 }
@@ -296,7 +302,7 @@ export async function makeSmallRendition(db:WorkerDatabase,job:Job){
   const bytes=await result.Body?.transformToByteArray();if(!bytes)throw new Error('Rendition unavailable.');
   const input=join(dir,asset.kind==='video'?'input.mp4':'input.webp');await writeFile(input,bytes);
   const small=asset.kind==='video'?await renderPoster(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-poster.webp',s3)
-   :await renderSmall(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3);
+   :await renderSmall(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3,aiMarkFor(asset.source,bytes));
   await withJobLease(db,job,client=>client.query('UPDATE media_assets SET small_key=$2,small_width=$3,small_height=$4,updated_at=now() WHERE id=$1 AND small_key IS NULL',[asset.id,small.key,small.width,small.height]));
  }finally{await rm(dir,{recursive:true,force:true});}
 }

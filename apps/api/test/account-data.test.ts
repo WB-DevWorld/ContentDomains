@@ -473,3 +473,23 @@ test('the download includes bookings, payout, Ads and intelligence; the purge ca
   const purgeAudit = (await sql.query("SELECT metadata FROM audit_events WHERE account_id=$1 AND action='account.deleted_after_grace'", [leaver.accountId])).rows[0] as any;
   assert.deepEqual(purgeAudit.metadata.bookings, { asClient: 1, asSeller: 1 });
 });
+
+test('a deactivated account cannot open its posts through a collection, and what it closes stays closed', async () => {
+  const away = actor('Pro', 'Away');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal','Away','Pro')", [away.accountId]);
+  await sql.query("INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,'https://data.example.test',$2,$3,'Away')", [away.identityId, away.identityId, away.accountId]);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [away.identityId, away.accountId]);
+  const [closed, opens, follows] = [randomUUID(), randomUUID(), randomUUID()], [first, second] = [randomUUID(), randomUUID()], asset = randomUUID();
+  await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,duration_seconds,upload_expires_at)
+    VALUES($1,$2,'audio','ready','a.m4a',$3,$4,'audio/mp4',500,61,now())`, [asset, away.accountId, 'original/' + asset, 'upload/' + asset]);
+  for (const id of [first, second]) await sql.query('INSERT INTO collections(id,account_id,name) VALUES($1,$2,$3)', [id, away.accountId, 'Away ' + id]);
+  for (const [id, collection] of [[closed, first], [opens, first], [follows, second]]) await sql.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,caption,private_context,narration_asset_id,status,published_at)
+    VALUES($1,$2,$3,'f',$4,$5,'c','',$6,'published',now())`, [id, away.accountId, randomUUID(), collection, placeId, asset]);
+  await data.deactivate(away);
+  for (const visibility of ['public', 'link']) await assert.rejects(content.setCollectionVisibility(away as any, first, { visibility, applyTo: 'everything' }), /deactivated/);
+  await content.setPostVisibility(away as any, closed, { visibility: 'private' });
+  await content.setCollectionVisibility(away as any, second, { visibility: 'private', applyTo: 'everything' });
+  await data.reactivate(away);
+  const seen = async (id: string) => (await sql.query('SELECT visibility FROM posts WHERE id=$1', [id])).rows[0].visibility;
+  assert.deepEqual([await seen(closed), await seen(opens), await seen(follows)], ['private', 'public', 'private']);
+});
