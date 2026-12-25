@@ -19,7 +19,7 @@ const MAX_NAMESAKES = 1000;
 const MAX_PLACES_IN_USE = 20_000;
 const REGION_NAMES_MS = 10 * 60_000;
 
-const AREAS: Record<string, string> = {
+const AREAS = new Map(Object.entries({
   'west africa': 'BJ BF CV CI GM GH GN GW LR ML MR NE NG SN SL TG',
   'east africa': 'BI KM DJ ER ET KE MG MW MU MZ RE RW SC SO SS SD TZ UG',
   'central africa': 'AO CM CF TD CG CD GQ GA ST',
@@ -34,7 +34,7 @@ const AREAS: Record<string, string> = {
   'middle east': 'AE BH IL IQ IR JO KW LB OM PS QA SA SY TR YE',
   asia: 'AF AM AZ BD BN BT CN GE HK ID IN JP KG KH KP KR KZ LA LK MM MN MO MV MY NP PH PK SG TH TJ TL TM TW UZ VN',
   oceania: 'AS AU CK FJ FM GU KI MH MP NC NF NR NU NZ PF PG PN PW SB TK TO TV VU WF WS',
-};
+}));
 /** Everyday country names that differ from the English display name. "us" is left out: it is also a word. */
 const COUNTRY_ALIASES: Record<string, string> = {
   uk: 'GB', britain: 'GB', 'great britain': 'GB', usa: 'US', america: 'US', uae: 'AE', emirates: 'AE',
@@ -42,7 +42,7 @@ const COUNTRY_ALIASES: Record<string, string> = {
   'the netherlands': 'NL', 'the gambia': 'GM', swaziland: 'SZ', burma: 'MM', turkey: 'TR', 'czech republic': 'CZ', 'cape verde': 'CV',
 };
 const countryDisplay = new Intl.DisplayNames(['en'], { type: 'region' });
-const COUNTRY_CODES = [...new Set(Object.entries(AREAS).flatMap(([, codes]) => codes.split(' ')))];
+const COUNTRY_CODES = [...new Set([...AREAS.values()].flatMap((codes) => codes.split(' ')))];
 export const countryLabel = (code: string) => { try { return countryDisplay.of(code) ?? code; } catch { return code; } };
 const COUNTRIES = new Map<string, string>([
   ...COUNTRY_CODES.map((code) => [placeKey(countryLabel(code)), code] as [string, string]),
@@ -152,7 +152,9 @@ export class SearchPlaces {
       if (twin && !isCity(candidate.place)) candidate.place = { ...candidate.place, latitude: twin.latitude, longitude: twin.longitude };
     }
     const area = await this.area(candidate, [...covered], home ?? HOME_COUNTRY);
-    return { ...area, sure: candidate.scope !== 'place' || people(candidate.place) > UNLISTED || covered.size > 1 };
+    // A name of one or two letters beside a word nothing explains may be half of another name: "da nang" is not Da.
+    const half = candidate.key.length <= 2 && words.some((word, index) => !covered.has(index) && !isTradeWord(word));
+    return { ...area, sure: !half && (candidate.scope !== 'place' || people(candidate.place) > UNLISTED || covered.size > 1) };
   }
 
   /** The area of one known place, for a name typed only in part. */
@@ -192,7 +194,7 @@ export class SearchPlaces {
     const near = (country: string) => country === home ? 50 : country === HOME_COUNTRY ? 10 : 1;
     for (const phrase of phrases) {
       if (inLonger(phrase)) continue;
-      const codes = AREAS[phrase.key]?.split(' ');
+      const codes = AREAS.get(phrase.key)?.split(' ');
       const country = COUNTRIES.get(phrase.key);
       if (codes) found.push({ ...phrase, scope: 'countries', codes, label: titled(phrase.key), score: 1e9 });
       else if (country && !(styleName && country === 'GH')) found.push({ ...phrase, scope: 'countries', codes: [country], label: countryLabel(country), score: 2e7 });

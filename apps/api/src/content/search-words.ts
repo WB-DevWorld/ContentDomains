@@ -33,11 +33,11 @@ function withoutAccents(word: string): string | undefined {
 }
 
 /**
- * The words as typed. A word starts with a letter or a number and keeps its accent marks; the
- * invisible marks inside an emoji are no word ("braids ✂️ tema" is two words).
+ * The words as typed. A word starts with a letter or a number and keeps its accent marks; an
+ * emoji and the invisible marks in it are no word ("braids ✂️ tema" is two words, and ™ is not "tm").
  */
 export const typedWords = (q: string): string[] =>
-  q.normalize('NFKC').toLowerCase().replace(/[\uFE00-\uFE0F\u20E3]/g, '').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [];
+  q.replace(/\p{Extended_Pictographic}/gu, ' ').normalize('NFKC').toLowerCase().replace(/[\uFE00-\uFE0F\u20E3]/g, '').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [];
 
 /** The words of a search, at most eight. */
 export function searchWords(q: string): SearchWord[] {

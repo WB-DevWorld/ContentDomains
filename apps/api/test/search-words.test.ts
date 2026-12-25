@@ -35,6 +35,6 @@ test('a word with accents also finds it written without them, and other letters 
   assert.equal(query('日本a'), '(日本a:*)');
   // A letter without a plain form keeps the word as typed: a space inside a query is an error.
   for (const word of ['cœur', 'aʋegame', 'nẵng', 'straße', 'ærø']) assert.equal(query(word), `(${word}:*)`, word);
-  assert.equal(query('braids ✂️ tema ❤️'), '(braid:*) & (tema:*)', 'an emoji is no word');
+  assert.equal(query('ℹ️ braids™ ✂️ tema ❤️'), '(braid:*) & (tema:*)', 'an emoji is no word');
   assert.equal(query('1️⃣ braids'), '(1:*) & (braid:*)');
 });

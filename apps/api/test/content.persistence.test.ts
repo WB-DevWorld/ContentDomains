@@ -1634,6 +1634,7 @@ test('a place is found anywhere in the world, by its city, region, country or pa
   const eastFiji = await place(['Eastlagoon', 'Fiji East', 'Fiji East', 'FJ', -17.0, -179.9]);
   await place(['Lonelyrock', 'Island Region', 'Island Region', 'SH', -15.9, -5.7, { population: 4_500 }]);
   await place(['Mapless', 'Island Region', 'Island Region', 'SH', null, null, { population: 4_500 }]);
+  await place(['Qz', 'Island Region', 'Island Region', 'SH', -15.9, -5.6, { population: 4_500 }]);
   await place(['Hometest', 'Island Region', 'Island Region', 'SH', -15.8, -5.7, { aliases: ['xq'] }]);
   const yoruba = await place(['Ọ̀yọ́test', 'Ọyọ Region', 'Ọyọ Region', 'NG', 7.85, 3.93, { population: 400_000 }]);
   // A fresh service: the names of regions are kept for ten minutes.
@@ -1673,7 +1674,8 @@ test('a place is found anywhere in the world, by its city, region, country or pa
   assert.deepEqual(await search('lonelyrock'), { found: false, nearby: undefined, nothingNear: { place: 'Lonelyrock, St. Helena', withinKm: 100 } });
   // No distance is claimed without a map position, and nothing at all about a hamlet that may be an ordinary word.
   assert.deepEqual((await search('mapless')).nothingNear, { place: 'Mapless, St. Helena' });
-  for (const q of ['hometest', 'xq']) assert.equal((await search(q)).nothingNear, undefined, q);
+  assert.ok((await search('qz')).nothingNear);
+  for (const q of ['hometest', 'xq', 'qz naangtest']) assert.equal((await search(q)).nothingNear, undefined, q);
   // Letters written with marks of their own, however the marks are stored.
   await at(yoruba);
   for (const q of ['oyotest', 'Ọ̀yọ́test', 'Ọ̀yọ́test'.normalize('NFD')]) assert.deepEqual(await search(q), inside, q);
@@ -1683,7 +1685,7 @@ test('a place is found anywhere in the world, by its city, region, country or pa
   for (const q of ['oyotest', 'Ọ̀yọ́test']) assert.deepEqual(await search(q), inside, q);
   await sql.query('UPDATE posts SET caption=$2 WHERE id=$1', [post.post.id, caption]);
   // Letters without a plain form and emoji never fail a search or hide what is there.
-  for (const q of ['Sacré-Cœur', 'Aʋegame', 'Đà Nẵng', 'Gießen', '\u0301', '\uFE0F']) await worldwide.searchPublic({ q: `braids ${q}` }, outsider.accountId);
+  for (const q of ['Sacré-Cœur', 'Aʋegame', 'Đà Nẵng', 'Gießen', 'constructor', '__proto__', '\u0301', '\uFE0F']) await worldwide.searchPublic({ q: `braids ${q}` }, outsider.accountId);
   assert.deepEqual(await search('✂️ testema ❤️'), inside);
   // "Ghana braids" is a style; a place alone finds what is in it and is never widened.
   await at(suburb);
