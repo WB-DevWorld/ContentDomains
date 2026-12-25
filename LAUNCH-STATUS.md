@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 01:46 Ghana time (UTC)
+**Last updated:** 25 Dec 2026, 02:01 Ghana time (UTC)
 **Other teams' repositories last read:** 25 Dec 2026, 01:32
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -177,6 +177,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 02:01.** Both sites healthy; the other teams' repositories read. Bookings with payment stay closed at the opening: an audit found that two people can pay for the same time with one seller. It is repaired before they open; the shop is not affected.
 - **25 Dec, 01:46.** Both sites healthy; no change since 01:32.
 - **25 Dec, 01:33.** All teams' repositories read at 01:32; both sites healthy. PRs 305, 306 and 301 have every check green and an independent review; 305 and 301 wait for the owner's yes, and all three for a slot on shared staging. ERPNext holds back formatted descriptions until 305 is live on matlao.com, so its Sunday update doesn't wait for us.
 - **25 Dec, 01:17.** **matlao.com's four programs start again by themselves after a Docker crash, since 01:16** (the owner's yes, 01:15). Nothing restarted, and the site is healthy on 27e41a1. Not tested by crashing Docker there; it was tested on a throwaway computer. Nobody has signed in on matlao.com since 30-day sign-ins were switched on, so a real renewal is still unseen.
