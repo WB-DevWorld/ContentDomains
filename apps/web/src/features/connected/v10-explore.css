@@ -258,6 +258,19 @@
 .ct-ex-empty { padding: 36px 0; }
 .ct-ex-empty h2 { margin: 0 0 6px; font: 650 1.3rem/1.2 var(--sans); }
 .ct-ex-people { margin-top: 28px; }
+/* Services that match a search (M-168). */
+.ct-ex-nearby { margin: 0 0 14px; color: var(--ink); font-weight: 600; }
+.ct-ex-services { margin-bottom: 28px; }
+.ct-ex-services h2 { margin: 0 0 12px; font: 650 1.3rem/1.2 var(--sans); }
+.ct-ex-services ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 16px 24px; margin: 0; padding: 0; list-style: none; }
+.ct-ex-services li { display: flex; gap: 12px; min-width: 0; }
+.ct-ex-services li > div { min-width: 0; }
+.ct-ex-services li > img, .ct-ex-service-blank { flex: none; width: 72px; height: 72px; border-radius: 12px; object-fit: cover; background: var(--color-bg-accent-soft); }
+.ct-ex-service-blank { display: grid; place-items: center; color: var(--color-accent); font-weight: 650; }
+.ct-ex-services h3 { margin: 0; font: 650 1rem/1.3 var(--sans); }
+.ct-ex-services h3 a { display: inline-block; min-height: 24px; color: inherit; overflow-wrap: anywhere; }
+.ct-ex-services p { margin: 2px 0 0; color: var(--muted); font-size: 0.89rem; line-height: 1.4; }
+.ct-ex-services .bk-book { margin-top: 8px; }
 /* Explore filters: v10's dialog (discovery/gallery.css, .mx-page .ma-dialog). */
 .ct-ex-filter-dialog { background: white; }
 .ct-ex-filter-dialog h2 { font: 700 1.45rem/1.2 var(--sans); letter-spacing: -0.035em; }

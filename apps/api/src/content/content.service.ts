@@ -1,3 +1,4 @@
+import { searchWords, wordQuery, wordStyles } from './search-words.js';
 import { deactivatedAmong, deactivationNotice } from './deactivation.js';
 import { organizationTypeView } from '../auth/organization-types.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
@@ -128,6 +129,16 @@ const SEARCH_TEXT_IDS = 10000;
 const POST_SEARCH_DOCUMENT = `to_tsvector('simple'::regconfig, coalesce(p.caption, '') || ' ' || coalesce(p.article, '') || ' ' ||
   CASE WHEN p.narration_visibility = 'public' THEN coalesce(p.narration_transcript, '') ELSE '' END)`;
 
+/** Must stay identical to the offerings_service_words index expression (migration 0128). */
+const SERVICE_SEARCH_DOCUMENT = "to_tsvector('simple'::regconfig, o.name || ' ' || o.description)";
+/** Services shown with a search, and posts and people a nearby search looks for around a place. */
+const SEARCH_SERVICES = 12;
+/** "Nearby" is the same town (never a whole region), or within about this many degrees (10 km). */
+const NEARBY_DEGREES = 0.09;
+
+/** One word of a search and everything it names; any of them may match (M-168). */
+type WordMatch = { query: string; collections: string[]; places: string[]; accounts: string[]; styles: string[]; textIds?: string[] | null };
+
 /** What a search matches (M-116). text: undefined = no words asked, so every public post; null = words given but none searchable. */
 type SearchMatch = {
   text?: string | null; collections: string[]; places: string[]; accounts: string[];
@@ -136,6 +147,8 @@ type SearchMatch = {
   style: string | null;
   /** Filled by searchPostIds: the word matches as ids, or null when too many to list. */
   textIds?: string[] | null;
+  /** The same search word by word, so each word may match a different thing about a post (M-168). */
+  words: WordMatch[];
 };
 
 type CoverImage = { url: string; postId: string; width?: number; height?: number };
@@ -1044,11 +1057,12 @@ export class ContentService {
   }
 
   private async readOffering(client: SqlClient, id: string, viewerAccountId?: string) {
-    const rows = await client.query<OfferingRow>(
-      `${OFFER_SELECT} WHERE o.id=$1`, [id],
+    // The same rule as the seller's profile: Free shows its first services (M-131), so their pages open too.
+    const rows = await client.query<OfferingRow & { shown: boolean }>(
+      `${OFFER_SELECT.replace('SELECT o.*', "SELECT o.*, (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id)) AS shown")} WHERE o.id=$1`, [id],
     );
     const row = rows.rows[0];
-    if (!row || (row.account_id !== viewerAccountId && (row.status !== 'active' || (row.kind === 'service' && row.owner_plan === 'Free')
+    if (!row || (row.account_id !== viewerAccountId && (row.status !== 'active' || !row.shown
       || (await deactivatedAmong(client, [row.account_id])).size > 0))) {
       throw new NotFoundException('Offering not found.');
     }
@@ -1693,8 +1707,11 @@ export class ContentService {
     // reads every post. Words match whole words or their start ("knot" finds "knotless").
     // "@ama" looks for people by handle only: those starting with it, and their posts.
     const handle = /^@[a-z0-9_]+$/i.test(q) ? q.slice(1).toLowerCase() : null;
-    const words = handle ? [] : q.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.slice(0, 8) ?? [];
-    const tsQuery = words.length ? words.map((word) => `${word}:*`).join(' & ') : null;
+    // M-168: every word must match, but each may match a different thing: "braider osu" finds a
+    // braiding post whose place is Osu. "braider" also finds braids and braiding (search-words.ts).
+    const words = handle ? [] : searchWords(q);
+    const queries = words.map(wordQuery);
+    const tsQuery = queries.length ? queries.join(' & ') : null;
     // A plain word that is exactly someone's handle finds them too.
     const exactHandle = handle ?? (/^[a-z0-9_]+$/i.test(q) ? q.toLowerCase() : null);
     const names = tsQuery || handle || area ? (await this.db.query<{ collections: string[]; places: string[]; accounts: string[]; area_places: string[] }>(
@@ -1706,10 +1723,25 @@ export class ContentService {
               ARRAY(SELECT id FROM places WHERE $2::text IS NOT NULL AND (lower(name)=lower($2) OR lower(coalesce(parent_name,''))=lower($2))) AS area_places`,
       [tsQuery, area || null, exactHandle, handle ? handle.replace(/[\\%_]/g, '\\$&') + '%' : null],
     )).rows[0] : { collections: [], places: [], accounts: [], area_places: [] };
+    // A word that, as typed, is a whole word of a place's name means that place ("osu" is not Osun
+    // State); only otherwise its start.
+    const named = queries.length ? (await this.db.query<{ query: string; collections: string[]; places: string[]; exact_places: string[]; accounts: string[] }>(
+      `SELECT w.q AS query,
+              ARRAY(SELECT id FROM collections WHERE to_tsvector('simple'::regconfig, name) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS collections,
+              ARRAY(SELECT id FROM places WHERE to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS places,
+              ARRAY(SELECT id FROM places WHERE to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', w.exact) LIMIT ${SEARCH_NAME_MATCHES}) AS exact_places,
+              ARRAY(SELECT id FROM accounts WHERE to_tsvector('simple'::regconfig, display_name) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS accounts
+       FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS w(q, exact, n) ORDER BY w.n`, [queries, words.map((word) => word.typed)],
+    )).rows.map(({ exact_places: exact, ...row }, index): WordMatch => ({ ...row, places: exact.length ? exact : row.places, styles: wordStyles(words[index]) })) : [];
+    if (named.length === 1) names.places = named[0].places;
     const nameIds = [tsQuery, names.collections, names.places, names.accounts, names.area_places];
     /** Text conditions; n is the number of the first of the five nameIds parameters. */
     const textMatch = (n: number) => `($1::text IS NULL OR ($${n}::text IS NOT NULL AND ${POST_SEARCH_DOCUMENT} @@ to_tsquery('simple', $${n}))
-           OR p.collection_id = ANY($${n + 1}::uuid[]) OR p.place_id = ANY($${n + 2}::uuid[]) OR p.account_id = ANY($${n + 3}::uuid[]))`;
+           OR p.collection_id = ANY($${n + 1}::uuid[]) OR p.place_id = ANY($${n + 2}::uuid[]) OR p.account_id = ANY($${n + 3}::uuid[])
+           OR (jsonb_array_length($${n + 5}::jsonb) > 0 AND NOT EXISTS (
+             SELECT 1 FROM jsonb_to_recordset($${n + 5}::jsonb) AS w(query text, collections uuid[], places uuid[], accounts uuid[], styles text[])
+             WHERE NOT (${POST_SEARCH_DOCUMENT} @@ to_tsquery('simple', w.query) OR p.collection_id = ANY(w.collections)
+               OR p.place_id = ANY(w.places) OR p.account_id = ANY(w.accounts) OR coalesce(p.style_category = ANY(w.styles), false)))))`;
     const areaMatch = (n: number) => `($2::text IS NULL OR p.place_id = ANY($${n + 4}::uuid[]))`;
     const blockMatch = `($3::uuid IS NULL OR NOT EXISTS (
            SELECT 1 FROM account_blocks b
@@ -1717,9 +1749,24 @@ export class ContentService {
               OR (b.blocker_account_id=$3 AND b.blocked_account_id=p.account_id)))`;
     const match: SearchMatch = {
       text: pattern === null ? undefined : tsQuery, collections: names.collections, places: names.places, accounts: names.accounts,
-      areaPlaces: area ? names.area_places : null, viewerAccountId: viewerAccountId ?? null, domain, style: style || null,
+      areaPlaces: area ? names.area_places : null, viewerAccountId: viewerAccountId ?? null, domain, style: style || null, words: named,
     };
-    const ids = await this.searchPostIds(match, cursor, limit + 1);
+    let ids = await this.searchPostIds(match, cursor, limit + 1);
+    // Services sit under hair and under every domain; a style filter is about posts only.
+    const wantsServices = named.length > 0 && !cursor && !style && (domain === 'hair' || domain === 'all');
+    let serviceIds = wantsServices ? await this.searchServiceIds(named, match.areaPlaces, viewerAccountId) : [];
+    // Nothing in the place that was named: look around it, and say so (M-168).
+    let nearby: { place: string } | undefined;
+    if (!ids.length && !serviceIds.length && named.length > 1) {
+      const around = await this.wordsNearby(named);
+      if (around) {
+        // Only the word-by-word match: the whole search has just found nothing.
+        const wider: SearchMatch = { ...match, text: null, collections: [], places: [], accounts: [], words: around.words };
+        ids = await this.searchPostIds(wider, cursor, limit + 1);
+        if (wantsServices) serviceIds = await this.searchServiceIds(around.words, match.areaPlaces, viewerAccountId);
+        if (ids.length || serviceIds.length) nearby = { place: around.place };
+      }
+    }
     const posts = ids.length ? await this.db.query<PostRow>(
       `${POST_SELECT} WHERE p.id = ANY($1::uuid[]) ORDER BY p.published_at DESC NULLS LAST, p.id DESC`, [ids],
     ) : { rows: [] as PostRow[] };
@@ -1737,8 +1784,8 @@ export class ContentService {
              AND ${areaMatch(6)}
              AND ${blockMatch}
              AND ($5::text = 'all' OR p.domain_id = $5)
-             AND ($11::text IS NULL OR p.style_category = $11)`,
-          [pattern, area || null, viewerAccountId ?? null, ids, domain, ...nameIds, style || null],
+             AND ($12::text IS NULL OR p.style_category = $12)`,
+          [pattern, area || null, viewerAccountId ?? null, ids, domain, ...nameIds, JSON.stringify(named.map(({ query, collections, places, accounts, styles }) => ({ query, collections, places, accounts, styles }))), style || null],
         );
         return found.rows.map((row) => row.id);
       },
@@ -1746,7 +1793,10 @@ export class ContentService {
     // A sponsored post is not repeated among the organic results of the same page.
     const sponsoredIds = new Set(sponsored.map((slot) => slot.post.id));
     const projected = (await this.projectPosts(this.db, selected, undefined, viewerAccountId)).filter((post) => !sponsoredIds.has(post.id));
-    const people = pattern && !cursor && names.accounts.length ? await this.db.query<{ id: string; display_name: string; handle: string | null }>(
+    const services = await this.searchServices(serviceIds, viewerAccountId);
+    // A search for a kind of work in a place names nobody: show who does it there.
+    const found = handle || q.includes('_') || !named.length ? [] : [...new Set([...services.map((service) => service.owner.id), ...selected.map((row) => row.account_id)])];
+    const people = pattern && !cursor && names.accounts.length + found.length ? await this.db.query<{ id: string; display_name: string; handle: string | null }>(
       `SELECT a.id, a.display_name, CASE WHEN coalesce(a.profile_status,'visible')<>'hidden' THEN a.handle END AS handle
        FROM accounts a
        WHERE a.id = ANY($1::uuid[])
@@ -1755,8 +1805,8 @@ export class ContentService {
            SELECT 1 FROM account_blocks b
            WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2)
               OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
-       ORDER BY coalesce(lower(a.handle) = $4 AND coalesce(a.profile_status,'visible')<>'hidden', false) DESC, lower(a.display_name), a.id LIMIT 20`,
-      [names.accounts, viewerAccountId ?? null, domain, exactHandle],
+       ORDER BY coalesce(lower(a.handle) = $4 AND coalesce(a.profile_status,'visible')<>'hidden', false) DESC, (a.id = ANY($5::uuid[])) DESC, lower(a.display_name), a.id LIMIT 20`,
+      [[...new Set([...names.accounts, ...found])], viewerAccountId ?? null, domain, exactHandle, names.accounts],
     ) : { rows: [] as { id: string; display_name: string; handle: string | null }[] };
     // Places named among the newest matching posts (M-116: not every match, which read every post).
     const placePosts = cursor ? [] : await this.searchPostIds({ ...match, areaPlaces: null }, null, SEARCH_PLACE_POSTS);
@@ -1770,6 +1820,9 @@ export class ContentService {
     return {
       posts: projected,
       items: projected,
+      // M-168: services whose words, seller or places match, and whether results are from around the place named.
+      services,
+      ...(nearby ? { nearby } : {}),
       sponsored,
       // M-132: paid results sit among the organic ones, never first; the page places them.
       sponsoredEvery: sponsored.length ? (await loadAdsSettings(this.db)).settings.listEvery : undefined,
@@ -1819,6 +1872,9 @@ export class ContentService {
       if (match.collections.length) branches.push(branch('AND p.collection_id = ANY($7::uuid[])', match.collections));
       if (match.places.length) branches.push(branch('AND p.place_id = ANY($7::uuid[])', match.places));
       if (match.accounts.length) branches.push(branch('AND p.account_id = ANY($7::uuid[])', match.accounts));
+      branches.push(...await this.wordBranches(match.words, base, (condition, values) => this.db.query<Found>(
+        `SELECT p.id, p.published_at FROM posts p WHERE ${filters} ${condition}
+         ORDER BY p.published_at DESC NULLS LAST, p.id DESC LIMIT ${take}`, values)));
     }
     const time = (row: Found) => row.published_at === null ? -Infinity : new Date(row.published_at).getTime();
     const merged = new Map<string, Found>();
@@ -1826,6 +1882,98 @@ export class ContentService {
     return [...merged.values()]
       .sort((a, b) => time(b) - time(a) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
       .slice(0, take).map((row) => row.id);
+  }
+
+  /**
+   * Posts where every word matches, each word in its own way (M-168). One word, the one that
+   * names the least, is read through the indexes; the others then narrow what it found, so no
+   * search reads every post. Matches of the whole search in one field are read separately.
+   */
+  private async wordBranches<T>(words: WordMatch[], base: unknown[], run: (condition: string, values: unknown[]) => Promise<T>): Promise<Promise<T>[]> {
+    if (!words.length || (words.length === 1 && !words[0].styles.length)) return [];
+    if (words.length === 1) return [run(`AND p.style_category = ANY($${base.length + 1}::text[])`, [...base, words[0].styles])];
+    await Promise.all(words.map(async (word) => { if (word.textIds === undefined) word.textIds = await this.searchTextIds(word.query); }));
+    const size = (word: WordMatch) => (word.textIds?.length ?? SEARCH_TEXT_IDS) + word.collections.length + word.places.length + word.accounts.length + (word.styles.length ? SEARCH_TEXT_IDS : 0);
+    const ways = (word: WordMatch): [string, unknown][] => [
+      ...(word.textIds === null || word.textIds === undefined ? [[`${POST_SEARCH_DOCUMENT} @@ to_tsquery('simple', ?)`, word.query] as [string, unknown]]
+        : word.textIds.length ? [['p.id = ANY(?::uuid[])', word.textIds] as [string, unknown]] : []),
+      ...(word.collections.length ? [['p.collection_id = ANY(?::uuid[])', word.collections] as [string, unknown]] : []),
+      ...(word.places.length ? [['p.place_id = ANY(?::uuid[])', word.places] as [string, unknown]] : []),
+      ...(word.accounts.length ? [['p.account_id = ANY(?::uuid[])', word.accounts] as [string, unknown]] : []),
+      ...(word.styles.length ? [['p.style_category = ANY(?::text[])', word.styles] as [string, unknown]] : []),
+    ];
+    const [first, ...others] = [...words].sort((a, b) => size(a) - size(b));
+    if (others.some((word) => !ways(word).length)) return [];
+    return ways(first).map(([condition, value]) => {
+      const values = [...base];
+      const bind = ([text, bound]: [string, unknown]) => { values.push(bound); return text.replace('?', `$${values.length}`); };
+      const narrowed = [bind([condition, value]), ...others.map((word) => `(${ways(word).map(bind).join(' OR ')})`)];
+      return run(`AND ${narrowed.join(' AND ')}`, values);
+    });
+  }
+
+  /**
+   * Active services where every word matches the service's words, its seller or a place it is
+   * offered in (M-168). Only services anyone may see, from sellers with a public profile.
+   */
+  private async searchServiceIds(words: WordMatch[], areaPlaces: string[] | null, viewerAccountId?: string): Promise<string[]> {
+    const values: unknown[] = [viewerAccountId ?? null, areaPlaces];
+    const bind = (value: unknown) => { values.push(value); return `$${values.length}`; };
+    const matched = words.map((word) => {
+      const places = bind(word.places);
+      return `(SELECT o.id FROM content_offerings o WHERE o.kind='service' AND o.status='active' AND ${SERVICE_SEARCH_DOCUMENT} @@ to_tsquery('simple', ${bind(word.query)})
+         UNION SELECT o.id FROM content_offerings o WHERE o.kind='service' AND o.status='active' AND o.account_id = ANY(${bind(word.accounts)}::uuid[])
+         UNION SELECT o.id FROM content_offerings o WHERE o.kind='service' AND o.status='active' AND o.place_id = ANY(${places}::uuid[])
+         UNION SELECT oa.offering_id FROM offering_areas oa WHERE oa.place_id = ANY(${places}::uuid[]))`;
+    }).join(' INTERSECT ');
+    const rows = await this.db.query<{ id: string }>(
+      `SELECT o.id FROM content_offerings o JOIN accounts a ON a.id=o.account_id
+       WHERE o.id IN (${matched}) AND o.kind='service' AND o.status='active' AND o.flagged_at IS NULL
+         AND a.deactivated_at IS NULL AND coalesce(a.profile_status,'visible')<>'hidden'
+         AND matlao_service_shown(a.plan,o.id,o.account_id)
+         AND EXISTS (SELECT 1 FROM posts p WHERE p.account_id=o.account_id AND p.status='published' AND p.visibility='public')
+         AND ($2::uuid[] IS NULL OR o.place_id = ANY($2::uuid[]) OR EXISTS (SELECT 1 FROM offering_areas oa WHERE oa.offering_id=o.id AND oa.place_id = ANY($2::uuid[])))
+         AND ($1::uuid IS NULL OR NOT EXISTS (
+           SELECT 1 FROM account_blocks b
+           WHERE (b.blocker_account_id=o.account_id AND b.blocked_account_id=$1)
+              OR (b.blocker_account_id=$1 AND b.blocked_account_id=o.account_id)))
+       ORDER BY o.created_at DESC, o.id DESC LIMIT ${SEARCH_SERVICES}`, values);
+    return rows.rows.map((row) => row.id);
+  }
+
+  private async searchServices(ids: string[], viewerAccountId?: string) {
+    if (!ids.length) return [];
+    const rows = await this.db.query<OfferingRow>(`${OFFER_SELECT} WHERE o.id = ANY($1::uuid[]) ORDER BY o.created_at DESC, o.id DESC`, [ids]);
+    return this.projectOfferings(this.db, rows.rows, viewerAccountId);
+  }
+
+  /** The same words with the places they name widened to the places around them, or null when no word names a place. */
+  private async wordsNearby(words: WordMatch[]): Promise<{ words: WordMatch[]; place: string } | null> {
+    // The place meant is the one most words name ("east legon"), then the shortest name ("osu").
+    const named = new Map<string, number>();
+    for (const word of words) for (const id of word.places) named.set(id, (named.get(id) ?? 0) + 1);
+    if (!named.size) return null;
+    const most = Math.max(...named.values());
+    const candidates = [...named].filter(([, count]) => count === most).map(([id]) => id);
+    const rows = await this.db.query<{ id: string; name: string; ids: string[] }>(
+      `WITH named AS (
+         SELECT l.id, l.name, l.parent_name, l.region_name, l.country_code, l.latitude, l.longitude FROM places l
+         WHERE l.id = ANY($1::uuid[]) AND l.status='approved' AND to_tsvector('simple'::regconfig, l.name) @@ to_tsquery('simple', $2)
+         -- Matlao opens in Ghana first, so of two places with one name the Ghanaian one is meant.
+         ORDER BY length(l.name), (l.country_code = 'GH') DESC, l.id LIMIT 1)
+       SELECT named.id, named.name, ARRAY(
+         SELECT n.id FROM places n
+         WHERE n.country_code = named.country_code AND n.status='approved'
+           -- A parent that is itself the region ("Volta") or a country is far too wide to be nearby.
+           AND ((n.parent_name = named.parent_name AND n.region_name = named.region_name AND named.parent_name <> named.region_name)
+             OR (abs(n.latitude - named.latitude) < ${NEARBY_DEGREES} AND abs(n.longitude - named.longitude) < ${NEARBY_DEGREES}))
+         LIMIT ${SEARCH_NAME_MATCHES}) AS ids
+       FROM named`, [candidates, words.filter((word) => word.places.length).map((word) => word.query).join(' | ')]);
+    const around = rows.rows[0];
+    const isPlace = (word: WordMatch) => word.places.includes(around.id);
+    // A search for the place alone has nothing to look for around it.
+    if (!around?.ids.length || words.every(isPlace)) return null;
+    return { place: around.name, words: words.map((word) => (isPlace(word) ? { ...word, places: around.ids } : word)) };
   }
 
   /**

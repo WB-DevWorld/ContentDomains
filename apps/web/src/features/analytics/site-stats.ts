@@ -44,14 +44,19 @@ export function beforeSend(type: string, payload: { url?: unknown; referrer?: un
   let page: URL;
   try { page = new URL(payload.url, origin || "https://invalid.local"); } catch { return false; }
   let path = page.pathname || "/";
-  try { path = decodeURIComponent(path); } catch { return false; }
-  path = path.replace(/\/{2,}/g, "/");
+  try {
+    path = decodeURIComponent(path).replace(/\/{2,}/g, "/");
+    const parts: string[] = [];
+    for (const part of path.split("/").slice(1)) { if (part === "..") parts.pop(); else if (part !== ".") parts.push(part); }
+    path = "/" + parts.join("/");
+  } catch { return false; }
   if (!path.endsWith("/")) path += "/";
   for (const prefix of privatePaths) if (path === prefix || path.startsWith(prefix.endsWith("/") ? prefix : prefix + "/")) return false;
   path = path.replace(/^\/maker\/[^/]+\//, "/maker/:name/");
   if (/[0-9a-f]{8}-[0-9a-f]{4}|\d{4,}|[A-Za-z0-9_-]{24,}/i.test(path)) return false;
   const site = origin || page.origin;
-  const out: Record<string, unknown> = { ...payload, url: (origin ? site : page.origin === "https://invalid.local" ? "" : page.origin) + path };
+  // The decoded path was only for the checks: send it encoded, so a decoded ? or # is not read as a query.
+  const out: Record<string, unknown> = { ...payload, url: (origin ? site : page.origin === "https://invalid.local" ? "" : page.origin) + encodeURI(path).replace(/[?#]/g, encodeURIComponent) };
   delete out.title;
   if (typeof payload.referrer === "string" && payload.referrer) {
     try {
@@ -97,26 +102,39 @@ export function loaderScript(id: string | null): string {
 
 const TRACKER_MAX_BYTES = 64 * 1024;
 const TRACKER_FRESH_MS = 60 * 60 * 1000;
+const TRACKER_RETRY_MS = 60 * 1000;
 let tracker: { body: string; at: number } | null = null;
+let lastTry = -Infinity;
+let pending: Promise<void> | null = null;
+
+async function fetchTracker(fetcher: typeof fetch, now: number) {
+  lastTry = now;
+  try {
+    const answer = await fetcher(umamiOrigin() + "/script.js", { method: "GET", headers: { Accept: "text/javascript" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(5000) });
+    const length = Number(answer.headers.get("content-length") ?? 0);
+    if (!answer.ok || length > TRACKER_MAX_BYTES) { await answer.body?.cancel(); return; }
+    const bytes = new Uint8Array(await answer.arrayBuffer());
+    if (bytes.byteLength && bytes.byteLength <= TRACKER_MAX_BYTES) tracker = { body: new TextDecoder().decode(bytes), at: now };
+  } catch { /* keep the last good copy */ }
+}
 
 /**
  * Umami's tracker script, fetched by the server with no visitor headers at all (no cookie,
- * authorization, address or browser details) and kept in memory for an hour. A failed fetch
- * serves the last good copy, or an empty script, so pages never break.
+ * authorization, address or browser details) and kept in memory for an hour. Requests share one
+ * fetch, and after a failure the next try waits a minute. A failed fetch serves the last good
+ * copy, or an empty script that browsers must not keep, so pages never break and counting comes
+ * back as soon as Umami does.
  */
 export async function trackerResponse(fetcher: typeof fetch = fetch, now = Date.now()): Promise<Response> {
-  if (!tracker || now - tracker.at > TRACKER_FRESH_MS) {
-    try {
-      const answer = await fetcher(umamiOrigin() + "/script.js", { method: "GET", headers: { Accept: "text/javascript" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(5000) });
-      const body = answer.ok ? await answer.text() : "";
-      if (body && body.length <= TRACKER_MAX_BYTES) tracker = { body, at: now };
-    } catch { /* keep the last good copy */ }
-  }
-  return new Response(tracker?.body ?? "", { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+  const stale = !tracker || now - tracker.at > TRACKER_FRESH_MS;
+  if (stale && !pending && now - lastTry >= TRACKER_RETRY_MS) pending = fetchTracker(fetcher, now).finally(() => { pending = null; });
+  if (stale && pending && !tracker) await pending;
+  const body = tracker?.body ?? "";
+  return new Response(body, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": body ? "public, max-age=3600" : "no-store" } });
 }
 
 /** Forget the kept tracker (tests). */
-export function resetTracker() { tracker = null; }
+export function resetTracker() { tracker = null; lastTry = -Infinity; pending = null; }
 
 /** The Umami address for this server: UMAMI_INTERNAL_ORIGIN when it is a plain http(s) origin, else the shared one. */
 export function umamiOrigin(value = process.env.UMAMI_INTERNAL_ORIGIN): string {

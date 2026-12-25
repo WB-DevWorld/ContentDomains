@@ -32,7 +32,7 @@ type Mode = 'salon' | 'home';
 type BookingRow = {
   id: string; client_account_id: string; seller_account_id: string; offering_id: string; client_request_id: string;
   offering_snapshot: { name: string; price?: { minor: number; currency: string } | null; durationMinutes?: number | null };
-  mode: Mode; starts_at: Date | string; note: string; status: string; currency: string;
+  mode: Mode; starts_at: Date | string; ends_at: Date | string; note: string; status: string; currency: string;
   fee_minor: string | number; basis_minor: string | number; matlao_fee_minor: string | number; fee_bps: number | null; matlao_due_minor: string | number; debt_recovered_minor: string | number; fee_reason: string; new_client: boolean; via_seller_link: boolean;
   simulated: boolean; paystack_mode: 'test' | 'live' | null; paystack_reference: string | null; subaccount_code: string | null; payment_url: string | null;
   payment_status: string; paystack_id: string | number | null; paid_at: Date | string | null; payment_expires_at: Date | string;
@@ -67,6 +67,14 @@ const claimOf = (row: Pick<BookingRow, 'refund_status' | 'refund_claimed_at'>) =
   (row.refund_status !== 'requesting' || row.refund_claimed_at == null ? null : new Date(row.refund_claimed_at).toISOString());
 /** Staff note for Paystack's refund.needs-attention; such bookings are listed first in Admin › Bookings. */
 export const REFUND_NEEDS_ATTENTION_NOTE = 'Needs staff: Paystack could not pay this refund out. In the Paystack dashboard open the refund and use Retry Refund with the client’s bank or Mobile Money account details (ask the client for them).';
+/** A service whose seller gave no length holds this much of their time (migration 0127 uses the same number). */
+export const DEFAULT_BOOKING_MINUTES = 60;
+/** Minutes a time stays held after its payment window, so a payment made in time but reported late keeps it. */
+const HOLD_GRACE_MINUTES = 5;
+/** payment_status of a payment that arrived after its unpaid hold ended and the time went to someone else. */
+const TIME_TAKEN = 'time_taken';
+/** The database's own refusal of two paid bookings for one time (trigger bookings_time_free). */
+const isTimeTaken = (error: unknown) => (error as { code?: string } | null)?.code === '23P01';
 const isUniqueViolation = (error: unknown) => (error as { code?: string } | null)?.code === '23505' || /duplicate key|unique constraint/i.test(String((error as Error | null)?.message ?? ''));
 
 /** A service's booking fees as the client sees them: the seller's percentage and the amount it comes to. */
@@ -95,6 +103,7 @@ export const BOOKING_RULES = [
   'The booking fee is a share of the service price set by the seller, paid when you book. It holds your appointment.',
   'The booking fee is not refundable if you cancel or do not show.',
   'You get the whole fee back if the seller declines, cancels or does not show.',
+  'Unpaid, your time is held for a short while only. If someone else takes it before your payment arrives, you get the whole fee back.',
   'The booking fee comes off the price: pay the rest to the seller at the appointment.',
 ];
 
@@ -365,6 +374,14 @@ export class BookingService {
       if (!feeBps) throw new BadRequestException(mode === 'home' ? 'This service is not offered at home.' : 'This service is not offered at the salon.');
       const blocked = await client.query(`SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2) OR (blocker_account_id=$2 AND blocked_account_id=$1)`, [account.accountId, offering.account_id]);
       if (blocked.rows.length) throw new ForbiddenException('You cannot book with this account.');
+      const endsAt = startsAt + (offering.duration_minutes ?? DEFAULT_BOOKING_MINUTES) * 60_000;
+      const taken = await this.timeTaken(client, { sellerId: offering.account_id, startsAt: new Date(startsAt), endsAt: new Date(endsAt) });
+      if (taken?.client_account_id === account.accountId && taken.client_request_id === clientRequestId) return { repeat: taken };
+      if (taken) {
+        throw new ConflictException(taken.client_account_id === account.accountId
+          ? 'You already have a booking with this seller at that time. Open Bookings to pay for it or cancel it.'
+          : 'Someone else has already booked that time. Choose another time. Nothing was charged.');
+      }
       await enforceWriteLimit(client, account, 'checkout');
 
       const returning = (await client.query('SELECT 1 FROM bookings WHERE seller_account_id=$1 AND client_account_id=$2 AND status = ANY($3::text[]) LIMIT 1',
@@ -390,11 +407,11 @@ export class BookingService {
       await client.query(
         `INSERT INTO bookings(id,client_account_id,seller_account_id,offering_id,client_request_id,offering_snapshot,mode,starts_at,note,currency,fee_minor,basis_minor,
            matlao_fee_minor,fee_reason,new_client,via_seller_link,simulated,paystack_mode,paystack_reference,subaccount_code,payment_expires_at,created_at,
-           fee_bps,matlao_due_minor,debt_recovered_minor)
-         VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
+           fee_bps,matlao_due_minor,debt_recovered_minor,ends_at)
+         VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)`,
         [id, account.accountId, offering.account_id, offeringId, clientRequestId, JSON.stringify(snapshot), mode, new Date(startsAt).toISOString(), note, fees.currency,
           feeMinor, basisMinor, split.chargeMinor, fee.reason, fee.newClient, viaSellerLink, simulated, simulated ? null : this.paystack()!.mode, reference, payout.subaccount_code,
-          new Date(now + settings.paymentWindowMinutes * 60_000).toISOString(), new Date(now).toISOString(), feeBps, fee.dueMinor, split.recoveredMinor]);
+          new Date(now + settings.paymentWindowMinutes * 60_000).toISOString(), new Date(now).toISOString(), feeBps, fee.dueMinor, split.recoveredMinor, new Date(endsAt).toISOString()]);
       await audit(client, account.identityId, account.accountId, 'booking.created', id, { offering: offeringId, seller: offering.account_id, mode, feeMinor, feeBps, matlaoDueMinor: fee.dueMinor, chargeMinor: split.chargeMinor, recoveredMinor: split.recoveredMinor, reason: fee.reason, simulated });
       return { id, reference, feeMinor, matlaoFeeMinor: split.chargeMinor, currency: fees.currency, subaccount: payout.subaccount_code };
     }); } catch (error) {
@@ -422,6 +439,21 @@ export class BookingService {
     return this.clientView(await this.row(created.id));
   }
 
+  /**
+   * The booking that already holds part of this time with this seller, or null (M-167). Paid
+   * bookings hold their time until they end or are cancelled; an unpaid one only while its
+   * payment window is open, and a few minutes more. Call it inside a transaction that holds the seller's payout lock.
+   */
+  private async timeTaken(client: Pick<SqlClient, 'query'>, time: { sellerId: string; startsAt: Date; endsAt: Date; exceptId?: string }) {
+    const found = await client.query<BookingRow>(
+      `SELECT * FROM bookings
+       WHERE seller_account_id=$1 AND starts_at < $3 AND ends_at > $2 AND ($4::uuid IS NULL OR id <> $4)
+         AND (status IN ('requested','confirmed') OR (status='awaiting_payment' AND payment_expires_at > $5))
+       ORDER BY created_at LIMIT 1`,
+      [time.sellerId, time.startsAt.toISOString(), time.endsAt.toISOString(), time.exceptId ?? null, new Date(this.now() - HOLD_GRACE_MINUTES * 60_000).toISOString()]);
+    return found.rows[0] ?? null;
+  }
+
   /** Staging only: the labelled simulated payment, recorded on the server (M-056). */
   async simulatePayment(account: ActingAccount, idValue: unknown) {
     if (!this.simulated()) throw new ForbiddenException('Simulated payments are only available on staging.');
@@ -434,8 +466,26 @@ export class BookingService {
     return this.clientView(await this.row(id));
   }
 
-  private async markPaid(row: BookingRow, input: { simulated: boolean; paystackId: number | null; at: Date }) {
+  /**
+   * Records a verified payment once. A payment that arrives after its hold ended, when the time
+   * has gone to someone else, is recorded and refunded in full; it never makes a second booking.
+   */
+  private async markPaid(row: BookingRow, input: { simulated: boolean; paystackId: number | null; at: Date }): Promise<'paid' | 'time_taken'> {
     const moved = await this.db.transaction(async (client) => {
+      await client.query('SELECT 1 FROM booking_payouts WHERE account_id=$1 FOR UPDATE', [row.seller_account_id]);
+      const taken = await this.timeTaken(client, { sellerId: row.seller_account_id, startsAt: new Date(row.starts_at), endsAt: new Date(row.ends_at), exceptId: row.id });
+      if (taken) {
+        const late = (await client.query<BookingRow>(
+          `UPDATE bookings SET status='declined',refund_status='due',cancel_reason='This time was booked again before your payment arrived.',
+             payment_status=$4,paystack_id=$2,paid_at=$3,version=version+1,updated_at=now()
+           WHERE id=$1 AND paid_at IS NULL AND status IN ('awaiting_payment','expired') RETURNING *`, [row.id, input.paystackId, input.at.toISOString(), TIME_TAKEN])).rows[0];
+        if (late) {
+          await notify(client, late.client_account_id, `booking:time_taken:${late.id}`, 'That time is taken',
+            `Your payment for ${late.offering_snapshot.name} arrived after your time had run out and it was booked again. Your whole booking fee will be refunded. You can book another time.`);
+          await audit(client, null, late.client_account_id, 'booking.paid_time_taken', late.id, { simulated: input.simulated, feeMinor: Number(late.fee_minor), heldBy: taken.id });
+          return late;
+        }
+      }
       const done = await client.query<BookingRow>(
         `UPDATE bookings SET status=CASE WHEN status IN ('awaiting_payment','expired') THEN 'requested' ELSE status END,
            payment_status='success',paystack_id=$2,paid_at=coalesce(paid_at,$3),version=version+1,updated_at=now()
@@ -450,7 +500,11 @@ export class BookingService {
       await audit(client, null, paid.client_account_id, 'booking.paid', paid.id, { simulated: input.simulated, feeMinor: Number(paid.fee_minor), matlaoFeeMinor: Number(paid.matlao_fee_minor) });
       return paid;
     });
-    return moved;
+    // Paystack's return and its webhook often arrive together: the second one gives the first one's answer.
+    if (!moved) return (await this.row(row.id)).payment_status === TIME_TAKEN ? 'time_taken' : 'paid';
+    if (moved.payment_status !== TIME_TAKEN) return 'paid';
+    await this.refund(moved.id);
+    return 'time_taken';
   }
 
   /** Paystack's return. Verifies the transaction with Paystack itself; never trusts the browser. */
@@ -463,13 +517,13 @@ export class BookingService {
     }
     const row = (await this.db.query<BookingRow>('SELECT * FROM bookings WHERE paystack_reference=$1', [referenceValue])).rows[0];
     if (!row) return { outcome: 'unknown', bookingId: null };
-    if (row.paid_at) return { outcome: 'paid', bookingId: row.id };
+    if (row.paid_at) return { outcome: row.payment_status === TIME_TAKEN ? 'time_taken' : 'paid', bookingId: row.id };
     try { return { outcome: await this.reconcile(row), bookingId: row.id }; } catch { return { outcome: 'unavailable', bookingId: row.id }; }
   }
 
   returnUrl(result: { outcome: string; bookingId: string | null }) {
     if (result.outcome.startsWith('owed_')) return `${this.origin()}/bookings/?tab=setup&owed=${result.outcome === 'owed_paid' ? 'paid' : result.outcome === 'owed_needs_review' ? 'review' : 'pending'}`;
-    const state = result.outcome === 'paid' || result.outcome === 'already_handled' ? 'paid' : result.outcome === 'needs_review' ? 'review' : result.outcome === 'unknown' ? 'unknown' : 'pending';
+    const state = result.outcome === 'paid' || result.outcome === 'already_handled' ? 'paid' : result.outcome === 'time_taken' ? 'taken' : result.outcome === 'needs_review' ? 'review' : result.outcome === 'unknown' ? 'unknown' : 'pending';
     return `${this.origin()}/bookings/?payment=${state}${result.bookingId ? `&booking=${result.bookingId}` : ''}`;
   }
 
@@ -486,6 +540,8 @@ export class BookingService {
     if (!row) return null;
     if (row.paid_at) return 'already_handled';
     const outcome = await this.reconcile(row);
+    // A refunded late payment was still received and recorded.
+    if (outcome === 'time_taken') return 'paid';
     return outcome === 'unavailable' ? 'unavailable' : outcome === 'paid' || outcome === 'needs_review' ? outcome : 'ignored';
   }
 
@@ -510,8 +566,7 @@ export class BookingService {
       return 'needs_review';
     }
     const paidAt = new Date(typeof data.paid_at === 'string' ? data.paid_at : typeof data.paidAt === 'string' ? data.paidAt : this.now());
-    await this.markPaid(row, { simulated: false, paystackId: Number.isSafeInteger(data.id) ? data.id : null, at: Number.isFinite(paidAt.getTime()) ? paidAt : new Date(this.now()) });
-    return 'paid';
+    return this.markPaid(row, { simulated: false, paystackId: Number.isSafeInteger(data.id) ? data.id : null, at: Number.isFinite(paidAt.getTime()) ? paidAt : new Date(this.now()) });
   }
 
   // ---------- What sellers owe Matlao (owner, 21 Dec 2026) ----------
@@ -665,7 +720,7 @@ export class BookingService {
   private baseView(row: BookingRow) {
     return {
       id: row.id, offeringId: row.offering_id, service: row.offering_snapshot, mode: row.mode, startsAt: iso(row.starts_at), note: row.note,
-      status: row.status, statusLabel: STATUS_LABEL[row.status] ?? row.status, currency: row.currency, feeMinor: Number(row.fee_minor), feeBps: row.fee_bps,
+      status: row.status, statusLabel: row.payment_status === TIME_TAKEN ? 'Time already taken (fee refunded)' : STATUS_LABEL[row.status] ?? row.status, currency: row.currency, feeMinor: Number(row.fee_minor), feeBps: row.fee_bps,
       simulated: row.simulated, paidAt: iso(row.paid_at), refundStatus: row.refund_status, refundedAt: iso(row.refunded_at), cancelReason: row.cancel_reason,
       createdAt: iso(row.created_at), version: row.version,
     };
@@ -702,7 +757,7 @@ export class BookingService {
       this.db.query<BookingRow & { seller_name: string }>(`SELECT b.*,a.display_name AS seller_name FROM bookings b JOIN accounts a ON a.id=b.seller_account_id
         WHERE b.client_account_id=$1 AND NOT (b.status='expired' AND b.paid_at IS NULL AND b.created_at < now() - interval '2 days') ORDER BY b.starts_at DESC LIMIT 50`, [account.accountId]),
       this.db.query<BookingRow & { client_name: string }>(`SELECT b.*,a.display_name AS client_name FROM bookings b JOIN accounts a ON a.id=b.client_account_id
-        WHERE b.seller_account_id=$1 AND b.paid_at IS NOT NULL ORDER BY b.starts_at DESC LIMIT 50`, [account.accountId]),
+        WHERE b.seller_account_id=$1 AND b.paid_at IS NOT NULL AND b.payment_status<>$2 ORDER BY b.starts_at DESC LIMIT 50`, [account.accountId, TIME_TAKEN]),
     ]);
     return {
       rules: BOOKING_RULES,
@@ -753,6 +808,9 @@ export class BookingService {
       if (message[status]) await notify(client, other, `booking:${status}:${id}`, message[status][0], message[status][1]);
       await audit(client, account.identityId, account.accountId, `booking.${action}`, id, { side, reason: reason || null });
       return updated;
+    }).catch((error: unknown) => {
+      if (isTimeTaken(error)) throw new ConflictException('You already confirmed another booking at that time. Decline this one and the client gets the whole fee back.');
+      throw error;
     });
     if (moved.refund_status === 'due') await this.refund(moved.id);
     const fresh = await this.row(id);
@@ -797,7 +855,7 @@ export class BookingService {
       throw error;
     }
     try {
-      const done = await paystack.refund({ reference: claimed.paystack_reference, merchantNote: `Matlao booking ${id}: ${claimed.status}`, customerNote: 'Booking fee refunded because the seller could not keep the booking.' });
+      const done = await paystack.refund({ reference: claimed.paystack_reference, merchantNote: `Matlao booking ${id}: ${claimed.status}`, customerNote: claimed.payment_status === TIME_TAKEN ? 'Booking fee refunded because the time was taken before the payment arrived.' : 'Booking fee refunded because the seller could not keep the booking.' });
       await this.db.transaction(async (client) => {
         const moved = await client.query(`UPDATE bookings SET refund_status='requested',refund_requested_at=now(),refund_claimed_at=NULL,refund_reference=coalesce($3,refund_reference),refund_note=$2,updated_at=now()
           WHERE id=$1 AND ${refundOpen([], 4)} RETURNING id`, [id, `Paystack refund ${done.status}.`, done.id === null ? null : String(done.id), claim]);
@@ -942,7 +1000,9 @@ export class BookingService {
     for (const row of unpaid.rows) {
       let outcome = 'none';
       if (row.paystack_reference) { try { outcome = await this.reconcile(row); } catch { outcome = 'unavailable'; } }
-      if (outcome === 'paid' || outcome === 'needs_review' || outcome === 'unavailable') continue;
+      if (outcome === 'paid' || outcome === 'time_taken' || outcome === 'needs_review' || outcome === 'unavailable') continue;
+      // Asked early, closed only when the few minutes for a late report are over (timeTaken).
+      if (new Date(row.payment_expires_at).getTime() > this.now() - HOLD_GRACE_MINUTES * 60_000) continue;
       // Paystack pages stay payable for a while; a late payment still arrives by webhook and is recorded.
       await this.db.query("UPDATE bookings SET status='expired',updated_at=now() WHERE id=$1 AND status='awaiting_payment' AND paid_at IS NULL", [row.id]);
     }
