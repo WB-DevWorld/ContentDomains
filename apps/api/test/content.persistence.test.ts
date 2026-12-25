@@ -1649,6 +1649,11 @@ test('a search for work in a place finds the posts, services and people there, o
   // "braider" also starts like Braidu, a shorter name than the place that was typed whole.
   await place('Braidu', 'Othertown'); await place('Spinquayside', 'Searchtown');
   assert.deepEqual(await search('braider spinquayside'), { ...all, nearby: { place: 'Spinquayside' } });
+  // A half-typed name still means the place most words name, with or without its town.
+  await place('Upper Qa', 'Othertown');
+  assert.deepEqual(await search('braider upper quays'), { ...all, nearby: { place: 'Upper Quayside' } });
+  assert.deepEqual(await search('braider spinq searchtown'), { ...all, nearby: { place: 'Spinquayside' } });
+  assert.equal((await search('upper quays')).nearby, undefined, 'a half-typed place alone is not widened');
   // "zox" names Zoxville only while no place is called Zox; then it is that place alone, and nearby is said.
   await place('Zox', 'Searchtown');
   assert.deepEqual(await search('braider zox'), { ...all, nearby: { place: 'Zox' } });

@@ -1953,15 +1953,16 @@ export class ContentService {
   /** The same words with the places they name widened to the places around them, or null when no word names a place. */
   private async wordsNearby(words: WordMatch[]): Promise<{ words: WordMatch[]; place: string } | null> {
     // The place meant is the one most words name ("east legon"), then the shortest name ("osu").
-    // A word that is a place's name as typed comes before one that only starts like it: in
-    // "braids spintex" the place is Spintex, not Braidu.
-    const typed = words.filter((word) => word.placeAsTyped);
-    const placeWords = typed.length ? typed : words.filter((word) => word.places.length);
     const named = new Map<string, number>();
-    for (const word of placeWords) for (const id of word.places) named.set(id, (named.get(id) ?? 0) + 1);
+    for (const word of words) for (const id of word.places) named.set(id, (named.get(id) ?? 0) + 1);
     if (!named.size) return null;
     const most = Math.max(...named.values());
-    const candidates = [...named].filter(([, count]) => count === most).map(([id]) => id);
+    const tied = [...named].filter(([, count]) => count === most).map(([id]) => id);
+    // Of places named by equally many words, one named by a whole word comes before one that only
+    // starts like a word: in "braids spintex" the place is Spintex, not Braidu.
+    const typed = new Set(words.filter((word) => word.placeAsTyped).flatMap((word) => word.places));
+    const whole = tied.filter((id) => typed.has(id));
+    const candidates = whole.length ? whole : tied;
     const rows = await this.db.query<{ id: string; name: string; ids: string[] }>(
       `WITH named AS (
          SELECT l.id, l.name, l.parent_name, l.region_name, l.country_code, l.latitude, l.longitude FROM places l
@@ -1975,7 +1976,7 @@ export class ContentService {
            AND ((n.parent_name = named.parent_name AND n.region_name = named.region_name AND named.parent_name <> named.region_name)
              OR (abs(n.latitude - named.latitude) < ${NEARBY_DEGREES} AND abs(n.longitude - named.longitude) < ${NEARBY_DEGREES}))
          LIMIT ${SEARCH_NAME_MATCHES}) AS ids
-       FROM named`, [candidates, placeWords.map((word) => word.query).join(' | ')]);
+       FROM named`, [candidates, words.filter((word) => word.places.length).map((word) => word.query).join(' | ')]);
     const around = rows.rows[0];
     const isPlace = (word: WordMatch) => word.places.includes(around.id);
     // A search for the place alone has nothing to look for around it.
