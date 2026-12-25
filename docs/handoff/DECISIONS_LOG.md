@@ -2093,7 +2093,7 @@ The owner asked for everything that does not need them to be finished. These are
 
 **Authority:** as for M-166. The rules below are the agent's choice and open to change.
 
-- **What it adds** (migration 0126, its own pull request on top of the first): who may see a post, collection or file, people taken off a share list, accounts deactivated by the member or staff or suspended in AccessLobby, profiles staff hid or cleared, and products staff hid from the shop. It replaces "not covered" in M-166 for these.
+- **What it adds** (migration 0126, built and reviewed on its own, merged together with the first part): who may see a post, collection or file, people taken off a share list, accounts deactivated by the member or staff or suspended in AccessLobby, profiles staff hid or cleared, and products staff hid from the shop. It replaces "not covered" in M-166 for these.
 - **It only ever shows less.** Something opened after the backup stays closed until the member or staff open it again.
 - **No link, name, list of the people something is shared with, or reason leaves the database,** only the ids of people taken off a list. So something newly shared with chosen people comes back with an empty list, a replaced link becomes another new link, and a moderator's reason reads as not known.
 - **Changing a share list now removes only the people taken off,** instead of everyone first. Otherwise adding one person would have been noted as removing all of them.

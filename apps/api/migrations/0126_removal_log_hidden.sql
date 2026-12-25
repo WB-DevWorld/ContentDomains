@@ -12,13 +12,6 @@
 -- removal_log_add_hidden() CASCADE. Keep the rows and the wider CHECK lists.
 SET LOCAL lock_timeout = '5s';
 
-ALTER TABLE removal_log DROP CONSTRAINT IF EXISTS removal_log_kind_check, DROP CONSTRAINT IF EXISTS removal_log_state_check;
-ALTER TABLE removal_log
-  ADD CONSTRAINT removal_log_kind_check CHECK (kind IN ('post', 'offering', 'comment', 'review', 'product_review', 'message', 'collection', 'media', 'block', 'account_deletion',
-    'post_privacy', 'collection_privacy', 'media_privacy', 'post_share', 'collection_share', 'media_share', 'account_deactivated', 'account_suspended', 'profile', 'profile_text', 'shop_hide')),
-  ADD CONSTRAINT removal_log_state_check CHECK (state IN ('deleted', 'removed', 'hidden', 'returned', 'archived', 'blocked', 'requested', 'cancelled', 'completed', 'back',
-    'public', 'private', 'person', 'link', 'owner', 'moderation', 'suspended'));
-
 CREATE OR REPLACE FUNCTION removal_log_add_hidden() RETURNS trigger LANGUAGE plpgsql AS $fn$
 DECLARE
   was text;
@@ -105,6 +98,14 @@ CREATE TRIGGER removal_log_add_hidden AFTER UPDATE OF deactivated_at, deactivate
   EXECUTE FUNCTION removal_log_add_hidden();
 DROP TRIGGER IF EXISTS removal_log_add_hidden ON shop_hides;
 CREATE TRIGGER removal_log_add_hidden AFTER INSERT OR UPDATE OF lifted_at ON shop_hides FOR EACH ROW EXECUTE FUNCTION removal_log_add_hidden();
+
+-- After the triggers: members change a post first and removal_log second, so this waits in the same order.
+ALTER TABLE removal_log DROP CONSTRAINT IF EXISTS removal_log_kind_check, DROP CONSTRAINT IF EXISTS removal_log_state_check;
+ALTER TABLE removal_log
+  ADD CONSTRAINT removal_log_kind_check CHECK (kind IN ('post', 'offering', 'comment', 'review', 'product_review', 'message', 'collection', 'media', 'block', 'account_deletion',
+    'post_privacy', 'collection_privacy', 'media_privacy', 'post_share', 'collection_share', 'media_share', 'account_deactivated', 'account_suspended', 'profile', 'profile_text', 'shop_hide')),
+  ADD CONSTRAINT removal_log_state_check CHECK (state IN ('deleted', 'removed', 'hidden', 'returned', 'archived', 'blocked', 'requested', 'cancelled', 'completed', 'back',
+    'public', 'private', 'person', 'link', 'owner', 'moderation', 'suspended'));
 
 -- What is hidden now, for backups made before this migration, with the same old, fixed time as in
 -- 0125. Skipped when run again. Cleared profiles are not in it: an empty bio does not say why.
