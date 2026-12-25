@@ -1073,6 +1073,56 @@ test('hydration rechecks publication, blocks and follows without skipping the ne
   await engagement.setFollow(viewer, provider.accountId, true);
 });
 
+test('a first post without a collection goes in "My work", made once and only with the post (M-174)', async () => {
+  const starter = actor('Free', 'First poster');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [starter.accountId, starter.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [starter.identityId, 'https://identity.example.test', starter.identityId, starter.accountId, starter.displayName]);
+  const input = async (extra: Record<string, unknown> = {}) => ({
+    clientRequestId: randomUUID(), collectionId: null, domainId: 'hair', placeId: firstPlace, mediaIds: [await media(starter)],
+    narrationId: await media(starter, 'audio', 60), narrationVisibility: 'public', caption: '', rightsConfirmed: true, ...extra,
+  });
+  const names = async () => (await content.listCollections(starter)).items.map((item: { name: string }) => item.name);
+  assert.deepEqual((await content.readDraft(starter)).start, { collectionId: null, place: null });
+  // The 60-second rule still holds, and a refused post leaves no collection behind.
+  await assert.rejects(async () => content.createPost(starter, await input({ narrationId: await media(starter, 'audio', 20) })));
+  assert.deepEqual(await names(), []);
+
+  const first = await input();
+  const { post } = await content.createPost(starter, first);
+  assert.equal((await content.createPost(starter, first)).post.id, post.id);
+  const { collectionId: _none, ...without } = await input();
+  await content.createPost(starter, without);
+  assert.deepEqual(await names(), ['My work']);
+  const own = (await content.listCollections(starter)).items[0]!.id;
+  const used = await sql.query<{ collection_id: string }>('SELECT DISTINCT collection_id FROM posts WHERE account_id=$1', [starter.accountId]);
+  assert.deepEqual(used.rows.map((row: any) => row.collection_id), [own]);
+  // Someone else's collection is still refused.
+  await assert.rejects(async () => content.createPost(starter, await input({ collectionId })), /collection owned/);
+});
+
+test('a new draft starts with the collection and place of the newest post, while both can be used (M-174)', async () => {
+  const maker = actor('Free', 'Returning poster');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [maker.accountId, maker.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [maker.identityId, 'https://identity.example.test', maker.identityId, maker.accountId, maker.displayName]);
+  const older = await publishedPost(maker, { placeId: firstPlace });
+  await sql.query("UPDATE posts SET created_at=now()-interval '1 day' WHERE id=$1", [older.post.id]);
+  const braids = (await content.createCollection(maker, { name: 'Braids' })).collection.id;
+  const newest = await publishedPost(maker, { placeId: secondPlace, collectionId: braids });
+  const { draft, start } = await content.readDraft(maker);
+  assert.equal(draft, null);
+  assert.equal(start.collectionId, braids);
+  assert.deepEqual(start.place, { id: secondPlace, name: 'Test neighbourhood B', parentName: 'Test city', countryCode: 'GH' });
+  // Another account gets nothing from it.
+  assert.notEqual((await content.readDraft(outsider)).start.collectionId, braids);
+  // A place that can no longer be used is not offered.
+  await sql.query("UPDATE places SET status='retired' WHERE id=$1", [secondPlace]);
+  assert.equal((await content.readDraft(maker)).start.place, null);
+  await sql.query("UPDATE places SET status='approved' WHERE id=$1", [secondPlace]);
+  // A deleted post no longer decides, and a deleted collection is not offered.
+  await content.deletePost(maker, newest.post.id);
+  assert.equal((await content.readDraft(maker)).start.place?.id, firstPlace);
+});
+
 test('a studio draft stays with its owner, conflicts by generation, and discard leaves media in place', async () => {
   const image = await media(creator);
   const secondImage = await media(creator);

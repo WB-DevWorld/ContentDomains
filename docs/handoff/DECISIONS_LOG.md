@@ -2097,3 +2097,14 @@ The owner asked for everything that does not need them to be finished. These are
 - **Free sellers' service pages open.** The page of a service that Free shows on the profile answered "not found" to everyone else; it now follows the same rule as the profile (M-131).
 - Kept from M-116: a search never reads every post. Migration 0128 adds the indexes for services.
 - Alternative left out: a separate search engine, which is another server to run for a catalogue this small.
+
+## M-174 · 25 December 2026 · A post fills in what it can by itself
+
+- **Authority.** The owner, 25 December 2026: build, merge and deploy the roadmap's "Findable" items on staging. This is item P1-4, "Post in two minutes". The details below are the agent's choices and can be changed.
+- **Decision.** In Studio, a new photo or clip goes on the post when its upload ends, up to the post's limit. Several files can be picked at once. A recording made in Studio is added as soon as it stops, if it is long enough; recording again replaces it. The member may go on to the next step while files upload, but the post cannot be sent until they have finished.
+- **Collection.** A post without a chosen collection goes in "My work". The server makes it in the same transaction as the post, so a refused post leaves nothing behind.
+- **Collection and place from last time.** A new draft starts with the collection and place of the account's newest post, if both can still be used. They are read from that post, not stored again, and the page says where the place came from.
+- **Unchanged.** Narration stays at least 60 seconds (30 on Ultra). The roadmap's 20-second test waits for the owner. The permission tick is still asked for each post.
+- **Alternatives.** Making "My work" when an account is created was not chosen: people who never post would get an empty collection. Remembering the place in the browser was not chosen: it would not follow the member to another device.
+- **Consequences.** A replaced recording stays in the library and counts towards storage. A last collection that is not public is used again, and Studio says so beside it and in the review.
+- **Evidence.** `apps/api/test/content.persistence.test.ts`, `apps/web/tests/studio-start.test.ts`, EA-162.

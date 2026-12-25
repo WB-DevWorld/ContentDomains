@@ -28,7 +28,7 @@ export type Session = {
     organizations?: boolean;
   };
 };
-export type Collection = { id: string; name: string };
+export type Collection = { id: string; name: string; visibility?: "public" | "private" | "person" | "link" };
 /** provisional: a member-added place waiting for staff review; usable on that member's own posts (M-088). */
 export type Place = { id: string; name: string; parentName?: string; regionName?: string; countryCode: string; provisional?: boolean; latitude?: number; longitude?: number; distanceMeters?: number };
 export type PlaceSearch = { items: Place[]; broad?: Place[]; suggestions?: Place[] };

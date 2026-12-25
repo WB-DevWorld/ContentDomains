@@ -8,7 +8,7 @@ import { NarrationRecorder } from "./NarrationRecorder";
 import { api, ApiError, errorText } from "./api";
 import { draftAbsenceChoice, draftLoadChoice, draftSaveAcknowledged } from "./draft-state";
 import type { Collection, MediaItem, Page, Place, PlaceSearch, Post } from "./contracts";
-import { UploadPanel, mediaStatus } from "./Library";
+import { UploadPanel, mediaStatus, type UploadActivity } from "./Library";
 import { isUsableUpload, postPath } from "./mode";
 import { sharedParam, takeSharedFiles } from "./shared-files";
 import { useResource } from "./resource";
@@ -23,6 +23,7 @@ import "./studio-polish.css";
 import "./community-cards.css";
 import { markJustPostedForQuestion } from "./QuickQuestion";
 import { styleCategories } from "./domains";
+import { addToPost, OWN_WORK_COLLECTION, ownWorkCollection, withNewUploads } from "./studio-start";
 
 // The map library is large, so it loads only when a member opens a map (M-092).
 const LocationMap = dynamic(() => import("./LocationMap"), { ssr: false, loading: () => <p className="ct-field-note">Loading map…</p> });
@@ -67,9 +68,14 @@ type ServerDraft = {
   narrationId: string | null;
   narrationVisibility: "public" | "private";
   collectionId: string | null;
-  place: { id: string; name: string; parentName?: string | null; countryCode: string } | null;
+  place: { id: string; name: string; parentName?: string | null; countryCode: string; provisional?: boolean } | null;
   details?: Partial<Details> | null;
 };
+
+/** The collection and place of the member's newest post, which a new post starts with (M-174). */
+type DraftStart = Pick<ServerDraft, "collectionId" | "place">;
+const nothingToStartWith: DraftStart = { collectionId: null, place: null };
+const placeOf = (place: ServerDraft["place"]): Place | null => place ? { id: place.id, name: place.name, parentName: place.parentName ?? undefined, countryCode: place.countryCode, ...(place.provisional ? { provisional: true } : {}) } : null;
 
 const STEPS = ["Media", "Narration", "Details", "Review"] as const;
 
@@ -133,6 +139,9 @@ function StudioContent() {
   const draftFields = { caption, privateContext, mediaIds, narrationId, narrationVisibility: visibility, collectionId, placeId: place?.id ?? "", details };
   const draftMark = JSON.stringify(draftFields);
   const baseline = useRef<string | null>(null);
+  // What the form holds before the member touches it: empty, or their last collection and place.
+  const start = useRef<DraftStart>(nothingToStartWith);
+  const untouched = useRef(emptyDraftMark);
   const loaded = useRef(false);
   const versionRef = useRef(0);
   const generationRef = useRef<string | null>(null);
@@ -144,30 +153,23 @@ function StudioContent() {
     for (const operation of operations.current) operation.abort();
     operations.current.clear();
   }, []);
-  function rememberDraft(draft: ServerDraft | null) {
+  function rememberDraft(saved: ServerDraft | null) {
+    const draft = saved ?? { ...start.current, generation: null, version: 0, caption: "", privateContext: "", mediaIds: [], narrationId: null, narrationVisibility: "public" as const, details: null };
     editTicket.current += 1;
     setRights(false);
-    const next = {
-      caption: draft?.caption ?? "",
-      privateContext: draft?.privateContext ?? "",
-      mediaIds: draft?.mediaIds ?? [],
-      narrationId: draft?.narrationId ?? "",
-      narrationVisibility: draft?.narrationVisibility === "private" ? "private" as const : "public" as const,
-      collectionId: draft?.collectionId ?? "",
-      placeId: draft?.place?.id ?? "",
-    };
-    setDetails(detailsOf(draft?.details));
-    setCaption(next.caption);
-    setPrivateContext(next.privateContext);
-    setMediaIds(next.mediaIds);
-    setNarrationId(next.narrationId);
-    setVisibility(next.narrationVisibility);
-    setCollectionId(next.collectionId);
-    setPlace(draft?.place ? { id: draft.place.id, name: draft.place.name, parentName: draft.place.parentName ?? undefined, countryCode: draft.place.countryCode } : null);
-    generationRef.current = draft?.generation ?? null;
-    versionRef.current = draft?.version ?? 0;
+    setDetails(detailsOf(draft.details));
+    setCaption(draft.caption);
+    setPrivateContext(draft.privateContext);
+    setMediaIds(draft.mediaIds);
+    setNarrationId(draft.narrationId ?? "");
+    setVisibility(draft.narrationVisibility === "private" ? "private" : "public");
+    setCollectionId(draft.collectionId ?? "");
+    setPlace(placeOf(draft.place));
+    generationRef.current = draft.generation;
+    versionRef.current = draft.version;
     setDraftVersion(versionRef.current);
     baseline.current = draftContentMark(draft);
+    if (!saved) untouched.current = baseline.current;
   }
   useEffect(() => {
     let cancel = false;
@@ -178,16 +180,17 @@ function StudioContent() {
     loaded.current = false;
     setDraftState("loading");
     setDraftProblem("");
-    void api<{ draft: ServerDraft | null }>("/api/studio/draft", { signal: controller.signal }).then(result => {
+    void api<{ draft: ServerDraft | null; start?: DraftStart }>("/api/studio/draft", { signal: controller.signal }).then(result => {
       if (cancel || controller.signal.aborted || epoch !== sessionWorkEpoch()) return;
-      const choice = draftLoadChoice(markRef.current, emptyDraftMark, Boolean(result.draft), result.draft ? draftContentMark(result.draft) : emptyDraftMark);
+      start.current = result.start ?? nothingToStartWith;
+      const choice = draftLoadChoice(markRef.current, untouched.current, Boolean(result.draft), result.draft ? draftContentMark(result.draft) : untouched.current);
       if (choice === "review-conflict") {
         setConflictDraft(result.draft);
         loaded.current = true;
         setDraftState("conflict");
         return;
       }
-      if (choice === "keep-local" && draftAbsenceChoice(markRef.current, emptyDraftMark, Boolean(generationRef.current)) === "review-discarded") {
+      if (choice === "keep-local" && draftAbsenceChoice(markRef.current, untouched.current, Boolean(generationRef.current)) === "review-discarded") {
         setConflictDraft(null);
         loaded.current = true;
         setDraftState("conflict");
@@ -197,7 +200,10 @@ function StudioContent() {
         generationRef.current = null;
         versionRef.current = 0;
         setDraftVersion(0);
-        baseline.current = emptyDraftMark;
+        baseline.current = untouched.current;
+        // Typing that began before this answer stays; only what is still empty is filled in.
+        setCollectionId(current => current || (start.current.collectionId ?? ""));
+        setPlace(current => current ?? placeOf(start.current.place));
         loaded.current = true;
         setDraftState("saved");
         return;
@@ -300,6 +306,52 @@ function StudioContent() {
     }
   }
   const minimum = account.plan === "Ultra" ? 30 : 60;
+  // A new upload or recording joins the post by itself (M-174). It waits until the saved draft
+  // is open, so it is added to that draft and never mistaken for a change made in another tab.
+  const [added, setAdded] = useState<MediaItem[]>([]);
+  const [arrivals, setArrivals] = useState<{ item: MediaItem; recorded: boolean }[]>([]);
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [mediaNote, setMediaNote] = useState("");
+  const [photoActivity, setPhotoActivity] = useState<UploadActivity>("idle");
+  const [voiceActivity, setVoiceActivity] = useState<UploadActivity>("idle");
+  const previewUrls = useRef<string[]>([]);
+  useEffect(() => () => { for (const url of previewUrls.current) URL.revokeObjectURL(url); }, []);
+  function arrived(item: MediaItem, recorded: boolean, file?: File) {
+    setAdded(items => [item, ...items.filter(other => other.id !== item.id)]);
+    if (file && item.kind === "image") {
+      const url = URL.createObjectURL(file);
+      previewUrls.current.push(url);
+      setPreviews(current => ({ ...current, [item.id]: url }));
+    }
+    setArrivals(waiting => [...waiting, { item, recorded }]);
+    library.reload();
+  }
+  const draftOpen = draftState !== "loading" && draftState !== "conflict";
+  useEffect(() => {
+    if (!arrivals.length || !draftOpen) return;
+    setArrivals([]);
+    const files = arrivals.filter(({ item }) => item.kind !== "audio").map(({ item }) => item.id);
+    if (files.length) {
+      const next = addToPost(mediaIds, files, mediaLimit);
+      setMediaIds(next);
+      setMediaNote(files.every(id => next.includes(id)) ? "" : `This post already has ${mediaLimit}. Your new file is in your library.`);
+    }
+    // A recording made here takes the place of the one before it. An uploaded audio file does
+    // not push out a recording the member already has on this post.
+    const voices = arrivals.filter(({ item }) => item.kind === "audio");
+    const recorded = voices.filter(voice => voice.recorded).at(-1);
+    const keep = narrationId && (!library.data || narration);
+    if (recorded) setNarrationId(recorded.item.id);
+    else if (voices.length && !keep) setNarrationId(voices.at(-1)!.item.id);
+  }, [arrivals, draftOpen]);
+  // A chosen file that fails its check leaves the post, and the member is told which one.
+  const refused = (library.data?.items ?? []).filter(item => item.status === "failed" && (mediaIds.includes(item.id) || item.id === narrationId));
+  useEffect(() => {
+    if (!refused.length || !draftOpen || busy) return;
+    setMediaIds(ids => ids.filter(id => !refused.some(item => item.id === id)));
+    if (refused.some(item => item.id === narrationId)) setNarrationId("");
+    setMediaNote(`${refused.map(item => item.fileName || "A file").join(", ")} couldn’t be used and was taken out of this post. Choose or record another.`);
+  }, [refused.map(item => item.id).join(), draftOpen, busy]);
   function changeNarration(value: string) {
     setNarrationId(value);
   }
@@ -307,31 +359,50 @@ function StudioContent() {
     setVisibility(value);
   }
   const privateAllowed = ["Pro", "Max", "Ultra"].includes(account.plan);
-  const available = (library.data?.items ?? []).filter(item => isUsableUpload(item.status));
+  const available = withNewUploads(library.data?.items ?? [], added).filter(item => isUsableUpload(item.status)).map(item => item.url || !previews[item.id] ? item : { ...item, url: previews[item.id] });
   const visuals = available.filter(item => item.kind !== "audio");
   const narration = available.find(item => item.id === narrationId && item.kind === "audio" && !item.usedAsNarration);
   const knownTooShort = typeof narration?.durationSeconds === "number" && narration.durationSeconds < minimum;
+  // While a chosen file is still being checked, ask again so its result shows without a refresh.
+  const checking = available.some(item => item.status !== "ready" && (mediaIds.includes(item.id) || item.id === narrationId));
+  useEffect(() => {
+    if (!checking || status !== "authenticated") return;
+    const timer = setInterval(() => { if (!document.hidden) library.reload(); }, 10000);
+    return () => clearInterval(timer);
+  }, [checking, status, library.reload]);
   const allowanceNote = narrationNote(use, narration?.durationSeconds ?? undefined);
   const options = [...(collections.data?.items ?? [])];
   if (newCollection && !options.some(item => item.id === newCollection.id)) options.push(newCollection);
+  // Opened when it holds something, and left alone after that so the member can fold it.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreUsed = Boolean(details.styleCategory || details.stylingCredit) || openDomains.length > 1;
+  useEffect(() => { if (moreUsed) setMoreOpen(true); }, [moreUsed]);
   // v10 creation in four steps. Every field stays mounted, so the server draft keeps working
   // exactly as before; only the visible step changes.
   const [step, setStep] = useState(0);
   const [stepProblem, setStepProblem] = useState("");
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
-  const complete = [mediaIds.length > 0, curated || (Boolean(narration) && !knownTooShort && !allowanceNote?.blocked), Boolean(collectionId && place && rights), false];
-  const stepMessages = ["Choose at least one photo or clip to continue.", allowanceNote?.blocked ? allowanceNote.text : `Choose a spoken explanation of at least ${minimum} seconds to continue.`, "Choose a collection and a place, and confirm you have permission to share, to continue."];
+  const complete = [mediaIds.length > 0, curated || (Boolean(narration) && !knownTooShort && !allowanceNote?.blocked), Boolean(place && rights), false];
+  // Files keep uploading while the member goes on to the next step (M-174).
+  const passable = [complete[0] || photoActivity === "uploading", complete[1] || voiceActivity === "uploading", complete[2]];
+  const uploading = photoActivity === "uploading" || voiceActivity === "uploading";
+  const stepMessages = ["Choose at least one photo or clip to continue.", allowanceNote?.blocked ? allowanceNote.text : `Choose a spoken explanation of at least ${minimum} seconds to continue.`, "Choose a place, and confirm you have permission to share, to continue."];
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
     document.getElementById("studio-step-" + step)?.focus();
   }, [step]);
   function go(next: number) {
-    if (next > step && !complete.slice(0, next).every(Boolean)) { setStepProblem(stepMessages[complete.findIndex(done => !done)] ?? ""); return; }
+    if (next > step && !passable.slice(0, next).every(Boolean)) { setStepProblem(stepMessages[passable.findIndex(done => !done)] ?? ""); return; }
     setStepProblem(""); moved.current = true; setStep(next);
   }
-  const selectedCollection = options.find(item => item.id === collectionId);
+  // Nothing chosen means the member's own "My work", which the server makes with a first post.
+  const ownWork = ownWorkCollection(options);
+  const selectedCollection = collectionId ? options.find(item => item.id === collectionId) : ownWork;
+  const collectionLabel = selectedCollection?.name ?? (collectionId ? "Your last collection" : OWN_WORK_COLLECTION);
+  const collectionLimited = Boolean(selectedCollection?.visibility && selectedCollection.visibility !== "public");
+  const samePlace = Boolean(place && place.id === start.current.place?.id);
 
   async function addCollection() {
     if (status !== "authenticated" || !collectionName.trim() || collectionBusy) return;
@@ -351,8 +422,8 @@ function StudioContent() {
     // Pressing Enter in an earlier step moves on instead of publishing unseen.
     if (step !== 3) { go(Math.min(step + 1, 3)); return; }
     if (status !== "authenticated" || busy || !session!.capabilities.publishing) return;
-    if (!mediaIds.length || (!curated && !narration) || (narrationId && !narration) || knownTooShort || allowanceNote?.blocked || !collectionId || !place || !rights) {
-      setIssue(curated ? "Choose your media, a collection and an approved town or area, then confirm permission." : "Choose your media, a qualifying spoken explanation, a collection and an approved town or area, then confirm permission."); return;
+    if (!mediaIds.length || (!curated && !narration) || (narrationId && !narration) || knownTooShort || allowanceNote?.blocked || !place || !rights || uploading) {
+      setIssue(uploading ? "Your files are still uploading. Submit when they have finished." : curated ? "Choose your media and an approved town or area, then confirm permission." : "Choose your media, a qualifying spoken explanation and an approved town or area, then confirm permission."); return;
     }
     if (details.stylingCredit?.kind === "other" && !details.stylingCredit.name.trim()) { setIssue("Enter a name for the credit or choose No credit."); return; }
     const curatedFields = curated ? {
@@ -367,7 +438,7 @@ function StudioContent() {
       ...(details.stylingCredit ? { stylingCredit: details.stylingCredit.kind === "self" ? { kind: "self" } : { kind: "other", name: details.stylingCredit.name.trim() } } : {}),
       ...(narrationId && details.transcript.trim() ? { transcript: details.transcript.trim() } : {}),
     };
-    const body = { collectionId, domainId, placeId: place.id, mediaIds, narrationId: narrationId || null, narrationVisibility: visibility, caption: caption.trim(), privateContext: privateContext.trim(), rightsConfirmed: true, ...curatedFields, ...detailFields };
+    const body = { collectionId: collectionId || null, domainId, placeId: place.id, mediaIds, narrationId: narrationId || null, narrationVisibility: visibility, caption: caption.trim(), privateContext: privateContext.trim(), rightsConfirmed: true, ...curatedFields, ...detailFields };
     const encoded = JSON.stringify(body);
     if (request.current?.payload !== encoded) request.current = { payload: encoded, id: crypto.randomUUID() };
     const operation = new AbortController(); operations.current.add(operation);
@@ -404,29 +475,30 @@ function StudioContent() {
   const draftText = draftState === "loading" ? "Opening your draft…" : draftState === "saving" ? "Saving draft…" : draftState === "failed" ? (draftProblem === "load" ? "Could not open your draft." : "Could not save this draft.") : draftState === "conflict" ? (conflictDraft ? "This draft changed in another tab." : "This draft was discarded in another tab.") : draftVersion > 0 && draftMark === baseline.current ? "Draft saved" : "Not saved yet";
   const draftTone = draftState === "failed" || draftState === "conflict" ? "is-problem" : draftState === "saving" || draftState === "loading" ? "is-busy" : draftVersion > 0 && draftMark === baseline.current ? "is-saved" : "";
   const summary = [
-    { label: "Photos and clips", step: 0, value: mediaIds.length ? `${mediaIds.length} chosen` : "None yet", done: complete[0] },
-    { label: "Spoken explanation", step: 1, value: narration ? (narration.fileName || "Recording") + (typeof narration.durationSeconds === "number" ? " · " + Math.round(narration.durationSeconds) + " sec" : "") : curated ? "Optional" : "Missing", done: complete[1] },
-    { label: "Collection and place", step: 2, value: [selectedCollection?.name, place?.name].filter(Boolean).join(" · ") || "Missing", done: complete[2] },
+    { label: "Photos and clips", step: 0, value: photoActivity === "uploading" ? "Uploading…" : mediaIds.length ? `${mediaIds.length} chosen` : "None yet", done: complete[0] },
+    { label: "Spoken explanation", step: 1, value: voiceActivity === "uploading" ? "Uploading…" : narration ? (narration.fileName || "Recording") + (typeof narration.durationSeconds === "number" ? " · " + Math.round(narration.durationSeconds) + " sec" : "") : curated ? "Optional" : "Missing", done: complete[1] },
+    { label: "Collection and place", step: 2, value: place ? `${collectionLabel} · ${place.name}` : "Choose a place", done: complete[2] },
   ];
   const thumbs = (items: MediaItem[], size: "small" | "large") => <div className={"st-thumbs st-thumbs-" + size} data-count={Math.min(items.length, 4)}>{items.slice(0, 4).map((item, index) => <span key={item.id} className="st-thumb">{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}{index === 3 && items.length > 4 ? <b>+{items.length - 4}</b> : null}</span>)}</div>;
 
   return <div className="ct-page ct-composer st-page"><header className="ct-heading ct-type-studio st-head"><div><span className="ct-eyebrow">Studio</span><h1>Create a post</h1><p>There’s more to the look. Add your media, tell the story and place it in the world.</p></div><Link className="cc-pill st-head-link" href="/library/">Open your library</Link></header>
     {!session!.capabilities.publishing && <p className="ct-info">Posting is temporarily unavailable. You can still visit your library.</p>}
     <div className="st-layout"><form className="st-main" onSubmit={event => void submit(event)}><fieldset className="ct-form-fields" disabled={status !== "authenticated" || busy || !session!.capabilities.publishing}>
-      <nav className="st-steps" aria-label="Publishing steps">{STEPS.map((label, index) => <button key={label} type="button" aria-current={index === step ? "step" : undefined} data-done={complete[index] ? "" : undefined} disabled={index > step && !complete.slice(0, index).every(Boolean)} onClick={() => go(index)}><span aria-hidden="true">{complete[index] ? "✓" : index + 1}</span>{label}{complete[index] ? <span className="ct-sr"> (done)</span> : null}</button>)}</nav>
-      <section className="ct-form-section st-card" hidden={step !== 0}><div className="ct-step-heading"><span>01</span><div><h2 id="studio-step-0" tabIndex={-1}>Start with the visual</h2><p>Upload a photo or clip, or choose from your library. Up to {mediaLimit}.</p></div></div>
+      <nav className="st-steps" aria-label="Publishing steps">{STEPS.map((label, index) => <button key={label} type="button" aria-current={index === step ? "step" : undefined} data-done={complete[index] ? "" : undefined} disabled={index > step && !passable.slice(0, index).every(Boolean)} onClick={() => go(index)}><span aria-hidden="true">{complete[index] ? "✓" : index + 1}</span>{label}{complete[index] ? <span className="ct-sr"> (done)</span> : null}</button>)}</nav>
+      <section className="ct-form-section st-card" hidden={step !== 0}><div className="ct-step-heading"><span>01</span><div><h2 id="studio-step-0" tabIndex={-1}>Start with the visual</h2><p>Take or choose photos and clips, up to {mediaLimit}. New ones go on your post by themselves.</p></div></div>
         {sharedNote && <p className="ct-info" role="status">{sharedNote}</p>}
-        <UploadPanel onUploaded={library.reload} camera incoming={shared} />
+        <UploadPanel onUploaded={(item, file) => arrived(item, false, file)} camera incoming={shared} room={mediaLimit - mediaIds.length} onActivity={setPhotoActivity} />
+        {mediaNote && <p className="ct-info" role="status">{mediaNote}</p>}
         {library.loading && !library.data ? <Loading text="Opening your media…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <>
           <div className="ct-select-heading st-pick-head"><span>Your photos & clips</span>{visuals.length > 0 && <span className={"st-count" + (mediaIds.length ? " is-on" : "")} role="status">{mediaIds.length} of {mediaLimit} chosen.{mediaIds.length >= mediaLimit ? " Clear one to choose another." : ""}</span>}<button type="button" className="ct-text-button" onClick={library.reload}>Refresh</button></div>
-          {!visuals.length ? <p className="ct-muted st-empty">Upload a photo or video above. Files appear here after their upload is confirmed.</p> : <div className="ct-asset-choices st-tiles">{visuals.map(item => { const order = mediaIds.indexOf(item.id); return <label className={"ct-asset-choice st-tile" + (order >= 0 ? " selected" : "")} key={item.id}><input type="checkbox" checked={mediaIds.includes(item.id)} disabled={!mediaIds.includes(item.id) && mediaIds.length >= mediaLimit} onChange={event => setMediaIds(ids => event.target.checked ? (ids.length >= mediaLimit ? ids : [...ids, item.id]) : ids.filter(id => id !== item.id))} />{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span className="ct-asset-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span className="st-tile-mark" aria-hidden="true">{order >= 0 ? order + 1 : ""}</span><span className="st-tile-text"><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>; })}</div>}
+          {!visuals.length ? <p className="ct-muted st-empty">Nothing here yet. Add a photo or video above.</p> : <div className="ct-asset-choices st-tiles">{visuals.map(item => { const order = mediaIds.indexOf(item.id); return <label className={"ct-asset-choice st-tile" + (order >= 0 ? " selected" : "")} key={item.id}><input type="checkbox" checked={mediaIds.includes(item.id)} disabled={!mediaIds.includes(item.id) && mediaIds.length >= mediaLimit} onChange={event => setMediaIds(ids => event.target.checked ? (ids.length >= mediaLimit ? ids : [...ids, item.id]) : ids.filter(id => id !== item.id))} />{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span className="ct-asset-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span className="st-tile-mark" aria-hidden="true">{order >= 0 ? order + 1 : ""}</span><span className="st-tile-text"><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>; })}</div>}
         </>}
         {selectedMedia.length > 0 && <details className="ct-context st-describe" open={Object.keys(descriptions).length > 0}><summary>Describe your photos and clips <span>Optional · helps people using screen readers</span></summary>
           {selectedMedia.map((item, index) => <label className="ct-field st-describe-row" key={item.id}>{item.kind === "image" && item.url ? <img src={item.url} alt="" /> : <span className="st-describe-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span>{item.kind === "video" ? "Clip" : "Photo"} {index + 1} description<textarea rows={2} maxLength={500} value={descriptions[item.id] ?? ""} onChange={event => { const text = event.target.value; setDescriptions(current => ({ ...current, [item.id]: text })); }} placeholder="Describe the shape, texture and details someone would see." /></span></label>)}
         </details>}
       </section>
       <section className="ct-form-section st-card" hidden={step !== 1}><div className="ct-step-heading"><span>02</span><div><h2 id="studio-step-1" tabIndex={-1}>Tell the story</h2><p>{curated ? `Narration is optional for curated accounts. If you add one, it must be at least ${minimum} seconds.` : `Add a separate spoken explanation of at least ${minimum} seconds.`}</p></div></div>
-        <NarrationRecorder minimum={minimum} onUploaded={item => { library.reload(); changeNarration(item.id); }} />
+        <NarrationRecorder minimum={minimum} chosenId={narrationId} onUploaded={item => arrived(item, true)} onActivity={setVoiceActivity} />
         <div className="st-or" aria-hidden="true"><span>or</span></div>
         <label className="ct-field">Choose a recording from your library<select value={narrationId} onChange={event => changeNarration(event.target.value)} required={!curated}><option value="">{curated ? "No narration" : "Choose a new audio recording"}</option>{available.filter(item => item.kind === "audio" && !item.usedAsNarration).map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
         {knownTooShort && <p className="ct-error-text" role="alert">This recording is shorter than {minimum} seconds. Choose a longer explanation.</p>}
@@ -442,23 +514,26 @@ function StudioContent() {
         </details>}
         <p className="ct-field-note st-fine">Each recording belongs to one post only and cannot be downloaded. Public audio appears with an equivalent transcript. Your recording will be checked before the post becomes public.</p>
       </section>
-      <section className="ct-form-section st-card" hidden={step !== 2}><div className="ct-step-heading"><span>03</span><div><h2 id="studio-step-2" tabIndex={-1}>Give it a place</h2><p>Keep related posts together and select the town, neighbourhood or area associated with this post.</p></div></div>
+      <section className="ct-form-section st-card" hidden={step !== 2}><div className="ct-step-heading"><span>03</span><div><h2 id="studio-step-2" tabIndex={-1}>Give it a place</h2><p>Check where this look was done and confirm you may share it. The rest is optional.</p></div></div>
+        <div className="st-group"><h3 className="st-group-title">Place</h3><PlacePicker value={place} onChange={setPlace} allowProvisional />{samePlace && <p className="ct-field-note">Filled in from your last post. Change it if this one is from somewhere else.</p>}</div>
+        <div className="st-group"><h3 className="st-group-title">Collection</h3>
+          <label className="ct-field">Collection<select value={selectedCollection?.id ?? collectionId} onChange={event => setCollectionId(event.target.value)}>{!ownWork && <option value="">{OWN_WORK_COLLECTION} (made for you)</option>}{collectionId && !selectedCollection && <option value={collectionId}>{collectionLabel}</option>}{options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          {collectionLimited && <p className="ct-field-note">This collection is not public, so only the people who can see it will see this post.</p>}
+          {collections.error && <Problem message={collections.error} retry={collections.reload} />}
+          <details className="ct-context"><summary>Create a collection</summary><div className="ct-inline-form"><label className="ct-field">Collection name<input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} /></label><button className="ct-button ct-button-soft" type="button" disabled={collectionBusy || !collectionName.trim()} onClick={() => void addCollection()}>{collectionBusy ? "Creating…" : "Add collection"}</button></div>{collectionError && <p className="ct-error-text" role="alert">{collectionError}<PlanHint message={collectionError} /></p>}</details>
+        </div>
         <div className="st-group"><h3 className="st-group-title">About this look</h3>
           <label className="ct-field">Post title <span className="ct-optional">Optional</span><input value={details.title} maxLength={100} onChange={event => changeDetails({ title: event.target.value })} placeholder="e.g. Shoulder-length copper twists" /></label>
         <label className="ct-field">Caption <span className="ct-optional">Optional</span><textarea rows={3} maxLength={5000} value={caption} onChange={event => setCaption(event.target.value)} placeholder="Tell people about this look. Add any #tags you use." /></label>
+          <details className="ct-context" open={moreOpen} onToggle={event => setMoreOpen(event.currentTarget.open)}><summary>Style, content domain and credit <span>Optional</span></summary>
           <div className="st-pair">
             <label className="ct-field">Style category <span className="ct-optional">Optional</span><select value={details.styleCategory} onChange={event => changeDetails({ styleCategory: event.target.value })}><option value="">Choose a category</option>{styleCategories.map(item => <option key={item}>{item}</option>)}</select></label>
             <label className="ct-field">Content domain<select value={domainId} disabled={openDomains.length < 2} aria-describedby={openDomains.length < 2 ? "st-domain-note" : undefined} onChange={event => setDomainChoice(event.target.value)}>{openDomains.map(domain => <option key={domain.id} value={domain.id}>{domain.name}</option>)}</select>{openDomains.length < 2 && <small id="st-domain-note" className="ct-field-note">{openDomains[0]!.name} is the only domain open for now.</small>}</label>
           </div>
           <label className="ct-field">Credit <span className="ct-optional">Optional · public</span><select value={details.stylingCredit?.kind ?? ""} onChange={event => { const kind = event.target.value; changeDetails({ stylingCredit: kind === "self" ? { kind: "self" } : kind === "other" ? { kind: "other", name: "" } : null }); }}><option value="">No credit</option><option value="self">{account.displayName} (this account)</option><option value="other">Someone else</option></select></label>
-          {details.stylingCredit?.kind === "other" && <label className="ct-field">Name to credit<input value={details.stylingCredit.name} maxLength={100} required autoComplete="off" onChange={event => changeDetails({ stylingCredit: { kind: "other", name: event.target.value } })} /><small className="ct-field-note">Use the name they agree to share. The post will still say “Posted by {account.displayName}”.</small></label>}
+          {details.stylingCredit?.kind === "other" && <label className="ct-field">Name to credit<input value={details.stylingCredit.name} maxLength={100} aria-required="true" autoComplete="off" onChange={event => changeDetails({ stylingCredit: { kind: "other", name: event.target.value } })} /><small className="ct-field-note">Use the name they agree to share. The post will still say “Posted by {account.displayName}”.</small></label>}
+          </details>
         </div>
-        <div className="st-group"><h3 className="st-group-title">Collection</h3>
-          <label className="ct-field">Collection<select required value={collectionId} onChange={event => setCollectionId(event.target.value)}><option value="">Choose a collection</option>{options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-          {collections.error && <Problem message={collections.error} retry={collections.reload} />}
-          <details className="ct-context"><summary>Create a collection</summary><div className="ct-inline-form"><label className="ct-field">Collection name<input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} /></label><button className="ct-button ct-button-soft" type="button" disabled={collectionBusy || !collectionName.trim()} onClick={() => void addCollection()}>{collectionBusy ? "Creating…" : "Add collection"}</button></div>{collectionError && <p className="ct-error-text" role="alert">{collectionError}<PlanHint message={collectionError} /></p>}</details>
-        </div>
-        <div className="st-group"><h3 className="st-group-title">Place</h3><PlacePicker value={place} onChange={setPlace} allowProvisional /></div>
         <label className="ct-check st-option"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} required /><span>I have permission to share this media and recording, including permission from people who appear in them.</span></label>
       </section>
       <section className="ct-form-section ct-submit-section st-card" hidden={step !== 3}><div className="ct-step-heading"><span>04</span><div><h2 id="studio-step-3" tabIndex={-1}>Review your post</h2><p>Check everything before it goes live. You can go back to any step.</p></div></div>
@@ -468,7 +543,7 @@ function StudioContent() {
           <div><dt>Spoken explanation</dt><dd>{narration ? (narration.fileName || "Recording") + (typeof narration.durationSeconds === "number" ? " · " + Math.round(narration.durationSeconds) + " sec" : "") + (visibility === "private" ? " · private playback" : " · public, with transcript") : curated ? "None (optional for curated accounts)" : "Missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(1)}>Edit<span className="ct-sr"> spoken explanation</span></button></dd></div>
           {details.title.trim() && <div><dt>Title</dt><dd>{details.title.trim()}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> title</span></button></dd></div>}
           <div><dt>Caption</dt><dd>{caption.trim() || "No caption"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> caption</span></button></dd></div>
-          <div><dt>Collection</dt><dd>{selectedCollection?.name ?? "Missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> collection</span></button></dd></div>
+          <div><dt>Collection</dt><dd>{collectionLabel}{collectionLimited ? " · not public" : ""}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> collection</span></button></dd></div>
           <div><dt>Post location</dt><dd>{place ? [place.name, place.parentName].filter(Boolean).join(", ") : "Missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> post location</span></button></dd></div>
           {details.styleCategory && <div><dt>Style</dt><dd>{details.styleCategory}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> style</span></button></dd></div>}
           {details.stylingCredit && <div><dt>Credit</dt><dd>{details.stylingCredit.kind === "self" ? account.displayName : details.stylingCredit.name.trim() || "Name missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> credit</span></button></dd></div>}
@@ -479,12 +554,14 @@ function StudioContent() {
         {issue && <Problem message={issue} />}
         <div className="st-fine-block"><p className="ct-field-note">Posts must follow the <a href="/rules/" target="_blank" rel="noopener">community rules<span className="sf-sr"> (opens in a new tab, so your draft stays open)</span></a>: only your own or permitted media, no misleading AI images and no unsafe hair or beauty claims.</p><p className="ct-field-note">Your post goes live as soon as its media checks pass. Its article is written in the background from your narration, and we let you know when it is ready to check.</p><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload. Discarding a draft does not delete library files. <button className="ct-text-button st-discard" type="button" onClick={() => void discardDraft()}>Discard draft</button></p></div>
       </section>
+      {step !== 0 && photoActivity !== "idle" && <p className="ct-info st-upload-note" role="status">{photoActivity === "uploading" ? "Your photos and clips are still uploading. You can carry on." : <>A photo or clip has not finished uploading. <button className="ct-text-button" type="button" onClick={() => go(0)}>Go back to it</button></>}</p>}
+      {step !== 1 && voiceActivity !== "idle" && <p className="ct-info st-upload-note" role="status">{voiceActivity === "uploading" ? "Your recording is still uploading. You can carry on." : <>Your recording is not on this post yet. <button className="ct-text-button" type="button" onClick={() => { setStepProblem(""); moved.current = true; setStep(1); }}>Go back to it</button></>}</p>}
       {stepProblem && <p className="ct-error-text st-problem" role="alert">{stepProblem}<PlanHint message={stepProblem} /></p>}
       <div className="ct-actions ct-step-actions st-bar">
         {step > 0 ? <button className="ct-button ct-button-soft" type="button" onClick={() => go(step - 1)}>Back</button> : <span />}
         <span className={"st-draft " + draftTone} role="status">{draftText}</span>
         {/* Separate keys: React must not turn the clicked Continue button into Submit mid-click, or the form would publish. */}
-        {step < 3 ? <button key="continue" className="ct-button" type="button" onClick={() => go(step + 1)}>Continue</button> : <button key="submit" className="ct-button st-submit" type="submit" disabled={busy || !mediaIds.length || (!curated && !narrationId) || !collectionId || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : "Submit post"}</button>}
+        {step < 3 ? <button key="continue" className="ct-button" type="button" onClick={() => go(step + 1)}>Continue</button> : <button key="submit" className="ct-button st-submit" type="submit" disabled={busy || uploading || !mediaIds.length || (!curated && !narrationId) || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : uploading ? "Waiting for your files…" : "Submit post"}</button>}
       </div>
     </fieldset></form>
     <aside className="st-aside" aria-label="Your post so far">

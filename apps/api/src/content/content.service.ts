@@ -433,6 +433,21 @@ export class ContentService {
     });
   }
 
+  /**
+   * The collection a post goes in when the member chose none (M-174), so a first post never
+   * meets an empty required list. It is made with the post: a refused post leaves nothing behind.
+   */
+  private async ownWorkCollection(client: SqlClient, accountId: string) {
+    const made = await client.query<{ id: string }>(
+      'INSERT INTO collections(id,account_id,name) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id', [randomUUID(), accountId, OWN_WORK_COLLECTION],
+    );
+    const found = made.rows[0] ?? (await client.query<{ id: string }>(
+      'SELECT id FROM collections WHERE account_id=$1 AND lower(name)=lower($2) AND deleted_at IS NULL', [accountId, OWN_WORK_COLLECTION],
+    )).rows[0];
+    if (!found) throw new ConflictException('Your collections changed while you were posting. Submit again.');
+    return found.id;
+  }
+
   async createPost(account: ActingAccount, value: unknown) {
     const managed = await this.isManaged(this.db, account.accountId);
     const input = parsePostInput(value, { managed });
@@ -451,8 +466,9 @@ export class ContentService {
         return { post: await this.readPost(client, previous.rows[0].id, account.accountId) };
       }
       await enforceWriteLimit(client, account, 'post');
+      const collectionId = input.collectionId ?? await this.ownWorkCollection(client, account.accountId);
       const collection = await client.query<{ id: string }>(
-        'SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR SHARE', [input.collectionId, account.accountId],
+        'SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL FOR SHARE', [collectionId, account.accountId],
       );
       if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
       await assertOpenDomain(client, input.domainId);
@@ -496,7 +512,7 @@ export class ContentService {
           caption,private_context,narration_asset_id,narration_visibility,rights_confirmed_by,allow_public_narration_reuse,status,hashtags,requested_published_at,
           title,style_category,styling_credit,styling_credit_self,creator_transcript)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'processing',$14,$15,$16,$17,$18,$19,$20)`,
-        [id, account.accountId, input.clientRequestId, requestFingerprint, input.collectionId, input.domainId,
+        [id, account.accountId, input.clientRequestId, requestFingerprint, collectionId, input.domainId,
           input.placeId, input.caption, input.privateContext, input.narrationId, input.narrationVisibility, account.identityId, false,
           input.hashtags, input.publishedAt, input.details.title, input.details.styleCategory,
           input.details.stylingCredit?.kind === 'other' ? input.details.stylingCredit.name : null, input.details.stylingCredit?.kind === 'self',
@@ -2293,8 +2309,31 @@ export class ContentService {
   }
 
   async readDraft(account: ActingAccount) {
-    const row = await this.db.query<DraftRow>(draftSelectSql, [account.accountId]);
-    return { draft: row.rows[0] ? await this.presentDraft(this.db, account.accountId, row.rows[0]) : null };
+    const [row, start] = await Promise.all([
+      this.db.query<DraftRow>(draftSelectSql, [account.accountId]),
+      this.draftStart(account.accountId),
+    ]);
+    return { draft: row.rows[0] ? await this.presentDraft(this.db, account.accountId, row.rows[0]) : null, start };
+  }
+
+  /**
+   * What a new draft starts with (M-174): the collection and place of this account's newest
+   * post, when both can still be used. Nothing new is stored, and only the owner reads it.
+   */
+  private async draftStart(accountId: string) {
+    const found = await this.db.query<{ collection_id: string | null; place_id: string | null; name: string | null; parent_name: string | null; country_code: string | null; status: string | null }>(
+      `SELECT c.id AS collection_id,l.id AS place_id,l.name,l.parent_name,l.country_code,l.status
+       FROM (SELECT p.collection_id,p.place_id FROM posts p WHERE p.account_id=$1 AND p.status NOT IN ('failed','removed','deleted')
+             ORDER BY p.created_at DESC,p.id DESC LIMIT 1) last
+       LEFT JOIN collections c ON c.id=last.collection_id AND c.account_id=$1 AND c.deleted_at IS NULL
+       LEFT JOIN places l ON l.id=last.place_id AND l.is_fine AND (l.status='approved' OR (l.status='pending'
+         AND EXISTS (SELECT 1 FROM place_requests r WHERE r.provisional_place_id=l.id AND r.account_id=$1 AND r.status='pending')))`, [accountId],
+    );
+    const row = found.rows[0];
+    return {
+      collectionId: row?.collection_id ?? null,
+      place: row?.place_id ? { id: row.place_id, name: row.name!, parentName: row.parent_name, countryCode: row.country_code!.trim(), ...(row.status === 'pending' ? { provisional: true } : {}) } : null,
+    };
   }
 
   async saveDraft(account: ActingAccount, value: unknown) {
@@ -2385,6 +2424,9 @@ export class ContentService {
     };
   }
 }
+
+/** Made for a member's first post when they chose no collection (M-174). */
+export const OWN_WORK_COLLECTION = 'My work';
 
 const draftSelectSql = 'SELECT generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,details,updated_at FROM post_drafts WHERE account_id=$1';
 

@@ -14,7 +14,8 @@ export type OfferingKind = 'product' | 'service';
 
 export interface PostInput {
   clientRequestId: string;
-  collectionId: string;
+  /** Null: the member did not choose one, so the post goes in their own "My work" collection (M-174). */
+  collectionId: string | null;
   /** A reference domain id; the service checks it is switched on and ready (M-110). */
   domainId: string;
   placeId: string;
@@ -171,7 +172,7 @@ export function parsePostInput(value: unknown, options: { managed?: boolean; now
   if (body.rightsConfirmed !== true) throw new ContentValidationError('Confirm that you have permission to publish this media and recording.');
   return {
     clientRequestId: textInput(body.clientRequestId, 'Submission reference', 128),
-    collectionId: uuidInput(body.collectionId, 'Collection'),
+    collectionId: body.collectionId === undefined || body.collectionId === null || body.collectionId === '' ? null : uuidInput(body.collectionId, 'Collection'),
     domainId,
     placeId: uuidInput(body.placeId, 'Locality'),
     mediaIds,
