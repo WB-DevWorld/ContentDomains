@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 00:32 Ghana time (UTC)
+**Last updated:** 25 Dec 2026, 00:46 Ghana time (UTC)
 **Other teams' repositories last read:** 25 Dec 2026, 00:32
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -177,6 +177,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 00:46.** Both sites healthy; no change since 00:32.
 - **25 Dec, 00:32.** All teams' repositories read at 00:32; both sites healthy. ERPNext updates staging today from 06:00 (PIM 0.33.1, Bridge 0.27.2). PRs 299 and 304 still wait for Tool Tracker's build on shared staging.
 - **25 Dec, 00:16.** Both sites healthy. The nightly clean-up freed about 19 GB: shared staging has 29 GB free. Tool Tracker builds first; PRs 299 and 304 follow.
 - **25 Dec, 00:01.** Both sites healthy; all teams' repositories read at 00:01. Ready behind PRs 299 and 304: a repair so that ERPNext's new formatted descriptions read well on our product pages; it needs the owner's yes and should reach matlao.com before ERPNext's update on Sunday.
