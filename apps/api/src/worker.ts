@@ -438,8 +438,7 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
  await withJobLease(db,job,async client=>{
   const current=await client.query<{article_status:string|null;article:string|null;creator_locked_at:Date|null;version:number;status:string}>('SELECT article_status,article,creator_locked_at,version,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
   const live=current.rows[0];
-  // Deleted while the writer worked: its text is erased and must not come back (M-177).
-  if(!live||live.status==='deleted'||live.article_status!=='writing')return;
+  if(!live||live.article_status!=='writing')return;
   // The cost ledger shown in admin settings. Estimates only; the provider bill is authoritative.
   const labels=enrichment?.labels;
   if(labels){
@@ -449,6 +448,8 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[postId,result.kind==='publish'?'published':'review',labels.transcribeProvider,labels.transcribeModel,labels.writerProvider,labels.writerModel,
     usage.audioSeconds,usage.inputTokens,usage.outputTokens,articleCost(settings,labels.writerModel,usage)]);
   }
+  // Deleted while the writer worked: its text is erased and must not come back (M-177).
+  if(live.status==='deleted')return;
   // The creator's own transcript, when given in Studio (M-105), is the one shown with the recording.
  const transcript=unnarrated?null:result.transcript;
   // Someone wrote the article by hand while the writer worked: keep theirs.
@@ -500,12 +501,13 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
  await withJobLease(db,job,async client=>{
   const current=await client.query<{version:number;creator_locked_at:Date|null;article_regeneration:string|null;status:string}>('SELECT version,creator_locked_at,article_regeneration,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
   const live=current.rows[0];
-  if(!live||live.status==='deleted'||live.article_regeneration!=='pending')return;
+  if(!live||live.article_regeneration!=='pending')return;
   if(live.creator_locked_at&&!exempt&&!(await managerRequest())){await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1",[postId,'The creator approved or edited this article first.']);return;}
   const labels=enrichment.labels;
   if(labels)await client.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)
    VALUES($1,$2,'none','none',$3,$4,0,$5,$6,$7)`,[postId,result.kind==='publish'?'published':'review',labels.writerProvider,labels.writerModel,result.usage.inputTokens,result.usage.outputTokens,
    articleCost(settings,labels.writerModel,{audioSeconds:0,...result.usage})]);
+  if(live.status==='deleted')return;
   if(result.kind!=='publish'){
    await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2,updated_at=now() WHERE id=$1",[postId,'The writer could not ground a new 300-word article from this material. The current article is unchanged.']);
    return;

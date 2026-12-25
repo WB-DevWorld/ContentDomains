@@ -809,7 +809,8 @@ export class BookingService {
         disputed: ['Booking reported', `The client says the seller did not show for ${name}. Matlao staff will check and may refund the fee.`],
       };
       if (message[status]) await notify(client, other, `booking:${status}:${id}`, message[status][0], message[status][1]);
-      await audit(client, account.identityId, account.accountId, `booking.${action}`, id, { side, reason: reason || null });
+      // Without the member's own words: they are on the booking, and audit records cannot be erased (M-177).
+      await audit(client, account.identityId, account.accountId, `booking.${action}`, id, { side });
       return updated;
     }).catch((error: unknown) => {
       if (isTimeTaken(error)) throw new ConflictException('You already confirmed another booking at that time. Decline this one and the client gets the whole fee back.');

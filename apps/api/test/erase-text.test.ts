@@ -5,9 +5,9 @@ import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { ContentService } from '../dist/content/content.service.js';
-import { ContentEngagementService } from '../dist/content/content.engagement.js';
+import { APPEAL_DAYS, ContentEngagementService } from '../dist/content/content.engagement.js';
 import { AccountDataService, purgeDueAccounts, DELETED_NAME } from '../dist/content/account-data.js';
-import { DeletionSettingsService, eraseOldText, TEXT_KEPT_DAYS } from '../dist/content/erase-text.js';
+import { DeletionSettingsService, APPEAL_WAIT_DAYS, eraseOldText, TEXT_KEPT_DAYS } from '../dist/content/erase-text.js';
 import { regenerateArticle, writeLiveArticle } from '../dist/worker.js';
 import { DEFAULT_WALLET_SETTINGS } from '../dist/wallet/wallet-ledger.js';
 
@@ -195,7 +195,10 @@ test('text of a deleted post or comment is erased after 30 days, not before, and
   await db.query("UPDATE post_comments SET deleted_at=deleted_at-interval '31 days' WHERE id=$1", [comment]);
   await db.query("INSERT INTO member_reports(id,account_id,target_kind,target_id,reason,details,status) VALUES($1,$2,'comment',$3,'other','Look','resolved')", [dismissed, friend.accountId, comment]);
   await db.query("INSERT INTO report_appeals(id,source,report_id,account_id,reason) VALUES($1,'member',$2,$3,'Please look again')", [randomUUID(), dismissed, friend.accountId]);
-  await db.query("UPDATE content_reports SET status='resolved'");
+  await db.query("UPDATE content_reports SET status='resolved',resolved_at=now()");
+  assert.equal(APPEAL_WAIT_DAYS, APPEAL_DAYS + 1);
+  assert.equal((await eraseOldText(db)).posts, 0, 'an appeal can still come');
+  await db.query("UPDATE content_reports SET resolved_at=now()-interval '9 days'");
   assert.deepEqual([(await eraseOldText(db)).comments, (await one(db, 'SELECT caption FROM posts WHERE id=$1', appealed)).caption], [0, 'A caption']);
   await db.query("UPDATE report_appeals SET status='kept'");
   const second = await eraseOldText(db);
@@ -291,16 +294,17 @@ test('an article that is being written while its post is erased is not put back 
     await db.query("UPDATE posts SET article=$2,article_status=$3,article_regeneration=$4,narration_transcript='Spoken words' WHERE id=$1", [id, kind === 'write-article' ? null : 'An article', kind === 'write-article' ? 'writing' : 'ready', kind === 'write-article' ? null : 'pending']);
     await db.query("INSERT INTO jobs(id,kind,payload,status,attempts,lease_token,locked_until) VALUES($1,$2,$3,'running',1,$4,now()+interval '5 minutes')", [job.id, kind, JSON.stringify(job.payload), job.lease_token]);
     let asked = 0;
-    const enrichment = { transcribe: async () => 'Spoken words', write: async () => {
+    const enrichment = { labels: { transcribeProvider: 'openai', transcribeModel: 'a', writerProvider: 'openai', writerModel: 'b' }, transcribe: async () => 'Spoken words', write: async () => {
       asked++;
       await new AccountDataService(db).requestDeletion(owner, { confirm: 'DELETE' });
       await makeDue(db, owner);
       assert.equal((await purgeDueAccounts(db)).length, 1);
-      return { article: words, grounded: true, keywords: ['kept'] };
+      return { article: words, grounded: true, keywords: ['kept'], usage: { inputTokens: 1, outputTokens: 1 } };
     } };
     const run = () => kind === 'write-article' ? writeLiveArticle(db, job as any, { enrichment: enrichment as any, readNarration: async () => new Uint8Array([1]) }) : regenerateArticle(db, job as any, { enrichment: enrichment as any });
     await run();
     await run();
+    assert.equal((await one(db, 'SELECT count(*)::int AS n FROM article_runs WHERE post_id=$1', id)).n, 1, 'what the writer cost is still counted');
     assert.equal(asked, 1, 'the second time nothing is sent to the writer');
     assert.deepEqual(await one(db, 'SELECT article,narration_transcript,article_keywords,(SELECT count(*)::int FROM article_versions WHERE post_id=p.id) AS versions FROM posts p WHERE id=$1', id), { article: null, narration_transcript: null, article_keywords: [], versions: 0 });
   }

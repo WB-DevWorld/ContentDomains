@@ -1032,7 +1032,7 @@ export class AdminService {
        WHERE kind IN ('publish-post','write-article','regenerate-article') AND (status IN ('pending','running','blocked') OR updated_at>now()-interval '24 hours')
        GROUP BY kind,status ORDER BY kind,status`);
     const articles = await client.query<{ writing: string; needs_staff: string }>(
-      "SELECT count(*) FILTER (WHERE article_status='writing')::text AS writing,count(*) FILTER (WHERE article_status='needs_staff' AND status='published')::text AS needs_staff FROM posts");
+      "SELECT count(*) FILTER (WHERE article_status='writing' AND status<>'deleted')::text AS writing,count(*) FILTER (WHERE article_status='needs_staff' AND status='published')::text AS needs_staff FROM posts");
     const limitRow = await client.query<{ value: ProviderLimit }>("SELECT value FROM platform_settings WHERE key='provider_limit'");
     const now = new Date();
     const rows = jobs.rows.map(row => ({ kind: row.kind, status: row.status, count: Number(row.count), oldest: row.oldest ? new Date(row.oldest).toISOString() : null }));
