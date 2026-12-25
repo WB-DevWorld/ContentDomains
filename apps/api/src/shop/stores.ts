@@ -1,7 +1,7 @@
 import type { Fetcher } from '../billing/woocommerce.js';
 import { wooConfig } from '../billing/woocommerce.js';
 import type { MedusaConfig } from './medusa.js';
-import { firstParagraph, fullText } from './plain-text.js';
+import { firstParagraph, fullText, shortText } from './plain-text.js';
 
 // Connected stores (M-117, owner 14 Dec 2026 20:43). Matlao sells from many WooCommerce and
 // Medusa stores at the same time, and every product appears in one catalogue. Each store
@@ -179,9 +179,9 @@ export function productFromWooStore(item: WooStoreProduct, store: ConnectedStore
   const categories = (item.categories ?? []).map((c) => plainText(c?.name, 80)).filter(Boolean).slice(0, 10);
   if (store.categories?.length && !categories.some((c) => store.categories!.includes(c.toLowerCase()))) return null;
   return {
-    id: `wcs-${store.key}-${item.id}`, title, description: firstParagraph(item.short_description || item.description, 220), category: categories[0] ?? 'Shop',
+    id: `wcs-${store.key}-${item.id}`, title, description: shortText(item.short_description, 220) || firstParagraph(item.description, 220), category: categories[0] ?? 'Shop',
     price: Math.round(price * 100) / 100, currency, stock: item.is_in_stock === false ? 0 : 99, image: images[0]?.src ?? null, pickup: false, sample: false,
-    images, details: fullText(item.description), sku: plainText(item.sku, 60) || null, attributes: [], categories, createdAt: null,
+    images, details: fullText(item.description) || fullText(item.short_description), sku: plainText(item.sku, 60) || null, attributes: [], categories, createdAt: null,
     store: { key: store.key, label: store.label, mode: 'redirect' }, outUrl: out.toString(),
   };
 }

@@ -46,7 +46,9 @@ function readRows(lines: string[]): string[] {
 
 /** A shop's HTML (WooCommerce, or ERPNext's through Medusa) as plain text with paragraph breaks kept; never rendered as HTML. */
 export function plainText(html: string | undefined, max: number): string {
-  const lines = startOf(html ?? '', LONGEST).replace(/[\u0001-\u0004]/g, '').replace(/<(?![a-z/!])/gi, '&lt;')
+  const source = startOf(html ?? '', LONGEST), end = source.lastIndexOf('>') + 1;
+  // A "<" that no ">" follows opens no tag. Read as one, thousands of them would each be searched to the end.
+  const lines = (source.slice(0, end) + source.slice(end).replace(/</g, '&lt;')).replace(/[\u0001-\u0004]/g, '').replace(/<(?![a-z/!])/gi, '&lt;')
     .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
     // Bold words and links sit inside a sentence: a space in their place would part a word from its comma.
     // They go first, because a bold "10³" arrives with the bold inside the power.
@@ -73,7 +75,8 @@ export function medusaText(value: unknown, max: number): string {
   if (typeof value !== 'string') return '';
   const source = startOf(value, LONGEST).replace(/<(?![a-z/!])/gi, '&lt;');
   const html = /<\/?(p|div|br|ul|ol|li|h[1-6]|table|blockquote)\b/i.test(source);
-  return decodeEntities(plainText(html ? source.replace(/\s+/g, ' ') : source, max)).split('\n').map((line) => line.trim()).filter(Boolean).join('\n');
+  // Signs are decoded before the text is cut: "&#8243;" is one letter to a reader, and half of it is none.
+  return decodeEntities(plainText(html ? source.replace(/\s+/g, ' ') : source, LONGEST)).split('\n').map((line) => line.trim()).filter(Boolean).join('\n').slice(0, max).trim();
 }
 
 /** A text that is too long ends after a whole word, with "…", so nobody reads half a word as a fault. */
@@ -84,7 +87,16 @@ export function wholeWords(text: string, max: number): string {
 }
 
 /** Everything the shop wrote about a product, for its page, up to a length a buyer still reads. */
-export const fullText = (value: unknown) => wholeWords(medusaText(value, 4100), 4000);
+export const fullText = (value: unknown) => wholeWords(medusaText(value, LONGEST), 4000);
+
+/**
+ * A WooCommerce short text for the shelf and the top of a page. It is often a list, and the page shows
+ * it nowhere else, so all its lines are kept: "Density: 130% · Length: 30 inches".
+ */
+export function shortText(value: unknown, max: number): string {
+  const lines = medusaText(value, 4000).split('\n').map((line) => line.replace(/^• /, '')).filter(Boolean);
+  return wholeWords(lines.reduce((all, line) => (!all ? line : `${all}${/[.!?:;,…]$/.test(all) ? ' ' : ' · '}${line}`), ''), max);
+}
 
 /**
  * The first paragraph, for the shelf and the top of a product page: whole words only. A heading or a
