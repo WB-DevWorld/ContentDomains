@@ -30,6 +30,7 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/admin/requests` | Page | [code](../../apps/web/src/app/admin/requests/page.tsx) |
 | `/admin/research` | Page | [code](../../apps/web/src/app/admin/research/page.tsx) |
 | `/admin/revenue` | Page | [code](../../apps/web/src/app/admin/revenue/page.tsx) |
+| `/admin/search-to-visit` | Page | [code](../../apps/web/src/app/admin/search-to-visit/page.tsx) |
 | `/admin/settings/ai` | Page | [code](../../apps/web/src/app/admin/settings/ai/page.tsx) |
 | `/admin/settings/articles` | Page | [code](../../apps/web/src/app/admin/settings/articles/page.tsx) |
 | `/admin/settings/keys` | Page | [code](../../apps/web/src/app/admin/settings/keys/page.tsx) |

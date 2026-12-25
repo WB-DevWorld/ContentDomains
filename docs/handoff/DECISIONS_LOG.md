@@ -2199,3 +2199,14 @@ The owner asked for everything that does not need them to be finished. These are
 - **Not reached:** first-visit scripts are still above the roadmap's 170 KB, because the framework alone is about 137 KB. Rankings still shows only its heading without scripts, because its country comes from the visitor's browser.
 - **From the independent review:** an answer that came inside the page gives way when the API says the item is gone (a removed post stayed after the browser's Back), and is asked again when the visitor turns out to be a member. Security-policy reports keep only the kind of page. An address without a valid code answers 404.
 - **Going back:** the web version before this one does not know `/looks/` or `/people/<name>-<code>/`, so links shared since would not open while it runs.
+
+### M-176 addendum · 25 December 2026 · One staff page from search to completed visit
+
+**Authority:** the same instruction, for the roadmap item "One staff page from search to completed visit", with weekly numbers without manual work. The definitions below are the agent's choice and open to change.
+
+- **Decision.** Admin › Search to visit shows the last full week, where people stop, and nine weeks side by side. It reads records Matlao already keeps, so nothing new is recorded about anyone, and nothing on the page names a member.
+- **A useful search** found something, and the same person opened a look or a profile, or started a booking, within 30 minutes. Results alone say nothing about whether they helped.
+- **A visit counts in the week it took place,** once marked completed. A new client is a first completed visit with that maker; a returning client had another completed visit on an earlier day, at most 60 days before.
+- **A booking counts as paid only when the right amount arrived in time.** A payment that did not match, or came after the time was given to someone else, is not a booking.
+- **Staff and curated accounts are left out on both sides,** as clients and as makers. Simulated bookings count only on a practice server, and the page says so there.
+- **The steps are counts, not one group of people followed through.** Guests are known for one day only (M-125), and following them longer would need a lasting identifier. That was left out.
