@@ -83,6 +83,7 @@ test('a part that failed or went quiet is a fault; one missed payment check is n
   assert.equal(signalFault(row({ name: 'release', expect_minutes: null, heard_at: new Date(0) }), now), null, 'nobody expects a release every day');
   assert.match(signalFault(row({ name: 'backup', state: 'failed', failures: 1, detail: 'exit 1' }), now)!, /backup failed: exit 1\./);
   assert.equal(signalFault(row({ name: 'money:shop', state: 'failed', failures: 1 }), now), null);
+  assert.match(signalFault(row({ name: 'erase-text', state: 'failed', failures: 2 }), now)!, /erasing of deleted text/);
   assert.match(signalFault(row({ name: 'money:shop', state: 'failed', failures: 2 }), now)!, /shop payments failed 2 times in a row/);
 });
 

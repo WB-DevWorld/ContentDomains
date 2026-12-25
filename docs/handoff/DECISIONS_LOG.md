@@ -2291,3 +2291,12 @@ The owner asked for everything that does not need them to be finished. These are
 ### M-178 addendum · 25 December 2026 · The WhatsApp line in the privacy notice
 
 **Authority:** the owner chose "Yes, add it" at 22:55 UTC on a question that showed the exact words. Section 3 of the privacy notice now says that a WhatsApp number is for the shop about an order and for clients who paid to book the member, is never on posts or profiles, and can be removed any time. The condition above that kept M-178 off matlao.com is met; a release there still needs the owner's typed approval. The notice is version 1.1 (M-177 raised it in the same package) and its date stays 26 December 2026; if an earlier version is in force on matlao.com before this line is, change the date in that release.
+
+### M-172 addendum · 25 December 2026 · What the review of the joined release found
+
+**Authority:** the owner's approval of M-172 for `main` and staging, 25 December 2026. These are repairs to it.
+
+- The merge check has no concurrency group any more, because GitHub cancels a waiting run when a third comes, and a cancelled run on the newest commit of `main` could hold back a release. Instead it reads again after writing and corrects itself.
+- The hourly erasing of deleted text (M-177) reports to Admin › Alerts like the payment checks.
+- After a restore, the removals step stops when the database knows of removal files and the storage has none of them. Before, an empty storage counted as "nothing to remove". When only some days are missing it goes on and names them, because the second copy is made once a day and often lacks the newest file. `--accept-missing-removals` is the way on when the files are lost for good.
+- The weekly rehearsal also tells the owner when it could not start.

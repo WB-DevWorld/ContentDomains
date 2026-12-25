@@ -95,6 +95,19 @@ export async function missingRemovals(db: Pick<Database, 'query'>, store: Remova
   return found.filter((item) => !known.has(item.id));
 }
 
+/**
+ * Compares the last 30 days this database copied removals out with the files that are there.
+ * `gone`: none of them is there, so the storage is empty or another one and "nothing is missing"
+ * would be wrong. `absent`: single days without a file. After a bucket was put back from the second
+ * copy that is usual for the newest day, because that copy is made once a day.
+ */
+export async function removalFiles(db: Pick<Database, 'query'>, store: RemovalStore): Promise<{ gone: boolean; absent: string[] }> {
+  const days = (await db.query<{ day: string }>(`SELECT DISTINCT to_char(at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day FROM removal_log WHERE exported_at IS NOT NULL ORDER BY day DESC LIMIT 30`)).rows.map((row) => row.day);
+  const absent: string[] = [];
+  for (const day of days) if (!(await store.read(day)).length) absent.push(day);
+  return { gone: days.length > 0 && absent.length === days.length, absent };
+}
+
 const subjectKey = (item: Pick<Removal, 'kind' | 'subject' | 'other'>) => `${item.kind}|${item.subject}|${item.other ?? ''}`;
 /**
  * Cancelled deletions first, so that none is carried out and a new request finds no open one. Then
@@ -288,13 +301,17 @@ export class RemovalKeeper {
  * For the operator, after a restore and before the site is opened again:
  *   node dist/removals.js --check   says how many removals this database does not know
  *   node dist/removals.js           removes them again, then says so
- * Ends with an error when the storage cannot be read or something could not be removed.
+ *   --accept-missing-files          goes on although no removal file is there: they are lost for good
+ * Ends with an error when the storage cannot be read, when the files are not there, or when something could not be removed.
  */
 async function main() {
   if (!storageConfigured()) throw new Error('The file storage is not set up here, so removals cannot be checked.');
   const db = new DatabaseService();
   try {
     const store = removalStore(storageClient(), process.env.B2_BUCKET!, process.env.APP_ORIGIN);
+    const files = await removalFiles(db, store);
+    if (files.gone && !process.argv.includes('--accept-missing-files')) throw new Error('The removal files are not in the file storage. Copy the files back first, then run this again. Only if they are lost for good: --accept-missing-files.');
+    if (files.absent.length) process.stderr.write(`NO REMOVAL FILE FOR ${files.absent.join(', ')}: check by hand what was removed from ${files.absent.at(-1)} on.\n`);
     const missing = await missingRemovals(db, store);
     if (process.argv.includes('--check')) { process.stdout.write(`REMOVALS ${missing.length ? 'BEHIND' : 'UP TO DATE'} missing=${missing.length}\n`); return; }
     const result = await applyRemovals(db, missing);
