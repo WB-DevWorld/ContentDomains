@@ -2074,3 +2074,26 @@ The owner asked for everything that does not need them to be finished. These are
 - **No website id on any server** until this change is merged and released to that server, and the privacy wording (pull request 300) is in force.
 - Alternative left out: keeping the rewrite and removing headers in the proxy configuration (Next.js rewrites cannot drop request headers; a route is simpler to test).
 
+## M-167 · 25 December 2026 · A seller's time belongs to one client at a time
+
+**Authority:** the owner's instruction on 25 December 2026 to solve the finding that two clients can pay for the same time, and to merge it. It covers this fix, its database change and its merge to `main`. It is not a release to matlao.com and does not open paid bookings there.
+
+- **Fault.** Nothing compared a new booking with the seller's other bookings, so two clients could pay for one time and the seller could confirm both.
+- **Decision.** A booking holds the seller's time from its start for the service's length, across all of the seller's services. An overlapping booking is refused before any payment. Bookings may touch: one can start as another ends.
+- **A service without a length holds one hour.** This is an engineering default (`DEFAULT_BOOKING_MINUTES`), not an owner rule.
+- **An unpaid booking holds its time only while its payment window is open** (30 minutes unless an admin changes it), plus 5 minutes so that a payment made in time but reported late keeps the time.
+- **A payment that arrives too late, when someone else has the time, is refunded in full.** The seller sees no booking and owes Matlao nothing for it.
+- **The database refuses it too** (migration 0127, trigger `bookings_time_free`). An exclusion constraint was left out: it needs a database extension Matlao does not install, and it would fail on a server that already holds such a pair. The seller can confirm one of an old pair and must decline the other.
+- **Not covered:** working hours, days off, travel time, and salons where several people work at once. Such a salon can take only one booking per time for now.
+
+## M-168 · 25 December 2026 · Explore finds who does a style in a place
+
+**Authority:** the owner's instruction on 25 December 2026 to fix the finding that "braider osu" finds nothing, and to merge it. It does not release matlao.com, and it adds no posts: matlao.com still has no public posts until members publish there.
+
+- **Fault.** All words of a search had to be in one field of a post, "braider" did not match "braids", and services were not searched at all.
+- **Decision.** Every word must match, but each may match a different thing: the text, the style, the collection, the author or seller, or the place. A word finds its other forms. A short list in `search-words.ts` joins trade words to the words posts use.
+- **Services come first in the results**, with the seller, places, price and, where the seller takes bookings, Book. Only services anyone may see, from sellers with at least one public post, because the seller's page opens only then.
+- **Nothing in the place asked for** shows results from the same town or, where coordinates are known, within about 10 km, and the page says so. A whole region is never called nearby. A word that is exactly a place's name means that place: "osu" is not Osun State. A search for a place alone is never widened.
+- **Free sellers' service pages open.** The page of a service that Free shows on the profile answered "not found" to everyone else; it now follows the same rule as the profile (M-131).
+- Kept from M-116: a search never reads every post. Migration 0128 adds the indexes for services.
+- Alternative left out: a separate search engine, which is another server to run for a catalogue this small.

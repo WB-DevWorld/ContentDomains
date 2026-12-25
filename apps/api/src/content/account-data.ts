@@ -138,7 +138,7 @@ export class AccountDataService {
     const bookingsAsSeller = await q(`SELECT id,offering_id AS "offeringId",offering_snapshot->>'name' AS service,mode,starts_at AS "startsAt",status,currency,fee_minor::float8 AS "feeMinor",
         matlao_fee_minor::float8 AS "matlaoFeeMinor",matlao_due_minor::float8 AS "matlaoDueMinor",fee_reason AS "feeReason",simulated,paid_at AS "paidAt",
         refund_status AS "refundStatus",cancel_reason AS "cancelReason",created_at AS "createdAt"
-      FROM bookings WHERE seller_account_id=$1 AND paid_at IS NOT NULL ORDER BY created_at`);
+      FROM bookings WHERE seller_account_id=$1 AND paid_at IS NOT NULL AND payment_status<>'time_taken' ORDER BY created_at`);
     const [bookingPayout] = await q(`SELECT business_name AS "businessName",settlement_kind AS "settlementKind",bank_name AS "bankName",account_last4 AS "accountLast4",
         mode,created_at AS "createdAt",updated_at AS "updatedAt" FROM booking_payouts WHERE account_id=$1`);
     const bookingBalance = await q(`SELECT kind,amount_minor::float8 AS "amountMinor",currency,note,booking_id AS "bookingId",created_at AS "createdAt"

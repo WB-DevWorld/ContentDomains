@@ -5,7 +5,7 @@ import Icon from "@/components/Icon";
 import { ShopSearchResults } from "./ShopRails";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import type { MediaItem, Page, Post, PublicPerson } from "./contracts";
+import type { MediaItem, Offering, Page, Post, PublicPerson } from "./contracts";
 import { allStyles, feedDomains, styleCategories, topicStyles } from "./domains";
 import { collectionPath, postPath, profilePath, routeReturnTo, safeMediaUrl } from "./mode";
 import { MorePosts, usePostPages } from "./post-pages";
@@ -18,13 +18,15 @@ import "./v10-explore.css";
 import { CuratedBadge } from "./Curated";
 import { useDataSaver } from "./data-saver";
 import { withoutSponsored } from "./promotion-rules";
+import { BookButton, BookingOptions, bookingMoney } from "./bookings-shared";
 import { SponsorBand, SponsoredLabel, interleave } from "./ads";
 import { promotionEvent, useViewabilityBeacon } from "./promotion-beacon";
 
 type ExplorePlace = { id: string; name: string; parentName?: string | null; countryCode: string };
 /** A paid slot (M-058): labelled "Sponsored", with a signed token for its viewability beacon. */
 type SponsoredSlot = { campaignId: string; token: string; promotedBy: { id: string; displayName: string } | null; viewability: { percent: number; ms: number }; post: Post };
-type ExplorePage = Page<Post> & { people: PublicPerson[]; places?: ExplorePlace[]; styleAvailable?: boolean; sponsored?: SponsoredSlot[]; sponsoredEvery?: number };
+/** M-168: services that match the words, and the place asked for when results come from around it. */
+type ExplorePage = Page<Post> & { services?: Offering[]; nearby?: { place: string }; people: PublicPerson[]; places?: ExplorePlace[]; styleAvailable?: boolean; sponsored?: SponsoredSlot[]; sponsoredEvery?: number };
 /** The style category a search names, for its sponsor band (M-132): the style filter, or a search for exactly that style. */
 const categoryOf = (style: string, q: string) => styleCategories.find(name => name.toLowerCase() === style.trim().toLowerCase() || name.toLowerCase() === q.trim().replace(/^#/, "").toLowerCase()) ?? "";
 
@@ -128,6 +130,25 @@ function SponsoredTile({ slot, returnTo, areaHref }: { slot: SponsoredSlot; retu
   </article>;
 }
 
+/** Services that match a search (M-168): what, who, where and how much, with the next step on the card. */
+function ServiceResults({ services }: { services: Offering[] }) {
+  if (!services.length) return null;
+  return <section className="ct-ex-services" aria-labelledby="explore-services"><h2 id="explore-services">Services</h2>
+    <BookingOptions offerings={services}><ul>{services.map(service => {
+      const image = service.media.find(item => item.kind === "image" && item.status === "ready" && item.url);
+      const places = [...new Set([service.place, ...service.serviceAreas].map(place => place.name))];
+      const offers = profilePath(service.owner.id) + "#products";
+      return <li key={service.id}>
+        {image ? <img src={safeMediaUrl(tileImageUrl(image))} alt="" width={72} height={72} loading="lazy" decoding="async" /> : <span className="ct-ex-service-blank" aria-hidden="true">{initials(service.owner.displayName)}</span>}
+        <div><h3><Link href={offers}>{service.name}</Link></h3>
+          <p>{service.owner.displayName} · {places.slice(0, 3).join(", ")}{places.length > 3 ? ` and ${places.length - 3} more` : ""}</p>
+          {(service.price || service.durationMinutes) && <p>{service.price ? "From " + bookingMoney(service.price.currency, service.price.minor) : ""}{service.price && service.durationMinutes ? " · " : ""}{service.durationMinutes ? `about ${service.durationMinutes} minutes` : ""}</p>}
+          <BookButton offering={service} />
+        </div>
+      </li>; })}</ul></BookingOptions>
+  </section>;
+}
+
 export function ConnectedExplore() {
   const router = useRouter();
   const search = useSearchParams();
@@ -158,6 +179,8 @@ export function ConnectedExplore() {
   // A sponsored post is not repeated in the organic results, on any loaded page.
   const organic = withoutSponsored(result.items, sponsored.map(slot => slot.post.id));
   const count = organic.length;
+  const services = q ? result.data?.services ?? [] : [];
+  const nearby = result.data?.nearby;
   // M-132: paid results sit among organic ones, never first (and not at all without organic ones).
   const tiles = interleave(organic, sponsored, result.data?.sponsoredEvery ?? 6);
   const placedSponsored = tiles.filter(tile => tile.kind === "sponsored").length;
@@ -181,7 +204,7 @@ export function ConnectedExplore() {
     <div className="ct-ex-toolbar">
       <form role="search" aria-label="Explore" onSubmit={event => { event.preventDefault(); apply({ q: draftQ.trim(), area, domain }); }}>
         <button type="submit" aria-label="Search posts"><Icon name="search" size={20} /></button>
-        <input id="explore-search" type="search" name="q" aria-label="Search posts and people" placeholder="Caption, name, @handle or place" value={draftQ} onChange={event => setDraftQ(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setDraftQ(""); apply({ q: "", area, domain }); } }} />
+        <input id="explore-search" type="search" name="q" aria-label="Search posts, services and people" placeholder="Style and place, name or @handle" value={draftQ} onChange={event => setDraftQ(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setDraftQ(""); apply({ q: "", area, domain }); } }} />
         {(q || draftQ) && <button type="button" aria-label="Clear search" onClick={() => { setDraftQ(""); apply({ q: "", area, domain }); }}><Icon name="x" size={18} /></button>}
       </form>
       <button type="button" className="ct-ex-filter" aria-haspopup="dialog" onClick={() => { setDraftArea(area); setDraftDomain(domain); dialog.current?.showModal(); }}>
@@ -192,15 +215,17 @@ export function ConnectedExplore() {
       {topicStyles.map(name => <button type="button" key={name} aria-pressed={name === (chosenStyle || allStyles)} onClick={() => apply({ q, area, domain, style: name === allStyles ? "" : name })}>{name}</button>)}
     </div>}
     {filtered && <div className="ct-ex-results">
-      <span role="status">{result.loading && !result.data ? "Searching…" : (count + placedSponsored) + (count + placedSponsored === 1 ? " post" : " posts")}{domain !== "hair" ? " · " + (domain === "all" ? "All domains" : domainName(domain)) : ""}{q ? " matching “" + q + "”" : ""}{chosenStyle ? " · " + chosenStyle : ""}{area ? " in " + area : ""}</span>
+      <span role="status">{result.loading && !result.data ? "Searching…" : (count + placedSponsored) + (count + placedSponsored === 1 ? " post" : " posts")}{domain !== "hair" ? " · " + (domain === "all" ? "All domains" : domainName(domain)) : ""}{services.length ? (services.length === 1 ? " · 1 service" : ` · ${services.length} services`) : ""}{q ? (nearby ? " near “" : " matching “") + q + "”" : ""}{chosenStyle ? " · " + chosenStyle : ""}{area ? " in " + area : ""}</span>
       <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair", style: "" })}>Clear search and filters</button>
     </div>}
     {category ? <SponsorBand page="category" scope={category} area={area} /> : domain !== "all" && !q && <SponsorBand page="hub" scope={domain} area={area} />}
     {!q && <FeaturedMembers area={area} />}
+    {nearby && <p className="ct-ex-nearby">Nothing in {nearby.place} yet. These are from places nearby.</p>}
+    <ServiceResults services={services} />
     {result.loading && !result.data ? <Loading text={q || area ? "Searching…" : "Opening posts…"} /> : result.error ? <Problem message={result.error} retry={result.reload} /> : <>
       {count ? <div className="ct-ex-grid">{tiles.map((tile, index) => tile.kind === "organic"
         ? <ExploreTile key={tile.item.id} post={tile.item} first={index === 0} returnTo={returnTo} areaHref={areaHref} />
-        : <SponsoredTile key={"ad-" + tile.item.campaignId} slot={tile.item} returnTo={returnTo} areaHref={areaHref} />)}</div> : <div className="ct-ex-empty"><h2>{filtered ? "No matching posts" : "No published posts yet"}</h2><p>{filtered ? "Try another style, name, place or domain." : "Published posts will appear here."}</p>{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair", style: "" })}>Show all posts</button>}</div>}
+        : <SponsoredTile key={"ad-" + tile.item.campaignId} slot={tile.item} returnTo={returnTo} areaHref={areaHref} />)}</div> : services.length ? null : <div className="ct-ex-empty"><h2>{filtered ? "No matching posts" : "No published posts yet"}</h2><p>{filtered ? "Try fewer words, another style or a nearby place." : "Published posts will appear here."}</p>{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair", style: "" })}>Show all posts</button>}</div>}
       <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={count + placedSponsored} label="Show more" />
     </>}
     {q && <ShopSearchResults query={q} />}
