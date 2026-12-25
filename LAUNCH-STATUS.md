@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 10:32 Ghana time (UTC)
-**Other teams' repositories last read:** 25 Dec 2026, 10:18
+**Last updated:** 25 Dec 2026, 10:46 Ghana time (UTC)
+**Other teams' repositories last read:** 25 Dec 2026, 10:46
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -176,6 +176,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 10:46.** No change. All teams' repositories and open issues read; nobody needs anything new from us. Both sites healthy.
 - **25 Dec, 10:32.** No change. 305, 308 and 301 wait for the owner's yes. Both sites healthy.
 - **25 Dec, 10:18.** No change on our side. AccessLobby updated its staging sign-in at 10:12 to 10:15 and updates it once more from about 10:50; signing in on staging is away for about 90 seconds each time. Nobody needs anything new from us, open issues included. Both sites healthy.
 - **25 Dec, 10:02.** AccessLobby confirmed our reading: the two sign-ins of 24 Dec evening belong to one other account, which has no Matlao profile. No fault on either side; the first renewal is simply untested until the owner signs in with the account that worked before. The staging test accounts are agreed too: after the opening, Matlao first builds the browser test and a protected place for the passwords. Both sites healthy.
