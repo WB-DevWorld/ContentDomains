@@ -1654,6 +1654,12 @@ test('a search for work in a place finds the posts, services and people there, o
   await sql.query('UPDATE posts SET place_id=$2 WHERE id=$1', [braids.post.id, plural]);
   assert.deepEqual((await search('zebrivers')).posts, [braids.post.id]);
   assert.deepEqual((await search('braider zebrivers')).posts, [braids.post.id]);
+  // The same place twice in the catalogue, once without its town: whichever row comes first, nearby still works.
+  for (const id of ['00000000-0000-4000-8000-0000000000aa', 'ffffffff-ffff-4fff-bfff-ffffffffffaa']) {
+    await sql.query("INSERT INTO places(id,name,parent_name,region_name,country_code,kind,is_fine,status,source) VALUES($1,'Upper Quayside','Searchregion','Searchregion','GH','town',false,'approved','test-fixture')", [id]);
+  }
+  await sql.query('UPDATE posts SET place_id=$2 WHERE id=$1', [braids.post.id, near]);
+  assert.deepEqual(await search('braider upper quayside'), { ...all, nearby: { place: 'Upper Quayside' } });
   // Two towns of one region are not nearby.
   await place('Lakeside', 'Wideregion', 'Wideregion'); const other = await place('Hillside', 'Wideregion', 'Wideregion');
   await sql.query('UPDATE posts SET place_id=$2 WHERE id=$1', [braids.post.id, other]); await sql.query('UPDATE content_offerings SET place_id=$2 WHERE id=$1', [service.id, other]);

@@ -2097,3 +2097,10 @@ The owner asked for everything that does not need them to be finished. These are
 - **Free sellers' service pages open.** The page of a service that Free shows on the profile answered "not found" to everyone else; it now follows the same rule as the profile (M-131).
 - Kept from M-116: a search never reads every post. Migration 0128 adds the indexes for services.
 - Alternative left out: a separate search engine, which is another server to run for a catalogue this small.
+
+### M-168 addendum · 25 December 2026 · Nearby works when a place is in the catalogue twice
+
+**Authority:** the same instruction as M-168. After the release, staging showed places nearby for Madina, Adenta, Teshie and East Legon but nothing for "braider spintex".
+
+- **Likely cause, not confirmed in the staging database:** a second Spintex row without its town. The search picked one row of a name by its id. A test repeats that case.
+- **Decision.** Every approved row with the chosen name in the same country counts when looking for places nearby.
