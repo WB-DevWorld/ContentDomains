@@ -239,6 +239,7 @@ test('the sign-in name and email go after the time staff set, only for people wh
   await assert.rejects(settings.view(later), /Matlao staff/);
   await assert.rejects(settings.update(gone, { signInKeptDays: 1 }), /Only admins/);
   for (const bad of [0, 1.5, '90', undefined, 5000]) await assert.rejects(settings.update(admin, { signInKeptDays: bad }), /whole number of days/);
+  assert.equal((await settings.view(admin)).settings.signInKeptDays, 90, 'the owner chose 90 days');
   await settings.update(admin, { signInKeptDays: null });
   assert.equal((await eraseOldText(db)).signIns, 0, 'no time set: nothing is erased');
   assert.deepEqual(await settings.update(admin, { signInKeptDays: 90 }), { settings: { signInKeptDays: 90 }, stillNamed: 2 });

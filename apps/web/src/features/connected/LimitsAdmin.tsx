@@ -58,7 +58,7 @@ function DeletedAccountsForm({ data, canEdit, onSaved }: { data: DeletionPage; c
   }
   return <form onSubmit={event => void save(event)} className="ct-featured-settings">
     <div className="ct-admin-toolbar"><label className="ct-field">Keep the sign-in name and email for (days)<input type="number" min={1} max={3650} inputMode="numeric" placeholder="Not set" value={days ?? ""} disabled={!canEdit || busy} onChange={event => setDays(parseLimitInput(event.target.value))} /></label></div>
-    <p className="ct-admin-meta">Counted from the day the account is deleted. After that Matlao keeps only the AccessLobby number, so the person can still sign in and start again. Erasing can’t be undone. An empty box erases nothing. {data.stillNamed.toLocaleString()} deleted {data.stillNamed === 1 ? "account still has" : "accounts still have"} a name or email.</p>
+    <p className="ct-admin-meta">Counted from the day the account is deleted. After that Matlao keeps only the AccessLobby number, so the person can still sign in and start again. Erasing can’t be undone. The privacy notice says 90 days: change it too if you change this. An empty box erases nothing. {data.stillNamed.toLocaleString()} deleted {data.stillNamed === 1 ? "account still has" : "accounts still have"} a name or email.</p>
     {canEdit && <button className="ct-button" type="submit" disabled={busy || days === saved}>{busy ? "Saving…" : "Save"}</button>}
     {done && <p role="status">{done}</p>}
     {issue && <p role="alert">{issue}</p>}

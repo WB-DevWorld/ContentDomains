@@ -131,9 +131,10 @@ async function eraseSignIns(db: Database): Promise<number> {
 
 // ---------- Settings ----------
 
-/** signInKeptDays: how long after a deletion the sign-in name and email stay. null: no end yet. */
+/** signInKeptDays: how long after a deletion the sign-in name and email stay. null erases nothing. */
 export type DeletionSettings = { signInKeptDays: number | null };
-export const DEFAULT_DELETION_SETTINGS: DeletionSettings = { signInKeptDays: null };
+/** 90 days: the owner's choice, 25 December 2026. The privacy notice, section 12, names it. */
+export const DEFAULT_DELETION_SETTINGS: DeletionSettings = { signInKeptDays: 90 };
 
 export function parseDeletionSettings(value: unknown): DeletionSettings {
   const days = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>).signInKeptDays : undefined;

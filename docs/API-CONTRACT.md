@@ -1184,7 +1184,7 @@ account in fixed UTC windows in `write_limit_counts`; the worker prunes passed w
   as `admin.limits_settings` with before and after.
 - GET /admin/deletion-settings (moderator or admin): `{ settings: { signInKeptDays },
   stillNamed }` (M-177). `signInKeptDays` is how long the sign-in name and email stay after an
-  account is deleted; null erases nothing. `stillNamed` counts deleted accounts that still
+  account is deleted (90 by default); null erases nothing. `stillNamed` counts deleted accounts that still
   have one.
 - PUT /admin/deletion-settings (admin, recent password, CSRF): `{ signInKeptDays }`, 1 to
   3,650 or null. Audited as `admin.deletion_settings` with before and after.
