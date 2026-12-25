@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 10:01 Ghana time (UTC)
-**Other teams' repositories last read:** 25 Dec 2026, 09:46
+**Last updated:** 25 Dec 2026, 10:02 Ghana time (UTC)
+**Other teams' repositories last read:** 25 Dec 2026, 10:03
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -176,6 +176,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 10:02.** AccessLobby confirmed our reading: the two sign-ins of 24 Dec evening belong to one other account, which has no Matlao profile. No fault on either side; the first renewal is simply untested until the owner signs in with the account that worked before. The staging test accounts are agreed too: after the opening, Matlao first builds the browser test and a protected place for the passwords. Both sites healthy.
 - **25 Dec, 10:01.** **Longer sign-ins on matlao.com: no fault found, but still not tested.** We read the server (nothing was changed): the settings are right in the running program, and neither sign-in of 24 Dec, 19:00 and 19:10, opened a Matlao session, so there was nothing to renew. Most likely that person had no Matlao profile and no invite code; our log would show any failure, and has none. Answered in AccessLobby's issue 393. Missing now: one sign-in with an existing Matlao account, tab open for 20 minutes.
 - **25 Dec, 09:59.** **Correction:** we wrote that nobody had signed in on matlao.com since longer sign-ins were turned on, and at 09:46 that nobody needs anything from us. Both were wrong. AccessLobby asked us two things: why a sign-in of almost 17 minutes on 24 Dec was not renewed (its issue 393; we are reading the server's records, nothing is changed), and what we need from a staging test account (its issue 377; answered now). Our rounds now also read the other teams' open issues, not only their code and status pages.
 - **25 Dec, 09:46.** No change. All teams' repositories read; nobody needs anything new from us. Both sites healthy.
