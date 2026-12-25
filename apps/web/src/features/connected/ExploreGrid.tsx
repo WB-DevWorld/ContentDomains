@@ -179,7 +179,7 @@ export function ConnectedExplore() {
   // A sponsored post is not repeated in the organic results, on any loaded page.
   const organic = withoutSponsored(result.items, sponsored.map(slot => slot.post.id));
   const count = organic.length;
-  const services = (q ? result.data?.services ?? [] : []).slice(0, 0);
+  const services = q ? result.data?.services ?? [] : [];
   const nearby = result.data?.nearby;
   // M-132: paid results sit among organic ones, never first (and not at all without organic ones).
   const tiles = interleave(organic, sponsored, result.data?.sponsoredEvery ?? 6);
