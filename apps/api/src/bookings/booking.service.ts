@@ -787,6 +787,9 @@ export class BookingService {
     if ((action === 'decline' || (action === 'cancel' && side === 'seller')) && !reason) throw new BadRequestException('Tell the client why, in a few words.');
     if (action === 'report_no_show' && !reason) throw new BadRequestException('Tell Matlao what happened.');
     const moved = await this.db.transaction(async (client) => {
+      // Confirming makes the database lock the payout row (migration 0127). Lock it before the
+      // booking, as a payment and an account deletion do, so none of them has to be stopped.
+      if (status === 'confirmed') await client.query('SELECT 1 FROM booking_payouts WHERE account_id=$1 FOR UPDATE', [row.seller_account_id]);
       const done = await client.query<BookingRow>(
         `UPDATE bookings SET status=$3,cancel_reason=CASE WHEN $4::text <> '' AND $3 IN ('declined','cancelled_by_seller','cancelled_by_client') THEN $4 ELSE cancel_reason END,
            dispute_note=CASE WHEN $3='disputed' THEN $4 ELSE dispute_note END,

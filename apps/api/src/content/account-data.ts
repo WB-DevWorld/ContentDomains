@@ -464,6 +464,9 @@ async function closeBookingsAndPlans(client: SqlClient, id: string) {
     client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,NULL,$2,$3,$4,$5::jsonb)',
       [randomUUID(), accountId, 'booking.closed_account_deleted', bookingId, JSON.stringify({ deletedAccount: id, ...metadata })]);
   type Open = { id: string; client_account_id: string; seller_account_id: string; status: string; offering_snapshot: { name?: string } };
+  // The seller's payout row first, then bookings: the order in which a payment is recorded and a
+  // booking is confirmed. The other way round, PostgreSQL would have to stop one of the two.
+  await client.query('SELECT 1 FROM booking_payouts WHERE account_id=$1 FOR UPDATE', [id]);
   await client.query("UPDATE bookings SET status='expired',payment_url=NULL,version=version+1,updated_at=now() WHERE (client_account_id=$1 OR seller_account_id=$1) AND status='awaiting_payment' AND paid_at IS NULL", [id]);
   const asClient = (await client.query<Open>(
     `UPDATE bookings SET status='cancelled_by_client',cancel_reason=$2,version=version+1,updated_at=now()

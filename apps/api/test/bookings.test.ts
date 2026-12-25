@@ -7,6 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { BillingService } from '../dist/billing/billing.service.js';
 import { BookingService } from '../dist/bookings/booking.service.js';
+import { purgeDueAccounts } from '../dist/content/account-data.js';
 import { DEFAULT_BOOKING_SETTINGS, parseBookingSettings } from '../dist/bookings/booking-settings.js';
 import { bookingFeeFor, matlaoFee, owedSummary, parseFees, monthStart, splitCharge } from '../dist/bookings/booking-fees.js';
 
@@ -707,4 +708,76 @@ test('the database refuses two paid bookings for one time; an old pair can be co
   await assert.rejects(sim.act(seller, waiting, { action: 'confirm' }), /already confirmed another booking at that time/);
   const declined: any = await sim.act(seller, waiting, { action: 'decline', reason: 'Two people booked this time' });
   assert.equal(declined.refundStatus, 'simulated');
+});
+
+/** Same database; `seen` gets every statement of a transaction, and `stop` may end one the way PostgreSQL ends a deadlock. */
+const watched = (seen: string[], stop: (statement: string) => boolean = () => false) => ({ ...sql, transaction: (fn: any) => pg.transaction((tx) => fn({
+  query: (statement: string, params: unknown[] = []) => {
+    seen.push(statement);
+    if (stop(statement)) throw Object.assign(new Error('deadlock detected'), { code: '40P01' });
+    return client(tx).query(statement, params);
+  },
+})) });
+
+test('a payment, a confirmation and an account deletion lock the payout row before any booking', async () => {
+  clock = Date.parse('2027-07-01T10:00:00Z');
+  const { seller, service } = await timedSeller('Closing salon', 60);
+  const payoutFirst = (seen: string[], what: string) => {
+    const payout = seen.findIndex((s) => /FROM booking_payouts .*FOR UPDATE/.test(s));
+    const booking = seen.findIndex((s) => /^UPDATE bookings /.test(s.trim()));
+    assert.ok(payout >= 0 && booking > payout, `${what}: payout row ${payout}, booking ${booking}`);
+  };
+  const paid: any = await book(live, clients[0], service, { startsAt: start() });
+  settle(paid.id);
+  let seen: string[] = [];
+  const watching = (statements: string[]) => new BookingService(watched(statements) as any, billing, { env: psEnv, fetcher: fetcher as any, now });
+  assert.equal((await watching(seen).paystackReturn('mtl-book-' + paid.id)).outcome, 'paid');
+  payoutFirst(seen, 'payment');
+  seen = [];
+  await watching(seen).act(seller, paid.id, { action: 'confirm' });
+  payoutFirst(seen, 'confirmation');
+  await sql.query("INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at) VALUES($1,$2,$3,now()-interval '15 days',now()-interval '1 day')", [randomUUID(), seller.accountId, seller.identityId]);
+  seen = [];
+  assert.equal((await purgeDueAccounts(watched(seen) as any)).length, 1);
+  payoutFirst(seen, 'deletion');
+  assert.equal((await row(paid.id)).status, 'cancelled_by_seller');
+});
+
+test('a payment that the database stopped is recorded on the next try, also after the seller is gone', async () => {
+  clock = Date.parse('2027-07-05T10:00:00Z');
+  const { seller, service } = await timedSeller('Leaving salon', 60);
+  let stops = 0;
+  const stopping = new BookingService(watched([], (s) => stops > 0 && /^UPDATE bookings /.test(s.trim()) && stops-- > 0) as any, billing, { env: psEnv, fetcher: fetcher as any, now });
+  const first: any = await book(live, clients[0], service, { startsAt: start() });
+  settle(first.id);
+  stops = 1;
+  assert.equal((await stopping.paystackReturn('mtl-book-' + first.id)).outcome, 'unavailable');
+  assert.equal(stops, 0);
+  assert.equal((await row(first.id)).paid_at, null, 'nothing half recorded');
+  // The worker asks again when the payment window ends.
+  clock = new Date((await row(first.id)).payment_expires_at).getTime() + MINUTE;
+  await stopping.tick();
+  assert.equal((await row(first.id)).status, 'requested');
+  assert.ok((await row(first.id)).paid_at);
+
+  // Stopped by the deletion of the seller's account: that booking is closed, so Paystack's next message records it.
+  const second: any = await book(live, clients[1], service, { startsAt: start(120) });
+  settle(second.id);
+  await sql.query("INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at) VALUES($1,$2,$3,now()-interval '15 days',now()-interval '1 day')", [randomUUID(), seller.accountId, seller.identityId]);
+  await purgeDueAccounts(database as any);
+  assert.equal((await row(second.id)).status, 'expired');
+  const message = { event: 'charge.success', data: { reference: 'mtl-book-' + second.id } };
+  const { transaction } = database;
+  database.transaction = async () => { throw Object.assign(new Error('deadlock detected'), { code: '40P01' }); };
+  await assert.rejects(signed(message), (error: any) => error.getStatus() === 503).finally(() => { database.transaction = transaction; });
+  assert.equal((await row(second.id)).paid_at, null);
+  await signed(message);
+  assert.ok((await row(second.id)).paid_at, 'the money is on record');
+  assert.equal((await notes(clients[1].accountId, 'Booking sent')).length > 0, true);
+  // Nobody can answer it any more: it is declined and paid back in time.
+  clock += (DEFAULT_BOOKING_SETTINGS.sellerAnswerHours + 1) * HOUR;
+  await live.tick();
+  const back = await row(second.id);
+  assert.equal(back.status, 'declined');
+  assert.equal(back.refund_status, 'requested');
 });
