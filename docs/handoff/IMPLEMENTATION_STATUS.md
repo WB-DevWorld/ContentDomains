@@ -266,6 +266,8 @@ Completed means the named check passed in the stated scope. In progress identifi
 
 ## Exact next action
 
+**25 December 2026 · Umami dot segments (M-164 addendum):** branch `fix/umami-dot-segments`: a page address with a `.` or `..` segment after decoding is dropped instead of resolved, so `/me/..%2Fexplore/` (routed by Next under `/me`) is never counted as `/explore/`. Last code item before any website id; the visitor-number wording still waits.
+
 **25 December 2026 · Umami small points (M-164 addendum):** branch `fix/umami-small-points` on `main`: the page address is sent with `?` and `#` encoded after the checks, dot segments are resolved before the private-page check, the tracker fetch is shared with a one-minute retry, the size cap counts bytes, and an empty fallback is `no-store`. Points 1 and 3 of the 24 December package review had to be in before any website id is set; this does that.
 
 **24 December 2026 · tracker route fix (M-164 addendum):** branch `fix/umami-tracker-route` on top of the merge package. `/stats/script.js` is served by `app/stats-script/route.ts` with no visitor headers (the rewrite passed the sign-in cookie on); events without an address are dropped. No website id on any server before this is merged and released there and pull request 300 is in force.
