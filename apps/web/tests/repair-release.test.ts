@@ -112,9 +112,9 @@ test("a draft load keeps newer typing and acknowledges only the saved revision",
   assert.equal(draftSaveAcknowledged("a", "b"), false);
   const studio = read("../src/features/connected/Studio.tsx");
   assert.match(studio, /draftContentMark\(result\.draft\)/);
-  assert.match(studio, /draftAbsenceChoice\(markRef\.current, emptyDraftMark, Boolean\(generationRef\.current\)\)/);
+  assert.match(studio, /draftAbsenceChoice\(markRef\.current, untouched\.current, Boolean\(generationRef\.current\)\)/);
   assert.match(studio, /expectedGeneration/);
   assert.match(studio, /Try opening again/);
-  assert.match(studio, /setVisibility\(next\.narrationVisibility\)/);
+  assert.match(studio, /setVisibility\(draft\.narrationVisibility === "private" \? "private" : "public"\)/);
   assert.match(studio, /will not be changed to public/);
 });

@@ -179,6 +179,9 @@ test('text of a deleted post or comment is erased after 30 days, not before, and
   await engagement.deleteComment(owner, comment);
   for (const id of [old, recent, reported]) await content.deletePost(owner, id);
   await db.query("INSERT INTO content_reports(id,account_id,post_id,client_request_id,reason,details,status) VALUES($1,$2,$3,$4,'other','Look at this','pending')", [randomUUID(), friend.accountId, reported, randomUUID()]);
+  // M-173: someone asked about the look, so the first line of its caption is on their enquiry too.
+  const ask = randomUUID();
+  await db.query(`INSERT INTO enquiries(id,sender_account_id,recipient_account_id,client_request_id,request_fingerprint,post_id,offering_snapshot) VALUES($1,$2,$3,$4,'f',$5,'{"kind":"look","name":"A caption"}')`, [ask, friend.accountId, owner.accountId, randomUUID(), old]);
   const age = (id: string, days: number) => db.query('UPDATE posts SET deleted_at=now()-make_interval(days => $2) WHERE id=$1', [id, days]);
   // The report was dismissed and the person who sent it asked for another review.
   const appealed = await post(db, owner), dismissed = randomUUID();
@@ -189,6 +192,7 @@ test('text of a deleted post or comment is erased after 30 days, not before, and
   assert.equal((await eraseOldText(db)).posts, 1);
   const text = async (id: string) => { const row = await one(db, 'SELECT caption,title,article,(SELECT count(*)::int FROM article_versions WHERE post_id=p.id) AS versions FROM posts p WHERE id=$1', id); return [row.caption, row.title, row.article, row.versions]; };
   assert.deepEqual(await text(old), ['', null, null, 0]);
+  assert.deepEqual((await one(db, 'SELECT offering_snapshot AS s FROM enquiries WHERE id=$1', ask)).s, { kind: 'look', name: 'A look' });
   for (const id of [recent, reported, appealed, live]) assert.deepEqual(await text(id), ['A caption', 'A title', 'An article', 1]);
   // The 30 days of a comment start when the worker first sees it deleted.
   assert.equal((await one(db, 'SELECT body FROM post_comments WHERE id=$1', comment)).body, 'Take this back');

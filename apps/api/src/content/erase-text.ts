@@ -25,6 +25,8 @@ async function erasePosts(client: Query, ids: string[]) {
   await client.query("UPDATE post_reviews SET transcript='',article='' WHERE post_id=ANY($1::uuid[])", [ids]);
   await client.query("UPDATE post_media SET description='' WHERE post_id=ANY($1::uuid[]) AND description<>''", [ids]);
   await client.query("UPDATE post_attachments SET relevance_note='' WHERE post_id=ANY($1::uuid[]) AND relevance_note<>''", [ids]);
+  // M-173: an ask about a look carries the title or first line of its caption.
+  await client.query(`UPDATE enquiries SET offering_snapshot=jsonb_set(offering_snapshot,'{name}','"A look"') WHERE post_id=ANY($1::uuid[]) AND offering_snapshot->>'kind'='look'`, [ids]);
 }
 
 /** The comment's own text, and the copies of it in other people's notifications. */

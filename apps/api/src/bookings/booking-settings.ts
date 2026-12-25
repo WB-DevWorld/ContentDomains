@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { SqlClient } from '../database.js';
+import { PLAN_ORDER, type PlanName } from './booking-capacity.js';
+import { parseHolidays, type Holiday } from './booking-schedule.js';
 
 // Bookings (M-133). Every number is admin-set under commercial_settings key 'bookings'
 // (owner, M-050: every number admin-configurable). Defaults are the owner's 21 Dec 2026 rules.
@@ -49,6 +51,14 @@ export type BookingSettings = {
   noShowReportHours: number;
   /** A requested booking the seller never answers is cancelled (and refunded) after this. */
   sellerAnswerHours: number;
+  /** Sellers on this plan and above may take several clients at once (owner, 25 Dec 2026: above Plus). */
+  capacityFromPlan: PlanName;
+  /** The most people serving clients, and clients at once, a seller may enter. */
+  maximumTeam: number;
+  /** Sellers on this plan and above may set opening hours and days off (owner, 25 Dec 2026: Plus and above). */
+  hoursFromPlan: PlanName;
+  /** Public holidays sellers can close on. The government moves some and announces the Eid days, so staff keep the list. */
+  publicHolidays: Holiday[];
 };
 
 export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
@@ -75,6 +85,18 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   minimumNoticeHours: 2,
   noShowReportHours: 48,
   sellerAnswerHours: 24,
+  capacityFromPlan: 'Pro',
+  maximumTeam: 50,
+  hoursFromPlan: 'Plus',
+  // Ghana: 28 December 2026 as declared; 2027 from the statutory days (Interior Ministry list),
+  // without the Eid days and any day the government moves, which staff add when announced.
+  publicHolidays: [
+    { date: '2026-12-25', name: 'Christmas Day' }, { date: '2026-12-26', name: 'Boxing Day' }, { date: '2026-12-28', name: 'Boxing Day holiday' },
+    { date: '2027-01-01', name: 'New Year’s Day' }, { date: '2027-01-07', name: 'Constitution Day' }, { date: '2027-03-06', name: 'Independence Day' },
+    { date: '2027-03-26', name: 'Good Friday' }, { date: '2027-03-29', name: 'Easter Monday' }, { date: '2027-05-01', name: 'Workers’ Day' },
+    { date: '2027-07-01', name: 'Republic Day' }, { date: '2027-09-21', name: 'Founder’s Day' }, { date: '2027-12-03', name: 'Farmers’ Day' },
+    { date: '2027-12-25', name: 'Christmas Day' }, { date: '2027-12-26', name: 'Boxing Day' },
+  ],
 };
 
 function int(body: Record<string, unknown>, key: string, min: number, max: number): number {
@@ -102,6 +124,11 @@ export function parseBookingSettings(value: unknown): BookingSettings {
   if (newClientMaximumMinor !== 0 && newClientMaximumMinor < newClientMinimumMinor) throw new BadRequestException('newClientMaximumMinor must be 0 (no cap) or at least newClientMinimumMinor.');
   const bearer = body.paystackFeeBearer;
   if (bearer !== 'subaccount' && bearer !== 'account') throw new BadRequestException('paystackFeeBearer must be subaccount (the seller) or account (Matlao).');
+  const plan = (key: 'capacityFromPlan' | 'hoursFromPlan') => {
+    const value = body[key] === undefined ? DEFAULT_BOOKING_SETTINGS[key] : body[key] as PlanName;
+    if (!PLAN_ORDER.includes(value)) throw new BadRequestException(`${key} must be one of ${PLAN_ORDER.join(', ')}.`);
+    return value;
+  };
   return {
     enabled: bool(body, 'enabled'), currency, minimumFeeMinor, maximumFeeMinor, minimumFeeBps, maximumFeeBps,
     introFreeNewClients: int(body, 'introFreeNewClients', 0, 100_000),
@@ -121,6 +148,10 @@ export function parseBookingSettings(value: unknown): BookingSettings {
     minimumNoticeHours: int(body, 'minimumNoticeHours', 0, 168),
     noShowReportHours: int(body, 'noShowReportHours', 1, 24 * 14),
     sellerAnswerHours: int(body, 'sellerAnswerHours', 1, 24 * 14),
+    capacityFromPlan: plan('capacityFromPlan'),
+    hoursFromPlan: plan('hoursFromPlan'),
+    publicHolidays: body.publicHolidays === undefined ? DEFAULT_BOOKING_SETTINGS.publicHolidays : parseHolidays(body.publicHolidays),
+    maximumTeam: body.maximumTeam === undefined ? DEFAULT_BOOKING_SETTINGS.maximumTeam : int(body, 'maximumTeam', 1, 500),
   };
 }
 

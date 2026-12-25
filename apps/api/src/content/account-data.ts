@@ -60,7 +60,7 @@ export class AccountDataService {
     const id = account.accountId;
     const q = async <T extends object>(sql: string) => (await this.db.query<T>(sql, [id])).rows;
     const [profile] = await q<Record<string, unknown>>(
-      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,created_at AS "createdAt" FROM accounts WHERE id=$1`);
+      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,asks_open AS "asksOpen",created_at AS "createdAt" FROM accounts WHERE id=$1`);
     const collections = await q(`SELECT id,name,visibility,created_at AS "createdAt" FROM collections WHERE account_id=$1 AND deleted_at IS NULL ORDER BY created_at`);
     const posts = await q(`SELECT p.id,p.status,p.caption,p.private_context AS "privateContext",p.narration_visibility AS "narrationVisibility",
         p.narration_transcript AS "narrationTranscript",p.article,p.hashtags,p.visibility,c.name AS collection,pl.name AS place,
@@ -79,7 +79,7 @@ export class AccountDataService {
     const [followers] = await q<{ count: string }>(`SELECT count(*)::text AS count FROM account_follows WHERE followee_account_id=$1`);
     const blocked = await q(`SELECT a.id,a.display_name AS "displayName",b.created_at AS "since" FROM account_blocks b JOIN accounts a ON a.id=b.blocked_account_id
       WHERE b.blocker_account_id=$1 ORDER BY b.created_at`);
-    const offerings = await q(`SELECT id,kind,name,description,status,created_at AS "createdAt" FROM content_offerings WHERE account_id=$1 ORDER BY created_at`);
+    const offerings = await q(`SELECT id,kind,name,description,status,home_visits AS "homeVisits",created_at AS "createdAt" FROM content_offerings WHERE account_id=$1 ORDER BY created_at`);
     const messages = await q(`SELECT m.enquiry_id AS "enquiryId",m.body,m.created_at AS "createdAt" FROM enquiry_messages m WHERE m.account_id=$1 ORDER BY m.created_at`);
     const reports = await q(`SELECT 'post' AS kind,post_id AS "targetId",reason,details,status,created_at AS "createdAt" FROM content_reports WHERE account_id=$1
       UNION ALL SELECT target_kind,target_id,reason,details,status,created_at FROM member_reports WHERE account_id=$1
@@ -142,6 +142,11 @@ export class AccountDataService {
       FROM bookings WHERE seller_account_id=$1 AND paid_at IS NOT NULL AND payment_status<>'time_taken' ORDER BY created_at`);
     const [bookingPayout] = await q(`SELECT business_name AS "businessName",settlement_kind AS "settlementKind",bank_name AS "bankName",account_last4 AS "accountLast4",
         mode,created_at AS "createdAt",updated_at AS "updatedAt" FROM booking_payouts WHERE account_id=$1`);
+    const [bookingTeam] = await q(`SELECT people,updated_at AS "updatedAt" FROM booking_teams WHERE account_id=$1`);
+    const bookingCapacity = await q(`SELECT o.name AS service,f.clients_at_once AS "clientsAtOnce",f.people_per_client AS "peoplePerClient"
+      FROM offering_booking_fees f JOIN content_offerings o ON o.id=f.offering_id WHERE o.account_id=$1 ORDER BY o.created_at`);
+    const [bookingHours] = await q(`SELECT time_zone AS "timeZone",days,finish_by_close AS "finishByClose",closed_on_holidays AS "closedOnHolidays",updated_at AS "updatedAt" FROM booking_schedules WHERE account_id=$1`);
+    const bookingDaysOff = await q(`SELECT to_char(first_day,'YYYY-MM-DD') AS "from",to_char(last_day,'YYYY-MM-DD') AS "to",note FROM booking_days_off WHERE account_id=$1 ORDER BY first_day`);
     const bookingBalance = await q(`SELECT kind,amount_minor::float8 AS "amountMinor",currency,note,booking_id AS "bookingId",created_at AS "createdAt"
       FROM booking_seller_ledger WHERE seller_account_id=$1 ORDER BY created_at`);
     const bookingBalancePayments = await q(`SELECT amount_minor::float8 AS "amountMinor",currency,status,simulated,created_at AS "createdAt",paid_at AS "paidAt"
@@ -172,7 +177,7 @@ export class AccountDataService {
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, contentDecisions, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
       signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, reviews, signIns,
-      bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, payout: bookingPayout ?? null, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
+      bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, payout: bookingPayout ?? null, team: bookingTeam ?? null, clientsAtOnce: bookingCapacity, hours: bookingHours ?? null, daysOff: bookingDaysOff, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
       adSponsorships, intelligence: { subscription: intelSubscription ?? null, invoices: intelInvoices },
     };
   }
@@ -354,7 +359,10 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       const freed = (await client.query<{ handle: string | null; owner: string | null }>(
         "SELECT a.handle,(SELECT i.id FROM identities i WHERE i.account_id=a.id ORDER BY i.created_at LIMIT 1) AS owner FROM accounts a WHERE a.id=$1", [id])).rows[0];
       if (freed?.handle) await holdHandle(client, freed.handle, { accountId: id, identityId: freed.owner }, 'deleted');
-      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
+      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,asks_open=false,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
+      // M-173: an ask about a look or a person carries the name and the first line of a caption; neither outlives the account.
+      await client.query(`UPDATE enquiries SET offering_snapshot=offering_snapshot || jsonb_build_object('name', CASE offering_snapshot->>'kind' WHEN 'look' THEN 'A look' ELSE 'General question' END,
+        'owner', jsonb_build_object('id', $1::text, 'displayName', $2::text)) WHERE recipient_account_id=$1::uuid AND offering_snapshot->>'kind' IN ('look','person')`, [id, DELETED_NAME]);
       // Again, now that the handle is gone: a comment written during this purge may have mentioned it.
       await client.query('DELETE FROM comment_mentions WHERE account_id=$1', [id]);
       // M-146: sessions acting for an organisation end, their seat there is free again and its notifications stop.
@@ -491,6 +499,7 @@ async function closeBookingsAndPlans(client: SqlClient, id: string) {
   await client.query('UPDATE bookings SET payment_url=NULL WHERE (client_account_id=$1 OR seller_account_id=$1) AND payment_url IS NOT NULL', [id]);
   await client.query("UPDATE bookings SET note='',dispute_note=CASE WHEN status='disputed' THEN dispute_note ELSE NULL END WHERE client_account_id=$1 AND (note<>'' OR dispute_note IS NOT NULL)", [id]);
   await client.query('DELETE FROM booking_payouts WHERE account_id=$1', [id]);
+  for (const table of ['booking_teams', 'booking_schedules', 'booking_days_off']) await client.query(`DELETE FROM ${table} WHERE account_id=$1`, [id]);
   await client.query('UPDATE offering_booking_fees f SET enabled=false,updated_at=now() FROM content_offerings o WHERE o.id=f.offering_id AND o.account_id=$1 AND f.enabled', [id]);
   await client.query("UPDATE booking_debt_payments SET status='expired',payment_url=NULL WHERE seller_account_id=$1 AND status='pending'", [id]);
 

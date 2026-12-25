@@ -83,3 +83,10 @@ export function BookingPercentFields({ price, salon, home, onSalon, onHome, rang
     <small className="ap-hint" id="bk-fee-help">From {bookingPercent(range.minimumBps)} to {bookingPercent(range.maximumBps)} of the price, at least {bookingMoney(price.currency, range.minimumMinor)}.{homeMustExceedSalon ? " If you offer both, home service must be the higher share." : ""} Clients pay it when they book and the rest at the appointment. It isn’t refunded if they cancel or don’t come.</small>
   </>;
 }
+
+/** "4 hr", "3 hr 30 min" or "45 min", like v10. */
+export function offeringDuration(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours > 0 && hours + " hr", rest > 0 && rest + " min"].filter(Boolean).join(" ");
+}

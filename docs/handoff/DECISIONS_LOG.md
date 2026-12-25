@@ -2124,6 +2124,56 @@ The owner asked for everything that does not need them to be finished. These are
 - **A post the member closed is not opened by a deactivation that ends,** also when the backup says that only the deactivation hid it, and also when the member came back on the restored copy before the files were read.
 - **From the independent review:** posts that follow a collection are left to the collection's note, because one note for each person and post made shortening a long list on a large collection slow, and at 4,000 posts impossible. A day's file keeps only the last state of each thing.
 
+## M-169 · 25 December 2026 · Sellers with staff can take several clients at once
+
+**Authority:** the owner's instruction on 25 December 2026: one client at a time stays the default and is explained to the seller; sellers on plans higher than Plus may set how many clients book at the same time, for how long, and with how many staff and helpers; the service form tells them so. Later that day: build, merge and deploy to staging. Not a release to matlao.com.
+
+- **Decision.** Three numbers: people serving clients (one for the whole account), clients at the same time (per service) and people each client needs (per service). At every moment each service stays within its own limit and all bookings together within the people. All start at one, which is M-167's rule.
+- **Service length** stays open to every plan, because it already was. Without one, a booking holds one hour.
+- **Plans and the highest number are admin settings:** `capacityFromPlan` (Pro) and `maximumTeam` (50, an engineering default).
+- **Stepping down a plan** returns new bookings to one at a time. Bookings made stay, and the numbers wait.
+- **A booking carries the limits it was accepted under,** and the database trigger checks those (migration 0129), so a client who pays in time keeps the time even if the seller lowers the numbers meanwhile.
+- **Kept from M-167:** one client cannot hold two bookings with a seller at the same time, which prevents paying twice by mistake. A parent booking two children at one time therefore needs an enquiry for now.
+- **Not covered:** choosing a named stylist, and hours for each member of staff.
+
+## M-170 · 25 December 2026 · Opening hours, breaks, days off and public holidays for bookings
+
+**Authority:** the owner's instruction on 25 December 2026 to build the schedule, working hours, holidays and days off, from the Plus plan up (`hoursFromPlan`).
+
+- **Decision.** Hours for each weekday with one optional break, in the seller's time zone; days off as single days or ranges with a private note; a switch to close on public holidays. A booking outside them is refused before any payment, with the reason and the next free time.
+- **No hours means any time,** as before: the seller confirms or declines.
+- **Bookings must end by closing time unless the seller says otherwise.** Nobody starts during a break; a longer booking may run through it, or a six-hour style could never be booked.
+- **A booking may not run into a day off** or a holiday the seller closes on, even when it starts the day before.
+- **Days off do not cancel bookings already made.** The seller sees how many there are and decides, because cancelling gives the fee back.
+- **Hours still apply after stepping down below Plus;** they can be removed, not changed. Dropping them silently would let clients pay for a time when nobody is there.
+- **Public holidays are a list staff keep in Admin > Bookings.** It starts with Ghana's declared December 2026 days and the statutory days of 2027. The Eid days and days the government moves are added when announced.
+- **Not covered:** opening past midnight, travel time between home visits, and holidays of other countries.
+
+## M-173 · 25 December 2026 · Search in everyday words, a first screen that says what Matlao is, and "Ask for this look"
+
+**Authority:** the owner's instruction on 25 December 2026 to build, merge and deploy roadmap items P1-2, P1-3 and P1-6 on staging. It does not release matlao.com.
+
+- **A search reads prices and home visits from its words.** "home service braids under 500 cedis" searches for braids up to GHS 500 from people who go to the client. The same two filters are in Explore's Filters. A post passes them only through its own attached service, because nothing else states a price.
+- **A search that finds nothing is tried again**, first with spellings Matlao knows, then without words that nothing has together with the rest, then without the price, then without the home visit. At most seven tries. The page says what it searched instead. A place Matlao knows is always kept, and so is the only look or trade named: braids are no answer to a search for a barber. The second try is not counted as another search and carries no paid posts.
+- **Fifty test searches** (`apps/api/test/fixtures/searches.json`, run by `scripts/quality/search-check.mjs`) measure it. The goal is a useful result for 90%. The agent wrote the list in the way members speak, because there are no real searches to draw from yet. Replace it with real ones when there are enough.
+- **Visitors who are not signed in** see one promise, one search for a look and an area, and then real work. Signed-in members keep their feed as it was. The offer to install waits until someone has looked around.
+- **"Ask for this look"** is on posts and "Ask a question" on profiles, and neither needs a listing. A message goes to Activity as an enquiry about the look or the person. Where the poster takes no questions (curated and managed accounts) the button is "Find who does this look" and opens a search.
+- **WhatsApp is not on posts or profiles.** On 25 December 2026 the owner decided that a WhatsApp number is never shown on or added to a profile, and that WhatsApp opens only from a shop order or a booking. That is separate work. Asking about a look stays a message on Matlao.
+- **Questions are open to begin with** for members' own accounts, as comments are, and can be switched off in Account.
+- **Deleting an account** also takes the name and the caption line out of the asks it received.
+- Alternatives left out: a separate search engine (M-168) and a model that reads searches (cost and delay for each search).
+
+## M-174 · 25 December 2026 · A post fills in what it can by itself
+
+- **Authority.** The owner, 25 December 2026: build, merge and deploy the roadmap's "Findable" items on staging. This is item P1-4, "Post in two minutes". The details below are the agent's choices and can be changed.
+- **Decision.** In Studio, a new photo or clip goes on the post when its upload ends, up to the post's limit. Several files can be picked at once. A recording made in Studio is added as soon as it stops, if it is long enough; recording again replaces it. The member may go on to the next step while files upload, but the post cannot be sent until they have finished.
+- **Collection.** A post without a chosen collection goes in "My work". The server makes it in the same transaction as the post, so a refused post leaves nothing behind.
+- **Collection and place from last time.** A new draft starts with the collection and place of the account's newest post, if each can still be used. A collection that is not public is not filled in. They are read from that post, not stored again, and the page says where the place came from.
+- **Unchanged.** Narration stays at least 60 seconds (30 on Ultra). The roadmap's 20-second test waits for the owner. The permission tick is still asked for each post.
+- **Alternatives.** Making "My work" when an account is created was not chosen: people who never post would get an empty collection. Remembering the place in the browser was not chosen: it would not follow the member to another device.
+- **Consequences.** A replaced recording stays in the library and counts towards storage. A new post is public even in a collection that is not public (migration 0027, older than this change); Studio now says so beside the collection and in the review. Whether a post should follow its collection's setting is a choice for the owner.
+- **Evidence.** `apps/api/test/content.persistence.test.ts`, `apps/web/tests/studio-start.test.ts`, EA-162.
+
 ## M-177 · 25 December 2026 · What a member deletes is erased, not only hidden
 
 **Authority:** the owner, 25 December 2026, asked for roadmap items P0-1 to P0-6 to be built, merged and put on staging; this is P0-5. The same day the owner chose 90 days for the sign-in name and email. Giving up wallet money waits for legal advice. The rest is the agent's choice and open to change.
@@ -2135,6 +2185,7 @@ The owner asked for everything that does not need them to be finished. These are
 - **Giving up wallet money** (`giveUpToDelete`, Admin › Wallet) is off. When on, the member ticks a box that names the amount, can still spend it or cancel for 30 days, and what is left is booked as `forfeit` on the last day. If it was switched off meanwhile, the money and the account stay (M-100).
 - **Proof:** a test fills every text column that hangs off one member, deletes the account and lists what is left. The list must equal the kept list in `apps/api/test/erase-text.test.ts`, where each group has its reason. A new column in neither fails.
 - **Kept on purpose:** the other person's enquiry or booking, reports and moderation, orders and money records, and `audit_events`, which the app's database user may not change.
+- **With M-173:** the first line of a caption that an "Ask for this look" carries is replaced by "A look" when the post's text goes.
 - **From the independent review:** an open appeal by the person who reported something also stops the erasing; an article that the AI writer finishes after the deletion is thrown away; the name of a deleted collection and a member's own words about a booking no longer go into `audit_events` (older rows keep them, because audit records are not changed); the kept list also covers paid invoices, paid orders on their way and bookings in dispute.
 - **Before `giveUpToDelete` is switched on:** the `removals/` files do not say that a member gave up money. After a restore, such a request becomes a deactivation, and an account that is deleted again keeps its old balance in the ledger without a `forfeit` line. Add this to the files first.
 - **Rejected:** erasing at once (a report could no longer be judged); erasing inside the migration (it cannot be undone and would hold locks, so the worker does it in small steps).
