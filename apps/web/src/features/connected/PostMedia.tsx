@@ -5,26 +5,43 @@ import type { MediaItem } from "./contracts";
 import { mediaWaitCopy, slideGesture, slideIndex, visualItemLabel, visualMedia } from "./media-selection";
 import { safeMediaUrl } from "./mode";
 import { useDataSaver } from "./data-saver";
+import { useNearView } from "./WhenNear";
 import "./v10-post-media.css";
+
+/**
+ * How wide a post's photo counts when the browser picks a file. A phone is told 200 pixels, not its
+ * real width, so it takes the 720-pixel WebP: counted at full width, a phone with a sharp screen takes
+ * the 1600-pixel one, about eight times the data (M-180). Opening the photo still loads the full one.
+ */
+export const POST_PHOTO_SIZES = "(max-width: 480px) 200px, (max-width: 760px) 100vw, 680px";
+
+/** A clip further down a page asks for its still and its length only when it comes near, so the first photo is not kept waiting. */
+function PostVideo({ item, source, label, preview, lazy, saver }: { item: MediaItem; source: string; label: string; preview: boolean; lazy: boolean; saver: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const near = useNearView(ref, lazy);
+  return <video ref={ref} src={source} poster={near ? safeMediaUrl(item.posterUrl) || undefined : undefined} controls={!preview} muted={preview} playsInline preload={saver || !near ? "none" : "metadata"} aria-label={item.description?.trim() || label} />;
+}
 
 /**
  * One photo or video. Photos with a small rendition use responsive sources: phones
  * and feed tiles load the 720-pixel WebP, wide screens the 1600-pixel one, and Data
- * Saver always the small one. The full-size rendition is the fallback.
+ * Saver always the small one until the person asks for full quality.
  */
-export function PostFrame({ item, label, preview = false, lazy = false, sizes = "(max-width: 760px) 100vw, 680px", fullQuality = false, onFail }: { item: MediaItem; label: string; preview?: boolean; lazy?: boolean; sizes?: string; fullQuality?: boolean; onFail?: () => void }) {
+export function PostFrame({ item, label, preview = false, lazy = false, sizes = POST_PHOTO_SIZES, fullQuality = false, onFail }: { item: MediaItem; label: string; preview?: boolean; lazy?: boolean; sizes?: string; fullQuality?: boolean; onFail?: () => void }) {
   const saver = useDataSaver() && !fullQuality;
   const source = safeMediaUrl(item.url);
   const small = safeMediaUrl(item.smallUrl);
   if (!source || item.status === "failed") return <div className="ct-media-wait">{mediaWaitCopy(item.status)}</div>;
-  if (item.kind === "video") return <video src={source} poster={safeMediaUrl(item.posterUrl) || undefined} controls={!preview} muted={preview} playsInline preload={saver ? "none" : "metadata"} aria-label={item.description?.trim() || label} />;
+  if (item.kind === "video") return <PostVideo item={item} source={source} label={label} preview={preview} lazy={lazy} saver={saver} />;
   const described = item.description?.trim() || label;
   const alt = item.madeWithAi ? described + " (made with AI)" : described;
   const fullWidth = Math.min(item.width ?? 1600, 1600);
   const dimensions = saver && small && item.smallWidth && item.smallHeight ? { width: item.smallWidth, height: item.smallHeight }
     : item.width && item.height ? { width: fullWidth, height: Math.round(item.height * fullWidth / item.width) } : {};
-  return <img src={saver && small ? small : source} srcSet={!saver && small ? `${small} ${item.smallWidth ?? 720}w, ${source} ${fullWidth}w` : undefined}
-    sizes={!saver && small ? sizes : undefined} {...dimensions} alt={alt} loading={preview || lazy ? "lazy" : "eager"} fetchPriority={preview || lazy ? undefined : "high"} decoding="async" onError={onFail} />;
+  // "Load full quality" means the full file, on a phone too.
+  const responsive = !saver && !fullQuality && small;
+  return <img src={saver && small ? small : source} srcSet={responsive ? `${small} ${item.smallWidth ?? 720}w, ${source} ${fullWidth}w` : undefined}
+    sizes={responsive ? sizes : undefined} {...dimensions} alt={alt} loading={preview || lazy ? "lazy" : "eager"} fetchPriority={preview || lazy ? undefined : "high"} decoding="async" onError={onFail} />;
 }
 
 /**

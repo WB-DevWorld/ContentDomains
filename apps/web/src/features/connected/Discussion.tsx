@@ -13,7 +13,7 @@ import { postCommentsPath } from "./page-paths";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
-import { ModerationPanel } from "./Moderation";
+import { ModerationPanel } from "./StaffModeration";
 import "./v10-social.css";
 import "./v10-account.css";
 import { useFocusReturn } from "./focus-return";

@@ -36,7 +36,7 @@ test("bookings page reads in one round and admins find Bookings under Money", ()
 });
 
 test("booking fee is a share of the price set on the service form; clients see the percentage and amount; sellers see what they owe Matlao", () => {
-  const offerings = read("features/connected/Offerings.tsx");
+  const offerings = read("features/connected/OwnOfferings.tsx");
   assert.match(offerings, /<BookingPercentFields /);
   assert.match(offerings, /Add the price of this service/);
   assert.match(offerings, /"\/api\/bookings\/services\/"/);
@@ -62,7 +62,7 @@ test("clients at once: the default is explained to everyone, the numbers come wi
   const day = { opens: "08:00", closes: "18:00", breakFrom: null, breakTo: null };
   assert.deepEqual(hoursLines([null, day, day, day, day, day, { ...day, closes: "14:00", breakFrom: "12:00", breakTo: "12:30" }]),
     ["Mon to Fri 08:00–18:00", "Sat 08:00–14:00, break 12:00–12:30", "Sun closed"]);
-  const form = read("features/connected/Offerings.tsx");
+  const form = read("features/connected/OwnOfferings.tsx");
   assert.match(form, /<CapacityFields /);
   assert.match(read("features/connected/BookingSchedule.tsx"), /One client can book at a time\. Until that booking ends/);
 });

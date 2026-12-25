@@ -2199,3 +2199,14 @@ The owner asked for everything that does not need them to be finished. These are
 - **Not reached:** first-visit scripts are still above the roadmap's 170 KB, because the framework alone is about 137 KB. Rankings still shows only its heading without scripts, because its country comes from the visitor's browser.
 - **From the independent review:** an answer that came inside the page gives way when the API says the item is gone (a removed post stayed after the browser's Back), and is asked again when the visitor turns out to be a member. Security-policy reports keep only the kind of page. An address without a valid code answers 404.
 - **Going back:** the web version before this one does not know `/looks/` or `/people/<name>-<code>/`, so links shared since would not open while it runs.
+
+## M-180 · 26 December 2026 · The first photo comes first on a phone
+
+**Authority:** the same instruction of 25 December 2026 for item P1-5, up to staging. Follows M-175.
+
+- **Fault, found once staging could be measured with its real photos.** Main content still came after 4.1 seconds on home, 3.9 on a post and 3.2 on Explore. A phone was meant to take the 720-pixel photo, but the page told the browser the photo's full width; with a sharp screen that asks for 721 pixels or more, so it took the 1,600-pixel file, about eight times the data.
+- **A post's photo counts as 200 pixels wide on screens up to 480 pixels** (`POST_PHOTO_SIZES`), so every phone takes the small file. It is slightly softer on the sharpest screens. Opening the photo, and "Load full quality" with Data Saver, still give the full one. A third size of about 1,080 pixels would be sharper, but needs every stored photo made again.
+- **Clips further down a page** ask for their still and their length only when they come near. The shop's suggestions under a post do the same.
+- **Code for a few people loads only for them:** staff tools, the forms for a member's own products and services, who can see a post, organisation settings, and the lists of blocked people and reports.
+- **Tried and left out:** putting all styles inside the page. It made the page four times larger and every measured page slower.
+- **Measuring:** the roadmap's test estimates, and averages the photo's arrival with a case that waits for every script. The framework's scripts alone keep that second half near 4 seconds, so also measure with the connection really slowed down (`--throttling-method=devtools`).

@@ -16,7 +16,8 @@ import "./v10-social.css";
 import { Discussion } from "./Discussion";
 import { PostSafety } from "./Safety";
 import { PostOfferings } from "./Offerings";
-import { PostPrivacy, VISIBILITY_LABEL } from "./CollectionPrivacy";
+import { VISIBILITY_LABEL } from "./visibility";
+import { WhenNear } from "./WhenNear";
 import { postPhotoPath, selectedVisualIndex, tileImageUrl, visualMedia } from "./media-selection";
 import { collectionPath, postPath, profilePath, publicationMessage, safeMediaUrl } from "./mode";
 import { FollowControl, PostActions, postExploreTitle } from "./PostActions";
@@ -30,7 +31,6 @@ import { JustPublished } from "./InviteFriends";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
 import { CuratedBadge } from "./Curated";
-import { PostShopSuggestions } from "./ShopRails";
 import "./v10-post-detail.css";
 import { PlanHint } from "./plan-hint";
 import { PostQuickQuestion } from "./QuickQuestion";
@@ -39,6 +39,10 @@ import { styleCategories } from "./domains";
 // Staff tools load only for staff (M-175).
 const ModerationPanel = dynamic(() => import("./Moderation").then(module => module.ModerationPanel), { ssr: false });
 const StaffArticlePanel = dynamic(() => import("./StaffArticle").then(module => module.StaffArticlePanel), { ssr: false });
+
+// The author's own control, and the shop's suggestion under the post (M-180).
+const PostPrivacy = dynamic(() => import("./CollectionPrivacy").then(module => module.PostPrivacy), { ssr: false });
+const PostShopSuggestions = dynamic(() => import("./ShopRails").then(module => module.PostShopSuggestions), { ssr: false });
 
 type PostTab = "comments" | "services";
 
@@ -263,7 +267,7 @@ export default function ConnectedPost({ postId }: { postId?: string }) {
         {post.status === "published" && <PostPanel post={post} linkKey={key ?? undefined} />}
       </div>
       {/* M-075: after comments and services, a platform suggestion only when products fit this post. */}
-      {post.status === "published" && <PostShopSuggestions post={post} />}
+      {post.status === "published" && <WhenNear><PostShopSuggestions post={post} /></WhenNear>}
       {post.status === "published" && <RelatedPosts postId={post.id} />}
     </> : null}
   </div>;

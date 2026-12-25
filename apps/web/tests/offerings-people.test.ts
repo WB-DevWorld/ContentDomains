@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
 
 test("owners edit an offering's details and photos; kind and place stay as created", () => {
-  const offerings = read("features/connected/Offerings.tsx");
+  const offerings = read("features/connected/OwnOfferings.tsx");
   assert.match(offerings, /method: "PATCH"/);
   assert.match(offerings, /version: existing\.version/);
   assert.match(offerings, /\{!existing && <><h2 className="ct-small-heading">/);
@@ -109,7 +109,7 @@ test("Explore video tiles show the server's first-frame still, or the clip's own
   assert.ok(explore.includes('<img className="ct-ex-poster" src={poster}'));
   assert.ok(explore.includes('<video className="ct-ex-poster" src={videoSource + "#t=0.1"} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} />'));
   assert.ok(explore.includes("readyVideo && !poster && !lowData"));
-  assert.ok(read("features/connected/PostMedia.tsx").includes("poster={safeMediaUrl(item.posterUrl) || undefined}"));
+  assert.ok(read("features/connected/PostMedia.tsx").includes("poster={near ? safeMediaUrl(item.posterUrl) || undefined : undefined}"));
 });
 
 test("the phone Featured row stays one scrolling row, after the v10 port in the cascade", () => {
