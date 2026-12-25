@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 19:18 Ghana time (UTC)
-**Other teams' repositories last read:** 25 Dec 2026, 19:18
+**Last updated:** 25 Dec 2026, 19:33 Ghana time (UTC)
+**Other teams' repositories last read:** 25 Dec 2026, 19:32
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -176,6 +176,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 19:33.** New work: the list of public holidays, which the owner wants in all shops (reported by the Delivery Engine team, issue 311). Medusa holds the list; Matlao reads it and shows 'No deliveries on Friday 1 January.' beside the delivery choices. Handed out to be built; it needs the owner's yes before it merges and does not hold up the opening.
 - **25 Dec, 19:18.** Delivery words are settled between the teams (the owner's answers, reported on Medusa's issue 52): next day counts from payment by 5:00 pm, delivery Monday to Saturday, none on Friday 1 January. Medusa makes the change; Matlao shows it as it is and checks the bag on staging. Otherwise no change.
 - **25 Dec, 19:02.** Medusa has built the new delivery words; they reach staging after its production update and PR 85, and we then check our bag. The Delivery Engine team reports a 7-day return rule for its WooCommerce plugin; Matlao's published policy stays 14 days unless the owner says otherwise.
 - **25 Dec, 18:46.** Delivery days are Monday to Saturday (the owner's decision, reported by the Delivery Engine team). Medusa will change the words of the next-day and same-day choices; Matlao shows those words as they are, so it needs no change. We told both teams and will check our staging bag once Medusa's staging has them.
