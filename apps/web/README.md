@@ -48,7 +48,7 @@ Tests cover the original rules plus connected API errors, CSRF, session validati
 
 Connected payment/plan purchases, official shops, promotions, third-party attachment submission, organization management, native microphone capture, follower algorithms, profile editing and creator article editing are not exposed as finished features. The context/article editor retains the restricted text-markup editor with preview; it is not a full WYSIWYG replacement. Uploads are retryable within the open page, not a durable cross-device or byte-range resumable implementation. Pending posts remain accessible from the account's own-post list.
 
-Indexing stays disabled unless the image is built with `MATLAO_INDEXING_ENABLED=true` (the repository variable of that name, used only for the published production image). Then public posts, profiles and products, the public pages and `/sitemap.xml` open together (M-146, `src/features/connected/site-map.ts`). Private, operator and draft legal pages always ask not to be indexed. 
+Indexing stays disabled unless the image is built with `MATLAO_INDEXING_ENABLED=true` (the repository variable of that name, used only for the published production image). Then public posts, profiles and products, the public pages and `/sitemap.xml` open together (M-146, `src/features/connected/site-map.ts`). Private, operator and draft legal pages always ask not to be indexed.
 
 ## Pages with their content in them (M-175)
 

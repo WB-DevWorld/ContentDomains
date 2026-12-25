@@ -177,7 +177,8 @@ export function cspReport(options: { log?: LogWriter; now?: () => number } = {})
     if (report && count < CSP_REPORTS_PER_MINUTE) {
       count += 1;
       let page = 'unknown';
-      try { page = new URL(String(report['document-uri'])).pathname; } catch { /* keep unknown */ }
+      // A readable address (M-175) holds a title or a name: only the kind of page is logged.
+      try { page = new URL(String(report['document-uri'])).pathname.replace(/^\/looks\/[^/]+\/?$/, '/post/').replace(/^\/people\/[^/]+\/?$/, '/profile/'); } catch { /* keep unknown */ }
       log({
         level: 'warn', event: 'csp_violation',
         directive: scrub(report['effective-directive'] ?? report['violated-directive'], 60),

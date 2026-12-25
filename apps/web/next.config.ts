@@ -48,20 +48,20 @@ const config: NextConfig = {
   devIndicators: false,
   async redirects() {
     // The made-on-the-server pages below have no address of their own.
-    return guestPages.map(([path, page]) => ({ source: `/guest/${page}/`, destination: path, permanent: false }));
+    return guestPages.flatMap(([path, page]) => [`/guest/${page}`, `/guest/${page}/`].map(source => ({ source, destination: path, permanent: false })));
   },
   async rewrites() {
     return {
       beforeFiles: [
         // M-175: opening one of these pages without a sign-in gives the page with its content in it.
         // Members, and moves between pages inside the app (which carry the rsc header), keep the ready-made page.
-        ...guestPages.map(([source, page]) => ({
+        ...guestPages.flatMap(([path, page]) => (path === "/" ? [path] : [path, path.slice(0, -1)]).map(source => ({
           source, destination: `/guest/${page}/`,
           missing: [
             { type: "cookie" as const, key: "__Host-matlao_session" }, { type: "cookie" as const, key: "matlao_session" },
             { type: "header" as const, key: "rsc" },
           ],
-        })),
+        }))),
         // Every v10 page goes on staging (M-055). Plans (M-052) and Promote (M-058) are live pages.
         // v10's responsive preview harness is a static page.
         { source: "/views/", destination: "/views/index.html" },

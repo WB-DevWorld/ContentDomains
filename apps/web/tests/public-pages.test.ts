@@ -8,6 +8,7 @@ import { postPhotoPath } from "../src/features/connected/media-selection.ts";
 import { feedRequest, postPath, profilePath } from "../src/features/connected/mode.ts";
 import { exploreChoice, explorePath, FIRST_FEED_PATH, peoplePath } from "../src/features/connected/page-paths.ts";
 import { addressWords, idFromAddress, idToCode, lookAddress, pageOfPath, personAddress } from "../src/features/connected/readable-path.ts";
+import { keepsAfterFailure, mustAskAgain } from "../src/features/connected/resource-cache.ts";
 import { factsJson, postFacts, productFacts, profileFacts } from "../src/features/connected/structured-data.ts";
 
 const read = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
@@ -118,4 +119,15 @@ test("page facts state only what is known, and member text cannot leave the scri
 
 test("the feed, Explore and a post do not bring the whole shop or Studio", () => {
   for (const file of ["Feed.tsx", "FeedRail.tsx", "ShopRails.tsx", "ExploreGrid.tsx", "Post.tsx", "Offerings.tsx", "ProfilePortfolio.tsx"]) assert.doesNotMatch(read("src/features/connected/" + file), /^import [^;]*from "\.\/(?:Shop|Studio)";/m, file);
+});
+
+test("an answer that came inside the page gives way: a removed post is gone after Back, and a member asks for their own", () => {
+  for (const status of [401, 403, 404, 410]) assert.equal(keepsAfterFailure(true, status), false, String(status));
+  for (const status of [undefined, 429, 500, 503]) assert.equal(keepsAfterFailure(true, status), true, "a failing connection or server keeps what is on screen");
+  assert.equal(keepsAfterFailure(false, 404), true, "as before for an answer the browser asked for (M-076)");
+  assert.equal(mustAskAgain("authenticated", { error: "", cameWithPage: true }), true);
+  assert.equal(mustAskAgain("guest", { error: "", cameWithPage: true }), false);
+  assert.equal(mustAskAgain("loading", { error: "failed", cameWithPage: true }), false);
+  assert.equal(mustAskAgain("authenticated", { error: "" }), false, "a browser read made while loading stays valid (M-111)");
+  assert.equal(mustAskAgain("guest", { error: "failed" }), true);
 });
