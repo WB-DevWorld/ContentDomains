@@ -324,6 +324,8 @@ test('EA-154: headings, lists and tables in a description still read as words', 
   assert.equal(words('<p>Wrap it in a <td> cell</p>'), 'Wrap it in a cell');
   assert.equal(words('<table><tr><td>Colours</td><td><ul><li>Red</li><li>Blue</li></ul></td></tr><tr><td>Size</td><td><p>&nbsp;</p><strong>5<br></strong></td></tr></table>'), 'Colours: Red, Blue\nSize: 5');
   assert.equal(words('<table><tr><td rowspan="2">S</td><td>20</td><td>1</td></tr><tr><td>30</td><td>2</td></tr></table><table><tr><td>Cap</td><td>Lace</td></tr></table>'), 'S · 20 · 1\n30 · 2\nCap: Lace');
+  assert.equal(words('<table><tr><td>Fit</td><td><p>&#160;</p><p>Loose</p></td></tr></table><p>10<sup>&ndash;3</sup> and 10<sup>.5</sup></p>'), 'Fit: Loose\n10⁻³ and 10 .5');
+  assert.equal(words('<p>Soft wool.</p><img src="data:image/png;base64,' + 'A'.repeat(30_000) + '">'), 'Soft wool.');
   assert.equal(show('<h2>Gloves</h2><p>&#160;</p>').description, 'Gloves');
   assert.equal(show('<table><tr><td><script>alert(1)</script>Safe</td><td><img src="x" onerror="alert(1)">words</td></tr></table>').details, 'Safe: words');
 });
