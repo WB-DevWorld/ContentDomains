@@ -297,7 +297,8 @@ export class BookingService {
       if (!planHas(await this.plan(account), settings.capacityFromPlan)) throw new ForbiddenException(`Taking several clients at once is part of ${plansFrom(settings.capacityFromPlan).join(', ')}. On your plan, one client at a time can book.`);
     }
     await this.db.transaction(async (client) => {
-      // The service first, then its fees: closing an account locks them in that order too.
+      // The account, the service, then its fees: editing a service and closing an account lock in that order too.
+      await client.query('SELECT 1 FROM accounts WHERE id=$1 FOR KEY SHARE', [account.accountId]);
       const own = await client.query("SELECT 1 FROM content_offerings WHERE id=$1 AND account_id=$2 AND status='active' FOR UPDATE", [offeringId, account.accountId]);
       if (!own.rows.length) throw new ConflictException('Relist this service before turning on bookings.');
       // A home booking fee says the seller goes to the client; search filters on it (M-173).
