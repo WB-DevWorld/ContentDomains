@@ -136,8 +136,11 @@ const SEARCH_SERVICES = 12;
 /** "Nearby" is the same town (never a whole region), or within about this many degrees (10 km). */
 const NEARBY_DEGREES = 0.09;
 
-/** One word of a search and everything it names; any of them may match (M-168). */
-type WordMatch = { query: string; collections: string[]; places: string[]; accounts: string[]; styles: string[]; textIds?: string[] | null };
+/**
+ * One word of a search and everything it names; any of them may match (M-168). placeAsTyped: a
+ * place's name holds the word whole, as typed; otherwise places only start with it.
+ */
+type WordMatch = { query: string; collections: string[]; places: string[]; placeAsTyped: boolean; accounts: string[]; styles: string[]; textIds?: string[] | null };
 
 /** What a search matches (M-116). text: undefined = no words asked, so every public post; null = words given but none searchable. */
 type SearchMatch = {
@@ -1732,7 +1735,7 @@ export class ContentService {
               ARRAY(SELECT id FROM places WHERE to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', w.exact) LIMIT ${SEARCH_NAME_MATCHES}) AS exact_places,
               ARRAY(SELECT id FROM accounts WHERE to_tsvector('simple'::regconfig, display_name) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS accounts
        FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS w(q, exact, n) ORDER BY w.n`, [queries, words.map((word) => word.typed)],
-    )).rows.map(({ exact_places: exact, ...row }, index): WordMatch => ({ ...row, places: exact.length ? exact : row.places, styles: wordStyles(words[index]) })) : [];
+    )).rows.map(({ exact_places: exact, ...row }, index): WordMatch => ({ ...row, places: exact.length ? exact : row.places, placeAsTyped: exact.length > 0, styles: wordStyles(words[index]) })) : [];
     if (named.length === 1) names.places = named[0].places;
     const nameIds = [tsQuery, names.collections, names.places, names.accounts, names.area_places];
     /** Text conditions; n is the number of the first of the five nameIds parameters. */
@@ -1950,28 +1953,31 @@ export class ContentService {
   /** The same words with the places they name widened to the places around them, or null when no word names a place. */
   private async wordsNearby(words: WordMatch[]): Promise<{ words: WordMatch[]; place: string } | null> {
     // The place meant is the one most words name ("east legon"), then the shortest name ("osu").
+    // A word that is a place's name as typed comes before one that only starts like it: in
+    // "braids spintex" the place is Spintex, not Braidu.
+    const typed = words.filter((word) => word.placeAsTyped);
+    const placeWords = typed.length ? typed : words.filter((word) => word.places.length);
     const named = new Map<string, number>();
-    for (const word of words) for (const id of word.places) named.set(id, (named.get(id) ?? 0) + 1);
+    for (const word of placeWords) for (const id of word.places) named.set(id, (named.get(id) ?? 0) + 1);
     if (!named.size) return null;
     const most = Math.max(...named.values());
     const candidates = [...named].filter(([, count]) => count === most).map(([id]) => id);
-    const rows = await this.db.query<{ named: string[]; name: string; ids: string[] }>(
-      `WITH candidates AS (
+    const rows = await this.db.query<{ id: string; name: string; ids: string[] }>(
+      `WITH named AS (
          SELECT l.id, l.name, l.parent_name, l.region_name, l.country_code, l.latitude, l.longitude FROM places l
-         WHERE l.id = ANY($1::uuid[]) AND l.status='approved' AND to_tsvector('simple'::regconfig, l.name) @@ to_tsquery('simple', $2)),
-       -- Matlao opens in Ghana first, so of two places with one name the Ghanaian one is meant.
-       best AS (SELECT name, country_code FROM candidates ORDER BY length(name), (country_code = 'GH') DESC, id LIMIT 1),
-       -- One place can be in the catalogue twice, with a fuller row and a barer one (an import, M-102):
-       -- every row of that name counts, so the search does not depend on which comes first.
-       named AS (SELECT c.* FROM candidates c JOIN best ON lower(c.name) = lower(best.name) AND c.country_code = best.country_code)
-       SELECT (SELECT name FROM best) AS name, ARRAY(SELECT id FROM named) AS named, ARRAY(
-         SELECT DISTINCT n.id FROM places n JOIN named ON n.country_code = named.country_code AND n.status='approved'
+         WHERE l.id = ANY($1::uuid[]) AND l.status='approved' AND to_tsvector('simple'::regconfig, l.name) @@ to_tsquery('simple', $2)
+         -- Matlao opens in Ghana first, so of two places with one name the Ghanaian one is meant.
+         ORDER BY length(l.name), (l.country_code = 'GH') DESC, l.id LIMIT 1)
+       SELECT named.id, named.name, ARRAY(
+         SELECT n.id FROM places n
+         WHERE n.country_code = named.country_code AND n.status='approved'
            -- A parent that is itself the region ("Volta") or a country is far too wide to be nearby.
            AND ((n.parent_name = named.parent_name AND n.region_name = named.region_name AND named.parent_name <> named.region_name)
              OR (abs(n.latitude - named.latitude) < ${NEARBY_DEGREES} AND abs(n.longitude - named.longitude) < ${NEARBY_DEGREES}))
-         LIMIT ${SEARCH_NAME_MATCHES}) AS ids`, [candidates, words.filter((word) => word.places.length).map((word) => word.query).join(' | ')]);
+         LIMIT ${SEARCH_NAME_MATCHES}) AS ids
+       FROM named`, [candidates, placeWords.map((word) => word.query).join(' | ')]);
     const around = rows.rows[0];
-    const isPlace = (word: WordMatch) => around.named.some((id) => word.places.includes(id));
+    const isPlace = (word: WordMatch) => word.places.includes(around.id);
     // A search for the place alone has nothing to look for around it.
     if (!around?.ids.length || words.every(isPlace)) return null;
     return { place: around.name, words: words.map((word) => (isPlace(word) ? { ...word, places: around.ids } : word)) };
