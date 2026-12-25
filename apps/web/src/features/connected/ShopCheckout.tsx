@@ -21,7 +21,7 @@ export function DeliveryChosen({ choice, details, change }: { choice: DeliveryCh
   const place = pickup ? details.phone.trim() ? `WhatsApp ${details.phone}` : ""
     : placeLine({ method: "delivery", area: station ? details.town : details.area, address: station ? details.station : details.address, phone: details.phone, deliveryOption: station ? { code: "delivery-station", name: choice.title } : null });
   return <section className="shp-chosen" aria-label="Delivery">
-    <div><strong>{choice.title}</strong>{place && <span>{place}</span>}{choice.description && <small>{choice.description}</small>}</div>
+    <div><strong>{choice.title}</strong>{place && <span>{place}</span>}{choice.notice && <small className="shp-closed">{choice.notice}</small>}{choice.description && <small>{choice.description}</small>}</div>
     <button type="button" className="ms-linkish" onClick={change} aria-label="Change delivery">Change</button>
   </section>;
 }
@@ -34,7 +34,7 @@ export function DeliveryChoices({ currency, options, value, onChange, busy, erro
       : !options.options.length ? <p role="status">Delivery and pickup aren’t offered for these items right now. Your bag is kept.</p>
       : options.options.map(option => <label key={option.code}>
         <input type="radio" name="delivery-choice" value={option.code} checked={value === option.code} onChange={() => onChange(option.code)} />
-        <span><span className="shp-choice-head"><strong>{option.title}</strong><b>{option.price ? money(option.price, currency) : "Free"}</b></span>{value === option.code && option.description && <small>{option.description}</small>}</span>
+        <span><span className="shp-choice-head"><strong>{option.title}</strong><b>{option.price ? money(option.price, currency) : "Free"}</b></span>{option.notice && <small className="shp-closed">{option.notice}</small>}{value === option.code && option.description && <small>{option.description}</small>}</span>
       </label>)}
     {options && busy && <p role="status" className="ms-fine">Updating prices…</p>}
   </fieldset>;

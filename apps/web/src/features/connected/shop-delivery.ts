@@ -2,7 +2,7 @@
 import { isGhanaPhone } from "./shop-helpers.ts";
 
 export type DeliveryKind = "same-day" | "next-day" | "station" | "delivery" | "pickup";
-export type DeliveryChoice = { code: string; kind: DeliveryKind; method: "delivery" | "pickup"; title: string; description: string; price: number };
+export type DeliveryChoice = { code: string; kind: DeliveryKind; method: "delivery" | "pickup"; title: string; description: string; price: number; /** Coming days without this delivery, in a sentence. */ notice?: string };
 /** goods is what the shop charges for the items; null when it did not say. */
 export type CheckoutOptions = { options: DeliveryChoice[]; momo: boolean; goods?: number | null; lines?: { productId: string; quantity: number; amount: number }[] | null };
 

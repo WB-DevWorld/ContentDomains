@@ -2097,3 +2097,12 @@ The owner asked for everything that does not need them to be finished. These are
 - **Free sellers' service pages open.** The page of a service that Free shows on the profile answered "not found" to everyone else; it now follows the same rule as the profile (M-131).
 - Kept from M-116: a search never reads every post. Migration 0128 adds the indexes for services.
 - Alternative left out: a separate search engine, which is another server to run for a catalogue this small.
+
+### M-151 addendum · 25 December 2026 · Days without delivery beside the choices
+
+**Authority:** the Delivery Engine team reports that the owner wants the list of public holidays built now in every shop (issue 311). How Matlao shows it is the agent's choice and open to change.
+
+- **The shop team keeps the one list.** Medusa sends the closed days with each choice, in `metadata.cetech_delivery.closed`. Matlao keeps no list of its own. Medusa leaves metadata out of the delivery choices unless it is asked for, so the request now asks.
+- **Next-day and same-day say "No deliveries on Friday 1 January."** from seven days before until the end of the day, Ghana time. Bus station and pickup never do. The line stays on the pay step. Several days make one sentence.
+- **Medusa's own description may hold the same sentence.** It is left out only when the line already covers every day it names.
+- A missing list, or a wrong date in it, shows nothing. The choice itself is never hidden, and prices do not change.
