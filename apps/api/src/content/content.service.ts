@@ -136,8 +136,11 @@ const SEARCH_SERVICES = 12;
 /** "Nearby" is the same town (never a whole region), or within about this many degrees (10 km). */
 const NEARBY_DEGREES = 0.09;
 
-/** One word of a search and everything it names; any of them may match (M-168). */
-type WordMatch = { query: string; collections: string[]; places: string[]; accounts: string[]; styles: string[]; textIds?: string[] | null };
+/**
+ * One word of a search and everything it names; any of them may match (M-168). placeAsTyped: a
+ * place's name holds the word whole, as typed; otherwise places only start with it.
+ */
+type WordMatch = { query: string; collections: string[]; places: string[]; placeAsTyped: boolean; accounts: string[]; styles: string[]; textIds?: string[] | null };
 
 /** What a search matches (M-116). text: undefined = no words asked, so every public post; null = words given but none searchable. */
 type SearchMatch = {
@@ -1732,7 +1735,7 @@ export class ContentService {
               ARRAY(SELECT id FROM places WHERE to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', w.exact) LIMIT ${SEARCH_NAME_MATCHES}) AS exact_places,
               ARRAY(SELECT id FROM accounts WHERE to_tsvector('simple'::regconfig, display_name) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS accounts
        FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS w(q, exact, n) ORDER BY w.n`, [queries, words.map((word) => word.typed)],
-    )).rows.map(({ exact_places: exact, ...row }, index): WordMatch => ({ ...row, places: exact.length ? exact : row.places, styles: wordStyles(words[index]) })) : [];
+    )).rows.map(({ exact_places: exact, ...row }, index): WordMatch => ({ ...row, places: exact.length ? exact : row.places, placeAsTyped: exact.length > 0, styles: wordStyles(words[index]) })) : [];
     if (named.length === 1) names.places = named[0].places;
     const nameIds = [tsQuery, names.collections, names.places, names.accounts, names.area_places];
     /** Text conditions; n is the number of the first of the five nameIds parameters. */
@@ -1954,7 +1957,12 @@ export class ContentService {
     for (const word of words) for (const id of word.places) named.set(id, (named.get(id) ?? 0) + 1);
     if (!named.size) return null;
     const most = Math.max(...named.values());
-    const candidates = [...named].filter(([, count]) => count === most).map(([id]) => id);
+    const tied = [...named].filter(([, count]) => count === most).map(([id]) => id);
+    // Of places named by equally many words, one named by a whole word comes before one that only
+    // starts like a word: in "braids spintex" the place is Spintex, not Braidu.
+    const typed = new Set(words.filter((word) => word.placeAsTyped).flatMap((word) => word.places));
+    const whole = tied.filter((id) => typed.has(id));
+    const candidates = whole.length ? whole : tied;
     const rows = await this.db.query<{ id: string; name: string; ids: string[] }>(
       `WITH named AS (
          SELECT l.id, l.name, l.parent_name, l.region_name, l.country_code, l.latitude, l.longitude FROM places l
