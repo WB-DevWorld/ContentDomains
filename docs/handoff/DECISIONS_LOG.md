@@ -2097,3 +2097,13 @@ The owner asked for everything that does not need them to be finished. These are
 - **Free sellers' service pages open.** The page of a service that Free shows on the profile answered "not found" to everyone else; it now follows the same rule as the profile (M-131).
 - Kept from M-116: a search never reads every post. Migration 0128 adds the indexes for services.
 - Alternative left out: a separate search engine, which is another server to run for a catalogue this small.
+
+## M-176 · 25 December 2026 · Five browser journeys guard every merge
+
+**Authority:** the owner's instruction on 25 December 2026 to build, merge and deploy the listed roadmap items on staging, among them five automatic journeys (find, ask, post, book, delete). Its measure is that a deliberate fault stops the merge. It does not release matlao.com.
+
+- **Decision.** `tests/journeys/` opens the built web app, API and worker in a real browser at phone width, with a real PostgreSQL. The job `journeys` runs on every pull request and on `main`; the container builds wait for it, so a commit that breaks a journey is neither published nor released to staging.
+- **No test sign-in was added to Matlao.** The app runs its normal sign-in code against a stand-in AccessLobby that lives only in the test folder. A way in that skips the password, even on staging, would be a door that has to be guarded for ever. The journeys on staging itself therefore still wait for a staging-only account from AccessLobby (TD-11).
+- **Files and payments are stand-ins too:** a store in memory, and the labelled simulated payments of M-056.
+- **Whoever changes a page on a journey changes its test** in the same pull request. Steps are found by role and purpose, so a new colour or layout does not break them. No journey is skipped or retried to get a green run.
+- Alternatives left out: a shared test password on staging (above), and running against staging from CI (it tests what is already merged).
