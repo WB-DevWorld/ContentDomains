@@ -47,6 +47,7 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 | Notifications and your notification choices | To tell you about activity. If you turn on phone or computer notifications, we keep the address your browser gives us for them. |
 | Membership, invoices and payments | To run paid plans when billing is on (see section 6). |
 | Shop orders: what you bought, the price, your phone number and, for a delivery, your area and address | To process orders, delivery, pickup, returns and refunds (see section 7). |
+| Your WhatsApp number, if you add one | For the shop about your order, and for clients who paid to book you. Never on your posts or profile. Remove it any time. |
 | Posts and profiles you view, and your searches: the words, the place and the topic | To count views, show members how their posts do, and learn what people look for. While you are signed in, these are linked to your account. While you are signed out, they are linked only to a code that changes every day. For promotions and adverts, the code is made from your network address and browser and does not change every day. |
 | Shop products, promotions and adverts shown to you, and what you tap | To count views and taps for reports and for the people who pay for them, who see only totals. |
 | Shop products you save, and the alerts you ask for | To keep them for you, and to tell you when an item is back or its price drops. |
