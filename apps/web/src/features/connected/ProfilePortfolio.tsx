@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import type { MediaItem, Post, ProfileCover, PublicProfile } from "./contracts";
 import { collectionPath, postPath, profilePath } from "./mode";
+import { AskPerson } from "./AskForLook";
 import { FollowControl, PostActions } from "./PostActions";
 import { useView } from "./view-beacon";
 import { useResource } from "./resource";
@@ -226,6 +227,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           {!own && <ProfileMenu id={profile.account.id} name={profile.account.displayName} onChoose={setChosen} />}</div>}
         </div>
         {!own && chosen && <ProfileAction action={chosen} id={profile.account.id} name={profile.account.displayName} onBlocked={() => setBlockedNow({ id: profile.account.id, name: profile.account.displayName })} />}
+        {!own && !session?.account.managed && profile.account.takesAsks && <AskPerson person={profile.account} />}
         {own && editing && profile.editable && <ProfileEditor profile={profile} onSaved={() => { setEditing(false); result.reload(); }} />}
         <p className="ct-portfolio-counts">
           <span><strong>{profile.followerCount}</strong> {profile.followerCount === 1 ? "follower" : "followers"}</span>

@@ -80,7 +80,7 @@ export type Post = {
   processingMessage?: string;
   createdAt: string;
   publishedAt?: string;
-  author: { id: string; displayName: string; /** Shown as "Curated by Matlao". */ curated?: boolean };
+  author: { id: string; displayName: string; /** Shown as "Curated by Matlao". */ curated?: boolean; /** M-173: people can ask about this look, and by WhatsApp too. */ takesAsks?: boolean; whatsapp?: boolean };
   collection?: Collection;
   hashtags?: string[];
   place?: Place;
@@ -127,7 +127,7 @@ export type ProfileCover = { url: string; width?: number; height?: number };
 export type PublicProfile = {
   /** M-100: set when the account is deactivated; nothing else about it is shown. */
   deactivated?: { by: "owner" | "moderation" | "unavailable"; at: string; message: string };
-  account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string; curated?: boolean; organizationType?: { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string } };
+  account: { id: string; displayName: string; kind: string; handle: string | null; location: string; portraitUrl?: string; curated?: boolean; takesAsks?: boolean; whatsapp?: boolean; organizationType?: { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string } };
   bio: ProfileBioPart[];
   followerCount: number;
   followingCount: number;
@@ -156,14 +156,15 @@ export type PublicCollection = { collection: { id: string; name: string; visibil
 export type Notification = { id: string; kind: string; title: string; body: string; postId?: string | null; /** The page it is about (M-146). */ link?: { href: string; label: string } | null; createdAt: string; readAt?: string | null };
 export type Thread = {
   id: string;
-  offeringId: string;
+  /** Null when the message is about a look or a person, not a listing (M-173). */
+  offeringId: string | null;
   postId?: string | null;
   status: "new" | "responded" | "closed" | "reported";
   createdAt: string;
   updatedAt?: string;
   sender: { id: string; displayName: string };
   recipient: { id: string; displayName: string };
-  offering: { id: string; name: string; kind: "product" | "service"; description?: string; place?: Place };
+  offering: { id?: string; name: string; kind: "product" | "service" | "look" | "person"; description?: string; place?: Place };
   messages?: Message[];
 };
 /** message is null once Matlao hid or removed it after a report. */
@@ -173,7 +174,7 @@ export type Offering = {
   status: string; version: number; owner: { id: string; displayName: string }; place: Place;
   serviceAreas: Place[]; media: MediaItem[]; action: "enquiry";
   /** M-081: optional "From" price in minor units (pesewas for GHS) and approximate time. */
-  price?: { minor: number; currency: string } | null; durationMinutes?: number | null;
+  price?: { minor: number; currency: string } | null; durationMinutes?: number | null; /** M-173: the seller goes to the client. */ homeVisits?: boolean;
 };
 export type Attachment = { id: string; postId: string; kind: "own" | "third_party_service"; pinned: boolean; offering: Offering };
 export type ReviewPost = Post & { version: number };

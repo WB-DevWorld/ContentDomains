@@ -2097,3 +2097,17 @@ The owner asked for everything that does not need them to be finished. These are
 - **Free sellers' service pages open.** The page of a service that Free shows on the profile answered "not found" to everyone else; it now follows the same rule as the profile (M-131).
 - Kept from M-116: a search never reads every post. Migration 0128 adds the indexes for services.
 - Alternative left out: a separate search engine, which is another server to run for a catalogue this small.
+
+## M-173 · 25 December 2026 · Search in everyday words, a first screen that says what Matlao is, and "Ask for this look"
+
+**Authority:** the owner's instruction on 25 December 2026 to build, merge and deploy roadmap items P1-2, P1-3 and P1-6 on staging. It does not release matlao.com.
+
+- **A search reads prices and home visits from its words.** "home service braids under 500 cedis" searches for braids up to GHS 500 from people who go to the client. The same two filters are in Explore's Filters. A post passes them only through its own attached service, because nothing else states a price.
+- **A search that finds nothing is tried again**, first with spellings Matlao knows, then without the words nothing matches. The page says what it searched instead. The place is always kept, and so is the only look or trade named: braids are no answer to a search for a barber. The second try is not counted as another search and carries no paid posts.
+- **Fifty test searches** (`apps/api/test/fixtures/searches.json`, run by `scripts/quality/search-check.mjs`) measure it. The goal is a useful result for 90%. The agent wrote the list in the way members speak, because there are no real searches to draw from yet. Replace it with real ones when there are enough.
+- **Visitors who are not signed in** see one promise, one search for a look and an area, and then real work. Signed-in members keep their feed as it was. The offer to install waits until someone has looked around.
+- **"Ask for this look"** is on posts and "Ask a question" on profiles, and neither needs a listing. A message goes to Activity as an enquiry about the look or the person. Where the poster takes no questions (curated and managed accounts) the button is "Find who does this look" and opens a search.
+- **WhatsApp is the poster's choice.** They add a number in Account. No public answer contains it, only that WhatsApp is possible. A signed-in person receives it by choosing WhatsApp, within the same limit as enquiries. Blocks apply, the number is in Download my data, and deleting the account clears it.
+- **Questions are open to begin with** for members' own accounts, as comments are, and can be switched off in Account.
+- **Before any matlao.com release:** the privacy notice needs a line about the WhatsApp number. The owner was asked on 25 December.
+- Alternatives left out: a separate search engine (M-168), a model that reads searches (cost and delay for each search), and a WhatsApp link in the page itself (anyone could collect the numbers).

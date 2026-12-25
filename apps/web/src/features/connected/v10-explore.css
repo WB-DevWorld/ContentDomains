@@ -317,3 +317,7 @@
 .ct-ex-sponsored-label { margin: 6px 0 2px; font-size: var(--text-xs); color: var(--muted); }
 .ct-ex-sponsored-label strong { color: var(--plum); font-weight: 700; letter-spacing: .02em; }
 .ct-ex-sponsored-label a { color: inherit; text-underline-offset: 3px; display: inline-block; min-height: 24px; line-height: 24px; }
+/* M-173 */
+.ct-ex-services .ct-ex-home { color: var(--color-success); font-weight: 650; }
+.ct-ex-filter-dialog .select-label input { width: 100%; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-border-field); border-radius: 11px; background: white; font: inherit; font-size: 1rem; }
+.ct-ex-filter-dialog .ct-check { margin: 4px 0 18px; }
