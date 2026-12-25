@@ -27,6 +27,7 @@ export const storageKeys = {
   installedAt: "matlao:installed-at",
   moments: "matlao:install-moments",
   counted: "matlao:install-counted",
+  lookedAround: "matlao:install-looked-around",
 } as const;
 
 export type InstallEvent = "shown" | "tapped" | "accepted" | "declined" | "hidden" | "installed" | "launched" | "guide" | "phone_code";
@@ -86,6 +87,8 @@ export interface InstallState {
   hiddenUntil: number | null;
   online: boolean;
   pathname: string;
+  /** Whether this person has opened anything beyond the page they arrived on (M-173). */
+  lookedAround?: boolean;
 }
 
 /** Matlao counts as installed while it runs as an app, or a launch of the app marked this browser recently. */
@@ -100,6 +103,8 @@ export function isInstalled(state: Pick<InstallState, "now" | "standalone" | "in
 const quietPaths = /^\/(?:studio|promote|library|listings|offerings|activity|insights|account|settings|plans|wallet|book|bookings|questions|join|help\/contact|shop\/(?:bag|pay|return|orders)|admin|review-queue|moderation|curated-accounts|auth-complete|signin-problem)(?:\/|$)/;
 
 export function showsOffer(state: InstallState) {
+  // The first screen says what Matlao is; the offer waits until they have looked at something (M-173).
+  if (state.lookedAround === false) return false;
   if (isInstalled(state) || !state.online || quietPaths.test(state.pathname)) return false;
   return state.hiddenUntil === null || state.hiddenUntil <= state.now;
 }

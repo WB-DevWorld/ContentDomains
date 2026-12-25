@@ -8,6 +8,8 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { BookingPercentFields, bookingMoney, bookingPercent, percentText } from "./bookings-shared";
+import { CapacityFields, DaysOffCard, HoursCard } from "./BookingSchedule";
+import { capacityBody, type CapacityInfo, type ScheduleInfo } from "./booking-words";
 import "./v10-promote.css";
 import { QuickQuestion } from "./QuickQuestion";
 import "./bookings.css";
@@ -22,12 +24,13 @@ type Booking = {
   paymentUrl?: string | null; sellerName?: string; clientName?: string; matlaoFeeMinor?: number; matlaoDueMinor?: number; debtRecoveredMinor?: number; feeBps?: number | null; feeReason?: string; sellerGetsMinor?: number;
 };
 type Mine = { rules: string[]; asClient: Booking[]; asSeller: Booking[] };
-type Service = { offeringId: string; name: string; price: { minor: number; currency: string } | null; bookingEnabled: boolean; salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null };
+type Service = { offeringId: string; name: string; price: { minor: number; currency: string } | null; bookingEnabled: boolean; salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null; durationMinutes: number | null; clientsAtOnce: number; peoplePerClient: number };
 type Seller = {
-  enabled: boolean; currency: string; canManage: boolean;
+  enabled: boolean; currency: string; canManage: boolean; canEdit: boolean;
   payout: { businessName: string; settlementKind: "bank" | "mobile_money"; bankName: string | null; bankCode: string; accountLast4: string; simulated: boolean; linkPath: string } | null;
   payoutSetup: { available: boolean; simulated: boolean; reason: string | null };
   fees: { minimumMinor: number; maximumMinor: number; minimumBps: number; maximumBps: number; homeMustExceedSalon: boolean };
+  capacity: CapacityInfo; schedule: ScheduleInfo;
   owed: Owed;
   matlaoFee: { introFree: number; monthlyFree: number; rateBps: number; thresholdMinor: number; upperRateBps: number; minimumMinor: number; maximumMinor: number; introLeft: number; monthlyLeft: number };
   services: Service[];
@@ -176,6 +179,7 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
   const f = view.matlaoFee;
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const [copied, setCopied] = useState(false);
+  const longest = view.services.filter(s => s.bookingEnabled).map(s => ({ name: s.name, minutes: s.durationMinutes ?? view.capacity.defaultMinutes })).sort((a, b) => b.minutes - a.minutes)[0] ?? null;
   return <>
     {!view.enabled && <p className="mb-test" role="note">Bookings are paused by Matlao.</p>}
     <OwedCard owed={view.owed} canPay={view.canManage} onChanged={onChanged} />
@@ -184,6 +188,7 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
         <li>For each service you choose a booking fee as a share of its price, for example 20%. Clients see the amount before they book and pay it by card or Mobile Money, straight to your account through Paystack. It comes off the price, so they pay you the rest at the appointment.</li>
         <li>The fee is not refundable if the client cancels or doesn’t come. If you decline, cancel or don’t show, the client gets it back.</li>
         <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the service price on the first booking with each new client{f.upperRateBps !== f.rateBps ? ` (${f.upperRateBps / 100}% on the part above ${bookingMoney(view.currency, f.thresholdMinor)})` : ""}, at least {bookingMoney(view.currency, f.minimumMinor)}{f.maximumMinor > 0 ? ` and at most ${bookingMoney(view.currency, f.maximumMinor)}` : ""}. It is taken from that booking fee. If the booking fee is smaller, the rest is added to what you owe Matlao and taken from your next bookings.</li>
+        <li>A booking holds your time for as long as the service takes. One client can book at a time{view.capacity.allowed ? ", unless you set below that you can take more" : ""}. A second client is refused before paying, and a payment that arrives after the time has gone is refunded in full.</li>
         <li>Returning clients, and clients who book through your own link, never cost you a Matlao fee.</li>
       </ul>
       <p className="bk-allowance"><strong>{f.introLeft}</strong> of {f.introFree} first free new clients left · <strong>{f.monthlyLeft}</strong> of {f.monthlyFree} free this month</p>
@@ -201,7 +206,10 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
         : session && <PayoutForm onSaved={() => { setEditingPayout(false); onChanged(); }} onCancel={view.payout ? () => setEditingPayout(false) : undefined} simulated={view.payoutSetup.simulated} />}
     </section>
 
-    <section className="mb-card"><h2>Booking fees</h2>
+    <HoursCard info={view.schedule} canEdit={view.canEdit} longest={longest} onChanged={onChanged} />
+    <DaysOffCard info={view.schedule} canEdit={view.canEdit} onChanged={onChanged} />
+
+    <section className="mb-card"><h2>Booking fees and clients at once</h2>
       {!view.services.length ? <p className="ct-muted">Add a service first. <Link className="ct-text-link" href="/listings/">Add a service</Link></p>
         : <ul className="bk-services">{view.services.map(s => <li key={s.offeringId}><FeeEditor service={s} view={view} onSaved={onChanged} /></li>)}</ul>}
       {!view.payout && view.services.length > 0 && <p className="ct-muted">Clients can book once you’ve set where you get paid.</p>}
@@ -249,6 +257,9 @@ function FeeEditor({ service, view, onSaved }: { service: Service; view: Seller;
   const { session } = useSession();
   const [salon, setSalon] = useState(percentText(service.salonFeeBps));
   const [home, setHome] = useState(percentText(service.homeFeeBps));
+  const [capacity, setCapacity] = useState({ teamSize: String(view.capacity.teamSize), clientsAtOnce: String(service.clientsAtOnce), peoplePerClient: String(service.peoplePerClient) });
+  // The number of people is one for the whole account: another service's form may have changed it.
+  useEffect(() => { setCapacity(now => ({ ...now, teamSize: String(view.capacity.teamSize) })); }, [view.capacity.teamSize]);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [saved, setSaved] = useState("");
@@ -256,7 +267,7 @@ function FeeEditor({ service, view, onSaved }: { service: Service; view: Seller;
     if (!session) return;
     setBusy(true); setIssue(""); setSaved("");
     try {
-      await api("/api/bookings/services/" + encodeURIComponent(service.offeringId), remove ? { method: "DELETE", csrfToken: session.csrfToken } : { method: "PUT", csrfToken: session.csrfToken, body: { salonPercent: salon.trim() || null, homePercent: home.trim() || null } });
+      await api("/api/bookings/services/" + encodeURIComponent(service.offeringId), remove ? { method: "DELETE", csrfToken: session.csrfToken } : { method: "PUT", csrfToken: session.csrfToken, body: { salonPercent: salon.trim() || null, homePercent: home.trim() || null, ...(view.capacity.allowed ? { capacity: capacityBody(capacity) } : {}) } });
       setSaved(remove ? "Bookings off for this service." : "Saved."); onSaved();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
@@ -265,7 +276,8 @@ function FeeEditor({ service, view, onSaved }: { service: Service; view: Seller;
     <div><strong>{service.name}</strong><small>{service.bookingEnabled ? "Taking bookings" : "Not taking bookings"}{service.price ? ` · price ${bookingMoney(service.price.currency, service.price.minor)}` : ""}</small></div>
     {!service.price ? <p className="mb-notice" role="status">Add a price to this service first. Services without a price can’t be booked.</p> : <>
       <BookingPercentFields price={service.price} salon={salon} home={home} onSalon={setSalon} onHome={setHome} range={{ minimumBps: view.fees.minimumBps, maximumBps: view.fees.maximumBps, minimumMinor: view.fees.minimumMinor }} homeMustExceedSalon={view.fees.homeMustExceedSalon} />
-      <div className="mb-actions"><button type="submit" className="ct-button" disabled={busy}>{service.bookingEnabled ? "Save booking fee" : "Take bookings"}</button>{service.bookingEnabled && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void run(true)}>Stop bookings</button>}</div>
+      <CapacityFields info={view.capacity} draft={capacity} onChange={setCapacity} minutes={service.durationMinutes} />
+      <div className="mb-actions"><button type="submit" className="ct-button" disabled={busy}>{service.bookingEnabled ? "Save" : "Take bookings"}</button>{service.bookingEnabled && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void run(true)}>Stop bookings</button>}</div>
     </>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}{saved && <p className="mb-notice" role="status">{saved}</p>}
   </form>;

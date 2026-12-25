@@ -51,7 +51,7 @@ export function intervalSaving(prices: Record<Interval, number>, interval: Inter
 type Audience = "creators" | "businesses";
 const AUDIENCE_ROWS: Record<Audience, Set<string>> = {
   creators: new Set(["storageGb", "articleGenerations", "narrationMinutes", "videoPublications", "bioCharacters", "privatePosts", "chosenPeople", "privateLink", "privateNarration", "shortNarration", "featured", "insights", "insightsTrends"]),
-  businesses: new Set(["activeServices", "activeProducts", "attachmentsOnOthers", "organizationSeats", "storageGb", "attachOthers", "controlAttachments", "featured", "insights", "insightsTrends", "insightsAudience", "insightsHistory"]),
+  businesses: new Set(["activeServices", "activeProducts", "attachmentsOnOthers", "organizationSeats", "storageGb", "attachOthers", "controlAttachments", "bookingHours", "bookingCapacity", "featured", "insights", "insightsTrends", "insightsAudience", "insightsHistory"]),
 };
 /** The same words as "This month" above, so a member can match what they used to what a plan gives. */
 const ALLOWANCE_LABEL: Record<string, string> = { articleGenerations: "AI-written articles per month", videoPublications: "Videos in posts per month" };
@@ -93,6 +93,9 @@ function MembershipContent() {
   // Staff are checking this payment. The member is warned, never locked out: they may choose again (M-150).
   const checking = data?.invoices.find(invoice => invoice.status === "needs_review") ?? null;
 
+  // "See plans" on a selling page opens the selling view. Read after the page has opened: a link
+  // changes the address only once the new page is on screen.
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("for") === "businesses") setAudience("businesses"); }, []);
   // An open payment holds the page on its plan, also after it settles.
   useEffect(() => { if (waiting) setPaymentSeen(true); }, [waiting]);
   // Back from Paystack (M-119): the server has already checked the payment; say what it found.

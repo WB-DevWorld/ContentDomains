@@ -4,6 +4,7 @@ import { COLLECTION_PLAN } from '../content/privacy.js';
 import { PRIVATE_PLANS, minimumNarrationSeconds } from '../content/content.policy.js';
 import { ATTACHMENT_PLANS, CONTROL_PLANS } from '../content/content.engagement.js';
 import { storedFeaturedSettings } from '../content/featured.policy.js';
+import { DEFAULT_BOOKING_SETTINGS, type BookingSettings } from '../bookings/booking-settings.js';
 import { PERIODS, parseInsightTiers, type Part } from '../analytics/insights.js';
 
 const ORDER = ['Free', 'Basic', 'Plus', 'Pro', 'Max', 'Ultra'] as const;
@@ -12,7 +13,7 @@ const first = (test: (plan: Plan) => boolean): Plan | null => ORDER.find(test) ?
 
 export type PlanFeature = { key: string; label: string; from: Plan | null };
 
-export function planFeatures(featuredSettings: unknown, insightSettings?: unknown): PlanFeature[] {
+export function planFeatures(featuredSettings: unknown, insightSettings?: unknown, bookings: Pick<BookingSettings, 'capacityFromPlan' | 'hoursFromPlan'> = DEFAULT_BOOKING_SETTINGS): PlanFeature[] {
   const featured = storedFeaturedSettings(featuredSettings);
   // Insights are paid (M-125): each row starts at the first plan whose tier has it.
   const tiers = parseInsightTiers(insightSettings);
@@ -26,6 +27,8 @@ export function planFeatures(featuredSettings: unknown, insightSettings?: unknow
     { key: 'shortNarration', label: '30-second narrations', from: first((plan) => minimumNarrationSeconds(plan) < 60) },
     { key: 'attachOthers', label: 'Attach your services to others’ posts', from: first((plan) => ATTACHMENT_PLANS.has(plan)) },
     { key: 'controlAttachments', label: 'Choose who attaches services to your posts', from: first((plan) => CONTROL_PLANS.has(plan)) },
+    { key: 'bookingHours', label: 'Bookings: opening hours, days off and holidays', from: bookings.hoursFromPlan },
+    { key: 'bookingCapacity', label: 'Bookings: several clients at the same time', from: bookings.capacityFromPlan },
     { key: 'featured', label: 'Featured members', from: first((plan) => featured.monthly[plan] > 0) },
     { key: 'insights', label: 'Insights: views, visits, likes and saves', from: insights('totals') },
     { key: 'insightsTrends', label: 'Insights: day-by-day trends and change', from: insights('change') },

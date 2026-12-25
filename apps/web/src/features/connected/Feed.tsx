@@ -7,6 +7,8 @@ import { api, errorText } from "./api";
 import { carryFirstPage, feedPosts } from "./feed-page";
 import type { FeedPage, Place, Post, PublicPerson } from "./contracts";
 import { allStyles, feedDomains, topicStyles, topicTags } from "./domains";
+import { canAsk } from "./ask-look";
+import { FirstScreen, useFirstScreen } from "./FirstScreen";
 import { postPhotoPath, slideGesture, slideIndex, tileImageUrl, visualCountLabel, visualItemLabel, visualMedia } from "./media-selection";
 import { collectionPath, feedRequest, postPath, profilePath, safeMediaUrl } from "./mode";
 import { NarrationPlayer } from "./NarrationPlayer";
@@ -154,6 +156,7 @@ export function openFromCard(target: EventTarget | null, card: Element) {
 
 export function ConnectedPostCard({ post, priority = false, label }: { post: Post; priority?: boolean; label?: ReactNode }) {
   const router = useRouter();
+  const { session } = useSession();
   // Only a true tap opens the post: a press that moved (a scroll, swipe or drag) never does.
   const press = useRef<{ x: number; y: number } | null>(null);
   const [photo, setPhoto] = useState(0);
@@ -197,6 +200,7 @@ export function ConnectedPostCard({ post, priority = false, label }: { post: Pos
       <div className="sf-post-links">
         {post.collection && <Link className="sf-collection" href={collectionPath(post.collection.id)}><Icon name="collection" size={15} />{post.collection.name}</Link>}
         {tag && <Link className="sf-hashtag" href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>}
+        {canAsk(post) && session?.account.id !== post.author.id && !session?.account.managed && <Link className="sf-ask" href={postPath(post.id) + "#ask"}>Ask for this look<span className="sf-sr">: {post.caption || "this post"}</span></Link>}
         {offering && <Link className="sf-attached" href={postPath(post.id) + "#services"} aria-label={offering + " attached"}><Icon name="pin" size={14} />{offering}</Link>}
       </div>
       <FeedConversation post={post} />
@@ -317,6 +321,7 @@ function CommunityAside({ posts }: { posts: Post[] }) {
 
 function FeedContent() {
   const { session } = useSession();
+  const welcome = useFirstScreen();
   const scope = viewerScope(session);
   const peopleDialog = useRef<HTMLDialogElement>(null);
   const filterDialog = useRef<HTMLDialogElement>(null);
@@ -390,8 +395,9 @@ function FeedContent() {
   const tags = [...new Set([...knownTags, ...topicTags])];
   return <div className="sf-layout">
     <section className="sf-stream" aria-label="Home feed">
+      {welcome && <FirstScreen />}
       <div className="sf-feed-heading">
-        <h1 className="sf-sr">Matlao feed</h1>
+        {welcome ? <h2 className="sf-sr">Latest looks</h2> : <h1 className="sf-sr">Matlao feed</h1>}
         <div className="sf-modes" role="group" aria-label="Choose feed">
           <button type="button" aria-pressed={mode === "discover"} onClick={() => switchMode("discover")}>For you</button>
           <button type="button" aria-pressed={mode === "following"} onClick={() => switchMode("following")}>Following</button>
@@ -401,7 +407,8 @@ function FeedContent() {
           <Icon name="filter" size={20} /> <span>Filters</span>{filterCount > 0 && <b>{filterCount}</b>}
         </button>
       </div>
-      {mode !== "following" && !selected && <nav className="sf-faces" aria-label="Open a profile or create a post">
+      {/* A visitor sees the promise, then real work: the rows of people wait for members (M-173). */}
+      {!welcome && mode !== "following" && !selected && <nav className="sf-faces" aria-label="Open a profile or create a post">
         <Link className="sf-quick sf-add" href="/studio/"><span><Icon name="plus" size={27} /></span>Post</Link>
         {people.slice(0, 5).map(person => <Link key={person.id} title={person.displayName} aria-label={"See " + person.displayName + "’s collections"} href={profilePath(person.id)} className="sf-quick"><span className="sf-avatar">{initials(person.displayName)}</span><span>{person.displayName.split(" ")[0]}</span></Link>)}
         <button type="button" className="sf-quick sf-all" onClick={() => peopleDialog.current?.showModal()} aria-haspopup="dialog" aria-label="Filter by person or account"><span><Icon name="makers" size={23} /></span>People</button>
@@ -447,7 +454,7 @@ function FeedContent() {
         {style !== allStyles && <button type="button" onClick={() => setStyle(allStyles)}>{style} ×</button>}
         {tag && <button type="button" onClick={() => setTag("")}>#{tag} ×</button>}
       </div>}
-      {mode === "discover" && !selected && <FeaturedMembers area={place?.name} />}
+      {!welcome && mode === "discover" && !selected && <FeaturedMembers area={place?.name} />}
       {session && mode === "discover" && !selected && filterCount === 0 && <InterestsCard asked={feed.data?.interestsAsked !== false} onSaved={() => { setRanked(value => value + 1); feed.reload(); }} />}
       <Results key={request + "#" + ranked} request={request} page={feed.data} loading={feed.loading || !ready} error={feed.error} reload={feed.reload} mode={mode} followingCount={feed.data?.followingCount ?? 0} style={style} reset={reset} narrowed={mode !== "discover" || filterCount > 0 || !!authorId} />
     </section>

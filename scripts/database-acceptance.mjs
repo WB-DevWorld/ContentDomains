@@ -85,8 +85,18 @@ try {
  let taken=false;
  try{await book(48,'requested');}catch(error){taken=error.code==='23P01';await c.query('ROLLBACK TO SAVEPOINT taken_time');}
  if(!taken)throw new Error('Two paid bookings for one time were not refused');
+ // M-169: a seller with two people keeps two clients at once, never three.
+ const together=(client)=>c.query(`INSERT INTO bookings(id,client_account_id,seller_account_id,offering_id,client_request_id,offering_snapshot,mode,starts_at,status,
+     currency,fee_minor,basis_minor,fee_reason,new_client,simulated,paid_at,payment_expires_at,team_size,clients_at_once)
+   VALUES($1,$2,$3,$4,$5,'{"name":"Acceptance service","durationMinutes":60}'::jsonb,'salon',now()+make_interval(hours=>72),'requested','GHS',100,1000,'intro_free',true,true,now(),now(),2,2)`,
+ [randomUUID(),client,accountId,serviceId,randomUUID()]);
+ await together(peerId); await together(peerId);
+ await c.query('SAVEPOINT full_time');
+ let full=false;
+ try{await together(peerId);}catch(error){full=error.code==='23P01';await c.query('ROLLBACK TO SAVEPOINT full_time');}
+ if(!full)throw new Error('A third client was accepted for two people');
  await c.query('ROLLBACK');
  transaction=false;
- console.log('Real PostgreSQL migrations, exact checksums, Free default, ownership foreign key, one booking per time and runtime DML on all four social tables verified; fixtures rolled back.');
+ console.log('Real PostgreSQL migrations, exact checksums, Free default, ownership foreign key, booking limits and runtime DML on all four social tables verified; fixtures rolled back.');
 } finally {if(transaction)await c.query('ROLLBACK').catch(()=>{});c.release();await pool.end();}
 

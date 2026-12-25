@@ -293,9 +293,9 @@ export class TestDataService {
     for (const o of OFFERINGS) {
       const owner = all.find((a) => a.key === o.owner)!;
       const id = randomUUID(), home = place(owner.place);
-      await c.query(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,status,archived_at,created_at)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()-interval '25 days')`,
-      [id, who(o.owner), KEY_PREFIX + o.key, fingerprint(o), o.kind, o.name, o.description, home.id, o.status ?? 'active', o.status === 'archived' ? new Date(now - 5 * day).toISOString() : null]);
+      await c.query(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,status,archived_at,price_minor,price_currency,duration_minutes,home_visits,created_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now()-interval '25 days')`,
+      [id, who(o.owner), KEY_PREFIX + o.key, fingerprint(o), o.kind, o.name, o.description, home.id, o.status ?? 'active', o.status === 'archived' ? new Date(now - 5 * day).toISOString() : null, o.price ? o.price * 100 : null, o.price ? 'GHS' : null, o.minutes ?? null, o.home ?? false]);
       for (const [position, file] of o.media.entries()) {
         const asset = [...media.entries()].find(([key]) => key.startsWith(`${o.owner}|`) && key.endsWith(`|${file}`))?.[1] ?? await addMedia(o.owner, file, o.key);
         await c.query("INSERT INTO offering_media(offering_id,asset_id,kind,position) VALUES($1,$2,'image',$3)", [id, asset, position]);

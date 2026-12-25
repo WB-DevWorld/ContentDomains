@@ -7,6 +7,10 @@ import { STYLE_CATEGORIES } from './content.policy.js';
 /** Words that say nothing about what or where; dropped when other words remain. */
 const FILLER = new Set(['a', 'an', 'the', 'and', 'or', 'in', 'at', 'on', 'for', 'of', 'to', 'by', 'with', 'near', 'nearby', 'around', 'me', 'my', 'who', 'does', 'do']);
 
+/** Everything here is about hair, and these say how people feel or what they want: also dropped when other words remain (M-173). */
+const ASIDES = new Set(['hair', 'hairs', 'hairstyle', 'hairstyles', 'hairdo', 'style', 'styles', 'best', 'good', 'nice', 'beautiful', 'cheap', 'affordable', 'price', 'prices', 'cost', 'costs',
+  'how', 'much', 'is', 'are', 'i', 'im', 'want', 'need', 'looking', 'find', 'get', 'someone', 'somebody', 'person', 'people', 'can', 'that', 'please', 'latest', 'done', 'place', 'places', 'where', 'what', 'maker', 'makers']);
+
 /** Trade words whose posts and services use other words. A trailing * matches the start of a word. */
 const RELATED: [RegExp, string[]][] = [
   [/^(?:locs?|dreads?|dreadlocks?|locticians?)$/, ['loc', 'locs', 'dread*', 'loctician*']],
@@ -14,7 +18,20 @@ const RELATED: [RegExp, string[]][] = [
   [/^barber(?:s|ing|shop|shops)?$/, ['barber*', 'haircut*', 'fade*']],
   [/^(?:hair)?(?:stylists?|dressers?|dressing)$/, ['stylist*', 'hairstylist*', 'hairdress*', 'salon*']],
   [/^wigs?$/, ['wig', 'wigs', 'wigmak*']],
+  // M-173: other everyday words for the same thing.
+  [/^(?:salons?|saloons?)$/, ['salon*', 'stylist*', 'hairstylist*', 'hairdress*']],
+  [/^(?:hair)?cuts?$/, ['cut', 'cuts', 'haircut*', 'lowcut*', 'fade*', 'trim*']],
+  [/^rastas?$/, ['rasta*', 'braid*']],
+  [/^plait(?:s|ed|ing|er|ers)?$/, ['plait*', 'braid*', 'cornrow*']],
+  [/^(?:kids?|child|childrens?|girls?|boys?)$/, ['kid', 'kids', 'child', 'children*', 'girl', 'girls', 'boy', 'boys', 'school*']],
+  [/^(?:mens?|man|mans|guys?|gents?|males?)$/, ['men', 'mens', 'man', 'guy', 'guys', 'gents', 'gentlemen', 'male', 'barber*']],
+  [/^(?:colou?r(?:s|ing|ed)?|dye(?:s|d|ing)?|tint(?:s|ed|ing)?|highlights?)$/, ['colour*', 'color*', 'dye*', 'tint*', 'highlight*']],
+  [/^(?:treatments?|conditioning|condition(?:er)?|steaming)$/, ['treatment*', 'condition*', 'steam*']],
+  [/^(?:perms?|perming|relax(?:er|ers|ed|ing)|retouch(?:ing)?)$/, ['perm', 'perms', 'relax*', 'retouch*']],
 ];
+
+/** Words for the trade itself: anyone who offers a service in hair is one (M-173). */
+export const isTradeWord = (typed: string) => /^(?:(?:hair)?(?:stylists?|dressers?)|salons?|saloons?)$/.test(typed);
 
 /** "braider", "braiding", "braided" and "braids" all start with "braid". Short words stay whole. */
 function stem(word: string): string {
@@ -29,7 +46,8 @@ export type SearchWord = { typed: string; forms: string[] };
 export function searchWords(q: string): SearchWord[] {
   const all = q.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const telling = all.filter((word) => !FILLER.has(word));
-  return [...new Set(telling.length ? telling : all)].slice(0, 8)
+  const plain = telling.filter((word) => !ASIDES.has(word));
+  return [...new Set(plain.length ? plain : telling.length ? telling : all)].slice(0, 8)
     .map((word) => ({ typed: word, forms: RELATED.find(([pattern]) => pattern.test(word))?.[1] ?? [stem(word) + '*'] }));
 }
 

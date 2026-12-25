@@ -17,6 +17,12 @@ export class BookingController {
   @Get('bookings/link/:sellerId')
   link(@Param('sellerId') sellerId: string, @Query('key') key: unknown) { return this.bookings.sellerLink(sellerId, key); }
 
+  /** The seller's hours and, with startsAt, whether the service can be booked then or when it next can. */
+  @Get('bookings/availability')
+  async availability(@Req() request: Request, @Query('offeringId') offeringId: unknown, @Query('startsAt') startsAt: unknown) {
+    return this.bookings.availability(await this.auth.requireAccount(request), offeringId, startsAt);
+  }
+
   @Get('bookings/me')
   async mine(@Req() request: Request) { return this.bookings.mine(await this.auth.requireAccount(request)); }
 
@@ -28,6 +34,18 @@ export class BookingController {
 
   @Put('bookings/payout')
   async setPayout(@Req() request: Request, @Body() body: unknown) { return this.bookings.setPayout(await this.auth.assertRecentPassword(request), body); }
+
+  @Put('bookings/schedule')
+  async setSchedule(@Req() request: Request, @Body() body: unknown) { return this.bookings.setSchedule(await this.auth.assertMutation(request), body); }
+
+  @Delete('bookings/schedule')
+  async removeSchedule(@Req() request: Request) { return this.bookings.removeSchedule(await this.auth.assertMutation(request)); }
+
+  @Post('bookings/days-off')
+  async addDayOff(@Req() request: Request, @Body() body: unknown) { return this.bookings.addDayOff(await this.auth.assertMutation(request), body); }
+
+  @Delete('bookings/days-off/:id')
+  async removeDayOff(@Req() request: Request, @Param('id') id: string) { return this.bookings.removeDayOff(await this.auth.assertMutation(request), id); }
 
   @Put('bookings/services/:offeringId')
   async setFees(@Req() request: Request, @Param('offeringId') offeringId: string, @Body() body: unknown) { return this.bookings.setFees(await this.auth.assertMutation(request), offeringId, body); }
