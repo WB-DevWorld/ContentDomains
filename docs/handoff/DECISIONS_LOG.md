@@ -2098,6 +2098,32 @@ The owner asked for everything that does not need them to be finished. These are
 - Kept from M-116: a search never reads every post. Migration 0128 adds the indexes for services.
 - Alternative left out: a separate search engine, which is another server to run for a catalogue this small.
 
+## M-166 · 24 December 2026 · A restored backup does not bring back what was removed
+
+**Authority:** the owner, 24 December 2026, asked for everything that does not need them to be built. The gap was found in the product information debate (M-163). How it is closed is the agent's choice and open to change.
+
+- **The fault.** Removals were kept only inside the database. A backup up to six hours old, put back, would show removed posts and deleted accounts again, against the privacy notice. It would also forget a cancelled account deletion, and the worker would then delete an account its owner chose to keep.
+- **Every removal is noted by database triggers** (migration 0125, `removal_log`), so no path through the code to these can miss it: posts, products and services, comments, reviews, reported messages, collections, files, blocks and account deletions. Undoing one is noted too.
+- **The worker copies the notes to the private file storage each minute,** one file a day, with ids, states and times only. Up to about a minute can still be lost with the server.
+- **A database that is older than the files is noticed by itself** and the same things are removed again. No account is deleted until that check has worked. An operator command does it before the site opens.
+- **The last state counts, and doubt hides.** Something put back after the backup is not shown again automatically. A choice made after the restore wins over an older note.
+- **An account that was already deleted is deleted again even if the old copy shows wallet money:** its wallet was empty when it was deleted.
+- **From the first independent review:** notes made when 0125 ran carry one old, fixed time, so an old backup's own state never looks newer than the files; accounts are deleted before single posts, so their text goes too; the app gets its rights inside the migration; a second request on the restored copy does not block the check.
+- **Rejected:** a list kept only in the database (lost with it); the backup bucket (the app has no key for it, and should not); asking the storage for a list of files (needs one more right on the key, so files are read by date).
+- **Not covered:** posts made private, hidden or cleared profiles, deactivated accounts and shop products staff hid after the backup, and erasures done by hand. The recovery page lists them.
+- **For the owner, later:** how long backups are kept also decides how long the `removals/` files are needed. Nothing deletes them today. The privacy notice stays true as written.
+
+### M-166 addendum · 24 December 2026 · What was hidden stays hidden too
+
+**Authority:** as for M-166. The rules below are the agent's choice and open to change.
+
+- **What it adds** (migration 0126, built and reviewed on its own, merged together with the first part): who may see a post, collection or file, people taken off a share list, accounts deactivated by the member or staff or suspended in AccessLobby, profiles staff hid or cleared, and products staff hid from the shop. It replaces "not covered" in M-166 for these.
+- **It only ever shows less.** Something opened after the backup stays closed until the member or staff open it again.
+- **No link, name, list of the people something is shared with, or reason leaves the database,** only the ids of people taken off a list. So something newly shared with chosen people comes back with an empty list, a replaced link becomes another new link, and a moderator's reason reads as not known.
+- **Changing a share list now removes only the people taken off,** instead of everyone first. Otherwise adding one person would have been noted as removing all of them.
+- **A post the member closed is not opened by a deactivation that ends,** also when the backup says that only the deactivation hid it, and also when the member came back on the restored copy before the files were read.
+- **From the independent review:** posts that follow a collection are left to the collection's note, because one note for each person and post made shortening a long list on a large collection slow, and at 4,000 posts impossible. A day's file keeps only the last state of each thing.
+
 ## M-171 · 25 December 2026 · Places and nearby search work in every country
 
 **Authority:** the owner's instruction on 25 December 2026 that nearby search "should work for the whole ghana, the whole west Africa, the whole africa and for the whole world", using the Delivery Engine team's list of locations. How it is done, below, is the agent's choice. It is not a release to matlao.com.

@@ -152,8 +152,9 @@ export class SearchPlaces {
       if (twin && !isCity(candidate.place)) candidate.place = { ...candidate.place, latitude: twin.latitude, longitude: twin.longitude };
     }
     const area = await this.area(candidate, [...covered], home ?? HOME_COUNTRY);
-    // A name of one or two letters beside a word nothing explains may be half of another name: "da nang" is not Da.
-    const half = candidate.key.length <= 2 && words.some((word, index) => !covered.has(index) && !isTradeWord(word));
+    // A name of one or two letters before a word nothing explains may be the start of another name: "da nang" is not Da.
+    const next = tokens[candidate.end]?.word ?? -1;
+    const half = candidate.key.length <= 2 && next >= 0 && !covered.has(next) && !isTradeWord(words[next]);
     return { ...area, sure: !half && (candidate.scope !== 'place' || people(candidate.place) > UNLISTED || covered.size > 1) };
   }
 

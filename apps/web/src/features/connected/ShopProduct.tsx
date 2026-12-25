@@ -215,7 +215,7 @@ function ProductFor() {
           <p>Question about this item, or something wrong with an order? <Link href="/help/contact/">Contact Matlao</Link></p>
         </section>
         <div className="shp-keep"><SaveProduct product={product} saves={saves} word /><CompareProduct product={product} say={setStatus} /><button type="button" className="ms-share" onClick={() => void share()}>Share</button></div>
-        {product.details && product.details !== product.description && <section className="ms-details"><h2>Details</h2>{product.details.split("\n").filter(line => line.trim() && line.trim() !== product.description.trim()).map((line, index) => <p key={index}>{line}</p>)}</section>}
+        {product.details && product.details !== product.description && <section className="ms-details"><h2>Details</h2>{product.details.split("\n").filter((line, index) => line.trim() && !(index === 0 && line.trim() === product.description.trim())).map((line, index) => <p key={index}>{line}</p>)}</section>}
         {groups.length > 0 && <section className="shp-facts-list" aria-labelledby="shp-facts-title"><h2 id="shp-facts-title">Specifications</h2>
           {groups.map(group => <div key={group.name}>{group.name && <h3>{group.name}</h3>}<dl className="ms-specs">{group.facts.map(fact => <div key={fact.code}><dt>{fact.name}</dt><dd>{fact.options.join(", ")}</dd></div>)}</dl></div>)}
         </section>}

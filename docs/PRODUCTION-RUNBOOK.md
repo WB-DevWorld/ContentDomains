@@ -318,7 +318,8 @@ matlao-deploy-production --rollback /opt/matlao-prod/state/rollback-pre-<short>-
 ```
 
 Rollback restores the previous images; it never reverses a migration or restores a backup
-over newer writes ([OPERATIONS.md](OPERATIONS.md#rollback-and-pause)).
+over newer writes ([OPERATIONS.md](OPERATIONS.md#rollback-and-pause)). If a backup is ever put back,
+follow [after any restore](knowledge/INCIDENT_AND_RECOVERY.md#after-any-restore-what-was-removed-stays-removed) before opening the site.
 
 ## What is untested
 

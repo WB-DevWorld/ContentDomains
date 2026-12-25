@@ -40,6 +40,7 @@ import {purgeDueAccounts} from './content/account-data.js';
 import {stagePlacesImport,type Fetcher} from './places/places-import.js';
 import {queueWeeklyPlacesImport} from './places/places-admin.service.js';
 import {deleteStoredObjects,retryStorageDeletions} from './storage-deletions.js';
+import {RemovalKeeper,removalStore} from './removals.js';
 import {backfillPlacements,edgeConfig,r2PlacementStore,recordEdgeState,runPlacementChecks} from './media-edge.js';
 import {nextUtcDay,pruneWriteLimits,reserveAiArticle} from './content/write-limits.js';
 import {pruneAnalytics} from './analytics/analytics-events.js';
@@ -682,6 +683,25 @@ async function runWorker() {
  process.on('SIGTERM',stop);process.on('SIGINT',stop);
  const requestedPoll=Number(process.env.WORKER_POLL_MS||2000);
  const poll=Number.isSafeInteger(requestedPoll)?Math.max(250,Math.min(10000,requestedPoll)):2000;
+ // M-166: removals are copied outside the database, and a database put back from an older backup
+ // removes them again. It is tried once before the jobs start; if the storage is down the worker
+ // goes on, but deletes no account until it has worked: an old copy does not know who cancelled.
+ const removals=storageConfigured()?new RemovalKeeper(db,removalStore(storageClient(),process.env.B2_BUCKET!,process.env.APP_ORIGIN),result=>{
+  logEvent({level:result.failed?'error':'warn',event:'removals_applied_again',...result,revision:revision()});
+  void defaultAlerts().send('removals:applied',`Matlao worker: this database is older than the record of removals, so it looks like a restored backup. Removed again: ${result.applied}. Not possible: ${result.failed}. Revision ${revision()}.`);
+ }):null;
+ let removalFailures=0;
+ const keepRemovals=async():Promise<boolean>=>{
+  if(!removals)return true;
+  try{await removals.tick();removalFailures=0;return true;}
+  catch(error){
+   logEvent({level:'error',event:'removals_not_kept',message:scrub(error instanceof Error?error.message:'',200),revision:revision()});
+   // A short storage outage is normal. Ten minutes is not.
+   if(++removalFailures>=10)void defaultAlerts().send('removals:failed',`Matlao worker: removals could not be copied outside the database for ${removalFailures} tries. Account deletions wait. Revision ${revision()}.`);
+   return false;
+  }
+ };
+ await keepRemovals();
  // M-116: jobs run in lanes, so a slow AI article never holds up photos and recordings,
  // and each lane can work on several jobs at once. Sweeps and pushes stay on this loop.
  const laneRuns=workerLanes().flatMap(lane=>Array.from({length:lane.size},()=>(async()=>{
@@ -717,7 +737,8 @@ async function runWorker() {
   // Accounts whose 30 days to change their mind have passed (M-063). Files go after commit.
   // Per-account write limit counts whose window has passed (M-065).
   await pruneWriteLimits(db).catch(()=>process.stderr.write('Write limit counts could not be pruned.\n'));
-  await purgeDueAccounts(db).then(async done=>{if(!storageConfigured())return;const s3=storageClient();for(const {keys} of done)await deleteStoredObjects(db,s3,keys);}).catch(()=>process.stderr.write('Account deletions could not be completed.\n'));
+  // First the record of removals (M-166); a deletion waits while that cannot be read.
+  if(await keepRemovals())await purgeDueAccounts(db).then(async done=>{if(!storageConfigured())return;const s3=storageClient();for(const {keys} of done)await deleteStoredObjects(db,s3,keys);}).catch(()=>process.stderr.write('Account deletions could not be completed.\n'));
   // Stored files whose delete failed earlier (M-071).
   if(storageConfigured())await retryStorageDeletions(db,storageClient()).catch(()=>process.stderr.write('Stored file deletes could not be retried.\n'));
   // Weekly place import from GeoNames and CountryStateCity, staged for staff (M-092).
