@@ -37,7 +37,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     // 0059 (wallet, deactivation) needs tables this file does not load; only these columns are read here.
     if (name === '0010_account_profiles.sql') await pg.exec('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_at timestamptz, ADD COLUMN IF NOT EXISTS deactivated_by text');
@@ -1670,6 +1670,97 @@ test('v10 Studio details are stored on the post and the draft, and shown publicl
   assert.deepEqual(details.stylingCredit, { kind: 'other', name: '' });
   assert.deepEqual(details.mediaDescriptions, { [draftPhoto]: 'Front view' });
   assert.equal(((await content.readDraft(viewer)).draft as any).details.title, 'Half done');
+});
+
+test('a place is found anywhere in the world, by its city, region, country or part of the world, and looked around step by step (M-171)', async () => {
+  type Row = [name: string, parent: string | null, region: string, country: string, lat: number | null, lng: number | null, extra?: { fine?: boolean; population?: number; kind?: string; aliases?: string[] }];
+  const place = async ([name, parent, region, country, lat, lng, extra = {}]: Row) => {
+    const id = randomUUID();
+    await sql.query(`INSERT INTO places(id,name,aliases,parent_name,region_name,country_code,kind,is_fine,status,source,latitude,longitude,population)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,'approved','geonames',$9,$10,$11)`,
+    [id, name, extra.aliases ?? [], parent, region, country, extra.kind ?? 'town', extra.fine ?? true, lat, lng, extra.population ?? null]);
+    return id;
+  };
+  await place(['Testema', 'Capital Region', 'Capital Region', 'GH', 5.66, -0.01, { fine: false, kind: 'city' }]);
+  await place(['Testema', 'Border Region', 'Border Region', 'GH', 6.78, -2.91]);
+  const suburb = await place(['Testema Harbour', 'Testema', 'Capital Region', 'GH', 5.64, 0.02]);
+  const village = await place(['Farmbridge', 'Capital Region', 'Capital Region', 'GH', 5.80, 0.10]);
+  await place(['Lomété', 'Maritimo', 'Maritimo', 'TG', 6.13, 1.22, { population: 800_000 }]);
+  const lomeArea = await place(['Bèkpota', 'Agoeve Test', 'Maritimo', 'TG', 6.17, 1.25]);
+  await place(['Grandville', 'Thames Region', 'Thames Region', 'GB', 51.5, -0.12, { fine: false, population: 9_000_000 }]);
+  await place(['Grandville', 'Border Region', 'Border Region', 'GH', 6.7, -2.8]);
+  const peck = await place(['Peckingham', 'Camber Test', 'Thames Region', 'GB', 51.47, -0.07]);
+  await place(['Westlagoon', 'Fiji West', 'Fiji West', 'FJ', -17.0, 179.95]);
+  const eastFiji = await place(['Eastlagoon', 'Fiji East', 'Fiji East', 'FJ', -17.0, -179.9]);
+  await place(['Lonelyrock', 'Island Region', 'Island Region', 'SH', -15.9, -5.7, { population: 4_500 }]);
+  await place(['Mapless', 'Island Region', 'Island Region', 'SH', null, null, { population: 4_500 }]);
+  await place(['Qz', 'Island Region', 'Island Region', 'SH', -15.9, -5.6, { population: 4_500 }]);
+  await place(['Hometest', 'Island Region', 'Island Region', 'SH', -15.8, -5.7, { aliases: ['xq'] }]);
+  const yoruba = await place(['Ọ̀yọ́test', 'Ọyọ Region', 'Ọyọ Region', 'NG', 7.85, 3.93, { population: 400_000 }]);
+  // A fresh service: the names of regions are kept for ten minutes.
+  const worldwide = new ContentService(database as any);
+  const caption = 'Zanzitwist feathers, waist length';
+  const post = await publishedPost(viewer, { caption });
+  await sql.query('UPDATE posts SET style_category=NULL WHERE id=$1', [post.post.id]);
+  const at = (id: string) => sql.query('UPDATE posts SET place_id=$2 WHERE id=$1', [post.post.id, id]);
+  const search = async (q: string, context?: any) => {
+    const found = await worldwide.searchPublic({ q: `zanzitwist ${q}`, limit: '50' }, outsider.accountId, context) as any;
+    return { found: found.posts.length === 1 && found.posts[0].id === post.post.id, nearby: found.nearby, nothingNear: found.nothingNear };
+  };
+  const inside = { found: true, nearby: undefined, nothingNear: undefined };
+
+  // The city, not the village with its name; its own area is in it, not near it.
+  await at(suburb);
+  assert.deepEqual(await search('testema'), inside);
+  // The city without anyone: what is around the city, not around the village.
+  await at(village);
+  assert.deepEqual(await search('testema'), { found: true, nearby: { place: 'Testema' }, nothingNear: undefined });
+  // By its region, country and part of the world.
+  for (const q of ['capital region', 'in ghana', 'west africa', 'Africa']) assert.deepEqual(await search(q), inside, q);
+  assert.equal((await search('nigeria')).found, false);
+  assert.deepEqual(await search('europe'), { found: false, nearby: undefined, nothingNear: { place: 'Europe' } });
+  // Accents do not matter, and a large city holds what lies within its reach, whatever its parent is.
+  await at(lomeArea);
+  for (const q of ['lomete', 'Lomété', 'bekpota', 'bekpota togo', 'togo']) assert.deepEqual(await search(q), inside, q);
+  await at(peck);
+  for (const q of ['grandville', 'peckingham grandville', 'peckingham uk', 'thames region']) assert.deepEqual(await search(q), inside, q);
+  // Someone in the visitor's own country is meant only when the names weigh about the same.
+  await at(suburb);
+  assert.deepEqual((await search('grandville')).nothingNear, { place: 'Grandville, United Kingdom', withinKm: 140 });
+  assert.deepEqual((await search('grandville', { edgeCountry: 'GB' })).nothingNear, { place: 'Grandville', withinKm: 140 });
+  // Across the date line, and nowhere near anyone.
+  await at(eastFiji);
+  assert.deepEqual(await search('westlagoon'), { found: true, nearby: { place: 'Westlagoon, Fiji', withinKm: 30 }, nothingNear: undefined });
+  assert.deepEqual(await search('lonelyrock'), { found: false, nearby: undefined, nothingNear: { place: 'Lonelyrock, St. Helena', withinKm: 100 } });
+  // No distance is claimed without a map position, and nothing at all about a hamlet that may be an ordinary word.
+  assert.deepEqual((await search('mapless')).nothingNear, { place: 'Mapless, St. Helena' });
+  assert.ok((await search('qz')).nothingNear);
+  for (const q of ['hometest', 'xq', 'qz naangtest']) assert.equal((await search(q)).nothingNear, undefined, q);
+  // Letters written with marks of their own, however the marks are stored.
+  await at(yoruba);
+  for (const q of ['oyotest', 'Ọ̀yọ́test', 'Ọ̀yọ́test'.normalize('NFD')]) assert.deepEqual(await search(q), inside, q);
+  // And a post that only says the name, written plainly, from somewhere else.
+  await at(suburb);
+  await sql.query('UPDATE posts SET caption=$2 WHERE id=$1', [post.post.id, `${caption}, the way Oyotest does it`]);
+  for (const q of ['oyotest', 'Ọ̀yọ́test']) assert.deepEqual(await search(q), inside, q);
+  await sql.query('UPDATE posts SET caption=$2 WHERE id=$1', [post.post.id, caption]);
+  // Letters without a plain form and emoji never fail a search or hide what is there.
+  for (const q of ['Sacré-Cœur', 'Aʋegame', 'Đà Nẵng', 'Gießen', 'constructor', '__proto__', '\u0301', '\uFE0F']) await worldwide.searchPublic({ q: `braids ${q}` }, outsider.accountId);
+  assert.deepEqual(await search('✂️ testema ❤️'), inside);
+  // With a word nothing has (M-173): results say what was left out, an empty page where was looked, never both.
+  // The place itself is never the word left out, also when it is a country or has small words in its name.
+  await place(['Isle of Testing', 'Island Region', 'Island Region', 'SH', -15.7, -5.7, { population: 9_000 }]);
+  const both = async (q: string) => { const { posts, note, nothingNear } = await worldwide.searchPublic({ q: `zanzitwist ${q}`, limit: '50' }, outsider.accountId) as any; return [posts.length, note, nothingNear?.place]; };
+  await at(suburb);
+  for (const q of ['qqwwxx testema', 'qqwwxx in ghana']) assert.deepEqual(await both(q), [1, { leftOut: ['qqwwxx'] }, undefined], q);
+  for (const [q, name] of [['grandville', 'Grandville, United Kingdom'], ['nigeria', 'Nigeria'], ['isle of testing', 'Isle of Testing, St. Helena']]) assert.deepEqual(await both(`qqwwxx ${q}`), [0, undefined, name], q);
+  // "Ghana braids" is a style; a place alone finds what is in it and is never widened.
+  await at(suburb);
+  const alone = async (q: string) => (await worldwide.searchPublic({ q, limit: '50' }, outsider.accountId) as any);
+  assert.ok((await alone('testema')).posts.some((item: any) => item.id === post.post.id));
+  assert.equal((await alone('ghana braids')).posts.some((item: any) => item.id === post.post.id), false);
+  assert.deepEqual([(await alone('lonelyrock')).nearby, (await alone('lonelyrock')).nothingNear], [undefined, undefined]);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.post.id]);
 });
 
 test('a search for work in a place finds the posts, services and people there, or nearby (M-168)', async () => {

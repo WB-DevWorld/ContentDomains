@@ -1,4 +1,4 @@
-import { isTradeWord, searchWords, wordStyles } from './search-words.js';
+import { isTradeWord, searchWords, typedWords, wordStyles } from './search-words.js';
 
 // M-173: help for a search as people type it. "hairdreser who does home service under 200 cedis in Osu"
 // asks for a price, a home visit and three words, one of them misspelt. This file reads the price and
@@ -105,7 +105,7 @@ export function closestWord(word: string, lists: Iterable<string>[]): string | n
 
 /** "corn rows" and "dread locks" are one word here. Null when nothing was joined. */
 export function joinWords(q: string): string | null {
-  const words = q.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const words = typedWords(q);
   const joined: string[] = [];
   for (let i = 0; i < words.length; i++) {
     const pair = words[i]! + (words[i + 1] ?? '');
@@ -148,7 +148,8 @@ export function otherSearches(q: string, unmatched: Set<string>, lists: Iterable
   // "cornrow styles for kids": each word matches something, but no one thing matches both.
   if (!unknown.some((word) => core.has(word))) {
     const left = words.filter((word) => !unknown.includes(word));
-    const isLook = (word: string) => core.has(word) || HAIR_WORDS.has(fixes.get(word) ?? word);
+    // "ghana" is a kind of braid and a country: where it means the place it is kept like one.
+    const isLook = (word: string) => !places.has(word) && (core.has(word) || HAIR_WORDS.has(fixes.get(word) ?? word));
     const extras = left.filter((word) => !isLook(word) && !places.has(word));
     const looks = left.filter(isLook);
     const without = (dropped: string[]) => {
@@ -160,7 +161,9 @@ export function otherSearches(q: string, unmatched: Set<string>, lists: Iterable
     const weight = (word: string) => (OCCASION.test(word) ? 0 : core.has(word) ? 2 : 1);
     // "silk press" is one look: its words are not left out one by one.
     const alone = looks.filter((word) => !looks.some((other) => other !== word && styles.get(word)?.some((style) => styles.get(other)?.includes(style))));
-    if (looks.length > 1) for (const word of [...alone].sort((a, b) => weight(a) - weight(b)).slice(0, 3)) without([...extras, word]);
+    // "ghana" without its braids would be everything in the country.
+    const tellsAlone = (word: string) => looks.some((other) => other !== word && other !== 'ghana');
+    if (looks.length > 1) for (const word of [...alone].sort((a, b) => weight(a) - weight(b)).filter(tellsAlone).slice(0, 3)) without([...extras, word]);
   }
   attempts.splice(MOST_TRIES);
   const all = known || spelled;

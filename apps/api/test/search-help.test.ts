@@ -42,6 +42,8 @@ test('the look or the trade is never left out of a search (M-173)', () => {
   assert.deepEqual(tries('braids', [], { price: 'under 200', home: 'home service' }), [
     { q: 'braids', drop: ['price'], note: { leftOut: ['under 200'] } }, { q: 'braids', drop: ['home'], note: { leftOut: ['home service'] } },
     { q: 'braids', drop: ['price', 'home'], note: { leftOut: ['under 200', 'home service'] } }]);
+  assert.deepEqual(tries('ghana braids', []).map((one: any) => one.q), ['braids'], 'never the country alone (M-171)');
+  assert.deepEqual(otherSearches('braids ghana', new Set(), [HAIR_WORDS], {}, new Set(['ghana'])), [], 'the country meant is kept');
   assert.deepEqual(otherSearches('silk press osu', new Set(), [HAIR_WORDS], {}, new Set(['osu'])), [], 'a look of two words stays whole');
   // Each word matches something, but nothing matches them all: fewer words, the place kept.
   const fewer = otherSearches('cornrow styles for kids in osu tonight', new Set(), [HAIR_WORDS], {}, new Set(['osu'])) as any[];
