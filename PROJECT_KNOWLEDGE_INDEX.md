@@ -69,6 +69,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Promote, ads and wallet | [Promotions](docs/commerce/PROMOTIONS.md), [wallet](docs/commerce/WALLET.md) |
 | Revenue and figures | [Revenue reporting](docs/commerce/REVENUE-REPORTING.md), [event dictionary](docs/analytics/EVENTS.md) |
 | Older shop work | [Commerce audit](docs/commerce/COMMERCE-AUDIT.md), [research](docs/commerce/RESEARCH-2026-12.md), [WordPress security](docs/commerce/HEADLESS-WORDPRESS-SECURITY.md), [tracking plugin](integrations/woocommerce/matlao-tracking/README.md) |
+| Product information in the long term | [Debate of 24 December](docs/research/architecture-debate-2026-12/README.md): proposals, not approved |
 | Ideas to test and reuse | [Experiments](docs/commerce/EXPERIMENTS.md), [peer reuse](docs/commerce/PEER-REUSE.md) |
 
 ### Running it
@@ -76,6 +77,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Subject | Document |
 | --- | --- |
 | Servers, storage, backups, monitoring, staff rights | [Operations](docs/OPERATIONS.md) |
+| What is kept or may be removed on the servers, commands nobody runs there, and what to do after a Docker crash | [Storage on the servers](docs/STORAGE.md) |
 | Incidents, leaked keys, rebuilding | [When something goes wrong](docs/knowledge/INCIDENT_AND_RECOVERY.md) |
 | Versions given to members | [Releases](docs/knowledge/RELEASES.md) |
 | Production install, backup, restore, rollback | [Production runbook](docs/PRODUCTION-RUNBOOK.md) |

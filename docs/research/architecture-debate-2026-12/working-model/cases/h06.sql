@@ -1,0 +1,18 @@
+insert into thing(label,level,kind_id) values('sofa','product',k('furniture')); insert into thing(label,level,parent_id) values('sofa small','version',n('sofa')),('sofa middle','version',n('sofa')),('sofa large','version',n('sofa'));
+select told(n('sofa small'),'net weight','40',1,'kg'); select told(n('sofa middle'),'net weight','55',1,'kg'); select told(n('sofa large'),'net weight','70',1,'kg');
+insert into choice(thing_id,attribute_id,value) select n('sofa'),a('fabric'),'fabric '||i from generate_series(1,40) i; insert into choice(thing_id,attribute_id,value) select n('sofa'),a('legs'),'legs '||i from generate_series(1,6) i;
+update choice set not_with='{"fabric":"fabric 40"}' where value='legs 6';
+insert into offer(seller_id,thing_id,currency,ships_from,supply,lead_days) select 1,id,'GHS','GH','made to order',35 from thing where parent_id=n('sofa') order by label;
+insert into price(offer_id,amount) values(off('Seller A','sofa small'),4000),(off('Seller A','sofa middle'),5000),(off('Seller A','sofa large'),6000);
+insert into price(offer_id,choice,amount) select o.id,jsonb_build_object('fabric','fabric '||i),300 from offer o, generate_series(31,40) i where thing_id in(select id from thing where parent_id=n('sofa')); insert into price(offer_id,choice,amount) select o.id,'{"legs":"legs 2"}',120 from offer o where thing_id in(select id from thing where parent_id=n('sofa'));
+select ok('H6','720 combinations from 3 stored versions and 46 choices',(select count(*) from thing where parent_id=n('sofa'))*(select count(*) from choice where attribute_id=a('fabric'))*(select count(*) from choice where attribute_id=a('legs'))=720 and (select count(*) from choice)=46);
+select ok('H6','price by rule: 6000 + 300 + 120',price_of(off('Seller A','sofa large'),1,'{"fabric":"fabric 33","legs":"legs 2"}')=6420);
+select place_order(4,'GH',format('[{"offer":%s,"q":1,"choices":{"fabric":"fabric 33","legs":"legs 2"},"mode":"lorry","transport":"lorry"}]',off('Seller A','sofa large'))::jsonb);
+select ok('H6','sold without any stock, and nothing was stored but the order line',(select unit_price from order_line order by id desc limit 1)=6420 and not exists(select 1 from thing where parent_id=n('sofa large')));
+insert into thing(label,level,parent_id) values('sofa made for order','piece',n('sofa large')); insert into relation values(n('sofa made for order'),n('sofa large'),'made for order line '||(select max(id) from order_line));
+select told(n('sofa made for order'),'fabric','"fabric 33"',1);
+select ok('H6','the made sofa is one piece: own fabric, weight from its size',known(n('sofa made for order'),'fabric')->>'v'='fabric 33' and (known(n('sofa made for order'),'net weight')->>'v')::int=70);
+select refused('H6','a forbidden pair is refused',format($q$select place_order(4,'GH','[{"offer":%s,"q":1,"choices":{"fabric":"fabric 40","legs":"legs 6"}}]')$q$,off('Seller A','sofa large')),'does not go with');
+select refused('H6','a missing choice is refused',format($q$select place_order(4,'GH','[{"offer":%s,"q":1,"choices":{"fabric":"fabric 1"}}]')$q$,off('Seller A','sofa large')),'choose legs');
+update choice set valid='[-infinity,2026-01-01)' where value='fabric 7';
+select refused('H6','a fabric that ran out stops all its combinations with one change',format($q$select place_order(4,'GH','[{"offer":%s,"q":1,"choices":{"fabric":"fabric 7","legs":"legs 1"}}]')$q$,off('Seller A','sofa small')),'cannot choose');

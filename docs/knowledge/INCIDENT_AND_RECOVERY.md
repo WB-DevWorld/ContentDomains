@@ -40,6 +40,7 @@ A plan for the first hour and for the worst day. RECOMMENDED: put together on 24
 | New posts stay "being prepared" | The worker: is it running, and are jobs waiting or blocked? |
 | Shop empty or slow | The connected store. Matlao shows the last list it had |
 | "Waiting for payment" for long | The provider's record. The worker asks again by itself |
+| Every container is stopped, though the server runs | Docker itself crashed. `docker ps -a`, then start them. Since M-165 they start again by themselves, once the setting is on the server. Never run `docker buildx history` on a server: it crashed Docker on staging on 24 December 2026 |
 | Staging does not take a merge | Its status file, disk space, and whether checks finished ([details](../OPERATIONS.md#automatic-staging-deployment-and-nightly-backup-m-038)) |
 
 More: [diagnose by symptom](../handoff/OPERATING_GUIDE.md#diagnose-by-symptom).
@@ -93,7 +94,7 @@ An unencrypted copy of recent production backups also stays on the server for so
 
 A backup is a copy of an earlier moment. Put back, it shows posts, comments, reviews and accounts that were removed later, and it forgets that a member cancelled the deletion of an account. It also shows again what was made private or hidden later: posts, collections and files, profiles, deactivated and suspended accounts, and products staff hid from the shop. So the worker copies every removal, within about a minute, to `removals/<site address>/<day>.json` in the private file storage. The files hold ids, states, times and the code of a hidden shop product or owner: no names, no text, no reasons and no share links. For a block or a person taken off a share list that is the ids of both.
 
-With the restored database running and **the old server's worker stopped**:
+With the restored database running and **the old server's worker stopped for good** (`docker update --restart=no` and then `docker stop` on its container; otherwise it starts again with Docker):
 
 ```bash
 matlao-deploy-production --yes-production --compose run --rm --no-deps worker node dist/removals.js --check
@@ -103,6 +104,7 @@ matlao-deploy-production --yes-production --compose run --rm --no-deps worker no
 The first only counts. The second removes the same things again and must end with `REMOVALS UP TO DATE` and `failed=0`. Do not open the site before that. `NOT CHECKED` means the storage could not be read: open nothing, fix the storage settings and run it again.
 
 - **If it is forgotten, the worker does the same when it starts,** and also when a database is put back under a running worker. It sends an alert. But the site may show removed things until it is done, and a bio that a member writes in those minutes can be cleared again, and a setting changed in those minutes counts as the newer choice, so run the command first.
+- **A member who asks for deletion on the restored copy and then keeps the account,** before the command has run, keeps the account. Posts, comments and files that an earlier deletion had already removed stay removed.
 - **Nobody's account is deleted while the files cannot be read.** Deletions wait and are done later. After ten failed minutes there is an alert.
 - **Not covered, do these by hand:** removals in the last minute or so before the server was lost; a photo or bio that was changed or taken away on its own (a profile cleared of both is covered); a name or @handle that was changed; corrected captions and articles; products and services taken off a post; Promote campaigns, sponsorships and featured members that were stopped (check Admin › Ads, Promote and Featured before opening the site); anything staff erased by hand on request (repeat it from the request).
 - **A backup from before this record existed** (made before migration 0125 ran) is covered for what was gone when it ran. Reviews that members deleted, blocks they undid and profiles that were cleared between that backup and the migration left no trace. For private and hidden things the same holds for migration 0126, except that people taken off a share list and links that were replaced before it ran are not known.

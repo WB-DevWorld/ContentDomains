@@ -1980,6 +1980,100 @@ The owner asked for everything that does not need them to be finished. These are
 - **Standards are read as "in place", "partly" or "missing", with evidence.** The project claims no certificate and no compliance.
 - **Releases are a short list named by commit.** Version numbers and a long changelog were rejected: members always have the newest version, and the merged pull requests already hold the detail.
 
+## M-160 · 24 December 2026 · Storage is managed as a lasting capability, and starts by only reading
+
+**Authority:** the owner, 24 December 2026, asked for a permanent storage lifecycle capability instead of a cleanup: an audit first, then a proposal, then stages that begin with read-only discovery and dry-run reports. The owner named eight things that tests must show before any cleanup mechanism exists, and said reliability and people's data are never traded for a lower number. How it is built is the agent's choice and open to change.
+
+- **Stage 1 is a program that cannot delete** ([docs/STORAGE.md](../STORAGE.md)). It allows six read-only Docker commands and writes only its own report.
+- **Unknown means protected.** Volumes, settings copies, build cache and other teams' items are never candidates. Backups are not either, until a copy off the server is proven.
+- **"Unused" is not "unneeded".** A release waiting to go live has no container. Anything newer than the running release, or named by a way back, stays.
+- **A plan is checked again by identity just before it could be used,** lasts 24 hours, and is refused if it was edited or made elsewhere.
+- **The program that deletes comes later and must pass the same eight points itself.** Passing them with a program that only reads is not proof for one that deletes.
+- Alternatives left out: Docker's own "remove everything unused" command (it cannot tell a way back from waste), and a central service (two servers do not need one).
+
+### M-160 addendum · 24 December 2026 · One storage plan for all teams; Matlao's own report is withdrawn
+
+**Authority:** the owner asked on 24 December 2026 that all teams review each other's findings, disagree openly and reach one documented agreement. The nine teams agreed at 21:17 UTC ([text](https://github.com/WB-DevWorld/AccessLobby/issues/367#issuecomment-8046621645)). The volume rule, the removal log, the second disk for every team and AccessLobby's care of the shared staging server are the owner's own decisions.
+
+- **Superseded:** stage 1 above, Matlao's own report. Six teams had built one for the same server, and Tool Tracker's cannot remove anything. The code left the branch before it was merged or installed. [docs/STORAGE.md](../STORAGE.md) says where to read it.
+- **Kept:** unknown means protected, stop the growth before removing anything, and no cleaner until a week of reports shows the need.
+- **Changed by the discussion:** the free-space limit is 10 GB, not a percentage. Backups are kept per day, not by number. A way back is an image together with a backup.
+- **Added after the outage of 20:01 UTC:** a list of commands nobody runs on a shared server, and the order for starting containers again.
+- **Left open on purpose, for 5 January 2027:** whether any cleaner is needed, whether Docker's images move to the second disk, and when Docker is updated.
+
+## M-161 · 24 December 2026 · What a product page needs, and what Matlao may be sent
+
+**Authority:** the owner asked for the research and for agreement between the teams, and on 24 December 2026 asked to start the catch-up on Matlao's side, build it and merge it. The data rules are agreed in writing by the ERPNext, PIM and Bridge team, the Medusa team, the storefront team and Matlao ([CETECH-ERPNext issue 157](https://github.com/WB-DevWorld/CETECH-ERPNext/issues/157), [Complicated-Storefront issue 124](https://github.com/WB-DevWorld/Complicated-Storefront/issues/124)). The Delivery Engine team has not answered yet, so its points are open.
+
+- **Agreed: one list.** The PIM's kinds of product and its details are the only list. Matlao reads them by `code` and keeps none of its own.
+- **Agreed: a version carries only what differs.** Its value wins over the product's for the same `code`. `"value": null` means that the detail does not apply to it. An empty list means that nothing differs.
+- **Agreed: a product reaches a shop only if the shop can sell its sort honestly.** Medusa refuses it otherwise.
+- **Proposed, waiting for the owner: which goods Matlao takes.** The suggestion is new goods sold by the piece, and nothing used, sold by length or weight, a service, a download or with a lowest age until its page is ready. This is a business choice.
+- **Built first: reading what Medusa sends.** Specifications, each version's own facts, the choice of a product with one version, every value of a choice instead of the first 40, the unit, and the price before a sale. No price, stock, order or payment rule changed, and no migration.
+- **Specifications stay out of lists.** They would make the shelf grow with every fact staff enter. Search still finds them. A condition other than new and a known fault are the exception, because a card can sell in one tap.
+- **An earlier price is shown only when Medusa itself says that a sale price list set today's price.** Matlao never works one out.
+- **Left for later:** keeping condition and faults on the order as sold, and clear words for each refusal, because they touch order code while practice orders run.
+
+## M-162 · 24 December 2026 · Photos keep the mark "made with AI", and nothing else of their metadata
+
+**Authority:** the owner asked on 24 December 2026 that Matlao's part of [DonLoft issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122) be done. Its proposal PF7 asks every app that makes picture sizes to keep this mark; [Google asks shops for it](https://support.google.com/merchants/answer/6324350?hl=en). How Matlao does it is the agent's choice and open to change.
+
+- **What was wrong (VERIFIED with the code's own ffmpeg calls).** All three photo sizes lost IPTC's `DigitalSourceType`. Pages say "Made with AI", but a saved or shared copy of the file did not.
+- **Every size of a photo now carries that one value** when the uploaded file says so, in its XMP or in its Content Credentials (C2PA), or when Matlao recorded that the photo was made with AI.
+- **Nothing else survives, as before.** The value is written from a fixed list of four words, never copied as text, so a place, camera or name cannot come along. A camera photo gains nothing.
+- **Content Credentials themselves cannot survive a new size:** they are signed for the original file. Only what they say about AI is kept, as the plain IPTC value. The POII and DonLoft teams asked for this on issue 122.
+- **A picture format the code cannot read stays as it was,** and the photo still becomes ready. A full disk still stops the attempt, as it does for every size.
+- **Not covered:** photos prepared before this change; a mark that exists only in a PNG's compressed XMP; video; a large photo that Data Saver makes smaller on the phone, because the browser removes the mark before the upload (`photo-shrink.ts`, read in the code); and a photo whose recorded source staff change after its sizes were made.
+- **A wrong mark is possible in narrow cases:** a picture partly made with AI can be marked as fully made with AI when it lists such a part first, and a camera picture whose own metadata lists an AI picture as one of its parts is marked too.
+- Left out: a new library for this (the format is small and tested), and showing "Made with AI" on a page because of a member's file. That would change what members see and is a separate choice.
+
+**DonLoft issue 122, Matlao's answers** ([comment](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043128212)): the Commerce Bridge's picture store alone publishes product pictures and PDFs for shops, and no Matlao page depends on DonLoft. By the evening of 24 December every team had answered, and DonLoft's page (its pull request 123) records the result. It is agreement between the teams, not the owner's approval. Reading the picture store's sizes, documents and videos in Matlao's shop is work for after the opening and is not built.
+
+## M-163 · 24 December 2026 · Matlao's part in the long-term product information target (proposed)
+
+**Authority:** the owner asked all teams on 24 December 2026 to question the present design openly on GitHub and to leave a decision record for each large choice. **The records are proposals. The owner has not approved the target.** Matlao's own part is in [this folder](../research/architecture-debate-2026-12/README.md); the records 0016 to 0044 are kept once, in CETECH-ERPNext (0042 and 0043 are Matlao's).
+
+- **Matlao's position for products sold in the shop: it owns posts, tags, reviews and its order copy, and reads everything else.** For these it writes no product fact, sets no price and holds no stock. This is how it works today, except that tags in posts don't exist yet.
+- **The exception: members' own products and services** (`content_offerings`), with their words and price, are kept in Matlao. The target doesn't yet say what happens to them.
+- **Proposed: a review also keeps the order line.** It keeps the order and the product today. With the line, a wrong join of two products can be taken back without a person sorting reviews.
+- **Proposed: goods of outside sellers start on the seller's own page.** A shared page needs barcode, brand, contents and pack to agree, or the maker's yes. Joining needs proof; leaving needs nobody's permission. A seller who leaves gets a copy of their orders, and the orders and reviews stay (AccessLobby's change).
+- **Proposed: a product in a post is a record that points to the offer.** Price and stock are asked for when shown. The rule that a post shows only its author's own product stands.
+- **Rejected by us:** one shared page for each product from the start, because a wrong join harms a buyer and two sellers; copying a price into a post, because posts outlive offers.
+- **Open, for the owner:** who checks outside sellers, whether people who recommend a product are paid, and how long a price is promised.
+- **Evidence and its limits.** A working model passes 73 of 74 checks on made-up data. All speakers in the debate are AI sessions on one underlying model, and no lawyer has read the points of law.
+
+## M-164 · 24 December 2026 · Page visits go to the one shared Umami
+
+**Authority:** the owner said yes on 24 December 2026 to one shared Umami for all of the owner's sites (WB-DevWorld/Monitoring-Stack pull request 4), as reported to this project by the CETECH storefront project. Matlao must not run its own. The code merges in the owner's merge window of 24–25 December, last in the queue; the privacy wording waits for the owner's approval in its own pull request.
+
+- **Decision.** Matlao counts page views in the shared Umami at `https://visits.cetechbpa.com`, with its own staging and production websites (ids in [operations](../OPERATIONS.md)). This replaces the last sentence of M-128: `ops/compose.analytics.yml`, `UMAMI_IMAGE`, `MATLAO_NETWORK` and the Umami settings file are removed. Pages still load Umami from Matlao's own address, so the security policy and the no-cookie promise are unchanged.
+- **The address is fixed at build time.** `ops/Dockerfile.web` takes `UMAMI_INTERNAL_ORIGIN` as a build argument whose default is the shared address, so staging and release builds need no extra argument. The tracker stays a rewrite.
+- **Page views go through a route, not a rewrite.** The shared Umami sits behind its own proxy and would see Matlao's server as every visitor. `/stats/api/send` now goes to the `stats-send` route. It passes on only page views for this server's own website id, filters them again on the server, drops anything the visitor claims about their address or device, and sets the visitor's address itself in the page view's `ip` field (read by Umami before any header) and in `X-Visitor-Ip` (reported to be read first by the shared Umami). The independent review of 24 December found that Umami sends full addresses, which the first filter missed; it now reads the path from the full address. The address is `CF-Connecting-IP` only when `AUTH_TRUST_CF_CONNECTING_IP=true`, as for the API, otherwise the last `X-Forwarded-For` hop, which the server's own proxy adds. A visitor cannot choose it. Setting `CLIENT_IP_HEADER` on Umami was rejected: it does not work on the shared server.
+- **Private pages are never sent.** A browser filter (Umami's `data-before-send`) drops account, settings, orders, payment, wallet, bookings, staff and share pages and any path with an id or code, never sends the page title (a profile's or post's title can be a member's name), replaces a maker's name with a pattern and keeps only the site of a referrer. Search strings and hashes were already left out.
+- **The privacy notice names it before counting starts:** page views with country, city, device and language, no cookie, a visitor number that changes every day, kept 25 months. That wording is a separate pull request (branch `feat/shared-umami-privacy-wording`) that merges only after the owner approves it, so the code can merge first without publishing unapproved text. `UMAMI_WEBSITE_ID` stays unset on both servers until that wording is in force and the owner says when counting starts.
+- Alternatives left out: a Matlao Umami beside the app (M-128, the owner chose one shared copy), and loading the tracker straight from the shared address (another host in the security policy, and blockers would drop it).
+
+## M-165 · 24 December 2026 · Containers come back when Docker alone crashes
+
+**Authority:** the agent's proposal after the staging outage of 24 December. The change is under `ops/`, so it needs the owner's yes on the exact commit. Changing the running containers on matlao.com needs its own yes.
+
+- **What happened.** At about 20:01 UTC another team's command crashed Docker on the shared staging server. Docker came back within seconds, but most teams' containers stayed stopped, Matlao's too, until people started them. staging.matlao.com was back at 20:25. matlao.com runs on another server and was not affected.
+- **Why.** `restart: unless-stopped` leaves containers down after such a crash. The Medusa and storefront teams each showed it, and it was repeated for Matlao on a throwaway Docker 29.10.1: `unless-stopped` stayed at "Exited (0)", `always` ran again.
+- **Decision.** `restart: always` for every Matlao container except `migrate`, which stays `"no"`. A test holds it for production.
+- **Running containers can take it without a restart:** `docker update --restart always`. On the same throwaway Docker the container kept its start time and came back after the crash. **The database needs this step on both servers**, because a release never makes its container anew (`--no-recreate`); so does the separate analytics project for as long as it runs (M-164 replaces it). Check with `docker inspect`.
+- **Going back to a release from before this change** makes the API, worker and web with the old setting again. Repeat the step after it.
+- **What changes for operators.** A container stopped by hand starts again when Docker or the server restarts. To keep one away, remove it (`matlao-deploy-production --yes-production --compose rm -s`), not only stop it.
+- **Not covered:** a server that is down, and a container that runs but no longer answers.
+
+### M-164 addendum · 24 December 2026 · The tracker through Matlao's own route
+
+**Authority:** the independent review of the 24 December merge package found that the `/stats/script.js` rewrite passed every request header on, so a signed-in member's session cookie would reach the shared Umami once counting is on.
+
+- **Decision.** `/stats/script.js` is now the `stats-script` route. It fetches the tracker from the shared Umami with no visitor headers at all (no cookie, authorization, address or browser details), keeps it in memory for an hour and serves the last good copy, or an empty script, if Umami does not answer. `next.config.ts` no longer rewrites to Umami at all.
+- **Page views without an address are dropped.** Both filters now refuse an event with no `url`, and the server also removes `name`, `data`, `tag` and `timestamp`. Paths are decoded once and repeated slashes collapsed before the private-page check.
+- **No website id on any server** until this change is merged and released to that server, and the privacy wording (pull request 300) is in force.
+- Alternative left out: keeping the rewrite and removing headers in the proxy configuration (Next.js rewrites cannot drop request headers; a route is simpler to test).
+
 ## M-166 · 24 December 2026 · A restored backup does not bring back what was removed
 
 **Authority:** the owner, 24 December 2026, asked for everything that does not need them to be built. The gap was found in the product information debate (M-163). How it is closed is the agent's choice and open to change.

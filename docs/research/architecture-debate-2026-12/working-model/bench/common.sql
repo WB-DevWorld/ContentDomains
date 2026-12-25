@@ -1,0 +1,7 @@
+-- the questions asked of every way: same products, kinds, attributes and sources
+create or replace view some_products as select 1+h(i,99)%1000000 p from generate_series(1,300) i;
+create or replace view some_filters as select grp, kind_id k, (select min(x) from unnest(attrs) x where x%3<>0) c1, 'v2' v1, (select max(x) from unnest(attrs) x where x%3<>0) c2, 'v1' v2, (select max(x) from unnest(attrs) x where x%3=0) n, 200 lo, 600 hi
+  from (select 'big kind' grp, kind_id from (select kind_id,count(*) c from product group by 1 order by 2 desc,1 limit 5) b union all select 'middle kind', kind_id from (select kind_id, abs(count(*)-120) d from product group by 1 order by 2,1 limit 5) m) g join asked using(kind_id);
+create or replace view some_shops as select business_id b, n from (select business_id, count(*) n, row_number() over(order by count(*) desc,business_id) r from product group by 1) x where r in (1,50,500,2500,4900);
+create or replace procedure clock_commit(way text, test text, list text) language plpgsql as $$ declare stmts text[]; s text; t timestamptz; r text; m numeric; begin execute 'select array('||list||')' into stmts; foreach s in array stmts loop t:=clock_timestamp(); execute s into r; commit; m:=extract(epoch from clock_timestamp()-t)*1000; insert into took values(way,test,'warm',s,m,r); commit; end loop; end $$;
+grant select on all tables in schema public to shop;

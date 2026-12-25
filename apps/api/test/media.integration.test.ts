@@ -454,6 +454,48 @@ test('media custody, private source authorization, retained quotas and worker fe
     } finally { mock.mock.restore(); }
   });
 
+  await t.test('every size of a photo keeps the "made with AI" mark and nothing else of its metadata (M-162)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'matlao-test-'));
+    const plain = join(dir, 'plain.jpg');
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x7a4b3a:s=1800x1200', '-frames:v', '1', '-pix_fmt', 'yuvj420p', '-c:v', 'mjpeg', '-y', plain]);
+    const jpeg = await readFile(plain);
+    const xmp = (type: string) => Buffer.from(`http://ns.adobe.com/xap/1.0/\0<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" xmlns:dc="http://purl.org/dc/elements/1.1/" dc:creator="PRIVATE-NAME" Iptc4xmpExt:City="PRIVATE-PLACE" Iptc4xmpExt:DigitalSourceType="http://cv.iptc.org/newscodes/digitalsourcetype/${type}"/></rdf:RDF></x:xmpmeta>`, 'latin1');
+    const withXmp = (type: string) => { const data = xmp(type), head = Buffer.from([0xff, 0xe1, 0, 0]); head.writeUInt16BE(data.length + 2, 2); return Buffer.concat([jpeg.subarray(0, 2), head, data, jpeg.subarray(2)]); };
+    const MARK = 'digitalsourcetype/trainedAlgorithmicMedia';
+    let source: Buffer = jpeg;
+    const put = new Map<string, Buffer>();
+    const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => {
+      const name = command.constructor.name, input = command.input;
+      if (name === 'GetObjectCommand') { const bytes = input.Key.startsWith('originals/') ? source : put.get(input.Key)!; return { Body: { transformToByteArray: async () => new Uint8Array(bytes) } }; }
+      if (name === 'PutObjectCommand') { put.set(input.Key, Buffer.from(input.Body)); return {}; }
+      return {};
+    });
+    const process = async (bytes: Buffer, origin: string) => {
+      source = bytes; put.clear();
+      const owner = await account(), upload = await asset(owner, { status: 'uploaded', bytes: bytes.byteLength });
+      await db.query('UPDATE media_assets SET derivative_key=NULL,source=$2 WHERE id=$1', [upload, origin]);
+      await processMedia(database as any, await job('process-media', { assetId: upload }));
+      assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [upload])).rows[0].status, 'ready');
+      assert.equal(put.size, 3, 'large, small and link-preview copies');
+      return { upload, copies: [...put.values()].map(copy => copy.toString('latin1')) };
+    };
+    try {
+      const marked = await process(withXmp('trainedAlgorithmicMedia'), 'upload');
+      for (const copy of marked.copies) { assert.ok(copy.includes(MARK)); assert.ok(!copy.includes('PRIVATE')); }
+      // A photo Matlao made itself says so although the provider's file does not.
+      for (const copy of (await process(jpeg, 'ai_generated')).copies) assert.ok(copy.includes(MARK));
+      // A camera photo gains nothing and loses everything, as before.
+      for (const copy of (await process(withXmp('digitalCapture'), 'upload')).copies) { assert.ok(!copy.includes('digitalsourcetype')); assert.ok(!copy.includes('PRIVATE')); }
+      // Copies made later from a marked size keep the mark too.
+      const later = await process(withXmp('trainedAlgorithmicMedia'), 'upload');
+      await db.query('UPDATE media_assets SET share_key=NULL,small_key=NULL WHERE id=$1', [later.upload]);
+      await makeSmallRendition(database as any, await job('small-rendition', { assetId: later.upload }));
+      await makeShareRendition(database as any, await job('share-rendition', { assetId: later.upload }));
+      const keys: any = (await db.query('SELECT small_key,share_key FROM media_assets WHERE id=$1', [later.upload])).rows[0];
+      for (const key of [keys.small_key, keys.share_key]) assert.ok(put.get(key)!.toString('latin1').includes(MARK));
+    } finally { mock.mock.restore(); }
+  });
+
   await t.test('clips get a first-frame poster for Explore tiles, and older clips are backfilled', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'matlao-test-'));
     const mp4 = join(dir, 'clip.mp4');
