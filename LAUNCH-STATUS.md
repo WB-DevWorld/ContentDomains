@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 00:46 Ghana time (UTC)
+**Last updated:** 25 Dec 2026, 00:48 Ghana time (UTC)
 **Other teams' repositories last read:** 25 Dec 2026, 00:32
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -49,7 +49,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| **Merge queue** (the owner, 24 Dec, 21:35: merge the pending pull requests until 05:35 on 25 Dec) | All of it is now one package, [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), so that staging needs one release: 295 and 294 (specifications, units, sale prices and condition on product pages), 296 (the "made with AI" mark on photos), 297 and 292 (documents), 298 (page visits in the shared Umami) and our containers starting again after a Docker crash. The fault the review found is repaired in the package (302). **Counting stays off** until the owner approves the privacy wording |
+| **Merge queue** (the owner, 24 Dec, 21:35: merge the pending pull requests until 05:35 on 25 Dec) | **Merged 25 Dec, 00:47:** [299](https://github.com/WB-DevWorld/ContentDomains/pull/299) (holds 292, 294 to 298 and 302: product facts, the "made with AI" mark, documents, visit counting switched **off**, containers that restart after a Docker crash) and [304](https://github.com/WB-DevWorld/ContentDomains/pull/304) (privacy repair). They are not on staging yet. **Next, one at a time, each with the owner's yes:** readable formatted descriptions, 301, 303. 300 (privacy wording) waits for the owner; 278 after the opening |
 | When it reaches staging | On our turn on the shared staging server, with 10 GB free or more (AccessLobby issue 367): tonight if there is room, otherwise after about 00:30 |
 | matlao.com | Stays on `27e41a1`. None of this goes there without the owner's typed approval of a named commit |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
@@ -177,6 +177,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 00:48.** **Merged to main: PR 299 (e5bf6a5) and PR 304 (f51d548).** GitHub now checks main; shared staging then builds f51d548 once. Nothing else is merged until staging shows it. matlao.com does not change with this.
 - **25 Dec, 00:46.** Both sites healthy; no change since 00:32.
 - **25 Dec, 00:32.** All teams' repositories read at 00:32; both sites healthy. ERPNext updates staging today from 06:00 (PIM 0.33.1, Bridge 0.27.2). PRs 299 and 304 still wait for Tool Tracker's build on shared staging.
 - **25 Dec, 00:16.** Both sites healthy. The nightly clean-up freed about 19 GB: shared staging has 29 GB free. Tool Tracker builds first; PRs 299 and 304 follow.
