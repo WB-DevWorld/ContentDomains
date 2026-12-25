@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type TouchEvent } from "react";
 import Icon from "@/components/Icon";
 import type { MediaItem } from "./contracts";
-import { mediaWaitCopy, postPhotoPath, slideGesture, slideIndex, visualItemLabel, visualMedia } from "./media-selection";
+import { mediaWaitCopy, slideGesture, slideIndex, visualItemLabel, visualMedia } from "./media-selection";
 import { safeMediaUrl } from "./mode";
 import { useDataSaver } from "./data-saver";
 import "./v10-post-media.css";
@@ -24,7 +24,7 @@ export function PostFrame({ item, label, preview = false, lazy = false, sizes = 
   const dimensions = saver && small && item.smallWidth && item.smallHeight ? { width: item.smallWidth, height: item.smallHeight }
     : item.width && item.height ? { width: fullWidth, height: Math.round(item.height * fullWidth / item.width) } : {};
   return <img src={saver && small ? small : source} srcSet={!saver && small ? `${small} ${item.smallWidth ?? 720}w, ${source} ${fullWidth}w` : undefined}
-    sizes={!saver && small ? sizes : undefined} {...dimensions} alt={alt} loading={preview || lazy ? "lazy" : "eager"} decoding="async" onError={onFail} />;
+    sizes={!saver && small ? sizes : undefined} {...dimensions} alt={alt} loading={preview || lazy ? "lazy" : "eager"} fetchPriority={preview || lazy ? undefined : "high"} decoding="async" onError={onFail} />;
 }
 
 /**
@@ -106,16 +106,16 @@ export function MediaCarousel({ items, index, onIndex, authorName, title, priori
 }
 
 /** The post page's photos. The chosen photo stays in the address (?photo=2) so a shared link opens it. */
-export function PostMedia({ postId, items, authorName, caption, index, onIndex }: {
-  postId: string; items: readonly MediaItem[]; authorName: string; caption?: string; index: number; onIndex: (next: number) => void;
+export function PostMedia({ items, authorName, caption, index, onIndex }: {
+  items: readonly MediaItem[]; authorName: string; caption?: string; index: number; onIndex: (next: number) => void;
 }) {
   const visual = visualMedia(items);
   if (!visual.length) return null;
   function choose(next: number) {
     onIndex(next);
-    const url = new URL(postPhotoPath(postId, next), location.origin);
-    const key = new URLSearchParams(location.search).get("key");
-    if (key) url.searchParams.set("key", key);
+    const url = new URL(location.href);
+    url.searchParams.delete("angle");
+    if (next > 0) url.searchParams.set("photo", String(next + 1)); else url.searchParams.delete("photo");
     history.replaceState(history.state, "", url.pathname + url.search + location.hash);
   }
   return <div className="ct-detail-media">

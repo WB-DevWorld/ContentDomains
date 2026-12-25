@@ -15,7 +15,7 @@ import { assetSeenSql } from './privacy.js';
 
 /** `listed`: also in the site map, so search engines may index it (M-146). */
 export type ShareImage = { url: string; width: number; height: number };
-export type SharePost = { id: string; caption: string; author: { id: string; displayName: string }; image: ShareImage | null; listed: boolean };
+export type SharePost = { id: string; caption: string; title: string | null; place: { name: string } | null; author: { id: string; displayName: string; kind: string }; image: ShareImage | null; listed: boolean };
 export type ShareAccount = { id: string; displayName: string; handle: string | null; bio: string; image: ShareImage | null; listed: boolean };
 
 /** WhatsApp needs an image at least 300 px wide with an aspect ratio of at most 4:1. */
@@ -40,9 +40,11 @@ function image(row?: ImageRow): ShareImage | null {
 /** Site map (M-146): addresses in one file. The format allows 50,000; this keeps each read small. */
 export const SITEMAP_PAGE = 5000;
 // Only what a signed-out guest can open, and nothing staff are still looking at.
-const SITEMAP_SOURCES: Record<string, { from: string; updated: string; order: string }> = {
-  posts: { from: "posts p JOIN accounts a ON a.id=p.account_id WHERE p.status='published' AND p.visibility='public' AND p.flagged_at IS NULL AND coalesce(a.profile_status,'visible')='visible'", updated: 'p.updated_at', order: 'p.created_at,p.id' },
-  profiles: { from: "accounts p WHERE coalesce(p.profile_status,'visible')='visible' AND p.profile_flagged_at IS NULL AND EXISTS (SELECT 1 FROM posts o WHERE o.account_id=p.id AND o.status='published' AND o.visibility='public')", updated: 'NULL::timestamptz', order: 'p.created_at,p.id' },
+// `words`: what the web server makes the readable address from (M-175): a post's title or the first line
+// of its caption, with its place; a profile's name.
+const SITEMAP_SOURCES: Record<string, { from: string; updated: string; order: string; words: string }> = {
+  posts: { from: "posts p JOIN accounts a ON a.id=p.account_id LEFT JOIN places pl ON pl.id=p.place_id WHERE p.status='published' AND p.visibility='public' AND p.flagged_at IS NULL AND coalesce(a.profile_status,'visible')='visible'", updated: 'p.updated_at', order: 'p.created_at,p.id', words: `left(coalesce(nullif(btrim(p.title),''),split_part(btrim(p.caption,E' \\t\\r\\n'),E'\\n',1)),200) AS title,pl.name AS place` },
+  profiles: { from: "accounts p WHERE coalesce(p.profile_status,'visible')='visible' AND p.profile_flagged_at IS NULL AND EXISTS (SELECT 1 FROM posts o WHERE o.account_id=p.id AND o.status='published' AND o.visibility='public')", updated: 'NULL::timestamptz', order: 'p.created_at,p.id', words: 'p.display_name AS "displayName"' },
 };
 
 @Injectable()
@@ -51,15 +53,15 @@ export class ShareService {
 
   async post(idValue: unknown): Promise<{ post: SharePost }> {
     const id = uuidInput(idValue, 'Post');
-    const rows = await this.db.query<{ id: string; caption: string | null; account_id: string; display_name: string; listed: boolean }>(
-      `SELECT p.id, p.caption, p.account_id, a.display_name, (p.flagged_at IS NULL AND coalesce(a.profile_status,'visible')='visible') AS listed FROM posts p JOIN accounts a ON a.id=p.account_id
+    const rows = await this.db.query<{ id: string; caption: string | null; title: string | null; place_name: string | null; account_id: string; display_name: string; kind: string; listed: boolean }>(
+      `SELECT p.id, p.caption, p.title, pl.name AS place_name, p.account_id, a.display_name, a.kind, (p.flagged_at IS NULL AND coalesce(a.profile_status,'visible')='visible') AS listed FROM posts p JOIN accounts a ON a.id=p.account_id LEFT JOIN places pl ON pl.id=p.place_id
        WHERE p.id=$1 AND p.status='published' AND p.visibility='public'`, [id],
     );
     const post = rows.rows[0];
     if (!post) throw new NotFoundException('Post not found.');
     return { post: {
-      id: post.id, caption: post.caption ?? '',
-      author: { id: post.account_id, displayName: post.display_name },
+      id: post.id, caption: post.caption ?? '', title: post.title, place: post.place_name ? { name: post.place_name } : null,
+      author: { id: post.account_id, displayName: post.display_name, kind: post.kind },
       image: await this.postImage(this.db, post.id), listed: post.listed,
     } };
   }
@@ -107,9 +109,9 @@ export class ShareService {
     const source = Object.hasOwn(SITEMAP_SOURCES, kind) ? SITEMAP_SOURCES[kind]! : null;
     const page = Number(pageValue ?? '1');
     if (!source || !Number.isInteger(page) || page < 1 || page > 1000) throw new NotFoundException('Not found.');
-    const rows = (await this.db.query<{ id: string; updated_at: Date | string | null }>(
-      `SELECT p.id,${source.updated} AS updated_at FROM ${source.from} ORDER BY ${source.order} LIMIT ${SITEMAP_PAGE} OFFSET $1`, [(page - 1) * SITEMAP_PAGE])).rows;
-    return { items: rows.map(row => ({ id: row.id, ...(row.updated_at ? { updatedAt: new Date(row.updated_at).toISOString() } : {}) })) };
+    const rows = (await this.db.query<{ id: string; updated_at: Date | string | null; title?: string | null; place?: string | null; displayName?: string }>(
+      `SELECT p.id,${source.updated} AS updated_at,${source.words} FROM ${source.from} ORDER BY ${source.order} LIMIT ${SITEMAP_PAGE} OFFSET $1`, [(page - 1) * SITEMAP_PAGE])).rows;
+    return { items: rows.map(({ updated_at, ...row }) => ({ ...row, ...(updated_at ? { updatedAt: new Date(updated_at).toISOString() } : {}) })) };
   }
 
   private async postImage(client: Pick<SqlClient, 'query'>, postId: string) {

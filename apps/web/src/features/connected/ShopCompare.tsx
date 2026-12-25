@@ -8,7 +8,7 @@ import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
-import { productPrice, sellerName, type Bag, type Product } from "./Shop";
+import { productPrice, sellerName, type Bag, type Product } from "./shop-catalog";
 import { ShopBar, ShopPhoto, useGuestBag } from "./ShopParts";
 import { compareRows } from "./shop-compare";
 import { perUnit } from "./shop-facts";

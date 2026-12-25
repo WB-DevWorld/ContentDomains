@@ -7,7 +7,7 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { ShopBar } from "./ShopParts";
-import { money, stageText, type Order } from "./Shop";
+import { money, stageText, type Order } from "./shop-catalog";
 import { EMPTY_DRAFT, afterPayment, cleanTransactionId, clock, isTransactionId, keepDraft, nextAsk, QUIET_MS, readDraft, readScreenshot, type Momo, type MomoDraft, type MomoStatus } from "./shop-momo";
 import "./v10-shop.css";
 

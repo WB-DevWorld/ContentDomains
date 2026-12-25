@@ -69,7 +69,10 @@ test('a public published post gives its caption, author and a small public image
   const { post } = await share.post(id);
   assert.equal(post.id, id);
   assert.equal(post.caption, 'Knotless braids for the weekend\nTook four hours.');
-  assert.deepEqual(post.author, { id: author.accountId, displayName: author.displayName });
+  assert.deepEqual(post.author, { id: author.accountId, displayName: author.displayName, kind: 'personal' });
+  assert.equal(post.title, null);
+  // M-175: the place, already on the public post, is part of the readable address.
+  assert.deepEqual(post.place, { name: 'Share test neighbourhood' });
   assert.deepEqual(post.image, { url: `/api/media/${image}/content?size=small`, width: 720, height: 540 });
   // M-085: once the worker has made the JPEG copy, previews use it.
   await sql.query("UPDATE media_assets SET share_key='rendered/x/og.jpg' WHERE id=$1", [image]);
@@ -138,6 +141,15 @@ test('the site map lists public posts and visible profiles only (M-146)', async 
   const ofHidden = await publishedPost(hidden, 'By a hidden profile');
   await sql.query("UPDATE accounts SET profile_status='hidden' WHERE id=$1", [hidden.accountId]);
   const posts = (await share.sitemapPage('posts')).items, profiles = (await share.sitemapPage('profiles', '1')).items;
+  // M-175: the words of each readable address: the title, or the caption's first line, and the place.
+  const entry = (id: string) => posts.find((item: any) => item.id === id) as any;
+  assert.deepEqual([entry(shown).title, entry(shown).place], ['In the site map', 'Share test neighbourhood']);
+  const titled = await publishedPost(author, 'First line\nPRIVATE-LOOKING second line');
+  assert.equal(((await share.sitemapPage('posts')).items.find((item: any) => item.id === titled) as any).title, 'First line');
+  await sql.query("UPDATE posts SET title='My own title' WHERE id=$1", [titled]);
+  assert.equal(((await share.sitemapPage('posts')).items.find((item: any) => item.id === titled) as any).title, 'My own title');
+  await sql.query("UPDATE posts SET status='deleted' WHERE id=$1", [titled]);
+  assert.equal((profiles.find((item: any) => item.id === author.accountId) as any).displayName, author.displayName);
   const counts = await share.sitemapCounts();
   assert.deepEqual([counts.posts, counts.profiles], [posts.length, profiles.length]);
   const ids = posts.map((item: any) => item.id);

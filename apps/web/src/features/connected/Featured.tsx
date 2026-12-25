@@ -1,4 +1,5 @@
 "use client";
+import { featuredPath } from "./page-paths";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
@@ -22,14 +23,6 @@ export type FeaturedStatus = {
   current: null | { id: string; source: "staff" | "member"; endsAt: string; postIds: string[]; appearances?: number; viewers?: number; opens?: number };
   eligiblePosts: { id: string; caption: string; publishedAt: string }[];
 };
-
-export function featuredPath(country?: string, area?: string) {
-  const params = new URLSearchParams();
-  if (country && /^[A-Za-z]{2}$/.test(country)) params.set("country", country.toUpperCase());
-  if (area?.trim()) params.set("area", area.trim().slice(0, 120));
-  const query = params.toString();
-  return "/api/featured" + (query ? "?" + query : "");
-}
 
 const timeFormat = (value: string) => new Date(value).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
 

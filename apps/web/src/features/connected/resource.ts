@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { useSession } from "./session";
 import { sessionRequestEpoch } from "./session-recovery";
+import { useFirstPart } from "./first-data";
 import { createPrimer, createRequestSharing, createScopeCarry } from "./resource-cache";
 
 const sharing = createRequestSharing();
@@ -38,7 +39,13 @@ export function useResource<T>(path: string | null, scope = "public", options: R
   const onLoad = useRef(options.onLoad);
   onLoad.current = options.onLoad;
   const [revision, setRevision] = useState(0);
-  const [state, setState] = useState<{ key: string; data: T | null; error: string; loading: boolean }>({ key: carried, data: null, error: "", loading: Boolean(path) });
+  // M-175: a part sent inside the page is there from the first render, on the server too. It is a
+  // visitor's answer, so a member's page never uses one.
+  const sent = useFirstPart(status === "authenticated" ? null : path);
+  const [state, setState] = useState<{ key: string; data: T | null; error: string; loading: boolean }>(() => sent
+    ? { key: carried, data: sent.data as T, error: "", loading: false }
+    : { key: carried, data: null, error: "", loading: Boolean(path) });
+  const unread = useRef(sent);
   // A read that failed while the session loaded (an ended sign-in, a release restart) is not
   // carried: once the session is known it is asked again under the viewer's own scope.
   const uncarried = useRef<string | null>(null);
@@ -47,7 +54,10 @@ export function useResource<T>(path: string | null, scope = "public", options: R
   const reload = useCallback(() => setRevision(n => n + 1), []);
   useEffect(() => {
     const controller = new AbortController();
+    const first = unread.current;
+    unread.current = null;
     if (!path) { setState({ key, data: null, error: "", loading: false }); return; }
+    if (first?.fresh()) { onLoad.current?.(first.data as T); return; }
     if (revision === 0) {
       const primed = primer.take(path, sessionRequestEpoch());
       if (primed) { setState({ key, data: primed.data as T, error: "", loading: false }); return; }

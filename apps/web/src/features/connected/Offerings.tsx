@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Icon from "@/components/Icon";
@@ -9,15 +10,18 @@ import type { Attachment, MediaItem, Offering, Page, Place, Post, Thread } from 
 import { postPath, profilePath, safeMediaUrl, signInPath } from "./mode";
 import { GuestCreate } from "./guest-prompt";
 import { useResource } from "./resource";
-import { postAttachmentsPath } from "./page-paths";
+import { postAttachmentsPath, profileOfferingsPath } from "./page-paths";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
-import { PlacePicker } from "./Studio";
 import { ArchiveControl, OfferingReviews } from "./Reviews";
+import "./v10-studio.css";
 import "./v10-account.css";
 import { useFocusReturn } from "./focus-return";
 import { BookButton, BookingOptions, BookingPercentFields, bookingOptionsPath, percentText, type BookingOptionsView } from "./bookings-shared";
 import "./v10-post-detail.css";
+
+// Only the form for adding a product or service needs it, and it brings Studio along (M-175).
+const PlacePicker = dynamic(() => import("./Studio").then(module => module.PlacePicker), { ssr: false, loading: () => <p className="ct-field-note">Loading places…</p> });
 
 export default function ConnectedOfferings() { return <AccountRequired><OwnOfferings /></AccountRequired>; }
 
@@ -334,7 +338,7 @@ export function EnquiryButton({ offering, postId, returnTo }: { offering: Offeri
 export function ProfileOfferings({ accountId, name, own }: { accountId: string; name: string; own: boolean }) {
   const { session, status } = useSession();
   const here = "/profile/?id=" + encodeURIComponent(accountId) + "#products";
-  const list = useResource<Page<Offering>>("/api/offerings?accountId=" + encodeURIComponent(accountId), session?.account.id ?? "guest");
+  const list = useResource<Page<Offering>>(profileOfferingsPath(accountId), session?.account.id ?? "guest");
   const items = (list.data?.items ?? []).filter(item => item.status === "active");
   if (!own && list.data && !items.length) return null;
   return <section className="ld-services ct-profile-offerings" id="products" aria-labelledby="profile-offerings-heading">

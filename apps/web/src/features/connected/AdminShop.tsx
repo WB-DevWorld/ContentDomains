@@ -7,7 +7,7 @@ import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
-import type { Catalog, Product } from "./Shop";
+import type { Catalog, Product } from "./shop-catalog";
 import { AdminStoreFees } from "./AdminStoreFees";
 import { AdminShopHides } from "./AdminShopHides";
 import { placeLine } from "./shop-delivery";

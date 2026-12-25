@@ -25,7 +25,9 @@ The default build uses Next standalone output. In this monorepo its entry point 
 | `/account/`, `/me/` | Server-confirmed session, sign-in/sign-up redirect, sign-out, own post statuses and account links |
 | `/studio/` | Owned library media, narration, collection, approved locality, private context, permission attestation, idempotent submission |
 | `/library/` | Signed uploads, confirmation retry, media processing status, narration playback without download, and deletion of narrations no live post holds |
-| `/post/?id=…` | Globally resolvable post, owner processing/review states, public/private projections, comments, reports, own attachments and enquiry entry |
+| `/looks/<words>-<code>/`, `/people/<words>-<code>/` | A public post and a public profile (M-175). The last part is the id written shorter; the words before it may change without breaking a link. `readable-path.ts` makes and reads them |
+| `/guest/…` | What a signed-out visitor is given at `/`, `/explore/`, `/shop/`, `/people/` and `/collections/` (`next.config.ts`): the same page with its first content in it. It has no address of its own |
+| `/post/?id=…` | The first address of a post; a public one forwards to `/looks/`, a private link stays. Globally resolvable post, owner processing/review states, public/private projections, comments, reports, own attachments and enquiry entry |
 | `/offerings/` | Illustrated owned products/eligible services; no payments or independent product-feed insertion |
 | `/activity/` | Account notifications, enquiry participant inbox and idempotent replies |
 | `/review-queue/` | Server-authorized source review, transcript/article checks, publication, place approval and moderation decisions |
@@ -46,4 +48,16 @@ Tests cover the original rules plus connected API errors, CSRF, session validati
 
 Connected payment/plan purchases, official shops, promotions, third-party attachment submission, organization management, native microphone capture, follower algorithms, profile editing and creator article editing are not exposed as finished features. The context/article editor retains the restricted text-markup editor with preview; it is not a full WYSIWYG replacement. Uploads are retryable within the open page, not a durable cross-device or byte-range resumable implementation. Pending posts remain accessible from the account's own-post list.
 
-Indexing stays disabled unless the image is built with `MATLAO_INDEXING_ENABLED=true` (the repository variable of that name, used only for the published production image). Then public posts, profiles and products, the public pages and `/sitemap.xml` open together (M-146, `src/features/connected/site-map.ts`). Private, operator and draft legal pages always ask not to be indexed. These views load their content in the browser; only titles, descriptions, canonical addresses and pictures are in the HTML.
+Indexing stays disabled unless the image is built with `MATLAO_INDEXING_ENABLED=true` (the repository variable of that name, used only for the published production image). Then public posts, profiles and products, the public pages and `/sitemap.xml` open together (M-146, `src/features/connected/site-map.ts`). Private, operator and draft legal pages always ask not to be indexed. 
+
+## Pages with their content in them (M-175)
+
+For a visitor without a sign-in cookie the web server reads the page's first answers from the API and sends them inside the page, so it can be read before any script runs and by search engines.
+
+- `public-reads.ts` makes the reads. They carry no cookie, so they hold only what a signed-out visitor may see. A visitor with a sign-in cookie gets none: their browser asks for itself.
+- `first-data.tsx` hands each answer to the `useResource` that asks for exactly that address, which then skips its first request. Keep the addresses in `page-paths.ts`; a mismatch only costs an extra request.
+- A post opened with its private link is never read on the server.
+- Do not put a `<Suspense>` around that content: React may then send it hidden until a script runs.
+- Text drawn on the server must not depend on the visitor's clock, language or storage before the first effect.
+- `structured-data.ts` writes the page's facts (JSON-LD). State only what the page shows and we know.
+- Import from `shop-catalog.ts`, not `Shop.tsx`, and load `Studio` parts with `next/dynamic`: a plain import brought the whole shop and Studio to every visitor.
