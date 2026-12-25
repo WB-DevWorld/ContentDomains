@@ -749,6 +749,9 @@ test('a salon with staff takes several clients at once, up to its limits, on Pro
   assert.deepEqual([free.time.open, free.time.placesLeft], [true, 1]);
   const b: any = await book(live, clients[1], service, { startsAt: start(30) });
   await assert.rejects(book(live, clients[2], service, { startsAt: start(45) }), /That time is fully booked.*Nothing was charged/);
+  const again: any = await live.availability(clients[0], service, start(30));
+  assert.deepEqual([again.time.open, again.time.yours, again.time.nextOpenAt], [false, true, null], 'a client who already holds the time is told so and not sent to a second booking');
+  assert.match(again.time.reason, /You already have a booking/);
   const full: any = await live.availability(clients[2], service, start(45));
   assert.deepEqual([full.time.open, full.time.reason, full.time.nextOpenAt], [false, 'That time is fully booked.', start(60)]);
   await assert.rejects(book(live, clients[0], service, { startsAt: start(10) }), /You already have a booking/);
@@ -881,4 +884,14 @@ test('a mistyped day is refused with words, never a server error (M-170)', async
   assert.equal(isDay('2027-02-28'), true);
   for (const day of ['2027-13-40', '2027-02-30', '27-02-01', '', null]) assert.equal(isDay(day), false);
   assert.throws(() => parseHolidays([{ date: '2027-13-40', name: 'No such day' }]), /needs a date such as/);
+});
+
+test('a long booking may not run into a day off or a closed holiday (M-170)', async () => {
+  const { closedReason } = await import('../dist/bookings/booking-schedule.js');
+  const schedule = { timeZone: 'Africa/Accra', days: null, finishByClose: false, closedOnHolidays: true, daysOff: [{ from: '2027-07-06', to: '2027-07-06' }] };
+  const from = (day: string, hours: number) => closedReason(Date.parse(day), Date.parse(day) + hours * 3_600_000, schedule as any, [{ date: '2027-07-10', name: 'Test day' }]);
+  assert.match(from('2027-07-05T23:30:00Z', 10)!, /run into a day the seller is off/);
+  assert.equal(from('2027-07-05T14:00:00Z', 10), null, 'ending at midnight is fine');
+  assert.match(from('2027-07-06T10:00:00Z', 1)!, /off that day/);
+  assert.match(from('2027-07-09T20:00:00Z', 6)!, /Test day/);
 });

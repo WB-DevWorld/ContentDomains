@@ -73,6 +73,7 @@ export const REFUND_NEEDS_ATTENTION_NOTE = 'Needs staff: Paystack could not pay 
 export const DEFAULT_BOOKING_MINUTES = 60;
 /** Minutes a time stays held after its payment window, so a payment made in time but reported late keeps it. */
 const HOLD_GRACE_MINUTES = 5;
+const OWN_BOOKING = 'You already have a booking with this seller at that time. Open Bookings to pay for it or cancel it.';
 /** payment_status of a payment that arrived after its unpaid hold ended and the time went to someone else. */
 const TIME_TAKEN = 'time_taken';
 /** How far ahead the next open time is looked for. */
@@ -500,7 +501,7 @@ export class BookingService {
       const held = await this.heldTimes(client, { sellerId: offering.account_id, startsAt: new Date(startsAt), endsAt: new Date(endsAt) });
       const same = held.find((b) => b.client_account_id === account.accountId && b.client_request_id === clientRequestId);
       if (same) return { repeat: same };
-      if (held.some((b) => b.client_account_id === account.accountId)) throw new ConflictException('You already have a booking with this seller at that time. Open Bookings to pay for it or cancel it.');
+      if (held.some((b) => b.client_account_id === account.accountId)) throw new ConflictException(OWN_BOOKING);
       if (!placesLeft({ offeringId, startsAt, endsAt }, capacity, held.map(asHeld))) {
         throw new ConflictException(capacity.team === 1
           ? 'Someone else has already booked that time. Choose another time. Nothing was charged.'
@@ -620,16 +621,18 @@ export class BookingService {
     const capacity = await this.capacity(this.db, offering.account_id, offeringId, settings);
     const rows = await this.heldTimes(this.db, { sellerId: offering.account_id, startsAt: new Date(startsAt), endsAt: new Date(last + length) });
     const held = rows.map(asHeld);
-    const left = (at: number) => (rows.some((b) => b.client_account_id === account.accountId && new Date(b.starts_at).getTime() < at + length && new Date(b.ends_at).getTime() > at)
-      ? 0 : placesLeft({ offeringId, startsAt: at, endsAt: at + length }, capacity, held));
+    const own = (at: number) => rows.some((b) => b.client_account_id === account.accountId && new Date(b.starts_at).getTime() < at + length && new Date(b.ends_at).getTime() > at);
+    const left = (at: number) => (own(at) ? 0 : placesLeft({ offeringId, startsAt: at, endsAt: at + length }, capacity, held));
     const closed = (at: number) => closedReason(at, at + length, schedule, settings.publicHolidays);
-    const reason = closed(startsAt);
+    // The client's own booking is said first and offers no other time, so nobody pays twice by mistake.
+    const yours = own(startsAt);
+    const reason = yours ? OWN_BOOKING : closed(startsAt);
     const places = reason ? 0 : left(startsAt);
     // A time opens again when a booking ends or the seller opens.
-    const next = places ? undefined : [...held.map((b) => b.endsAt), ...openings(startsAt, NEXT_OPEN_DAYS, schedule)]
+    const next = places || yours ? undefined : [...held.map((b) => b.endsAt), ...openings(startsAt, NEXT_OPEN_DAYS, schedule)]
       .filter((at) => at > startsAt && at <= last).sort((a, b) => a - b).find((at) => !closed(at) && left(at) > 0);
     return { hours, time: {
-      open: places > 0, placesLeft: places, reason: places ? null : reason ?? 'That time is fully booked.',
+      open: places > 0, placesLeft: places, yours, reason: places ? null : reason ?? 'That time is fully booked.',
       endsAt: new Date(startsAt + length).toISOString(), nextOpenAt: next === undefined ? null : new Date(next).toISOString(),
     } };
   }

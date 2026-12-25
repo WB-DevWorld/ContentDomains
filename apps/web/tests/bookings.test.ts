@@ -70,6 +70,11 @@ test("clients at once: the default is explained to everyone, the numbers come wi
 test("clients see when the seller is open and whether the time is free before paying (M-169, M-170)", () => {
   const book = read("features/connected/Book.tsx");
   assert.match(book, /"\/api\/bookings\/availability\?offeringId="/);
+  assert.match(book, /slot\.yours \? <Link/);
   assert.match(book, /Use the next free time/);
   assert.match(book, /slot\?\.open === false/);
+});
+
+test("the plans page names what a seller is sent there for (M-169, M-170)", () => {
+  assert.match(read("features/connected/Membership.tsx"), /businesses: new Set\(\[[^\]]*"bookingHours", "bookingCapacity"/);
 });

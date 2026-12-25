@@ -21,7 +21,7 @@ import "./bookings.css";
 type LinkView = { seller: { accountId: string; displayName: string }; rules: string[]; services: { offeringId: string; name: string; description: string; durationMinutes: number | null; price: { minor: number; currency: string } | null; salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null; currency: string }[] };
 type Availability = {
   hours: { timeZone: string; days: (DayView | null)[] | null; closed: { from: string; to: string }[] };
-  time: { open: boolean; placesLeft: number; reason: string | null; endsAt: string; nextOpenAt: string | null } | null;
+  time: { open: boolean; placesLeft: number; yours: boolean; reason: string | null; endsAt: string; nextOpenAt: string | null } | null;
 };
 type Created = { id: string; status: string; paymentUrl: string | null; simulated: boolean; feeMinor: number; currency: string };
 type Choice = { offeringId: string; name: string; sellerName: string; price: { minor: number; currency: string } | null; durationMinutes: number | null; salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null; currency: string };
@@ -131,7 +131,7 @@ function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: str
       {startsAtIso && check.loading && !slot && <p className="ct-muted">Checking that time…</p>}
       {startsAtIso && check.error && <p className="ct-error-text">{check.error}</p>}
       {slot?.open && <p className="bk-note">That time is free{slot.placesLeft > 1 ? `, with ${slot.placesLeft} places left` : ""}. It ends about {clockText(slot.endsAt)}.</p>}
-      {slot && !slot.open && <div className="mb-test"><p>{slot.reason}</p>{slot.nextOpenAt
+      {slot && !slot.open && <div className="mb-test"><p>{slot.reason}</p>{slot.yours ? <Link className="ct-button ct-button-soft" href="/bookings/">Open your bookings</Link> : slot.nextOpenAt
         ? <button type="button" className="ct-button ct-button-soft" onClick={() => { const next = new Date(slot.nextOpenAt!); setDate(localDay(next)); setTime(localClock(next)); }}>Use the next free time: {nextText(slot.nextOpenAt)}</button>
         : <p>Nothing is free in the month after it. Try a later date.</p>}</div>}
     </div>

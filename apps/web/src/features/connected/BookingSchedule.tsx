@@ -28,7 +28,7 @@ export function CapacityFields({ info, draft, onChange, minutes }: { info: Capac
       </div>
       {together !== null && <p className="bk-note" role="status">{together < 1 ? "Each client needs more people than you have. Lower that number or add people."
         : <>Up to <strong>{together} {together === 1 ? "client" : "clients"}</strong> can book this service for the same time, if your other bookings leave enough people free. When it is full, the time closes.</>}</p>}
-    </> : <p className="bk-note">Do you have staff or helpers? On {planList(info.plans)} you can take several clients at the same time. <Link className="ct-text-link" href="/plans/">See plans</Link></p>}
+    </> : <p className="bk-note">Do you have staff or helpers? On {planList(info.plans)} you can take several clients at the same time. <Link className="ct-text-link" href="/plans/?for=businesses">See plans</Link></p>}
   </div>;
 }
 
@@ -86,7 +86,7 @@ export function HoursCard({ info, canEdit, longest, onChanged }: { info: Schedul
         <p className="ct-muted">{info.timeZone.replace(/_/g, " ")} time. {info.finishByClose ? "Bookings must end by closing time." : "Bookings must start before closing time and may end after it."} {info.closedOnHolidays ? "Closed on public holidays." : "Open on public holidays."}</p></>
       : <p className="ct-muted">No hours set, so clients can ask for any time and you confirm or decline.</p>)}
     {!editing && neverFits && <p className="mb-test" role="note">{neverFits.name} takes {lengthText(neverFits.minutes)}, longer than your longest day, so nobody can book it. Let bookings end after closing time, or change your hours.</p>}
-    {!info.allowed && <p className="bk-note">{info.set ? `Your saved hours still apply. To change them you need ${planList(info.plans)}.` : `On ${planList(info.plans)} you can set opening hours and breaks, so clients only book when you are open.`} <Link className="ct-text-link" href="/plans/">See plans</Link></p>}
+    {!info.allowed && <p className="bk-note">{info.set ? `Your saved hours still apply. To change them you need ${planList(info.plans)}.` : `On ${planList(info.plans)} you can set opening hours and breaks, so clients only book when you are open.`} <Link className="ct-text-link" href="/plans/?for=businesses">See plans</Link></p>}
     {canEdit && !editing && <div className="mb-actions">
       {info.allowed && <button type="button" className="ct-button ct-button-soft" onClick={open}>{info.set ? "Change hours" : "Set your hours"}</button>}
       {info.set && <button type="button" className="ct-text-button" disabled={busy} onClick={() => void run(true)}>Remove hours</button>}
@@ -145,7 +145,7 @@ export function DaysOffCard({ info, canEdit, onChanged }: { info: ScheduleInfo; 
         {off.bookings > 0 && <small className="bk-off-warning">{off.bookings === 1 ? "1 booking is" : `${off.bookings} bookings are`} already on {off.from === off.to ? "this day" : "these days"}. {off.bookings === 1 ? "It stays" : "They stay"} unless you cancel in Clients’ bookings, which gives the fee back.</small>}</div>
       {canEdit && <button type="button" className="ct-text-button" disabled={busy} aria-label={`Remove ${daysText(off.from, off.to)}`} onClick={() => void run("/api/bookings/days-off/" + encodeURIComponent(off.id), "DELETE", null, "Removed. Clients can book then again.")}>Remove</button>}
     </li>)}</ul>}
-    {!info.allowed ? <p className="bk-note">On {planList(info.plans)} you can close for holidays, leave and single days off. <Link className="ct-text-link" href="/plans/">See plans</Link></p>
+    {!info.allowed ? <p className="bk-note">On {planList(info.plans)} you can close for holidays, leave and single days off. <Link className="ct-text-link" href="/plans/?for=businesses">See plans</Link></p>
       : canEdit && !adding && <button type="button" className="ct-button ct-button-soft" onClick={() => { setAdding(true); setReceipt(""); setIssue(""); }}>Add days off</button>}
     {adding && <form className="bk-form" onSubmit={add}>
       <div className="ap-grid">

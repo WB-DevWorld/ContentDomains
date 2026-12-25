@@ -61,10 +61,13 @@ export const clock = (minute: number) => `${String(Math.floor(minute / 60)).padS
 /** Why a booking cannot be at this time, in the client's words, or null when the seller is open. */
 export function closedReason(startsAt: number, endsAt: number, schedule: Schedule, holidays: Holiday[]): string | null {
   const start = localTime(startsAt, schedule.timeZone);
-  if (schedule.daysOff.some((off) => off.from <= start.day && off.to >= start.day)) return 'The seller is off that day.';
+  // A long booking may run into the next day; that day must not be a day off either.
+  const lastDay = localTime(Math.max(startsAt, endsAt - 1), schedule.timeZone).day;
+  const off = schedule.daysOff.find((o) => o.from <= lastDay && o.to >= start.day);
+  if (off) return off.from <= start.day ? 'The seller is off that day.' : 'The booking would run into a day the seller is off.';
   if (schedule.closedOnHolidays) {
-    const holiday = holidays.find((h) => h.date === start.day);
-    if (holiday) return `The seller is closed that day (${holiday.name}).`;
+    const holiday = holidays.find((h) => h.date >= start.day && h.date <= lastDay);
+    if (holiday) return holiday.date === start.day ? `The seller is closed that day (${holiday.name}).` : `The booking would run into a day the seller is closed (${holiday.name}).`;
   }
   if (!schedule.days) return null;
   const hours = schedule.days[start.weekday];

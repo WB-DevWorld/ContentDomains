@@ -2117,6 +2117,7 @@ The owner asked for everything that does not need them to be finished. These are
 - **Decision.** Hours for each weekday with one optional break, in the seller's time zone; days off as single days or ranges with a private note; a switch to close on public holidays. A booking outside them is refused before any payment, with the reason and the next free time.
 - **No hours means any time,** as before: the seller confirms or declines.
 - **Bookings must end by closing time unless the seller says otherwise.** Nobody starts during a break; a longer booking may run through it, or a six-hour style could never be booked.
+- **A booking may not run into a day off** or a holiday the seller closes on, even when it starts the day before.
 - **Days off do not cancel bookings already made.** The seller sees how many there are and decides, because cancelling gives the fee back.
 - **Hours still apply after stepping down below Plus;** they can be removed, not changed. Dropping them silently would let clients pay for a time when nobody is there.
 - **Public holidays are a list staff keep in Admin > Bookings.** It starts with Ghana's declared December 2026 days and the statutory days of 2027. The Eid days and days the government moves are added when announced.

@@ -51,7 +51,7 @@ export function intervalSaving(prices: Record<Interval, number>, interval: Inter
 type Audience = "creators" | "businesses";
 const AUDIENCE_ROWS: Record<Audience, Set<string>> = {
   creators: new Set(["storageGb", "articleGenerations", "narrationMinutes", "videoPublications", "bioCharacters", "privatePosts", "chosenPeople", "privateLink", "privateNarration", "shortNarration", "featured", "insights", "insightsTrends"]),
-  businesses: new Set(["activeServices", "activeProducts", "attachmentsOnOthers", "organizationSeats", "storageGb", "attachOthers", "controlAttachments", "featured", "insights", "insightsTrends", "insightsAudience", "insightsHistory"]),
+  businesses: new Set(["activeServices", "activeProducts", "attachmentsOnOthers", "organizationSeats", "storageGb", "attachOthers", "controlAttachments", "bookingHours", "bookingCapacity", "featured", "insights", "insightsTrends", "insightsAudience", "insightsHistory"]),
 };
 /** The same words as "This month" above, so a member can match what they used to what a plan gives. */
 const ALLOWANCE_LABEL: Record<string, string> = { articleGenerations: "AI-written articles per month", videoPublications: "Videos in posts per month" };
@@ -75,7 +75,7 @@ function MembershipContent() {
   const pilot = usePilotOffer();
   const [chosenInterval, setChosenInterval] = useState<Interval | null>(null);
   const [paymentSeen, setPaymentSeen] = useState(false);
-  const [audience, setAudience] = useState<Audience>(session?.account.kind === "organization" ? "businesses" : "creators");
+  const [audience, setAudience] = useState<Audience>(() => session?.account.kind === "organization" || (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("for") === "businesses") ? "businesses" : "creators");
   const [selection, setSelection] = useState<PlanName | "">("");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteIssue, setQuoteIssue] = useState("");
