@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { gzipSync, strToU8, zipSync } from 'fflate';
-import { buildCandidates, csvFields, parsePlacesSettings, stagePlacesImport, CSC_CITIES_URL, GEONAMES_BASE } from '../dist/places/places-import.js';
+import { buildCandidates, csvFields, parsePlacesSettings, stagePlacesImport, CSC_CITIES_URL, GEONAMES_BASE, OPEN_PLACES_BASE } from '../dist/places/places-import.js';
 import { PlacesAdminService, queueWeeklyPlacesImport } from '../dist/places/places-admin.service.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
@@ -262,4 +262,40 @@ test('M-129: worldwide adds towns of 1,000+ in every other country, once, withou
   assert.equal(adds, 0);
   await sql.query("UPDATE place_import_runs SET status='discarded' WHERE id=$1", [second]);
   await places.saveSettings(admin, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true });
+});
+
+test('M-171: the CETECH open places list joins places we have and adds the rest; a missing file changes nothing', async () => {
+  const open = (id: string, name: string, aliases: string, lat: number, lng: number, code: string, ids: string, status: string) =>
+    [id, name, name, aliases, lat, lng, code === 'ADM1' ? 'A' : 'P', code, 'GH', '', 'AA', '', '', '', '0', '', '', '', '2026-12-23', ids, status].join('\t');
+  const pack = (rows: string[]) => zipSync({ 'GH.txt': strToU8([open('GH-AA', 'Greater Accra', '', 0, 0, 'ADM1', '', ''), ...rows].join('\n') + '\n'), 'LICENCE.md': strToU8('ODbL') });
+  const rows = [
+    open('GH-AA-1', 'Nyamekrom Openname', 'Nyame Kurom', 6.2, -1.1, 'PPL', '9000003', 'draft'),
+    open('GH-AA-2', 'Abelenkpe', 'Abelemkpe', 5.601, -0.2, 'PPLX', '', 'supported'),
+    open('GH-AA-3', 'Openville Test', 'Open Town', 5.9, -0.3, 'PPLX', '', 'confirmed'),
+    open('GH-AA-4', 'Doubtful Test', '', 5.95, -0.3, 'PPL', '', 'needs_check'),
+  ];
+  const run = async () => {
+    const runId = randomUUID();
+    await sql.query("INSERT INTO place_import_runs(id,status,countries) VALUES($1,'running','{}')", [runId]);
+    await stagePlacesImport(database as any, fetcher as any, runId);
+    await places.decide(admin, runId, 'activate');
+    return (await sql.query('SELECT sources FROM place_import_runs WHERE id=$1', [runId])).rows[0].sources;
+  };
+  const named = async (q: string) => (await content.searchPlaces({ q, countryCode: 'GH' })).items.map((p: any) => `${p.name}, ${p.regionName}`);
+  await sql.query("UPDATE place_import_runs SET status='discarded' WHERE status IN ('ready','running')");
+  setFiles(baseRows);
+  files[OPEN_PLACES_BASE + 'GH.zip'] = pack(rows);
+  assert.deepEqual((await run())['cetech-open-places:GH'], { url: OPEN_PLACES_BASE + 'GH.zip', rows: 4 });
+  assert.deepEqual(await named('Nyame Kurom'), ['Nyamekrom Test Village, Greater Accra'], 'joined by its GeoNames id');
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM places WHERE name IN ('Nyamekrom Openname','Doubtful Test')")).rows[0].n, 0);
+  assert.equal((await named('Abelemkpe')).length, 1, 'joined by its name close by');
+  assert.deepEqual(await named('Open Town'), ['Openville Test, Greater Accra']);
+  assert.equal((await sql.query("SELECT source_license FROM places WHERE name='Openville Test'")).rows[0].source_license, 'ODbL 1.0, CETECH open places, © OpenStreetMap contributors');
+  // The file is gone for a week: what it gave stays. It is back without one place: that one is retired.
+  setFiles(baseRows);
+  assert.equal((await run())['cetech-open-places:GH'].missing, true);
+  assert.equal((await named('Openville Test')).length, 1);
+  files[OPEN_PLACES_BASE + 'GH.zip'] = pack(rows.slice(0, 2));
+  await run();
+  assert.equal((await named('Openville Test')).length, 0);
 });

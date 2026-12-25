@@ -5,7 +5,7 @@ import { STYLE_CATEGORIES } from './content.policy.js';
 // but each may match a different thing (its text, its style, its collection, its author or seller, its place).
 
 /** Words that say nothing about what or where; dropped when other words remain. */
-const FILLER = new Set(['a', 'an', 'the', 'and', 'or', 'in', 'at', 'on', 'for', 'of', 'to', 'by', 'with', 'near', 'nearby', 'around', 'me', 'my', 'who', 'does', 'do']);
+const FILLER = new Set(['a', 'an', 'the', 'and', 'or', 'in', 'at', 'on', 'for', 'of', 'to', 'by', 'with', 'near', 'nearby', 'around', 'me', 'my', 'who', 'does', 'do', 'anywhere', 'worldwide']);
 
 /** Trade words whose posts and services use other words. A trailing * matches the start of a word. */
 const RELATED: [RegExp, string[]][] = [
@@ -41,3 +41,6 @@ export function wordStyles({ forms }: SearchWord): string[] {
   return STYLE_CATEGORIES.filter((style) => style.toLowerCase().split(' ').some((part) =>
     forms.some((form) => (form.endsWith('*') ? part.startsWith(form.slice(0, -1)) : part === form))));
 }
+
+/** A word for a style or a trade ("braider", "bob wig", "locs"): never read as a place on its own. */
+export const isTradeWord = (word: SearchWord) => wordStyles(word).length > 0 || RELATED.some(([pattern]) => pattern.test(word.typed));

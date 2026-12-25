@@ -2097,3 +2097,17 @@ The owner asked for everything that does not need them to be finished. These are
 - **Free sellers' service pages open.** The page of a service that Free shows on the profile answered "not found" to everyone else; it now follows the same rule as the profile (M-131).
 - Kept from M-116: a search never reads every post. Migration 0128 adds the indexes for services.
 - Alternative left out: a separate search engine, which is another server to run for a catalogue this small.
+
+## M-171 · 25 December 2026 · Places and nearby search work in every country
+
+**Authority:** the owner's instruction on 25 December 2026 that nearby search "should work for the whole ghana, the whole west Africa, the whole africa and for the whole world", using the Delivery Engine team's list of locations. How it is done, below, is the agent's choice. It is not a release to matlao.com.
+
+- **Fault.** Of several places with one name the search took one by its id, so "braids tema" looked around a village. Tema city was in the list all along, as a city that cannot be chosen for a post. "braids lagos" looked around a village in Ghana, accents had to be typed, and nearby ended at 10 km.
+- **Decision, reading a place** (`content/search-places.ts`). A run of words that is a place's whole name or alias means that place. The better known place wins; the visitor's own country, then Ghana, weighs more; other words settle it. A city holds what lies within its reach (8 to 40 km by population), because its suburbs often name another suburb as their parent. Regions, countries and parts of the world mean every place in them. "Ghana braids" stays a style.
+- **Decision, nearby.** About 10, then 30, then 100 km, and the page says how far. Beyond 100 km nothing is called nearby. This changes M-168, which stopped at 10 km. A region is still never called nearby, and a place alone is never widened.
+- **Unchanged:** a post still needs a town or neighbourhood, never a city, region or country alone (owner, 8 December; M-088, M-092).
+- **Decision, the list.** [CETECH open places](https://github.com/WB-DevWorld/cetech-open-places) (ODbL 1.0) is a third source of the weekly import, one file per country. It has Ghana today; the team was asked for the other six ([issue 358](https://github.com/WB-DevWorld/cetech-woocommerce-delivery-engine/issues/358)) and each file is read once it exists. Places it still questions are not added. A missing file changes nothing.
+- **Decision, scope.** Without saved settings an import covers the 16 countries of West Africa in full and towns of 1,000 people or more everywhere else. Saved settings stay. Staff still activate every import (M-092).
+- **Size, measured on PostgreSQL 16.** 413,000 places: 307 MB for the list, 77 MB for its sources and 232 MB for the staged changes. The import works in portions: at most 873 MB of memory instead of 1,559 MB.
+- **Speed.** With 163,000 places, 300,000 posts and 20,000 services a search with a place took 50 to 550 ms, about 50 ms more than before in most cases. No search reads every post (M-116). Migration 0131 adds the index of whole names.
+- **Not covered:** names typed in a script other than Latin; villages under 1,000 people outside West Africa, which members can add.

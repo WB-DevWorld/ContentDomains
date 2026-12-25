@@ -13,7 +13,7 @@ One database belongs to Matlao. No other app reads or writes it, and Matlao read
 | Files | `media_assets`, `media_placements`, `storage_deletions` | A row for each upload. Originals stay in a private bucket; public copies are tracked in `media_placements` |
 | Offers and contact | `content_offerings`, `offering_areas`, `enquiries`, `enquiry_messages`, `offering_reviews` | A member's own products and services, and private messages about them |
 | Social and safety | `account_follows`, `post_likes`, `post_saves`, `post_comments`, `account_blocks`, `content_reports`, `moderation_actions`, `report_appeals` | A block is checked on every read that could show one person to the other |
-| Places | `places`, `place_sources`, `place_requests`, `place_import_runs` | A catalogue filled from GeoNames and CountryStateCity each week, after staff review |
+| Places | `places`, `place_sources`, `place_requests`, `place_import_runs` | A catalogue filled from GeoNames, CountryStateCity and CETECH open places (M-171) each week, after staff review |
 | Plans and money | `account_subscriptions`, `billing_invoices`, `billing_events`, `paystack_transactions`, `wallet_entries`, `wallet_topups`, `extra_team_seats` | A plan changes only on a payment checked with its provider. The wallet is a list of entries; the balance is their sum |
 | Shop | `shop_orders`, `shop_bag_items`, `shop_order_refunds`, `shop_hides`, `shop_store_terms`, `shop_store_charges` | Matlao's record of an order. The shop system (Medusa) stays the authority for stock, price and payment |
 | Promote and ads | `promotion_campaigns`, `promotion_impressions`, `promotion_ledger`, `ad_spots`, `ad_sponsorships` | Every charge is a ledger line tied to what was shown |

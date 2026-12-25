@@ -319,8 +319,14 @@ Osu. A word also finds its other forms (braider, braids, braiding), its style ca
 trade words (hairdresser, loctician, barber). A word that is exactly a place's name means that place ("osu" is not Osun State); words such as "near me in" are ignored. The first page
 adds `services`: up to 12 active services anyone may see, as offerings, whose name, description, seller
 or places match, for Hair and all domains and without a style filter. `people` also names the sellers and authors
-of what was found. When nothing matches in the place that was named, results come from the same town
-(not a whole region) or, where coordinates are known, within about 10 km, and `nearby: { place }` names the place that had nothing.
+of what was found. A place is read by any of its names in full, with or without accents, in any country (M-171). A city
+also means the places within its reach; a region ("ashanti"), a country ("ghana") and a part of the world
+("west africa") mean every place in them. Of namesakes, the better known one is meant, and the visitor's own country
+(then Ghana) weighs more; other words settle it ("madina accra").
+When nothing matches in the place that was named, results come from around it: the same town or about 10 km, then 30, then 100 km,
+measured from the edge of a city. `nearby: { place, withinKm? }` names the place that had nothing; `withinKm` is left out for
+the first step. When there is nothing there either, `nothingNear: { place, withinKm? }` says what was looked at, without
+`withinKm` for a region, country or part of the world. Only places with a public post or an active service are looked at.
 area matches a place name or its parent exactly. Blocked accounts, unpublished
 posts and posts that are still processing, failed or removed are left out.
 Continuation uses the published time and post id. The first page also returns

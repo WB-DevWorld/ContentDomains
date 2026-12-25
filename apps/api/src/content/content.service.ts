@@ -1,4 +1,5 @@
 import { searchWords, wordQuery, wordStyles } from './search-words.js';
+import { SearchPlaces, type SearchArea } from './search-places.js';
 import { deactivatedAmong, deactivationNotice } from './deactivation.js';
 import { organizationTypeView } from '../auth/organization-types.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
@@ -133,8 +134,6 @@ const POST_SEARCH_DOCUMENT = `to_tsvector('simple'::regconfig, coalesce(p.captio
 const SERVICE_SEARCH_DOCUMENT = "to_tsvector('simple'::regconfig, o.name || ' ' || o.description)";
 /** Services shown with a search, and posts and people a nearby search looks for around a place. */
 const SEARCH_SERVICES = 12;
-/** "Nearby" is the same town (never a whole region), or within about this many degrees (10 km). */
-const NEARBY_DEGREES = 0.09;
 
 /**
  * One word of a search and everything it names; any of them may match (M-168). placeAsTyped: a
@@ -166,7 +165,8 @@ export class ContentService {
   /** Called after a new enquiry is committed, for promotion attribution (M-058). */
   onEnquiry(fn: (enquiry: CreatedEnquiry) => Promise<void>) { this.enquiryListeners.push(fn); }
 
-  constructor(private readonly db: DatabaseService) {}
+  private readonly searchPlacesNamed: SearchPlaces;
+  constructor(private readonly db: DatabaseService) { this.searchPlacesNamed = new SearchPlaces(db); }
 
   async listCollections(account: ActingAccount) {
     const result = await this.db.query<{ id: string; name: string; visibility: string; link_token: string | null }>(
@@ -1736,6 +1736,11 @@ export class ContentService {
               ARRAY(SELECT id FROM accounts WHERE to_tsvector('simple'::regconfig, display_name) @@ to_tsquery('simple', w.q) LIMIT ${SEARCH_NAME_MATCHES}) AS accounts
        FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS w(q, exact, n) ORDER BY w.n`, [queries, words.map((word) => word.typed)],
     )).rows.map(({ exact_places: exact, ...row }, index): WordMatch => ({ ...row, places: exact.length ? exact : row.places, placeAsTyped: exact.length > 0, styles: wordStyles(words[index]) })) : [];
+    // M-171: a city, region or country typed by its name also means the places in it.
+    const home = named.length ? await this.homeCountry(viewerAccountId, context) : null;
+    const meant = named.length ? await this.searchPlacesNamed.named(q, words, home) : null;
+    const across = (ids: string[], area: SearchArea, only = false) => named.map((word, index) => (area.words.includes(index) ? { ...word, places: only ? ids : [...new Set([...word.places, ...ids])] } : word));
+    if (meant?.inside.length) named.splice(0, named.length, ...across(meant.inside, meant));
     if (named.length === 1) names.places = named[0].places;
     const nameIds = [tsQuery, names.collections, names.places, names.accounts, names.area_places];
     /** Text conditions; n is the number of the first of the five nameIds parameters. */
@@ -1758,16 +1763,33 @@ export class ContentService {
     // Services sit under hair and under every domain; a style filter is about posts only.
     const wantsServices = named.length > 0 && !cursor && !style && (domain === 'hair' || domain === 'all');
     let serviceIds = wantsServices ? await this.searchServiceIds(named, match.areaPlaces, viewerAccountId) : [];
-    // Nothing in the place that was named: look around it, and say so (M-168).
-    let nearby: { place: string } | undefined;
+    // Nothing in the place that was named: look around it, a step further each time, and say so (M-168, M-171).
+    let nearby: { place: string; withinKm?: number } | undefined;
+    let nothingNear: { place: string; withinKm?: number } | undefined;
     if (!ids.length && !serviceIds.length && named.length > 1) {
-      const around = await this.wordsNearby(named);
-      if (around) {
-        // Only the word-by-word match: the whole search has just found nothing.
-        const wider: SearchMatch = { ...match, text: null, collections: [], places: [], accounts: [], words: around.words };
-        ids = await this.searchPostIds(wider, cursor, limit + 1);
-        if (wantsServices) serviceIds = await this.searchServiceIds(around.words, match.areaPlaces, viewerAccountId);
-        if (ids.length || serviceIds.length) nearby = { place: around.place };
+      const around = await this.areaMeant(named, meant, home);
+      // A search for the place alone has nothing to look for around it.
+      if (around && around.words.length < named.length) {
+        const look = async (places: string[]) => {
+          // Only the word-by-word match: the whole search has just found nothing.
+          const wider: SearchMatch = { ...match, text: null, collections: [], places: [], accounts: [], words: across(places, around, true) };
+          const [posts, services] = await Promise.all([
+            this.searchPostIds(wider, cursor, limit + 1), wantsServices ? this.searchServiceIds(wider.words, match.areaPlaces, viewerAccountId) : [],
+          ]);
+          return posts.length || services.length ? { posts, services } : null;
+        };
+        // The widest step first: when it finds nothing, the others cannot.
+        const widest = around.around.at(-1);
+        const everything = widest ? await look(widest.ids) : null;
+        for (const step of everything ? around.around : []) {
+          const found = step === widest ? everything : await look(step.ids);
+          if (!found) continue;
+          ids = found.posts; serviceIds = found.services;
+          nearby = { place: around.label, ...(step.withinKm ? { withinKm: step.withinKm } : {}) };
+          break;
+        }
+        // Said only of a name typed in full: half a word may not have meant a place at all.
+        if (!nearby && !cursor && around.sure) nothingNear = { place: around.label, ...(around.lookedKm ? { withinKm: around.lookedKm } : {}) };
       }
     }
     const posts = ids.length ? await this.db.query<PostRow>(
@@ -1826,6 +1848,7 @@ export class ContentService {
       // M-168: services whose words, seller or places match, and whether results are from around the place named.
       services,
       ...(nearby ? { nearby } : {}),
+      ...(nothingNear ? { nothingNear } : {}),
       sponsored,
       // M-132: paid results sit among the organic ones, never first; the page places them.
       sponsoredEvery: sponsored.length ? (await loadAdsSettings(this.db)).settings.listEvery : undefined,
@@ -1950,38 +1973,34 @@ export class ContentService {
     return this.projectOfferings(this.db, rows.rows, viewerAccountId);
   }
 
-  /** The same words with the places they name widened to the places around them, or null when no word names a place. */
-  private async wordsNearby(words: WordMatch[]): Promise<{ words: WordMatch[]; place: string } | null> {
-    // The place meant is the one most words name ("east legon"), then the shortest name ("osu").
+  /** Where the visitor is, to tell places with one name apart: their account's country, or the network's. */
+  private async homeCountry(viewerAccountId?: string, context?: SearchContext): Promise<string | null> {
+    const own = viewerAccountId ? (await this.db.query<{ country: string | null }>('SELECT country FROM accounts WHERE id=$1', [viewerAccountId])).rows[0]?.country : null;
+    return own ?? context?.edgeCountry ?? null;
+  }
+
+  /** The place to look around: the one named in full, or, when more words fit it, one typed only in part. */
+  private async areaMeant(words: WordMatch[], full: SearchArea | null, home: string | null): Promise<(SearchArea & { sure?: boolean }) | null> {
+    // The place meant is the one most words name ("east legon h"), then the shortest name ("osu").
     const named = new Map<string, number>();
-    for (const word of words) for (const id of word.places) named.set(id, (named.get(id) ?? 0) + 1);
+    // A style is not half a place name: "knotless braids" does not mean Braidu.
+    const partly = words.filter((word) => word.placeAsTyped || !word.styles.length);
+    for (const word of partly) for (const id of word.places) named.set(id, (named.get(id) ?? 0) + 1);
+    const most = named.size ? Math.max(...named.values()) : 0;
+    if (full && full.words.length >= most) return { ...full, sure: true };
     if (!named.size) return null;
-    const most = Math.max(...named.values());
     const tied = [...named].filter(([, count]) => count === most).map(([id]) => id);
     // Of places named by equally many words, one named by a whole word comes before one that only
     // starts like a word: in "braids spintex" the place is Spintex, not Braidu.
     const typed = new Set(words.filter((word) => word.placeAsTyped).flatMap((word) => word.places));
     const whole = tied.filter((id) => typed.has(id));
-    const candidates = whole.length ? whole : tied;
-    const rows = await this.db.query<{ id: string; name: string; ids: string[] }>(
-      `WITH named AS (
-         SELECT l.id, l.name, l.parent_name, l.region_name, l.country_code, l.latitude, l.longitude FROM places l
-         WHERE l.id = ANY($1::uuid[]) AND l.status='approved' AND to_tsvector('simple'::regconfig, l.name) @@ to_tsquery('simple', $2)
-         -- Matlao opens in Ghana first, so of two places with one name the Ghanaian one is meant.
-         ORDER BY length(l.name), (l.country_code = 'GH') DESC, l.id LIMIT 1)
-       SELECT named.id, named.name, ARRAY(
-         SELECT n.id FROM places n
-         WHERE n.country_code = named.country_code AND n.status='approved'
-           -- A parent that is itself the region ("Volta") or a country is far too wide to be nearby.
-           AND ((n.parent_name = named.parent_name AND n.region_name = named.region_name AND named.parent_name <> named.region_name)
-             OR (abs(n.latitude - named.latitude) < ${NEARBY_DEGREES} AND abs(n.longitude - named.longitude) < ${NEARBY_DEGREES}))
-         LIMIT ${SEARCH_NAME_MATCHES}) AS ids
-       FROM named`, [candidates, words.filter((word) => word.places.length).map((word) => word.query).join(' | ')]);
-    const around = rows.rows[0];
-    const isPlace = (word: WordMatch) => word.places.includes(around.id);
-    // A search for the place alone has nothing to look for around it.
-    if (!around?.ids.length || words.every(isPlace)) return null;
-    return { place: around.name, words: words.map((word) => (isPlace(word) ? { ...word, places: around.ids } : word)) };
+    const rows = await this.db.query<{ id: string }>(
+      `SELECT l.id FROM places l
+       WHERE l.id = ANY($1::uuid[]) AND l.status='approved' AND to_tsvector('simple'::regconfig, l.name) @@ to_tsquery('simple', $2)
+       ORDER BY length(l.name), (l.country_code = $3) DESC, l.population DESC NULLS LAST, l.id LIMIT 1`,
+      [whole.length ? whole : tied, partly.filter((word) => word.places.length).map((word) => word.query).join(' | '), home ?? 'GH']);
+    const place = rows.rows[0];
+    return place ? this.searchPlacesNamed.of(place.id, words.flatMap((word, index) => (word.places.includes(place.id) ? [index] : [])), home) : null;
   }
 
   /**

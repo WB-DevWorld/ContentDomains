@@ -2,7 +2,8 @@
  * Weekly self-hosted place import (M-092). GeoNames country files (CC BY 4.0) and the
  * CountryStateCity cities export (ODbL 1.0) are downloaded by the worker, turned into
  * candidate places, compared with the catalogue and staged as one import run. Staff activate
- * the run (all changes at once), discard it, or roll back the last activated run.
+ * the run (all changes at once), discard it, or roll back the last activated run. For countries
+ * imported in full, the CETECH open places list (M-171, ODbL 1.0) joins them where it has a file.
  *
  * Rules (owner, 8 December 2026): a post needs a town, village, suburb or neighbourhood, never a
  * country, region or large city alone; Matlao keeps its own place IDs; staff corrections win.
@@ -14,8 +15,11 @@ import { placeKey } from '../content/place-key.js';
 
 export const GEONAMES_BASE = 'https://download.geonames.org/export/dump/';
 export const CSC_CITIES_URL = 'https://github.com/dr5hn/countries-states-cities-database/releases/latest/download/csv-cities.csv.gz';
-export const PLACE_SOURCES = { geonames: 'geonames', csc: 'countrystatecity' } as const;
-const LICENSES: Record<string, string> = { geonames: 'CC BY 4.0, GeoNames', countrystatecity: 'ODbL 1.0, Countries States Cities Database' };
+/** One file per country, in GeoNames' columns plus the place's GeoNames ids (20) and its review status (21). */
+export const OPEN_PLACES_BASE = 'https://raw.githubusercontent.com/WB-DevWorld/cetech-open-places/main/releases/current/packs/';
+export const PLACE_SOURCES = { geonames: 'geonames', csc: 'countrystatecity', open: 'cetech-open-places' } as const;
+const LICENSES: Record<string, string> = { geonames: 'CC BY 4.0, GeoNames', countrystatecity: 'ODbL 1.0, Countries States Cities Database',
+  'cetech-open-places': 'ODbL 1.0, CETECH open places, © OpenStreetMap contributors' };
 
 /** GeoNames populated-place codes kept. Historical, abandoned, destroyed and religious sites are left out. */
 const GEONAMES_CODES = new Set(['PPL', 'PPLA', 'PPLA2', 'PPLA3', 'PPLA4', 'PPLA5', 'PPLC', 'PPLG', 'PPLL', 'PPLS', 'PPLX', 'PPLF', 'PPLR']);
@@ -28,7 +32,11 @@ const CSC_TYPES = new Set(['', 'city', 'town', 'village', 'area', 'section', 'ca
  * (cities1000, about 150,000 places), so a member anywhere can post from their town.
  */
 export type PlacesSettings = { countries: string[]; broadPopulation: number; weekly: boolean; worldwide: boolean };
-export const DEFAULT_PLACES_SETTINGS: PlacesSettings = { countries: ['GH', 'NG'], broadPopulation: 1_000_000, weekly: true, worldwide: false };
+/** All of West Africa in full and towns everywhere else (owner, 25 December 2026, M-171), unless an admin saved other settings. */
+export const DEFAULT_PLACES_SETTINGS: PlacesSettings = {
+  countries: ['GH', 'NG', 'BJ', 'BF', 'CV', 'CI', 'GM', 'GN', 'GW', 'LR', 'ML', 'MR', 'NE', 'SN', 'SL', 'TG'],
+  broadPopulation: 1_000_000, weekly: true, worldwide: true,
+};
 export const GEONAMES_WORLD = 'cities1000';
 
 export function parsePlacesSettings(value: unknown): PlacesSettings {
@@ -163,7 +171,9 @@ function assignParents(list: Candidate[]) {
   }
 }
 
-export type SourceReport = { url: string; rows: number };
+/** missing: the source has no file for this country, or it could not be read this time. */
+export type SourceReport = { url: string; rows: number; missing?: boolean };
+const openPlacesReport = (country: string) => `${PLACE_SOURCES.open}:${country}`;
 
 /** One GeoNames row as a candidate, or null for anything that is not a populated place. */
 export function geonamesCandidate(line: string, admin1: Map<string, string>, broadPopulation: number): Candidate | null {
@@ -183,6 +193,48 @@ export function geonamesCandidate(line: string, admin1: Map<string, string>, bro
     kind: f[7] === 'PPLX' ? 'neighbourhood' : (population ?? 0) >= 100_000 ? 'city' : (population ?? 0) >= 5_000 ? 'town' : 'village',
     fine: (population ?? 0) < broadPopulation,
   };
+}
+
+/**
+ * Adds the CETECH open places list of one country (M-171). A record that names a GeoNames record we
+ * have, or has its name close by, joins it and brings its other spellings. The rest are new places,
+ * except those the list itself still questions. Most countries have no file yet: that is not a
+ * failure, and a file that cannot be read this week leaves what it gave before as it is.
+ */
+async function addOpenPlaces(fetcher: Fetcher, country: string, list: Candidate[], keys: Map<string, Candidate[]>, report: Record<string, SourceReport>) {
+  const url = `${OPEN_PLACES_BASE}${country}.zip`;
+  const response = await fetcher(url).catch(() => null);
+  if (!response?.ok || !response.body) { report[openPlacesReport(country)] = { url, rows: 0, missing: true }; return; }
+  const byGeonames = new Map(list.filter((c) => c.source === PLACE_SOURCES.geonames).map((c) => [c.sourceId, c]));
+  const regions = new Map<string, string>();
+  let rows = 0;
+  for await (const line of zipLines(response.body, `${country}.txt`)) {
+    const f = line.split('\t');
+    const name = (f[1] ?? '').trim();
+    if (f[7] === 'ADM1') regions.set(f[10] ?? '', name);
+    const latitude = Number(f[4]);
+    const longitude = Number(f[5]);
+    if (f[6] !== 'P' || f[8] !== country || !f[0] || !name || !f[4] || !f[5] || !Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
+    rows++;
+    const names = [name, ...(f[3] ?? '').split(',')];
+    const twin = (f[19] ?? '').split(',').map((id) => byGeonames.get(id)).find(Boolean)
+      ?? (keys.get(placeKey(name)) ?? []).find((c) => distanceMeters(c.latitude, c.longitude, latitude, longitude) < 8_000);
+    if (twin) {
+      twin.also.push({ source: PLACE_SOURCES.open, sourceId: f[0] });
+      twin.aliases = cleanAliases(twin.name, [...twin.aliases, ...names]);
+      continue;
+    }
+    if (f[20] === 'needs_check') continue;
+    const population = Number(f[14]) || null;
+    const added: Candidate = {
+      source: PLACE_SOURCES.open, sourceId: f[0], also: [], name, aliases: cleanAliases(name, names),
+      country, region: regions.get(f[10] ?? '') ?? null, parent: null, latitude, longitude, population,
+      kind: f[7] === 'PPLX' ? 'neighbourhood' : 'town', fine: true,
+    };
+    list.push(added);
+    keys.set(placeKey(name), [...(keys.get(placeKey(name)) ?? []), added]);
+  }
+  report[openPlacesReport(country)] = { url, rows };
 }
 
 /** Every country a run covers: the detailed ones plus, when worldwide, each country it found. */
@@ -244,6 +296,7 @@ export async function buildCandidates(fetcher: Fetcher, settings: PlacesSettings
     });
   }
   report.countrystatecity = { url: CSC_CITIES_URL, rows: cscRows };
+  for (const country of settings.countries) await addOpenPlaces(fetcher, country, byCountry.get(country)!, keyIndex.get(country)!, report);
   if (settings.worldwide) {
     // M-129: towns of 1,000+ people in every country not imported in full above.
     const url = `${GEONAMES_BASE}${GEONAMES_WORLD}.zip`;
@@ -275,8 +328,41 @@ const SNAPSHOT = (p: PlaceRow) => ({ name: p.name, aliases: p.aliases, parentNam
 /** Rows Matlao reviewed itself: an import only fills in missing coordinates and adds names. */
 const REVIEWED = new Set(['matlao-catalogue', 'staff_review', 'member_request', 'matlao-test-data']);
 
-/** Compares candidates with the catalogue. A source that shrank by half is refused, not applied. */
-export async function diffCandidates(client: SqlClient, settings: PlacesSettings, candidates: Candidate[]) {
+/** An open places file that was not there says nothing about the places it gave before. */
+const unreadBy = (report: Record<string, SourceReport>) => (m: { source: string; country_code: string }) => {
+  const read = report[openPlacesReport(m.country_code.trim())];
+  return m.source === PLACE_SOURCES.open && (!read || read.missing === true);
+};
+
+/** A source that shrank by half is refused before anything is staged. */
+async function refuseShrunkenSource(client: SqlClient, countries: string[], candidates: Candidate[], report: Record<string, SourceReport>) {
+  const mapped = await client.query<{ source: string; country_code: string; n: number }>(
+    `SELECT s.source,p.country_code,count(*)::int AS n FROM place_sources s JOIN places p ON p.id=s.place_id
+     WHERE s.source=ANY($1::text[]) AND p.country_code=ANY($2::text[]) GROUP BY 1,2`, [Object.values(PLACE_SOURCES), countries]);
+  const unread = unreadBy(report);
+  for (const source of Object.values(PLACE_SOURCES)) {
+    const before = mapped.rows.filter((m) => m.source === source && !unread(m)).reduce((total, m) => total + m.n, 0);
+    const now = candidates.filter((c) => c.source === source || c.also.some((a) => a.source === source)).length;
+    if (before >= 100 && now < before / 2) throw new Error(`${source} returned ${now} places, under half of the ${before} already imported. Nothing was staged.`);
+  }
+}
+
+/** Countries in portions of about this many records, so a worldwide run never holds every change at once (M-171). */
+const PORTION = 25_000;
+function portions(countries: string[], candidates: Candidate[]) {
+  const byCountry = new Map<string, Candidate[]>(countries.map((country) => [country, []]));
+  for (const candidate of candidates) byCountry.get(candidate.country)?.push(candidate);
+  const out: { countries: string[]; candidates: Candidate[] }[] = [];
+  for (const [country, list] of byCountry) {
+    const last = out.at(-1);
+    if (last && last.candidates.length + list.length <= PORTION) { last.countries.push(country); last.candidates.push(...list); }
+    else out.push({ countries: [country], candidates: list });
+  }
+  return out;
+}
+
+/** Compares candidates with the catalogue of the countries given. */
+export async function diffCandidates(client: SqlClient, settings: PlacesSettings, candidates: Candidate[], report: Record<string, SourceReport> = {}) {
   const places = await client.query<PlaceRow>(
     `SELECT id,name,aliases,parent_name,region_name,country_code,kind,is_fine,status,source,staff_locked,latitude,longitude,population,name_keys
      FROM places WHERE country_code=ANY($1::text[]) AND status IN ('approved','retired')`, [settings.countries],
@@ -289,17 +375,12 @@ export async function diffCandidates(client: SqlClient, settings: PlacesSettings
       byKey.set(k, [...(byKey.get(k) ?? []), p]);
     }
   }
-  const mapped = await client.query<{ source: string; source_id: string; place_id: string }>(
-    `SELECT s.source,s.source_id,s.place_id FROM place_sources s JOIN places p ON p.id=s.place_id
+  const mapped = await client.query<{ source: string; source_id: string; place_id: string; country_code: string }>(
+    `SELECT s.source,s.source_id,s.place_id,p.country_code FROM place_sources s JOIN places p ON p.id=s.place_id
      WHERE s.source=ANY($1::text[]) AND p.country_code=ANY($2::text[])`, [Object.values(PLACE_SOURCES), settings.countries],
   );
   const mapping = new Map(mapped.rows.map((m) => [`${m.source}|${m.source_id}`, m.place_id]));
-  // Refuse a suspicious drop before staging anything.
-  for (const source of Object.values(PLACE_SOURCES)) {
-    const before = mapped.rows.filter((m) => m.source === source).length;
-    const now = candidates.filter((c) => c.source === source || c.also.some((a) => a.source === source)).length;
-    if (before >= 100 && now < before / 2) throw new Error(`${source} returned ${now} places, under half of the ${before} already imported. Nothing was staged.`);
-  }
+  const unread = unreadBy(report);
   const changes: Change[] = [];
   const claimed = new Set<string>();
   // Where each place is once this run is applied: a place without a position takes the position of
@@ -367,7 +448,7 @@ export async function diffCandidates(client: SqlClient, settings: PlacesSettings
   }
   // Records a source no longer has: retire the places that came only from it.
   for (const m of mapped.rows) {
-    if (seen.has(`${m.source}|${m.source_id}`)) continue;
+    if (seen.has(`${m.source}|${m.source_id}`) || unread(m)) continue;
     const place = byId.get(m.place_id);
     if (!place || place.status !== 'approved' || place.staff_locked || place.source !== m.source || claimed.has(place.id)) continue;
     claimed.add(place.id);
@@ -393,17 +474,21 @@ export async function stagePlacesImport(db: { query: SqlClient['query']; transac
       // The comparison covers every country this run found, so worldwide towns are matched, not re-added.
       const scope = importScope(settings, candidates);
       await client.query('UPDATE place_import_runs SET countries=$2 WHERE id=$1', [runId, scope]);
-      const changes = await diffCandidates(client, { ...settings, countries: scope }, candidates);
-      for (let start = 0; start < changes.length; start += 2000) {
-        const batch = changes.slice(start, start + 2000).map((change, index) => ({ p: start + index, a: change.action, id: change.placeId, d: change.data, b: change.before }));
-        await client.query(
-          `INSERT INTO place_import_changes(run_id,position,action,place_id,data,before)
-           SELECT $1, x.p, x.a, x.id, x.d, x.b FROM jsonb_to_recordset($2::jsonb) AS x(p int, a text, id uuid, d jsonb, b jsonb)`,
-          [runId, JSON.stringify(batch)],
-        );
-      }
+      await refuseShrunkenSource(client, scope, candidates, report);
       const counts: Record<string, number> = { add: 0, update: 0, retire: 0, candidates: candidates.length };
-      for (const change of changes) counts[change.action]!++;
+      let position = 0;
+      for (const portion of portions(scope, candidates)) {
+        const changes = await diffCandidates(client, { ...settings, countries: portion.countries }, portion.candidates, report);
+        for (let start = 0; start < changes.length; start += 2000) {
+          const batch = changes.slice(start, start + 2000).map((change) => ({ p: position++, a: change.action, id: change.placeId, d: change.data, b: change.before }));
+          await client.query(
+            `INSERT INTO place_import_changes(run_id,position,action,place_id,data,before)
+             SELECT $1, x.p, x.a, x.id, x.d, x.b FROM jsonb_to_recordset($2::jsonb) AS x(p int, a text, id uuid, d jsonb, b jsonb)`,
+            [runId, JSON.stringify(batch)],
+          );
+        }
+        for (const change of changes) counts[change.action]!++;
+      }
       await client.query("UPDATE place_import_runs SET status='ready',sources=$2::jsonb,counts=$3::jsonb,finished_at=now() WHERE id=$1",
         [runId, JSON.stringify(report), JSON.stringify(counts)]);
     });
@@ -416,40 +501,48 @@ export async function stagePlacesImport(db: { query: SqlClient['query']; transac
 
 /** Applies every staged change of a ready run in one transaction. */
 export async function activateRun(client: SqlClient, runId: string, by: string) {
-  const changes = await client.query<{ action: string; place_id: string; data: Record<string, any> }>(
-    'SELECT action,place_id,data FROM place_import_changes WHERE run_id=$1 ORDER BY position', [runId]);
-  const adds = changes.rows.filter((c) => c.action === 'add');
-  for (let start = 0; start < adds.length; start += 2000) {
-    const batch = adds.slice(start, start + 2000).map((c) => ({ id: c.place_id, ...c.data }));
+  // In portions, copied inside the database: a worldwide run is far more than the API should hold.
+  const last = (await client.query<{ last: number | null }>('SELECT max(position) AS last FROM place_import_changes WHERE run_id=$1', [runId])).rows[0]?.last ?? -1;
+  const version = new Date().toISOString().slice(0, 10);
+  for (let start = 0; start <= last; start += 5000) {
+    const portion = [runId, start, start + 5000];
     await client.query(
       `INSERT INTO places(id,name,aliases,parent_name,region_name,country_code,kind,is_fine,status,source,source_id,source_license,source_version,latitude,longitude,population)
-       SELECT x.id, x.name, ARRAY(SELECT jsonb_array_elements_text(x.aliases)), x."parentName", x."regionName", x.country, x.kind, x."isFine", 'approved',
-         x.source, x."sourceId", x.license, $2, x.latitude, x.longitude, x.population
-       FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, name text, aliases jsonb, "parentName" text, "regionName" text, country text, kind text, "isFine" boolean,
+       SELECT c.place_id, x.name, ARRAY(SELECT jsonb_array_elements_text(x.aliases)), x."parentName", x."regionName", x.country, x.kind, x."isFine", 'approved',
+         x.source, x."sourceId", x.license, $4, x.latitude, x.longitude, x.population
+       FROM place_import_changes c, jsonb_to_record(c.data) AS x(name text, aliases jsonb, "parentName" text, "regionName" text, country text, kind text, "isFine" boolean,
          source text, "sourceId" text, license text, latitude double precision, longitude double precision, population integer)
-       ON CONFLICT DO NOTHING`, [JSON.stringify(batch), new Date().toISOString().slice(0, 10)]);
+       WHERE c.run_id=$1 AND c.position>=$2 AND c.position<$3 AND c.action='add'
+       ON CONFLICT DO NOTHING`, [...portion, version]);
   }
-  const mappings = changes.rows.flatMap((c) => ((c.data.mappings ?? []) as { source: string; sourceId: string; version: string }[]).map((m) => ({ ...m, placeId: c.place_id })));
-  for (let start = 0; start < mappings.length; start += 4000) {
+  for (let start = 0; start <= last; start += 5000) {
+    const portion = [runId, start, start + 5000];
     await client.query(
       `INSERT INTO place_sources(source,source_id,place_id,source_version)
-       SELECT x.source, x."sourceId", x."placeId", x.version FROM jsonb_to_recordset($1::jsonb) AS x(source text, "sourceId" text, "placeId" uuid, version text)
-       ON CONFLICT (source,source_id) DO UPDATE SET place_id=excluded.place_id,source_version=excluded.source_version,updated_at=now()`,
-      [JSON.stringify(mappings.slice(start, start + 4000))]);
+       SELECT DISTINCT ON (x.source, x."sourceId") x.source, x."sourceId", c.place_id, x.version
+       FROM place_import_changes c, jsonb_to_recordset(coalesce(c.data->'mappings','[]'::jsonb)) AS x(source text, "sourceId" text, version text)
+       WHERE c.run_id=$1 AND c.position>=$2 AND c.position<$3
+       ORDER BY x.source, x."sourceId", c.position DESC
+       ON CONFLICT (source,source_id) DO UPDATE SET place_id=excluded.place_id,source_version=excluded.source_version,updated_at=now()`, portion);
+    const rest = await client.query<{ place_id: string; data: Record<string, unknown> }>(
+      "SELECT place_id,data FROM place_import_changes WHERE run_id=$1 AND position>=$2 AND position<$3 AND action<>'add' ORDER BY position", portion);
+    for (const change of rest.rows) await applyFields(client, change.place_id, change.data);
   }
-  for (const c of changes.rows.filter((row) => row.action !== 'add')) await applyFields(client, c.place_id, c.data);
   await client.query("UPDATE place_import_runs SET status='active',decided_by=$2,decided_at=now() WHERE id=$1", [runId, by]);
 }
 
 /** Puts back what the last activated run changed. Places it added are retired, never deleted. */
 export async function rollbackRun(client: SqlClient, runId: string, by: string) {
-  const changes = await client.query<{ action: string; place_id: string; data: Record<string, any>; before: Record<string, any> | null }>(
-    'SELECT action,place_id,data,before FROM place_import_changes WHERE run_id=$1 ORDER BY position DESC', [runId]);
-  const added = changes.rows.filter((c) => c.action === 'add').map((c) => c.place_id);
-  for (let start = 0; start < added.length; start += 5000) {
-    await client.query("UPDATE places SET status='retired',updated_at=now() WHERE id=ANY($1::uuid[]) AND status='approved'", [added.slice(start, start + 5000)]);
+  const last = (await client.query<{ last: number | null }>('SELECT max(position) AS last FROM place_import_changes WHERE run_id=$1', [runId])).rows[0]?.last ?? -1;
+  for (let end = last + 1; end > 0; end -= 5000) {
+    const portion = [runId, end - 5000, end];
+    await client.query(
+      `UPDATE places p SET status='retired',updated_at=now() FROM place_import_changes c
+       WHERE c.run_id=$1 AND c.position>=$2 AND c.position<$3 AND c.action='add' AND p.id=c.place_id AND p.status='approved'`, portion);
+    const rest = await client.query<{ place_id: string; before: Record<string, unknown> }>(
+      "SELECT place_id,before FROM place_import_changes WHERE run_id=$1 AND position>=$2 AND position<$3 AND action<>'add' AND before IS NOT NULL ORDER BY position DESC", portion);
+    for (const change of rest.rows) await applyFields(client, change.place_id, change.before);
   }
-  for (const c of changes.rows.filter((row) => row.action !== 'add' && row.before)) await applyFields(client, c.place_id, c.before!);
   await client.query("UPDATE place_import_runs SET status='rolled_back',decided_by=$2,decided_at=now() WHERE id=$1", [runId, by]);
 }
 
