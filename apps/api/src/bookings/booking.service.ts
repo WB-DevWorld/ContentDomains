@@ -395,10 +395,13 @@ export class BookingService {
   private async ownDaysOff(sellerId: string, settings: BookingSettings) {
     const { timeZone, daysOff } = await this.schedule(this.db, sellerId);
     const today = localTime(this.now(), timeZone).day;
-    const bookings = daysOff.length ? (await this.db.query<{ starts_at: Date | string }>("SELECT starts_at FROM bookings WHERE seller_account_id=$1 AND status IN ('requested','confirmed') AND starts_at > $2 LIMIT 2000", [sellerId, new Date(this.now()).toISOString()])).rows
-      .map((b) => localTime(new Date(b.starts_at).getTime(), timeZone).day) : [];
+    const bookings = daysOff.length ? (await this.db.query<{ starts_at: Date | string; ends_at: Date | string }>("SELECT starts_at,ends_at FROM bookings WHERE seller_account_id=$1 AND status IN ('requested','confirmed') AND ends_at > $2 LIMIT 2000", [sellerId, new Date(this.now()).toISOString()])).rows
+      .map((b) => {
+        const from = new Date(b.starts_at).getTime();
+        return { from: localTime(from, timeZone).day, to: localTime(Math.max(from, new Date(b.ends_at).getTime() - 1), timeZone).day };
+      }) : [];
     return {
-      daysOff: daysOff.filter((off) => off.to >= today).map((off) => ({ ...off, bookings: bookings.filter((day) => day >= off.from && day <= off.to).length })),
+      daysOff: daysOff.filter((off) => off.to >= today).map((off) => ({ ...off, bookings: bookings.filter((b) => b.to >= off.from && b.from <= off.to).length })),
       holidays: settings.publicHolidays.filter((h) => isDay(h.date) && h.date >= today).slice(0, 20),
     };
   }

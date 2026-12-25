@@ -75,7 +75,7 @@ function MembershipContent() {
   const pilot = usePilotOffer();
   const [chosenInterval, setChosenInterval] = useState<Interval | null>(null);
   const [paymentSeen, setPaymentSeen] = useState(false);
-  const [audience, setAudience] = useState<Audience>(() => session?.account.kind === "organization" || (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("for") === "businesses") ? "businesses" : "creators");
+  const [audience, setAudience] = useState<Audience>(session?.account.kind === "organization" ? "businesses" : "creators");
   const [selection, setSelection] = useState<PlanName | "">("");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteIssue, setQuoteIssue] = useState("");
@@ -93,6 +93,9 @@ function MembershipContent() {
   // Staff are checking this payment. The member is warned, never locked out: they may choose again (M-150).
   const checking = data?.invoices.find(invoice => invoice.status === "needs_review") ?? null;
 
+  // "See plans" on a selling page opens the selling view. Read after the page has opened: a link
+  // changes the address only once the new page is on screen.
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("for") === "businesses") setAudience("businesses"); }, []);
   // An open payment holds the page on its plan, also after it settles.
   useEffect(() => { if (waiting) setPaymentSeen(true); }, [waiting]);
   // Back from Paystack (M-119): the server has already checked the payment; say what it found.

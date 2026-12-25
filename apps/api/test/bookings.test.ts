@@ -846,6 +846,13 @@ test('opening hours: weekday, closing time, break, time zone, days off and publi
   await live.addDayOff(seller, { from: '2027-03-01', to: '2027-03-02' });
   assert.deepEqual(off.schedule.daysOff.map((d: any) => [d.from, d.to, d.bookings]), [['2027-03-01', '2027-03-02', 1]]);
   assert.equal((await live.sellerView(seller) as any).schedule.daysOff.length, 1, 'the same days once');
+  // A booking that runs past midnight is counted on the day it runs into.
+  const ends = (await row(through.id)).ends_at;
+  await sql.query("UPDATE bookings SET ends_at='2027-03-03T02:00:00Z' WHERE id=$1", [through.id]);
+  const next: any = await live.addDayOff(seller, { from: '2027-03-03' });
+  assert.equal(next.schedule.daysOff.find((d: any) => d.from === '2027-03-03').bookings, 1);
+  await live.removeDayOff(seller, next.schedule.daysOff.find((d: any) => d.from === '2027-03-03').id);
+  await sql.query('UPDATE bookings SET ends_at=$2 WHERE id=$1', [through.id, ends]);
   await refuse(at('02', '09:00'), /The seller is off that day/);
   const asked: any = await live.availability(clients[1], service, at('02', '09:00'));
   assert.equal(asked.time.nextOpenAt, at('05', '08:00'));
