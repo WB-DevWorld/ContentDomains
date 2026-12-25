@@ -44,7 +44,7 @@ export default function ConnectedAccount() {
       <header className="ct-profile-heading"><span className="ct-avatar ct-avatar-large">{initials(session.account.displayName)}</span><div><span className="ct-eyebrow">Your account</span><h1>{session.account.displayName}</h1><p>{session.account.kind.toLowerCase() === "organization" ? `Organisation account${session.account.organizationType ? " · " + [session.account.organizationType.label, session.account.organizationType.businessCategory].filter(Boolean).join(" · ") + " (self-described)" : ""}` : "Personal account"} · {session.account.plan}</p></div></header>
       <InvitePanel />
       <nav className="ct-account-more" aria-label="Your pages"><Link className="ct-text-link" href="/library/">Media library</Link>{!session.account.managed && <Link className="ct-text-link" href="/listings/">Your products and services</Link>}<Link className="ct-text-link" href="/insights/">Insights</Link><Link className="ct-text-link" href="/people/">People</Link></nav>
-      <AccountSettings managed={session.account.managed === true} personal={session.account.kind.toLowerCase() === "personal"} plan={session.account.plan} />
+      <AccountSettings managed={session.account.managed === true} canChange={session.capabilities.publishing} personal={session.account.kind.toLowerCase() === "personal"} plan={session.account.plan} />
       <OrganizationsPanel />
       <OwnPosts posts={posts} />
       <BlockedAccounts />
@@ -77,7 +77,7 @@ function OwnPosts({ posts }: { posts: ReturnType<typeof useResource<Page<Post>>>
  * screen that owns the setting, so nothing is duplicated. Four named groups (M-154), so a
  * person looks in one place instead of reading seventeen rows.
  */
-function AccountSettings({ managed, personal, plan }: { managed: boolean; personal: boolean; plan: string }) {
+function AccountSettings({ managed, canChange, personal, plan }: { managed: boolean; /** An owner or editor, not someone who may only look. */ canChange: boolean; personal: boolean; plan: string }) {
   const dataSaver = useDataSaver();
   const links = useResource<{ signInSecurityUrl: string | null }>("/api/account/links");
   const security = links.data?.signInSecurityUrl;
@@ -88,7 +88,7 @@ function AccountSettings({ managed, personal, plan }: { managed: boolean; person
       <li><div><strong>Privacy</strong><small>Choose who sees each collection and post. Open a collection or post to change it.</small></div><Link className="ct-text-link" href="/me/">Your collections</Link></li>
       <InterestsSetting />
       {!managed && <AskSetting />}
-      {!managed && <WhatsappSetting />}
+      {!managed && canChange && <WhatsappSetting />}
       <li><div><strong>Notifications</strong><small>Choose what reaches you. Safety, moderation and billing notices always do.</small></div><Link className="ct-text-link" href="/activity/#notification-settings">Choose</Link></li>
     </ul></div>
     <div className="ct-settings-group"><h3 id="settings-sign-in">Sign-in and this device</h3><ul className="ct-settings-list" aria-labelledby="settings-sign-in">

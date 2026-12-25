@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { onlyLooks } from './whatsapp.js';
 import { walletBalance, walletCredit } from '../wallet/wallet-ledger.js';
 
 /** The wallet balance, or null before migration 0059 (M-100). */
@@ -60,6 +61,7 @@ export class AccountDataService {
     const q = async <T extends object>(sql: string) => (await this.db.query<T>(sql, [id])).rows;
     const [profile] = await q<Record<string, unknown>>(
       `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,asks_open AS "asksOpen",whatsapp_number AS "whatsappNumber",created_at AS "createdAt" FROM accounts WHERE id=$1`);
+    if (profile && await onlyLooks(this.db, account)) delete profile.whatsappNumber;
     const collections = await q(`SELECT id,name,visibility,created_at AS "createdAt" FROM collections WHERE account_id=$1 AND deleted_at IS NULL ORDER BY created_at`);
     const posts = await q(`SELECT p.id,p.status,p.caption,p.private_context AS "privateContext",p.narration_visibility AS "narrationVisibility",
         p.narration_transcript AS "narrationTranscript",p.article,p.hashtags,p.visibility,c.name AS collection,pl.name AS place,

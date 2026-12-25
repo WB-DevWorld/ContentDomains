@@ -131,6 +131,7 @@ test('the download holds the setting; deleting the account closes it and takes t
   assert.deepEqual(await content.whatsapp(leaving), { number: '233207654321' });
   await sql.query("UPDATE account_memberships SET role='viewer' WHERE identity_id=$1 AND account_id=$2", [leaving.identityId, leaving.accountId]);
   await assert.rejects(content.whatsapp(leaving), (e: any) => e.getStatus() === 403, 'someone who may only look');
+  assert.ok(!JSON.stringify(await new AccountDataService(database as any).exportData(leaving)).includes('207654321'), 'nor in the download');
   await sql.query("UPDATE account_memberships SET role='owner' WHERE identity_id=$1 AND account_id=$2", [leaving.identityId, leaving.accountId]);
   await assert.rejects(content.setWhatsapp(curated.accountId, { number: '020 765 4321' }), /managed/);
   assert.ok(!JSON.stringify([await content.publicProfile(leaving.accountId, asker.accountId), await content.searchPublic({ q: 'caption' }, asker.accountId)]).includes('207654321'));

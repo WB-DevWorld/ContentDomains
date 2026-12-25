@@ -412,7 +412,8 @@ adSponsorships the member paid for, and intelligence {subscription, invoices (as
 no payment links)}. M-178 adds the member's own `whatsappNumber` and each shop order's `contactWhatsapp`.
 GET /me/whatsapp and PUT /me/whatsapp {number|null} (M-178) read and save the signed-in account's private
 WhatsApp number; a number written the Ghana way (024…) is kept as 233…. A number
-without + or 00 must be Ghanaian (400 otherwise). A viewer of an organisation gets 403. No other answer about a
+without + or 00 must be Ghanaian (400 otherwise). A viewer of an organisation gets 403, and a download
+without the number; the contact details of one shop order are seen by everyone in the organisation, as its phone is. No other answer about a
 post, a profile or a member carries it.
 GET /me/deletion returns {deletion:{requestedAt,dueAt}|null}. POST /me/deletion with
 {confirm:"DELETE"} needs a recent password (403 reauth_required otherwise) and

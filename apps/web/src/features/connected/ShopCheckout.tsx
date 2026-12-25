@@ -81,7 +81,7 @@ export function DeliveryFields({ choice, details, change, areas, missing, askToK
       {hint("whatsapp", "The shop can write to you there about this order.")}
     </label>}
     {askToKeep && (pickup ? details.phone : details.whatsapp ?? "").trim() !== "" && <label className="ct-check">
-      <input type="checkbox" checked={details.keepWhatsapp ?? false} onChange={event => change({ keepWhatsapp: event.target.checked })} /><span>Keep this number in my account. It is never on my posts or profile. If I take bookings with Max or Ultra, clients who paid to book me can use it too.</span>
+      <input type="checkbox" checked={details.keepWhatsapp ?? false} onChange={event => change({ keepWhatsapp: event.target.checked })} /><span>Keep this number in my account. It is never on my posts or profile. If I take bookings on a plan that includes it, clients who paid to book me can use it too.</span>
     </label>}
   </div>;
 }

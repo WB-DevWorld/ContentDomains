@@ -21,10 +21,14 @@ export function parseWhatsapp(value: unknown): string | null {
 
 type Db = Pick<SqlClient, 'query'>;
 
-/** GET /api/me/whatsapp. Someone who may only look at an organisation's account does not get it. */
+/** Someone who may only look at an organisation's account does not get its number, here or in the download. */
+export async function onlyLooks(db: Db, account: { identityId: string; accountId: string }): Promise<boolean> {
+  return (await db.query<{ role: string }>('SELECT role FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [account.identityId, account.accountId])).rows[0]?.role === 'viewer';
+}
+
+/** GET /api/me/whatsapp. */
 export async function readWhatsapp(db: Db, account: { identityId: string; accountId: string }): Promise<{ number: string | null }> {
-  const role = (await db.query<{ role: string }>('SELECT role FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [account.identityId, account.accountId])).rows[0]?.role;
-  if (role === 'viewer') throw new ForbiddenException('Only an owner or editor can see this number.');
+  if (await onlyLooks(db, account)) throw new ForbiddenException('Only an owner or editor can see this number.');
   const row = (await db.query<{ whatsapp_number: string | null }>('SELECT whatsapp_number FROM accounts WHERE id=$1', [account.accountId])).rows[0];
   if (!row) throw new NotFoundException('Account not found.');
   return { number: row.whatsapp_number };

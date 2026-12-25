@@ -29,7 +29,7 @@ test("checkout fills in the saved number, checks a typed one and sends it only w
   assert.equal("whatsapp" in deliveryBody(door, { ...filled, whatsapp: " " }), false);
   assert.deepEqual([deliveryBody(door, { ...filled, keepWhatsapp: true })].map((b: any) => [b.whatsapp, b.saveWhatsapp]), [["+233241234567", true]]);
   for (const good of ["024 123 4567", "24 123 4567", "+233241234567", "+44 7700 900123"]) assert.equal(looksLikeWhatsapp(good), true, good);
-  for (const bad of ["447700900123", "412345678", "024 123"]) assert.equal(looksLikeWhatsapp(bad), false, bad);
+  for (const bad of ["447700900123", "412345678", "024 123", "+2330241234567", "+233024123456", "+0241234567", "+2332412345", "+233 (0)24 123 4567"]) assert.equal(looksLikeWhatsapp(bad), false, bad);
 });
 
 test("WhatsApp is not on posts, profiles or the ask form", () => {
