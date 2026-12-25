@@ -20,7 +20,8 @@ const PRICES = [
 /** "at home" is left alone: people look for care they can do at home themselves. */
 const HOME = /(?<![\p{L}\p{N}])(?:(?:home|house)[\s-]*(?:services?|visits?|calls?)|(?:comes?|coming) to (?:me|you|my (?:home|house|place))|mobile(?=\s+(?:hair|braid|barber|stylist|loctician|salon)))(?![\p{L}\p{N}])/iu;
 /** "over 500 cedis" and "from GHS 200" name the least, not the most: there is no such filter, so they stay words. */
-const LEAST = /(?:^|\s)(?:over|above|(?<!(?:not|no) )more than|at least|from|minimum|min|starting at)\s*$/iu;
+const LEAST = new RegExp(String.raw`(?:^|\s)(?:over|above|(?<!(?:not|no) )more than|at least|from|minimum|min|starting at|not|no)(?:\s+${CURRENCY})?\s*$`, 'iu');
+const OR_MORE = /^\s*(?:(?:and|or)\s+(?:above|over|more|up|upwards)|upwards|\+)/iu;
 /** The highest price a search can ask for, the same as in parseOfferTerms. */
 const MOST_PRICE = 1_000_000;
 /** Below this a bare number is more likely an age or a size than a price in cedis. */
@@ -35,7 +36,7 @@ export function readSearch(q: string): ReadSearch {
     const found = pattern.exec(rest);
     const amount = Number(found?.[1]?.replace(/,/g, ''));
     if (!found || !amount || (amount < LEAST_BARE_PRICE && !new RegExp(CURRENCY, 'iu').test(found[0]))) continue;
-    if (LEAST.test(rest.slice(0, found.index))) continue;
+    if (LEAST.test(rest.slice(0, found.index)) || OR_MORE.test(rest.slice(found.index + found[0].length))) continue;
     maxPriceMinor = Math.min(amount, MOST_PRICE) * 100;
     said.price = found[0].trim();
     rest = rest.replace(found[0], ' ');

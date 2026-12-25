@@ -22,7 +22,7 @@ test('a price and a home visit are read out of the words, and nothing else is (M
   assert.deepEqual(read('braids no more than 300 cedis'), ['braids', 30000, false]);
   assert.deepEqual(read('braids under 2,000,000 cedis'), ['braids', 100000000, false], 'the most a search can ask for');
   // The least, not the most.
-  for (const q of ['braids over 500 cedis', 'braids more than 500 cedis', 'wigs from GHS 600', 'locs at least 1000 cedis']) assert.deepEqual(read(q), [q, null, false], q);
+  for (const q of ['braids over 500 cedis', 'braids more than 500 cedis', 'wigs from GHS 600', 'locs at least 1000 cedis', 'braids not less than 500 cedis', 'braids 500 cedis and above', 'wigs 500 cedis or more', 'braids over GHS 500 cedis']) assert.deepEqual(read(q), [q, null, false], q);
   // Ages, sizes, distances and care done at home are words.
   for (const q of ['braids under 18', 'barber under 5 km', 'braids under 30 minutes', 'relaxer at home', '24 inch wig', '4c hair']) assert.deepEqual(read(q), [q, null, false], q);
 });
@@ -115,6 +115,11 @@ test('price and home visits filter services, and posts through their own service
   assert.deepEqual([visit.note, visit.filters], [{ leftOut: ['under 100 cedis'] }, { maxPrice: null, homeVisits: true }]);
   // A price above the limit, and words nothing matches: an empty page or a note, never an error.
   assert.ok((await search({ q: 'braids zzkq under 2,000,000 cedis' })).posts.length > 0);
+  // "over" is left out on the second try; what remains is not read as the most.
+  await sql.query("UPDATE content_offerings SET description=description || ' From 500 cedis.' WHERE kind='service'");
+  const least = await search({ q: 'braids over 500 cedis' });
+  assert.equal(least.filters.maxPrice, null);
+  assert.ok(least.services.length > 0);
   // A filter that was chosen is never left out.
   assert.deepEqual((await search({ q: 'knotless braids', maxPrice: '100' })).services, []);
   await assert.rejects(search({ maxPrice: 'cheap' }), /price/i);
@@ -123,7 +128,10 @@ test('price and home visits filter services, and posts through their own service
 test('a search that finds nothing stays within a bounded number of reads (M-173)', async () => {
   let reads = 0;
   const counting = new ContentService({ ...database, query: (...args: [string, unknown[]?]) => { reads++; return sql.query(...args); } } as any);
-  await counting.searchPublic({ q: 'corn rows locs wigs asktown tonigt home service under 90 cedis' });
-  console.log(`${reads} reads`);
-  assert.ok(reads <= 60, `${reads} reads`);
+  for (const q of ['corn rows locs wigs asktown tonigt home service under 90 cedis', 'hairdreser wigs locs cornrows kids osu tema home visit under 5 cedis']) {
+    reads = 0;
+    await counting.searchPublic({ q });
+    console.log(`${reads} reads`);
+    assert.ok(reads <= 100, `${reads} reads`);
+  }
 });

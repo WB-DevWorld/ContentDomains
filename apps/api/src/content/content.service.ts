@@ -1788,7 +1788,9 @@ export class ContentService {
   /** One search. A second try of the same search is not counted again and carries no paid posts. */
   private async runSearch(query: Record<string, unknown>, viewerAccountId?: string, context?: SearchContext, secondTry = false) {
     // M-173: a price or a home visit written in the words ("home service under 200 cedis") is a filter.
-    const read = readSearch(textInput(query.q, 'Search', 120, false).trim());
+    // A second try gets them as filters: read again, what is left of "over 500 cedis" would become the most.
+    const typedQ = textInput(query.q, 'Search', 120, false).trim();
+    const read: ReadSearch = secondTry ? { q: typedQ, maxPriceMinor: null, homeVisits: false, said: {} } : readSearch(typedQ);
     const q = read.q;
     const chosen = parseOfferTerms(query);
     const terms: OfferTerms = { maxPriceMinor: chosen.maxPriceMinor ?? read.maxPriceMinor, homeVisits: chosen.homeVisits || read.homeVisits };
