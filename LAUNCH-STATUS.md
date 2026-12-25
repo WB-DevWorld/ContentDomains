@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 19:46 Ghana time (UTC)
+**Last updated:** 25 Dec 2026, 19:54 Ghana time (UTC)
 **Other teams' repositories last read:** 25 Dec 2026, 19:46
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -176,6 +176,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 19:54.** The owner said yes to 305 (19:53), so 301 and 305 go to staging in one release, once the shared server's free space is read. At 19:52 the owner also approved the first three parts of our roadmap, up to staging: safer money and recovery, easier finding and posting, faster public pages. Eight pieces of work have started; they go to staging in a few joined releases. **For the Medusa and ERPNext teams:** three practice orders on staging are asked for (card with next-day delivery, Mobile Money refused, Mobile Money confirmed), then delivery and refund.
 - **25 Dec, 19:46.** The owner said yes to 308 and 301 at 19:36. **308 is on staging** (0f777e5, healthy, seen 19:46). 301 follows as its own staging release once the shared server's free space is read. The holiday line for the delivery choices is built and reviewed (313) and needs the owner's yes after 301 is in.
 - **25 Dec, 19:33.** New work: the list of public holidays, which the owner wants in all shops (reported by the Delivery Engine team, issue 311). Medusa holds the list; Matlao reads it and shows 'No deliveries on Friday 1 January.' beside the delivery choices. Handed out to be built; it needs the owner's yes before it merges and does not hold up the opening.
 - **25 Dec, 19:18.** Delivery words are settled between the teams (the owner's answers, reported on Medusa's issue 52): next day counts from payment by 5:00 pm, delivery Monday to Saturday, none on Friday 1 January. Medusa makes the change; Matlao shows it as it is and checks the bag on staging. Otherwise no change.
