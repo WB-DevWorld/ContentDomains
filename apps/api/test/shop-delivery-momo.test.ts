@@ -8,7 +8,7 @@ import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ShopService } from '../dist/shop/shop.service.js';
 import { deliveryOptions } from '../dist/shop/delivery-options.js';
 import { medusaLineAmounts } from '../dist/shop/medusa.js';
-import { closedDays, closedNotice, withoutClosed } from '../dist/shop/delivery-closed.js';
+import { closedDays, closedNotice, soonClosed, withoutClosed } from '../dist/shop/delivery-closed.js';
 import { parseMomoProof } from '../dist/shop/momo.js';
 
 // M-151: Medusa's delivery choices in Matlao's bag, and "Pay with MoMo on your phone". The rule
@@ -220,23 +220,32 @@ test('days without delivery stand beside next-day and same-day only, and are sai
 });
 
 test('the closed-days line: a week before, Ghana time, several days, and never a wrong date', () => {
-  const at = (iso: string) => new Date(iso); const day = ['2027-01-01'];
-  assert.equal(closedNotice(day, at('2026-12-24T23:59:59Z')), '');
-  assert.equal(closedNotice(day, at('2026-12-25T00:00:00Z')), 'No deliveries on Friday 1 January.');
-  assert.equal(closedNotice(day, at('2027-01-01T23:59:59Z')), 'No deliveries on Friday 1 January.');
-  assert.equal(closedNotice(day, at('2027-01-02T00:00:00Z')), '');
-  assert.equal(closedNotice(['2027-03-26', '2027-03-29'], at('2027-03-24T10:00:00Z')), 'No deliveries on Friday 26 March and Monday 29 March.');
-  assert.equal(closedNotice(['2026-12-25', '2026-12-26', '2027-01-01', '2027-01-07'], at('2026-12-25T10:00:00Z')), 'No deliveries on Friday 25 December, Saturday 26 December and Friday 1 January.');
+  const at = (iso: string) => new Date(iso); const soonNotice = (days: string[], now: Date) => closedNotice(soonClosed(days, now)); const day = ['2027-01-01'];
+  assert.equal(soonNotice(day, at('2026-12-24T23:59:59Z')), '');
+  assert.equal(soonNotice(day, at('2026-12-25T00:00:00Z')), 'No deliveries on Friday 1 January.');
+  assert.equal(soonNotice(day, at('2027-01-01T23:59:59Z')), 'No deliveries on Friday 1 January.');
+  assert.equal(soonNotice(day, at('2027-01-02T00:00:00Z')), '');
+  assert.equal(soonNotice(['2027-03-26', '2027-03-29'], at('2027-03-24T10:00:00Z')), 'No deliveries on Friday 26 March and Monday 29 March.');
+  assert.equal(soonNotice(['2026-12-25', '2026-12-26', '2027-01-01', '2027-01-07'], at('2026-12-25T10:00:00Z')), 'No deliveries on Friday 25 December, Saturday 26 December and Friday 1 January.');
   const from = (list: unknown) => closedDays({ cetech_delivery: { closed: list } });
   assert.deepEqual(from([{ date: '2027-03-29' }, { date: '2027-01-01', name: "New Year's Day" }, { date: '2027-01-01' }]), ['2027-01-01', '2027-03-29']);
   assert.deepEqual(from([{ date: '2027-02-30' }, { date: '2027-13-01' }, { date: '1 January' }, { date: 20270101 }, null, 'x']), []);
   for (const bad of [undefined, null, 'x', {}, { cetech_delivery: null }, { cetech_delivery: { closed: 'x' } }]) assert.deepEqual(closedDays(bad), []);
 });
 
+test('a closed day further than a week ahead stays in the shop’s words', () => {
+  const now = new Date('2026-12-28T10:00:00Z'); const closed = ['2027-01-01', '2027-03-26'];
+  const choice = (description: string) => { const [o] = deliveryOptions([{ id: 'so_1', name: 'Next day', amount: 50, code: 'cb-delivery-next-day', description, closed }], 'cb', { delivery: true, station: true, pickup: true }, 'Desk', now); return [o.notice, o.description]; };
+  const notice = 'No deliveries on Friday 1 January.';
+  for (const kept of ['Order by 5 pm. No deliveries on Friday 1 January and Friday 26 March.', 'Order by 5 pm. No deliveries on Friday 26 March.']) assert.deepEqual(choice(kept), [notice, kept]);
+  assert.deepEqual(choice(`Order by 5 pm. ${notice}`), [notice, 'Order by 5 pm.']);
+});
+
 test('only a sentence the notice already covers leaves the shop’s words', () => {
   const said = (text: string, days = ['2027-01-01', '2027-01-04']) => withoutClosed(text, days);
   assert.equal(said('Order by 5:00 pm. No deliveries on Friday 1 January. Free from GHS 10,000.'), 'Order by 5:00 pm. Free from GHS 10,000.');
   assert.equal(said('No deliveries on Friday 1 January and Monday 4 January. We call first.'), 'We call first.');
+  assert.equal(said('Order by 5 pm. No deliveries on Friday, 1 January 2027.'), 'Order by 5 pm.');
   for (const kept of ['No deliveries on Sundays.', 'No deliveries on Sundays and Friday 1 January.', 'No deliveries on Monday 11 January.']) assert.equal(said(kept), kept);
 });
 

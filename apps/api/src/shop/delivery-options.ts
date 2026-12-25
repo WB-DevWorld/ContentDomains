@@ -1,4 +1,4 @@
-import { closedNotice, withoutClosed } from './delivery-closed.js';
+import { closedNotice, soonClosed, withoutClosed } from './delivery-closed.js';
 import type { ShippingOption } from './medusa.js';
 
 // M-151: the delivery choices a connected store offers for one bag. Medusa names, describes and
@@ -34,12 +34,12 @@ export function deliveryOptions(options: ShippingOption[], company: string, allo
   const named = hasNamedDelivery(options, company);
   return ownChoices(options, company).filter((o) => !(named && o.code === 'delivery')).map(({ option, code }): DeliveryOption => {
     const kind = deliveryKind(code);
-    const notice = kind === 'same-day' || kind === 'next-day' ? closedNotice(option.closed ?? [], now) : '';
+    const closed = kind === 'same-day' || kind === 'next-day' ? soonClosed(option.closed ?? [], now) : [];
     return {
       code, kind, method: kind === 'pickup' ? 'pickup' : 'delivery',
       // Medusa ends a name with the seller ("… from Consolidated Businesses"), which the bag already says.
       title: kind === 'pickup' ? `Pick up at ${pickupDesk}` : option.name.replace(/,? from [^,]+$/i, '').trim() || 'Delivery',
-      description: notice ? withoutClosed(option.description, option.closed!) : option.description, price: Math.round(option.amount * 100) / 100, notice,
+      description: withoutClosed(option.description, closed), price: Math.round(option.amount * 100) / 100, notice: closedNotice(closed),
     };
   }).filter((o) => o.kind === 'pickup' ? allow.pickup : o.kind === 'station' ? allow.station : allow.delivery)
     .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));

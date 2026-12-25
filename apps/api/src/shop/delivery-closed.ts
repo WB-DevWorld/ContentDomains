@@ -19,18 +19,23 @@ export function closedDays(metadata: unknown): string[] {
 /** "Friday 1 January" */
 const dayName = (date: string) => { const day = new Date(date); return `${WEEKDAYS[day.getUTCDay()]} ${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]}`; };
 
-/** "No deliveries on Friday 1 January." for the closed days from today to a week ahead, or nothing. Ghana's time is UTC all year. */
-export function closedNotice(closed: string[], now = new Date()): string {
+/** The closed days from today to a week ahead. Ghana's time is UTC all year. */
+export function soonClosed(closed: string[], now = new Date()): string[] {
   const today = Date.parse(now.toISOString().slice(0, 10));
-  const names = closed.filter((date) => { const ahead = (Date.parse(date) - today) / DAY_MS; return ahead >= 0 && ahead <= NOTICE_DAYS; }).map(dayName);
+  return closed.filter((date) => { const ahead = (Date.parse(date) - today) / DAY_MS; return ahead >= 0 && ahead <= NOTICE_DAYS; });
+}
+
+/** "No deliveries on Friday 1 January." for these days, or nothing. */
+export function closedNotice(days: string[]): string {
+  const names = days.map(dayName);
   if (!names.length) return '';
   return `No deliveries on ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}.`;
 }
 
-/** The shop's own words without a sentence that names only days the notice already covers, so nothing is said twice. */
-export function withoutClosed(description: string, closed: string[]): string {
+/** The shop's own words without a sentence that names only the days the notice names, so nothing is said twice. */
+export function withoutClosed(description: string, noticed: string[]): string {
   return description.replace(/\s*No deliveries on ([^.]*)\./g, (sentence, days: string) => {
-    const rest = closed.map(dayName).reduce((left, name) => left.replace(new RegExp(`\\b${name}\\b( \\d{4})?`, 'g'), ''), days);
+    const rest = noticed.map(dayName).reduce((left, name) => left.replace(new RegExp(`\\b${name.replace(' ', ',? ')}\\b( \\d{4})?`, 'g'), ''), days);
     return rest.replace(/\band\b|[,\s]/g, '') ? sentence : '';
   }).trim();
 }
