@@ -2259,3 +2259,20 @@ The owner asked for everything that does not need them to be finished. These are
 - **No message from a customer to the shop yet.** The Delivery Engine team plans one shared by all shops (contentdomains issue 311), so Matlao does not build its own.
 - **The privacy notice** needs a sentence about this number. The owner's answer on the wording is awaited; until then the change stays off matlao.com.
 - Deleting an account, or its data being erased after a restore, clears both columns. The member's data export carries them.
+
+## M-177 · 25 December 2026 · What a member deletes is erased, not only hidden
+
+**Authority:** the owner, 25 December 2026, asked for roadmap items P0-1 to P0-6 to be built, merged and put on staging; this is P0-5. The same day the owner chose 90 days for the sign-in name and email. Giving up wallet money waits for legal advice. The rest is the agent's choice and open to change.
+
+- **The fault (TD-53).** After a deletion, captions, titles, articles and their versions, comment text, collection and file names, product and service details and quotes in other people's notifications could stay in the database.
+- **A deleted account** loses all of it in the same step as the deletion. The worker does the same once for accounts deleted before this release.
+- **One deleted post, comment, collection or file** loses its text 30 days later (`TEXT_KEPT_DAYS`), and not while staff still have an open report or appeal about it, or while the person who reported it can still ask for another review. For comments deleted before this release the 30 days start with it. An archived product or service can be put back, so its text goes only with the account.
+- **The sign-in name and email** go after `signInKeptDays` (Admin › Limits). It starts at 90 days, as the owner chose; empty erases nothing. AccessLobby's number stays, so the person can still sign in and start again. Their waitlist entry goes at the same time. Someone who already came back is left alone.
+- **Giving up wallet money** (`giveUpToDelete`, Admin › Wallet) is off. When on, the member ticks a box that names the amount, can still spend it or cancel for 30 days, and what is left is booked as `forfeit` on the last day. If it was switched off meanwhile, the money and the account stay (M-100).
+- **Proof:** a test fills every text column that hangs off one member, deletes the account and lists what is left. The list must equal the kept list in `apps/api/test/erase-text.test.ts`, where each group has its reason. A new column in neither fails.
+- **Kept on purpose:** the other person's enquiry or booking, reports and moderation, orders and money records, and `audit_events`, which the app's database user may not change.
+- **With M-173:** the first line of a caption that an "Ask for this look" carries is replaced by "A look" when the post's text goes.
+- **From the independent review:** an open appeal by the person who reported something also stops the erasing; an article that the AI writer finishes after the deletion is thrown away; the name of a deleted collection and a member's own words about a booking no longer go into `audit_events` (older rows keep them, because audit records are not changed); the kept list also covers paid invoices, paid orders on their way and bookings in dispute.
+- **Before `giveUpToDelete` is switched on:** the `removals/` files do not say that a member gave up money. After a restore, such a request becomes a deactivation, and an account that is deleted again keeps its old balance in the ledger without a `forfeit` line. Add this to the files first.
+- **Rejected:** erasing at once (a report could no longer be judged); erasing inside the migration (it cannot be undone and would hold locks, so the worker does it in small steps).
+- **Erasing cannot be undone.** Going back one release does not bring text back; only a backup from before holds it, and after a restore it is erased again.

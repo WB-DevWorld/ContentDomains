@@ -77,7 +77,7 @@ These are gaps in evidence. The code may be right.
 | --- | --- | --- | --- | --- |
 | TD-50 | Git history still holds operational details removed from current files (M-141) | Public knowledge | Treat them as public; change what depends on them being secret | Now |
 | TD-51 | New tables must be added by hand to account deletion and download | Missed data | A test that lists every such table (L-16) | Now |
-| TD-53 | Deleting an account or a post leaves some text behind: article versions, the caption and article of deleted posts, the body of deleted comments, the details of archived offerings and a few old account numbers (M-152) | The privacy notice says so, but members expect it gone | Erase them, clean existing rows, then shorten the notice. Owner path | Now |
+| TD-53 | Built (M-177): the text of deleted accounts, posts, comments, collections and files is erased, also for earlier deletions. Left: names and emails inside `audit_events`, which the app may not change by design | Staff audit records can hold a name or email | A lawyer says how long audit records are needed | After legal advice |
 | TD-52 | No rule for how long original uploads are kept, and the storage clean-up for downgraded plans only records | Cost and privacy | The owner's rule, then a job with a dry run | Later |
 
 ## Conflicts found in the notes

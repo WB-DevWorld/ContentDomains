@@ -37,6 +37,7 @@ import {IMAGE_PRICES} from './enrichment/images.js';
 import { aiEnvironment, settingsKey } from './ai-secrets.js';
 import {dailyPriceCheck} from './enrichment/price-update.js';
 import {purgeDueAccounts} from './content/account-data.js';
+import {eraseOldText} from './content/erase-text.js';
 import {stagePlacesImport,type Fetcher} from './places/places-import.js';
 import {queueWeeklyPlacesImport} from './places/places-admin.service.js';
 import {deleteStoredObjects,retryStorageDeletions} from './storage-deletions.js';
@@ -209,7 +210,7 @@ export async function makeWaveform(db:WorkerDatabase,job:Job){
  try{
   const input=join(dir,'input.mp3');await writeFile(input,await readRendition(asset));
   const waveform=await measureWaveform(dir,input);
-  if(waveform)await withJobLease(db,job,client=>client.query('UPDATE media_assets SET waveform=$2,updated_at=now() WHERE id=$1 AND waveform IS NULL',[asset.id,waveform]));
+  if(waveform)await withJobLease(db,job,client=>client.query('UPDATE media_assets SET waveform=$2,updated_at=now() WHERE id=$1 AND waveform IS NULL AND text_erased_at IS NULL',[asset.id,waveform]));
  }finally{await rm(dir,{recursive:true,force:true});}
 }
 /** Queue waveforms for up to 50 older voice notes per sweep. */
@@ -388,7 +389,7 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
 export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:PublishOptions={}) {
  const postId=job.payload.postId;
  const r=await db.query<any>('SELECT p.*,a.managed FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$1',[postId]);
- const post=r.rows[0];if(!post||post.article_status!=='writing')return;
+ const post=r.rows[0];if(!post||post.status==='deleted'||post.article_status!=='writing')return;
  const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
  const settings:ArticleSettings=storedArticleSettings(stored.rows[0]?.value);
  let enrichment:Enrichment|null;
@@ -435,7 +436,7 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
   result={kind:'review',transcript:null,message:'Automatic article writing was paused. The Matlao team will add the article.',usage:{inputTokens:0,outputTokens:0}};
  }
  await withJobLease(db,job,async client=>{
-  const current=await client.query<{article_status:string|null;article:string|null;creator_locked_at:Date|null;version:number}>('SELECT article_status,article,creator_locked_at,version FROM posts WHERE id=$1 FOR UPDATE',[postId]);
+  const current=await client.query<{article_status:string|null;article:string|null;creator_locked_at:Date|null;version:number;status:string}>('SELECT article_status,article,creator_locked_at,version,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
   const live=current.rows[0];
   if(!live||live.article_status!=='writing')return;
   // The cost ledger shown in admin settings. Estimates only; the provider bill is authoritative.
@@ -447,6 +448,8 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[postId,result.kind==='publish'?'published':'review',labels.transcribeProvider,labels.transcribeModel,labels.writerProvider,labels.writerModel,
     usage.audioSeconds,usage.inputTokens,usage.outputTokens,articleCost(settings,labels.writerModel,usage)]);
   }
+  // Deleted while the writer worked: its text is erased and must not come back (M-177).
+  if(live.status==='deleted')return;
   // The creator's own transcript, when given in Studio (M-105), is the one shown with the recording.
  const transcript=unnarrated?null:result.transcript;
   // Someone wrote the article by hand while the writer worked: keep theirs.
@@ -477,7 +480,7 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
  const r=await db.query<any>(`SELECT p.*,c.name AS collection_name,pl.name AS place_name,pl.parent_name FROM posts p
   JOIN collections c ON c.id=p.collection_id JOIN places pl ON pl.id=p.place_id WHERE p.id=$1`,[postId]);
  const post=r.rows[0];
- if(!post||post.article_regeneration!=='pending')return;
+ if(!post||post.status==='deleted'||post.article_regeneration!=='pending')return;
  const finish=(state:'done'|'failed',message:string|null)=>withJobLease(db,job,client=>client.query('UPDATE posts SET article_regeneration=$2,article_regeneration_message=$3,updated_at=now() WHERE id=$1',[postId,state,message]));
  // Account managers keep editing rights on managed-account posts after their own lock (M-020).
  const managerRequest=async()=>Boolean(job.payload.requestedBy)&&(await db.query("SELECT 1 FROM accounts a JOIN staff_roles r ON r.identity_id=$2 AND r.role='account_manager' WHERE a.id=$1 AND a.managed",[post.account_id,job.payload.requestedBy])).rows.length>0;
@@ -496,7 +499,7 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
   placeName:[post.place_name,post.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',keywords,
   mediaDescriptions:(await db.query<{description:string}>("SELECT description FROM post_media WHERE post_id=$1 AND description<>'' ORDER BY position",[postId])).rows.map(item=>item.description),hashtags:post.hashtags??[]});
  await withJobLease(db,job,async client=>{
-  const current=await client.query<{version:number;creator_locked_at:Date|null;article_regeneration:string|null}>('SELECT version,creator_locked_at,article_regeneration FROM posts WHERE id=$1 FOR UPDATE',[postId]);
+  const current=await client.query<{version:number;creator_locked_at:Date|null;article_regeneration:string|null;status:string}>('SELECT version,creator_locked_at,article_regeneration,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
   const live=current.rows[0];
   if(!live||live.article_regeneration!=='pending')return;
   if(live.creator_locked_at&&!exempt&&!(await managerRequest())){await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1",[postId,'The creator approved or edited this article first.']);return;}
@@ -504,6 +507,7 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
   if(labels)await client.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)
    VALUES($1,$2,'none','none',$3,$4,0,$5,$6,$7)`,[postId,result.kind==='publish'?'published':'review',labels.writerProvider,labels.writerModel,result.usage.inputTokens,result.usage.outputTokens,
    articleCost(settings,labels.writerModel,{audioSeconds:0,...result.usage})]);
+  if(live.status==='deleted')return;
   if(result.kind!=='publish'){
    await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2,updated_at=now() WHERE id=$1",[postId,'The writer could not ground a new 300-word article from this material. The current article is unchanged.']);
    return;
@@ -755,7 +759,7 @@ async function runWorker() {
   if(Date.now()>=nextBilling){await billing.runCycle().catch(()=>process.stderr.write('Billing cycle failed.\n'));await shop.tick().catch(()=>process.stderr.write('Shop payment check failed.\n'));await shopSaves.tick().catch(()=>process.stderr.write('Saved product notices failed.\n'));await promotions.tick().catch(()=>process.stderr.write('Promotion cycle failed.\n'));await ads.tick().catch(()=>process.stderr.write('Ads cycle failed.\n'));await wallet.tick().catch(()=>process.stderr.write('Wallet top-up check failed.\n'));await intelligence.tick().catch(()=>process.stderr.write('Data & Intelligence cycle failed.\n'));await bookings.tick().catch(()=>process.stderr.write('Booking check failed.\n'));nextBilling=Date.now()+300000;}
   // Finished jobs older than 30 days, hourly and in small batches. Media processing history
   // stays: upload recovery reads it (M-071).
-  if(Date.now()>=nextJobPrune){await db.query("DELETE FROM jobs WHERE id IN (SELECT id FROM jobs WHERE status='completed' AND kind<>'process-media' AND updated_at<now()-interval '30 days' LIMIT 5000)").catch(()=>process.stderr.write('Old jobs could not be pruned.\n'));await pruneAnalytics(db).catch(()=>process.stderr.write('Old analytics events could not be pruned.\n'));await pruneSurveyAnswers(db).catch(()=>process.stderr.write('Old quick-question answers could not be pruned.\n'));await pruneContactMessages(db).catch(()=>process.stderr.write('Old contact messages could not be pruned.\n'));nextJobPrune=Date.now()+3600000;}
+  if(Date.now()>=nextJobPrune){await db.query("DELETE FROM jobs WHERE id IN (SELECT id FROM jobs WHERE status='completed' AND kind<>'process-media' AND updated_at<now()-interval '30 days' LIMIT 5000)").catch(()=>process.stderr.write('Old jobs could not be pruned.\n'));await pruneAnalytics(db).catch(()=>process.stderr.write('Old analytics events could not be pruned.\n'));await pruneSurveyAnswers(db).catch(()=>process.stderr.write('Old quick-question answers could not be pruned.\n'));await eraseOldText(db).catch(()=>process.stderr.write('Deleted text could not be erased.\n'));await pruneContactMessages(db).catch(()=>process.stderr.write('Old contact messages could not be pruned.\n'));nextJobPrune=Date.now()+3600000;}
   nextSweep=Date.now()+60000;
  }
  // Notifications on phones and computers (M-061): every 15 seconds.

@@ -11,7 +11,7 @@ import { walletMoney } from "./Wallet";
 
 // Admin > Wallet (M-100): what members hold (money Matlao owes as service, not income),
 // top-ups waiting for staff, corrections with a reason, and the wallet's own settings.
-type Settings = { enabled: boolean; currency: string; minimumTopUpMinor: number; maximumTopUpMinor: number; maximumBalanceMinor: number; presetsMinor: number[]; payPlans: boolean; payPromotions: boolean };
+type Settings = { enabled: boolean; currency: string; minimumTopUpMinor: number; maximumTopUpMinor: number; maximumBalanceMinor: number; presetsMinor: number[]; payPlans: boolean; payPromotions: boolean; giveUpToDelete?: boolean };
 type View = {
   settings: Settings; updated: { by: string | null; at: string } | null;
   topUp: { reason: string | null; simulated: boolean; mode: string };
@@ -40,7 +40,7 @@ function AdminWalletContent() {
   useEffect(() => {
     const s = result.data?.settings;
     if (!s) return;
-    setDraft({ enabled: s.enabled, payPlans: s.payPlans, payPromotions: s.payPromotions, currency: s.currency, minimum: major(s.minimumTopUpMinor), maximum: major(s.maximumTopUpMinor), balance: major(s.maximumBalanceMinor), presets: s.presetsMinor.map(major).join(", ") });
+    setDraft({ enabled: s.enabled, payPlans: s.payPlans, payPromotions: s.payPromotions, giveUpToDelete: s.giveUpToDelete === true, currency: s.currency, minimum: major(s.minimumTopUpMinor), maximum: major(s.maximumTopUpMinor), balance: major(s.maximumBalanceMinor), presets: s.presetsMinor.map(major).join(", ") });
   }, [result.data]);
 
   if (!session) return <div className="ct-page"><Loading text="Checking your account…" /></div>;
@@ -61,7 +61,7 @@ function AdminWalletContent() {
     const minimum = toMinor(String(d.minimum)), maximum = toMinor(String(d.maximum)), balance = toMinor(String(d.balance));
     const presets = String(d.presets).split(",").map(p => p.trim()).filter(Boolean).map(toMinor);
     if (minimum === null || maximum === null || balance === null || presets.some(p => p === null)) { setIssue("Enter amounts as plain numbers, for example 5.00."); return; }
-    void run("/api/admin/wallet/settings", "PUT", { enabled: d.enabled, payPlans: d.payPlans, payPromotions: d.payPromotions, currency: String(d.currency).trim().toUpperCase(),
+    void run("/api/admin/wallet/settings", "PUT", { enabled: d.enabled, payPlans: d.payPlans, payPromotions: d.payPromotions, giveUpToDelete: d.giveUpToDelete, currency: String(d.currency).trim().toUpperCase(),
       minimumTopUpMinor: minimum, maximumTopUpMinor: maximum, maximumBalanceMinor: balance, presetsMinor: presets }, "Wallet settings saved.");
   }
   const field = (key: string, label: string, hint?: string) => <label className="ct-field" key={key}>{label}<input value={String(draft[key])} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />{hint && <small className="ap-hint">{hint}</small>}</label>;
@@ -101,6 +101,7 @@ function AdminWalletContent() {
       {toggle("enabled", "Wallet on")}
       {toggle("payPlans", "Members can pay for plans from the wallet")}
       {toggle("payPromotions", "Members can pay for promotions from the wallet")}
+      {toggle("giveUpToDelete", "Members can give up their wallet money to delete their account (ask a lawyer first)")}
       <div className="ap-grid">
         {field("currency", "Currency")}
         {field("minimum", "Smallest top-up")}

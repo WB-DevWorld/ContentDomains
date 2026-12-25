@@ -358,8 +358,9 @@ If development pauses, retain the running accepted images, protected environment
 schema history, backup schedule, staff access, moderation/report queue, support
 contact, secret-rotation ownership and a documented way to export user data.
 Members can download their data, and delete a personal account, themselves in Settings
-(M-063). Deletion takes 30 days; organisation accounts are closed with staff. Some text stays after a deletion; see TD-53 in the
-[known issues](retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#privacy-and-safety).
+(M-063). Deletion takes 30 days; organisation accounts are closed with staff. The worker
+erases the text of deleted things every hour (M-177); how long the sign-in name and email stay is
+set in Admin › Limits, under Deleted accounts, and nothing brings erased text back.
 
 ## Watch
 

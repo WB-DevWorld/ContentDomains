@@ -422,9 +422,12 @@ WhatsApp number; a number written the Ghana way (024…) is kept as 233…. A nu
 without + or 00 must be Ghanaian (400 otherwise). A viewer of an organisation gets 403, and a download
 without the number; the contact details of one shop order are seen by everyone in the organisation, as its phone is. No other answer about a
 post, a profile or a member carries it.
-GET /me/deletion returns {deletion:{requestedAt,dueAt}|null}. POST /me/deletion with
+GET /me/deletion returns {deletion:{requestedAt,dueAt,givesUpCredit}|null, canGiveUpCredit, …}. POST /me/deletion with
 {confirm:"DELETE"} needs a recent password (403 reauth_required otherwise) and
 schedules deletion 30 days ahead, personal accounts only; repeating keeps the date.
+While the wallet holds money it answers 409, unless `canGiveUpCredit` is true (M-177, off by
+default, Admin › Wallet) and the body adds {giveUpCredit:true}: then what is left is given
+up on the day the account is deleted, and can be spent until then.
 DELETE /me/deletion cancels (409 when nothing is scheduled).
 GET /account/links returns {signInSecurityUrl|null,verifyEmailUrl|null}, both from
 ACCESSLOBBY_ACCOUNT_URL (M-149: other AccessLobby pages use its origin).
@@ -1213,6 +1216,12 @@ account in fixed UTC windows in `write_limit_counts`; the worker prunes passed w
   accounts }] }`.
 - PUT /admin/limits/settings (admin, recent password, CSRF): the settings object. Audited
   as `admin.limits_settings` with before and after.
+- GET /admin/deletion-settings (moderator or admin): `{ settings: { signInKeptDays },
+  stillNamed }` (M-177). `signInKeptDays` is how long the sign-in name and email stay after an
+  account is deleted (90 by default); null erases nothing. `stillNamed` counts deleted accounts that still
+  have one.
+- PUT /admin/deletion-settings (admin, recent password, CSRF): `{ signInKeptDays }`, 1 to
+  3,650 or null. Audited as `admin.deletion_settings` with before and after.
 
 ## Content domains (M-110)
 

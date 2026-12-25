@@ -1,6 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { onlyLooks } from './whatsapp.js';
-import { walletBalance, walletCredit } from '../wallet/wallet-ledger.js';
+import { loadWalletSettings, walletBalance, walletCredit, walletDebit } from '../wallet/wallet-ledger.js';
+import { DELETED_NAME, eraseAccountText } from './erase-text.js';
 
 /** The wallet balance, or null before migration 0059 (M-100). */
 async function walletHeld(client: Pick<SqlClient, 'query'>, accountId: string): Promise<{ balanceMinor: number; currency: string } | null> {
@@ -19,7 +20,7 @@ import { holdHandle } from './handle-holds.js';
 
 /** Owner decision 12 December 2026 23:32: 30 days to change your mind (M-063). */
 export const DELETION_GRACE_DAYS = 30;
-export const DELETED_NAME = 'Deleted account';
+export { DELETED_NAME };
 export const EXPORT_NOTE = 'Everything you added to Matlao. Photos, videos and recordings are listed here; open them in your library to save copies. '
   + 'Your shop orders and the Promote campaigns you paid for are included with their amounts, stages and dates; membership payments are on the receipts WooCommerce sent you. '
   + 'Campaign money is in minor units (pesewas for GHS) and charges in millionths of the currency. '
@@ -30,7 +31,7 @@ export const EXPORT_NOTE = 'Everything you added to Matlao. Photos, videos and r
 
 const iso = (value: Date | string | null | undefined) => (value ? new Date(value).toISOString() : null);
 
-export type DeletionView = { requestedAt: string; dueAt: string } | null;
+export type DeletionView = { requestedAt: string; dueAt: string; givesUpCredit: boolean } | null;
 
 /**
  * Members' own data (M-063): download everything they put into Matlao, and close the
@@ -184,16 +185,16 @@ export class AccountDataService {
   }
 
   async deletion(account: ActingAccount): Promise<DeletionView> {
-    const row = (await this.db.query<{ requested_at: Date | string; due_at: Date | string }>(
-      'SELECT requested_at,due_at FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [account.accountId])).rows[0];
-    return row ? { requestedAt: iso(row.requested_at)!, dueAt: iso(row.due_at)! } : null;
+    const row = (await this.db.query<{ requested_at: Date | string; due_at: Date | string; gives_up_credit: boolean }>(
+      'SELECT requested_at,due_at,gives_up_credit FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [account.accountId])).rows[0];
+    return row ? { requestedAt: iso(row.requested_at)!, dueAt: iso(row.due_at)!, givesUpCredit: row.gives_up_credit } : null;
   }
 
   /** Deletion, deactivation and the wallet balance that decides between them (M-100). */
   async accountState(account: ActingAccount) {
     const row = (await this.db.query<{ deactivated_at: Date | string | null; deactivated_by: string | null; deactivation_reason: string | null }>('SELECT deactivated_at,deactivated_by,deactivation_reason FROM accounts WHERE id=$1', [account.accountId])).rows[0];
     const wallet = await walletHeld(this.db, account.accountId);
-    return { deletion: await this.deletion(account), deactivatedAt: iso(row?.deactivated_at ?? null), deactivatedBy: row?.deactivated_by ?? null, deactivationReason: row?.deactivated_by === 'moderation' ? row.deactivation_reason : null, wallet };
+    return { deletion: await this.deletion(account), deactivatedAt: iso(row?.deactivated_at ?? null), deactivatedBy: row?.deactivated_by ?? null, deactivationReason: row?.deactivated_by === 'moderation' ? row.deactivation_reason : null, wallet, canGiveUpCredit: (await loadWalletSettings(this.db)).settings.giveUpToDelete };
   }
 
   /**
@@ -244,18 +245,20 @@ export class AccountDataService {
       if (found.kind.toLowerCase() !== 'personal') throw new ForbiddenException('Organisation accounts are closed by their owner with Matlao staff. Switch to your personal account to delete it.');
       // M-100: an account holding wallet money cannot be deleted; it can be deactivated.
       const held = await walletHeld(client, account.accountId);
-      if (held && held.balanceMinor > 0) throw new ConflictException(`Your wallet holds ${held.currency} ${(held.balanceMinor / 100).toFixed(2)}, so this account can’t be deleted yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it. Spend it to GHS 0.00 and you can delete: pay for a plan, or promote your own or other members’ posts (several posts and places at once from Promotions). Or deactivate the account instead: it is hidden from everyone, and you can still sign in, contact support and spend the balance.`);
-      const existing = (await client.query<{ requested_at: Date; due_at: Date }>(
-        'SELECT requested_at,due_at FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [account.accountId])).rows[0];
-      if (existing) return { deletion: { requestedAt: iso(existing.requested_at)!, dueAt: iso(existing.due_at)! } };
+      // M-177: or, where Matlao allows it, the member gives up what is left on the day the account goes.
+      const givesUp = body.giveUpCredit === true && (await loadWalletSettings(client)).settings.giveUpToDelete;
+      if (held && held.balanceMinor > 0 && !givesUp) throw new ConflictException(`Your wallet holds ${held.currency} ${(held.balanceMinor / 100).toFixed(2)}, so this account can’t be deleted yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it. Spend it to GHS 0.00 and you can delete: pay for a plan, or promote your own or other members’ posts (several posts and places at once from Promotions). Or deactivate the account instead: it is hidden from everyone, and you can still sign in, contact support and spend the balance.`);
+      const existing = (await client.query<{ requested_at: Date; due_at: Date; gives_up_credit: boolean }>(
+        'SELECT requested_at,due_at,gives_up_credit FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [account.accountId])).rows[0];
+      if (existing) return { deletion: { requestedAt: iso(existing.requested_at)!, dueAt: iso(existing.due_at)!, givesUpCredit: existing.gives_up_credit } };
       const saved = (await client.query<{ requested_at: Date; due_at: Date }>(
-        `INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at) VALUES($1,$2,$3,now(),now()+make_interval(days => $4))
-         RETURNING requested_at,due_at`, [randomUUID(), account.accountId, account.identityId, DELETION_GRACE_DAYS])).rows[0]!;
-      await this.audit(client, account, 'account.deletion_requested', { dueAt: iso(saved.due_at) });
+        `INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at,gives_up_credit) VALUES($1,$2,$3,now(),now()+make_interval(days => $4),$5)
+         RETURNING requested_at,due_at`, [randomUUID(), account.accountId, account.identityId, DELETION_GRACE_DAYS, givesUp])).rows[0]!;
+      await this.audit(client, account, 'account.deletion_requested', { dueAt: iso(saved.due_at), ...(givesUp ? { givesUpCredit: true, balanceMinor: held?.balanceMinor ?? 0 } : {}) });
       await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'account',$4,$5,NULL) ON CONFLICT(event_key) DO NOTHING`,
         [randomUUID(), account.accountId, `account-deletion:${account.accountId}:${new Date(saved.requested_at).getTime()}`, 'Your account will be deleted',
           `Your Matlao posts, media and profile will be removed on ${new Date(saved.due_at).toUTCString().slice(0, 16)}. You can cancel from Account and settings until then. Your AccessLobby account and other apps are not affected.`]);
-      return { deletion: { requestedAt: iso(saved.requested_at)!, dueAt: iso(saved.due_at)! } };
+      return { deletion: { requestedAt: iso(saved.requested_at)!, dueAt: iso(saved.due_at)!, givesUpCredit: givesUp } };
     });
   }
 
@@ -287,6 +290,8 @@ export type StoredKey = { Key: string; VersionId?: string };
  *
  * `again` names one account that was already deleted once, before the database was put back from
  * an older backup (M-166). Its wallet was empty then, so what the old copy shows does not stop it.
+ * If the member had given up what was left (M-177), that booking is lost with the newer database:
+ * settle this before `giveUpToDelete` is switched on.
  */
 export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5, again?: string) {
   const due = again ? [{ account_id: again }] : (await db.query<{ account_id: string }>(
@@ -294,12 +299,19 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
   const done: { accountId: string; keys: StoredKey[] }[] = [];
   for (const { account_id: id } of due) {
     const keys = await db.transaction(async (client) => {
-      const still = await client.query('SELECT 1 FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL AND (due_at<=now() OR $2) FOR UPDATE', [id, Boolean(again)]);
+      const still = await client.query<{ id: string; gives_up_credit: boolean }>('SELECT id,gives_up_credit FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL AND (due_at<=now() OR $2) FOR UPDATE', [id, Boolean(again)]);
       if (!still.rows.length) return null;
+      // The seller's payout row before anything else: the order in which a payment is recorded and a
+      // booking is confirmed. The other way round, PostgreSQL would have to stop one of the two.
+      await client.query('SELECT 1 FROM booking_payouts WHERE account_id=$1 FOR UPDATE', [id]);
       // M-100: money arrived in the wallet after the request (for example a campaign credit).
       // The account is deactivated instead of deleted, and the member is told why.
       const held = again ? null : await walletHeld(client, id);
-      if (held && held.balanceMinor > 0) {
+      // Only while Matlao still allows it: if it was switched off meanwhile, the money stays and so does the account.
+      const givesUp = still.rows[0]!.gives_up_credit && (await loadWalletSettings(client)).settings.giveUpToDelete;
+      if (held && held.balanceMinor > 0 && givesUp) {
+        await walletDebit(client, { accountId: id, kind: 'forfeit', amountMinor: held.balanceMinor, currency: held.currency, referenceType: 'account_deletion', referenceId: still.rows[0]!.id, note: 'Given up with the account' });
+      } else if (held && held.balanceMinor > 0) {
         await client.query("UPDATE account_deletions SET cancelled_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL", [id]);
         await client.query("UPDATE accounts SET deactivated_by=CASE WHEN deactivated_by='moderation' THEN 'moderation' ELSE 'owner' END,deactivated_profile_status=CASE WHEN deactivated_at IS NULL THEN profile_status ELSE deactivated_profile_status END,deactivated_at=coalesce(deactivated_at,now()),profile_status='hidden' WHERE id=$1", [id]);
         await hidePublic(client, id);
@@ -308,11 +320,6 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
           [randomUUID(), id, `account-deactivated-wallet:${id}:${Date.now()}`, 'Your account was deactivated, not deleted',
             `Your wallet holds ${held.currency} ${(held.balanceMinor / 100).toFixed(2)}, so your account can’t be deleted. It is now hidden from everyone. You can still sign in, contact support and use the balance to promote other members’ posts.`]);
         return null;
-      }
-      if (again) {
-        // A post or comment may have been removed on its own first; the text of these goes as well.
-        await client.query("UPDATE posts SET narration_transcript=NULL,private_context='',article=NULL,caption='',link_token=NULL WHERE account_id=$1 AND status='deleted'", [id]);
-        await client.query("UPDATE post_comments SET body='[deleted]' WHERE account_id=$1 AND status='deleted'", [id]);
       }
       await client.query(`UPDATE posts SET status='deleted',deleted_at=now(),version=version+1,narration_transcript=NULL,private_context='',article=NULL,caption='',
         processing_message=NULL,link_token=NULL,updated_at=now() WHERE account_id=$1 AND status<>'deleted'`, [id]);
@@ -348,6 +355,8 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query('UPDATE signup_sources SET landing_path=NULL WHERE account_id=$1', [id]);
       const commerce = await closeCommerce(client, id);
       const bookings = await closeBookingsAndPlans(client, id);
+      // M-177: and every other text it left, also in what was deleted or archived before.
+      await eraseAccountText(client, id);
       // M-109: the handle stays held for 30 days; the person can take it back from a fresh account.
       const freed = (await client.query<{ handle: string | null; owner: string | null }>(
         "SELECT a.handle,(SELECT i.id FROM identities i WHERE i.account_id=a.id ORDER BY i.created_at LIMIT 1) AS owner FROM accounts a WHERE a.id=$1", [id])).rows[0];
@@ -489,6 +498,7 @@ async function closeBookingsAndPlans(client: SqlClient, id: string) {
     await notifyOther(row.client_account_id, `booking:cancelled_by_seller:${row.id}`, 'Booking cancelled', `${row.offering_snapshot.name ?? 'Your booking'} is cancelled: ${BOOKING_SELLER_GONE} Your booking fee will be refunded.`);
     await auditBooking(row.client_account_id, row.id, { side: 'seller', to: 'cancelled_by_seller', refund: 'due' });
   }
+  await client.query('UPDATE bookings SET payment_url=NULL WHERE (client_account_id=$1 OR seller_account_id=$1) AND payment_url IS NOT NULL', [id]);
   await client.query("UPDATE bookings SET note='',dispute_note=CASE WHEN status='disputed' THEN dispute_note ELSE NULL END WHERE client_account_id=$1 AND (note<>'' OR dispute_note IS NOT NULL)", [id]);
   await client.query('DELETE FROM booking_payouts WHERE account_id=$1', [id]);
   for (const table of ['booking_teams', 'booking_schedules', 'booking_days_off']) await client.query(`DELETE FROM ${table} WHERE account_id=$1`, [id]);
@@ -510,7 +520,8 @@ async function closeBookingsAndPlans(client: SqlClient, id: string) {
 
   await client.query('DELETE FROM intel_subscriptions WHERE account_id=$1', [id]);
   const voided = (await client.query("UPDATE intel_invoices SET status='void',note='Account deleted.',payment_url=NULL,bill_to=$2::jsonb,updated_at=now() WHERE account_id=$1 AND status IN ('open','awaiting_payment') RETURNING id", [id, BLANK_BILL_TO])).rows.length;
-  await client.query("UPDATE intel_invoices SET bill_to=jsonb_set(bill_to,'{email}','\"\"'::jsonb),payment_url=NULL WHERE account_id=$1 AND bill_to ? 'email'", [id]);
+  await client.query("UPDATE intel_invoices SET bill_to=jsonb_set(bill_to,'{email}','\"\"'::jsonb) WHERE account_id=$1 AND bill_to ? 'email'", [id]);
+  await client.query('UPDATE intel_invoices SET payment_url=NULL WHERE account_id=$1 AND payment_url IS NOT NULL', [id]);
   return { bookings: { asClient: asClient.length, asSeller: asSeller.length }, ads, intelInvoicesVoided: voided };
 }
 
