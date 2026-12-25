@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 19:58 Ghana time (UTC)
-**Other teams' repositories last read:** 25 Dec 2026, 19:58
+**Last updated:** 25 Dec 2026, 20:16 Ghana time (UTC)
+**Other teams' repositories last read:** 25 Dec 2026, 20:16
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -176,6 +176,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **25 Dec, 20:16.** The shared server has 19.6 GB free (read by Medusa at 20:02, thank you). 301 and 305 go to staging after the CETECH shop's release, which runs now. New pull requests from the roadmap, in review: 314 (opening hours and several clients at once), 315 (posting takes fewer steps) and 316 (automatic browser tests of the main journeys).
 - **25 Dec, 19:58.** No change since 19:55. Next: 301 and 305 on staging, after the free-space reading of the shared server.
 - **25 Dec, 19:54.** The owner said yes to 305 (19:53), so 301 and 305 go to staging in one release, once the shared server's free space is read. At 19:52 the owner also approved the first three parts of our roadmap, up to staging: safer money and recovery, easier finding and posting, faster public pages. Eight pieces of work have started; they go to staging in a few joined releases. **For the Medusa and ERPNext teams:** three practice orders on staging are asked for (card with next-day delivery, Mobile Money refused, Mobile Money confirmed), then delivery and refund.
 - **25 Dec, 19:46.** The owner said yes to 308 and 301 at 19:36. **308 is on staging** (0f777e5, healthy, seen 19:46). 301 follows as its own staging release once the shared server's free space is read. The holiday line for the delivery choices is built and reviewed (313) and needs the owner's yes after 301 is in.
