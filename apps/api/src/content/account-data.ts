@@ -277,18 +277,21 @@ export type StoredKey = { Key: string; VersionId?: string };
  * billing, paid shop orders, campaign ledgers and audit history; shop and Promote
  * activity is closed by closeCommerce (M-079), bookings, Ads and Data & Intelligence by
  * closeBookingsAndPlans (EA-054). Returns the storage keys to erase after commit.
+ *
+ * `again` names one account that was already deleted once, before the database was put back from
+ * an older backup (M-166). Its wallet was empty then, so what the old copy shows does not stop it.
  */
-export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5) {
-  const due = (await db.query<{ account_id: string }>(
+export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5, again?: string) {
+  const due = again ? [{ account_id: again }] : (await db.query<{ account_id: string }>(
     'SELECT account_id FROM account_deletions WHERE cancelled_at IS NULL AND completed_at IS NULL AND due_at<=now() ORDER BY due_at LIMIT $1', [limit])).rows;
   const done: { accountId: string; keys: StoredKey[] }[] = [];
   for (const { account_id: id } of due) {
     const keys = await db.transaction(async (client) => {
-      const still = await client.query('SELECT 1 FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL AND due_at<=now() FOR UPDATE', [id]);
+      const still = await client.query('SELECT 1 FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL AND (due_at<=now() OR $2) FOR UPDATE', [id, Boolean(again)]);
       if (!still.rows.length) return null;
       // M-100: money arrived in the wallet after the request (for example a campaign credit).
       // The account is deactivated instead of deleted, and the member is told why.
-      const held = await walletHeld(client, id);
+      const held = again ? null : await walletHeld(client, id);
       if (held && held.balanceMinor > 0) {
         await client.query("UPDATE account_deletions SET cancelled_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL", [id]);
         await client.query("UPDATE accounts SET deactivated_by=CASE WHEN deactivated_by='moderation' THEN 'moderation' ELSE 'owner' END,deactivated_profile_status=CASE WHEN deactivated_at IS NULL THEN profile_status ELSE deactivated_profile_status END,deactivated_at=coalesce(deactivated_at,now()),profile_status='hidden' WHERE id=$1", [id]);
@@ -298,6 +301,11 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
           [randomUUID(), id, `account-deactivated-wallet:${id}:${Date.now()}`, 'Your account was deactivated, not deleted',
             `Your wallet holds ${held.currency} ${(held.balanceMinor / 100).toFixed(2)}, so your account can’t be deleted. It is now hidden from everyone. You can still sign in, contact support and use the balance to promote other members’ posts.`]);
         return null;
+      }
+      if (again) {
+        // A post or comment may have been removed on its own first; the text of these goes as well.
+        await client.query("UPDATE posts SET narration_transcript=NULL,private_context='',article=NULL,caption='',link_token=NULL WHERE account_id=$1 AND status='deleted'", [id]);
+        await client.query("UPDATE post_comments SET body='[deleted]' WHERE account_id=$1 AND status='deleted'", [id]);
       }
       await client.query(`UPDATE posts SET status='deleted',deleted_at=now(),version=version+1,narration_transcript=NULL,private_context='',article=NULL,caption='',
         processing_message=NULL,link_token=NULL,updated_at=now() WHERE account_id=$1 AND status<>'deleted'`, [id]);

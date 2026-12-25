@@ -274,7 +274,7 @@ export class ContentService {
     }
     const ids = posts.rows.map((post) => post.id);
     if (ids.length) {
-      await client.query('DELETE FROM post_shares WHERE post_id=ANY($1::uuid[])', [ids]);
+      await client.query(`DELETE FROM post_shares WHERE post_id=ANY($1::uuid[]) AND NOT ($3='person' AND account_id IN (SELECT account_id FROM collection_shares WHERE collection_id=$2))`, [ids, collectionId, collection.visibility]);
       if (collection.visibility === 'person') {
         await client.query('INSERT INTO post_shares(post_id,account_id) SELECT p.id,cs.account_id FROM unnest($1::uuid[]) AS p(id) CROSS JOIN collection_shares cs WHERE cs.collection_id=$2 ON CONFLICT DO NOTHING', [ids, collectionId]);
       }

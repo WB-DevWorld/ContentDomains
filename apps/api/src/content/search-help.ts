@@ -36,7 +36,7 @@ export function readSearch(q: string): ReadSearch {
     const found = pattern.exec(rest);
     const amount = Number(found?.[1]?.replace(/,/g, ''));
     if (!found || !amount || (amount < LEAST_BARE_PRICE && !new RegExp(CURRENCY, 'iu').test(found[0]))) continue;
-    if (LEAST.test(rest.slice(0, found.index)) || OR_MORE.test(rest.slice(found.index + found[0].length))) continue;
+    if (LEAST.test(rest.slice(0, found.index)) || OR_MORE.test(rest.slice(found.index + found[0].length))) break;
     maxPriceMinor = Math.min(amount, MOST_PRICE) * 100;
     said.price = found[0].trim();
     rest = rest.replace(found[0], ' ');
