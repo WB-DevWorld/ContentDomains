@@ -91,7 +91,8 @@ What to do:
 1. Write down the name of the last good backup, and keep a second copy of it. Keep the old server untouched if it still exists.
 2. Prepare the server with steps 0 to 4 of the [production runbook](../PRODUCTION-RUNBOOK.md), but use the **old** settings file, backup password and encryption keys if they are safe. New ones cannot open the old backup. Leave the runbook's first install (step 5) out: `recover.sh` replaces it.
 3. Download the newest `.dump.gpg` and its `.sha256` from the backup bucket into an empty folder.
-4. From the folder of the release named in the settings file:
+4. If the file bucket is lost too, do this **before** the next step: copy the files back from the second store: `rclone copy <copy bucket>/current <new bucket>`, then name the new bucket in `B2_*`. The record of what was removed later (`removals/`) is among these files. With an empty bucket `recover.sh` finds nothing to remove, says so without an error, and removed things are public again. The second copy can be a day old: check by hand what was removed on the last day.
+5. From the folder of the release named in the settings file:
 
    ```bash
    MATLAO_BACKUP_PASSPHRASE_FILE=/etc/matlao/backup-passphrase bash scripts/recover.sh \
@@ -100,8 +101,7 @@ What to do:
    ```
 
    It ends with `RECOVERY DONE ... seconds=<n>`, or `RECOVERY STOPPED while ...`. After a stop, find the cause, and remove only what this run made on this new server before trying again.
-5. Compare the counts it prints with what you expect, look at the site, and run the smoke check. Then open the address and start the worker (`--compose up -d worker`).
-6. If the file bucket is lost too, copy the files back from the second store: `rclone copy <copy bucket>/current <new bucket>`, then name the new bucket in `B2_*`.
+6. Compare the counts it prints with what you expect, look at the site, and run the smoke check. Then open the address and start the worker (`--compose up -d worker`).
 7. Look for payments made after the backup at Medusa and Paystack, and for uploads with no record.
 8. Only now switch on the backup and file copy timers. Earlier, the newest backup would be a copy of an empty database.
 
@@ -123,7 +123,7 @@ The first only counts. The second removes the same things again and must end wit
 - **If it is forgotten, the worker does the same when it starts,** and also when a database is put back under a running worker. It sends an alert. But the site may show removed things until it is done, and a bio that a member writes in those minutes can be cleared again, and a setting changed in those minutes counts as the newer choice, so run the command first.
 - **A member who asks for deletion on the restored copy and then keeps the account,** before the command has run, keeps the account. Posts, comments and files that an earlier deletion had already removed stay removed.
 - **Nobody's account is deleted while the files cannot be read.** Deletions wait and are done later. After ten failed minutes there is an alert.
-- **Not covered, do these by hand:** removals in the last minute or so before the server was lost; a photo or bio that was changed or taken away on its own (a profile cleared of both is covered); a name or @handle that was changed; corrected captions and articles; products and services taken off a post; Promote campaigns, sponsorships and featured members that were stopped (check Admin › Ads, Promote and Featured before opening the site); anything staff erased by hand on request (repeat it from the request).
+- **Not covered, do these by hand:** removals in the last minute or so before the server was lost; a photo or bio that was changed or taken away on its own (a profile cleared of both is covered); a name or @handle that was changed; a WhatsApp number that a member removed or changed, in the account or on an order (M-178); corrected captions and articles; products and services taken off a post; Promote campaigns, sponsorships and featured members that were stopped (check Admin › Ads, Promote and Featured before opening the site); anything staff erased by hand on request (repeat it from the request).
 - **A backup from before this record existed** (made before migration 0125 ran) is covered for what was gone when it ran. Reviews that members deleted, blocks they undid and profiles that were cleared between that backup and the migration left no trace. For private and hidden things the same holds for migration 0126, except that people taken off a share list and links that were replaced before it ran are not known.
 - **Something put back or opened after the backup** (a hidden post that staff showed again, a post made public, an account that came back) stays as the backup has it. If it is hidden there, staff or the member open it again.
 - **Members may have to share some things again.** Something that was shared with chosen people after the backup starts with an empty list, and something that got a new link gets another new one, because lists and links are not in the files. Someone who was added to a list after the backup, or taken off and put back, is not on it. Whether posts follow their collection, and files their post, stays as the backup has it if that was switched on later; choosing "apply to everything" again sets it.
