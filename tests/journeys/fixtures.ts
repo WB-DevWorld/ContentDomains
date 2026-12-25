@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { test as base, expect, type BrowserContext, type Page } from 'playwright/test';
+import { test as base, expect, type BrowserContext, type Locator, type Page } from 'playwright/test';
 import { ORIGIN } from './stack/ports.mjs';
 
 const { Pool } = createRequire(new URL('../../apps/api/package.json', import.meta.url))('pg');
@@ -19,6 +19,12 @@ export async function signIn(page: Page, person: string, returnTo = '/') {
   await page.waitForURL(url => url.origin === ORIGIN && !url.pathname.startsWith('/api/'));
 }
 
+/** A picture people can really see: it has arrived, not only its place on the page. */
+export async function expectPhoto(image: Locator) {
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth), { message: 'the photo loads' }).toBeGreaterThan(0);
+}
+
 export async function accountOf(person: string): Promise<string> {
   const { rows } = await db.query('SELECT account_id FROM identities WHERE display_name=$1', [person]);
   expect(rows, `${person} has one account`).toHaveLength(1);
@@ -26,6 +32,21 @@ export async function accountOf(person: string): Promise<string> {
 }
 
 export type Maker = { name: string; accountId: string; postId: string; serviceId: string; service: string; title: string };
+
+/** Writes one published look in Osu and returns the place. */
+async function publishLook(accountId: string, collectionId: string, postId: string, title: string): Promise<string> {
+  const assetId = randomUUID();
+  const key = `ready/${assetId}`;
+  const stored = await fetch(`${ORIGIN}/journey-media/${key}`, { method: 'PUT', headers: { 'x-amz-copy-source': 'journey-media/look.jpg' } });
+  expect(stored.ok).toBe(true);
+  const place = (await db.query("SELECT id FROM places WHERE name='Osu' AND parent_name='Accra' AND status='approved'")).rows[0].id;
+  await db.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,small_key,small_width,small_height,share_key,content_type,rendered_content_type,byte_length,width,height,upload_expires_at)
+    VALUES($1,$2,'image','ready','look.jpg',$3,$4,$3,$3,480,600,$3,'image/jpeg','image/jpeg',$5,480,600,now())`, [assetId, accountId, key, 'incoming/' + assetId, photoBytes]);
+  await db.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,title,caption,style_category,status,published_at)
+    VALUES($1,$2,$3,'journey',$4,$5,$6,'Neat parts, light on the scalp.','Braids','published',now())`, [postId, accountId, postId, collectionId, place, title]);
+  await db.query('INSERT INTO post_media(post_id,asset_id,position,description) VALUES($1,$2,0,$3)', [postId, assetId, 'Knotless braids from the back']);
+  return place;
+}
 
 /**
  * A maker in Osu, Accra, with one published look and one service that can be booked. The
@@ -35,19 +56,11 @@ async function makerInOsu(open: Open): Promise<Maker> {
   const name = unique('Efua Maker');
   await (await open(name)).context().close();
   const accountId = await accountOf(name);
-  const [postId, serviceId, assetId, collectionId] = Array.from({ length: 4 }, () => randomUUID());
+  const [postId, serviceId, collectionId] = Array.from({ length: 3 }, () => randomUUID());
   const service = unique('Knotless braids');
   const title = unique('Waist-length knotless braids');
-  const key = `ready/${assetId}`;
-  const stored = await fetch(`${ORIGIN}/journey-media/${key}`, { method: 'PUT', headers: { 'x-amz-copy-source': 'journey-media/look.jpg' } });
-  expect(stored.ok).toBe(true);
-  const place = (await db.query("SELECT id FROM places WHERE name='Osu' AND parent_name='Accra' AND status='approved'")).rows[0].id;
-  await db.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,small_key,small_width,small_height,share_key,content_type,rendered_content_type,byte_length,width,height,upload_expires_at)
-    VALUES($1,$2,'image','ready','look.jpg',$3,$4,$3,$3,480,600,$3,'image/jpeg','image/jpeg',$5,480,600,now())`, [assetId, accountId, key, 'incoming/' + assetId, photoBytes]);
   await db.query('INSERT INTO collections(id,account_id,name) VALUES($1,$2,$3)', [collectionId, accountId, 'Braids']);
-  await db.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,title,caption,style_category,status,published_at)
-    VALUES($1,$2,$3,'journey',$4,$5,$6,'Neat parts, light on the scalp.','Braids','published',now())`, [postId, accountId, postId, collectionId, place, title]);
-  await db.query('INSERT INTO post_media(post_id,asset_id,position,description) VALUES($1,$2,0,$3)', [postId, assetId, 'Knotless braids from the back']);
+  const place = await publishLook(accountId, collectionId, postId, title);
   await db.query(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,price_minor,price_currency,duration_minutes)
     VALUES($1,$2,$3,'journey','service',$4,'Small knotless braids, hair included.',$5,40000,'GHS',240)`, [serviceId, accountId, serviceId, service, place]);
   await db.query("INSERT INTO post_attachments(id,post_id,offering_id,provider_account_id,kind) VALUES($1,$2,$3,$4,'own')", [randomUUID(), postId, serviceId, accountId]);
@@ -55,6 +68,14 @@ async function makerInOsu(open: Open): Promise<Maker> {
   await db.query(`INSERT INTO booking_payouts(account_id,business_name,settlement_kind,bank_code,account_last4,subaccount_code,mode,link_key)
     VALUES($1,$2,'mobile_money','MTN','0000','ACCT_journey','simulate',$3)`, [accountId, name, randomBytes(18).toString('base64url')]);
   return { name, accountId, postId, serviceId, service, title };
+}
+
+/** One more look by the same maker, beside the first. */
+export async function anotherLook(maker: Maker): Promise<string> {
+  const id = randomUUID();
+  const { rows } = await db.query('SELECT collection_id FROM posts WHERE id=$1', [maker.postId]);
+  await publishLook(maker.accountId, rows[0].collection_id, id, unique('Second look'));
+  return id;
 }
 
 type Open = (person: string, returnTo?: string) => Promise<Page>;

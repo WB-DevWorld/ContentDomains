@@ -22,7 +22,7 @@ test('a client books a time, the maker confirms it, and the visit is completed',
   // The same time is refused before anyone else can pay for it (M-167).
   const late = await open(unique('Esi Client'));
   await askForTen(late, maker);
-  await expect(late.getByRole('alert').filter({ hasText: /\w/ })).toBeVisible();
+  await expect(late.getByRole('alert').filter({ hasText: /already booked/i })).toBeVisible();
   await expect(late.getByRole('button', { name: /simulate paying/i })).toHaveCount(0);
 
   const making = await open(maker.name, '/bookings/?tab=seller');

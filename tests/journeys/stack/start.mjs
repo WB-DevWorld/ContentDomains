@@ -12,9 +12,9 @@ import { API_PORT, FRONT_PORT, LOBBY_PORT, ORIGIN, WEB_PORT } from './ports.mjs'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const databaseUrl = process.env.DATABASE_URL;
-const host = databaseUrl && new URL(databaseUrl).hostname;
+const address = databaseUrl && new URL(databaseUrl);
 // These tests write people, posts and bookings. They must never reach a shared database.
-if (!['localhost', '127.0.0.1'].includes(host)) throw new Error('DATABASE_URL must point at a throwaway database on this machine.');
+if (!address || address.search || !['localhost', '127.0.0.1'].includes(address.hostname)) throw new Error('DATABASE_URL must point at a throwaway database on this machine, with nothing after the name.');
 
 const standalone = root + 'apps/web/.next/standalone/apps/web/';
 if (!existsSync(standalone + 'server.js') || !existsSync(root + 'apps/api/dist/main.js')) throw new Error('Build first: see tests/journeys/README.md.');

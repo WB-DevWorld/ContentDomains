@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { accountOf, expect, test, unique } from './fixtures.ts';
+import { accountOf, expect, expectPhoto, test, unique } from './fixtures.ts';
 
 /** A quiet tone long enough to be a narration (60 seconds is the least), as a plain WAV file. */
 function recording(seconds: number) {
@@ -53,4 +53,10 @@ test('a new maker publishes a first look and a guest can see it', async ({ open,
   await page.getByRole('main').getByRole('article').getByRole('link', { name: new RegExp(maker) }).first().click();
   await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
   await expect(page.getByRole('main').getByText('Madina').first()).toBeVisible();
+  await expectPhoto(page.getByRole('main').getByRole('article').getByRole('img').first());
+  // The voice note can be fetched by someone who is not signed in.
+  const { post } = await (await page.request.get('/api/posts/' + id)).json();
+  const voice = await page.request.get(post.narration.url);
+  expect(voice.status()).toBe(200);
+  expect(voice.headers()['content-type']).toMatch(/^audio\//);
 });

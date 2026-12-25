@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures.ts';
+import { expect, expectPhoto, test } from './fixtures.ts';
 
 // Find: someone with no account looks for a braider in their area and reaches the maker.
 test('a guest finds a maker by style and place, and opens their work', async ({ page, maker }) => {
@@ -14,7 +14,7 @@ test('a guest finds a maker by style and place, and opens their work', async ({ 
 
   await main.getByRole('link', { name: maker.title }).click();
   await expect(page.getByRole('heading', { name: maker.title, level: 1 })).toBeVisible();
-  await expect(page.getByRole('img', { name: 'Knotless braids from the back' })).toBeVisible();
+  await expectPhoto(page.getByRole('img', { name: 'Knotless braids from the back' }).first());
 
   await page.getByRole('link', { name: maker.name }).first().click();
   await expect(page.getByRole('heading', { name: maker.name })).toBeVisible();
