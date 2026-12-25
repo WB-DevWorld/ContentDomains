@@ -470,7 +470,8 @@ visitor headers) is merged and released to that server, and before the privacy w
 owner has said when counting starts. Pages load `/stats-loader/`, which first defines a
 filter and then adds Umami's tracker from `/stats/script.js`, which the `stats-script` route
 fetches from `UMAMI_INTERNAL_ORIGIN` (by default the shared address, set in `ops/Dockerfile.web`)
-with no visitor headers and keeps for an hour. A plain rewrite would pass the visitor's sign-in
+with no visitor headers and keeps for an hour (requests share one fetch; after a failure the next
+try waits a minute, and the empty fallback is sent with `no-store` so browsers do not keep it). A plain rewrite would pass the visitor's sign-in
 cookie to the shared Umami.
 Page views post to `/stats/api/send`. The `stats-send` route passes on only page views for
 this server's own website id, runs the same filter again (a visitor can skip the browser one),
