@@ -3,10 +3,15 @@ import { db, expect, test, unique, type Maker } from './fixtures.ts';
 
 const inTwoWeeks = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
 
-async function askForTen(page: Page, maker: Maker) {
+async function chooseTen(page: Page, maker: Maker) {
   await page.goto('/book/?offering=' + maker.serviceId);
   await page.getByLabel('Date').fill(inTwoWeeks);
   await page.getByLabel('Time').fill('10:00');
+}
+
+async function askForTen(page: Page, maker: Maker) {
+  await chooseTen(page, maker);
+  await expect(page.getByText(/^that time is free/i)).toBeVisible();
   await page.getByRole('checkbox', { name: /not refundable/i }).check();
   await page.getByRole('button', { name: /^pay .*fee/i }).click();
 }
@@ -19,11 +24,12 @@ test('a client books a time, the maker confirms it, and the visit is completed',
   await client.getByRole('button', { name: /simulate paying/i }).click();
   await expect(client.getByRole('heading', { name: /booking sent/i })).toBeVisible();
 
-  // The same time is refused before anyone else can pay for it (M-167).
+  // The same time is refused as soon as it is chosen, before anyone else can pay for it (M-167, M-169).
   const late = await open(unique('Esi Client'));
-  await askForTen(late, maker);
-  await expect(late.getByRole('alert').filter({ hasText: /already booked/i })).toBeVisible();
-  await expect(late.getByRole('button', { name: /simulate paying/i })).toHaveCount(0);
+  await chooseTen(late, maker);
+  await expect(late.getByText(/^that time is fully booked/i)).toBeVisible();
+  await late.getByRole('checkbox', { name: /not refundable/i }).check();
+  await expect(late.getByRole('button', { name: /^pay .*fee/i })).toBeDisabled();
 
   const making = await open(maker.name, '/bookings/?tab=seller');
   await making.getByRole('button', { name: 'Confirm', exact: true }).click();

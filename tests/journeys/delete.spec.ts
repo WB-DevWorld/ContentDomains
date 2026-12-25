@@ -45,7 +45,8 @@ test('a maker deletes a look, then the account, and nothing public is left', asy
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(/unavailable|deleted account/i);
   await expect(page.getByText(maker.name)).toHaveCount(0);
   await page.goto('/explore/?q=' + encodeURIComponent(maker.service));
-  await expect(page.getByRole('heading', { name: 'No matching posts' })).toBeVisible();
+  // A search drops a word nothing has (M-173), so other makers' services may show; this one's never does.
+  await expect(page.getByRole('heading', { name: 'No matching posts' }).or(page.getByText(/^nothing had all of these words/i))).toBeVisible();
   await expect(page.getByRole('main').getByRole('link', { name: maker.service })).toHaveCount(0);
 
   // Coming back later starts a new, empty profile and never reopens the old one.
