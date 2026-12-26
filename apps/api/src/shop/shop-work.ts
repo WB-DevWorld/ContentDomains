@@ -11,7 +11,7 @@ export type ShopTask = typeof SHOP_TASKS[number];
 
 /** The task of an order `o`, or null while nobody of the shop has to do anything. */
 export const TASK_SQL = `CASE
-  WHEN o.stage='needs-review' OR (o.stage='cancelled' AND o.payment_refusal IS NOT NULL AND o.backend='medusa' AND o.medusa_order_id IS NULL
+  WHEN o.stage='needs-review' OR (o.stage IN ('cancelled','awaiting-payment') AND o.payment_refusal IS NOT NULL AND o.backend='medusa' AND o.medusa_order_id IS NULL
     AND coalesce(o.goods_payment_url,'')<>'' AND o.created_at > now() - interval '${LATE_PAYMENT_DAYS} days') THEN 'person'
   WHEN o.stage='awaiting-payment' AND o.momo_submitted_at IS NOT NULL THEN 'momo'
   WHEN o.stage='refund-pending' THEN 'refund'
