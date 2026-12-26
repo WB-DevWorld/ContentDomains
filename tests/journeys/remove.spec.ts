@@ -34,7 +34,7 @@ test('a maker removes a wrong upload from the post, and an older one from the li
   await expect(page.getByRole('checkbox', { name: /right/ })).toBeChecked();
   expect(await statusOf('wrong.jpg')).toBe('deleted');
 
-  // Older files do need it, and the deletion finishes by itself once it is entered.
+  // Older files do need it, and Delete works once it is entered.
   await db.query("UPDATE media_assets SET created_at=now()-interval '2 days' WHERE account_id=$1 AND file_name='right.jpg'", [accountId]);
   await page.goto('/library/');
   await page.getByRole('button', { name: 'Delete right.jpg' }).click();

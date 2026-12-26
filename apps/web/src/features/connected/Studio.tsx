@@ -157,7 +157,10 @@ function StudioContent() {
     operations.current.clear();
   }, []);
   function rememberDraft(saved: ServerDraft | null) {
-    const draft = saved ?? { ...start.current, generation: null, version: 0, caption: "", privateContext: "", mediaIds: [], narrationId: null, narrationVisibility: "public" as const, details: null };
+    const opened = saved ?? { ...start.current, generation: null, version: 0, caption: "", privateContext: "", mediaIds: [], narrationId: null, narrationVisibility: "public" as const, details: null };
+    // A copy read before a file was deleted here must not bring it back (M-186).
+    const lost = Boolean(opened.narrationId && gone.includes(opened.narrationId));
+    const draft = { ...opened, mediaIds: opened.mediaIds.filter(id => !gone.includes(id)), ...(lost ? { narrationId: null, details: { ...opened.details, transcript: "" } } : {}) };
     editTicket.current += 1;
     setRights(false);
     setDetails(detailsOf(draft.details));
