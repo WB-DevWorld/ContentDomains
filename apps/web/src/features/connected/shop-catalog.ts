@@ -22,6 +22,8 @@ export type Product = {
   was?: number; unit?: string;
   /** M-183: what one costs when several are bought. */
   steps?: PriceStep[];
+  /** M-184: a wholesale price is given on asking from this number; collected only; not sold before asking. */
+  wholesaleFrom?: number; pickupOnly?: true; askFirst?: true;
   /** M-077: a variable product; price is then its lowest buyable price, shown as "From". */
   variable?: boolean; variationAttributes?: ShopOption[]; variations?: ShopVariation[];
   /**
@@ -58,7 +60,7 @@ export type Catalog = {
 };
 export type Line = { productId: string; title: string; quantity: number; unitPrice: number; available: boolean; stock: number; pickup: boolean; options?: string; pageId?: string | null; seller?: { group: string; label: string };
   /** M-157: the price's currency, and the seller by name while the shop names sellers. */
-  currency?: string; soldBy?: string };
+  currency?: string; soldBy?: string; /** M-184: the shop has to be asked first. */ askFirst?: true };
 type Stage = "awaiting-payment" | "awaiting-quote" | "quote-ready" | "delivery-due" | "quote-expired" | "ready-to-dispatch" | "dispatched" | "pickup" | "collected" | "refund-pending" | "refunded" | "cancelled" | "needs-review";
 export type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { productId?: string; title: string; quantity: number; unitPrice: number; amount?: number; options?: string; soldBy?: string }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; goodsPaidAt?: string | null; momoExpiresAt?: string | null; quote: number | null; quoteExpiresAt?: string | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string;
   /** M-117: a connected Medusa store prices delivery before payment; goods and delivery are paid together. */
@@ -66,7 +68,7 @@ export type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; c
   /** M-124: Medusa's order number once the order is placed; the number on the shop's own records. */
   orderNumber?: string | null;
   /** M-143: the courier's phone number and address, and what the shop has confirmed since payment. */
-  phone?: string | null; whatsapp?: string | null; address?: string | null; readyAt?: string | null; deliveredAt?: string | null; refunded?: number;
+  phone?: string | null; whatsapp?: string | null; address?: string | null; readyAt?: string | null; /** M-184: YYYY-MM-DD. */ collectBy?: string | null; deliveredAt?: string | null; refunded?: number;
   /** M-143: closed unpaid, but a late payment is still being looked for. */
   checkingPayment?: boolean;
   /** M-151: the delivery choice, how it is paid, and when the MoMo proof was sent. */

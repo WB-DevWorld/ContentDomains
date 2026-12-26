@@ -121,7 +121,7 @@ export function ShopCard({ product, inBag, busy, onAdd, impression, eager = fals
     </div>
     {redirect
       ? <a className="shp-card-action" href={storeHref(product.id, "shop")} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${product.title} on ${seller} (opens in a new tab)`}>Buy on {seller} <span aria-hidden="true">↗</span></a>
-      : product.stock <= 0 || product.canBuy === false
+      : product.stock <= 0 || product.canBuy === false || product.askFirst
       ? <Link className="shp-card-action is-quiet" href={productPath(product.id)} aria-label={"See " + product.title}>See details</Link>
       : product.variable
       ? <Link className="shp-card-action" href={productPath(product.id)} aria-label={"Choose options for " + product.title}>Choose options</Link>
@@ -172,13 +172,13 @@ export function GuestBag({ lines, products, closed, loading }: { lines: GuestLin
   return <>
     {closed && <p className="shp-bag-note" role="status">The shop isn’t open in {closed}. Choose another shopping country on the <Link href="/shop/">shop page</Link> to buy these.</p>}
     <ul>{rows.map(({ line, item }) => {
-      const stock = item ? (item.variation ?? item.product).stock : 0;
+      const stock = item && !item.product.askFirst ? (item.variation ?? item.product).stock : 0;
       const title = item?.product.title ?? "No longer offered";
       const options = item?.variation ? Object.entries(item.variation.attributes).map(([name, value]) => `${name}: ${value}`).join(" · ") : "";
       return <li key={line.id}>
         <span className="shp-line"><ShopPhoto src={item?.variation?.image ?? item?.product.image ?? null} category={item?.product.category ?? "Shop"} size={72} />
           <span><strong>{item ? <Link href={productPath(line.id)} className="ms-card-link">{title}</Link> : title}</strong>{options && <small className="ms-line-options">{options}</small>}{item && <small>{money(priceAt(item.variation ?? item.product, line.quantity))} each{item.product.seller ? ` · Sold by ${item.product.seller.name}` : ""}</small>}
-            {item && stock < line.quantity && <small className="shp-line-issue">{stock > 0 ? `Only ${stock} left` : "Out of stock"}</small>}
+            {item && stock < line.quantity && <small className="shp-line-issue">{item.product.askFirst ? <Link href={productPath(line.id)}>Ask the shop about this first</Link> : stock > 0 ? `Only ${stock} left` : "Out of stock"}</small>}
             <button type="button" className="ms-linkish" aria-label={`Remove ${title}${options ? ", " + options : ""}`} onClick={() => setGuestQuantity(line.id, 0)}>Remove</button></span></span>
         <div className="ms-stepper">
           <button type="button" aria-label={"Remove one " + title} onClick={() => setGuestQuantity(line.id, line.quantity - 1)}>−</button><span>{line.quantity}</span>

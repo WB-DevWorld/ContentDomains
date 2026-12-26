@@ -173,6 +173,20 @@ test('a held order that Medusa has refunded cannot continue and becomes refunded
   assert.equal(done.stage, 'refunded'); assert.equal(Number(done.refund_amount), 100);
 });
 
+test('the last day to collect is told once and follows the shop (M-184)', async () => {
+  const p = await paid(pickup);
+  Object.assign(p.medusa, { fulfillment_status: 'fulfilled', fulfillments: [{ metadata: { cetech_collect_by: '2027-01-31' } }] }); await again();
+  assert.equal(await shop.readBackMedusa(), 1);
+  assert.equal((await shop.order(p.buyer, p.id)).collectBy, '2027-01-31');
+  const told = async () => (await sql.query("SELECT body FROM notifications WHERE event_key=$1", [`shop:ready:${p.id}`])).rows as any[];
+  assert.match((await told())[0].body, /keeps it until 31 January 2027\.$/);
+  await again(); assert.equal(await shop.readBackMedusa(), 0);
+  p.medusa.fulfillments[0].metadata.cetech_collect_by = '2027-02-05'; await again();
+  assert.equal(await shop.readBackMedusa(), 1);
+  assert.equal((await shop.order(p.buyer, p.id)).collectBy, '2027-02-05'); assert.equal((await told()).length, 1);
+  p.medusa.fulfillment_status = 'delivered'; await again(); await shop.readBackMedusa();
+});
+
 test('dispatch, delivery, packing and collection are read back; the member is told once', async () => {
   const d = await paid(delivery); const p = await paid(pickup);
   assert.equal(await shop.readBackMedusa(), 0);

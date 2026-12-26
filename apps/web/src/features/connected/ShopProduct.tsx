@@ -17,7 +17,7 @@ import LengthGuide from "./LengthGuide";
 import ShopGallery from "./ShopGallery";
 import ShopLooks from "./ShopLooks";
 import { conditionOf, factGroups, factsFor, perUnit } from "./shop-facts";
-import { priceAt, stepWords } from "./shop-steps";
+import { priceAt, shownSteps, stepWords } from "./shop-steps";
 import { requestPath } from "./shop-requests";
 import { chooseCurrency, useShopCurrency, withCurrency } from "./shop-currency";
 import { RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopToast, WasPrice, useGuestBag, useGuestBagMove } from "./ShopParts";
@@ -123,6 +123,7 @@ function ProductFor() {
   // M-183: prices for several, of the chosen version or of a product without versions.
   const priced = product.variable ? chosen : product;
   const steps = product.canBuy === false || redirect ? [] : priced?.steps ?? [];
+  const wholesaleFrom = product.canBuy === false || redirect || !sellsHere ? undefined : priced?.wholesaleFrom;
   const eachNow = priced ? priceAt(priced, inBag + amount) : 0;
   // M-182: what the shop does not have enough of can be asked for.
   const soldOut = product.stock <= 0 || Boolean(chosen && chosen.stock <= 0);
@@ -170,8 +171,9 @@ function ProductFor() {
         <small>{product.seller ? "Sold by " : ""}{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
         <h1 id="ms-product-title">{product.title}</h1>
         <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong>{perUnit(product, chosen)}<WasPrice product={product} chosen={chosen} /></p>
-        {steps.length > 0 && <section className="shp-steps" aria-labelledby="shp-steps-title"><h2 id="shp-steps-title">Price by quantity</h2>
-          <dl>{steps.map(step => <div key={step.from} data-now={inBag + amount >= step.from && (step.to === null || inBag + amount <= step.to) || undefined}><dt>{stepWords(step)}</dt><dd>{money(step.price, product.currency)} each</dd></div>)}</dl>
+        {(steps.length > 0 || wholesaleFrom) && <section className="shp-steps" aria-labelledby="shp-steps-title"><h2 id="shp-steps-title">Price by quantity</h2>
+          <dl>{shownSteps(steps, wholesaleFrom).map(step => <div key={step.from} data-now={inBag + amount >= step.from && (step.to === null || inBag + amount <= step.to) || undefined}><dt>{stepWords(step)}</dt><dd>{money(step.price, product.currency)} each</dd></div>)}
+            {wholesaleFrom && <div><dt>{wholesaleFrom.toLocaleString("en-GB")} or more</dt><dd><Link href={requestPath({ productId: itemId ?? product.id, quantity: wholesaleFrom, business: true })}>Ask for a wholesale price</Link></dd></div>}</dl>
         </section>}
         <div className="shp-condition-live" aria-live="polite">{condition && <div className="shp-condition"><strong>{condition.label}{condition.grade && <> · {condition.grade}</>}</strong>{condition.faults && <p>Faults and repairs: {condition.faults}</p>}</div>}</div>
         {settings.dollarsEnabled && <><ShopCurrencyChoice />{!detail.loading && currency !== product.currency && !redirect && <p className="ms-fine" role="status">No dollar price for this yet, so it’s shown in cedis.</p>}</>}
@@ -202,6 +204,9 @@ function ProductFor() {
             <BackInStock product={product} saves={saves} /></>
           : !sellsHere
             ? <p className="ms-stock" role="status">The official shop doesn’t sell in {countryName}. Change your shopping country on the <Link href="/shop/">shop page</Link>.</p>
+            : product.askFirst
+            ? <><p className="ms-stock">Ask the shop before you buy this. It says how you can get it.</p>
+              <div className="ms-buy-row" ref={buyRow}><Link className="ms-primary" href={requestPath({ productId: itemId ?? product.id })}>Ask the shop</Link></div></>
             : <>
               {reason
                 ? <p className={"ms-stock ms-stock-choose" + (/out of stock/.test(reason) ? " ms-stock-out" : "")} role="status">{reason}</p>
@@ -217,12 +222,12 @@ function ProductFor() {
               </div>
               {steps.length > 0 && !reason && room > 0 && <p className="ms-fine" aria-live="polite">{money(eachNow, product.currency)} each for {inBag + amount}{inBag ? ", counting those in your bag" : ""}: {money(Math.round(eachNow * (inBag + amount) * 100) / 100, product.currency)} together.</p>}
             </>}
-        {!redirect && sellsHere && product.canBuy !== false && <p className="shp-ask">{soldOut ? "Need it soon, or a certain number?" : "Need more than the shop has, or buying for a business?"} <Link href={requestPath({ productId: itemId ?? product.id })}>Ask the shop</Link></p>}
+        {!redirect && sellsHere && product.canBuy !== false && (!product.askFirst || product.stock <= 0) && <p className="shp-ask">{soldOut ? "Need it soon, or a certain number?" : "Need more than the shop has, or buying for a business?"} <Link href={requestPath({ productId: itemId ?? product.id })}>Ask the shop</Link></p>}
         <section className="ms-receive" aria-label="Paying, pickup and delivery">
           <h2>Getting your order</h2>
           {redirect ? <p>{product.store?.label} sells, delivers and supports this product on its own site.</p> : <>
             {delivery && <p><strong>{delivery.split(". ")[0]}.</strong> {pricedBeforePayment(product) ? delivery.split(". ").slice(1).join(". ") : "You pay for the goods first; the shop then quotes delivery, which you pay separately. Nothing is dispatched until both are paid, and declining the quote cancels the order with a full goods refund."}</p>}
-            {pickup ? <p><strong>Pickup</strong> at {settings.pickupDesk}, once the shop says your order is ready.</p> : <p><strong>Pickup</strong> is not offered for this item.</p>}
+            {pickup ? <p><strong>{product.pickupOnly ? "Pickup only," : "Pickup"}</strong> at {settings.pickupDesk}, once the shop says your order is ready.</p> : <p><strong>Pickup</strong> is not offered for this item.</p>}
             {!payments.simulated && pricedBeforePayment(product) && <p><strong>Pay by card or Mobile Money</strong> on Paystack’s secure page.</p>}
           </>}
           {!redirect && <p><ReturnsPromise /></p>}
@@ -249,7 +254,7 @@ function ProductFor() {
       <div className="ms-products shp-products">{related.map(p => <ShopCard key={p.id} product={p} inBag={bagged(p.id)} busy={busy} now={now} saves={saves} onAdd={item => void put(item.id, bagged(item.id) + 1, `${item.title} is in your bag.`)} />)}</div>
     </section>}
     <RecentlyViewed except={product.id} />
-    {!redirect && product.canBuy !== false && product.stock > 0 && sellsHere && <BuyBar watch={buyRow}>
+    {!redirect && product.canBuy !== false && !product.askFirst && product.stock > 0 && sellsHere && <BuyBar watch={buyRow}>
       <span><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}{perUnit(product, chosen)}</strong><small>{chosen ? attributes.map(a => chosen.attributes[a.name]).join(", ") : product.title}</small></span>
       {reason ? <button type="button" className="ms-primary" onClick={() => { const first = document.querySelector<HTMLElement>(".ms-options input:checked, .ms-options input:not(:disabled)"); first?.focus({ preventScroll: true }); document.querySelector(".ms-options")?.scrollIntoView({ block: "center", behavior: "instant" }); }}>Choose options</button>
         : <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(false)}>{room <= 0 ? "All in your bag" : "Add to bag"}</button>}

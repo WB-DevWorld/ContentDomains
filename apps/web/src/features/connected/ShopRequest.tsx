@@ -23,16 +23,16 @@ type About = { product: Product; selected?: string | null };
 export default function ShopRequest() {
   const query = useSearchParams();
   // Another product or search word is another form.
-  return <RequestFor key={useViewerKey() + "|" + query.toString()} productId={query.get("product") ?? ""} words={query.get("title") ?? ""} wanted={query.get("quantity") ?? ""} />;
+  return <RequestFor key={useViewerKey() + "|" + query.toString()} productId={query.get("product") ?? ""} words={query.get("title") ?? ""} wanted={query.get("quantity") ?? ""} business={query.get("business") === "1"} />;
 }
-function RequestFor({ productId, words, wanted }: { productId: string; words: string; wanted: string }) {
+function RequestFor({ productId, words, wanted, business }: { business: boolean; productId: string; words: string; wanted: string }) {
   const { session, status } = useSession();
   const mine = useResource<{ requests: Request[] }>(session ? "/api/shop/requests" : null, viewerScope(session));
   const about = useResource<About>(session && productId ? shopProductPath(productId) : null, "shop");
   const [changed, setChanged] = useState<Request[] | null>(null);
   const [title, setTitle] = useState(words.slice(0, 200));
   const [quantity, setQuantity] = useState(wanted || (productId ? "" : "1"));
-  const [forBusiness, setForBusiness] = useState(false);
+  const [forBusiness, setForBusiness] = useState(business);
   const [neededBy, setNeededBy] = useState("");
   const [area, setArea] = useState("");
   const [details, setDetails] = useState("");

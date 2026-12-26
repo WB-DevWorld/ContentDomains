@@ -111,8 +111,10 @@ function checkProduction(){
  const r2=['R2_ENDPOINT','R2_BUCKET','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','MATLAO_MEDIA_PUBLIC_BASE_URL'];
  if(r2.some(k=>env[k])&&!r2.every(set))problems.push('Set all of '+r2.join(', ')+' or none');
  if(set('MATLAO_MEDIA_PUBLIC_BASE_URL')){try{if(new URL(env.MATLAO_MEDIA_PUBLIC_BASE_URL).protocol!=='https:')throw 0;}catch{problems.push('MATLAO_MEDIA_PUBLIC_BASE_URL must be an https URL');}}
+ // Sending members' requests to purchasing (M-184) needs both the address and the login.
+ if(Boolean(env.MATLAO_PURCHASING_URL)!==Boolean(env.MATLAO_PURCHASING_LOGIN))problems.push('Set both MATLAO_PURCHASING_URL and MATLAO_PURCHASING_LOGIN, or neither');
  // Nothing may point at staging: hosts, buckets, shop or identity.
- for(const k of ['APP_ORIGIN','ACCESSLOBBY_ISSUER','ACCESSLOBBY_API_URL','ACCESSLOBBY_ACCOUNT_URL','B2_BUCKET','R2_BUCKET','MATLAO_MEDIA_PUBLIC_BASE_URL','MATLAO_BACKUP_S3_BUCKET','MATLAO_BACKUP_S3_PREFIX','MATLAO_MEDIA_COPY_S3_BUCKET','WOOCOMMERCE_URL','MATLAO_SHOP_STORES','MATLAO_MAIL_FROM'])
+ for(const k of ['APP_ORIGIN','ACCESSLOBBY_ISSUER','ACCESSLOBBY_API_URL','ACCESSLOBBY_ACCOUNT_URL','B2_BUCKET','R2_BUCKET','MATLAO_MEDIA_PUBLIC_BASE_URL','MATLAO_BACKUP_S3_BUCKET','MATLAO_BACKUP_S3_PREFIX','MATLAO_MEDIA_COPY_S3_BUCKET','WOOCOMMERCE_URL','MATLAO_SHOP_STORES','MATLAO_PURCHASING_URL','MATLAO_MAIL_FROM'])
   if(env[k]&&/staging|localhost|127\.0\.0\.1/i.test(env[k]))problems.push(k+' points at staging or a local address');
  for(const k of ['MATLAO_TRAEFIK_ENABLE','AUTH_TRUST_CF_CONNECTING_IP'])if(env[k]!==undefined&&env[k]!==''&&!['true','false'].includes(env[k]))problems.push(k+' must be true or false');
 }
