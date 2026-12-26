@@ -893,6 +893,24 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       await login();
       assert.deepEqual(await stored(), { email: 'new@example.test', display_name: 'Ama K. Mensah' });
       assert.equal(await personal(), 'Ama the Baker');
+      // An email address is never shown as somebody's name (AccessLobby's usernames become email addresses).
+      const own = async () => (await db.query<{ own: string; shown: string }>(
+        'SELECT i.display_name AS own, a.display_name AS shown FROM identities i JOIN accounts a ON a.id=i.account_id WHERE i.subject=$1', [subject])).rows[0]!;
+      subject = 'person-without-name'; personId = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+      idClaims = { email: 'nameless@example.test', name: undefined, preferred_username: 'nameless@example.test' };
+      await login();
+      assert.deepEqual(await own(), { own: 'Matlao member', shown: 'Matlao member' });
+      idClaims = { email: 'nameless@example.test', name: 'nameless@example.test', preferred_username: 'kofi_b' };
+      await login();
+      assert.deepEqual(await own(), { own: 'kofi_b', shown: 'kofi_b' });
+      // A later sign-in without a name keeps the one they had; an address stored earlier goes.
+      idClaims = { email: 'nameless@example.test', name: undefined, preferred_username: 'nameless@example.test' };
+      await login();
+      assert.deepEqual(await own(), { own: 'kofi_b', shown: 'kofi_b' });
+      await db.query("UPDATE accounts SET display_name='nameless@example.test' WHERE id=(SELECT account_id FROM identities WHERE subject=$1)", [subject]);
+      await db.query("UPDATE identities SET display_name='nameless@example.test' WHERE subject=$1", [subject]);
+      await login();
+      assert.deepEqual(await own(), { own: 'Matlao member', shown: 'Matlao member' });
       // A new person still needs a confirmed address before Matlao creates an account.
       subject = 'person-unconfirmed'; personId = '7e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b';
       idClaims = { email: 'fresh@example.test', email_verified: false };

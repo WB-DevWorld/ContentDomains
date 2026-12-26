@@ -2291,3 +2291,12 @@ The owner asked for everything that does not need them to be finished. These are
 ### M-178 addendum · 25 December 2026 · The WhatsApp line in the privacy notice
 
 **Authority:** the owner chose "Yes, add it" at 22:55 UTC on a question that showed the exact words. Section 3 of the privacy notice now says that a WhatsApp number is for the shop about an order and for clients who paid to book the member, is never on posts or profiles, and can be removed any time. The condition above that kept M-178 off matlao.com is met; a release there still needs the owner's typed approval. The notice is version 1.1 (M-177 raised it in the same package) and its date stays 26 December 2026; if an earlier version is in force on matlao.com before this line is, change the date in that release.
+
+### M-109 addendum · 26 December 2026 · An email address is never a member's name
+
+**Authority:** agent choice, open to change; it protects a private address and changes nothing else about names.
+
+- **Fault, found before it could happen.** Without a `name` from AccessLobby, Matlao used `preferred_username` as the name everyone sees, and set it again at each sign-in. AccessLobby told all teams on 26 December that this field will hold the email address.
+- **Decision.** Text that holds an email address is not taken as a name, from either field. A sign-in without a usable name keeps the name the person had; when there is none, or it is an email address, "Matlao member" is shown. A name the member or staff set is never touched.
+- **Unchanged:** people are recognised by `iss` and `sub`.
+- **Alternative left out:** ignoring `preferred_username` altogether. Accounts with an ordinary username and no name would have lost it.

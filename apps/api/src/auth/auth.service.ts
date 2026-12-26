@@ -13,7 +13,7 @@ import {
   safeReturnTo, seal, sessionCookieName, signedOutCookieName, SIGNED_OUT_SECONDS, unseal,
 } from './auth.crypto.js';
 import {
-  AccessLobbyClient, passwordOnly, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type SharedOrganizations, type VerifiedLogin,
+  AccessLobbyClient, NO_NAME, passwordOnly, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type SharedOrganizations, type VerifiedLogin,
 } from './accesslobby.client.js';
 import { accessLobbyPage } from '../account-links.js';
 import { holdSuspended, liftSuspension, lockPerson } from './suspension.js';
@@ -304,16 +304,18 @@ export class AuthService {
           identityId = existing.id;
           accountId = existing.account_id;
           if (!await liftSuspension(tx, accountId, startedAt)) throw new SignInRefused('AccessLobby did not admit this sign-in', 'suspended');
+          // A sign-in without a name keeps the name the person had, unless that is an email address.
+          const takesName = login!.displayName === NO_NAME ? "display_name ~ '[^[:space:]@]@[^[:space:]@]'" : 'true';
           // Keep AccessLobby's name and email current (invoices go to the stored address).
           // Only a confirmed address replaces the stored one, and the row is written only
           // when something changed, so a normal sign-in costs no extra write.
           await tx.query(
-            'UPDATE identities SET display_name=$2, email=CASE WHEN $4 THEN $3 ELSE email END ' +
-            'WHERE id=$1 AND (display_name IS DISTINCT FROM $2 OR ($4 AND email IS DISTINCT FROM $3))',
+            `UPDATE identities SET display_name=CASE WHEN ${takesName} THEN $2 ELSE display_name END, email=CASE WHEN $4 THEN $3 ELSE email END ` +
+            `WHERE id=$1 AND ((${takesName} AND display_name IS DISTINCT FROM $2) OR ($4 AND email IS DISTINCT FROM $3))`,
             [identityId, login!.displayName, login!.email ?? null, login!.emailVerified]);
           // The personal Matlao name follows AccessLobby until the member or staff set one (M-109).
           await tx.query(
-            "UPDATE accounts SET display_name=$2 WHERE id=$1 AND kind='personal' AND display_name_source='accesslobby' AND display_name IS DISTINCT FROM $2",
+            `UPDATE accounts SET display_name=$2 WHERE id=$1 AND kind='personal' AND display_name_source='accesslobby' AND display_name IS DISTINCT FROM $2 AND ${takesName}`,
             [accountId, login!.displayName]);
           // M-129: an account from before countries learns its network country once; the
           // member's own choice is never overwritten. No write when nothing is missing.

@@ -20,6 +20,9 @@ interface Discovery {
   end_session_endpoint?: string;
   grant_types_supported?: string[];
 }
+/** The name of somebody whose sign-in brings no name that others may see. */
+export const NO_NAME = 'Matlao member';
+const EMAIL_IN_TEXT = /[^\s@]@[^\s@]/;
 export interface VerifiedLogin {
   subject: string;
   sid: string;
@@ -247,12 +250,14 @@ export class AccessLobbyClient {
           (id.auth_time !== undefined && id.auth_time !== binding.authTime)))) {
       throw new ProviderRejected('Identity claims do not meet the client contract');
     }
-    const displayName = [id.name, id.preferred_username].find(x => typeof x === 'string' && x.trim().length > 0);
+    // Everyone sees this name, so an email address is never one. AccessLobby's usernames become
+    // email addresses (its PR 399), and a person may type one as their name.
+    const displayName = [id.name, id.preferred_username].find(x => typeof x === 'string' && x.trim().length > 0 && !EMAIL_IN_TEXT.test(x));
     const normalizedName = typeof displayName === 'string'
       ? displayName.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 160) : '';
     return {
       subject: id.sub, sid: id.sid, issuedAt: id.iat, expiresAt: Math.min(id.exp, access.exp),
-      displayName: normalizedName || 'Matlao member',
+      displayName: normalizedName || NO_NAME,
       email: text(id.email, 254) ? id.email : undefined,
       // 14 Dec 2026: an unverified address no longer refuses the sign-in. Changing the
       // email in AccessLobby marks the new one unverified at once, and refusing then
