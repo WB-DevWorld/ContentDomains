@@ -35,9 +35,11 @@ test('a maker removes a wrong upload from the post, and an older one from the li
   expect(await statusOf('wrong.jpg')).toBe('deleted');
 
   // Older files do need it, and Delete works once it is entered.
-  await db.query("UPDATE media_assets SET created_at=now()-interval '2 days' WHERE account_id=$1 AND file_name='right.jpg'", [accountId]);
+  await db.query("UPDATE media_assets SET created_at=now()-interval '2 days',byte_length=50000000 WHERE account_id=$1 AND file_name='right.jpg'", [accountId]);
   await page.goto('/library/');
   await page.getByRole('button', { name: 'Delete right.jpg' }).click();
+  const used = page.getByRole('region', { name: 'Storage' });
+  await expect(used).toContainText(/^(48|50) MB of/);
   const older = page.getByRole('group', { name: 'Delete right.jpg' });
   await older.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(older.getByRole('button', { name: 'Confirm it’s you' })).toBeInViewport();
@@ -48,6 +50,8 @@ test('a maker removes a wrong upload from the post, and an older one from the li
   await expect(older.getByText('You’re signed in again.')).toBeVisible();
   await older.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByText('right.jpg was deleted.')).toBeVisible();
+  // Its storage comes back in the meter without a reload (EA-178).
+  await expect(used).toContainText(/^0 MB of/);
   expect(await statusOf('right.jpg')).toBe('deleted');
 });
 

@@ -161,7 +161,7 @@ export class MediaService {
      return {asset:a,reused:true};
     }
    }
-   // A deleted file gives its space back at once (EA-178): its objects are deleted or queued.
+   // A deleted file gives its space back at once (EA-178): clearing the store is a separate step.
    // A failed or expired reservation may still retain an incoming object or a
    // server-copied original. Release capacity only after verified object cleanup
    // removes the retained record; changing its processing state is not deletion.

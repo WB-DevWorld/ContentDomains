@@ -97,7 +97,7 @@ function AdminShopContent() {
 
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Shop</h1>
-      <p>Orders that need a step and hidden products{admin ? ", where the official shop sells, delivery and pickup, and FLAIROC links" : ""}. Products, prices and stock are managed in WooCommerce. {admin ? "Settings changes need a recent password. " : ""}What you do is recorded under your name.</p></div>
+      <p>Orders that need a step and hidden products{admin ? ", where the official shop sells, delivery and pickup, and FLAIROC links" : ""}. Products, prices and stock are managed in WooCommerce. {admin ? "Settings changes need you to confirm it’s you. " : ""}What you do is recorded under your name.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {receipt && <p className="mb-notice" role="status">{receipt}</p>}
