@@ -16,8 +16,8 @@ being signed in, and a staff session ends (401) once that time passes.
 DELETE /posts/:id, /collections/:id and /media/:id, and PUT /admin/users/:id/plan and
 /admin/managed-accounts/:id/plan need a password entry within REAUTH_MAX_AGE_SECONDS;
 otherwise they return 403 {error:"reauth_required"} and change nothing. One exception (M-186):
-DELETE /media/:id of a file added in the last 24 hours that was never on a post, a product or
-service, or a profile picture needs only the sign-in.
+DELETE /media/:id of a file added in the last 24 hours that was never on a post, and is not on a
+product, service or profile now, needs only the sign-in.
 GET /auth/me returns 401 for anonymous requests, or:
 
 ```json
@@ -92,7 +92,8 @@ qualification, original absolute deadline, one-use credential claims and fallbac
 ## Library
 
 - GET /media?cursor= -> {items: MediaItem[], nextCursor}, own account only,
-  newest first in pages of 200. nextCursor is null on the last page.
+  newest first in pages of 200. nextCursor is null on the last page. usedElsewhere is
+  true for a profile picture or a file on an active product or service (M-186).
 - POST /media/uploads with {kind,fileName,contentType,byteLength,clientRequestId?}
   -> {id,uploadUrl,headers,expiresInSeconds}.
   New clients retain a stable UUID before sending. Repeating that account-scoped

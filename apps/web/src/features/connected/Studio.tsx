@@ -343,7 +343,11 @@ function StudioContent() {
   function fileDeleted(item: MediaItem) {
     setRemoving("");
     setMediaIds(ids => ids.filter(id => id !== item.id));
-    setNarrationId(current => current === item.id ? "" : current);
+    if (item.id === narrationId) {
+      setNarrationId("");
+      // The exact words belonged to that recording and must not be shown with the next one.
+      changeDetails({ transcript: "" });
+    }
     setAdded(items => items.filter(other => other.id !== item.id));
     setGone(ids => [...ids, item.id]);
     setMediaNote("");
@@ -430,7 +434,7 @@ function StudioContent() {
   }, [step]);
   function go(next: number) {
     if (next > step && !passable.slice(0, next).every(Boolean)) { setStepProblem(stepMessages[passable.findIndex(done => !done)] ?? ""); return; }
-    setStepProblem(""); moved.current = true; setStep(next);
+    setStepProblem(""); moved.current = true; setStep(next); setRemoving("");
   }
   // Nothing chosen means the member's own "My work", which the server makes with a first post.
   const ownWork = ownWorkCollection(options);
@@ -537,7 +541,7 @@ function StudioContent() {
         </details>}
       </section>
       <section className="ct-form-section st-card" hidden={step !== 1}><div className="ct-step-heading"><span>02</span><div><h2 id="studio-step-1" tabIndex={-1}>Tell the story</h2><p>{curated ? `Narration is optional for curated accounts. If you add one, it must be at least ${minimum} seconds.` : `Add a separate spoken explanation of at least ${minimum} seconds.`}</p></div></div>
-        <NarrationRecorder key={"voice-" + round} minimum={minimum} chosenId={narrationId} onUploaded={item => arrived(item, true)} onActivity={setVoiceActivity} />
+        <NarrationRecorder key={"voice-" + round} minimum={minimum} chosenId={narrationId} deletedIds={gone} onUploaded={item => arrived(item, true)} onActivity={setVoiceActivity} />
         <div className="st-or" aria-hidden="true"><span>or</span></div>
         <label className="ct-field">Choose a recording from your library<select value={narrationId} onChange={event => changeNarration(event.target.value)} required={!curated}><option value="">{curated ? "No narration" : "Choose a new audio recording"}</option>{available.filter(item => item.kind === "audio" && !item.usedAsNarration).map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
         {knownTooShort && <p className="ct-error-text" role="alert">This recording is shorter than {minimum} seconds. Choose a longer explanation.</p>}

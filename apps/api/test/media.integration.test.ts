@@ -254,6 +254,7 @@ test('media custody, private source authorization, retained quotas and worker fe
       const photo = await asset(owner), narration = await asset(owner, { kind: 'audio' });
       const was = await post(owner, narration, [photo], 'published', 'public');
       await db.query("UPDATE posts SET status='deleted' WHERE id=$1", [was.id]);
+      assert.deepEqual((await media.list(req(owner))).items.filter((item: any) => item.usedElsewhere).map((item: any) => item.id), [portrait]);
       for (const id of [aged, portrait, photo, narration]) {
         await assert.rejects(media.remove(old(owner), id), needsPassword);
         assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [id])).rows[0].status, 'ready');
@@ -272,6 +273,9 @@ test('media custody, private source authorization, retained quotas and worker fe
       assert.deepEqual(await media.remove(req(owner), photo), { deleted: true });
       await assert.rejects(withJobLease(database as any, running as any, async () => assert.fail('the lease must be gone')), LostJobLease);
       assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [photo])).rows[0].status, 'deleted');
+      // The copies that worker may have made are removed later even if it stops now.
+      assert.deepEqual((await db.query('SELECT object_key FROM storage_deletions WHERE object_key LIKE $1 ORDER BY 1', ['%' + running.lease_token + '%'])).rows.map((row: any) => row.object_key),
+        ['-og.jpg', '-sm.webp', '.webp'].map(end => `rendered/${owner}/${photo}/${running.lease_token}${end}`));
       const waiting = await asset(owner, { status: 'pending' });
       await assert.rejects(media.remove(req(owner), waiting), /not finished uploading/);
     } finally { storage.restore(); }

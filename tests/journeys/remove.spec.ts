@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { accountOf, db, expect, test, unique } from './fixtures.ts';
+import { accountOf, db, expect, signIn, test, unique } from './fixtures.ts';
 
 const look = readFileSync(new URL('./files/look.jpg', import.meta.url));
 
@@ -47,4 +47,42 @@ test('a maker removes a wrong upload from the post, and an older one from the li
   await window.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByText('right.jpg was deleted.')).toBeVisible();
   expect(await statusOf('right.jpg')).toBe('deleted');
+});
+
+// A question left open is not an order: only the password entered for a file deletes that file.
+test('a password entered for something else deletes nothing', async ({ open }) => {
+  const maker = unique('Akos Maker');
+  const page = await open(maker, '/library/');
+  const accountId = await accountOf(maker);
+  const left = async () => (await db.query("SELECT file_name FROM media_assets WHERE account_id=$1 AND status<>'deleted' ORDER BY 1", [accountId])).rows.map(row => row.file_name);
+  await page.locator('input[type=file][aria-label]').first().setInputFiles(['one.jpg', 'two.jpg', 'three.jpg'].map(name => ({ name, mimeType: 'image/jpeg', buffer: look })));
+  await expect(page.getByRole('button', { name: 'Delete three.jpg' })).toBeVisible();
+  await db.query("UPDATE media_assets SET created_at=now()-interval '2 days' WHERE account_id=$1", [accountId]);
+  await db.query('UPDATE auth_sessions SET provider_auth_time=provider_auth_time-86400 WHERE active_account_id=$1', [accountId]);
+  const ask = async (name: string) => {
+    await page.getByRole('button', { name: 'Delete ' + name }).click();
+    const question = page.getByRole('group', { name: 'Delete ' + name });
+    await question.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(question.getByRole('button', { name: 'Enter password' })).toBeVisible();
+    return question;
+  };
+  const one = await ask('one.jpg');
+  const two = await ask('two.jpg');
+  const [window] = await Promise.all([page.waitForEvent('popup'), two.getByRole('button', { name: 'Enter password' }).click()]);
+  await window.getByLabel('Who is signing in?').fill(maker);
+  await window.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText('two.jpg was deleted.')).toBeVisible();
+  // The other question is asked anew, and nothing else has gone.
+  await expect(one.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+  expect(await left()).toEqual(['one.jpg', 'three.jpg']);
+
+  // A sign-in in another tab, for its own reasons.
+  await db.query('UPDATE auth_sessions SET provider_auth_time=provider_auth_time-86400 WHERE active_account_id=$1', [accountId]);
+  const three = await ask('three.jpg');
+  const other = await page.context().newPage();
+  await signIn(other, maker);
+  await other.close();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(three.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+  expect(await left()).toEqual(['one.jpg', 'three.jpg']);
 });

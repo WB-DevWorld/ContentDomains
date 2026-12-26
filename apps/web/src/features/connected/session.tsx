@@ -14,7 +14,9 @@ import {
 type PasswordCheck = "idle" | "needed" | "done";
 type SessionContext = SessionState & {
   refresh(): void;
-  reauthenticate(options?: { password?: boolean }): void;
+  reauthenticate(options?: { password?: boolean; /** The question that needs the password; only it may act on the answer (M-186). */ asker?: string }): void;
+  /** The question whose password window was just completed. */
+  confirmedAsker: string;
   passwordCheck: PasswordCheck;
   dismissPasswordCheck(): void;
   reauthenticating: boolean;
@@ -25,10 +27,10 @@ type SessionContext = SessionState & {
 export const signInPart = (token: string | null | undefined) => token?.split(".")[0] ?? null;
 const completionPath = "/auth-complete/";
 const Context = createContext<SessionContext>({
-  ...initialSessionState, refresh() {}, reauthenticate() {}, passwordCheck: "idle", dismissPasswordCheck() {}, reauthenticating: false,
+  ...initialSessionState, refresh() {}, reauthenticate() {}, passwordCheck: "idle", dismissPasswordCheck() {}, confirmedAsker: "", reauthenticating: false,
   reauthenticationError: "", reauthenticationUrl: signInPath(completionPath),
 });
-type PendingSignIn = { popup: Window | null; attempt: string; started: number; previousCsrf: string | null };
+type PendingSignIn = { popup: Window | null; attempt: string; started: number; previousCsrf: string | null; asker: string };
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState(initialSessionState);
@@ -37,11 +39,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [reauthenticationUrl, setReauthenticationUrl] = useState(signInPath(completionPath));
   const [passwordCheck, setPasswordCheck] = useState<PasswordCheck>("idle");
   const dismissPasswordCheck = useCallback(() => setPasswordCheck("idle"), []);
+  const [confirmedAsker, setConfirmedAsker] = useState("");
   const monitor = useRef<ReturnType<typeof createSessionMonitor> | null>(null);
   const pendingSignIn = useRef<PendingSignIn | null>(null);
   const firstLoad = useRef(true);
   const refresh = useCallback(() => { void monitor.current?.refresh(true); }, []);
-  const reauthenticate = useCallback((options?: { password?: boolean }) => {
+  const reauthenticate = useCallback((options?: { password?: boolean; asker?: string }) => {
+    setConfirmedAsker("");
+    // The latest question asked is the one that is answered.
+    if (pendingSignIn.current) pendingSignIn.current.asker = options?.asker ?? "";
     if (pendingSignIn.current) {
       try {
         if (pendingSignIn.current.popup && !pendingSignIn.current.popup.closed) {
@@ -59,7 +65,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try { popup = window.open(url, "_blank", "popup,width=540,height=720"); }
     catch { /* The separate-tab link remains available. */ }
     pendingSignIn.current = {
-      popup, attempt, started: Date.now(), previousCsrf: monitor.current?.getState().session?.csrfToken ?? null,
+      popup, attempt, started: Date.now(), previousCsrf: monitor.current?.getState().session?.csrfToken ?? null, asker: options?.asker ?? "",
     };
     setReauthenticating(true);
     if (!popup) setReauthenticationError("The sign-in window could not be opened. Use the link below to sign in in a new tab, then return here.");
@@ -92,6 +98,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const pending = pendingSignIn.current;
         if (pending && next.status === "authenticated" && signInPart(next.session?.csrfToken) !== signInPart(pending.previousCsrf)) {
           pendingSignIn.current = null;
+          setConfirmedAsker(pending.asker);
           setReauthenticating(false);
           setReauthenticationError("");
           setPasswordCheck(current => current === "needed" ? "done" : current);
@@ -180,7 +187,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [state.session]);
 
-  return <Context.Provider value={{ ...state, refresh, reauthenticate, passwordCheck, dismissPasswordCheck, reauthenticating, reauthenticationError, reauthenticationUrl }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ ...state, refresh, reauthenticate, passwordCheck, dismissPasswordCheck, confirmedAsker, reauthenticating, reauthenticationError, reauthenticationUrl }}>{children}</Context.Provider>;
 }
 
 /** Shown when the server asks for the password again before a sensitive action (M-045). */
@@ -189,9 +196,14 @@ export function PasswordCheckNotice() {
   // The button that needs the password is often far down the page, so bring the question into view.
   const notice = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (passwordCheck !== "needed") return;
-    notice.current?.scrollIntoView({ block: "center" });
-    notice.current?.focus({ preventScroll: true });
+    const show = () => {
+      notice.current?.scrollIntoView({ block: "center" });
+      notice.current?.focus({ preventScroll: true });
+    };
+    if (passwordCheck === "needed") show();
+    // Asked again while the notice still stands: it has not changed, but the person is elsewhere.
+    window.addEventListener("matlao:password-check", show);
+    return () => window.removeEventListener("matlao:password-check", show);
   }, [passwordCheck]);
   if (passwordCheck === "idle") return null;
   if (passwordCheck === "done") return <div className="ct-password-check" role="status">

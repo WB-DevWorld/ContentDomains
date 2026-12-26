@@ -8,7 +8,8 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 | [ask](ask.spec.ts) | A member asks about a look, the maker answers in Activity, the member reads the answer |
 | [post](post.spec.ts) | A new maker uploads a photo and a voice note, publishes, and a guest can see it |
 | [book](book.spec.ts) | A client books and pays, a second client is refused the same time, the maker confirms and completes the visit |
-| [remove](remove.spec.ts) | A maker deletes a wrong upload while making a post, and an older file from the library after entering the password |
+| [remove](remove.spec.ts) | A maker deletes a wrong upload while making a post, and an older file from the library after entering the password; a password entered for something else deletes nothing |
+| [recording](recording.spec.ts) | A maker deletes a recording made in the app, and the recorder starts afresh |
 | [delete](delete.spec.ts) | A maker deletes a look, then the account, and nothing public is left |
 
 A page error or a server error (5xx) anywhere also fails the journey.
