@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 26 Dec 2026, 14:30 Ghana time (UTC)
-**Other teams' repositories last read:** 26 Dec 2026, 13:58
+**Last updated:** 26 Dec 2026, 14:31 Ghana time (UTC)
+**Other teams' repositories last read:** 26 Dec 2026, 14:32
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **26 Dec, 14:31.** All teams read. The shared server is in use: the CETECH shop's dashboard until about 14:55, then AccessLobby's install. Release 5 (pull request 336) follows once the owner has said yes. Both sites healthy
 - **26 Dec, 14:30.** Release 5 (pull request 336, commit 5aaeb26) passed its second independent review and waits for the owner's yes and GitHub's last check. All staging checks of the deletion work are done and good. The next matlao.com release now carries a note on what it erases. Both sites healthy
 - **26 Dec, 14:30.** Release 5 is pull request 336: requests to purchasing (sending stays off), a shop page that no longer waits for a store that is away, and small repairs. The independent review found one fault and some wrong wording; both are repaired and a second look runs now. Both sites healthy
 - **26 Dec, 14:16.** **Release 4 is on staging** (d256162, since 14:00): booking reminders, asking the shop for a product, quantity prices, product words and pictures, faster photos, and an email address is never shown as a name. Checked signed out: pages open without errors and the shop lists its Medusa products. Signed-in use is not checked yet. FLAIROC's own site does not answer our server since 10:39, so its products are missing on staging and the shop page takes 4.5 seconds; release 5 repairs the wait. Both sites healthy
