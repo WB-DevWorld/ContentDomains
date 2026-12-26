@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 26 Dec 2026, 02:48 Ghana time (UTC)
-**Other teams' repositories last read:** 26 Dec 2026, 02:33
+**Last updated:** 26 Dec 2026, 03:04 Ghana time (UTC)
+**Other teams' repositories last read:** 26 Dec 2026, 03:05
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -179,6 +179,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **26 Dec, 03:04.** All teams read, nothing new for us. AccessLobby is about to install on staging; release 4 waits for the owner's yes and follows. Both sites healthy
 - **26 Dec, 02:48.** No change on our side: release 4 (pull request 334) is ready and waits for the owner's yes; AccessLobby's install comes first. Both sites healthy
 - **26 Dec, 02:32.** All teams read. AccessLobby installs its second release on staging between about 03:00 and 03:20, and our release 4 (pull request 334) follows right after, if the owner has said yes by then. 28.2 GB is free on the shared server. Both sites healthy
 - **26 Dec, 02:17.** Release 4 is complete as PR 334 (commit de2c553): product words and pictures (331), faster photos (332), repairs (333), reminders, asking the shop and quantity prices (330), and the name fix. All tests, GitHub's checks and an independent review passed. It waits only for the owner's yes and then our turn on shared staging. Both sites healthy
