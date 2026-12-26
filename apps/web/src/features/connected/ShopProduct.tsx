@@ -9,7 +9,7 @@ import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { useStillHere, useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
-import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product } from "./shop-catalog";
+import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product, type ShopLink } from "./shop-catalog";
 import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, type Choice } from "./shop-helpers";
 import ProductReviews from "./ProductReviews";
 import { CompareProduct, isCompareMessage } from "./ShopCompare";
@@ -220,6 +220,8 @@ function ProductFor() {
         {groups.length > 0 && <section className="shp-facts-list" aria-labelledby="shp-facts-title"><h2 id="shp-facts-title">Specifications</h2>
           {groups.map(group => <div key={group.name}>{group.name && <h3>{group.name}</h3>}<dl className="ms-specs">{group.facts.map(fact => <div key={fact.code}><dt>{fact.name}</dt><dd>{fact.options.join(", ")}</dd></div>)}</dl></div>)}
         </section>}
+        {product.documents?.length ? <ProductLinks title="Manuals and documents" links={product.documents} /> : null}
+        {product.videos?.length ? <ProductLinks title="Videos" links={product.videos} /> : null}
         {(specAttributes.length > 0 || sku || Boolean(product.categories?.length)) && <dl className="ms-specs">
           {specAttributes.map(a => <div key={a.name}><dt>{a.name}</dt><dd>{a.options.join(", ")}</dd></div>)}
           {Boolean(product.categories?.length) && <div><dt>Category</dt><dd>{product.categories!.map((c, i) => <span key={c}>{i > 0 && ", "}<Link href={"/shop/?category=" + encodeURIComponent(c)}>{c}</Link></span>)}</dd></div>}
@@ -241,6 +243,11 @@ function ProductFor() {
     </BuyBar>}
     <ShopToast message={status} onClose={() => setStatus("")}>{isCompareMessage(status) ? <Link href="/shop/compare/">Compare</Link> : isSavedMessage(status) ? <Link href="/shop/saved/">See saved</Link> : status.includes("in your bag") || status.includes("to your bag") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>
   </div>;
+}
+
+/** M-181: files and videos the shop's staff put with the product. They open on their own page, so this one stays. */
+function ProductLinks({ title, links }: { title: string; links: ShopLink[] }) {
+  return <section className="shp-links"><h2>{title}</h2><ul>{links.map(link => <li key={link.url}><a href={link.url} target="_blank" rel="noopener noreferrer">{link.title} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a>{link.kind && <small>{link.kind}</small>}</li>)}</ul></section>;
 }
 
 /** On phones, the price and the button stay within reach once the main button has scrolled away (M-144). */
