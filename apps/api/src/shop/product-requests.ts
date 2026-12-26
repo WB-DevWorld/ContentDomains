@@ -6,7 +6,8 @@ import type { DatabaseService, SqlClient } from '../database.js';
 import { loadShopSettings } from './shop-settings.js';
 import { medusaIds, requirePartnerToken } from './shop-hides.js';
 import { isProductId, storeOf } from './saves.js';
-import { findPurchasable, type Product, type ShopService } from './shop.service.js';
+import { Purchasing } from './purchasing.js';
+import { buyableStock, findPurchasable, type Product, type ShopService } from './shop.service.js';
 
 // Asking the shop for something it does not have, or not enough of (M-182). Equal requests are
 // added up by topic, so staff and the purchasing team see demand, not a pile of messages. The
@@ -27,7 +28,7 @@ type Row = {
   id: string; account_id: string; topic: string; product_id: string | null; title: string; details: string | null; quantity: number; for_business: boolean;
   area: string | null; needed_by: Date | string | null; status: Status; answer: string | null; created_at: Date | string; updated_at: Date | string;
 };
-type Item = { title: string; stock: number; sku: string | null; options: string };
+type Item = { title: string; stock: number; sku: string | null; options: string; /** Bought on another shop's own site, whose codes purchasing does not know. */ elsewhere: boolean; askFirst: boolean };
 
 const line = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/[\s\u0000]+/g, ' ').trim().slice(0, max) : '');
 const iso = (value: Date | string) => new Date(value).toISOString();
@@ -39,16 +40,24 @@ export const wordsTopic = (title: string) => 'w:' + title.toLowerCase().normaliz
 /** The thing behind an id: one product, one version of it, or a product whose version was not chosen. */
 function itemOf(products: Product[], id: string): Item | null {
   const one = findPurchasable(products, id);
-  if (one) return { title: one.title, stock: one.stock, sku: one.variation?.sku ?? one.product.sku, options: one.options };
+  const about = (product: Product) => ({ elsewhere: product.store?.mode === 'redirect', askFirst: product.askFirst === true });
+  if (one) return { title: one.title, stock: buyableStock(one), sku: one.variation?.sku ?? one.product.sku, options: one.options, ...about(one.product) };
   const whole = products.find((p) => p.id === id);
   // No version was chosen: the number has to be there in one version, not spread over all.
-  return whole ? { title: whole.title, stock: Math.max(0, ...(whole.variations ?? []).map((v) => v.stock)), sku: whole.sku, options: '' } : null;
+  return whole ? { title: whole.title, stock: whole.askFirst ? 0 : Math.max(0, ...(whole.variations ?? []).map((v) => v.stock)), sku: whole.sku, options: '', ...about(whole) } : null;
 }
 
 const view = (row: Row) => ({
   id: row.id, productId: row.product_id, title: row.title, details: row.details, quantity: Number(row.quantity), forBusiness: row.for_business, area: row.area,
   neededBy: day(row.needed_by), status: row.status, answer: row.answer, askedAt: iso(row.created_at), updatedAt: iso(row.updated_at),
 });
+
+/** One wish that still waits. fresh: purchasing may hear of it now; otherwise only a line that already covers it goes on. */
+export type Wish = { id: string; quantity: number; business: boolean; neededBy: string | null; fresh: boolean };
+/** What people wait for, of one thing. sku is null for something the shop has no code for. */
+export type Demand = { key: string; title: string; sku: string | null; wishes: Wish[] };
+
+const AWAY = 'This product’s shop can’t be reached just now. Please try again.';
 
 export class ProductRequests {
   constructor(private readonly db: DatabaseService, private readonly shop: Pick<ShopService, 'products'>, private readonly now: () => number = Date.now) {}
@@ -70,15 +79,19 @@ export class ProductRequests {
     let short = false;
     if (body.productId !== undefined && body.productId !== null) {
       if (!isProductId(body.productId)) throw new BadRequestException('Choose a product.');
-      const { products, down } = await this.shop.products('browse');
+      const { products, down } = await this.shop.products('brief');
       const item = itemOf(products, body.productId);
-      if (!item && down.includes(storeOf(body.productId))) throw new ServiceUnavailableException('This product’s shop can’t be reached just now. Please try again.');
+      if (!item && down.includes(storeOf(body.productId))) throw new ServiceUnavailableException(AWAY);
       if (!item) throw new NotFoundException('This product is no longer in the shop. Describe it in words instead.');
       // More than one bag line can hold is always for staff to answer.
       const buyable = item.stock >= quantity && (await loadShopSettings(this.db)).settings.officialEnabled;
       short = !buyable && quantity <= MAX_LINE;
       // A business may ask for a price; anyone else can simply buy it.
-      if (buyable && quantity <= MAX_LINE && body.forBusiness !== true) throw new ConflictException(`The shop has ${item.stock} now, so you can buy ${quantity === 1 ? 'it' : 'them'} without asking. Ask for more than that, or say that it’s for a business.`);
+      if (buyable && quantity <= MAX_LINE && body.forBusiness !== true) {
+        // Its last list may be old, so nobody is sent away with "you can buy it" on that.
+        if (down.includes(storeOf(body.productId))) throw new ServiceUnavailableException(AWAY);
+        throw new ConflictException(`The shop has ${item.stock} now, so you can buy ${quantity === 1 ? 'it' : 'them'} without asking. Ask for more than that, or say that it’s for a business.`);
+      }
       productId = body.productId;
       title = item.options ? `${item.title} (${item.options})` : item.title;
     }
@@ -118,7 +131,8 @@ export class ProductRequests {
     const topics = await this.topics();
     const people = topics.length ? await this.db.query<Row & { display_name: string }>(
       `SELECT r.*,a.display_name FROM shop_requests r JOIN accounts a ON a.id=r.account_id WHERE a.deactivated_at IS NULL AND r.status IN ${WAITING} AND r.topic=ANY($1::text[]) ORDER BY r.created_at LIMIT 1000`, [topics.map((t) => t.key)]) : { rows: [] };
-    return { topics: topics.map((topic) => ({ ...topic, requests: people.rows.filter((row) => row.topic === topic.key).map((row) => ({ ...view(row), accountId: row.account_id, displayName: row.display_name })) })) };
+    const purchasing = await new Purchasing(this.db, this).states(topics.map((t) => t.key));
+    return { topics: topics.map((topic) => ({ ...topic, purchasing: purchasing.get(topic.key) ?? null, requests: people.rows.filter((row) => row.topic === topic.key).map((row) => ({ ...view(row), accountId: row.account_id, displayName: row.display_name })) })) };
   }
 
   /** POST /api/admin/shop/requests: one answer to everybody who waits for a topic. */
@@ -153,6 +167,32 @@ export class ProductRequests {
       demand: topics.map((t) => ({ key: t.key, productId: t.productId, medusa: t.productId ? medusaIds(t.productId) : null, sku: (t.productId && itemOf(products, t.productId)?.sku) || null,
         title: t.title, people: t.people, quantity: t.quantity, businessPeople: t.businessPeople, businessQuantity: t.businessQuantity, neededBy: t.neededBy, status: t.status, firstAskedAt: t.firstAskedAt, lastAskedAt: t.lastAskedAt })),
     };
+  }
+
+  /**
+   * M-184: everything people wait for, and which of it purchasing may hear of. Something with the
+   * shop's own code goes at once when the shop has fewer than wanted; anything else, such as words, a
+   * price question or goods that only need a delivery answer, once staff have set it to "sourcing".
+   */
+  async wanted(): Promise<Demand[]> {
+    const rows = await this.db.query<Row>(`SELECT * FROM shop_requests WHERE status IN ${WAITING} AND ${STANDING} ORDER BY created_at,id`);
+    if (!rows.rows.length) return [];
+    const { products, down } = await this.shop.products('every');
+    const today = new Date(this.now()).toISOString().slice(0, 10);
+    const demands = new Map<string, Demand>();
+    const sourcing = new Set(rows.rows.filter((row) => row.status === 'sourcing').map((row) => row.topic));
+    for (const row of rows.rows) {
+      const item = row.product_id ? itemOf(products, row.product_id) : null;
+      // A shop that cannot be read says nothing about its products.
+      const unread = row.product_id !== null && down.includes(storeOf(row.product_id));
+      const sku = item?.sku && !item.elsewhere && item.sku.length <= 140 ? item.sku : null;
+      const demand = demands.get(row.topic) ?? { key: row.topic, title: row.title, sku, wishes: [] };
+      const until = day(row.needed_by);
+      demand.wishes.push({ id: row.id, quantity: Number(row.quantity), business: row.for_business, neededBy: until && until >= today ? until : null,
+        fresh: !unread && (sourcing.has(row.topic) || (sku !== null && !item!.askFirst && Number(row.quantity) > item!.stock)) });
+      demands.set(row.topic, demand);
+    }
+    return [...demands.values()];
   }
 
   /** Worker: says when the wanted number can be bought, and forgets old requests. */

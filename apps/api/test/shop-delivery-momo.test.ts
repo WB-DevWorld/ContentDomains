@@ -569,3 +569,21 @@ test('a delivery can carry a WhatsApp number; it is kept in the account only whe
   await shop.setQuantity(collects, ITEM, { quantity: 1 });
   await assert.rejects(shop.checkout(collects, { ...same, deliveryPrice: 80, whatsapp: '12' }), /WhatsApp number/);
 });
+
+test('one thing that can only be collected makes the order a pickup, and ask-first is never sold unasked (M-184)', async () => {
+  const wish = async (word?: string) => { (product.metadata as any).cetech_delivery_wish = word; shop = make(); };
+  try {
+    const who = await buyer(); await shop.setQuantity(who, OTHER, { quantity: 1 });
+    await wish('pick_up_only');
+    const offer = await shop.checkoutOptions(who, 'cetech');
+    assert.deepEqual([offer.options.map((o: any) => o.code), offer.pickupOnly], [['pickup'], ['Body wave bundle']]);
+    await assert.rejects(shop.checkout(who, same), /can only be collected\. Choose pickup/);
+    await wish('ask_first');
+    await assert.rejects(shop.setQuantity(who, ITEM, { quantity: 2 }), /Ask the shop about Body wave bundle first/);
+    await assert.rejects(shop.checkout(who, pickup), /Ask the shop/); await assert.rejects(shop.checkoutOptions(who, 'cetech'), /can’t be bought/);
+    const line = (await shop.bag(who)).lines.find((l: any) => l.productId === ITEM);
+    assert.deepEqual([line.available, line.askFirst], [false, true]);
+    await wish('pick_up_only');
+    assert.equal((await shop.checkout(who, pickup)).method, 'pickup');
+  } finally { await wish(undefined); }
+});

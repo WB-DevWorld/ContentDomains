@@ -94,6 +94,8 @@ export function quantitySteps(v: Pick<MedusaVariant, 'prices' | 'calculated_pric
   const sent = (v.prices ?? []).filter((p) => p?.currency_code?.toLowerCase() === currency.toLowerCase());
   const counted = (p: (typeof sent)[number]) => whole(p.min_quantity) !== null || whole(p.max_quantity) !== null;
   if (applied?.price_list_type === 'override' || sent.some((p) => (p.price_list_id || p.rules_count) && counted(p))) return [];
+  // M-184: behind a sale, a price for some people only cannot be told from everybody's.
+  if (sale(v) && sent.some((p) => !p.price_list_id && p.rules_count)) return [];
   const rows = sent.filter((p) => !p.price_list_id && !p.rules_count)
     .map((p) => ({ id: p.id, from: whole(p.min_quantity) ?? 1, to: whole(p.max_quantity), price: Math.round(Number(p.amount) * 100) / 100, plain: whole(p.min_quantity) === null && whole(p.max_quantity) === null }));
   if (today === null || rows.some((r) => !(r.price > 0) || !Number.isSafeInteger(r.from) || r.from < 1 || (r.to !== null && (!Number.isSafeInteger(r.to) || r.to < r.from)))) return [];
@@ -102,7 +104,9 @@ export function quantitySteps(v: Pick<MedusaVariant, 'prices' | 'calculated_pric
   if (!sale(v) && applied?.id && first?.id && !rows.some((r) => r.from === 1 && r.id === applied.id)) return [];
   const limited = rows.filter((r) => !r.plain).sort((a, b) => a.from - b.from);
   // Behind a step without an end, one that ends falls back to it and not to the price of one.
-  if (!limited.length || limited.some((r, i) => r.to === null && limited.slice(i + 1).some((later) => later.to !== null)) || limited.some((r) => first && r.price > first.price) || limited.some((r, i) => i > 0 && r.from <= (limited[i - 1]!.to ?? limited[i - 1]!.from))) return [];
+  if (!limited.length || limited.some((r, i) => r.to === null && limited.slice(i + 1).some((later) => later.to !== null)) || limited.some((r) => first && r.price > first.price)
+    // Of two steps without an end Medusa charges the cheaper one, so a dearer one behind it never counts.
+    || limited.some((r, i) => r.to === null && limited.slice(i + 1).some((later) => later.price > r.price)) || limited.some((r, i) => i > 0 && r.from <= (limited[i - 1]!.to ?? limited[i - 1]!.from))) return [];
   const steps: PriceStep[] = [];
   const put = (from: number, to: number | null, price: number) => {
     const paid = sale(v) ? Math.min(price, today) : price;
@@ -119,13 +123,32 @@ export function quantitySteps(v: Pick<MedusaVariant, 'prices' | 'calculated_pric
     next = to + 1;
   }
   if (next) { if (!one) return []; put(next, null, one.price); }
+  // A list's price that is dearer than today's still undercuts a step above it.
+  if (!sale(v) && sent.some((p) => p.price_list_id && !(Number(p.amount) >= Math.max(...steps.map((s) => s.price))))) return [];
   return steps.length > 1 && steps.length <= MAX_STEPS && steps[0]!.price === today ? steps : [];
 }
 const sale = (v: Pick<MedusaVariant, 'calculated_price'>) => v.calculated_price?.calculated_price?.price_list_type === 'sale';
 /** M-161: the price before a sale, the unit and the prices for several, each only when there is one to show. */
 function variantPricing(v: MedusaVariant, currency: string) {
   const was = variantWas(v); const unit = variantUnit(v); const steps = quantitySteps(v, currency);
-  return { ...(was ? { was } : {}), ...(unit ? { unit } : {}), ...(steps.length ? { steps } : {}) };
+  // Sent in single pieces; a pack is counted here as one.
+  const pieces = Number(v.metadata?.cetech_wholesale_from ?? NaN); const pack = Number(v.metadata?.cetech_units_in_pack ?? 1);
+  const wholesale = Number.isSafeInteger(pieces) && pieces > 1 ? Math.max(2, Math.ceil(pieces / (Number.isSafeInteger(pack) && pack > 1 ? pack : 1))) : NaN;
+  return { ...(wholesale <= 100_000 ? { wholesaleFrom: wholesale } : {}), ...(was ? { was } : {}), ...(unit ? { unit } : {}), ...(steps.length ? { steps } : {}) };
+}
+
+/**
+ * M-184: metadata.cetech_delivery_wish, one word for the whole store or an object by sales channel
+ * id. A channel the object does not name has no wish, and so has a word Matlao does not know.
+ */
+export function deliveryWish(metadata: Record<string, unknown> | null | undefined, channel?: string): { pickupOnly?: true; askFirst?: true } {
+  const sent = metadata?.cetech_delivery_wish;
+  const byChannel = record(sent);
+  const word = byChannel ? (channel && Object.hasOwn(byChannel, channel) ? byChannel[channel] : null) : sent;
+  if (word === 'ask_first') return { askFirst: true };
+  // Collected only, at a shop that does not hand it over: nobody can receive it without asking.
+  if (word === 'pick_up_only' || word === 'not_delivered') return metadata?.no_pickup === true ? { askFirst: true } : { pickupOnly: true };
+  return {};
 }
 
 const MAX_SPECIFICATIONS = 80;
@@ -238,7 +261,7 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
   const categories = (product.categories ?? []).map((c) => text(c?.name, 80)).filter(Boolean).slice(0, 10);
   const base = {
     title, ...(title === storeTitle ? {} : { storeTitle }), description: firstParagraph(local.short_description || product.subtitle || local.long_description || product.description, 220), category: categories[0] ?? 'Shop', currency,
-    image: images[0]?.src ?? null, pickup: product.metadata?.no_pickup !== true, sample: false,
+    image: images[0]?.src ?? null, pickup: product.metadata?.no_pickup !== true, sample: false, ...deliveryWish(product.metadata, channel),
     images, details: fullText(local.long_description || product.description), ...productLinks(product.metadata, channel), attributes: specifications(product.metadata), categories,
     createdAt: product.created_at && Number.isFinite(Date.parse(product.created_at)) ? new Date(product.created_at).toISOString() : null,
     ...(dollars && !chosen.named ? {} : { company: company.code, companyName: company.name }), ...(dollars ? { canBuy: false as const } : {}), owner: productOwner(product, company),
@@ -296,8 +319,10 @@ export type MedusaOrder = { id: string; display_id?: number; total?: number; cur
 export type MedusaPlacedOrder = MedusaOrder & {
   email?: string | null; status?: string; payment_status?: string; fulfillment_status?: string;
   payment_collections?: { captured_amount?: number | null; refunded_amount?: number | null }[] | null;
+  fulfillments?: { canceled_at?: string | null; metadata?: Record<string, unknown> | null }[] | null;
 };
-export type MedusaOrderState = { paid: boolean; cancelled: boolean; refunded: boolean; capturedMinor: number; refundedMinor: number; fulfilment: 'none' | 'packed' | 'shipped' | 'delivered' };
+const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().startsWith(value);
+export type MedusaOrderState = { paid: boolean; cancelled: boolean; refunded: boolean; capturedMinor: number; refundedMinor: number; fulfilment: 'none' | 'packed' | 'shipped' | 'delivered'; /** M-184: the last day a pickup order is kept, YYYY-MM-DD. */ collectBy: string | null };
 
 /**
  * What a placed order says about money and goods. A part-packed, -shipped or -delivered order still
@@ -314,6 +339,8 @@ export function medusaOrderState(order: MedusaPlacedOrder): MedusaOrderState {
     refunded: order.payment_status === 'refunded' || (refundedMinor > 0 && refundedMinor >= capturedMinor),
     capturedMinor, refundedMinor,
     fulfilment: f === 'delivered' ? 'delivered' : f === 'shipped' ? 'shipped' : f === 'fulfilled' ? 'packed' : 'none',
+    // Goods made ready in parts: the order is kept until the latest of their days.
+    collectBy: (order.fulfillments ?? []).filter((f) => f && !f.canceled_at).map((f) => f.metadata?.cetech_collect_by).filter(isDay).sort().at(-1) ?? null,
   };
 }
 /**
@@ -454,7 +481,7 @@ export class MedusaClient {
 
   /** M-143: a placed order by its id, with its payment and fulfilment state. */
   async order(orderId: string): Promise<MedusaPlacedOrder> {
-    const { order } = await this.call<{ order: MedusaPlacedOrder }>(`/store/orders/${encodeURIComponent(orderId)}`);
+    const { order } = await this.call<{ order: MedusaPlacedOrder }>(`/store/orders/${encodeURIComponent(orderId)}?fields=${encodeURIComponent('*fulfillments')}`);
     if (order?.id !== orderId) throw new MedusaError('Medusa answered with another order.', 502);
     return order;
   }

@@ -296,6 +296,15 @@ systemctl daemon-reload
 systemctl enable --now matlao-staging-deploy.timer matlao-backup.timer
 ```
 
+The two scripts were installed again on staging on 26 December 2026 at 13:48 UTC, from `eada998`. A
+release is now judged only by the workflow runs that its own merge started. Production still
+has its earlier scripts.
+
+A container that Docker restarts after a crash needs `restart: always`. A new value in a compose
+file reaches only containers that are created again; `docker update --restart always <name>` sets
+it at once, without a restart. The staging registry and tunnel are not in `ops/compose.yml`, so
+**set it again whenever one of them is recreated** (set on 26 December 2026).
+
 Production is never deployed by these units. It receives the same image digests
 through a manual, approved release: [scripts/deploy-production.sh](../scripts/deploy-production.sh)
 with `ops/compose.production.yml`, encrypted off-host backups every 6 hours with a nightly
@@ -447,11 +456,12 @@ every 30 minutes. It reads the home page, `/api/health/ready` and `/api/health/w
 matlao.com and staging, and compares staging with the newest green commit of `main`. A fault it
 sees twice opens one issue, "Matlao needs attention: outside check", assigned to the owner, which
 GitHub mails; the issue closes by itself. With the repository secret `ALERT_PHONE_TOPIC` (an ntfy
-topic) it also rings the phone. **GitHub often starts scheduled runs late**, sometimes by many
-minutes, and stops them after 60 days without activity in the repository. Every scheduled run also
+topic) it also rings the phone. **GitHub often starts scheduled runs late or not at all**: in the
+first 12 hours on `main` it ran once instead of about 24 times (26 December 2026). Do not count on
+it to hear about a dead server. GitHub also stops them after 60 days without activity in the repository. Every scheduled run also
 hangs on `main`'s newest commit, where the release scripts from before M-172 count checks; once the
 new ones are installed on both servers, change the schedule to five minutes. RECOMMENDED: let the
-owner's existing monitoring read `https://matlao.com/api/health/ready` every minute as well; that
+owner's existing monitoring read `https://matlao.com/api/health/ready` every minute (TD-80); that
 waits for the owner's yes.
 
 `/api/health/watch` answers `ok`, `attention` or `not_watching`, and `unheard: true` when a fault

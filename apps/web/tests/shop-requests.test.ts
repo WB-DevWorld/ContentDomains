@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readQuantity, requestLine, requestPath } from "../src/features/connected/shop-requests.ts";
-import { priceAt, stepWords } from "../src/features/connected/shop-steps.ts";
+import { deliverySentence } from "../src/features/connected/shop-journey.ts";
+import { inWords } from "../src/features/connected/shop-delivery.ts";
+import { priceAt, shownSteps, stepWords } from "../src/features/connected/shop-steps.ts";
 
 test("the form opens with what the page before it knows", () => {
   assert.equal(requestPath({}), "/shop/request/");
@@ -21,4 +23,17 @@ test("the price of one follows the number, and stays the listed price without st
   assert.deepEqual([1, 5, 6, 11, 12, 99].map(n => priceAt({ price: 20, steps }, n)), [20, 20, 18, 18, 15.5, 15.5]);
   assert.equal(priceAt({ price: 20 }, 50), 20);
   assert.deepEqual([...steps, { from: 1, to: 1, price: 1 }].map(stepWords), ["1 to 5", "6 to 11", "12 or more", "1"]);
+});
+test("the last step ends where the wholesale price begins", () => {
+  const steps = [{ from: 1, to: 5, price: 20 }, { from: 6, to: null, price: 18 }];
+  assert.deepEqual(shownSteps(steps, 31).map(stepWords), ["1 to 5", "6 to 30"]);
+  assert.deepEqual(shownSteps(steps, 6).map(stepWords), ["1 to 5"]);
+  assert.equal(shownSteps(steps), steps);
+  assert.equal(requestPath({ productId: "woo-1", quantity: 31, business: true }), "/shop/request/?product=woo-1&quantity=31&business=1");
+});
+test("nothing promises delivery of what can only be collected", () => {
+  assert.equal(deliverySentence([{ store: { mode: "sell" }, pickupOnly: true }], { deliveryCountries: ["GH"], pickupEnabled: true, pickupDesk: "Desk", countries: { GH: "Ghana" }, deliveryAreas: ["Osu"] }), "");
+});
+test("names are read as a list", () => {
+  assert.deepEqual([[], ["A"], ["A", "B"], ["A", "B", "C"]].map(inWords), ["", "A", "A and B", "A, B and C"]);
 });

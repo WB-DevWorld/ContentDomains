@@ -31,7 +31,8 @@ const bonnet = (blue: number) => ({ ...base, id: PROD, title: 'Satin bonnet', st
 let catalogue: any[] = [brush, bonnet(0)];
 let down: string[] = [];
 let clock = Date.parse('2026-12-26T08:00:00Z');
-const requests = new ProductRequests(database as any, { products: async () => ({ products: catalogue, source: 'stores', reason: null, down, hiddenIds: [] }) } as any, () => clock);
+const readings: string[] = [];
+const requests = new ProductRequests(database as any, { products: async (reading: string) => (readings.push(reading), { products: catalogue, source: 'stores', reason: null, down, hiddenIds: [] }) } as any, () => clock);
 const notices = async (who: any) => (await sql.query("SELECT title,body,event_key FROM notifications WHERE account_id=$1 ORDER BY created_at,id", [who.accountId])).rows as any[];
 const status = (code: number) => (error: any) => error.getStatus() === code;
 const TOKEN = 'a-partner-token-of-enough-length';
@@ -49,6 +50,7 @@ before(async () => {
 
 test('a request names the exact version, and asking again changes it instead of adding one', async () => {
   const first = await requests.ask(ama, { productId: BLUE, quantity: 2, area: ' Osu ', neededBy: '2027-01-10' });
+  assert.equal(readings[0], 'brief', 'whether it can be bought now is not judged by an old list (EA-175)');
   assert.equal(first.request.title, 'Satin bonnet (Colour: Blue)');
   assert.deepEqual([first.request.area, first.request.neededBy, first.request.status], ['Osu', '2027-01-10', 'open']);
   const again = await requests.ask(ama, { productId: BLUE, quantity: 5, forBusiness: true });
@@ -146,6 +148,9 @@ test('a shop that does not answer is not a product that is gone', async () => {
   const before = [catalogue, down] as const;
   catalogue = []; down = ['cetech'];
   await assert.rejects(requests.ask(ama, { productId: RED, quantity: 5 }), status(503));
+  // The last list of a shop that is away may be old: nobody is told to buy there instead.
+  catalogue = [bonnet(9)];
+  await assert.rejects(requests.ask(esi, { productId: BLUE, quantity: 1 }), status(503));
   [catalogue, down] = before;
 });
 

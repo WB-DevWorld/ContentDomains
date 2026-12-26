@@ -30,7 +30,7 @@ import { isSavedMessage } from "./shop-saves";
 import { canReview, checkedMessage, orderSteps } from "./shop-journey";
 import { WHATSAPP_PATH, type OwnWhatsapp } from "./WhatsappNumber";
 import { CheckoutSteps, DeliveryChoices, DeliveryChosen, DeliveryFields, PaymentChoices, ReceiptName, type PayWith } from "./ShopCheckout";
-import { requestPath } from "./shop-requests";
+import { dayWords, requestPath } from "./shop-requests";
 import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, withSavedWhatsapp, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
 import { MOMO_REVIEW, afterPayment } from "./shop-momo";
 
@@ -86,7 +86,7 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
     {stage === "refund-pending" && order.simulated && <button type="button" disabled={busy} onClick={() => act(order, "confirm-refund")}>Simulate refund confirmation</button>}
     {stage === "refund-pending" && !order.simulated && <p>The shop refunds the full amount to how you paid. You’ll get a notification when it’s done.</p>}
     {stage === "pickup" && (order.readyAt
-      ? <p>Collect it at {order.area}. Bring the order number.</p>
+      ? <p>Collect it at {order.area}. Bring the order number.{order.collectBy && <> The shop keeps it until <strong>{dayWords(order.collectBy)}</strong>.</>}</p>
       : <p className="ms-fine">The shop is preparing it. Please don’t travel yet: we’ll tell you when it’s ready to collect at {order.area}.</p>)}
     {stage === "cancelled" && order.checkingPayment && <p className="ms-fine">This order closed without a confirmed payment. If you did pay, please don’t pay again: we’re still checking. If nothing changes, <Link href="/help/contact/">contact Matlao</Link> with this order number.</p>}
     {stage === "cancelled" && order.payment === "momo" && <p>{afterPayment(order)} <Link href="/help/contact/">Contact us</Link></p>}
@@ -518,13 +518,13 @@ function ShopFor({ view }: { view: ShopView }) {
               <span className="shp-line">
                 <ShopPhoto src={catalogItem(data?.products ?? [], l.productId)?.variation?.image ?? catalogItem(data?.products ?? [], l.productId)?.product.image ?? null} category={catalogItem(data?.products ?? [], l.productId)?.product.category ?? "Shop"} size={72} />
                 <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{[linePrice(offer, l).each === null ? "" : `${money(linePrice(offer, l).each!, l.currency)} each`, l.soldBy ? `Sold by ${l.soldBy}` : sellers.length > 1 && l.seller ? l.seller.label : ""].filter(Boolean).join(" · ")}</small>
-                  {!l.available && <small className="shp-line-issue">{l.stock > 0 ? `Only ${l.stock} left` : l.unitPrice > 0 ? "Out of stock" : "No longer offered"}</small>}
+                  {!l.available && <small className="shp-line-issue">{l.askFirst ? <Link href={requestPath({ productId: l.productId, quantity: l.quantity })}>Ask the shop about this first</Link> : l.stock > 0 ? `Only ${l.stock} left` : l.unitPrice > 0 ? "Out of stock" : "No longer offered"}</small>}
                   <button type="button" className="ms-linkish" disabled={busy} aria-label={`Remove ${l.title}${l.options ? ", " + l.options : ""}`} onClick={() => removeLine(l)}>Remove</button></span>
               </span>
               <div className="ms-stepper">
-                <button type="button" disabled={busy} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => l.quantity === 1 ? removeLine(l) : void setQuantity(l.productId, l.quantity - 1)}>−</button>
+                <button type="button" disabled={busy || (l.askFirst && l.quantity > 1)} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => l.quantity === 1 ? removeLine(l) : void setQuantity(l.productId, l.quantity - 1)}>−</button>
                 <span>{l.quantity}</span>
-                <button type="button" disabled={busy || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
+                <button type="button" disabled={busy || l.askFirst || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
               </div>
               <strong>{money(linePrice(offer, l).amount, l.currency)}</strong>
             </li>)}</ul>

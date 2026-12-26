@@ -38,8 +38,12 @@ test('nothing is shown when Medusa takes its price from somewhere else', () => {
   assert.deepEqual(from('list', [...base, row(70, 10, null, { price_list_id: 'plist_1' })], 'sale', 'plist_1'), [], 'the sale has its own steps');
   assert.deepEqual(from('one', [...base, row(60, 10, null, { price_list_id: 'plist_2' })]), [], 'a list with steps, for whom is not said');
   assert.deepEqual(from('one', [...base, row(90, 5, 12, { rules_count: 1 })]), [], 'a rule with steps');
-  assert.equal(from('one', [...base, row(60, null, null, { price_list_id: 'plist_2' })]).length, 2);
+  assert.equal(from('one', [...base, row(120, null, null, { price_list_id: 'plist_2' })]).length, 2);
   assert.deepEqual(from('one', [base[0], row(60, 10), row(55, 12, 19)]), [], 'after 19 Medusa goes back to 60');
+  // M-184: found by the independent review of M-183.
+  assert.deepEqual(from('one', [base[0], row(60, 10), row(80, 20)]), [], 'from 20 Medusa still charges the open 60');
+  assert.deepEqual(from('list', [...base, row(90, null, null, { rules_count: 1 })], 'sale', 'plist_1'), [], 'a sale hides whose price it lowered');
+  assert.deepEqual(quantitySteps({ calculated_price: { calculated_amount: 79, calculated_price: { id: 'few' } }, prices: [row(100), row(79, 1, 7, { id: 'few' }), row(93, null, null, { price_list_id: 'plist_1' })] } as any, 'GHS'), [], 'from 8 the list’s 93 beats 100');
   assert.deepEqual(from('one', [base[0], row(110, 10, null, { id: 'ten' })]), [], 'a step that costs more');
 });
 test('a line costs the price for its number', () => {

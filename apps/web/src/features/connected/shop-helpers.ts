@@ -140,7 +140,7 @@ export function sendProductView(productId: string, fetcher: typeof fetch = fetch
 // ---------- Variable products (M-077) ----------
 
 /** One purchasable variation, as GET /api/shop sends it: id woo-<parent>-<variation>. */
-export type ShopVariation = { id: string; attributes: Record<string, string>; price: number; stock: number; image: string | null; sku: string | null; was?: number; unit?: string; steps?: PriceStep[]; facts?: Fact[] };
+export type ShopVariation = { id: string; attributes: Record<string, string>; price: number; stock: number; image: string | null; sku: string | null; was?: number; unit?: string; steps?: PriceStep[]; wholesaleFrom?: number; facts?: Fact[] };
 export type ShopOption = { name: string; options: string[] };
 /** The member's choices so far: attribute name → option. */
 export type Choice = Record<string, string>;

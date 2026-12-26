@@ -2372,3 +2372,58 @@ The owner asked for everything that does not need them to be finished. These are
 - **Silent when unsure.** If the rows overlap, leave a gap without a price of one, cost more than one alone, or do not agree with where Medusa takes today's price from (another row, an overriding list, a list or a rule with its own steps), no steps are shown and everything works as before.
 - **Above the last step** a member can still buy at that price, up to 99 in a line, and "Ask the shop" (M-182) takes larger or business needs.
 - **Evidence.** `apps/api/test/quantity-steps.test.ts`; not tried with a real product, because no store sends steps to Matlao yet.
+
+## M-184 · 26 December 2026 · Members' requests reach purchasing, and the shop says how goods are received
+
+**Authority:** the owner's brief of 26 December on the whole product cycle, as M-182. The ERPNext, PIM and Bridge team opened its door for customer requests to build against on 26 December (CETECH-ERPNext issues 202 and 206). Nothing here starts before that team sends the fields or the owner's side fills in the two settings.
+
+- **Matlao sends, purchasing never fetches.** The worker keeps one line in ERPNext for each thing that members wait for: the product's code or the words, how many, how many people, the earliest day and whether they buy for a business. No name, area, note or contact is sent. `GET /api/shop/demand` (M-182) stays for other uses; that team does not read it.
+- **Typed words wait for staff.** Something with a shop code goes at once when the shop has fewer than are wanted. Words, a business asking the price of goods that are there, products of a shop that sells on its own site, and goods that only need a delivery answer go once staff have set the request to "We're looking for it".
+- **A line changes while it can.** Once a buyer has ordered, people who join later get a line of their own, so nothing is bought twice. Matlao keeps which request each line covers (`shop_purchasing_shares`), because totals alone cannot tell who was served. What somebody gave up, or no longer wants as many of, goes to whoever asks next while it is on order; what a member could buy counts as used, also when only part of a line has come. When nobody wants it any more it is taken back. When goods have arrived and Matlao has told its members, it says so there.
+- **References are random and lines keep no words** (migration 0141, `shop_purchasing_lines`): only a fingerprint of the topic. A line is written down before it is sent, and after a lost answer exactly the same is sent again before anything else, so no second line is made. It is deleted when finished; ERPNext keeps the history.
+- **A line always has words or a code.** Purchasing refuses one without. When the last member gives up while an answer is still open, the line is repeated as "No longer asked for" and then taken back.
+- **A line that purchasing closes** is not sent again for the people it was for, or it would come back every five minutes. Staff see "Closed by purchasing without goods" and answer them; people who ask later get a new line.
+- **Known limit.** A database restored from an older backup may not know a line that was sent since. It is then sent again under a new reference, and the buyer sees both on the draft.
+- **A shop that cannot be read changes nothing**: its lines stay as they are. One line that the door refuses or fails on waits an hour while the others go on.
+- **Wholesale** (`cetech_wholesale_from`, in single pieces, so a pack counts as its pieces): the last row of "Price by quantity" leads to the request form, filled in for a business. Above that number a member can still buy at the last step's price.
+- **Delivery wishes** (`cetech_delivery_wish`): one thing that can only be collected makes the whole order a pickup, because it is one order. "Ask first" goods cannot be put in the bag.
+- **The last day to collect** (`cetech_collect_by`) is in the notice and on the order. When the shop moves it, the order changes and no second notice is sent.
+- **Quantity prices (M-183) are held back in three more cases** that the independent review of M-183 found, because Medusa could charge something else: a sale over a price for some people only, a dearer open step behind a cheaper one, and a list price below one of the steps.
+
+### M-117 addendum · 26 December 2026 · A store that stays away never slows the shop's pages
+
+**Authority:** a fault seen on staging on 26 December. FLAIROC's list had taken 14 to 40 seconds since the night and did not come at all from 10:39 UTC. The change is the agent's and open to change. It does not release matlao.com.
+
+- **What was wrong.** The addendum of 23 December showed the last list only while it was less than 10 minutes old. With a store away for longer, a shop page waited the full 4 seconds again, each time the 20 seconds of rest after a failure were over.
+- **Now** a page that lists products shows the last list at once when the store's last read failed, however old the list is (after a restart there may be none), and asks the store again behind the page. The note that some shops could not be reached stays.
+- **Not changed:** the bag, delivery prices and orders ask the store afresh. If that fails, they still go on with its last list, as before, and the store itself decides price and stock before any payment. Notices and purchasing leave out a store that did not answer. A product's own page may wait up to about 20 seconds for its shop. A store that answered last time but has not been read for 10 minutes is still waited for, up to 4 seconds.
+
+### M-109 addendum · 26 December 2026 · Rarer ways to type an address as a name
+
+**Authority:** three small points of the independent review of EA-168. The check for an email address in a name now runs before the name is cut to 160 characters, and sees through invisible characters. An address stored earlier with a full-width sign is replaced too.
+
+### M-184 addendum · 26 December 2026 · A refused line never stays on order unseen
+
+**Authority:** the independent review of the fifth joined package (PR 336). To be live before the two purchasing settings are filled in.
+
+- **A refused change is dropped.** When purchasing refuses a changed number in so many words, its earlier number stands. After the wait of about an hour Matlao says today's number, or takes the line back when nobody waits. Before, the refused number was repeated for ever.
+- **After a refusal nothing counts as in step** (found by a second independent review). The refused number may have arrived the time before, when its answer was lost, and the day or "for a business" may be what was refused. So today's number, day and kind of buyer are always said again after the wait, also when they equal the earlier ones. The mark is an empty `buying` on the line; no migration. A first number is dropped only while purchasing doesn't show the line; once it does, the number has arrived and is the only one known, so it is repeated. An answer without `received: true` counts as a refusal, also when a line is taken back (before, Matlao forgot the line).
+- **Known limit.** If a changed number arrived, its answer was lost, the repeat was refused, and the buyer ordered it within that hour, Matlao keeps its earlier number for the line, because the answer "ordered" names none. The buyer sees the real number.
+- **Staff are told what they cannot see.** A refusal stands beside the people who wait. A line that nobody waits for and that purchasing does not take back shows nowhere, so the round then counts as failed and staff get an alert after about an hour.
+- **Unreadable settings are not "off".** Both settings empty is off. One of them missing, or a login that is not two parts with a colon, counts as a failed round and is told the same way.
+
+### M-117 addendum · 26 December 2026 · Pages stop waiting for a store that does not answer
+
+**Authority:** the owner's instruction of 25 December 2026 for item P1-5, up to staging. Takes the place of the rule in the addendum above of the same day, which missed a store that stays silent without failing, and let saving a product and asking the shop rest on an old list.
+
+- **Fault.** After release 4 on staging, the FLAIROC store did not answer, so there was no last list to show. Every 20 seconds pages tried it again and waited the full 4 seconds, and the shop then opened without products inside the page.
+- **Decision.** For 10 minutes after a store kept somebody waiting in vain, or failed, pages that list products do not wait for it. It is asked again in the background, at most every 20 seconds, and is back on the shelf as soon as it answers. The page says that a shop could not be reached, as before.
+- **The bag and checkout** no longer wait at all for a shop that sells on its own site once it has kept one page waiting; they need nothing from it.
+- **Unchanged:** checkout and the bag for shops that sell here, saving a product, asking the shop for one, a product's own page and notices about stock and price wait as they did. The independent review found that a first version let saving use an old price.
+- **Evidence.** `apps/api/test/shop-slow-store.test.ts`; not measured on staging yet. Why the store does not answer is not known.
+
+### M-180 addendum · 26 December 2026 · Trying a missing part again
+
+**Authority:** the second review of M-180.
+
+- **Decision.** The note stays while a part loads again and focus stays there, unless the person has moved on; a part that fails is sent to the error reports.

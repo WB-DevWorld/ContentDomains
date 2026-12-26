@@ -29,6 +29,9 @@ type SaveRow = {
 const minor = (price: number) => Math.round(price * 100);
 const money = (currency: string, value: number) => `${currency} ${value.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+/** M-184: goods the shop must be asked about first are not "back in stock" for a member. */
+const buyable = (product: Product) => product.stock > 0 && !product.askFirst;
+
 export class ShopSaves {
   constructor(private readonly db: DatabaseService, private readonly shop: Pick<ShopService, 'products'>, private readonly now: () => number = Date.now) {}
 
@@ -56,7 +59,7 @@ export class ShopSaves {
     if (!isProductId(productId)) throw new BadRequestException('Choose a product.');
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     for (const key of ['notifyStock', 'notifyPrice']) if (body[key] !== undefined && typeof body[key] !== 'boolean') throw new BadRequestException('Notices are either on or off.');
-    const { products, down, hiddenIds = [] } = await this.shop.products();
+    const { products, down, hiddenIds = [] } = await this.shop.products('save', productId);
     const product = products.find((p) => p.id === productId);
     if (!product && !hiddenIds.includes(productId) && down.includes(storeOf(productId))) throw new ServiceUnavailableException('This product’s shop can’t be reached just now. Please try again later.');
     if (!product) throw new NotFoundException('This product is not offered.');
@@ -68,7 +71,7 @@ export class ShopSaves {
          ON CONFLICT (account_id,product_id) DO UPDATE SET
            notify_stock=COALESCE($8,shop_saves.notify_stock), notify_price=COALESCE($9,shop_saves.notify_price),
            seen_in_stock=excluded.seen_in_stock, seen_price_minor=excluded.seen_price_minor, seen_currency=excluded.seen_currency, updated_at=now()`,
-        [account.accountId, productId, body.notifyStock === true, body.notifyPrice === true, product.stock > 0, minor(product.price), product.currency,
+        [account.accountId, productId, body.notifyStock === true, body.notifyPrice === true, buyable(product), minor(product.price), product.currency,
           typeof body.notifyStock === 'boolean' ? body.notifyStock : null, typeof body.notifyPrice === 'boolean' ? body.notifyPrice : null]);
     });
     return this.list(account);
@@ -104,14 +107,14 @@ export class ShopSaves {
         // A change held back by the one-a-day rule keeps the old seen values, so it is sent later, not lost.
         if (notice && recently) return;
         await client.query('UPDATE shop_saves SET seen_in_stock=$3,seen_price_minor=$4,seen_currency=$5,notified_at=CASE WHEN $6 THEN $7::timestamptz ELSE notified_at END,updated_at=now() WHERE account_id=$1 AND product_id=$2',
-          [row.account_id, row.product_id, product.stock > 0, minor(product.price), product.currency, Boolean(notice && !recently), new Date(this.now()).toISOString()]);
+          [row.account_id, row.product_id, buyable(product), minor(product.price), product.currency, Boolean(notice && !recently), new Date(this.now()).toISOString()]);
       });
     }
     return { sent };
   }
 
   private noticeFor(row: SaveRow, product: Product): { kind: 'stock' | 'price'; title: string; body: string } | null {
-    if (row.notify_stock && row.seen_in_stock === false && product.stock > 0) {
+    if (row.notify_stock && row.seen_in_stock === false && buyable(product)) {
       return { kind: 'stock', title: 'Back in stock', body: `${product.title} is available again in the Matlao shop.` };
     }
     const was = row.seen_price_minor === null ? null : Number(row.seen_price_minor);

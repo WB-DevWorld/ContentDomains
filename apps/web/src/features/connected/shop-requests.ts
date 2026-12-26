@@ -9,11 +9,12 @@ export const REQUEST_STATUS: Record<RequestStatus, string> = { open: "Sent to th
 export const isWaiting = (request: Pick<ShopRequest, "status">) => request.status === "open" || request.status === "sourcing";
 
 /** The form, filled in as far as the page that leads to it knows. */
-export function requestPath({ productId, title, quantity }: { productId?: string; title?: string; quantity?: number }): string {
+export function requestPath({ productId, title, quantity, business }: { productId?: string; title?: string; quantity?: number; business?: boolean }): string {
   const query = new URLSearchParams();
   if (productId) query.set("product", productId);
   if (title) query.set("title", title.slice(0, 200));
   if (quantity && quantity > 1) query.set("quantity", String(quantity));
+  if (business) query.set("business", "1");
   const text = query.toString();
   return "/shop/request/" + (text ? "?" + text : "");
 }

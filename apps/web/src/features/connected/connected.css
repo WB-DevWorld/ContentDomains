@@ -19,7 +19,7 @@ body.ct-app {
 .ct-text-link, .ct-text-button { color: var(--plum); font-weight: 650; font-size: .87rem; }
 .ct-text-button { padding: 6px 2px; border: 0; }
 .ct-text-link:hover, .ct-text-button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
-.ct-text-button:disabled { opacity: .45; }
+.ct-text-button:is(:disabled, [aria-disabled="true"]) { opacity: .45; }
 .ct-feed-layout { display: grid; grid-template-columns: minmax(0, 650px) minmax(220px, 290px); gap: 56px; justify-content: center; }
 .ct-feed-controls { display: flex; gap: 14px; align-items: center; border-block: 1px solid var(--line); padding: 15px 0; color: var(--muted); font-size: .8rem; margin-bottom: 24px; }
 .ct-feed-controls .ct-text-button { margin-left: auto; }

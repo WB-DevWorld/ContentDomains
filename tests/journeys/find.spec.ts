@@ -39,3 +39,43 @@ test('a post stays when an extra part of the page does not load', async ({ page,
   await page.waitForTimeout(1000);
   await expect(title).toBeVisible();
 });
+
+// Where the part matters to the person, they are told, and one press brings it back (M-180).
+test('a part that did not load says so, and Try again brings it back', async ({ open, maker }) => {
+  const page = await open(maker.name);
+  let blocked = true;
+  let arrive = () => {};
+  let held: Promise<void> | null = null;
+  await page.route('**/_next/static/chunks/*.js', async route => {
+    const answer = await route.fetch();
+    // The maker's own setting for who can see the post.
+    if (blocked && (await answer.text()).includes('Anyone who has the link, signed in or not')) return route.abort();
+    await held;
+    return route.fulfill({ response: answer });
+  });
+  await page.goto('/post/?id=' + maker.postId);
+  await page.getByText('Post details', { exact: true }).click();
+  const note = page.getByRole('status').filter({ hasText: 'The setting for who can see this didn’t load.' });
+  await expect(note).toBeVisible();
+  await expect(page.getByRole('heading', { name: maker.title, level: 1 })).toBeVisible();
+  blocked = false;
+  await note.getByRole('button', { name: 'Try again' }).press('Enter');
+  await expect(page.getByText('Who can see this post')).toBeVisible();
+  await expect(note).toHaveCount(0);
+  expect(await page.evaluate(() => document.activeElement !== document.body), 'focus stays at the part').toBe(true);
+
+  // Somebody who goes on to something else while it loads keeps their place there.
+  blocked = true;
+  await page.reload();
+  await page.getByText('Post details', { exact: true }).click();
+  await expect(note).toBeVisible();
+  blocked = false;
+  held = new Promise(resolve => { arrive = resolve; });
+  await note.getByRole('button', { name: 'Try again' }).press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: 'Loading…' })).toBeVisible();
+  const details = page.locator('summary').filter({ hasText: 'Post details' });
+  await details.focus();
+  arrive();
+  await expect(page.getByText('Who can see this post')).toBeVisible();
+  await expect(details).toBeFocused();
+});

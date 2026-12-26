@@ -412,6 +412,7 @@ const CREATOR_GONE = 'The post was removed because its creator deleted their acc
 async function closeCommerce(client: SqlClient, id: string) {
   await client.query('DELETE FROM shop_bag_items WHERE account_id=$1', [id]);
   await client.query('DELETE FROM shop_saves WHERE account_id=$1', [id]);
+  await client.query('DELETE FROM shop_purchasing_shares WHERE request_id IN (SELECT id FROM shop_requests WHERE account_id=$1)', [id]);
   await client.query('DELETE FROM shop_requests WHERE account_id=$1', [id]);
   const cancelledOrders = await client.query(`UPDATE shop_orders SET stage='cancelled',note='Cancelled before payment because the account was deleted.',version=version+1,updated_at=now()
     WHERE account_id=$1 AND stage='awaiting-payment' AND goods_paid_at IS NULL AND momo_submitted_at IS NULL RETURNING id`, [id]);

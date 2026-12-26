@@ -904,7 +904,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       await login();
       assert.deepEqual(await own(), { own: 'kofi_b', shown: 'kofi_b' });
       // Not with a control character or a full-width sign in it either; spaces around an "@" are fine.
-      for (const [name, shown] of [['kofi\t@example.test', 'kofi_b'], ['kofi\uff20example.test', 'kofi_b'], ['\u0007', 'kofi_b'], ['Kofi @ Osu', 'Kofi @ Osu'], ['kofi_b', 'kofi_b']]) {
+      for (const [name, shown] of [['kofi\t@example.test', 'kofi_b'], ['kofi\uff20example.test', 'kofi_b'], ['kofi@\ufeffexample.test', 'kofi_b'], ['kofi\u200b@\u200bexample.test', 'kofi_b'], ['k'.repeat(159) + '@example.test', 'kofi_b'], ['\u0007', 'kofi_b'], ['Kofi @ Osu', 'Kofi @ Osu'], ['kofi_b', 'kofi_b']]) {
         idClaims = { email: 'nameless@example.test', name, preferred_username: 'kofi_b' };
         await login();
         assert.deepEqual(await own(), { own: shown, shown });
@@ -917,6 +917,10 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       await db.query("UPDATE identities SET display_name='nameless@example.test' WHERE subject=$1", [subject]);
       await login();
       assert.deepEqual(await own(), { own: 'Matlao member', shown: 'Matlao member' });
+      // The same for an address stored earlier with a full-width sign.
+      await db.query("UPDATE identities SET display_name='nameless\uff20example.test' WHERE subject=$1", [subject]);
+      await login();
+      assert.equal((await own()).own, 'Matlao member');
       // A name the member set stays, whatever the sign-in brings; a confirmed new address is still taken.
       await db.query("UPDATE accounts SET display_name='Kofi the Barber', display_name_source='member' WHERE id=(SELECT account_id FROM identities WHERE subject=$1)", [subject]);
       idClaims = { email: 'moved@example.test', name: undefined, preferred_username: 'moved@example.test' };

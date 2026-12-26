@@ -5,7 +5,7 @@ import { looksLikeWhatsapp } from "./whatsapp.ts";
 export type DeliveryKind = "same-day" | "next-day" | "station" | "delivery" | "pickup";
 export type DeliveryChoice = { code: string; kind: DeliveryKind; method: "delivery" | "pickup"; title: string; description: string; price: number; /** Coming days without this delivery, in a sentence. */ notice?: string };
 /** goods is what the shop charges for the items; null when it did not say. */
-export type CheckoutOptions = { options: DeliveryChoice[]; momo: boolean; goods?: number | null; lines?: { productId: string; quantity: number; amount: number }[] | null };
+export type CheckoutOptions = { options: DeliveryChoice[]; momo: boolean; goods?: number | null; lines?: { productId: string; quantity: number; amount: number }[] | null; /** M-184: what can only be collected, which makes the order a pickup. */ pickupOnly?: string[] };
 
 /**
  * M-158: what a bag line costs. The shop's own amount wins over the number times the listed price,
@@ -20,6 +20,9 @@ export function linePrice(offer: CheckoutOptions | null, line: { productId: stri
 export type DeliveryDetails = { area: string; address: string; town: string; station: string; phone: string; /** M-178: besides the courier's or station's number; a pickup's phone already is one. */ whatsapp?: string; keepWhatsapp?: boolean };
 export const NO_DETAILS: DeliveryDetails = { area: "", address: "", town: "", station: "", phone: "" };
 
+/** "A", "A and B", "A, B and C". */
+export const inWords = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join("");
+
 /**
  * M-158: what to say when something in the bag has left the shop: the shop refused it, or priced the
  * bag without it because its list was read again meanwhile. Empty when everything is still sold.
@@ -28,7 +31,7 @@ export function soldNoLonger(read: { data: CheckoutOptions | null; error: string
   if (/no longer sold here/.test(read.error)) return read.error;
   const priced = read.data?.lines;
   const names = priced ? lines.filter(line => !priced.some(l => l.productId === line.productId)).map(line => line.title) : [];
-  return names.length ? `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} no longer sold here. You can still buy the rest of your bag.` : "";
+  return names.length ? `${inWords(names)} ${names.length > 1 ? "are" : "is"} no longer sold here. You can still buy the rest of your bag.` : "";
 }
 
 /**

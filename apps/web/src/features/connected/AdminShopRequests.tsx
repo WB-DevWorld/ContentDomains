@@ -8,8 +8,13 @@ import { viewerScope } from "./social-scope";
 
 // M-182: what members ask the shop for, added up, with one answer to everybody who waits.
 type Topic = { key: string; productId: string | null; title: string; people: number; quantity: number; businessPeople: number; businessQuantity: number; neededBy: string | null; status: "open" | "sourcing";
+  /** M-184: where it stands with purchasing in ERPNext; null until it was sent. */
+  purchasing?: { status: string; expectedBy: string | null; refused: boolean } | null;
   requests: (ShopRequest & { accountId: string; displayName: string })[] };
 const people = (n: number) => n === 1 ? "1 person" : n + " people";
+
+const PURCHASING: Record<string, string> = { new: "Being sent to purchasing", waiting: "With purchasing", on_order: "Being bought", in_stock: "Purchasing has it in stock", arrived: "Arrived at the shop", told: "Finished by purchasing", closed: "Closed by purchasing without goods", unknown: "Purchasing no longer has it" };
+const purchasingWords = ({ status, expectedBy, refused }: NonNullable<Topic["purchasing"]>) => refused ? "Purchasing did not take it; Matlao tries again" : (PURCHASING[status] ?? "With purchasing") + (status === "on_order" && expectedBy ? ", asked for by " + dayWords(expectedBy) : "");
 
 export function AdminShopRequests({ session }: { session: Session }) {
   const result = useResource<{ topics: Topic[] }>("/api/admin/shop/requests", viewerScope(session));
@@ -38,7 +43,7 @@ export function AdminShopRequests({ session }: { session: Session }) {
       : <div className="ct-admin-table-wrap"><table className="ct-admin-table">
         <thead><tr><th scope="col">Asked for</th><th scope="col">Wanted</th><th scope="col">Needed by</th><th scope="col">Step</th></tr></thead>
         <tbody>{topics.map(topic => <tr key={topic.key}>
-          <td><strong>{topic.title}</strong>{topic.status === "sourcing" && <span className="ct-admin-badge">Looking for it</span>}
+          <td><strong>{topic.title}</strong>{topic.status === "sourcing" && <span className="ct-admin-badge">Looking for it</span>}{topic.purchasing && <small>{purchasingWords(topic.purchasing)}</small>}
             <details><summary>{people(topic.people)}</summary><ul>{topic.requests.map(request => <li key={request.id}>{request.displayName}: {requestLine(request)}{request.details && <small>{request.details}</small>}</li>)}</ul></details></td>
           <td>{topic.quantity.toLocaleString("en-GB")}{topic.businessPeople > 0 && <small>{topic.businessQuantity.toLocaleString("en-GB")} for {topic.businessPeople === 1 ? "a business" : topic.businessPeople + " businesses"}</small>}</td>
           <td>{topic.neededBy ? dayWords(topic.neededBy) : "–"}</td>
