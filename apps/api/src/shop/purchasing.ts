@@ -23,7 +23,8 @@ const OVER = ['told', 'closed'];
 const STUMBLES = 3;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-type Row = { ref: string; topic_hash: string; sku: string | null; quantity: number; customers: number; pending_quantity: number | null; pending_customers: number | null; needed_by: string | null; buying: string | null;
+type Row = { ref: string; topic_hash: string; sku: string | null; quantity: number; customers: number; pending_quantity: number | null; pending_customers: number | null; needed_by: string | null;
+  /** Null while it is not certain which numbers purchasing has: then today's are always said again. */ buying: string | null;
   settled: boolean; status: string; expected_by: string | null; retry_at: Date | string | null };
 type Share = { ref: string; request_id: string; quantity: number; status: string };
 /** What a line covers: for people who wait (by request), and for people whose account is closed for now. */
@@ -191,16 +192,17 @@ export class Purchasing {
   private async send(row: Row, title: string, done: Done) {
     let answer: Record<string, unknown>;
     try { answer = await this.call('POST', 'receive', { request_id: row.ref, ...(row.sku ? { sku: row.sku, missing: 'sold_out' } : { asked_for: title.slice(0, 1000) || NOT_WANTED, missing: 'unknown' }),
-      quantity: row.pending_quantity, customers: row.pending_customers, needed_by: row.needed_by ?? '', buying_as: row.buying!.split(',') }); } catch (error) {
-      // Refused in so many words: the earlier numbers stand. After the wait today's are said, or the line is taken back.
-      if (error instanceof Refused && !(error instanceof Stumbled) && row.quantity > 0) await this.db.transaction(async (client: SqlClient) => {
-        await client.query('DELETE FROM shop_purchasing_shares WHERE ref=$1 AND quantity=0', [row.ref]);
+      quantity: row.pending_quantity, customers: row.pending_customers, needed_by: row.needed_by ?? '', buying_as: row.buying!.split(',') });
+      if (answer.received !== true) throw new Refused('not received');
+    } catch (error) {
+      // Refused in so many words: these numbers are not repeated. They may still have arrived the time before, when
+      // the answer was lost, so nothing counts as in step until purchasing has taken today's numbers or the line back.
+      if (error instanceof Refused && !(error instanceof Stumbled)) await this.db.transaction(async (client: SqlClient) => {
         await client.query('UPDATE shop_purchasing_shares SET pending=NULL WHERE ref=$1', [row.ref]);
-        await client.query('UPDATE shop_purchasing_lines SET pending_quantity=NULL,pending_customers=NULL WHERE ref=$1', [row.ref]);
+        await client.query('UPDATE shop_purchasing_lines SET pending_quantity=NULL,pending_customers=NULL,buying=NULL WHERE ref=$1', [row.ref]);
       });
       throw error;
     }
-    if (answer.received !== true) throw new Refused('not received');
     const settled = answer.changed === false;
     // Ordered or finished: it keeps the numbers it had, and a new line asks for the rest. Without
     // earlier numbers the pending ones arrived the first time and only their answer was lost.
@@ -217,8 +219,9 @@ export class Purchasing {
 
   /** Nobody waits for this line any more: they were told, or no longer want it. */
   private async finish(row: Row, done: Done) {
-    if (HERE.includes(row.status)) await this.call('POST', 'told', { request_id: row.ref });
-    else if (!OVER.includes(row.status)) {
+    if (HERE.includes(row.status)) {
+      if ((await this.call('POST', 'told', { request_id: row.ref })).status !== 'told') throw new Refused('not told');
+    } else if (!OVER.includes(row.status)) {
       if (row.settled) {
         // Goods that are ordered still come. Said once they are here, so that they are free to sell.
         if (row.status !== 'unknown') return;
@@ -227,9 +230,11 @@ export class Purchasing {
         try { answer = await this.call('POST', 'receive', { request_id: row.ref, quantity: 0 }); } catch (error) {
           // Purchasing does not have it: the first send did not arrive, or somebody deleted it there.
           if (!(error instanceof Refused) || error instanceof Stumbled || !['new', 'unknown'].includes(row.status)) throw error;
-          answer = { changed: true };
+          answer = { received: true, changed: true };
         }
+        if (answer.received !== true) throw new Refused('not received');
         if (answer.changed === false && answer.why !== 'finished') {
+          await this.db.query('DELETE FROM shop_purchasing_shares WHERE ref=$1 AND quantity=0', [row.ref]);
           await this.db.query('UPDATE shop_purchasing_lines SET settled=true,quantity=CASE WHEN quantity=0 THEN coalesce(pending_quantity,0) ELSE quantity END,pending_quantity=NULL,pending_customers=NULL,retry_at=NULL,updated_at=now() WHERE ref=$1', [row.ref]);
           return;
         }
