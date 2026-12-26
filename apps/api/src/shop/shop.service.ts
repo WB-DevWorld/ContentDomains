@@ -507,12 +507,13 @@ export class ShopService implements OnApplicationBootstrap {
     if (reading === 'fresh' || reading === 'every') return this.readStore(store, currency);
     const failedAt = this.storeFailed.get(key);
     const resting = failedAt !== undefined && Date.now() - failedAt < STORE_REST_MS;
+    if (resting) return { products: cached?.products ?? [], ok: false };
     // A store that failed last time is asked again behind the page: nobody browsing waits for it, however old its list.
-    if (cached && (age < STALE_MS || resting || (reading === 'browse' && failedAt !== undefined))) {
-      if (!resting) void this.readStore(store, currency);
-      return { products: cached.products, ok: failedAt === undefined };
+    const away = reading === 'browse' && failedAt !== undefined;
+    if (away || (cached && age < STALE_MS)) {
+      void this.readStore(store, currency);
+      return { products: cached?.products ?? [], ok: failedAt === undefined };
     }
-    if (resting) return { products: [], ok: false };
     const read = this.readStore(store, currency);
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<{ products: Product[]; ok: boolean }>((resolve) => { timer = setTimeout(() => resolve({ products: cached?.products ?? [], ok: false }), reading === 'stale' ? 5 * this.browseWaitMs : this.browseWaitMs); });

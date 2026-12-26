@@ -72,6 +72,8 @@ test('a store that just failed is left alone for a moment, keeps its last list, 
     await service.products('browse');
     assert.equal(state.reads, 1, 'the next page does not wait for it again');
     now = start + 21_000; state.fail = false;
+    assert.deepEqual(names(await service.products('browse')), ['quick'], 'then it is asked behind the page, which does not wait');
+    await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(names(await service.products('browse')), ['quick', 'slow']);
     now += 11 * 60_000; state.fail = true;
     const old = await service.products('browse');

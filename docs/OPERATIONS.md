@@ -296,6 +296,15 @@ systemctl daemon-reload
 systemctl enable --now matlao-staging-deploy.timer matlao-backup.timer
 ```
 
+The two scripts were installed again on staging on 26 December 2026 at 13:48 UTC, from `eada998`. A
+release is now judged only by the workflow runs that its own merge started. Production still
+has its earlier scripts.
+
+A container that Docker restarts after a crash needs `restart: always`. A new value in a compose
+file reaches only containers that are created again; `docker update --restart always <name>` sets
+it at once, without a restart. The staging registry and tunnel are not in `ops/compose.yml`, so
+**set it again whenever one of them is recreated** (set on 26 December 2026).
+
 Production is never deployed by these units. It receives the same image digests
 through a manual, approved release: [scripts/deploy-production.sh](../scripts/deploy-production.sh)
 with `ops/compose.production.yml`, encrypted off-host backups every 6 hours with a nightly
