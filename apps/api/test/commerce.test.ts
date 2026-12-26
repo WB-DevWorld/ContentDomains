@@ -146,6 +146,11 @@ test('GET /api/out/flairoc/:id redirects only to the exact listed URL, and answe
     assert.equal(res.body, NOT_LISTED);
     assert.equal(res.location, '');
   }
+  // A robot that names itself gets the page and is not counted.
+  res = fakeResponse();
+  await controller.outbound(request('10.0.0.9', 'Mozilla/5.0 (compatible; bingbot/2.0)'), res, 'curl-20', 'shop', 'GH');
+  assert.deepEqual([res.code, res.location], [302, URL_CURL]);
+  assert.equal((await sql.query("SELECT id FROM commerce_events WHERE kind='flairoc_outbound' AND product_ref='flairoc:curl-20'")).rows.length, 1);
   // An unknown src is not stored as given.
   res = fakeResponse();
   await controller.outbound(request('10.0.0.8'), res, 'straight-32', '<script>', undefined);

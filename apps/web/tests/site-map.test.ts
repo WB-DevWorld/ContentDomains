@@ -16,7 +16,7 @@ test("nothing is offered to search engines until indexing is turned on (M-146)",
   assert.equal(indexingOn({}), false);
   assert.equal(indexingOn({ MATLAO_INDEXING_ENABLED: "1" }), false);
   assert.equal((await sitemapResponse(async () => "<x/>", {})).status, 404);
-  assert.equal(robotsText(origin, false), "User-agent: *\nAllow: /\n");
+  assert.equal(robotsText(origin, false), "User-agent: *\nAllow: /\nDisallow: /api/out/\n");
   const on = { MATLAO_INDEXING_ENABLED: "true" };
   const answer = await sitemapResponse(async () => "<x/>", on);
   assert.equal(answer.status, 200);

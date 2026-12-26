@@ -2516,3 +2516,12 @@ The owner asked for everything that does not need them to be finished. These are
 - **Prices, what was wrong.** Three fields removed every comma: the price of a member's service or product, the promotion budgets and the floor price of an ad place. "12,50" became 1,250. The wallet already refused it.
 - **Decision.** All three use `typedMinor`. A comma may only separate thousands. Anything else is refused with an example, beside the field for members and at the top of the page for staff; Matlao does not guess what was meant. In a member's price a space follows the same rule ("1 250" is right, "12 50" is refused). An ad floor now takes two decimals at most, as the page shows it.
 - **Not in it:** prices saved wrongly before this are not searched for or changed.
+
+### M-117 and M-125 addendum · 26 December 2026 · Known robots are not visitors
+
+**Authority:** the owner, 26 December 2026, chose to stop counting and charging for known robots. How it is done is the agent's choice and can be changed.
+
+- **Decision.** A signed-out request whose user agent names a robot, a link preview or a script, or names nothing, is not recorded: no store click, FLAIROC click, product event, view, search, quick question, install step or advert view, and so no charge to a store or advertiser. It may open the same pages, without adverts or questions, and is still sent on. A signed-in member always counts.
+- **One short list, no package.** Robots name themselves in few ways, and a wrong match would lose a real person: CUBOT phones and the browsers inside Facebook, Instagram and TikTok are tested as people. A robot posing as a browser is not recognised: it still counts, once per visitor and product in 30 minutes.
+- **Asked to stay off.** `robots.txt` closes only `/api/out/`, and those links carry `nofollow`. Pages stay open so that a crawler can read their noindex (M-146).
+- **Not changed.** Numbers already recorded are kept as they are. No limit on page visits was added; the owner left that out for now.
