@@ -25,7 +25,7 @@ type Line = { sku?: string; asked_for?: string; quantity: number; customers: num
 let book: Map<string, Line>;
 let calls: { name: string; body: any; headers: any }[];
 let down: string[] = []; let poison = '';
-let mode: 'ok' | 'closed' | 'silent' | 'lost' | 'refuse' | 'stumble' | 'silent-send';
+let mode: 'ok' | 'closed' | 'silent' | 'lost' | 'refuse' | 'stumble' | 'silent-send' | 'odd';
 let limit = Infinity;
 const door = async (address: string, init: any) => {
   const url = new URL(address); const name = url.pathname.split('.').at(-1)!;
@@ -39,6 +39,7 @@ const door = async (address: string, init: any) => {
   if (name === 'told') { if (!line) return say(404); if (!['in_stock', 'arrived', 'told'].includes(line.status)) return say(417); line.status = 'told'; return say(200, { status: 'told' }); }
   if ((poison && body.sku === poison) || mode === 'stumble') return say(500);
   if (mode === 'silent-send') throw new TypeError('fetch failed');
+  if (mode === 'odd') return say(200, {});
   if (mode === 'refuse' || body.quantity > limit || (body.quantity && !body.sku && !body.asked_for)) return say(417);
   if (!line) {
     if (!body.quantity) return say(417);
@@ -47,7 +48,7 @@ const door = async (address: string, init: any) => {
     return say(200, { received: true, reference: 'ASK-1' });
   }
   if (['told', 'closed'].includes(line.status)) return say(200, { received: true, changed: false, why: 'finished' });
-  if (line.quantity === body.quantity && line.customers === body.customers) return say(200, { received: true, reference: 'ASK-1' });
+  if (['quantity', 'customers', 'needed_by', 'buying_as'].every((field) => String((line as any)[field]) === String(body[field]))) return say(200, { received: true, reference: 'ASK-1' });
   if (line.frozen || ['in_stock', 'arrived'].includes(line.status)) return say(200, { received: true, changed: false, why: 'ordered' });
   if (body.quantity === 0) line.status = 'closed'; else Object.assign(line, body);
   if (mode === 'lost') throw new TypeError('socket hang up');
@@ -349,4 +350,58 @@ test('a number that the door keeps refusing never leaves goods on order that nob
   await assert.rejects(purchasing.tick(), { name: 'LineNobodyWantsNotTakenBack' }, 'told until it is over');
   clock += 3_700_000; await purchasing.tick();
   assert.equal(only().status, 'closed'); assert.equal((await lines()).length, 0);
+});
+
+const hour = () => { clock += 3_700_000; };
+test('after a refusal purchasing always hears today\'s numbers, because an earlier answer may have been lost', async () => {
+  await want(ama, 2); await purchasing.tick();
+  await want(ama, 50); mode = 'lost'; await assert.rejects(purchasing.tick()); assert.equal(only().quantity, 50);
+  mode = 'refuse'; assert.equal((await purchasing.tick()).refused, 1); mode = 'ok';
+  await want(ama, 2); await purchasing.tick(); assert.equal(only().quantity, 50, 'it waits first');
+  assert.equal(((await requests.demand(staff)).topics as any[])[0].purchasing.refused, true, 'and staff see it');
+  hour(); await purchasing.tick(); assert.equal(only().quantity, 2);
+  calls = []; await purchasing.tick(); assert.deepEqual(calls.map((c) => c.name), ['statuses'], 'in step again');
+});
+
+test('a refused change of the day or of buying for a business is said again', async () => {
+  await want(ama, 2); await purchasing.tick();
+  await want(ama, 2, { neededBy: '2027-01-10', forBusiness: true }); mode = 'refuse'; await purchasing.tick(); mode = 'ok';
+  await purchasing.tick(); assert.deepEqual([only().needed_by, only().buying_as], ['', ['retail']]);
+  hour(); await purchasing.tick(); assert.deepEqual([only().quantity, only().needed_by, only().buying_as], [2, '2027-01-10', ['business']]);
+});
+
+test('a refused first number is not repeated, and an answer that does not say received counts as a refusal', async () => {
+  for (const no of ['refuse', 'odd'] as const) {
+    const mine = await want(ama, 50); mode = no; assert.equal((await purchasing.tick()).refused, 1); mode = 'ok'; assert.equal(book.size, 0);
+    await want(ama, 7); hour(); await purchasing.tick(); assert.equal(only().quantity, 7);
+    await want(ama, 9); mode = no; await purchasing.tick(); mode = 'ok'; await want(ama, 8); hour(); await purchasing.tick(); assert.equal(only().quantity, 8);
+    await requests.withdraw(ama, mine.request.id); mode = no; await assert.rejects(purchasing.tick(), { name: 'LineNobodyWantsNotTakenBack' }); mode = 'ok';
+    assert.equal((await lines()).length, 1, 'not forgotten before purchasing has let go of it');
+    hour(); await purchasing.tick(); assert.equal(only().status, 'closed'); assert.equal((await lines()).length, 0); book.clear();
+  }
+  // Refused the first time and then given up: there is nothing to take back.
+  const gone = await want(kofi, 50); mode = 'refuse'; await purchasing.tick(); mode = 'ok';
+  await requests.withdraw(kofi, gone.request.id); hour(); await purchasing.tick(); assert.deepEqual([book.size, (await lines()).length], [0, 0]);
+});
+
+test('whatever is refused or lost on the way, purchasing ends with what members want today', async () => {
+  let seed = 7; const random = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+  const start = clock; // The day that is wanted must not pass while the runs move the clock on.
+  for (let run = 0; run < 40; run++) {
+    clock = start;
+    await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); const story: string[] = [];
+    for (let step = 0; step < 12; step++) {
+      const who = [ama, kofi, esi][random(3)]!;
+      const { rows: [mine] } = await sql.query("SELECT id FROM shop_requests WHERE account_id=$1 AND status='open'", [who.accountId]) as any;
+      if (mine && !random(4)) { await requests.withdraw(who, mine.id); story.push(`${who.displayName} gone`); }
+      else { const n = 1 + random(2); const more = { neededBy: random(2) ? '2027-01-10' : null, forBusiness: random(2) === 1 }; await want(who, n, more); story.push(`${who.displayName} ${n} ${JSON.stringify(more)}`); }
+      mode = (['ok', 'lost', 'refuse', 'silent-send', 'odd', 'stumble'] as const)[random(6)]!; story.push(mode); await purchasing.tick().catch(() => undefined);
+      if (random(2)) hour();
+    }
+    mode = 'ok'; for (let i = 0; i < 4; i++) { hour(); await purchasing.tick(); }
+    const { rows: [now] } = await sql.query("SELECT coalesce(sum(quantity),0)::int AS quantity,count(*)::int AS customers,coalesce(min(needed_by)::text,'') AS needed_by,coalesce(bool_or(NOT for_business),false) AS retail,coalesce(bool_or(for_business),false) AS business FROM shop_requests WHERE status='open'") as any;
+    const live = [...book.values()].filter((l) => l.status !== 'closed');
+    assert.deepEqual(live.map((l) => [l.quantity, l.customers, l.needed_by, l.buying_as]), now.customers ? [[now.quantity, now.customers, now.needed_by, [...(now.retail ? ['retail'] : []), ...(now.business ? ['business'] : [])]]] : [], `run ${run}: ${story.join('; ')}`);
+    calls = []; await purchasing.tick(); assert.ok(calls.every((c) => c.name === 'statuses'), 'nothing left to say');
+  }
 });
