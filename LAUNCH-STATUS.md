@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 26 Dec 2026, 16:08 Ghana time (UTC)
+**Last updated:** 26 Dec 2026, 16:25 Ghana time (UTC)
 **Other teams' repositories last read:** 26 Dec 2026, 15:33
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **26 Dec, 16:25.** Pull request 337 is ready behind release 5: guided order pages for the shop's staff, reviewed. Release 5 (pull request 336, commit 113d70f) still waits for the owner's yes; other teams use the shared server meanwhile. Both sites healthy
 - **26 Dec, 16:08.** The shared server is free, but release 5 (pull request 336, commit 113d70f) still needs the owner's yes, so we gave our turn to the CETECH shop, Medusa and AccessLobby. Both sites healthy
 - **26 Dec, 15:50.** No change on our side: release 5 (pull request 336, commit 113d70f) waits for the owner's yes and for the CETECH shop's dashboard to finish on the shared server. Both sites healthy
 - **26 Dec, 15:33.** **The opening moves.** ERPNext reports the owner's decision that neither Matlao nor the CETECH shop opens on Monday 28 December; both open together with ERPNext's live system, date not set. We confirmed on issue 264 that matlao.com can't take a payment. Release 5 (113d70f) has every check green and is reviewed; it waits for the owner's yes and the CETECH dashboard's done, expected about 16:15. Both sites healthy
