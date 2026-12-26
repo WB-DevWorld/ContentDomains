@@ -2291,3 +2291,16 @@ The owner asked for everything that does not need them to be finished. These are
 ### M-178 addendum · 25 December 2026 · The WhatsApp line in the privacy notice
 
 **Authority:** the owner chose "Yes, add it" at 22:55 UTC on a question that showed the exact words. Section 3 of the privacy notice now says that a WhatsApp number is for the shop about an order and for clients who paid to book the member, is never on posts or profiles, and can be removed any time. The condition above that kept M-178 off matlao.com is met; a release there still needs the owner's typed approval. The notice is version 1.1 (M-177 raised it in the same package) and its date stays 26 December 2026; if an earlier version is in force on matlao.com before this line is, change the date in that release.
+
+## M-181 · 26 December 2026 · Matlao shows the words, pictures, manuals and videos chosen for it
+
+**Authority:** the owner's brief for the whole product cycle, given to the ERPNext, PIM and Bridge team and shared with Matlao on 26 December 2026: staff write separate content for each sales surface. It is for staging and does not release matlao.com. No migration.
+
+- **One new reader**, `apps/api/src/shop/medusa-content.ts`, for fields the Commerce Bridge already sends: `cetech_local_texts`, `cetech_media_by_channel`, `cetech_pictures`, `cetech_picture_words`, `cetech_variant_pictures`, `cetech_documents`, `cetech_videos`. A product without them looks as before.
+- **Words:** each box on its own, in English: Ghana in this shop alone, Ghana in every shop, everywhere in this shop alone, then the product's own. The shop is priced in cedis for Ghana, so the country is Ghana; in dollars it is not known and no country's words are used. A region's or a town's words are not used, because the shop knows a country only.
+- **Words for one shop need its name.** The Bridge marks them `only_here` and does not say which shop is meant; it sends those of the surface named first on its connection. On a product that several shops share, that could be another shop. Matlao uses them only when the row names Matlao's sales channel in `channels`. The Bridge team is asked to add that on issue 264. Until then such words are not shown, which is safer than showing another shop's.
+- **Pictures, manuals and videos for Matlao** need `salesChannel` in the store's entry. It may be set before several sellers are switched on: without `cetech_sellers` the seller is read as before.
+- **A version never brings back a picture that was not chosen for Matlao.**
+- **Smaller pictures:** a browser picks from the sizes of the shared picture store, so a phone does not load the largest. A card carries the sizes of its one picture only.
+- **Addresses:** pictures may also come from any subdomain of cetechbpa.com. A picture store on another domain needs one more change in `next.config.ts`.
+

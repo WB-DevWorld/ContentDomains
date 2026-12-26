@@ -1,6 +1,7 @@
 import type { Fetcher } from '../billing/woocommerce.js';
 import { isPaystackCheckoutUrl } from '../billing/paystack.js';
 import { closedDays } from './delivery-closed.js';
+import { localWords, productLinks, productPictures, versionPicture } from './medusa-content.js';
 import type { MedusaMomo } from './momo.js';
 import { firstParagraph, fullText, medusaText } from './plain-text.js';
 import type { Product, ProductAttribute, ProductVariation } from './shop.service.js';
@@ -51,7 +52,6 @@ export type MedusaProduct = {
 };
 
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
-const httpsUrl = (value: unknown) => (typeof value === 'string' && /^https:\/\//.test(value) ? value : null);
 /** Stock Medusa may sell: its own count when it manages stock, otherwise 99, as for WooCommerce. */
 function variantStock(v: MedusaVariant) {
   if (v.manage_inventory === false || v.allow_backorder === true) return 99;
@@ -185,12 +185,15 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
   // Nobody is named in dollars: list only what this shop's own seller sells, as in cedis (M-130).
   if (dollars && !chosen.named && prefer && company.code !== prefer) return null;
   const variants = offered.filter((o) => o.company!.code === company.code && (!dollars || o.named === chosen.named)).map((o) => o.v).slice(0, 300);
-  const images = [...(product.images ?? []).map((i) => httpsUrl(i?.url)), httpsUrl(product.thumbnail)].filter((u, i, all): u is string => Boolean(u) && all.indexOf(u) === i).slice(0, 12);
+  // M-181: what the PIM's staff chose for this shop. Cedis are Ghana's prices; in dollars the country is not known.
+  const local = localWords(product.metadata, currency === 'GHS' ? 'GH' : null, channel);
+  const title = text(local.title, 200) || text(product.title, 200);
+  const images = productPictures(product, title, channel);
   const categories = (product.categories ?? []).map((c) => text(c?.name, 80)).filter(Boolean).slice(0, 10);
   const base = {
-    title: text(product.title, 200), description: firstParagraph(product.subtitle || product.description, 220), category: categories[0] ?? 'Shop', currency,
-    image: images[0] ?? null, pickup: product.metadata?.no_pickup !== true, sample: false,
-    images: images.map((src) => ({ src, alt: text(product.title, 200) })), details: fullText(product.description), attributes: specifications(product.metadata), categories,
+    title, description: firstParagraph(local.short_description || product.subtitle || local.long_description || product.description, 220), category: categories[0] ?? 'Shop', currency,
+    image: images[0]?.src ?? null, pickup: product.metadata?.no_pickup !== true, sample: false,
+    images, details: fullText(local.long_description || product.description), ...productLinks(product.metadata, channel), attributes: specifications(product.metadata), categories,
     createdAt: product.created_at && Number.isFinite(Date.parse(product.created_at)) ? new Date(product.created_at).toISOString() : null,
     ...(dollars && !chosen.named ? {} : { company: company.code, companyName: company.name }), ...(dollars ? { canBuy: false as const } : {}), owner: productOwner(product, company),
     store: { key: store.key, label: store.label, mode: store.mode },
@@ -225,7 +228,7 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
     const attributes = choicesOf(v);
     const facts = ownFacts(v);
     if (!Object.keys(attributes).length && v.title) attributes.Option = text(v.title, 80);
-    return { id: `${prefix}${product.id}-${v.id}`, attributes, price: variantPrice(v)!, stock: variantStock(v), image: httpsUrl(v.thumbnail), sku: text(v.sku, 60) || null, ...variantPricing(v), ...(facts.length ? { facts } : {}) };
+    return { id: `${prefix}${product.id}-${v.id}`, attributes, price: variantPrice(v)!, stock: variantStock(v), image: versionPicture(v, product, channel), sku: text(v.sku, 60) || null, ...variantPricing(v), ...(facts.length ? { facts } : {}) };
   });
   const names = [...new Set(variations.flatMap((v) => Object.keys(v.attributes)))].slice(0, 8);
   // Every value can be chosen (M-161): a shorter list hid versions that the "From" price still counted.

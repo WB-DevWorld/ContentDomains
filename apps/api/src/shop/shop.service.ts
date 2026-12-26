@@ -26,7 +26,10 @@ import { requireDuty } from '../auth/staff-duties.js';
 // Nothing ships while a payment is missing. On staging, MATLAO_BILLING_MODE=simulate
 // gives v10's labelled sample products and simulated payments (M-056), refused on matlao.com.
 
-export type ProductImage = { src: string; alt: string };
+/** M-181: sizes are smaller copies of the same picture, smallest first, when the shared picture store has them. */
+export type ProductImage = { src: string; alt: string; sizes?: { src: string; width: number }[] };
+/** M-181: a manual, another document or a video of a product. */
+export type ProductLink = { title: string; url: string; kind?: string };
 /** M-161: code and group are the PIM's, on a specification a connected Medusa store sends. */
 export type ProductAttribute = { name: string; options: string[]; code?: string; group?: string };
 /**
@@ -50,6 +53,8 @@ export type Product = {
    * and variations every published, purchasable variation with a positive price.
    */
   variable?: boolean; variationAttributes?: ProductAttribute[]; variations?: ProductVariation[];
+  /** M-181: on the product's own page only. */
+  documents?: ProductLink[]; videos?: ProductLink[];
   /** M-161: the price before a sale and what one of it is ("yard"), for a product without choices. */
   was?: number; unit?: string;
   /** M-117: the company that sells it in its store (Medusa products only), and its name. */
@@ -249,7 +254,9 @@ export function forMembers(product: Product): Product {
  * tap, so it must never let such goods look new and whole.
  */
 export function forShelf(product: Product): Product {
-  const whole = forMembers(product);
+  // M-181: a card shows one picture, so only that one brings its sizes; links stay on the product's page.
+  const { documents: _documents, videos: _videos, ...listed } = forMembers(product);
+  const whole = listed.images.some((image, at) => at > 0 && image.sizes) ? { ...listed, images: listed.images.map((image, at) => (at ? { src: image.src, alt: image.alt } : image)) } : listed;
   if (!whole.attributes.some((a) => a.code) && !whole.variations?.some((v) => v.facts)) return whole;
   return {
     ...whole, attributes: whole.attributes.filter((a) => !a.code || isWarning(a)),
