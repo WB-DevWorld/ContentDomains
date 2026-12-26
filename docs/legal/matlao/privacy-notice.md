@@ -25,7 +25,7 @@ When you sign in, AccessLobby tells Matlao:
 - whether your sign-in is still active, so we can sign you out when it ends;
 - the organisations you belong to, if you choose to act for one.
 
-Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is needed for the app to work. If you arrive by a member's link, an invite or a tagged campaign link, a second cookie, `matlao_src`, remembers that link for up to 30 days (see section 11). Two more cookies only help you sign in and out safely: one lasts up to 10 minutes while you sign in, and one lasts about 30 days after you sign out, so that the next sign-in asks for your password. We do not use advertising cookies or third-party trackers.
+Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is needed for the app to work. If you arrive by a member's link, an invite or a tagged campaign link, a second cookie, `matlao_src`, remembers that link for up to 30 days (see section 11). Two more cookies only help you sign in and out safely: one lasts up to 45 minutes while you sign in, and one lasts about 30 days after you sign out, so that the next sign-in asks for your password. We do not use advertising cookies or third-party trackers.
 
 ## 3. What we collect and why
 

@@ -30,7 +30,7 @@ const product = { id: `prod_${'B'.padEnd(26, '0')}`, title: 'Lace glue', status:
 // One fake Medusa: carts by number, each paid or not; one order per paid cart.
 let carts = 0; let down = false; let busy = false; let bodies: any[] = []; let orderReads = 0; let completes = 0;
 const paidCarts = new Set<string>(); const broken = new Set<string>(); const soldOut = new Set<string>(); const placed = new Map<string, any>(); const shipping = new Map<string, number>();
-const leftUnpaid = new Set<string>();
+const leftUnpaid = new Set<string>(); let offerEnded = false; const declined = new Map<string, string>();
 const fetcher = async (url: string, init: any = {}) => {
   const path = new URL(url).pathname; const body = init.body ? JSON.parse(init.body) : null;
   if (path === '/store/regions') return Response.json({ regions: [{ id: 'reg', currency_code: 'ghs' }] });
@@ -41,11 +41,13 @@ const fetcher = async (url: string, init: any = {}) => {
   const cart = /^\/store\/carts\/(cart_\d+)\/(.+)$/.exec(path);
   if (cart?.[2] === 'shipping-methods') { const fee = body.option_id === 'd' ? 30 : 0; shipping.set(cart[1], fee); return Response.json({ cart: { id: cart[1], total: 100 + fee, shipping_total: fee } }); }
   if (path === '/store/payment-collections') return Response.json({ payment_collection: { id: 'pc' } });
+  if (path.endsWith('/payment-sessions') && offerEnded) return Response.json({ type: 'not_allowed', message: 'An offer in this basket has changed or ended. Read the basket again to see the new total, then start the payment.' }, { status: 400 });
   if (path.endsWith('/payment-sessions')) return Response.json({ payment_collection: { payment_sessions: [{ provider_id: body.provider_id, data: { paystackTxAuthorizationUrl: 'https://checkout.paystack.com/x' } }] } });
   if (cart?.[2] === 'complete') {
     completes++;
     if (broken.has(cart[1])) return Response.json({ message: 'An unknown error occurred.' }, { status: 500 });
     if (soldOut.has(cart[1])) return busy ? Response.json({ message: 'Too many requests' }, { status: 429 }) : Response.json({ message: 'Some variant does not have the required inventory' }, { status: 400 });
+    if (declined.has(cart[1])) return Response.json({ type: 'invalid_data', message: declined.get(cart[1]) }, { status: 400 });
     if (leftUnpaid.has(cart[1])) return Response.json({ type: 'not_allowed', message: 'Session: payses_01 was not authorized with the provider.' }, { status: 400 });
     if (!paidCarts.has(cart[1])) return Response.json({ type: 'cart', error: { message: 'not paid' } });
     const id = `order_${cart[1]}`; const total = 100 + shipping.get(cart[1])!;
@@ -57,7 +59,7 @@ const fetcher = async (url: string, init: any = {}) => {
   return new Response('missing', { status: 404 });
 };
 const env = { MATLAO_BILLING_MODE: 'test', APP_ORIGIN: 'https://staging.example.test', MATLAO_SHOP_STORES: JSON.stringify([{ key: 'cetech', kind: 'medusa', mode: 'sell', label: 'CETECH', url: 'https://cetech.example.test', publishableKey: 'pk_0123456789abcdef0123' }]) };
-const shop: any = new ShopService(database as any, null, { env, fetcher: fetcher as any });
+const shop: any = new ShopService(database as any, null, { env, fetcher: fetcher as any }); shop.soldOutPauseMs = 5;
 const row = async (id: string) => (await sql.query('SELECT * FROM shop_orders WHERE id=$1', [id])).rows[0] as any;
 const notices = async (account: any) => (await sql.query('SELECT title FROM notifications WHERE account_id=$1 ORDER BY created_at,title', [account.accountId])).rows.map((r: any) => r.title);
 const age = (id: string, hours: number) => sql.query(`UPDATE shop_orders SET created_at=now()-($2::int*interval '1 hour'),updated_at=now()-interval '5 minutes' WHERE id=$1`, [id, hours]);
@@ -320,6 +322,54 @@ test('a closed order Medusa refuses to place is put in front of staff, and the m
   busy = true; await again(); await shop.recheckClosed(); busy = false;
   assert.match((await row(o.id)).payment_refusal, /inventory/);
   await age(o.id, 24 * 15); assert.equal((await shop.order(o.buyer, o.id)).checkingPayment, false);
+});
+
+test('M-187: sold out while the member was paying: nobody is asked to pay again, and staff see it at once', async () => {
+  const o = await ordered(pickup); soldOut.add(o.cart);
+  const seen = async () => { const member = await shop.order(o.buyer, o.id); const admin = await shop.adminOrder(staff, o.id); return [member.stage, member.checkingPayment, admin.order.task]; };
+  assert.deepEqual(await seen(), ['awaiting-payment', false, null]);
+  assert.equal(await shop.completeMedusa(o.id), 'waiting'); assert.deepEqual(await seen(), ['awaiting-payment', true, 'person']);
+  await shop.completeMedusa(o.id);
+  assert.equal((await sql.query('SELECT 1 FROM notifications WHERE event_key=$1', ['shop:refused:' + o.id])).rows.length, 1, 'told once');
+  busy = true; await shop.completeMedusa(o.id); busy = false; assert.deepEqual(await seen(), ['awaiting-payment', true, 'person'], 'a busy answer says nothing');
+  // Back in stock but not paid: an order like any other, which goes on once it is paid.
+  soldOut.delete(o.cart); leftUnpaid.add(o.cart); await shop.completeMedusa(o.id); assert.deepEqual(await seen(), ['awaiting-payment', false, null]);
+  leftUnpaid.delete(o.cart); paidCarts.add(o.cart); assert.equal(await shop.completeMedusa(o.id), 'paid'); assert.deepEqual(await seen(), ['pickup', false, 'prepare']);
+  // Back in stock and paid: staff may have refunded it already, so a person decides.
+  const back = await ordered(pickup); soldOut.add(back.cart); await shop.completeMedusa(back.id);
+  soldOut.delete(back.cart); paidCarts.add(back.cart); assert.equal(await shop.completeMedusa(back.id), 'needs_review');
+  const held = await row(back.id); assert.deepEqual([held.stage, held.payment_refusal], ['needs-review', null]); assert.match(held.note, /don’t pay again/);
+
+  const late = await ordered(pickup); soldOut.add(late.cart); await age(late.id, 25); await sql.query("UPDATE shop_orders SET updated_at=now()-interval '2 minutes' WHERE id=$1", [late.id]);
+  await shop.pollMedusa(); const closed = await row(late.id);
+  assert.equal(closed.stage, 'cancelled'); assert.match(closed.note, /refund you in full/); assert.equal((await shop.adminOrder(staff, late.id)).order.task, 'person');
+});
+
+test('M-187: goods held for a moment by another payment are not sold out', async () => {
+  const o = await ordered(pickup); soldOut.add(o.cart); leftUnpaid.add(o.cart); shop.soldOutPauseMs = 300;
+  setTimeout(() => soldOut.delete(o.cart), 30);
+  await shop.completeMedusa(o.id); shop.soldOutPauseMs = 5;
+  assert.equal((await row(o.id)).payment_refusal, null);
+  assert.equal((await sql.query('SELECT 1 FROM notifications WHERE event_key=$1', ['shop:refused:' + o.id])).rows.length, 0);
+});
+
+test('M-187: a declined card or a fault at Medusa is never called sold out', async () => {
+  const o = await ordered(pickup); leftUnpaid.add(o.cart); await shop.completeMedusa(o.id);
+  for (const message of ['Payment sessions are required to complete cart', 'A valid publishable key is required to proceed with the request']) {
+    declined.set(o.cart, message); assert.equal(await shop.completeMedusa(o.id), 'waiting');
+    const member = await shop.order(o.buyer, o.id);
+    assert.deepEqual([member.checkingPayment, Boolean(member.goodsPaymentUrl), (await shop.adminOrder(staff, o.id)).order.task], [false, true, null], message);
+  }
+  assert.equal((await sql.query('SELECT 1 FROM notifications WHERE event_key=$1', ['shop:refused:' + o.id])).rows.length, 0);
+});
+
+test('M-187: an offer that ends while paying starts is said in words, and the bag comes back', async () => {
+  offerEnded = true;
+  await assert.rejects(ordered(pickup), (error: any) => error.status === 409 && /offer in your bag has just changed or ended/.test(error.message));
+  offerEnded = false;
+  const last = (await sql.query('SELECT account_id,stage,note FROM shop_orders ORDER BY created_at DESC LIMIT 1')).rows[0] as any;
+  assert.deepEqual([last.stage, last.note], ['cancelled', 'An offer changed or ended.']);
+  assert.equal((await sql.query('SELECT 1 FROM shop_bag_items WHERE account_id=$1', [last.account_id])).rows.length, 1);
 });
 
 test('an order that finishes after its account was deleted loses its address and phone', async () => {

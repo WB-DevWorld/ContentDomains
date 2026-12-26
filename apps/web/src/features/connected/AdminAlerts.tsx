@@ -89,7 +89,7 @@ function ChannelsForm({ data, onSaved }: { data: Page; onSaved: () => void }) {
         {!topic.trim() && <button className="ct-button ct-button-soft" type="button" onClick={() => setTopic(newPhoneTopic())}>Make a phone topic</button>}
         <button className="ct-button ct-button-soft" type="button" onClick={test} disabled={!!busy || dirty || !anyone || testing}>{busy === "test" ? "Sending…" : "Send a test"}</button>
       </div>
-      <p className="ct-admin-meta">Saving asks for your password again if you haven’t entered it recently, and is recorded under your name.{data.webhook ? " This server also tells the address in its own settings." : ""}</p>
+      <p className="ct-admin-meta">Saving asks you to confirm it’s you if you haven’t done so recently, and is recorded under your name.{data.webhook ? " This server also tells the address in its own settings." : ""}</p>
       {done && <p role="status">{done}</p>}
       {issue && <p role="alert">{issue}</p>}
     </form>

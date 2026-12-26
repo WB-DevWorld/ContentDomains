@@ -3,8 +3,8 @@ export type PendingKind = "save" | "like" | "follow" | "product" | "restock";
 export type PendingAction = { kind: PendingKind; id: string; label: string; path: string; at: number };
 
 const KEY = "matlao:pending-action";
-/** A pending action older than this is dropped: the person has moved on. */
-export const PENDING_MS = 30 * 60 * 1000;
+/** An older pending action is dropped: the person has moved on. As long as a started sign-in waits (M-188). */
+export const PENDING_MS = 45 * 60 * 1000;
 /** Shop products (M-145) have their store's own ids, not Matlao's. */
 const PRODUCT_ID = /^[A-Za-z0-9_-]{1,200}$/;
 export const aboutProduct = (kind: PendingKind) => kind === "product" || kind === "restock";

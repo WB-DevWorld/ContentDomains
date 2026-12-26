@@ -132,7 +132,7 @@ function InviteSettings() {
       </div>
       <small className="ct-field-note">0 to 50. New codes arrive at the start of each day, week (Monday), month or year, in UTC. Unused codes stay valid and count towards the number, so they never pile up. Only used while sign-up is by invitation.</small>
       <div className="ap-save"><button className="ct-button" type="submit" disabled={busy || !dirty || !valid}>{busy ? "Saving…" : "Save"}</button></div>
-      <p className="ct-admin-meta">Members who already have an account are never affected. Saving asks for your password again if you haven’t entered it recently, and is recorded under your name.{!data.fromAdmin.inviteOnly ? " Until you save here, the server default applies." : data.updatedAt ? ` Last changed ${new Date(data.updatedAt).toLocaleString()}.` : ""}</p>
+      <p className="ct-admin-meta">Members who already have an account are never affected. Saving asks you to confirm it’s you if you haven’t done so recently, and is recorded under your name.{!data.fromAdmin.inviteOnly ? " Until you save here, the server default applies." : data.updatedAt ? ` Last changed ${new Date(data.updatedAt).toLocaleString()}.` : ""}</p>
       {issue && <Problem message={issue} />}
       {done && <p className="ct-success-text" role="status">{done}</p>}
     </form>

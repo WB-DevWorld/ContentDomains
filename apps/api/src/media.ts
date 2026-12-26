@@ -139,7 +139,7 @@ export class MediaService {
   const owner=await this.db.query<{plan:string;managed:boolean}>('SELECT plan,coalesce(managed,false) AS managed FROM accounts WHERE id=$1',[actor.accountId]);
   const plan=owner.rows[0]?.plan??'Free';
   const allowanceBytes=Math.min(ceiling,allowance((await loadSettings(this.db)).plans,plan,'storageGb')*1024**3);
-  const used=await this.db.query<{total:string}>('SELECT coalesce(sum(byte_length),0)::text AS total FROM media_assets WHERE account_id=$1',[actor.accountId]);
+  const used=await this.db.query<{total:string}>('SELECT coalesce(sum(byte_length),0)::text AS total FROM media_assets WHERE account_id=$1 AND status<>\'deleted\'',[actor.accountId]);
   return {plan,managed:owner.rows[0]?.managed===true,usedBytes:Number(used.rows[0]?.total??0),allowanceBytes:Number.isFinite(allowanceBytes)?allowanceBytes:null};
  }
  async begin(req:Request,body:unknown) {
@@ -161,12 +161,13 @@ export class MediaService {
      return {asset:a,reused:true};
     }
    }
+   // A deleted file gives its space back at once (EA-178): clearing the store is a separate step.
    // A failed or expired reservation may still retain an incoming object or a
    // server-copied original. Release capacity only after verified object cleanup
    // removes the retained record; changing its processing state is not deletion.
    // Per-account write limits (M-065): a resumed reservation above is never counted twice.
    await enforceWriteLimit(c,actor,'upload');
-   const used=await c.query<{total:string}>('SELECT coalesce(sum(byte_length),0)::text AS total FROM media_assets WHERE account_id=$1',[actor.accountId]);
+   const used=await c.query<{total:string}>('SELECT coalesce(sum(byte_length),0)::text AS total FROM media_assets WHERE account_id=$1 AND status<>\'deleted\'',[actor.accountId]);
    if(Number(used.rows[0].total)+input.byteLength>quota)throw new BadRequestException('This account has reached its storage allowance. Remove files you no longer need or choose a larger plan in Membership.');
    const r=await c.query<Asset>("INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,client_request_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '15 minutes',$9) RETURNING *",[id,actor.accountId,input.kind,input.fileName,key,uploadKey,input.contentType,input.byteLength,input.clientRequestId??null]);
    return {asset:r.rows[0],reused:false};
@@ -233,7 +234,7 @@ export class MediaService {
  }
  // The owner deletes a narration from the Library (M-015). A narration that still
  // belongs to a post stays until that post is deleted. The row is kept as a
- // tombstone for ownership and quota history; it is never played or reused again.
+ // tombstone for ownership history and no longer counts towards storage (EA-178); it is never played or reused again.
  // M-186: a file added in the last day and never on a post, nor on a product,
  // service or profile now, is a wrong upload being put
  // right, so it needs only the sign-in. Every other file still needs a recent password (M-045).
@@ -264,7 +265,7 @@ export class MediaService {
    if(a.kind==='audio'){
     const inUse=await c.query("SELECT 1 FROM posts WHERE narration_asset_id=$1 AND status NOT IN('failed','removed','deleted') LIMIT 1",[id]);
     if(inUse.rows.length)throw new ConflictException({message:'This narration belongs to a post. Delete that post first, then delete the recording.',error:'narration_in_use'});
-    await c.query('UPDATE post_drafts SET narration_asset_id=NULL WHERE account_id=$2 AND narration_asset_id=$1',[id,actor.accountId]);
+    await c.query('UPDATE post_drafts SET narration_asset_id=NULL,details=details-\'transcript\' WHERE account_id=$2 AND narration_asset_id=$1',[id,actor.accountId]);
    }else{
     // M-042: a photo or video on a live, draft or in-review post stays until that post is deleted.
     const onPost=await c.query("SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id WHERE pm.asset_id=$1 AND p.status NOT IN('failed','removed','deleted') LIMIT 1",[id]);
@@ -273,6 +274,8 @@ export class MediaService {
    }
    const copies=a.kind==='image'?['.webp','-sm.webp','-og.jpg']:a.kind==='video'?['.mp4','-poster.webp']:['.mp3'];
    for(const {lease_token} of ended.rows)if(lease_token)await c.query("INSERT INTO storage_deletions(object_key,next_at) SELECT 'rendered/'||$1||'/'||$2||'/'||$3||suffix,now()+interval '15 minutes' FROM unnest($4::text[]) suffix",[a.account_id,a.id,lease_token,copies]);
+   // The address given for this upload still takes the file until it expires, so clear it again after that.
+   await c.query("INSERT INTO storage_deletions(object_key,next_at) SELECT upload_key,upload_expires_at+interval '1 minute' FROM media_assets WHERE id=$1 AND upload_expires_at>now()",[id]);
    await c.query("UPDATE media_assets SET status='deleted',deleted_at=now(),updated_at=now() WHERE id=$1",[id]);
    await c.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',[randomUUID(),actor.identityId,actor.accountId,'media.deleted_by_owner',id,JSON.stringify({kind:a.kind})]);
    return a;

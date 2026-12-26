@@ -1,6 +1,7 @@
 import type { Fetcher } from '../billing/woocommerce.js';
 import { isPaystackCheckoutUrl } from '../billing/paystack.js';
 import { closedDays } from './delivery-closed.js';
+import { deliveryTerms, type DeliveryTerms } from './delivery-day.js';
 import { localWords, productLinks, productPictures, versionPicture } from './medusa-content.js';
 import type { MedusaMomo } from './momo.js';
 import { firstParagraph, fullText, medusaText } from './plain-text.js';
@@ -369,7 +370,7 @@ export function medusaLineAmounts(cart: MedusaCart, wanted: { variantId: string;
 }
 
 /** description (M-151) carries the timing and what happens next, in the shop's own words. */
-export type ShippingOption = { id: string; name: string; amount: number; code: string; description: string; /** Days without this delivery, YYYY-MM-DD. */ closed?: string[] };
+export type ShippingOption = { id: string; name: string; amount: number; code: string; description: string; /** Days without this delivery, YYYY-MM-DD. */ closed?: string[]; /** The hours and weekdays its promised day is counted with. */ terms?: DeliveryTerms | null };
 /** Shop orders the bridge can read back: cart, then order once paid. */
 export class MedusaError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -377,6 +378,9 @@ export class MedusaError extends Error {
 
 /** M-130: Medusa refuses a basket holding a product that has left the Matlao shop. */
 export const notSoldHere = (error: unknown): error is MedusaError => error instanceof MedusaError && error.status < 500 && /not sold in this shop/i.test(error.message);
+
+/** M-187: Medusa could not place an order because its goods are sold out. It says so before it asks Paystack about the payment. */
+export const goodsGone = (message: string | null): boolean => /required inventory|not enough stock/i.test(message ?? '');
 
 /** M-151, CETECH_Medusa CM-045: Medusa refuses manual MoMo for this basket or this member, in words written for the customer. */
 export const momoRefusal = (error: unknown): string | null => error instanceof MedusaError && error.status === 400 && /mobile money/i.test(error.message) ? error.message : null;
@@ -437,10 +441,10 @@ export class MedusaClient {
     return cart;
   }
 
-  /** Medusa lists an option's metadata, which holds its closed days, only when asked. */
+  /** Medusa lists an option's metadata, which holds its closed days and hours, only when asked. */
   async shippingOptions(cartId: string): Promise<ShippingOption[]> {
     const { shipping_options } = await this.call<{ shipping_options: { id: string; name: string; amount?: number; calculated_price?: { calculated_amount?: number }; type?: { code?: string; description?: string | null }; metadata?: unknown }[] }>(`/store/shipping-options?cart_id=${encodeURIComponent(cartId)}&fields=%2Bmetadata`);
-    return shipping_options.map((o) => ({ id: o.id, name: o.name, amount: Number(o.amount ?? o.calculated_price?.calculated_amount ?? NaN), code: o.type?.code ?? '', description: text(o.type?.description, 600), closed: closedDays(o.metadata) }));
+    return shipping_options.map((o) => ({ id: o.id, name: o.name, amount: Number(o.amount ?? o.calculated_price?.calculated_amount ?? NaN), code: o.type?.code ?? '', description: text(o.type?.description, 600), closed: closedDays(o.metadata), terms: deliveryTerms(o.metadata) }));
   }
 
   /** M-151: the ids of the payment methods Medusa offers in a region. Manual MoMo appears only once the shop has set its account. */

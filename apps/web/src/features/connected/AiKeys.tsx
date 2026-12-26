@@ -57,7 +57,7 @@ function AiKeysContent({ embedded }: { embedded: boolean }) {
   }
 
   return <div className="ct-page ct-settings-page">
-    <AdminHeading embedded={embedded} eyebrow="Admin settings" title="Keys">The AI providers’ keys. A key saved here is used instead of the server’s. Every change asks for your password and is recorded in the audit log.</AdminHeading>
+    <AdminHeading embedded={embedded} eyebrow="Admin settings" title="Keys">The AI providers’ keys. A key saved here is used instead of the server’s. Every change asks you to confirm it’s you and is recorded in the audit log.</AdminHeading>
 
     {!view.storageReady && <section className="ct-info is-warning" role="status"><strong>Saving keys here is not set up on this server yet.</strong><p>The operator adds MATLAO_SETTINGS_ENCRYPTION_KEY to the API and worker once. Until then, keys can only be set on the server.</p></section>}
     {view.storageReady && view.workerCanRead === false && <section className="ct-info is-warning" role="status"><strong>The worker cannot read keys saved here.</strong><p>It needs the same MATLAO_SETTINGS_ENCRYPTION_KEY as the API. Ask the operator to add it and restart the worker.</p></section>}

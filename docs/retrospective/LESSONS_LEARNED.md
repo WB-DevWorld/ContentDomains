@@ -273,6 +273,54 @@ Numbers are never reused. New lessons are added at the end of the main list.
 - *What happened:* every merge to `main` releases staging, and pull requests that all add to the same two notes files conflict one after another. Seven pull requests and one new change went in together as [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), and three pull requests as [PR 322](https://github.com/WB-DevWorld/ContentDomains/pull/322): one check, one review of the joining, one release.
 - *Do this:* let one person or thread join them. Say in the package which commit each part came from, what was joined by hand, and review that part again. The better cure is a separate file for each entry, as AccessLobby does.
 
+### L-43
+
+**Put the time limits of one journey side by side, also those of other systems.**
+- *What happened:* a started sign-in was kept here for 10 minutes. The confirmation email that a new member gets from AccessLobby works for 30. Whoever opened it after 11 minutes had made an account and then read "This sign-in expired". Each number looked fine alone. AccessLobby and DonLoft found it first, and reading their lessons showed it here. It is 45 minutes now, with a test that comes back after 31 and after 46 (M-188).
+- *Do this:* walk each journey with a clock and write every limit on one list. Put the two that depend on each other in one test.
+
+### L-44
+
+**Read a typed number the way people write it, or ask.**
+- *What happened:* the price field for services removed every comma, so "12,50" became GHS 1,250. The wallet's field already refused that. The rule existed and was not used everywhere. A lesson of the ERPNext team made us try it. All three fields use the one reader now (M-188).
+- *Do this:* use one reader for every typed amount. Try "12,50", "1,250", "1.250,00" and an empty box in each field.
+
+### L-45
+
+**A partner has three states: it answers, it fails, or it stays silent.**
+- *What happened:* one connected shop stopped answering. The first repair handled a failure and showed the last list. A store that stays silent never fails, so every 20 seconds pages waited four seconds again. It took a second repair on the same day (M-117 addenda, [PR 336](https://github.com/WB-DevWorld/ContentDomains/pull/336)).
+- *Do this:* test each partner with a stand-in that accepts the call and never answers. A refused connection fails at once and hides this fault. Wait for the slow one behind the page, not in front of the person.
+
+### L-46
+
+**Run the partner's real program on your own machine and go through the bad cases.**
+- *What happened:* before the first real sale, the shop was run against the production version of Medusa with a pretend Paystack. Sixteen cases were tried and fifteen were right. In the sixteenth the last piece was sold while somebody was paying: the member kept a working Pay button for a day and staff saw nothing. The same work showed that a card that is declined and then accepted can end without an order ([Medusa issue 98](https://github.com/WB-DevWorld/CETECH_Medusa/issues/98), M-187, [PR 337](https://github.com/WB-DevWorld/ContentDomains/pull/337)).
+- *Do this:* write the list of bad cases first: page closed, message missing or sent twice, too little paid, sold out, declined and then paid. A stand-in of your own only knows what you already thought of.
+
+### L-47
+
+**Prove a new guard twice: it stops the bad change and lets the good one through.**
+- *What happened:* the merge check was tested with made-up data and was right. On GitHub it answered "pending" to a complete review, because the workflow's own key is not told who belongs to the organisation. Switched on that day, it would have blocked everybody. It was repaired, seen green on a real pull request, and only then switched on; a trial with a failing test was then reported as blocked (M-172 addenda, [PR 342](https://github.com/WB-DevWorld/ContentDomains/pull/342)). The check from outside had a similar surprise: planned every 30 minutes, GitHub ran it once in 12 hours (TD-80).
+- *Do this:* watch the guard answer on real cases before it is required. For anything on a schedule, count how often it really ran.
+
+### L-48
+
+**A confirmation belongs to the question that was asked.**
+- *What happened:* deleting a file asked for the password, and after signing in the deletion finished by itself. Two reviews showed that a sign-in made for something else could then finish an old deletion, which cannot be undone. Now the person comes back to the question and presses Delete again (M-186, [PR 340](https://github.com/WB-DevWorld/ContentDomains/pull/340)).
+- *Do this:* never let a sign-in, a refresh or the Back button carry out something that cannot be undone. Bring the question back instead.
+
+### L-49
+
+**Look at which picture a phone really loads.**
+- *What happened:* small photos had been made for phones, and phones loaded the large ones, about eight times the data. The page named a width that came out one pixel above the small size. Only measuring staging with its real photos showed it (M-180, [PR 334](https://github.com/WB-DevWorld/ContentDomains/pull/334)).
+- *Do this:* open the page as a phone with a sharp screen and read the names of the files it fetched. Test the rule with two, three and four screen dots per pixel.
+
+### L-50
+
+**When a server is shared, a merge is a turn on it.**
+- *What happened:* each merge to `main` builds on the server that nine teams share. On 26 December one thread merged its own finished change while another team had the turn. Nothing broke. It used the last build of the evening, and the release that was waiting had to be joined, reviewed and approved again ([PR 340](https://github.com/WB-DevWorld/ContentDomains/pull/340), [shared rules](https://github.com/WB-DevWorld/AccessLobby/issues/367)).
+- *Do this:* let one thread give the word for every merge, and say so in each thread's first instructions. A rule that only the release thread knows is not a rule.
+
 ## Lessons thread by thread
 
 What each thread set out to do, the main difficulty, and the advice that follows. How fully each was read is in the [coverage table](README.md#threads). The last column names the main lesson it supports.
