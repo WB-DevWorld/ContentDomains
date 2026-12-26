@@ -2324,3 +2324,15 @@ The owner asked for everything that does not need them to be finished. These are
 - The hourly erasing of deleted text (M-177) reports to Admin › Alerts like the payment checks.
 - After a restore, the removals step stops when the database knows of removal files and the storage has none of them. Before, an empty storage counted as "nothing to remove". When only some days are missing it goes on and names them, because the second copy is made once a day and often lacks the newest file. `--accept-missing-removals` is the way on when the files are lost for good.
 - The weekly rehearsal also tells the owner when it could not start.
+
+## M-180 · 25 December 2026 · The first photo comes first on a phone
+
+**Authority:** the same instruction of 25 December 2026 for item P1-5, up to staging. Follows M-175.
+
+- **Fault, found once staging could be measured with its real photos.** Main content still came after 4.1 seconds on home, 3.9 on a post and 3.2 on Explore. A phone was meant to take the 720-pixel photo, but the page told the browser the photo's full width; with a sharp screen that asks for 721 pixels or more, so it took the 1,600-pixel file, about eight times the data.
+- **A post's photo counts as 180 pixels wide on screens up to 480 pixels** (`POST_PHOTO_SIZES`), so phones up to four screen dots per pixel take the small file. It is slightly softer on the sharpest screens. Opening the photo, and "Load full quality" with Data Saver, still give the full one. A third size of about 1,080 pixels would be sharper, but needs every stored photo made again.
+- **Clips further down a page** ask for their still and their length only when they come near. The shop's suggestions under a post do the same.
+- **Code for a few people loads only for them:** staff tools, the forms for a member's own products and services, who can see a post, organisation settings, and the lists of blocked people and reports.
+- **A part that fails to load never takes the page with it** (found by the independent review: one lost request replaced the whole post with the error page). `lazyPart` shows a short note with "Try again", or nothing for the shop's suggestions. A browser journey guards it.
+- **Tried and left out:** putting all styles inside the page. It made the page four times larger and every measured page slower.
+- **Measuring:** the roadmap's test estimates, and averages the photo's arrival with a case that waits for every script. The framework's scripts alone keep that second half near 4 seconds, so also measure with the connection really slowed down (`--throttling-method=devtools`).

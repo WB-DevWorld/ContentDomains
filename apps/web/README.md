@@ -60,4 +60,7 @@ For a visitor without a sign-in cookie the web server reads the page's first ans
 - Do not put a `<Suspense>` around that content: React may then send it hidden until a script runs.
 - Text drawn on the server must not depend on the visitor's clock, language or storage before the first effect.
 - `structured-data.ts` writes the page's facts (JSON-LD). State only what the page shows and we know.
-- Import from `shop-catalog.ts`, not `Shop.tsx`, and load `Studio` parts with `next/dynamic`: a plain import brought the whole shop and Studio to every visitor.
+- Import from `shop-catalog.ts`, not `Shop.tsx`, and load `Studio` parts with `lazyPart`: a plain import brought the whole shop and Studio to every visitor.
+- Code that only staff or the owner of a post needs loads for them alone (M-180): import `ModerationPanel` from `StaffModeration.tsx`, and keep forms for a member's own things out of files a visitor's page imports (`OwnOfferings.tsx`, `SafetyLists.tsx`, `Organizations.tsx`).
+- Load such parts with `lazyPart`, not `next/dynamic`: when the code fails to load, `next/dynamic` replaces the whole page with the error screen.
+- Only the first photo of a page loads at once. Keep `POST_PHOTO_SIZES` for post photos, and wrap what is far down in `WhenNear`.

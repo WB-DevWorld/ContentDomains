@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import ContentDecisions from "./ContentDecisions";
-import { ReportReceipts } from "./Safety";
+import { ReportReceipts } from "./SafetyLists";
 import { api, errorText } from "./api";
 import type { Page, Thread } from "./contracts";
 import { useResource } from "./resource";

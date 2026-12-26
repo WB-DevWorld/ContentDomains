@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { OrganizationsPanel } from "./Organizations";
-import { BlockedAccounts } from "./Safety";
+import { BlockedAccounts } from "./SafetyLists";
 import { setDataSaver, useDataSaver } from "./data-saver";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";

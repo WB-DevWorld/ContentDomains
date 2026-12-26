@@ -6,11 +6,11 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { Problem } from "./Shell";
 import { PlanHint } from "./plan-hint";
+import type { Visibility } from "./visibility";
 
 // Who can see a collection, a post or a library file (M-037, share lists). Each has its own
 // setting, public by default. A collection's setting reaches its posts and their files only
 // when the owner chooses "everything inside"; the server checks the plan on every change.
-export type Visibility = "public" | "private" | "person" | "link";
 export type SharedPerson = { id: string; displayName: string; handle?: string | null };
 export type Privacy = { visibility: Visibility; sharedWith?: SharedPerson[] | { id: string | null; displayName: string | null }; linkKey?: string; follows?: "collection" | "post" };
 const OPTIONS: { value: Visibility; label: string; plan: string; note: string }[] = [
@@ -20,7 +20,6 @@ const OPTIONS: { value: Visibility; label: string; plan: string; note: string }[
   { value: "link", label: "Anyone with the link", plan: "Pro", note: "Anyone who has the link, signed in or not. It is not listed anywhere." },
 ];
 const PLANS = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"];
-export const VISIBILITY_LABEL: Record<Exclude<Visibility, "public">, string> = { private: "Only you can see this", person: "Shared with chosen people", link: "Shared by link" };
 
 /** Older answers carried one person as an object; newer ones carry a list. */
 export function sharedList(value: Privacy["sharedWith"]): SharedPerson[] {
