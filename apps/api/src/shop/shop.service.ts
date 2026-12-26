@@ -1647,8 +1647,8 @@ export class ShopService implements OnApplicationBootstrap {
       if (order.status === 'refunded' && row.delivery_paid_at && !['dispatched', 'collected', 'refunded'].includes(row.stage) && row.delivery_woo_order_id) {
         const held = await this.deliveryHeld(row);
         // Nothing asks WooCommerce again later, so refunded goods must not stay on the list to send.
-        if (held === null) return this.review(row.id, 'The goods were refunded. WooCommerce did not say whether the delivery payment was refunded too: check it there.');
-        if (held) return this.review(row.id, 'The goods were refunded, but the delivery was paid by itself. Refund the delivery payment too.');
+        if (held === null) return this.review(row.id, 'The goods were refunded. The delivery payment, made by itself, still has to be checked.', row.stage);
+        if (held) return this.review(row.id, 'The goods were refunded, but the delivery was paid by itself. Refund the delivery payment too.', row.stage);
       }
       if (order.status === 'refunded') { await this.stage(row, ['refund-pending', 'pickup', 'awaiting-quote', 'quote-ready', 'delivery-due', 'quote-expired', 'ready-to-dispatch'], 'refunded'); return 'refunded'; }
       if (DEAD_STATUSES.has(order.status)) {
