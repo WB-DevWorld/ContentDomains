@@ -19,7 +19,7 @@ export const isProductId = (value: unknown): value is string =>
   typeof value === 'string' && (WOO_OR_SAMPLE_ID.test(value) || MEDUSA_PRODUCT_ID.test(value) || WOO_STORE_PRODUCT_ID.test(value));
 
 /** The connected store a product id belongs to; '' is the original shop. */
-const storeOf = (id: string) => MEDUSA_PRODUCT_ID.exec(id)?.[1] ?? WOO_STORE_PRODUCT_ID.exec(id)?.[1] ?? '';
+export const storeOf = (id: string) => MEDUSA_PRODUCT_ID.exec(id)?.[1] ?? WOO_STORE_PRODUCT_ID.exec(id)?.[1] ?? '';
 
 type SaveRow = {
   account_id: string; product_id: string; notify_stock: boolean; notify_price: boolean;

@@ -11,6 +11,7 @@ import { bottomCover, money, productPrice, sellerName, storeHref, type Bag, type
 import { addable, productPath, type ShopVariation } from "./shop-helpers";
 import { clearSeen, guestBagRaw, moveGuestBag, movedMessage, parseGuestBag, parseSeen, seenRaw, setGuestQuantity, subscribeShopLocal, type GuestLine } from "./shop-local";
 import { choicesLine, deliverySentence, isNew, lowStock, pricedBeforePayment } from "./shop-journey";
+import { priceAt } from "./shop-steps";
 import { conditionBadge, perUnit, wasPrice } from "./shop-facts";
 import { SaveProduct, type ShopSaves } from "./ShopSaves";
 import { ReturnsPromise } from "./ShopPromise";
@@ -45,11 +46,12 @@ export function useGuestBagMove(bag: Bag | null, done: (message: string) => void
 }
 
 /** The shop's own bar: the shelf, saved products, orders and the bag, on every shop page and at every size. */
-export function ShopBar({ current, count, onShelf }: { current: "shelf" | "product" | "saved" | "compare" | "bag" | "orders"; /** Left out where the page does not read the bag. */ count?: number; onShelf?: () => void }) {
+export function ShopBar({ current, count, onShelf }: { current: "shelf" | "product" | "saved" | "compare" | "request" | "bag" | "orders"; /** Left out where the page does not read the bag. */ count?: number; onShelf?: () => void }) {
   return <nav className="shp-bar" aria-label="Matlao shop">
     <Link href="/shop/" aria-current={current === "shelf" ? "page" : undefined} onClick={onShelf}>{current === "product" && <span aria-hidden="true">‹ </span>}Shop</Link>
     <Link href="/shop/saved/" aria-current={current === "saved" ? "page" : undefined}>Saved</Link>
     {current === "compare" && <Link href="/shop/compare/" aria-current="page">Compare</Link>}
+    {current === "request" && <Link href="/shop/request/" aria-current="page">Ask</Link>}
     <Link href="/shop/orders/" aria-current={current === "orders" ? "page" : undefined}>Orders</Link>
     <Link href="/shop/bag/" className="shp-bar-bag" aria-current={current === "bag" ? "page" : undefined} aria-label={count === undefined ? "Bag" : "Bag, " + (count === 1 ? "1 item" : count + " items")}><Icon name="bag" size={20} />Bag{Boolean(count) && <b>{count}</b>}</Link>
   </nav>;
@@ -166,7 +168,7 @@ export function GuestBag({ lines, products, closed, loading }: { lines: GuestLin
   if (!lines.length) return <EmptyBag />;
   if (loading) return <Loading text="Opening your bag…" />;
   const rows = lines.map(line => ({ line, item: catalogItem(products, line.id) }));
-  const total = rows.reduce((sum, { line, item }) => sum + (item ? (item.variation ?? item.product).price * line.quantity : 0), 0);
+  const total = rows.reduce((sum, { line, item }) => sum + (item ? priceAt(item.variation ?? item.product, line.quantity) * line.quantity : 0), 0);
   return <>
     {closed && <p className="shp-bag-note" role="status">The shop isn’t open in {closed}. Choose another shopping country on the <Link href="/shop/">shop page</Link> to buy these.</p>}
     <ul>{rows.map(({ line, item }) => {
@@ -175,14 +177,14 @@ export function GuestBag({ lines, products, closed, loading }: { lines: GuestLin
       const options = item?.variation ? Object.entries(item.variation.attributes).map(([name, value]) => `${name}: ${value}`).join(" · ") : "";
       return <li key={line.id}>
         <span className="shp-line"><ShopPhoto src={item?.variation?.image ?? item?.product.image ?? null} category={item?.product.category ?? "Shop"} size={72} />
-          <span><strong>{item ? <Link href={productPath(line.id)} className="ms-card-link">{title}</Link> : title}</strong>{options && <small className="ms-line-options">{options}</small>}{item && <small>{money((item.variation ?? item.product).price)} each{item.product.seller ? ` · Sold by ${item.product.seller.name}` : ""}</small>}
+          <span><strong>{item ? <Link href={productPath(line.id)} className="ms-card-link">{title}</Link> : title}</strong>{options && <small className="ms-line-options">{options}</small>}{item && <small>{money(priceAt(item.variation ?? item.product, line.quantity))} each{item.product.seller ? ` · Sold by ${item.product.seller.name}` : ""}</small>}
             {item && stock < line.quantity && <small className="shp-line-issue">{stock > 0 ? `Only ${stock} left` : "Out of stock"}</small>}
             <button type="button" className="ms-linkish" aria-label={`Remove ${title}${options ? ", " + options : ""}`} onClick={() => setGuestQuantity(line.id, 0)}>Remove</button></span></span>
         <div className="ms-stepper">
           <button type="button" aria-label={"Remove one " + title} onClick={() => setGuestQuantity(line.id, line.quantity - 1)}>−</button><span>{line.quantity}</span>
           <button type="button" disabled={line.quantity >= addable(stock, 0)} aria-label={"Add one " + title} onClick={() => setGuestQuantity(line.id, line.quantity + 1)}>+</button>
         </div>
-        <strong>{item ? money((item.variation ?? item.product).price * line.quantity) : "–"}</strong>
+        <strong>{item ? money(priceAt(item.variation ?? item.product, line.quantity) * line.quantity) : "–"}</strong>
       </li>;
     })}</ul>
     <div className="shp-guest-checkout">

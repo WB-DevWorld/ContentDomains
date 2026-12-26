@@ -10,6 +10,7 @@ import { Loading, Problem } from "./Shell";
 import type { Catalog, Product } from "./shop-catalog";
 import { AdminStoreFees } from "./AdminStoreFees";
 import { AdminShopHides } from "./AdminShopHides";
+import { AdminShopRequests } from "./AdminShopRequests";
 import { placeLine } from "./shop-delivery";
 
 // Admin > Shop (M-057): where the official shop sells, delivery and pickup, FLAIROC
@@ -128,6 +129,11 @@ function AdminShopContent() {
           </div></td>
         </tr>)}</tbody>
       </table></div>}
+    </section>
+
+    <section className="ap-section" aria-labelledby="as-requests"><h2 id="as-requests">What members ask for</h2>
+      <p className="ap-hint">Things the shop doesn’t have, or not enough of, added up. One answer goes to everybody who waits. When something from a connected store is in stock again in the number a member wants, Matlao tells them by itself. The purchasing team reads this list without names; what a member typed joins it once you choose “We’re looking for it”.</p>
+      <AdminShopRequests session={session} />
     </section>
 
     <section className="ap-section" aria-labelledby="as-hides"><h2 id="as-hides">Hidden on Matlao</h2>

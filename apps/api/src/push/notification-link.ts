@@ -14,6 +14,7 @@ const DECISIONS = new Set(['content_hidden', 'content_returned', 'content_remove
 /** The first match wins, so the specific keys stand above the general ones. */
 const RULES: [RegExp, (match: RegExpExecArray) => NotificationLink][] = [
   [/^shop:save:(?:stock|price):([a-zA-Z0-9_-]+):/, (m) => to(withId('/shop/product/', m[1]!), 'Open product')],
+  [/^shop:request:/, () => to('/shop/request/', 'Open your requests')],
   [/^shop-store:/, () => to('/wallet/', 'Open your wallet')],
   [/^shop:/, () => to('/shop/orders/', 'Open your orders')],
   [/^booking:(?:new|owed_paid|cancelled_by_client|disputed|decided-seller|reminder-seller-(?:first|last)):/, () => to('/bookings/?tab=seller', 'Open bookings from clients')],

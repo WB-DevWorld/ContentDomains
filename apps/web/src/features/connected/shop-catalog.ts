@@ -1,4 +1,5 @@
 "use client";
+import type { PriceStep } from "./shop-steps";
 import { useSyncExternalStore } from "react";
 import { SHOP_PATH } from "./page-paths";
 import { useResource } from "./resource";
@@ -14,6 +15,8 @@ export type Product = {
   images?: { src: string; alt: string }[]; details?: string; sku?: string | null; attributes?: Fact[]; categories?: string[]; createdAt?: string | null;
   /** M-161: the price before a sale, and what one of it is when that is not one piece. On a variable product each version has its own. */
   was?: number; unit?: string;
+  /** M-183: what one costs when several are bought. */
+  steps?: PriceStep[];
   /** M-077: a variable product; price is then its lowest buyable price, shown as "From". */
   variable?: boolean; variationAttributes?: ShopOption[]; variations?: ShopVariation[];
   /**

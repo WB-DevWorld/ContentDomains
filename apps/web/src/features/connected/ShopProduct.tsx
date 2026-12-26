@@ -17,6 +17,8 @@ import LengthGuide from "./LengthGuide";
 import ShopGallery from "./ShopGallery";
 import ShopLooks from "./ShopLooks";
 import { conditionOf, factGroups, factsFor, perUnit } from "./shop-facts";
+import { priceAt, stepWords } from "./shop-steps";
+import { requestPath } from "./shop-requests";
 import { chooseCurrency, useShopCurrency, withCurrency } from "./shop-currency";
 import { RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopToast, WasPrice, useGuestBag, useGuestBagMove } from "./ShopParts";
 import { BackInStock, SaveProduct, useShopSaves } from "./ShopSaves";
@@ -118,6 +120,12 @@ function ProductFor() {
   const delivery = deliverySentence([product], settings);
   const lengths = attributes.find(a => a.options.filter(option => lengthInches(option) !== null).length > 1);
   const tag = lookTag(product);
+  // M-183: prices for several, of the chosen version or of a product without versions.
+  const priced = product.variable ? chosen : product;
+  const steps = product.canBuy === false || redirect ? [] : priced?.steps ?? [];
+  const eachNow = priced ? priceAt(priced, inBag + amount) : 0;
+  // M-182: what the shop does not have enough of can be asked for.
+  const soldOut = product.stock <= 0 || Boolean(chosen && chosen.stock <= 0);
 
   async function put(key: string, next: number, message: string, thenBag = false) {
     if (busy) return;
@@ -162,6 +170,9 @@ function ProductFor() {
         <small>{product.seller ? "Sold by " : ""}{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
         <h1 id="ms-product-title">{product.title}</h1>
         <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong>{perUnit(product, chosen)}<WasPrice product={product} chosen={chosen} /></p>
+        {steps.length > 0 && <section className="shp-steps" aria-labelledby="shp-steps-title"><h2 id="shp-steps-title">Buy more, pay less for each</h2>
+          <dl>{steps.map(step => <div key={step.from} data-now={inBag + amount >= step.from && (step.to === null || inBag + amount <= step.to) || undefined}><dt>{stepWords(step)}</dt><dd>{money(step.price, product.currency)} each</dd></div>)}</dl>
+        </section>}
         <div className="shp-condition-live" aria-live="polite">{condition && <div className="shp-condition"><strong>{condition.label}{condition.grade && <> · {condition.grade}</>}</strong>{condition.faults && <p>Faults and repairs: {condition.faults}</p>}</div>}</div>
         {settings.dollarsEnabled && <><ShopCurrencyChoice />{!detail.loading && currency !== product.currency && !redirect && <p className="ms-fine" role="status">No dollar price for this yet, so it’s shown in cedis.</p>}</>}
         {product.description && <p>{product.description}</p>}
@@ -204,7 +215,9 @@ function ProductFor() {
                 <button type="button" disabled={busy || room <= 0} onClick={() => void add(false)}>{!reason && itemId && room <= 0 ? "All in your bag" : "Add to bag"}</button>
                 <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(true)}>Buy now</button>
               </div>
+              {steps.length > 0 && !reason && room > 0 && <p className="ms-fine" aria-live="polite">{money(eachNow, product.currency)} each for {inBag + amount}{inBag ? ", counting those in your bag" : ""}: {money(Math.round(eachNow * (inBag + amount) * 100) / 100, product.currency)} together.</p>}
             </>}
+        {!redirect && sellsHere && product.canBuy !== false && <p className="shp-ask">{soldOut ? "Need it soon, or a certain number?" : "Need more than the shop has, or buying for a business?"} <Link href={requestPath({ productId: itemId ?? product.id })}>Ask the shop</Link></p>}
         <section className="ms-receive" aria-label="Paying, pickup and delivery">
           <h2>Getting your order</h2>
           {redirect ? <p>{product.store?.label} sells, delivers and supports this product on its own site.</p> : <>

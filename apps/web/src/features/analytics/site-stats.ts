@@ -28,7 +28,7 @@ export const PRIVATE_PATHS = [
   "/account", "/activity", "/admin", "/auth-complete", "/bookings", "/curated-accounts", "/insights",
   "/intelligence/invoice", "/intelligence/report", "/library", "/listings", "/me", "/moderation", "/offerings", "/promote/results",
   "/review-queue", "/saved", "/settings", "/share", "/shop/bag", "/shop/orders", "/shop/pay",
-  "/shop/return", "/shop/saved", "/studio", "/wallet",
+  "/shop/request", "/shop/return", "/shop/saved", "/studio", "/wallet",
 ];
 
 /**
