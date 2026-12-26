@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { useFocusReturn } from "./focus-return";
-import { ModerationPanel } from "./Moderation";
+import { ModerationPanel } from "./StaffModeration";
 import { useResource } from "./resource";
 import { Stars, ReviewSummary } from "./Reviews";
 import { useSession } from "./session";

@@ -6,12 +6,12 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { PlanHint } from "./plan-hint";
 import { QuickQuestion } from "./QuickQuestion";
+import { OrganizationTypeBadge, type OrganizationType } from "./OrganizationBanner";
 
 // Organisation accounts (M-027, M-028). Organisations and roles come from AccessLobby and
 // are rechecked live. The owner states the organisation's kind and what it does. Kinds are
 // AccessLobby's ten shared kinds (its ADR 023, accepted by the owner), shown as
 // self-described, never as verified.
-export type OrganizationType = { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string };
 type Listed = { id: string; name: string; role: "owner" | "administrator" | "member"; accountId: string | null; type: OrganizationType | null; canOpen: boolean; suspended?: boolean };
 /** Which organisation the person shares with Matlao, once AccessLobby lets them choose. */
 type Choice = { state: "not_chosen" | "chosen" | "none" | "ended"; url: string | null };
@@ -34,31 +34,6 @@ export const ORGANIZATION_TYPES: { value: string; label: string }[] = [
   { value: "project_organization", label: "Temporary project or initiative" },
   { value: "informal_group", label: "Small team without incorporation" },
 ];
-
-/** "Business · Hair salon · Self-described". Never presented as verified. */
-export function OrganizationTypeBadge({ type }: { type: OrganizationType }) {
-  const parts = [type.label, type.businessCategory].filter(Boolean).join(" · ");
-  return <span className="ct-curated-badge" title="Described by the organisation's owner. Not verified.">{parts} · Self-described</span>;
-}
-
-/** Shown on every page while the person is acting for an organisation. */
-export function OrganizationSessionBanner() {
-  const { session } = useSession();
-  const [busy, setBusy] = useState(false);
-  const [issue, setIssue] = useState("");
-  if (!session || session.account.kind !== "organization") return null;
-  async function back() {
-    if (!session || busy) return;
-    setBusy(true); setIssue("");
-    try { await api("/api/auth/switch-account", { method: "POST", csrfToken: session.csrfToken, body: { accountId: "own" } }); location.replace("/account/"); }
-    catch (error) { setIssue(errorText(error)); setBusy(false); }
-  }
-  return <div className="ct-curated-banner" role="status">
-    <span>You are acting for <strong>{session.account.displayName}</strong>{session.account.role ? `, as ${session.account.role === "owner" ? "an owner" : session.account.role === "editor" ? "an administrator" : "a member"}` : ""}.</span>
-    <button type="button" className="ct-button ct-button-soft" onClick={() => void back()} disabled={busy}>{busy ? "Switching…" : "Return to my own account"}</button>
-    {issue && <small role="alert">{issue}</small>}
-  </div>;
-}
 
 /** On the account page: open an AccessLobby organisation, or set its type as its owner. */
 export function OrganizationsPanel() {

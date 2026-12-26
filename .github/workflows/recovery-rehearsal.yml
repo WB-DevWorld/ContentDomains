@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: recovery-rehearsal-${{ github.ref }}
+  group: recovery-rehearsal-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   rehearse:
@@ -40,7 +40,7 @@ jobs:
   tell:
     name: Tell the owner when the weekly rehearsal fails
     needs: rehearse
-    if: github.event_name == 'schedule' && needs.rehearse.outputs.result == 'failure'
+    if: always() && github.event_name == 'schedule' && (needs.rehearse.result != 'success' || needs.rehearse.outputs.result != 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:

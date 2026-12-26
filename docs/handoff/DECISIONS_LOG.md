@@ -2292,6 +2292,18 @@ The owner asked for everything that does not need them to be finished. These are
 
 **Authority:** the owner chose "Yes, add it" at 22:55 UTC on a question that showed the exact words. Section 3 of the privacy notice now says that a WhatsApp number is for the shop about an order and for clients who paid to book the member, is never on posts or profiles, and can be removed any time. The condition above that kept M-178 off matlao.com is met; a release there still needs the owner's typed approval. The notice is version 1.1 (M-177 raised it in the same package) and its date stays 26 December 2026; if an earlier version is in force on matlao.com before this line is, change the date in that release.
 
+### M-109 addendum · 26 December 2026 · A sign-in never makes an email address a member's name
+
+**Authority:** agent choice, open to change; it protects a private address and changes nothing else about names.
+
+- **Fault, found before it could happen.** Without a `name` from AccessLobby, Matlao used `preferred_username` as the name everyone sees, and set it again at each sign-in. AccessLobby told all teams on 26 December that this field will hold the email address.
+- **Decision.** Text that holds an email address is not taken as a name, from either field. A sign-in without a usable name keeps the name the person had; when there is none, or it is an email address, "Matlao member" is shown. A name the member or staff set is never touched.
+- **A name with an "@" inside a word** ("DJ@Night") is refused too, because it can't be told apart from an address. The member can set such a name in Matlao. "@ama" and "Ama @ Osu" are fine.
+- **Stored earlier:** a name that is an address already goes at that person's next sign-in, not before. Count them before the next release of matlao.com.
+- **Not covered:** names that members, organisations or staff type themselves.
+- **Unchanged:** people are recognised by `iss` and `sub`.
+- **Alternative left out:** ignoring `preferred_username` altogether. Accounts with an ordinary username and no name would have lost it.
+
 ## M-179 · 25 December 2026 · Reminders before an appointment
 
 **Authority:** the owner's ecosystem launch brief of 25 December 2026, which asks for complete appointment management, and Matlao's row in the storefront team's readiness list, which names reminders as missing. The details below are the agent's choices and can be changed. It does not release matlao.com.
@@ -2303,7 +2315,7 @@ The owner asked for everything that does not need them to be finished. These are
 - **Only free channels.** Text message, email or WhatsApp is the owner's choice (roadmap P2-2), and the owner's WhatsApp rules of 25 December (M-178) stay as they are.
 - **Alternatives left out:** a stored reminder for each booking (a migration, and copies to correct when a booking changes); a switch for each member (booking notices are not switchable today).
 - **Limits.** A device message follows the admin's quiet hours and daily limit, so for an early appointment the last one can come late or stay in Activity only. A member without device messages sees it only when they open Matlao. Moving a booking to another time is not built: how late, how often and by whom is for the owner.
-- **Evidence.** `apps/api/test/bookings.test.ts` (four tests), `push.test.ts`, EA-168.
+- **Evidence.** `apps/api/test/bookings.test.ts` (four tests), `push.test.ts`, EA-173.
 
 ## M-181 · 26 December 2026 · Matlao shows the words, pictures, manuals and videos chosen for it
 
@@ -2316,6 +2328,27 @@ The owner asked for everything that does not need them to be finished. These are
 - **A version never brings back a picture that was not chosen for Matlao.**
 - **Smaller pictures:** a browser picks from the sizes of the shared picture store, so a phone does not load the largest. A card carries the sizes of its one picture only.
 - **Addresses:** pictures may also come from any subdomain of cetechbpa.com. A picture store on another domain needs one more change in `next.config.ts`.
+
+### M-172 addendum · 25 December 2026 · What the review of the joined release found
+
+**Authority:** the owner's approval of M-172 for `main` and staging, 25 December 2026. These are repairs to it.
+
+- The merge check has no concurrency group any more, because GitHub cancels a waiting run when a third comes, and a cancelled run on the newest commit of `main` could hold back a release. Instead it reads again after writing and corrects itself.
+- The hourly erasing of deleted text (M-177) reports to Admin › Alerts like the payment checks.
+- After a restore, the removals step stops when the database knows of removal files and the storage has none of them. Before, an empty storage counted as "nothing to remove". When only some days are missing it goes on and names them, because the second copy is made once a day and often lacks the newest file. `--accept-missing-removals` is the way on when the files are lost for good.
+- The weekly rehearsal also tells the owner when it could not start.
+
+## M-180 · 25 December 2026 · The first photo comes first on a phone
+
+**Authority:** the same instruction of 25 December 2026 for item P1-5, up to staging. Follows M-175.
+
+- **Fault, found once staging could be measured with its real photos.** Main content still came after 4.1 seconds on home, 3.9 on a post and 3.2 on Explore. A phone was meant to take the 720-pixel photo, but the page told the browser the photo's full width; with a sharp screen that asks for 721 pixels or more, so it took the 1,600-pixel file, about eight times the data.
+- **A post's photo counts as 180 pixels wide on screens up to 480 pixels** (`POST_PHOTO_SIZES`), so phones up to four screen dots per pixel take the small file. It is slightly softer on the sharpest screens. Opening the photo, and "Load full quality" with Data Saver, still give the full one. A third size of about 1,080 pixels would be sharper, but needs every stored photo made again.
+- **Clips further down a page** ask for their still and their length only when they come near. The shop's suggestions under a post do the same.
+- **Code for a few people loads only for them:** staff tools, the forms for a member's own products and services, who can see a post, organisation settings, and the lists of blocked people and reports.
+- **A part that fails to load never takes the page with it** (found by the independent review: one lost request replaced the whole post with the error page). `lazyPart` shows a short note with "Try again", or nothing for the shop's suggestions. A browser journey guards it.
+- **Tried and left out:** putting all styles inside the page. It made the page four times larger and every measured page slower.
+- **Measuring:** the roadmap's test estimates, and averages the photo's arrival with a case that waits for every script. The framework's scripts alone keep that second half near 4 seconds, so also measure with the connection really slowed down (`--throttling-method=devtools`).
 
 ## M-182 · 26 December 2026 · Members ask the shop for what it doesn't have
 

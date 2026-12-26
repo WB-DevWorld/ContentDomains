@@ -38,8 +38,6 @@ These are gaps in evidence. The code may be right.
 | TD-75 | `DATABASE_POOL_MAX` is in the settings template and read by `apps/api/src/database.ts`, but no Compose file hands it to the containers (read in the code, 25 December; found with [lessons from Medusa and POII](FROM_OTHER_TEAMS.md)) | Setting it on a server does nothing; the default of 20 stays | Pass it on in `ops/compose.yml` (owner path), and let a check fail when a setting reaches no server | Before somebody relies on it |
 | TD-76 | The browser journeys of [PR 316](https://github.com/WB-DevWorld/ContentDomains/pull/316) run in Chromium only | A fault that only iPhones show would pass. DonLoft found two such faults | Run the same journeys in WebKit too, at least once a day | The journeys are on `main` since 25 December |
 | TD-77 | The API's tests are run with `--experimental-strip-types`, and `apps/api/tsconfig.json` leaves them out, so nothing checks their types (tried on 25 December: the type check does not pass with them included, mostly because the built files have no type descriptions) | A test can use a function wrongly and still pass | Produce the type descriptions, then check the tests in CI | Later |
-| TD-78 | `governance.yml` lets one answer wait for each commit, and GitHub cancels the waiting one when a third event comes. Such a run hangs on main's newest commit, where the release script installed before M-172 counts "cancelled" as failed (read in the code, 25 December, review of pull request 328; not reproduced) | Several labels or pushes on one pull request within seconds can stop a staging release | Install the new `deploy-staging.sh` on the server, or drop the `concurrency` block (owner path) | Until then: no labels or pushes on pull requests between a merge and its release |
-| TD-79 | The hourly erasing of deleted text (M-177) only writes a line in the worker's log when it fails; Admin › Alerts does not hear of it (read in the code, 25 December) | The promise of 30 and 90 days could fail for weeks unseen | Report it like the payment checks, with `reported()` in `worker.ts` (owner path) | With the next change of the alerts |
 
 ## Shop and money
 
@@ -96,6 +94,8 @@ These are gaps in evidence. The code may be right.
 
 | ID | Fixed by |
 | --- | --- |
+| TD-78, quick events on one pull request could cancel a merge check and hold back staging | M-172 follow-up, 25 December: no concurrency group; the checker reads again after it wrote |
+| TD-79, a failing hourly erase of deleted text was only in a log | M-172 follow-up, 25 December: told in Admin › Alerts from the second failure in a row |
 | TD-20, launch products showed code marks in their descriptions | [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277), 24 December. Not yet looked at on staging for this record |
 | TD-21, a plan could start from a test payment if modes were mixed | [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275), 24 December |
 | TD-23, the wallet kept the agreement tick when the amount changed | [PR 284](https://github.com/WB-DevWorld/ContentDomains/pull/284), 24 December |
