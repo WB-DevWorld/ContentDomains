@@ -36,6 +36,10 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/admin/settings/articles` | Page | [code](../../apps/web/src/app/admin/settings/articles/page.tsx) |
 | `/admin/settings/keys` | Page | [code](../../apps/web/src/app/admin/settings/keys/page.tsx) |
 | `/admin/shop` | Page | [code](../../apps/web/src/app/admin/shop/page.tsx) |
+| `/admin/shop/hidden` | Page | [code](../../apps/web/src/app/admin/shop/hidden/page.tsx) |
+| `/admin/shop/order` | Page | [code](../../apps/web/src/app/admin/shop/order/page.tsx) |
+| `/admin/shop/requests` | Page | [code](../../apps/web/src/app/admin/shop/requests/page.tsx) |
+| `/admin/shop/settings` | Page | [code](../../apps/web/src/app/admin/shop/settings/page.tsx) |
 | `/admin/test-data` | Page | [code](../../apps/web/src/app/admin/test-data/page.tsx) |
 | `/admin/users` | Page | [code](../../apps/web/src/app/admin/users/page.tsx) |
 | `/admin/wallet` | Page | [code](../../apps/web/src/app/admin/wallet/page.tsx) |

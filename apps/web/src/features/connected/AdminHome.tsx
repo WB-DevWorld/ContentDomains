@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { visibleGroups } from "./admin-sections";
+import { hasDuty, visibleGroups } from "./admin-sections";
+import { TASKS, ordersPath, type ShopTask } from "./shop-work";
 import { useAdminSummary, type AdminSummary } from "./AdminNav";
 import { AccountRequired, useSession } from "./session";
 
@@ -11,17 +12,21 @@ export default function AdminHome() {
   return <AccountRequired><Home /></AccountRequired>;
 }
 
+const ORDERS = Object.fromEntries(Object.entries(TASKS).map(([task, label]) => [task, label.charAt(0).toLowerCase() + label.slice(1)])) as Record<ShopTask, string>;
 type Queue = { href: string; label: string; count: number };
 function queues(summary: AdminSummary): Queue[] {
-  const r = summary.review;
+  const { review: r, moderation, shop } = summary;
   return [
+    ...(shop ? [...Object.entries(shop.orders).map(([task, count]) => ({ href: ordersPath({ show: task }), label: task === "momo" ? "Orders: MoMo payment to check" : "Orders: " + ORDERS[task as ShopTask], count })), { href: "/admin/shop/requests/", label: "Things members ask the shop for", count: shop.requests }] : []),
+    ...(!r || !moderation ? [] : [
     { href: "/review-queue/", label: "Posts to review", count: r.posts },
     { href: "/review-queue/", label: "Post reports", count: r.reports },
-    { href: "/moderation/", label: "Moderation", count: summary.moderation.total },
+    { href: "/moderation/", label: "Moderation", count: moderation.total },
     { href: "/moderation/", label: "Requests for another review", count: r.appeals },
     { href: "/review-queue/", label: "Place requests", count: r.places },
     { href: "/review-queue/", label: "Articles to write", count: r.articles },
     { href: "/review-queue/", label: "Service requests", count: r.services },
+    ]),
   ];
 }
 
@@ -30,7 +35,7 @@ function Home() {
   const groups = visibleGroups(session);
   const { data: summary } = useAdminSummary();
   if (!groups.length) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
-  const review = !!session?.capabilities.editorialReview;
+  const review = !!session?.capabilities.editorialReview || hasDuty(session, "shop.orders");
   const waiting = summary ? queues(summary).filter(queue => queue.count > 0) : [];
   return <div className="ct-page ct-admin-home">
     <header className="ct-heading"><div><span className="ct-eyebrow">Matlao staff</span><h1>Admin</h1><p>Start with what needs a decision. Everything else is grouped below and in the menu.</p></div></header>

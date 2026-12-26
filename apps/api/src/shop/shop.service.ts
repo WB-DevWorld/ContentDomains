@@ -19,6 +19,7 @@ import { parseWhatsapp } from '../content/whatsapp.js';
 import { ShopHides, isHidden } from './shop-hides.js';
 import { WOO_STORE_PRODUCT_ID, connectedStores, listWooStoreProducts, productFromWooStore, sellerGroup, type ConnectedStore } from './stores.js';
 import { requireDuty } from '../auth/staff-duties.js';
+import { LATE_PAYMENT_DAYS, SHOP_TASKS, TASK_SQL, shopWork, type ShopTask } from './shop-work.js';
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
 // stock come from WooCommerce; Matlao keeps the bag and the v10 order stages, and creates
@@ -116,6 +117,8 @@ type OrderRow = {
   /** M-151 (migration 0119). */
   delivery_option?: string | null; delivery_option_name?: string | null; payment_method?: 'paystack' | 'momo' | null; momo_expires_at?: Date | string | null; momo_submitted_at?: Date | string | null;
 };
+type StageEvent = { action?: string; to?: string; staff?: boolean; change?: string | null };
+type AdminOrderRow = OrderRow & { display_name: string; task: ShopTask | null };
 export type Stage = 'awaiting-payment' | 'awaiting-quote' | 'quote-ready' | 'delivery-due' | 'quote-expired' | 'ready-to-dispatch' | 'dispatched' | 'pickup' | 'collected' | 'refund-pending' | 'refunded' | 'cancelled' | 'needs-review';
 
 /**
@@ -984,13 +987,21 @@ export class ShopService implements OnApplicationBootstrap {
         if (listed) listed.at = 0;
         return await chooseAgain('The price of the items changed.', `The total is now GHS ${total.toFixed(2)}. Nothing was charged and your items are back in your bag: check the new prices, then continue.`);
       }
+      // The shop's hour may have passed while the page was open: what changed is said before anything is paid.
+      const delivery = deliveryOptions(offered, company, { delivery: true, station: true, pickup: true }, settings.pickupDesk).find((o) => o.code === choice);
+      if (!delivery && deliveryKind(choice) === 'same-day') {
+        return await chooseAgain('Same-day can no longer arrive today.', 'Same-day delivery can no longer arrive today. Nothing was charged and your items are back in your bag: choose another delivery to continue.');
+      }
+      if (typeof body.deliveryDay === 'string' && delivery?.day && delivery.day !== body.deliveryDay) {
+        return await chooseAgain('The delivery day changed.', `This delivery now ${delivery.arrives.replace(/^A/, 'a').replace(/\.$/, '')}. Nothing was charged and your items are back in your bag: check the delivery, then continue.`);
+      }
       const { url } = await medusa.startPayment(cart.id, momo ? MOMO_PROVIDER : simulated ? 'pp_system_default' : store.medusa!.paymentProvider, prepared.email);
       if (!simulated && !momo && !url) return await fail('Paystack did not open a payment page.', 'The payment page did not open. Nothing was charged and your items are still in your bag. Please try again in a few minutes.');
       // Medusa's prices win and are shown before payment, never hidden.
       const amounts = medusaLineAmounts(priced, prepared.lines.map((line) => ({ variantId: medusaVariantId(line.productId)!, quantity: line.quantity })), total - shipping);
       const lines = amounts ? prepared.lines.map((line) => { const amount = amounts.get(medusaVariantId(line.productId)!)!; return { ...line, unitPrice: round(amount / line.quantity), amount }; }) : prepared.lines;
       await this.db.query('UPDATE shop_orders SET goods_total=$2,delivery_quote=$3,goods_payment_url=$4,delivery_option_name=$5,lines=$6::jsonb,updated_at=now() WHERE id=$1',
-        [prepared.id, round(total - shipping), round(shipping), momo ? null : url, deliveryOptions([option], company, { delivery: true, station: true, pickup: true }, settings.pickupDesk)[0]?.title ?? null, JSON.stringify(lines)]);
+        [prepared.id, round(total - shipping), round(shipping), momo ? null : url, delivery?.title ?? null, JSON.stringify(lines)]);
       if (momo) {
         // M-151: the order is placed at once, so its goods are held; its payment is only promised,
         // never paid, until staff confirm it in Medusa.
@@ -1631,7 +1642,14 @@ export class ShopService implements OnApplicationBootstrap {
     try { order = await woo.getOrder(orderId); } catch { return 'unavailable'; }
     const isGoods = Number(row.goods_woo_order_id) === orderId;
     if (metaValue(order, isGoods ? '_matlao_shop_order' : '_matlao_shop_delivery') !== row.id) return this.review(row.id, 'The WooCommerce order does not carry this shop order.');
+    if (row.stage === 'needs-review' && DEAD_STATUSES.has(order.status)) return this.closeReview(row, order, isGoods);
     if (isGoods) {
+      if (order.status === 'refunded' && row.delivery_paid_at && !['dispatched', 'collected', 'refunded'].includes(row.stage) && row.delivery_woo_order_id) {
+        const held = await this.deliveryHeld(row);
+        // Nothing asks WooCommerce again later, so refunded goods must not stay on the list to send.
+        if (held === null) return this.review(row.id, 'The goods were refunded. The delivery payment, made by itself, still has to be checked.', row.stage);
+        if (held) return this.review(row.id, 'The goods were refunded, but the delivery was paid by itself. Refund the delivery payment too.', row.stage);
+      }
       if (order.status === 'refunded') { await this.stage(row, ['refund-pending', 'pickup', 'awaiting-quote', 'quote-ready', 'delivery-due', 'quote-expired', 'ready-to-dispatch'], 'refunded'); return 'refunded'; }
       if (DEAD_STATUSES.has(order.status)) {
         if (row.stage === 'awaiting-payment') { await this.stage(row, ['awaiting-payment'], 'cancelled'); return order.status; }
@@ -1653,6 +1671,26 @@ export class ShopService implements OnApplicationBootstrap {
     if (Math.round(Number(order.total) * 100) !== Math.round(Number(row.delivery_quote) * 100)) return this.review(row.id, `Delivery paid ${order.total} does not match the quote.`);
     await this.stage(row, ['delivery-due'], 'ready-to-dispatch', ',delivery_paid_at=now()');
     return 'paid';
+  }
+
+  /** M-185: an order that waits for a decision is finished only when no money of the member is left: the goods are refunded, and a delivery paid by itself is too. */
+  private async closeReview(row: OrderRow, order: WooOrder, isGoods: boolean): Promise<string> {
+    let goods = order;
+    if (!isGoods) { try { goods = await this.woo()!.getOrder(Number(row.goods_woo_order_id)); } catch { return 'unavailable'; } }
+    if (goods.status !== 'refunded') return 'needs_review';
+    const held = await this.deliveryHeld(row, isGoods ? undefined : order);
+    if (held !== false) return held ? 'needs_review' : 'unavailable';
+    await this.stage(row, ['needs-review'], 'refunded');
+    return 'refunded';
+  }
+
+  /** Whether WooCommerce may still hold a delivery payment, or null when it can't be read. Cancelling an order there sends no money back, and On hold is money a person still has to look for. */
+  private async deliveryHeld(row: OrderRow, known?: WooOrder): Promise<boolean | null> {
+    if (!row.delivery_woo_order_id) return false;
+    let order = known;
+    if (!order) { try { order = await this.woo()!.getOrder(Number(row.delivery_woo_order_id)); } catch { return null; } }
+    if (order.status === 'refunded') return false;
+    return Boolean(row.delivery_paid_at || order.date_paid_gmt) || PAID_STATUSES.has(order.status) || order.status === 'on-hold';
   }
 
   /**
@@ -1780,7 +1818,7 @@ export class ShopService implements OnApplicationBootstrap {
     const [products, hides] = await Promise.all([this.allProducts(), this.hides.active()]);
     const orders = await this.db.query<OrderRow & { display_name: string }>(
       `SELECT o.*,a.display_name FROM shop_orders o JOIN accounts a ON a.id=o.account_id
-       ORDER BY (o.stage IN ('needs-review','awaiting-quote','refund-pending','ready-to-dispatch','pickup') OR (o.stage='awaiting-payment' AND o.momo_submitted_at IS NOT NULL) OR (o.stage='cancelled' AND o.payment_refusal IS NOT NULL AND o.created_at > now() - interval '${LATE_PAYMENT_DAYS} days')) DESC, o.created_at DESC LIMIT 100`);
+       ORDER BY ((${TASK_SQL}) IS NOT NULL OR o.stage='pickup') DESC, o.created_at DESC LIMIT 100`);
     return {
       settings, updated, products: products.products.map((p) => (isHidden(p, hides) ? { ...p, hidden: true } : p)), source: products.source, reason: products.reason,
       // M-130: the active hides; Admin > Shop lists and lifts them.
@@ -1790,6 +1828,54 @@ export class ShopService implements OnApplicationBootstrap {
       stores: { list: this.stores().map((s) => ({ key: s.key, kind: s.kind, mode: s.mode, label: s.label })), problems: connectedStores(this.env).problems },
       orders: orders.rows.map((row) => ({ ...this.orderView(row), accountId: row.account_id, displayName: row.display_name, paymentRefusal: row.payment_refusal ?? null })),
     };
+  }
+
+  /**
+   * GET /api/admin/shop/orders (M-185): the orders a person of the shop has to do something with, those that
+   * waited longest first, how many of each kind there are, and those that wait for the member to come.
+   * `find` looks through all orders: an order number, the first characters of the reference, or a name.
+   */
+  async adminOrders(account: ActingAccount, query: { show?: unknown; find?: unknown } = {}) {
+    await requireDuty(this.db, account.identityId, 'shop.orders');
+    const show = typeof query.show === 'string' ? query.show : '';
+    const find = typeof query.find === 'string' ? query.find.replace(/\0/g, '').trim().replace(/^(order\s+)?(#\s*(?=\S)|no\.?\s*(?=\d|[0-9a-f]{8}$))?/i, '').slice(0, 80) : '';
+    const [where, params, order]: [string, unknown[], string] = find
+      ? ["o.medusa_display_id::text=$1 OR o.goods_woo_order_id::text=$1 OR o.delivery_woo_order_id::text=$1 OR o.id::text LIKE lower($2)||'%' OR a.display_name ILIKE '%'||$2||'%'", [find, find.replace(/[\\%_]/g, '\\$&')], 'o.created_at DESC']
+      : show === 'waiting' ? ["o.stage='pickup' AND o.ready_at IS NOT NULL", [], 'o.ready_at']
+        : show === 'all' ? ['true', [], 'o.created_at DESC']
+          : (SHOP_TASKS as readonly string[]).includes(show) ? [`(${TASK_SQL})=$1`, [show], 'o.created_at'] : [`(${TASK_SQL}) IS NOT NULL`, [], 'o.created_at'];
+    const [rows, work, waiting] = await Promise.all([
+      this.db.query<AdminOrderRow>(`SELECT o.*,a.display_name,${TASK_SQL} AS task FROM shop_orders o JOIN accounts a ON a.id=o.account_id WHERE ${where} ORDER BY ${order},o.id LIMIT 100`, params),
+      shopWork(this.db),
+      this.db.query<{ n: number }>("SELECT count(*)::int AS n FROM shop_orders WHERE stage='pickup' AND ready_at IS NOT NULL"),
+    ]);
+    return { orders: rows.rows.map((row) => this.adminOrderView(row)), counts: { ...work.orders, waiting: Number(waiting.rows[0]?.n ?? 0) } };
+  }
+
+  /** GET /api/admin/shop/orders/:id (M-185): one order, what happened to it and who did it, and the next one that waits, of the kind in `show` first. */
+  async adminOrder(account: ActingAccount, idValue: unknown, show?: unknown) {
+    await requireDuty(this.db, account.identityId, 'shop.orders');
+    const id = uuid(idValue);
+    const row = (await this.db.query<AdminOrderRow>(`SELECT o.*,a.display_name,${TASK_SQL} AS task FROM shop_orders o JOIN accounts a ON a.id=o.account_id WHERE o.id=$1`, [id])).rows[0];
+    if (!row) throw new NotFoundException('Order not found.');
+    const [events, next] = await Promise.all([
+      this.db.query<{ created_at: Date | string; metadata: StageEvent | string; name: string | null }>(
+        `SELECT e.created_at,e.metadata,i.display_name AS name FROM audit_events e LEFT JOIN identities i ON i.id=e.actor_id
+         WHERE e.account_id=$1 AND e.action='shop.order_stage' AND e.metadata->>'order'=$2 ORDER BY e.created_at DESC LIMIT 50`, [row.account_id, id]),
+      this.db.query<AdminOrderRow>(`SELECT o.*,a.display_name,${TASK_SQL} AS task FROM shop_orders o JOIN accounts a ON a.id=o.account_id WHERE (${TASK_SQL}) IS NOT NULL AND o.id<>$1 ORDER BY (${TASK_SQL}) IS NOT DISTINCT FROM $2 DESC,o.created_at,o.id LIMIT 1`, [id, (SHOP_TASKS as readonly unknown[]).includes(show) ? show : '']),
+    ]);
+    const medusa = row.backend === 'medusa' ? this.store(row.store)?.medusa?.baseUrl ?? null : null;
+    return {
+      order: this.adminOrderView(row),
+      history: events.rows.map((event) => { const of = typeof event.metadata === 'string' ? JSON.parse(event.metadata) as StageEvent : event.metadata; return { at: iso(event.created_at), action: of.action ?? (of.change === 'ready_at' ? 'ready' : null), to: of.to ?? null, by: of.staff ? event.name : null, self: !of.action }; }),
+      next: next.rows[0] ? this.adminOrderView(next.rows[0]) : null,
+      // Where payments and refunds of this order are handled; only staff of the shop see it.
+      medusa: medusa ? { order: row.medusa_order_id ? `${medusa}/app/orders/${encodeURIComponent(row.medusa_order_id)}` : null, momo: `${medusa}/app/momo` } : null,
+    };
+  }
+
+  private adminOrderView(row: AdminOrderRow) {
+    return { ...this.orderView(row), accountId: row.account_id, displayName: row.display_name, paymentRefusal: row.payment_refusal ?? null, task: row.task ?? null };
   }
 
   /** M-130: GET /api/shop/hides, the active hides for upstream teams (partner token). */
@@ -1896,8 +1982,6 @@ async function requireAdmin(client: Pick<SqlClient, 'query'>, account: ActingAcc
 }
 /** M-151: how long delivery prices for one basket are kept, so opening the page twice asks Medusa once. */
 const QUOTE_MS = 60_000;
-/** How long a closed order is still asked about, in case its payment arrives late. */
-const LATE_PAYMENT_DAYS = 14;
 type Notice = { key: string; title: string; body: string };
 /** Told once, whether staff press the button here or the shop ships it in Medusa. */
 const dispatchedNotice = (row: Pick<OrderRow, 'id' | 'area' | 'delivery_option' | 'delivery_address'>): Notice => ({

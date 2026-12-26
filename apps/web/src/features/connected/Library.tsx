@@ -33,9 +33,9 @@ function LibraryContent() {
   const [draft, setDraft] = useState("");
   const [q, setQ] = useState("");
   const [deleted, setDeleted] = useState("");
-  // Counts uploads and deletions here: each one changes the storage, and only then is it read again.
+  // Counts uploads, deletions and refreshes here: only then is the storage read again.
   const [stored, setStored] = useState(0);
-  const uploaded = () => { setStored(count => count + 1); library.reload(); };
+  const changed = () => { setStored(count => count + 1); library.reload(); };
   const heading = useRef<HTMLHeadingElement>(null);
   const params = new URLSearchParams();
   if (kind !== "all") params.set("kind", kind);
@@ -54,8 +54,8 @@ function LibraryContent() {
   function clear() { setKind("all"); setUse("all"); setSort("newest"); setDraft(""); setQ(""); }
   return <div className="ct-page"><header className="ct-heading"><div><span className="ct-eyebrow">Media library</span><h1>A home for your media.</h1><p>Keep photos, videos and narration together, ready for your next post.</p></div><Link className="ct-button ct-button-soft" href="/studio/">Create a post</Link></header>
     <StorageMeter revision={stored} />
-    <UploadPanel onUploaded={uploaded} onPending={uploaded} />
-    <div className="ct-section-heading"><h2 ref={heading} tabIndex={-1}>Your files</h2><button type="button" className="ct-text-button" disabled={library.loading} onClick={library.reload}>Refresh</button></div>
+    <UploadPanel onUploaded={changed} onPending={changed} />
+    <div className="ct-section-heading"><h2 ref={heading} tabIndex={-1}>Your files</h2><button type="button" className="ct-text-button" disabled={library.loading} onClick={changed}>Refresh</button></div>
     {deleted && <p className="ct-success-text ct-library-deleted" role="status">{deleted} was deleted.</p>}
     <div className="ct-library-tools">
       <div className="ct-library-kinds" role="group" aria-label="Show file type">{KINDS.map(([value, label]) => <button key={value} type="button" aria-pressed={kind === value} onClick={() => setKind(value)}>{label}</button>)}</div>

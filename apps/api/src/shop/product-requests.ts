@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { requestsToAnswer } from './shop-work.js';
 import { requireDuty } from '../auth/staff-duties.js';
 import type { ActingAccount } from '../content/content.service.js';
 import type { DatabaseService, SqlClient } from '../database.js';
@@ -132,7 +133,8 @@ export class ProductRequests {
     const people = topics.length ? await this.db.query<Row & { display_name: string }>(
       `SELECT r.*,a.display_name FROM shop_requests r JOIN accounts a ON a.id=r.account_id WHERE a.deactivated_at IS NULL AND r.status IN ${WAITING} AND r.topic=ANY($1::text[]) ORDER BY r.created_at LIMIT 1000`, [topics.map((t) => t.key)]) : { rows: [] };
     const purchasing = await new Purchasing(this.db, this).states(topics.map((t) => t.key));
-    return { topics: topics.map((topic) => ({ ...topic, purchasing: purchasing.get(topic.key) ?? null, requests: people.rows.filter((row) => row.topic === topic.key).map((row) => ({ ...view(row), accountId: row.account_id, displayName: row.display_name })) })) };
+    const waiting = await requestsToAnswer(this.db);
+    return { topics: topics.map((topic) => ({ ...topic, needsAnswer: waiting.has(topic.key), purchasing: purchasing.get(topic.key) ?? null, requests: people.rows.filter((row) => row.topic === topic.key).map((row) => ({ ...view(row), accountId: row.account_id, displayName: row.display_name })) })) };
   }
 
   /** POST /api/admin/shop/requests: one answer to everybody who waits for a topic. */

@@ -39,7 +39,7 @@ test('a maker removes a wrong upload from the post, and an older one from the li
   await page.goto('/library/');
   await page.getByRole('button', { name: 'Delete right.jpg' }).click();
   const used = page.getByRole('region', { name: 'Storage' });
-  await expect(used).toContainText(/^(48|50) MB of/);
+  await expect(used).toContainText(/^48 MB of/);
   const older = page.getByRole('group', { name: 'Delete right.jpg' });
   await older.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(older.getByRole('button', { name: 'Confirm it’s you' })).toBeInViewport();
