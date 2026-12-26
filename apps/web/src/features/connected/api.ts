@@ -69,7 +69,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
       const candidate = typeof nested?.message === "string" ? nested.message : typeof details.message === "string" ? details.message : undefined;
       const code = nested?.code ?? details.code ?? (typeof details.error === "string" ? details.error : undefined);
       // M-065: a per-account write limit. One calm message, never the numbers.
-      const message = response.status === 429 && code === "rate_limited" ? RATE_LIMITED_TEXT : response.status < 500 && candidate && candidate.length <= 500 && !/[<>]/.test(candidate) ? candidate :
+      const message = response.status === 429 && code === "rate_limited" ? RATE_LIMITED_TEXT : code === "reauth_required" ? "Confirm it’s you first, then try again." : response.status < 500 && candidate && candidate.length <= 500 && !/[<>]/.test(candidate) ? candidate :
         response.status === 401 ? "Your session has expired. Please sign in again." :
         response.status === 403 ? "This account cannot make that change." :
         response.status === 404 ? "This item is unavailable." :

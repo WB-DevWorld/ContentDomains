@@ -8,7 +8,7 @@ Owner decisions of 21 December 2026: **M-138** (agent pull requests merge on the
 | --- | --- | --- |
 | 1. Branch | One goal per branch, from fresh `main`, in its own worktree. Unfinished work stays behind a setting or is not linked, so `main` is always releasable. | Agent |
 | 2. Pull request | The template's change notes, the quality gate (Q01–Q10, M-136/M-140) and the project memory section are filled in honestly. | Agent |
-| 3. Checks | `verify` (tests, build, typecheck, migrations twice on real PostgreSQL, grants, API smoke, experience ratchet against the base), `journeys` (find, ask, post, remove, book and delete in a real browser, [guide](../tests/journeys/README.md)), `containers (api)`, `containers (web)`, `gate`, `continuity`, `CodeQL analyze`. | CI |
+| 3. Checks | `verify` (tests, build, typecheck, migrations twice on real PostgreSQL, grants, API smoke, experience ratchet against the base), `journeys` (find, ask, post, remove, recording, book and delete in a real browser, [guide](../tests/journeys/README.md)), `containers (api)`, `containers (web)`, `gate`, `continuity`, `CodeQL analyze`. | CI |
 | 4. Second review | A reviewer that did not write the change reads the final diff and the gate answers, and posts its findings on the pull request. Blocking findings are fixed first. With none left, it comments `Reviewed-SHA: <final commit>` and adds `ai-review-passed`. | Second agent |
 | 5. Owner approval | Only when the change touches an owner path in [.github/CODEOWNERS](../.github/CODEOWNERS). The owner says yes in her own words; the agent then comments `Approved-SHA: <final commit>` linking her message, and adds `owner-approved`. | Owner |
 | 6. Merge | The agent turns on auto-merge (squash); GitHub merges as soon as every required check is green. Approvals name an exact commit, so any new commit needs new approvals. | GitHub |
@@ -29,18 +29,20 @@ What this does not stop: anyone who can push a branch here can write a workflow 
 
 ## Dependency updates
 
-Dependabot waits 3 days after a release (14 for majors) before proposing it, so a freshly hijacked package is not picked up. Patch and minor updates merge on their own once the checks pass; majors wait for an agent to adapt the code. Bot pull requests skip the gate questions, the handoff entry and the AI review, but an update that touches an owner path (for example `.github/workflows`) still waits for the owner. A merge made by the workflow's own token starts no workflows on `main`, so a dependency-only merge is built, published and released to staging with the next agent merge.
+Dependabot waits 3 days after a release (14 for majors) before proposing it, so a freshly hijacked package is not picked up. Patch and minor updates are meant to merge on their own once the checks pass (not today, see [below](#switching-it-on)); majors wait for an agent to adapt the code. Bot pull requests skip the gate questions, the handoff entry and the AI review, but an update that touches an owner path (for example `.github/workflows`) still waits for the owner. A merge made by the workflow's own token starts no workflows on `main`, so a dependency-only merge is built, published and released to staging with the next agent merge.
 
 ## Switching it on
 
-The settings that enforce this are GitHub repository settings, which agents in this project cannot change through their connection. `scripts/github/apply-repo-settings.sh --apply` sets them once: a ruleset on `main` with no bypass (pull requests only, no force-push or deletion, the nine required checks), auto-merge, squash merges, deleting merged branches, secret scanning with push protection, vulnerability alerts and Dependabot security updates. Branches need not be up to date before merging, because approvals are tied to exact commits and every merge would otherwise demand fresh ones. Run it without `--apply` first to see the changes. Until it runs, the checks still report but nothing blocks a merge, so agents follow the rules by hand.
+**On since 26 December 2026, 19:04 UTC** (ruleset 30577447), on the owner's typed yes. GitHub refuses a merge into `main` until all nine checks are green on the final commit, and nobody can go around it. If a needed release is stuck, the owner can set the ruleset to Evaluate for a moment in Settings › Rules.
 
-**Order (M-172):**
+These are GitHub repository settings, which agents in this project cannot change through their connection. `scripts/github/apply-repo-settings.sh --apply` sets them, from a computer with an admin sign-in, and can be run again: a ruleset on `main` with no bypass (pull requests only, no force-push or deletion, the nine required checks), auto-merge, squash merges, deleting merged branches, secret scanning with push protection, vulnerability alerts and Dependabot security updates. Branches need not be up to date before merging, because approvals are tied to exact commits and every merge would otherwise demand fresh ones. Run it without `--apply` first to see the changes. GitHub also added a setting of its own, "extra approval for unattributed changes"; by its documentation it has no effect while no approving GitHub review is required.
+
+**Order, for another repository (M-172):**
 
 1. `--security --apply` switches on secret scanning, push protection and Dependabot fixes. It stops no pull request, so it can go first.
 2. With M-172 on `main`, one pull request must show both statuses. Every open pull request gets them at its next commit or label, or by hand.
 3. `--apply` switches on the ruleset. Do it when no package of pull requests is halfway, and only require checks whose job is already on `main`.
-4. Prove it: a pull request that touches an owner path without approval must be refused.
+4. Prove it with a pull request that must be refused. Here [PR 342](https://github.com/WB-DevWorld/ContentDomains/pull/342), with a test that failed on purpose, was reported as blocked. It also lacked the second review, so it does not show each check alone, and no merge was tried.
 
 Since 2 December 2026 GitHub blocks `pull_request_target` in public repositories unless an Actions event policy allows it. `Governance` no longer uses it. `Dependency auto-merge` still does and does not start, so dependency updates wait for an agent to merge them. RECOMMENDED: leave that so until after the opening. To allow it later, the owner adds a policy in Settings › Actions › Policies for `.github/workflows/dependabot-auto-merge.yml` only.
 
