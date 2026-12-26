@@ -15,7 +15,9 @@ STAFF_SESSION_LIFETIME_SECONDS is redirected (303) into that password check inst
 being signed in, and a staff session ends (401) once that time passes.
 DELETE /posts/:id, /collections/:id and /media/:id, and PUT /admin/users/:id/plan and
 /admin/managed-accounts/:id/plan need a password entry within REAUTH_MAX_AGE_SECONDS;
-otherwise they return 403 {error:"reauth_required"} and change nothing.
+otherwise they return 403 {error:"reauth_required"} and change nothing. One exception (M-186):
+DELETE /media/:id of a file added in the last 24 hours that was never on a post, and is not on a
+product, service or profile now, needs only the sign-in.
 GET /auth/me returns 401 for anonymous requests, or:
 
 ```json
@@ -90,7 +92,8 @@ qualification, original absolute deadline, one-use credential claims and fallbac
 ## Library
 
 - GET /media?cursor= -> {items: MediaItem[], nextCursor}, own account only,
-  newest first in pages of 200. nextCursor is null on the last page.
+  newest first in pages of 200. nextCursor is null on the last page. usedElsewhere is
+  true for a profile picture or a file on an active product or service (M-186).
 - POST /media/uploads with {kind,fileName,contentType,byteLength,clientRequestId?}
   -> {id,uploadUrl,headers,expiresInSeconds}.
   New clients retain a stable UUID before sending. Repeating that account-scoped
@@ -114,8 +117,9 @@ qualification, original absolute deadline, one-use credential claims and fallbac
   link key of a rendition that has a fixed public copy is a 302 to that copy
   (`https://<MATLAO_MEDIA_PUBLIC_BASE_URL>/rendered/...`, cached a year,
   immutable). Private, shared, link-only and staff-review reads are unchanged.
-- DELETE /media/:id -> {deleted:true}. Owner only, audio only, once the
-  recording is ready or failed. A narration whose post is processing, in review
+- DELETE /media/:id -> {deleted:true}. Owner only, for a photo, video or
+  recording that has arrived, also while it is still being checked (M-186: the
+  check is stopped). An upload that has not arrived returns 409. A narration whose post is processing, in review
   or published returns 409 narration_in_use: delete the post first. The asset is
   kept as a deleted record for ownership and quota history, its stored files are
   removed, and it never plays, lists or attaches again. Its storage charge is

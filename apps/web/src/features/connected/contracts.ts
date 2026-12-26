@@ -41,6 +41,8 @@ export type MediaItem = {
   /** Audio only: true once the recording belongs to a post. Narrations are single-use. */
   usedAsNarration?: boolean;
   usedOnPost?: boolean;
+  /** Now a profile picture, or on a product or service (M-186). */
+  usedElsewhere?: boolean;
   /** M-037: the owner's own setting for this file. Absent means public. */
   privacy?: { visibility: "public" | "private" | "person" | "link"; sharedWith?: { id: string; displayName: string; handle?: string | null }[]; linkKey?: string; follows?: "collection" | "post" };
   fileName?: string;

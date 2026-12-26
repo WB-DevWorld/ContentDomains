@@ -1,6 +1,6 @@
 # Browser journeys
 
-Six journeys that use Matlao the way people do, in a real browser at phone width ([M-176](../../docs/handoff/DECISIONS_LOG.md)). They run on every pull request as the check `journeys`. If one fails, the change is not published and does not reach staging.
+Journeys that use Matlao the way people do, in a real browser at phone width ([M-176](../../docs/handoff/DECISIONS_LOG.md)). They run on every pull request as the check `journeys`. If one fails, the change is not published and does not reach staging.
 
 | Journey | What must work |
 | --- | --- |
@@ -8,6 +8,8 @@ Six journeys that use Matlao the way people do, in a real browser at phone width
 | [ask](ask.spec.ts) | A member asks about a look, the maker answers in Activity, the member reads the answer |
 | [post](post.spec.ts) | A new maker uploads a photo and a voice note, publishes, and a guest can see it |
 | [book](book.spec.ts) | A client books and pays, a second client is refused the same time, the maker confirms and completes the visit |
+| [remove](remove.spec.ts) | A maker deletes a wrong upload while making a post, and an older file from the library after entering the password; a password entered for something else deletes nothing |
+| [recording](recording.spec.ts) | A maker deletes a recording made in the app, and the recorder starts afresh |
 | [pack](pack.spec.ts) | The shop's staff start from the menu, send one order, pack and hand over the next, and find the list as they left it. Two people who press for the same order tell the member once |
 | [delete](delete.spec.ts) | A maker deletes a look, then the account, and nothing public is left |
 

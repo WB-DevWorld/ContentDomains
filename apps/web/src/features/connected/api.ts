@@ -26,7 +26,7 @@ export function errorReference(status: number, body: unknown): string | undefine
   return typeof value === "string" && /^[A-Za-z0-9-]{8,64}$/.test(value) ? value : undefined;
 }
 
-type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; csrfToken?: string; signal?: AbortSignal; timeoutMs?: number };
+type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; csrfToken?: string; signal?: AbortSignal; timeoutMs?: number; /** The caller asks for the password beside its own button, so the notice at the top of the page stays away (M-186). */ asksPasswordHere?: boolean };
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   if (!path.startsWith("/api/") || /[\\\r\n]/.test(path)) throw new ApiError("This request is unavailable.", 400);
   const method = options.method ?? "GET";
@@ -74,7 +74,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
         response.status === 403 ? "This account cannot make that change." :
         response.status === 404 ? "This item is unavailable." :
         response.status === 429 ? "Please wait a moment before trying again." : "This request could not be completed. Please try again.";
-      if (response.status === 403 && code === "reauth_required" && typeof window !== "undefined") {
+      if (response.status === 403 && code === "reauth_required" && !options.asksPasswordHere && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("matlao:password-check"));
       }
       throw new ApiError(message, response.status, code, body);
