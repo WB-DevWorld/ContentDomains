@@ -294,6 +294,8 @@ Completed means the named check passed in the stated scope. In progress identifi
 
 ## Exact next action
 
+**26 December 2026 · fifth joined package for staging (M-184, the shop that never waits for a store that is away, rarer addresses in names; migration 0141):** waits for its checks, the second review, the owner's approval of the exact commit and a turn on shared staging with at least 13 GB free. Sending to purchasing stays off until `MATLAO_PURCHASING_URL` and `MATLAO_PURCHASING_LOGIN` are set and ERPNext opens its door. After the release `/api/shop` should answer in about half a second while FLAIROC is away.
+
 **26 December 2026 · fourth joined package (PR 334, `d256162`):** on staging since 14:00 UTC, with migration 0140. Checked signed out: the pages open without errors, the shop lists its nine Medusa products, `/api/shop/demand` refuses a stranger. FLAIROC's site did not answer, so its products are missing and `/api/shop` takes 4.5 seconds; the next package repairs the wait. Still to do on staging, signed in: a new account's name is never an email address; Admin › Bookings shows the two reminder times; ask the shop for a product as a member and answer it as staff; Admin › Alerts shows the release; open the FLAIROC products once its site answers. Measure home and a post on a slow phone. Write on AccessLobby issue 377 only once matlao.com has the name repair.
 
 **25 December 2026 · WhatsApp after an order or a booking (M-178):** needs its checks, the second review and the owner's approval of the exact commit (migration 0138, bookings, shop). On staging: buy with a WhatsApp number and keep it, then book a Max seller who has a number, pay, and open the confirmation on a real phone.
