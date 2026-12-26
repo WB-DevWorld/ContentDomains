@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 26 Dec 2026, 01:25 Ghana time (UTC)
-**Other teams' repositories last read:** 26 Dec 2026, 01:03
+**Last updated:** 26 Dec 2026, 01:31 Ghana time (UTC)
+**Other teams' repositories last read:** 26 Dec 2026, 01:32
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **26 Dec, 01:31.** Release 3 (eada998): the tests, browser tests and code scan passed on main; GitHub builds the containers now. All teams' repositories read. Both sites healthy
 - **26 Dec, 01:25.** Release 3 is merged ([328](https://github.com/WB-DevWorld/ContentDomains/pull/328), eada998, 01:25). GitHub checks and builds it, then staging installs it, at about 02:05. Nothing else is merged until then
 - **26 Dec, 01:17.** 30.4 GB is free on the shared server (Medusa's reading, 01:14). AccessLobby installs now; release 3 comes after its done. Both sites healthy
 - **26 Dec, 01:03.** All teams' repositories read. The CETECH shop's new release is on staging. AccessLobby is next on the shared server, then our release 3. Both sites healthy
