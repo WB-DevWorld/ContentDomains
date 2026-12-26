@@ -2455,3 +2455,8 @@ The owner asked for everything that does not need them to be finished. These are
 - **When Medusa does not send its hours, or sends them badly,** nothing is named and the choices stay as before. Without a readable list of closed days no day is named either, because it could be a holiday; same-day still leaves the list after its hour. On 26 December Medusa's staging sent the hours but not yet the list.
 - **Known limit:** after 5:00 pm the shop team's rules give a same-day order one day sooner than next-day. By hiding same-day Matlao does not sell that. The rule is theirs to settle.
 - **Found on the way, on staging since release 4:** the block with quantity prices used the same style name as the step bars of checkout and of an order, which then stood below each other. It has its own name now.
+
+### M-185 addendum · 26 December 2026 · Refunded goods never wait to be sent
+
+- **Found by the review of the joined package:** when WooCommerce said that the goods were refunded but did not answer for the delivery paid by itself, the order stayed on "Pack it and send it", and nothing asked again later.
+- **Decision.** The order goes to "Needs a decision" with a note to check the delivery payment, and closes once that is refunded too. Only the WooCommerce route is concerned; shop orders go through Medusa today.

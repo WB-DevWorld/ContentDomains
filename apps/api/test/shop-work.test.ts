@@ -64,7 +64,8 @@ test('every order that waits for the shop is counted once, and the list, the pag
 });
 
 test('an order is found by its number, its reference or a name, and signs in a search are only signs', async () => {
-  const id = await order('dispatched', { medusa_display_id: 4321 }); await order('dispatched', { account_id: kofi.accountId, medusa_display_id: 43 });
+  // Fixed references: a random one can start with 43 or 777 and be found too.
+  const id = await order('dispatched', { id: 'abcdef12-0000-4000-8000-000000000001', medusa_display_id: 4321 }); await order('dispatched', { id: 'fedcba98-0000-4000-8000-000000000002', account_id: kofi.accountId, medusa_display_id: 43 });
   const found = async (find: string) => (await shop.adminOrders(seller, { find })).orders.map((o: any) => o.orderNumber);
   assert.deepEqual(await found('No. 4321'), ['4321']); assert.deepEqual(await found('#43'), ['43']);
   assert.deepEqual(await found(id.slice(0, 8).toUpperCase()), ['4321']); assert.deepEqual(await found('100%'), ['4321']);
@@ -147,4 +148,10 @@ test('an order in WooCommerce that waits for a decision closes once all its mone
   id = await order('ready-to-dispatch', { backend: 'woocommerce', store: null, medusa_order_id: null, goods_paid_at: now(), delivery_paid_at: now(), goods_woo_order_id: 911, delivery_woo_order_id: 912 });
   await woo.reconcileWooOrder(911); assert.equal(await stage(), 'needs-review');
   states[912] = 'refunded'; await woo.reconcileWooOrder(912); assert.equal(await stage(), 'refunded');
+
+  // WooCommerce answers for the goods but not for the delivery: refunded goods are never left to be sent.
+  Object.assign(states, { 913: 'refunded', 914: '' });
+  id = await order('ready-to-dispatch', { backend: 'woocommerce', store: null, medusa_order_id: null, goods_paid_at: now(), delivery_paid_at: now(), goods_woo_order_id: 913, delivery_woo_order_id: 914 });
+  await woo.reconcileWooOrder(913); assert.equal(await stage(), 'needs-review');
+  states[914] = 'refunded'; await woo.reconcileWooOrder(914); assert.equal(await stage(), 'refunded');
 });
