@@ -121,7 +121,7 @@ export class PromotionService {
 
   // ---------- Viewers ----------
 
-  /** Signed out with no user agent: treated as a bot (null). Shared with Matlao Ads (M-132). */
+  /** A signed-out robot has no key (null). Shared with Matlao Ads (M-132). */
   private viewerKey(viewer: Viewer): string | null {
     return viewerKeyFor(this.secret(), viewer.accountId, viewer.context);
   }
