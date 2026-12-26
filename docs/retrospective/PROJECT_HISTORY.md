@@ -249,6 +249,16 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 - **Learning between teams.** Twelve repositories were read, and [what Matlao takes from them](FROM_OTHER_TEAMS.md) has its own page.
 - **Left.** Signed-in checks of the new package on staging, and the open pull requests for places, alerts, erasing text, journeys and public pages.
 
+### 24. The roadmap reaches staging, and the merge rules hold (25–26 Dec)
+
+- **What and why.** Bring the approved part of the roadmap to staging, and find what blocks the first real sale.
+- **Merged, on staging only.** Public pages that open with their content, and five browser journeys ([PR 324](https://github.com/WB-DevWorld/ContentDomains/pull/324)); places worldwide, WhatsApp after an order, closed days, erased text, alerts and a rehearsed recovery ([PR 328](https://github.com/WB-DevWorld/ContentDomains/pull/328)); chosen product words and pictures, faster photos, reminders and asking the shop ([PR 334](https://github.com/WB-DevWorld/ContentDomains/pull/334)); requests to purchasing, still switched off, and shop pages that don't wait for a silent store ([PR 336](https://github.com/WB-DevWorld/ContentDomains/pull/336)); removing a wrong upload where the post is made ([PR 340](https://github.com/WB-DevWorld/ContentDomains/pull/340)).
+- **Approved for the night of 26 December.** Release 6 ([PR 337](https://github.com/WB-DevWorld/ContentDomains/pull/337)): guided pages for the shop's staff, the real delivery day before paying, sold out while paying, storage given back.
+- **Rules.** GitHub enforces the merge rules since 26 December, 19:04 UTC, and scans for secrets.
+- **Challenges.** One shared server for nine teams, with a limit on builds each day ([L-50](LESSONS_LEARNED.md#l-50)). A connected shop that stayed silent ([L-45](LESSONS_LEARNED.md#l-45)).
+- **Learning between teams.** All teams now write on one noticeboard, and lessons of ours were taken over elsewhere for the first time that we know of ([list](FROM_OTHER_TEAMS.md#what-others-took-from-matlao)).
+- **Left.** matlao.com is still at `27e41a1` with payments off. Practice orders signed in, a named person for alerts, and a new member's sign-up with a real confirmation email. The two faults that other teams' lessons showed here are repaired in source (M-188).
+
 ## Things that were tried and dropped
 
 | What | Why it ended |

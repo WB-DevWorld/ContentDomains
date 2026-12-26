@@ -25,6 +25,7 @@ What to do next, in order, with a clear finish for each. Part of the [retrospect
 
 **A test identity and five browser journeys.** Join, post, see it as a second person, buy, refund. Run them in CI against a local copy and on staging after each release, at 390 and 1440 px, with keyboard and accessibility checks.
 *Finished when:* a deliberately broken checkout turns the run red. *Closes:* TD-10, TD-11, part of TD-07.
+*Partly done on 26 December:* browser journeys run on every pull request at phone width (M-176). None buys in the shop, and none runs on staging after a release.
 
 ### R-05
 

@@ -93,6 +93,8 @@ These are gaps in evidence. The code may be right.
 
 | ID | Fixed by |
 | --- | --- |
+| TD-81, a started sign-in ended after 10 minutes, while AccessLobby's confirmation link works for 30 | In source on 26 December (M-188): 45 minutes for signing in and joining. Not yet tried on staging with a real email |
+| TD-82, "12,50" typed as a price was saved as GHS 1,250 | In source on 26 December (M-188): refused beside the field |
 | TD-12, GitHub did not enforce the merge rules | 26 December: the ruleset is on, seen with [PR 342](https://github.com/WB-DevWorld/ContentDomains/pull/342) ([delivery](../DELIVERY.md#switching-it-on)) |
 | TD-71, secret scanning, push protection and Dependabot alerts were off | 26 December: switched on with the same script |
 | TD-78, quick events on one pull request could cancel a merge check and hold back staging | M-172 follow-up, 25 December: no concurrency group; the checker reads again after it wrote |

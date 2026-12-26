@@ -6,6 +6,7 @@ import { ModerationPanel } from "./StaffModeration";
 import type { Attachment, MediaItem, Offering, Page, Place } from "./contracts";
 import { safeMediaUrl } from "./mode";
 import { lazyPart } from "./lazy-part";
+import { offeringTerms } from "./offering-terms";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
@@ -41,24 +42,6 @@ function OwnOfferings() {
   </div>;
 }
 
-/** Turns the form's price and time into the API's fields (M-081), or explains what is wrong. */
-export function offeringTerms(price: string, hours: string, minutes: string): { priceMinor: number | null; priceCurrency?: string; durationMinutes: number | null } | string {
-  const cleanPrice = price.replace(/[,\s]/gu, "").replace(/^GH[S₵¢]?/iu, "");
-  let priceMinor: number | null = null;
-  if (cleanPrice) {
-    if (!/^\d{1,7}(\.\d{1,2})?$/u.test(cleanPrice)) return "Enter the price as a number, like 320 or 45.50.";
-    priceMinor = Math.round(Number(cleanPrice) * 100);
-    if (priceMinor > 100_000_000) return "Enter a price up to GHS 1,000,000.";
-  }
-  let durationMinutes: number | null = null;
-  if (hours.trim() || minutes.trim()) {
-    if (!/^\d{0,2}$/u.test(hours.trim()) || !/^\d{0,3}$/u.test(minutes.trim())) return "Enter the time in whole hours and minutes.";
-    durationMinutes = Number(hours.trim() || 0) * 60 + Number(minutes.trim() || 0);
-    if (durationMinutes < 5 || durationMinutes > 2880) return "Enter an approximate time from 5 minutes to 48 hours.";
-  }
-  return { priceMinor, ...(priceMinor === null ? {} : { priceCurrency: "GHS" }), durationMinutes };
-}
-
 /** Adds an offering, or edits one (`existing`): kind and place stay as created. */
 function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offering): void; existing?: Offering; onCancel?(): void }) {
   const { session } = useSession();
@@ -67,6 +50,8 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
   const [name, setName] = useState(existing?.name ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
   const [price, setPrice] = useState(existing?.price ? String(existing.price.minor / 100) : "");
+  const [priceLeft, setPriceLeft] = useState(false);
+  const priceField = useRef<HTMLInputElement>(null);
   const [hours, setHours] = useState(existing?.durationMinutes ? String(Math.floor(existing.durationMinutes / 60)) : "");
   const [minutes, setMinutes] = useState(existing?.durationMinutes ? String(existing.durationMinutes % 60) : "");
   const [place, setPlace] = useState<Place | null>(existing?.place ?? null);
@@ -95,7 +80,10 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
     if (feesTouched || !existingFees) return;
     setSalonPercent(percentText(existingFees.salonFeeBps)); setHomePercent(percentText(existingFees.homeFeeBps));
   }, [existingFees, feesTouched]);
-  const priceMinor = (() => { const terms = offeringTerms(price, "", ""); return typeof terms === "string" ? null : terms.priceMinor; })();
+  const priceTerms = offeringTerms(price, "", "");
+  const priceMinor = typeof priceTerms === "string" ? null : priceTerms.priceMinor;
+  // Said beside the field once the person has left it, not while they are still typing.
+  const priceProblem = priceLeft && typeof priceTerms === "string" ? priceTerms : "";
   const duration = (() => { const terms = offeringTerms("", hours, minutes); return typeof terms === "string" ? null : terms.durationMinutes; })();
   async function saveBookingFees(offeringId: string, wanted: boolean, had: boolean) {
     const path = "/api/bookings/services/" + encodeURIComponent(offeringId);
@@ -105,6 +93,7 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy || !name.trim() || !description.trim() || !place || !images.length || !permission) return;
+    if (typeof priceTerms === "string") { setIssue(""); setPriceLeft(true); priceField.current?.focus(); return; }
     const terms = offeringTerms(price, kind === "service" ? hours : "", kind === "service" ? minutes : "");
     if (typeof terms === "string") { setIssue(terms); return; }
     if (isService && !(terms.priceMinor && terms.priceMinor > 0)) { setIssue("Add the price of this service. Bookings and fees are worked out from it."); return; }
@@ -130,7 +119,7 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
     {existing ? <p className="ct-field-note">{existing.kind === "service" ? "Service" : "Product"} in {existing.place.name}. To change the type or place, archive this one and add a new one.</p> : <label className="ct-field">What are you adding?<select value={kind} onChange={event => setKind(event.target.value as "product" | "service")}><option value="product">Product</option><option value="service">Service</option></select></label>}
     <label className="ct-field">Name<input value={name} maxLength={160} onChange={event => setName(event.target.value)} required /></label><label className="ct-field">Description<textarea rows={5} value={description} maxLength={12000} onChange={event => setDescription(event.target.value)} required /></label>
     <div className="ct-offering-terms">
-      <label className="ct-field">{isService ? <>Price, GHS</> : <>From price, GHS <span className="ct-optional">Optional</span></>}<input inputMode="decimal" value={price} onChange={event => setPrice(event.target.value)} placeholder="e.g. 320" required={isService} /></label>
+      <div className="ct-price-field"><label className="ct-field">{isService ? <>Price, GHS</> : <>From price, GHS <span className="ct-optional">Optional</span></>}<input ref={priceField} inputMode="decimal" value={price} onChange={event => { setPrice(event.target.value); setPriceLeft(false); }} onBlur={() => setPriceLeft(true)} placeholder="e.g. 320" required={isService} aria-invalid={Boolean(priceProblem)} aria-describedby={priceProblem ? "ct-offering-price-problem" : undefined} /></label>{priceProblem && <p id="ct-offering-price-problem" className="ct-error-text" role="alert">{priceProblem}</p>}</div>
       {(existing?.kind ?? kind) === "service" && <fieldset className="ct-offering-duration"><legend>Approximate time <span className="ct-optional">Optional</span></legend><label>Hours<input inputMode="numeric" value={hours} onChange={event => setHours(event.target.value)} placeholder="0" /></label><label>Minutes<input inputMode="numeric" value={minutes} onChange={event => setMinutes(event.target.value)} placeholder="0" /></label></fieldset>}
     </div>
     <p className="ct-field-note">{isService ? "Shown on posts as “From GHS …” and “Approx. time”. A service needs a price; leave the time empty and people will see “Ask the provider”." : "Shown on posts as “From GHS …”. Leave it empty and people will see “Ask the provider”."}</p>

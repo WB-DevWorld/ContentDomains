@@ -482,6 +482,7 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
     const quiet = await service.start(browser, '/saved/', false, false, true);
     const url = new URL(quiet.url);
     assert.equal(url.searchParams.get('prompt'), 'none');
+    assert.match(quiet.setCookie, /Max-Age=600;/, 'a quiet return waits 10 minutes, unlike an ordinary sign-in (M-188)');
     const flowCookie = quiet.setCookie.split(';')[0]!;
     // AccessLobby no longer remembers the person: back to the page, session cookie removed.
     await assert.rejects(() => service.callback({ headers: { cookie: flowCookie + '; ' + f.req.headers.cookie } },

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { existsSync, readFileSync } from "node:fs";
+import { offeringTerms, PRICE_UNCLEAR } from "../src/features/connected/offering-terms.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
 
@@ -123,4 +124,20 @@ test("the phone Featured row stays one scrolling row, after the v10 port in the 
 test("on phones the own profile's invite box takes the full row, so /me/ never scrolls sideways", () => {
   const profile = read("features/connected/v10-profile.css");
   assert.ok(profile.includes(".ct-portfolio-head .ct-invite-nudge { grid-column: 1 / -1;"));
+});
+
+test("a price typed with a comma is read right or refused, never a hundred times too high (M-188)", () => {
+  const minor = (price: string) => { const terms = offeringTerms(price, "", ""); return typeof terms === "string" ? terms : terms.priceMinor; };
+  for (const [typed, expected] of [["320", 32000], ["45.50", 4550], ["45.", 4500], ["1,250", 125000], ["1,250.50", 125050], ["1 250", 125000], ["GHS 1,250", 125000], ["GH₵320", 32000], ["GH¢ 12.50", 1250], ["", null], ["1,000,000", 100000000]] as const) assert.equal(minor(typed), expected, typed);
+  for (const typed of ["12,50", "1,5", "12,500,5", "1.250,00", "1,25", "abc", "-5", "12.505"]) assert.equal(minor(typed), PRICE_UNCLEAR, typed);
+  assert.equal(minor("1,000,001"), "Enter a price up to GHS 1,000,000.");
+  assert.deepEqual(offeringTerms("12.50", "1", "30"), { priceMinor: 1250, priceCurrency: "GHS", durationMinutes: 90 });
+});
+
+test("no form takes commas out of an amount by itself (M-188)", () => {
+  for (const file of ["offering-terms.ts", "OwnOfferings.tsx", "AdminPromotions.tsx", "AdminAds.tsx", "Wallet.tsx", "promote-shared.tsx", "SponsorSpots.tsx", "AdminWallet.tsx"]) {
+    // Preparing a stored amount for a field ("1,000.00" to "1000.00") is fine: the server wrote it.
+    const source = read("features/connected/" + file).replace('formatMinor("", s.maximumBudgetMinor).trim().replace(/,/g, "")', "");
+    assert.doesNotMatch(source, /replace(All)?\((\/\[?,|",")/, file);
+  }
 });
