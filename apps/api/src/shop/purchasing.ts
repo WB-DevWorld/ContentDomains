@@ -197,7 +197,9 @@ export class Purchasing {
     } catch (error) {
       // Refused in so many words: these numbers are not repeated. They may still have arrived the time before, when
       // the answer was lost, so nothing counts as in step until purchasing has taken today's numbers or the line back.
-      if (error instanceof Refused && !(error instanceof Stumbled)) await this.db.transaction(async (client: SqlClient) => {
+      // A first number that purchasing shows it has did arrive, so it stays written down and is repeated: it is the only one known.
+      const arrived = row.quantity === 0 && !['new', 'unknown'].includes(row.status);
+      if (error instanceof Refused && !(error instanceof Stumbled) && !arrived) await this.db.transaction(async (client: SqlClient) => {
         await client.query('UPDATE shop_purchasing_shares SET pending=NULL WHERE ref=$1', [row.ref]);
         await client.query('UPDATE shop_purchasing_lines SET pending_quantity=NULL,pending_customers=NULL,buying=NULL WHERE ref=$1', [row.ref]);
       });

@@ -363,6 +363,27 @@ test('after a refusal purchasing always hears today\'s numbers, because an earli
   calls = []; await purchasing.tick(); assert.deepEqual(calls.map((c) => c.name), ['statuses'], 'in step again');
 });
 
+test('a first number that arrived is still known after its answer was lost and its repeat refused', async () => {
+  const arrives = async (quantity: number) => {
+    const mine = await want(ama, quantity); mode = 'lost'; await assert.rejects(purchasing.tick());
+    mode = 'refuse'; assert.equal((await purchasing.tick()).refused, 1); mode = 'ok';
+    Object.assign(only(), { frozen: true, status: 'on_order' });
+    return mine;
+  };
+  const ordered = () => [...book.values()].reduce((total, line) => total + line.quantity, 0);
+  // Two are ordered, then fifty are wanted: the other 48 are asked for too.
+  await arrives(2); await want(ama, 50);
+  for (let round = 0; round < 4; round += 1) { hour(); await purchasing.tick(); }
+  assert.equal(ordered(), 50);
+  await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book = new Map();
+  // Fifty are ordered and given up: whoever wants fifty next gets those, and none are bought twice.
+  const mine = await arrives(50); await requests.withdraw(ama, mine.request.id);
+  for (let round = 0; round < 2; round += 1) { hour(); await purchasing.tick(); }
+  await want(kofi, 50);
+  for (let round = 0; round < 4; round += 1) { hour(); await purchasing.tick(); }
+  assert.equal(ordered(), 50);
+});
+
 test('a refused change of the day or of buying for a business is said again', async () => {
   await want(ama, 2); await purchasing.tick();
   await want(ama, 2, { neededBy: '2027-01-10', forBusiness: true }); mode = 'refuse'; await purchasing.tick(); mode = 'ok';
