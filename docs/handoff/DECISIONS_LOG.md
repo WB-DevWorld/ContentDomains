@@ -2348,7 +2348,6 @@ The owner asked for everything that does not need them to be finished. These are
 - **Clips further down a page** ask for their still and their length only when they come near. The shop's suggestions under a post do the same.
 - **Code for a few people loads only for them:** staff tools, the forms for a member's own products and services, who can see a post, organisation settings, and the lists of blocked people and reports.
 - **A part that fails to load never takes the page with it** (found by the independent review: one lost request replaced the whole post with the error page). `lazyPart` shows a short note with "Try again", or nothing for the shop's suggestions. A browser journey guards it.
-- **Follow-up from the second review, 26 December:** the note stays while a part loads again and focus stays there, unless the person has moved on; a part that fails is sent to the error reports.
 - **Tried and left out:** putting all styles inside the page. It made the page four times larger and every measured page slower.
 - **Measuring:** the roadmap's test estimates, and averages the photo's arrival with a case that waits for every script. The framework's scripts alone keep that second half near 4 seconds, so also measure with the connection really slowed down (`--throttling-method=devtools`).
 
@@ -2422,3 +2421,9 @@ The owner asked for everything that does not need them to be finished. These are
 - **The bag and checkout** no longer wait at all for a shop that sells on its own site once it has kept one page waiting; they need nothing from it.
 - **Unchanged:** checkout and the bag for shops that sell here, saving a product, asking the shop for one, a product's own page and notices about stock and price wait as they did. The independent review found that a first version let saving use an old price.
 - **Evidence.** `apps/api/test/shop-slow-store.test.ts`; not measured on staging yet. Why the store does not answer is not known.
+
+### M-180 addendum · 26 December 2026 · Trying a missing part again
+
+**Authority:** the second review of M-180.
+
+- **Decision.** The note stays while a part loads again and focus stays there, unless the person has moved on; a part that fails is sent to the error reports.
