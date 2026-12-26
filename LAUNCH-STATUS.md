@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 26 Dec 2026, 19:19 Ghana time (UTC)
+**Last updated:** 26 Dec 2026, 19:27 Ghana time (UTC)
 **Other teams' repositories last read:** 26 Dec 2026, 19:00
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **26 Dec, 19:27.** Release 6 has a fuller version, pull request 337 at dbdf61a: everything the owner approved in 339, plus a repair for goods that sell out while a member is paying, storage given back after a deletion, and the record of the merge rules. Reviewed; API 849 and web 411 tests pass here; GitHub's checks are running. The owner is asked. Without a yes, 339 goes tonight as approved. Before any card sale on matlao.com, Medusa has to repair a fault: a declined card followed by a good one gives no order (CETECH_Medusa issue 98)
 - **26 Dec, 19:19.** Release 6 is approved and goes to staging from 01:00 on 27 December, with the storage repair (pull request 341). GitHub now protects main: nothing merges without green checks, a second review and, where needed, the owner's yes. Both sites healthy
 - **26 Dec, 19:00.** All teams read. Release 6 (pull request 339) is approved and goes to staging after the shared server's clean-up, from 01:00 on 27 December. Both sites healthy
 - **26 Dec, 18:58.** The owner approved release 6 (pull request 339, commit 5ce5782) for staging. The shared server has 14 GB free, so the build waits for tonight's clean-up and follows from 01:00 on 27 December. Nothing merges into main before
