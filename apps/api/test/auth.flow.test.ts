@@ -903,6 +903,12 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       idClaims = { email: 'nameless@example.test', name: 'nameless@example.test', preferred_username: 'kofi_b' };
       await login();
       assert.deepEqual(await own(), { own: 'kofi_b', shown: 'kofi_b' });
+      // Not with a control character or a full-width sign in it either; spaces around an "@" are fine.
+      for (const [name, shown] of [['kofi\t@example.test', 'kofi_b'], ['kofi\uff20example.test', 'kofi_b'], ['\u0007', 'kofi_b'], ['Kofi @ Osu', 'Kofi @ Osu'], ['kofi_b', 'kofi_b']]) {
+        idClaims = { email: 'nameless@example.test', name, preferred_username: 'kofi_b' };
+        await login();
+        assert.deepEqual(await own(), { own: shown, shown });
+      }
       // A later sign-in without a name keeps the one they had; an address stored earlier goes.
       idClaims = { email: 'nameless@example.test', name: undefined, preferred_username: 'nameless@example.test' };
       await login();
@@ -911,6 +917,12 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       await db.query("UPDATE identities SET display_name='nameless@example.test' WHERE subject=$1", [subject]);
       await login();
       assert.deepEqual(await own(), { own: 'Matlao member', shown: 'Matlao member' });
+      // A name the member set stays, whatever the sign-in brings; a confirmed new address is still taken.
+      await db.query("UPDATE accounts SET display_name='Kofi the Barber', display_name_source='member' WHERE id=(SELECT account_id FROM identities WHERE subject=$1)", [subject]);
+      idClaims = { email: 'moved@example.test', name: undefined, preferred_username: 'moved@example.test' };
+      await login();
+      assert.deepEqual(await own(), { own: 'Matlao member', shown: 'Kofi the Barber' });
+      assert.equal((await stored()).email, 'moved@example.test');
       // A new person still needs a confirmed address before Matlao creates an account.
       subject = 'person-unconfirmed'; personId = '7e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b';
       idClaims = { email: 'fresh@example.test', email_verified: false };
