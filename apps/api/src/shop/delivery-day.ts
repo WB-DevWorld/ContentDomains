@@ -1,3 +1,4 @@
+import { closedDaysOrUnknown } from './delivery-closed.js';
 import type { DeliveryKind } from './delivery-options.js';
 
 // The day a delivery arrives when it is paid for now (M-151 addendum). The hours, the weekdays and
@@ -12,11 +13,11 @@ const DAY_MS = 86_400_000;
 const MOST_DAYS_AWAY = 30;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export type DeliveryTerms = { orderBy: string; /** The earlier hour for an order whose delivery is free. */ freeBefore: string | null; countedFrom: 'payment' | 'order'; /** 0 is Sunday. */ closedWeekdays: number[]; timezone: string };
+export type DeliveryTerms = { orderBy: string; /** The earlier hour for an order whose delivery is free. */ freeBefore: string | null; countedFrom: 'payment' | 'order'; /** 0 is Sunday. */ closedWeekdays: number[]; /** Null when the shop did not say, or not readably. */ closed: string[] | null; timezone: string };
 /** `by` is the hour until which paying still gives this day; null when the hour changes nothing today. */
 export type DeliveryDay = { date: string; today: string; by: string | null; countedFrom: 'payment' | 'order' };
 
-/** The terms in metadata.cetech_delivery, or null when any part is missing or unreadable: then no day is promised. */
+/** The terms in metadata.cetech_delivery, or null when the hours or weekdays are missing or unreadable. */
 export function deliveryTerms(metadata: unknown): DeliveryTerms | null {
   const found = (metadata as { cetech_delivery?: Record<string, unknown> | null } | null | undefined)?.cetech_delivery;
   if (!found || typeof found !== 'object') return null;
@@ -26,7 +27,7 @@ export function deliveryTerms(metadata: unknown): DeliveryTerms | null {
   if (countedFrom !== 'payment' && countedFrom !== 'order') return null;
   if (!Array.isArray(weekdays) || !weekdays.every((day) => WEEKDAYS.includes(day as string))) return null;
   if (typeof timezone !== 'string' || !clock(timezone, new Date())) return null;
-  return { orderBy, freeBefore, countedFrom, closedWeekdays: weekdays.map((day) => WEEKDAYS.indexOf(day as string)), timezone };
+  return { orderBy, freeBefore, countedFrom, closedWeekdays: weekdays.map((day) => WEEKDAYS.indexOf(day as string)), closed: closedDaysOrUnknown(metadata), timezone };
 }
 
 /** The date and the time of day in the shop's own time zone; null for a zone that does not exist. */
@@ -38,15 +39,18 @@ function clock(timeZone: string, now: Date): { date: string; time: string } | nu
 }
 const plusDays = (date: string, days: number) => new Date(Date.parse(date) + days * DAY_MS).toISOString().slice(0, 10);
 
-/** The day this choice arrives if it is paid for now, or null when the choice promises none. */
-export function deliveryDay(kind: DeliveryKind, terms: DeliveryTerms | null | undefined, closed: string[], free: boolean, now = new Date()): DeliveryDay | null {
+/**
+ * The day this choice arrives if it is paid for now, or null when the choice promises none. Without
+ * the closed days it is the earliest it could be: enough to see that today is over, never to be shown.
+ */
+export function deliveryDay(kind: DeliveryKind, terms: DeliveryTerms | null | undefined, free: boolean, now = new Date()): DeliveryDay | null {
   const at = terms && (kind === 'same-day' || kind === 'next-day') ? clock(terms.timezone, now) : null;
   if (!terms || !at) return null;
   /** This day, or the next one that has delivery. */
   const open = (date: string): string | null => {
     for (let days = 0; days <= MOST_DAYS_AWAY; days += 1) {
       const day = plusDays(date, days);
-      if (!terms.closedWeekdays.includes(new Date(day).getUTCDay()) && !closed.includes(day)) return day;
+      if (!terms.closedWeekdays.includes(new Date(day).getUTCDay()) && !terms.closed?.includes(day)) return day;
     }
     return null;
   };

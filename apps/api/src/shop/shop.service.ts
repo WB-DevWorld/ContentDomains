@@ -984,8 +984,11 @@ export class ShopService implements OnApplicationBootstrap {
         if (listed) listed.at = 0;
         return await chooseAgain('The price of the items changed.', `The total is now GHS ${total.toFixed(2)}. Nothing was charged and your items are back in your bag: check the new prices, then continue.`);
       }
-      // The page named a day. If the shop's hour passed meanwhile, the new day is shown before anything is paid.
-      const delivery = deliveryOptions([option], company, { delivery: true, station: true, pickup: true }, settings.pickupDesk)[0];
+      // The shop's hour may have passed while the page was open: what changed is said before anything is paid.
+      const delivery = deliveryOptions(offered, company, { delivery: true, station: true, pickup: true }, settings.pickupDesk).find((o) => o.code === choice);
+      if (!delivery && deliveryKind(choice) === 'same-day') {
+        return await chooseAgain('Same-day can no longer arrive today.', 'Same-day delivery can no longer arrive today. Nothing was charged and your items are back in your bag: choose another delivery to continue.');
+      }
       if (typeof body.deliveryDay === 'string' && delivery?.day && delivery.day !== body.deliveryDay) {
         return await chooseAgain('The delivery day changed.', `This delivery now ${delivery.arrives.replace(/^A/, 'a').replace(/\.$/, '')}. Nothing was charged and your items are back in your bag: check the delivery, then continue.`);
       }

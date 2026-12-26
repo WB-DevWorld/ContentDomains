@@ -7,7 +7,7 @@ import type { ShippingOption } from './medusa.js';
 
 export type DeliveryKind = 'same-day' | 'next-day' | 'station' | 'delivery' | 'pickup';
 export type DeliveryOption = { code: string; kind: DeliveryKind; method: 'delivery' | 'pickup'; title: string; description: string; price: number; /** Coming days without this delivery, or empty. */ notice: string;
-  /** The day it arrives if paid for now, and that in words; null and empty when the shop does not say its hours. */
+  /** The day it arrives if paid for now, and that in words; null and empty when the shop does not say its hours and closed days. */
   day: string | null; arrives: string };
 
 /** A choice as the browser names it: the Medusa code without the seller's own code. */
@@ -42,14 +42,16 @@ export function deliveryOptions(options: ShippingOption[], company: string, allo
   const offered = ownChoices(options, company).filter((o) => !(named && o.code === 'delivery')).map(({ option, code }): DeliveryOption => {
     const kind = deliveryKind(code);
     const closed = kind === 'same-day' || kind === 'next-day' ? soonClosed(option.closed ?? [], now) : [];
-    const day = deliveryDay(kind, option.terms, option.closed ?? [], option.amount === 0, now);
+    const day = deliveryDay(kind, option.terms, option.amount === 0, now);
+    // A day is named only when the shop's closed days are known too.
+    const promised = option.terms?.closed ? day : null;
     if (kind === 'same-day') tooLate = day !== null && day.date !== day.today;
     return {
       code, kind, method: kind === 'pickup' ? 'pickup' : 'delivery',
       // Medusa ends a name with the seller ("… from Consolidated Businesses"), which the bag already says.
       title: kind === 'pickup' ? `Pick up at ${pickupDesk}` : option.name.replace(/,? from [^,]+$/i, '').trim() || 'Delivery',
       description: withoutClosed(option.description, closed), price: Math.round(option.amount * 100) / 100, notice: closedNotice(closed),
-      day: day?.date ?? null, arrives: arrivalWords(day, kind),
+      day: promised?.date ?? null, arrives: arrivalWords(promised, kind),
     };
   }).filter((o) => o.kind === 'pickup' ? allow.pickup : o.kind === 'station' ? allow.station : allow.delivery)
     .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));

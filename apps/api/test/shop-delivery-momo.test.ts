@@ -244,13 +244,13 @@ test('the closed-days line: a week before, Ghana time, several days, and never a
   for (const bad of [undefined, null, 'x', {}, { cetech_delivery: null }, { cetech_delivery: { closed: 'x' } }]) assert.deepEqual(closedDays(bad), []);
 });
 
-// The values staging Medusa sends (CETECH_Medusa issue 52, 25 December).
-const SAME = { arrives: 'same_day', order_by: '15:00', counted_from: 'payment', free_before: '13:00', closed_weekdays: ['sunday'], timezone: 'Africa/Accra' };
+// The values Medusa sends (CETECH_Medusa issue 52, 25 December), with its list of closed days (CM-048).
+const SAME = { arrives: 'same_day', order_by: '15:00', counted_from: 'payment', free_before: '13:00', closed_weekdays: ['sunday'], closed: [], timezone: 'Africa/Accra' };
 const NEXT = { ...SAME, arrives: 'next_working_day', order_by: '17:00', free_before: null };
 const terms = (values: object) => deliveryTerms({ cetech_delivery: values });
 
 test('the day an order arrives, counted as ERPNext counts it', () => {
-  const says = (kind: 'same-day' | 'next-day', iso: string, closed: string[] = [], free = false) => arrivalWords(deliveryDay(kind, terms(kind === 'same-day' ? SAME : NEXT), closed, free, new Date(iso)), kind);
+  const says = (kind: 'same-day' | 'next-day', iso: string, closed: string[] = [], free = false) => arrivalWords(deliveryDay(kind, terms({ ...(kind === 'same-day' ? SAME : NEXT), closed: closed.map((date) => ({ date, name: 'A holiday' })) }), free, new Date(iso)), kind);
   // Monday 28 December 2026, the opening day.
   assert.equal(says('same-day', '2026-12-28T14:59:59Z'), 'Arrives today, Monday 28 December, if you pay before 3:00 pm.');
   assert.equal(says('same-day', '2026-12-28T15:00:00Z'), 'Arrives tomorrow, Tuesday 29 December.');
@@ -276,10 +276,10 @@ test('no day is named when the shop does not say its hours, or says them badly',
   for (const bad of [{}, { ...SAME, order_by: '3 pm' }, { ...SAME, order_by: '25:00' }, { ...SAME, free_before: 13 }, { ...SAME, counted_from: null }, { ...SAME, closed_weekdays: null }, { ...SAME, closed_weekdays: ['Sun'] }, { ...SAME, timezone: 'Mars/Base' }]) assert.equal(terms(bad), null);
   for (const bad of [undefined, null, 'x', { cetech_delivery: null }, { cetech_delivery: 'x' }]) assert.equal(deliveryTerms(bad), null);
   const all = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-  assert.equal(deliveryDay('same-day', terms({ ...SAME, closed_weekdays: all }), [], false), null, 'never a day');
-  assert.equal(deliveryDay('station', terms(SAME), [], false), null); assert.equal(deliveryDay('pickup', terms(SAME), [], false), null);
+  assert.equal(deliveryDay('same-day', terms({ ...SAME, closed_weekdays: all }), false), null, 'never a day');
+  assert.equal(deliveryDay('station', terms(SAME), false), null); assert.equal(deliveryDay('pickup', terms(SAME), false), null);
   // The shop's own clock counts: 23:30 in Accra is already the next day in Lagos.
-  assert.equal(deliveryDay('same-day', terms({ ...SAME, timezone: 'Africa/Lagos' }), [], false, new Date('2026-12-28T23:30:00Z'))!.date, '2026-12-29');
+  assert.equal(deliveryDay('same-day', terms({ ...SAME, timezone: 'Africa/Lagos' }), false, new Date('2026-12-28T23:30:00Z'))!.date, '2026-12-29');
 });
 
 test('same-day is offered only while it can arrive today, and there is always a way to buy', () => {
@@ -291,25 +291,36 @@ test('same-day is offered only while it can arrive today, and there is always a 
   for (const late of ['2026-12-28T15:00:00Z', '2026-12-28T23:30:00Z', '2026-12-27T09:00:00Z']) assert.deepEqual(kinds([same, next, bus], late), ['next-day', 'station']);
   assert.deepEqual(kinds([{ ...same, amount: 0 }, { ...next, amount: 0 }], '2026-12-28T14:00:00Z'), ['next-day'], 'free: from 1 pm');
   assert.deepEqual(kinds([same, bus], '2026-12-28T20:00:00Z'), ['same-day', 'station'], 'no next-day: it stays, with its real day');
+  // Without a readable list of closed days nothing is promised, but same-day still leaves once its hour is over.
+  const { closed: _, ...unsaid } = SAME;
+  for (const values of [unsaid, ...[null, 'x', {}, [{ date: '01-01-2027' }], [{ date: '2027-01-01T00:00:00Z' }], ['2027-01-01'], [{ date: '2027-01-01' }, null]].map((list) => ({ ...SAME, closed: list }))]) {
+    const nextToo = { ...values, order_by: '17:00', free_before: null };
+    const at = (iso: string) => deliveryOptions([option('cb-delivery-same-day', 80, values), option('cb-delivery-next-day', 50, nextToo)], 'cb', everyone, 'Desk', new Date(iso)).map((o) => [o.kind, o.day, o.arrives]);
+    assert.deepEqual(at('2026-12-31T10:00:00Z'), [['same-day', null, ''], ['next-day', null, '']]);
+    assert.deepEqual(at('2026-12-31T20:00:00Z'), [['next-day', null, '']]);
+  }
   assert.deepEqual(kinds([option('cb-delivery-same-day', 80, null), next], '2026-12-28T20:00:00Z'), ['same-day', 'next-day'], 'no hours known: as before');
 });
 
 test('the day the member saw is checked before paying, and an order is never refused for the hour', async () => {
-  const open = { order_by: '23:59', counted_from: 'payment', closed_weekdays: [] }; const over = { ...open, order_by: '00:00' };
+  // A zone where it is about noon now, so the test reads the same at every hour.
+  const ahead = new Date().getUTCHours() - 12; const timezone = `Etc/GMT${ahead < 0 ? '-' : '+'}${Math.abs(ahead)}`;
+  const open = { order_by: '23:00', counted_from: 'payment', closed_weekdays: [], closed: [], timezone }; const over = { ...open, order_by: '01:00' };
   hours = { 'cb-delivery-same-day': open, 'cb-delivery-next-day': open };
   const who = await buyer(); const { options } = await shop.checkoutOptions(who, 'cetech');
   const today = options.find((o: any) => o.kind === 'same-day'); assert.match(today.arrives, /^Arrives today, /);
   // The hour passes while the page is open: the new day is said, nothing is charged and the bag stays.
   hours = { 'cb-delivery-same-day': over, 'cb-delivery-next-day': over };
   const sameDay = { ...same, deliveryOption: 'delivery-same-day', deliveryPrice: 80, deliveryDay: today.day };
-  await assert.rejects(shop.checkout(who, sameDay), (e: any) => e.getStatus() === 409 && /^This delivery now arrives tomorrow, \w+ \d+ \w+\. Nothing was charged/.test(e.message));
+  await assert.rejects(shop.checkout(who, sameDay), (e: any) => e.getStatus() === 409 && /^Same-day delivery can no longer arrive today\. Nothing was charged/.test(e.message));
+  await assert.rejects(shop.checkout(who, { ...sameDay, deliveryOption: 'delivery-next-day', deliveryPrice: 50, deliveryDay: today.day }), (e: any) => e.getStatus() === 409 && /^This delivery now arrives on \w+ \d+ \w+\. Nothing was charged/.test(e.message));
   assert.equal((await shop.bag(who)).lines[0].quantity, 1);
   const later = (await shop.checkoutOptions(who, 'cetech')).options;
   assert.ok(!later.some((o: any) => o.kind === 'same-day')); const next = later.find((o: any) => o.kind === 'next-day'); assert.ok(next.day > today.day);
   // The new day goes through, and so does a page that names no day.
   assert.equal((await shop.checkout(who, { ...same, deliveryOption: 'delivery-next-day', deliveryPrice: 50, deliveryDay: next.day })).goodsPaymentUrl, 'https://checkout.paystack.com/x');
   await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'");
-  assert.equal((await shop.checkout(await buyer(), { ...sameDay, deliveryDay: undefined })).goodsPaymentUrl, 'https://checkout.paystack.com/x');
+  assert.equal((await shop.checkout(await buyer(), { ...same, deliveryOption: 'delivery-next-day', deliveryPrice: 50 })).goodsPaymentUrl, 'https://checkout.paystack.com/x');
 });
 
 test('a closed day further than a week ahead stays in the shop’s words', () => {

@@ -2437,6 +2437,6 @@ The owner asked for everything that does not need them to be finished. These are
 - **Same-day leaves the list once it cannot arrive today,** as long as next-day is offered. Otherwise a member would pay GHS 80 instead of GHS 50 for something that is not same-day. Without next-day it stays with its real day, so the clock never leaves anybody without a way to buy.
 - **A page left open past the hour:** the order is not placed with the old day. The member reads the new day, nothing is charged, the bag stays, and they can go on.
 - **Manual MoMo** counts from when staff confirm the payment, so the pay step says that it may arrive later.
-- **When Medusa does not send its hours, or sends them badly,** nothing is named and the choices stay as before.
+- **When Medusa does not send its hours, or sends them badly,** nothing is named and the choices stay as before. Without a readable list of closed days no day is named either, because it could be a holiday; same-day still leaves the list after its hour. On 26 December Medusa's staging sent the hours but not yet the list.
 - **Known limit:** after 5:00 pm the shop team's rules give a same-day order one day sooner than next-day. By hiding same-day Matlao does not sell that. The rule is theirs to settle.
 - **Found on the way, on staging since release 4:** the block with quantity prices used the same style name as the step bars of checkout and of an order, which then stood below each other. It has its own name now.
