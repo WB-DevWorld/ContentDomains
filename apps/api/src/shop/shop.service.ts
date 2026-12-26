@@ -26,7 +26,10 @@ import { requireDuty } from '../auth/staff-duties.js';
 // Nothing ships while a payment is missing. On staging, MATLAO_BILLING_MODE=simulate
 // gives v10's labelled sample products and simulated payments (M-056), refused on matlao.com.
 
-export type ProductImage = { src: string; alt: string };
+/** M-181: sizes are smaller copies of the same picture, smallest first, when the shared picture store has them. */
+export type ProductImage = { src: string; alt: string; sizes?: { src: string; width: number }[] };
+/** M-181: a manual, another document or a video of a product. */
+export type ProductLink = { title: string; url: string; kind?: string };
 /** M-161: code and group are the PIM's, on a specification a connected Medusa store sends. */
 export type ProductAttribute = { name: string; options: string[]; code?: string; group?: string };
 /**
@@ -52,6 +55,10 @@ export type Product = {
    * and variations every published, purchasable variation with a positive price.
    */
   variable?: boolean; variationAttributes?: ProductAttribute[]; variations?: ProductVariation[];
+  /** M-181: on the product's own page and in Compare, not in lists. */
+  documents?: ProductLink[]; videos?: ProductLink[];
+  /** M-181: Medusa's own title where title is Matlao's, because Medusa's messages use it. Never sent to members. */
+  storeTitle?: string;
   /** M-161: the price before a sale and what one of it is ("yard"), for a product without choices. */
   was?: number; unit?: string;
   /** M-183: what one costs when several are bought; on a variable product each version has its own. */
@@ -240,10 +247,10 @@ const WOO_OR_SAMPLE_ID = /^(woo-[0-9]{1,18}(-[0-9]{1,18})?|sample-[a-z0-9-]{1,40
 // wcs-<store>-<id> a product of a WooCommerce store connected in redirect mode (migration 0068).
 const PRODUCT_ID = { test: (value: string) => WOO_OR_SAMPLE_ID.test(value) || MEDUSA_PRODUCT_ID.test(value) || WOO_STORE_PRODUCT_ID.test(value) };
 
-/** What members see of a product: everything but the stored outbound address. */
+/** What members see of a product: everything but the stored outbound address and the store's own title. */
 export function forMembers(product: Product): Product {
-  if (product.outUrl === undefined) return product;
-  const { outUrl: _out, ...rest } = product;
+  if (product.outUrl === undefined && product.storeTitle === undefined) return product;
+  const { outUrl: _out, storeTitle: _title, ...rest } = product;
   return rest;
 }
 
@@ -253,7 +260,9 @@ export function forMembers(product: Product): Product {
  * tap, so it must never let such goods look new and whole.
  */
 export function forShelf(product: Product): Product {
-  const whole = forMembers(product);
+  // M-181: a card shows one picture, so only that one brings its sizes; links stay on the product's page.
+  const { documents: _documents, videos: _videos, ...listed } = forMembers(product);
+  const whole = listed.images.some((image, at) => at > 0 && image.sizes) ? { ...listed, images: listed.images.map((image, at) => (at ? { src: image.src, alt: image.alt } : image)) } : listed;
   if (!whole.attributes.some((a) => a.code) && !whole.variations?.some((v) => v.facts)) return whole;
   return {
     ...whole, attributes: whole.attributes.filter((a) => !a.code || isWarning(a)),
@@ -716,7 +725,7 @@ export class ShopService implements OnApplicationBootstrap {
       if (notSoldHere(error)) {
         const listed = this.storeCache.get(store.key);
         if (listed) listed.at = 0;
-        const names = [...new Set(items.map(({ item }) => item!.title).filter((title) => error.message.includes(`"${title}"`)))];
+        const names = [...new Set(items.filter(({ item }) => error.message.includes(`"${item!.product.storeTitle ?? item!.title}"`)).map(({ item }) => item!.title))];
         throw new ConflictException(`${names.length ? names.join(' and ') : 'An item in your bag'} ${names.length > 1 ? 'are' : 'is'} no longer sold here. Remove ${names.length > 1 ? 'them' : 'it'} from your bag to continue.`);
       }
       throw new ServiceUnavailableException('The shop did not answer. Please try again in a moment.');

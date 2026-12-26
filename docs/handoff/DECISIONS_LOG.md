@@ -2305,6 +2305,18 @@ The owner asked for everything that does not need them to be finished. These are
 - **Limits.** A device message follows the admin's quiet hours and daily limit, so for an early appointment the last one can come late or stay in Activity only. A member without device messages sees it only when they open Matlao. Moving a booking to another time is not built: how late, how often and by whom is for the owner.
 - **Evidence.** `apps/api/test/bookings.test.ts` (four tests), `push.test.ts`, EA-168.
 
+## M-181 · 26 December 2026 · Matlao shows the words, pictures, manuals and videos chosen for it
+
+**Authority:** the owner's brief for the whole product cycle, given to the ERPNext, PIM and Bridge team and shared with Matlao on 26 December 2026: staff write separate content for each sales surface. It is for staging and does not release matlao.com. No migration.
+
+- **One new reader**, `apps/api/src/shop/medusa-content.ts`, for fields the Commerce Bridge already sends: `cetech_local_texts`, `cetech_media_by_channel`, `cetech_pictures`, `cetech_picture_words`, `cetech_variant_pictures`, `cetech_documents`, `cetech_videos`. A product without them looks as before.
+- **Words:** each box on its own, in English: Ghana in this shop alone, Ghana in every shop, everywhere in this shop alone, then the product's own. The shop is priced in cedis for Ghana, so the country is Ghana; in dollars it is not known and no country's words are used. A region's or a town's words are not used, because the shop knows a country only.
+- **Words for one shop need its name.** The Bridge marks them `only_here` and does not say which shop is meant; it sends those of the surface named first on its connection. On a product that several shops share, that could be another shop. Matlao uses them only when the row names Matlao's sales channel in `channels`. The Bridge team is asked to add that on issue 264. Until then such words are not shown, which is safer than showing another shop's.
+- **Pictures, manuals and videos for Matlao** need `salesChannel` in the store's entry. It may be set before several sellers are switched on: without `cetech_sellers` the seller is read as before.
+- **A version never brings back a picture that was not chosen for Matlao.**
+- **Smaller pictures:** a browser picks from the sizes of the shared picture store, so a phone does not load the largest. A card carries the sizes of its one picture only.
+- **Addresses:** pictures may also come from any subdomain of cetechbpa.com. A picture store on another domain needs one more change in `next.config.ts`.
+
 ## M-182 · 26 December 2026 · Members ask the shop for what it doesn't have
 
 **Authority:** the owner's brief of 26 December 2026 on the whole product lifecycle, which starts with a request for a product that is not available and says to build everything that does not need the owner. The details below are the agent's choices and can be changed. It does not release matlao.com.

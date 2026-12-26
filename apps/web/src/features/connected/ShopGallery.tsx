@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ShopPhoto } from "./ShopParts";
+import type { ShopPicture } from "./shop-catalog";
 
-export type ShopImage = { src: string; alt: string };
+export type ShopImage = ShopPicture;
 
 /**
  * A product's photos (M-144): swipe or scroll on touch, arrows and thumbnails for everyone else,
@@ -29,7 +30,7 @@ export default function ShopGallery({ images, title, category, show }: { images:
   return <section className="shp-gallery" aria-label="Product photos">
     <div className="shp-stage">
       <div className="shp-track" role="group" aria-label={title + " photos"} ref={track} onScroll={event => { const box = event.currentTarget; if (box.clientWidth) setIndex(Math.max(0, Math.min(last, Math.round(box.scrollLeft / box.clientWidth)))); }}>
-        {images.length ? images.map((image, at) => <div key={image.src} className="shp-slide" aria-hidden={at !== index || undefined}><ShopPhoto src={image.src} alt={image.alt || title} category={category} size={800} eager={at === 0} /></div>)
+        {images.length ? images.map((image, at) => <div key={image.src} className="shp-slide" aria-hidden={at !== index || undefined}><ShopPhoto src={image.src} alt={image.alt || title} category={category} size={800} eager={at === 0} sizes={image.sizes} shown="(max-width: 760px) 100vw, 640px" /></div>)
           : <div className="shp-slide"><ShopPhoto src={null} alt={title} category={category} size={800} /></div>}
       </div>
       {last > 0 && <>
@@ -39,7 +40,7 @@ export default function ShopGallery({ images, title, category, show }: { images:
       </>}
     </div>
     {last > 0 && <div className="ms-thumbs" role="group" aria-label="Choose a photo">
-      {images.map((image, at) => <button type="button" key={image.src} aria-pressed={at === index} aria-label={`Photo ${at + 1} of ${images.length}`} onClick={() => go(at)}><ShopPhoto src={image.src} category={category} size={72} /></button>)}
+      {images.map((image, at) => <button type="button" key={image.src} aria-pressed={at === index} aria-label={`Photo ${at + 1} of ${images.length}`} onClick={() => go(at)}><ShopPhoto src={image.src} sizes={image.sizes} category={category} size={72} /></button>)}
     </div>}
   </section>;
 }

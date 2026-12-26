@@ -197,6 +197,16 @@ test('M-158: line amounts are rounded to add up, and refused when they do not ma
   assert.equal(medusaLineAmounts({ id: 'c' }, want, 20), null);
 });
 
+test('M-181: an item with a title of its own for Matlao is named by it, though Medusa says its own', async () => {
+  (product as any).metadata = { company: 'cb', cetech_local_texts: [{ kind: 'country', country: 'GH', locale: 'en-GH', only_here: false, text: { title: 'Body wave hair' } }] };
+  try {
+    const who = await buyer(); gone = 'Not sold in this shop: "Body wave bundle". Remove it from your basket to continue.';
+    assert.equal((await shop.bag(who)).lines[0].title, 'Body wave hair');
+    assert.equal(JSON.stringify(await shop.product(ITEM, who)).includes('storeTitle'), false, 'members never get the other title');
+    await assert.rejects(shop.checkoutOptions(who, 'cetech'), /^ConflictException: Body wave hair is no longer sold here\./);
+  } finally { product.metadata = { company: 'cb' }; }
+});
+
 test('M-158: an item that left the shop is named, and the shop list is read again', async () => {
   const who = await buyer(); await shop.setQuantity(who, OTHER, { quantity: 1 }); gone = 'Not sold in this shop: "Body wave bundle". Remove it from your basket to continue.';
   const before = lists;

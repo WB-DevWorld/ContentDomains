@@ -124,6 +124,7 @@ test('a business asking for a price is answered by staff, not told that there is
 test('more than a bag takes is for staff, and nothing is announced while the shop is closed', async () => {
   const before = catalogue;
   catalogue = [{ ...brush, stock: 500 }];
+  down = [];
   await assert.rejects(requests.ask(ama, { productId: 'sample-brush', quantity: 99 }), status(409));
   const many = await requests.ask(ama, { productId: 'sample-brush', quantity: 200 });
   assert.deepEqual(await requests.tick(), { told: 0 });

@@ -9,10 +9,15 @@ import type { ShopOption, ShopVariation } from "./shop-helpers";
 // What the shop's pages and the shop cards elsewhere share: product types, prices, the catalogue read
 // and the shopping country. Kept apart from Shop.tsx so the feed, Explore and a post do not download
 // the whole shop with its bag and checkout (M-175).
+/** M-181: sizes are smaller copies of the same picture, smallest first. */
+export type ShopPicture = { src: string; alt: string; sizes?: { src: string; width: number }[] };
+export type ShopLink = { title: string; url: string; kind?: string };
 export type Product = {
   id: string; title: string; description: string; category: string; price: number; currency: string; stock: number; image: string | null; pickup: boolean; sample: boolean;
   /** M-075 detail fields; optional so an older API answer still renders. */
-  images?: { src: string; alt: string }[]; details?: string; sku?: string | null; attributes?: Fact[]; categories?: string[]; createdAt?: string | null;
+  images?: ShopPicture[]; details?: string; sku?: string | null; attributes?: Fact[]; categories?: string[]; createdAt?: string | null;
+  /** M-181: manuals, other documents and videos, on the product's own page only. */
+  documents?: ShopLink[]; videos?: ShopLink[];
   /** M-161: the price before a sale, and what one of it is when that is not one piece. On a variable product each version has its own. */
   was?: number; unit?: string;
   /** M-183: what one costs when several are bought. */
