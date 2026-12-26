@@ -42,6 +42,7 @@ const FIELDS: [string, string, string?][] = [
   ["paystackChargeRoomBps", "When the seller pays Paystack's charge, leave them this share of the fee, basis points", "300 = 3%; the rest of Matlao's fee is owed."],
   ["paymentWindowMinutes", "Minutes to pay before a booking lapses"], ["maxDaysAhead", "Book up to this many days ahead"], ["minimumNoticeHours", "Shortest notice, hours"],
   ["sellerAnswerHours", "Hours a seller has to confirm (then declined and refunded)"], ["noShowReportHours", "Hours after the time a client may report a no-show"],
+  ["firstReminderHours", "Remind both sides this many hours before a booking", "48 = two days. 0 = no reminder."], ["lastReminderHours", "Remind them again this many hours before", "0 = no reminder."],
   ["maximumTeam", "Most people, and most clients at once, a seller may enter", "One client at a time stays the default."],
 ];
 

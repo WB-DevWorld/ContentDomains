@@ -127,6 +127,9 @@ export class AccountDataService {
     // M-145: products this account saved in the shop, and the notices it asked for.
     const savedProducts = await q(`SELECT product_id AS "productId",notify_stock AS "notifyStock",notify_price AS "notifyPrice",created_at AS "savedAt" FROM shop_saves
       WHERE account_id=$1 ORDER BY created_at`);
+    // M-182: what this account asked the shop for, and the answers.
+    const productRequests = await q(`SELECT title,details,quantity,for_business AS "forBusiness",area,needed_by AS "neededBy",status,answer,created_at AS "askedAt" FROM shop_requests
+      WHERE account_id=$1 ORDER BY created_at`);
     // M-146: reviews this account wrote, of members' offers and of shop products.
     const reviews = await q(`SELECT 'offer' AS about,o.name AS name,r.rating,r.body,r.status,r.created_at AS "createdAt",r.edited_at AS "editedAt" FROM offering_reviews r JOIN content_offerings o ON o.id=r.offering_id WHERE r.reviewer_account_id=$1
       UNION ALL SELECT 'shop product',product_title,rating,body,status,created_at,edited_at FROM shop_product_reviews WHERE reviewer_account_id=$1 ORDER BY "createdAt"`);
@@ -178,7 +181,7 @@ export class AccountDataService {
       followerCount: Number(followers?.count ?? 0),
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, contentDecisions, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
-      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, reviews, signIns,
+      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, productRequests, reviews, signIns,
       bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, payout: bookingPayout ?? null, team: bookingTeam ?? null, clientsAtOnce: bookingCapacity, hours: bookingHours ?? null, daysOff: bookingDaysOff, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
       adSponsorships, intelligence: { subscription: intelSubscription ?? null, invoices: intelInvoices },
     };
@@ -409,6 +412,7 @@ const CREATOR_GONE = 'The post was removed because its creator deleted their acc
 async function closeCommerce(client: SqlClient, id: string) {
   await client.query('DELETE FROM shop_bag_items WHERE account_id=$1', [id]);
   await client.query('DELETE FROM shop_saves WHERE account_id=$1', [id]);
+  await client.query('DELETE FROM shop_requests WHERE account_id=$1', [id]);
   const cancelledOrders = await client.query(`UPDATE shop_orders SET stage='cancelled',note='Cancelled before payment because the account was deleted.',version=version+1,updated_at=now()
     WHERE account_id=$1 AND stage='awaiting-payment' AND goods_paid_at IS NULL AND momo_submitted_at IS NULL RETURNING id`, [id]);
   await client.query(`UPDATE shop_orders SET area=CASE WHEN method='delivery' THEN '' ELSE area END,delivery_address=NULL,contact_phone=NULL,contact_whatsapp=NULL WHERE account_id=$1 AND ((method='delivery' AND area<>'') OR delivery_address IS NOT NULL OR contact_phone IS NOT NULL OR contact_whatsapp IS NOT NULL) AND stage IN ('dispatched','collected','refunded','cancelled')`, [id]);

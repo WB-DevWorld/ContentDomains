@@ -165,6 +165,7 @@ function SavedFor() {
     {Boolean(answer?.products.length) && waiting && <p className="ms-fine" role="status">{waiting} <button type="button" className="ms-linkish" onClick={saves.reload}>Try again</button></p>}
     {body()}
     {Boolean(answer?.products.length) && <p className="ms-fine">Notices appear in your Matlao notifications, at most one a day for each product. Looking for posts? They’re in <Link href="/saved/">Saved posts</Link>.</p>}
+    {session && <p className="ms-fine">Asked the shop to get something? See <Link href="/shop/request/">your requests</Link>.</p>}
     <ShopToast message={message} onClose={() => say("")}>{session && removed
       ? <button type="button" className="shp-toast-action" aria-disabled={saves.busy || undefined} onClick={() => void undo(removed)}>Undo</button>
       : message.includes("in your bag.") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>

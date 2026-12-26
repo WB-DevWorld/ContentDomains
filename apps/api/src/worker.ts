@@ -9,6 +9,7 @@ import { medusaPlansStartupProblem } from './billing/medusa-plans.js';
 import { IntelligenceService } from './intelligence/intelligence.service.js';
 import { ShopService } from './shop/shop.service.js';
 import { ShopSaves } from './shop/saves.js';
+import { ProductRequests } from './shop/product-requests.js';
 import { PromotionService } from './promotions/promotion.service.js';
 import { BookingService } from './bookings/booking.service.js';
 import { AdsService } from './promotions/ads.service.js';
@@ -678,6 +679,7 @@ async function runWorker() {
   if(medusaPlans) process.stderr.write(JSON.stringify({time:new Date().toISOString(),level:'error',event:'medusa_plans_refused',reason:medusaPlans})+'\n');
   const shop=new ShopService(db,billing);
   const shopSaves=new ShopSaves(db,shop);
+  const productRequests=new ProductRequests(db,shop);
   const promotions=new PromotionService(db,billing,null);
   const bookings=new BookingService(db,null);
   const ads=new AdsService(db);
@@ -769,6 +771,7 @@ async function runWorker() {
     ['money:bookings',()=>bookings.tick(),'Booking check failed.'],
    ] as [string,()=>Promise<unknown>,string][])await reported(db,name,work,()=>process.stderr.write(note+'\n'));
    await shopSaves.tick().catch(()=>process.stderr.write('Saved product notices failed.\n'));
+   await productRequests.tick().catch(()=>process.stderr.write('Product request notices failed.\n'));
    nextBilling=Date.now()+300000;
   }
   // Finished jobs older than 30 days, hourly and in small batches. Media processing history

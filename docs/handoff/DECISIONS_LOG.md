@@ -2304,6 +2304,19 @@ The owner asked for everything that does not need them to be finished. These are
 - **Unchanged:** people are recognised by `iss` and `sub`.
 - **Alternative left out:** ignoring `preferred_username` altogether. Accounts with an ordinary username and no name would have lost it.
 
+## M-179 · 25 December 2026 · Reminders before an appointment
+
+**Authority:** the owner's ecosystem launch brief of 25 December 2026, which asks for complete appointment management, and Matlao's row in the storefront team's readiness list, which names reminders as missing. The details below are the agent's choices and can be changed. It does not release matlao.com.
+
+- **Fault.** A client pays a booking fee that is not refunded when they forget, and a seller loses the time. Nobody was reminded of a confirmed booking.
+- **Decision.** Both sides get a notice two days and two hours before, in Activity and on their device. The two numbers are the roadmap's proposal (P2-2) and staff can change them; 0 switches one off.
+- **The notice names the day and time on the seller's clock,** never "tomorrow", so one that waits for quiet hours is still true.
+- **Not repeated:** a booking confirmed inside a reminder's window skips that reminder. Each is written once, even with two workers.
+- **Only free channels.** Text message, email or WhatsApp is the owner's choice (roadmap P2-2), and the owner's WhatsApp rules of 25 December (M-178) stay as they are.
+- **Alternatives left out:** a stored reminder for each booking (a migration, and copies to correct when a booking changes); a switch for each member (booking notices are not switchable today).
+- **Limits.** A device message follows the admin's quiet hours and daily limit, so for an early appointment the last one can come late or stay in Activity only. A member without device messages sees it only when they open Matlao. Moving a booking to another time is not built: how late, how often and by whom is for the owner.
+- **Evidence.** `apps/api/test/bookings.test.ts` (four tests), `push.test.ts`, EA-173.
+
 ## M-181 · 26 December 2026 · Matlao shows the words, pictures, manuals and videos chosen for it
 
 **Authority:** the owner's brief for the whole product cycle, given to the ERPNext, PIM and Bridge team and shared with Matlao on 26 December 2026: staff write separate content for each sales surface. It is for staging and does not release matlao.com. No migration.
@@ -2337,3 +2350,25 @@ The owner asked for everything that does not need them to be finished. These are
 - **A part that fails to load never takes the page with it** (found by the independent review: one lost request replaced the whole post with the error page). `lazyPart` shows a short note with "Try again", or nothing for the shop's suggestions. A browser journey guards it.
 - **Tried and left out:** putting all styles inside the page. It made the page four times larger and every measured page slower.
 - **Measuring:** the roadmap's test estimates, and averages the photo's arrival with a case that waits for every script. The framework's scripts alone keep that second half near 4 seconds, so also measure with the connection really slowed down (`--throttling-method=devtools`).
+
+## M-182 · 26 December 2026 · Members ask the shop for what it doesn't have
+
+**Authority:** the owner's brief of 26 December 2026 on the whole product lifecycle, which starts with a request for a product that is not available and says to build everything that does not need the owner. The details below are the agent's choices and can be changed. It does not release matlao.com.
+
+- **Decision.** A signed-in member asks for a product in the shop (sold out, or not enough of it) or describes one in words, with a number and, if they like, a date, an area and whether it is for a business. Equal requests are added up. Staff with the shop duty give one answer to everybody who waits.
+- **Matlao says so by itself** when a connected store has the number a member wanted, up to the 99 that a bag line takes; staff answer larger requests. A store that does not answer is never read as having stock, and nothing is announced while the shop is closed.
+- **Purchasing stays in ERPNext.** `GET /api/shop/demand` gives how much is wanted, with Medusa ids and SKU, and never who, where or what they wrote. Words typed by a member are left out until staff have read them.
+- **Asking is not an order.** Nothing is paid, reserved or promised.
+- **Not for what can be bought now,** except for a business, which may be asking for a price; staff answer that.
+- **Kept** until the member erases it (its notices go too, and the audit never holds what a member wrote), the account is deleted, or 12 months after the last change, its notices with it. It is in the account's data export.
+- **Alternatives left out:** visitors without an account (no way to tell them, and an open form invites abuse); sending each request to ERPNext as a document (that team decides what it wants to read); the "Tell me when it's back" notice of M-145 stays for one tap without a number.
+
+## M-183 · 26 December 2026 · Prices for several are shown before checkout
+
+**Authority:** as M-182. The brief asks shops to show every step of a quantity price and to send larger buyers to a wholesale contact. Whether Matlao's members get such prices at all is the owner's choice and is set in the Commerce Bridge, not here.
+
+- **Decision.** When Medusa sends price rows with a quantity for a variant, the product page lists them and the bag counts with the price for the number in it. Medusa's cart still decides what is charged.
+- **Only prices for everybody.** Rows of a price list or with a rule, such as a customer group, are left out. During a sale the lower price holds, as Medusa charges.
+- **Silent when unsure.** If the rows overlap, leave a gap without a price of one, cost more than one alone, or do not agree with where Medusa takes today's price from (another row, an overriding list, a list or a rule with its own steps), no steps are shown and everything works as before.
+- **Above the last step** a member can still buy at that price, up to 99 in a line, and "Ask the shop" (M-182) takes larger or business needs.
+- **Evidence.** `apps/api/test/quantity-steps.test.ts`; not tried with a real product, because no store sends steps to Matlao yet.

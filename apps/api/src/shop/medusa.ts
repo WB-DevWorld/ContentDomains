@@ -4,7 +4,7 @@ import { closedDays } from './delivery-closed.js';
 import { localWords, productLinks, productPictures, versionPicture } from './medusa-content.js';
 import type { MedusaMomo } from './momo.js';
 import { firstParagraph, fullText, medusaText } from './plain-text.js';
-import type { Product, ProductAttribute, ProductVariation } from './shop.service.js';
+import type { PriceStep, Product, ProductAttribute, ProductVariation } from './shop.service.js';
 
 // CETECH's Medusa commerce core as the Matlao shop's catalogue, cart and payment authority
 // (M-117). Matlao talks to Medusa's Store API only, with the Matlao channel's publishable
@@ -42,8 +42,9 @@ export function medusaVariantId(productId: string): string | null {
 
 type MedusaVariant = {
   id: string; title?: string | null; sku?: string | null; manage_inventory?: boolean; allow_backorder?: boolean; inventory_quantity?: number | null;
-  calculated_price?: { calculated_amount?: number | null; original_amount?: number | null; currency_code?: string; calculated_price?: { price_list_type?: string | null } | null } | null; options?: { value?: string; option_id?: string; option?: { title?: string } | null }[] | null;
+  calculated_price?: { calculated_amount?: number | null; original_amount?: number | null; currency_code?: string; calculated_price?: { id?: string | null; price_list_id?: string | null; price_list_type?: string | null } | null } | null; options?: { value?: string; option_id?: string; option?: { title?: string } | null }[] | null;
   thumbnail?: string | null; metadata?: Record<string, unknown> | null;
+  prices?: { id?: string | null; amount?: number | string | null; currency_code?: string | null; min_quantity?: number | string | null; max_quantity?: number | string | null; price_list_id?: string | null; rules_count?: number | null }[] | null;
 };
 export type MedusaProduct = {
   id: string; title: string; subtitle?: string | null; description?: string | null; handle?: string; status?: string; thumbnail?: string | null; created_at?: string;
@@ -57,7 +58,7 @@ function variantStock(v: MedusaVariant) {
   if (v.manage_inventory === false || v.allow_backorder === true) return 99;
   return typeof v.inventory_quantity === 'number' && Number.isFinite(v.inventory_quantity) ? Math.max(0, Math.floor(v.inventory_quantity)) : 0;
 }
-function variantPrice(v: MedusaVariant) {
+function variantPrice(v: Pick<MedusaVariant, 'calculated_price'>) {
   const amount = Number(v.calculated_price?.calculated_amount);
   return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : null;
 }
@@ -77,10 +78,54 @@ function variantUnit(v: MedusaVariant) {
   const unit = text(v.metadata?.cetech_unit, 40);
   return unit && !ONE_PIECE.test(unit) ? unit.toLowerCase() : null;
 }
-/** M-161: the price before a sale and the unit, each only when there is one to show. */
-function variantPricing(v: MedusaVariant) {
-  const was = variantWas(v); const unit = variantUnit(v);
-  return { ...(was ? { was } : {}), ...(unit ? { unit } : {}) };
+const MAX_STEPS = 12;
+/**
+ * M-183: what one costs when several are bought. Only prices for everybody count: Medusa also sends
+ * those of a price list or a customer group. Where no step covers a number, Medusa charges the price
+ * of one, and during a sale the lower of the two; the steps say the same. Empty when nothing changes
+ * with the number, and when Medusa may charge something else: today's price comes from another row or
+ * an overriding list, a list or a rule has steps of its own (Medusa does not say for whom), or a step
+ * costs more than one alone.
+ */
+export function quantitySteps(v: Pick<MedusaVariant, 'prices' | 'calculated_price'>, currency: string): PriceStep[] {
+  const today = variantPrice(v);
+  const whole = (value: unknown) => (value === null || value === undefined ? null : Number(value));
+  const applied = v.calculated_price?.calculated_price;
+  const sent = (v.prices ?? []).filter((p) => p?.currency_code?.toLowerCase() === currency.toLowerCase());
+  const counted = (p: (typeof sent)[number]) => whole(p.min_quantity) !== null || whole(p.max_quantity) !== null;
+  if (applied?.price_list_type === 'override' || sent.some((p) => (p.price_list_id || p.rules_count) && counted(p))) return [];
+  const rows = sent.filter((p) => !p.price_list_id && !p.rules_count)
+    .map((p) => ({ id: p.id, from: whole(p.min_quantity) ?? 1, to: whole(p.max_quantity), price: Math.round(Number(p.amount) * 100) / 100, plain: whole(p.min_quantity) === null && whole(p.max_quantity) === null }));
+  if (today === null || rows.some((r) => !(r.price > 0) || !Number.isSafeInteger(r.from) || r.from < 1 || (r.to !== null && (!Number.isSafeInteger(r.to) || r.to < r.from)))) return [];
+  const one = rows.find((r) => r.plain);
+  const first = rows.find((r) => r.from === 1);
+  if (!sale(v) && applied?.id && first?.id && !rows.some((r) => r.from === 1 && r.id === applied.id)) return [];
+  const limited = rows.filter((r) => !r.plain).sort((a, b) => a.from - b.from);
+  // Behind a step without an end, one that ends falls back to it and not to the price of one.
+  if (!limited.length || limited.some((r, i) => r.to === null && limited.slice(i + 1).some((later) => later.to !== null)) || limited.some((r) => first && r.price > first.price) || limited.some((r, i) => i > 0 && r.from <= (limited[i - 1]!.to ?? limited[i - 1]!.from))) return [];
+  const steps: PriceStep[] = [];
+  const put = (from: number, to: number | null, price: number) => {
+    const paid = sale(v) ? Math.min(price, today) : price;
+    const last = steps[steps.length - 1];
+    if (last && last.price === paid) last.to = to; else steps.push({ from, to, price: paid });
+  };
+  let next = 1;
+  for (const [i, row] of limited.entries()) {
+    if (row.from > next) { if (!one) return []; put(next, row.from - 1, one.price); }
+    const following = limited[i + 1]?.from;
+    const to = row.to ?? (following ? following - 1 : null);
+    put(row.from, to, row.price);
+    if (to === null) { next = 0; break; }
+    next = to + 1;
+  }
+  if (next) { if (!one) return []; put(next, null, one.price); }
+  return steps.length > 1 && steps.length <= MAX_STEPS && steps[0]!.price === today ? steps : [];
+}
+const sale = (v: Pick<MedusaVariant, 'calculated_price'>) => v.calculated_price?.calculated_price?.price_list_type === 'sale';
+/** M-161: the price before a sale, the unit and the prices for several, each only when there is one to show. */
+function variantPricing(v: MedusaVariant, currency: string) {
+  const was = variantWas(v); const unit = variantUnit(v); const steps = quantitySteps(v, currency);
+  return { ...(was ? { was } : {}), ...(unit ? { unit } : {}), ...(steps.length ? { steps } : {}) };
 }
 
 const MAX_SPECIFICATIONS = 80;
@@ -223,13 +268,13 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
     const own = ownFacts(v);
     const stated = Object.entries(choicesOf(v)).filter(([name, value]) => !NO_CHOICE.test(name) && !NO_CHOICE.test(value) && !base.attributes.some((a) => a.name.toLowerCase() === name.toLowerCase()))
       .map(([name, value]) => ({ name, options: [value] }));
-    return { ...base, id: `${prefix}${v.id}`, attributes: [...stated, ...withOwnFacts(base.attributes, own)], price: variantPrice(v)!, stock: variantStock(v), sku: text(v.sku, 60) || null, ...variantPricing(v) };
+    return { ...base, id: `${prefix}${v.id}`, attributes: [...stated, ...withOwnFacts(base.attributes, own)], price: variantPrice(v)!, stock: variantStock(v), sku: text(v.sku, 60) || null, ...variantPricing(v, currency) };
   }
   const variations: ProductVariation[] = variants.map((v) => {
     const attributes = choicesOf(v);
     const facts = ownFacts(v);
     if (!Object.keys(attributes).length && v.title) attributes.Option = text(v.title, 80);
-    return { id: `${prefix}${product.id}-${v.id}`, attributes, price: variantPrice(v)!, stock: variantStock(v), image: versionPicture(v, product, channel), sku: text(v.sku, 60) || null, ...variantPricing(v), ...(facts.length ? { facts } : {}) };
+    return { id: `${prefix}${product.id}-${v.id}`, attributes, price: variantPrice(v)!, stock: variantStock(v), image: versionPicture(v, product, channel), sku: text(v.sku, 60) || null, ...variantPricing(v, currency), ...(facts.length ? { facts } : {}) };
   });
   const names = [...new Set(variations.flatMap((v) => Object.keys(v.attributes)))].slice(0, 8);
   // Every value can be chosen (M-161): a shorter list hid versions that the "From" price still counted.
@@ -346,7 +391,7 @@ export class MedusaClient {
 
   /** Published products of the Matlao channel with region prices and sellable stock, at most `cap`. */
   async listProducts(regionId: string, cap = 1000): Promise<MedusaProduct[]> {
-    const fields = encodeURIComponent('*variants.calculated_price,+variants.inventory_quantity,*variants.options,*options,*options.values,*images,*categories,+metadata');
+    const fields = encodeURIComponent('*variants.calculated_price,*variants.prices,+variants.inventory_quantity,*variants.options,*options,*options.values,*images,*categories,+metadata');
     const products: MedusaProduct[] = [];
     for (let offset = 0; offset < cap; offset += 100) {
       const page = await this.call<{ products: MedusaProduct[]; count: number }>(`/store/products?region_id=${encodeURIComponent(regionId)}&limit=100&offset=${offset}&fields=${fields}`);

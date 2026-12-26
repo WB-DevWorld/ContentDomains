@@ -1,6 +1,7 @@
 // Pure shop helpers (M-075): product links, discovery query strings, the feed product
 // group and the post page's platform suggestions. No React here, so tests import it directly.
 
+import type { PriceStep } from "./shop-steps.ts";
 import type { Fact } from "./shop-facts.ts";
 
 export type ShopProduct = { id: string; title: string; description: string; category: string; price: number; stock: number; categories?: string[] };
@@ -139,7 +140,7 @@ export function sendProductView(productId: string, fetcher: typeof fetch = fetch
 // ---------- Variable products (M-077) ----------
 
 /** One purchasable variation, as GET /api/shop sends it: id woo-<parent>-<variation>. */
-export type ShopVariation = { id: string; attributes: Record<string, string>; price: number; stock: number; image: string | null; sku: string | null; was?: number; unit?: string; facts?: Fact[] };
+export type ShopVariation = { id: string; attributes: Record<string, string>; price: number; stock: number; image: string | null; sku: string | null; was?: number; unit?: string; steps?: PriceStep[]; facts?: Fact[] };
 export type ShopOption = { name: string; options: string[] };
 /** The member's choices so far: attribute name → option. */
 export type Choice = Record<string, string>;

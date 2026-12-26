@@ -338,6 +338,32 @@ body:has(.shp-momo) .mn-install { display: none; }
 .shp-facts-list h3 + .ms-specs { margin-top: var(--space-2); padding-top: 0; border-top: 0; }
 .shp-facts-list dd { overflow-wrap: anywhere; }
 
+/* Prices for several (M-183) and asking the shop to get something (M-182) */
+.ms-shop .shp-steps { display: block; margin: var(--space-3) 0; }
+.ms-shop .shp-steps h2 { margin: 0 0 var(--space-2); font-size: var(--text-md); }
+.shp-steps dl { display: grid; margin: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }
+.shp-steps dl > div { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); font-size: var(--text-md); }
+.shp-steps dl > div + div { border-top: 1px solid var(--color-border); }
+.shp-steps dl > div[data-now] { background: var(--color-bg-subtle); font-weight: var(--weight-bold); }
+.shp-steps dd { margin: 0; }
+.shp-ask { margin: var(--space-2) 0; color: var(--color-text-secondary); font-size: var(--text-md); }
+:is(.shp-ask, .shp-request, .shp-requests) a:not(.ms-primary, .shp-quiet) { text-decoration: underline; text-underline-offset: 3px; }
+.shp-request-intro { max-width: 60ch; margin: 0 0 var(--space-4); color: var(--color-text-secondary); }
+.shp-request, .shp-requests, .shp-request-sent { max-width: 560px; }
+.shp-request .ct-field { margin: var(--space-4) 0; }
+.ms-shop .shp-request .ct-check { display: flex; align-items: center; min-height: var(--target-min); margin: 0; }
+.shp-request .ct-check input { margin: 0; }
+.shp-request > .ms-primary { min-height: var(--target-min); padding-inline: var(--space-8); }
+.shp-request-sent { display: grid; justify-items: start; gap: var(--space-2); }
+.ms-shop :is(.shp-request-sent, .shp-requests) h2 { margin: 0 0 var(--space-2); font-size: var(--text-xl); }
+.shp-requests { margin-top: var(--space-8); }
+.shp-requests ul { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.shp-requests li { padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-surface); overflow-wrap: anywhere; }
+.shp-requests li p { margin: 0 0 var(--space-1); }
+.shp-requests [data-status] { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.shp-requests [data-status="available"] { color: var(--color-success); font-weight: var(--weight-bold); }
+.shp-requests li button { min-height: var(--target-min); }
+
 /* M-181: manuals, documents and videos the shop's staff put with a product. */
 .shp-links h2 { margin: var(--space-5) 0 var(--space-2); }
 .shp-links ul { margin: 0; padding: 0; list-style: none; }

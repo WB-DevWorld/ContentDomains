@@ -36,9 +36,11 @@ export type ProductAttribute = { name: string; options: string[]; code?: string;
  * One purchasable variation of a variable product (M-077). Its id is woo-<parent>-<variation>
  * (sample-… on staging); attributes maps each "Used for variations" attribute to its option.
  */
+/** M-183: the price of one when `from` to `to` (null: any more) are bought. */
+export type PriceStep = { from: number; to: number | null; price: number };
 export type ProductVariation = { id: string; attributes: Record<string, string>; price: number; stock: number; image: string | null; sku: string | null;
   /** M-161: the price before a sale, what one of it is ("yard"), and the facts that differ from the product's (no options: does not apply). */
-  was?: number; unit?: string; facts?: ProductAttribute[] };
+  was?: number; unit?: string; steps?: PriceStep[]; facts?: ProductAttribute[] };
 /**
  * An official product. description stays the short card text; M-075 adds the detail page
  * fields, all read from WooCommerce as plain text. Nothing here is invented: a field
@@ -59,6 +61,8 @@ export type Product = {
   storeTitle?: string;
   /** M-161: the price before a sale and what one of it is ("yard"), for a product without choices. */
   was?: number; unit?: string;
+  /** M-183: what one costs when several are bought; on a variable product each version has its own. */
+  steps?: PriceStep[];
   /** M-117: the company that sells it in its store (Medusa products only), and its name. */
   company?: string; companyName?: string;
   /**
@@ -299,6 +303,9 @@ export function findPurchasable(products: Product[], id: string): Purchasable | 
   }
   return null;
 }
+
+/** M-183: what one costs in a line of `quantity`. */
+export const priceFor = (item: Purchasable, quantity: number): number => (item.variation ?? item.product).steps?.find((s) => quantity >= s.from && (s.to === null || quantity <= s.to))?.price ?? item.price;
 
 /**
  * Who sells a bag item, which decides its checkout. The original WooCommerce store and
@@ -631,7 +638,7 @@ export class ShopService implements OnApplicationBootstrap {
     const lines = rows.rows.map((row) => {
       const item = findPurchasable(products, row.product_id);
       return {
-        productId: row.product_id, quantity: Number(row.quantity), title: item?.title ?? 'No longer offered', unitPrice: item?.price ?? 0, available: Boolean(item && item.stock >= Number(row.quantity)), stock: item?.stock ?? 0, pickup: item?.pickup ?? false,
+        productId: row.product_id, quantity: Number(row.quantity), title: item?.title ?? 'No longer offered', unitPrice: item ? priceFor(item, Number(row.quantity)) : 0, available: Boolean(item && item.stock >= Number(row.quantity)), stock: item?.stock ?? 0, pickup: item?.pickup ?? false,
         // M-077: the chosen options of a variation, and the page it belongs to.
         options: item?.options ?? '', pageId: item?.product.id ?? null,
         // M-117/M-124: which checkout it belongs to: one per store.
@@ -779,7 +786,7 @@ export class ShopService implements OnApplicationBootstrap {
         const name = product.options ? `${product.title} (${product.options})` : product.title;
         if (Number(row.quantity) > product.stock) throw new ConflictException(`Stock changed for ${name}. Update your bag.`);
         if (method === 'pickup' && !product.pickup) throw new ConflictException(`Pickup is unavailable for ${name}.`);
-        return { productId: product.id, title: product.title, quantity: Number(row.quantity), unitPrice: product.price, ...(product.options ? { options: product.options } : {}), source: 'woo' };
+        return { productId: product.id, title: product.title, quantity: Number(row.quantity), unitPrice: priceFor(product, Number(row.quantity)), ...(product.options ? { options: product.options } : {}), source: 'woo' };
       });
       if (typeof body.bagSnapshot === 'string' && body.bagSnapshot !== JSON.stringify(lines.map((l) => [l.productId, l.quantity, l.unitPrice]))) {
         throw new ConflictException('Your bag changed. Review it before checking out.');
@@ -868,7 +875,7 @@ export class ShopService implements OnApplicationBootstrap {
         if (Number(row.quantity) > item.stock) throw new ConflictException(`Stock changed for ${name}. Update your bag.`);
         if (method === 'pickup' && !item.pickup) throw new ConflictException(`Pickup is unavailable for ${name}.`);
         const owner = item.product.owner;
-        return { productId: item.id, title: item.title, quantity: Number(row.quantity), unitPrice: item.price, ...(item.options ? { options: item.options } : {}),
+        return { productId: item.id, title: item.title, quantity: Number(row.quantity), unitPrice: priceFor(item, Number(row.quantity)), ...(item.options ? { options: item.options } : {}),
           source: store.key, ...(item.product.seller ? { soldBy: item.product.seller.name } : {}), ...(owner ? { owner: owner.code, ownerName: owner.name } : {}) };
       });
       if (typeof body.bagSnapshot === 'string' && body.bagSnapshot !== JSON.stringify(lines.map((l) => [l.productId, l.quantity, l.unitPrice]))) {

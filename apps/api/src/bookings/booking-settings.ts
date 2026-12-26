@@ -51,6 +51,9 @@ export type BookingSettings = {
   noShowReportHours: number;
   /** A requested booking the seller never answers is cancelled (and refunded) after this. */
   sellerAnswerHours: number;
+  /** Both sides of a confirmed booking are reminded this many hours before it, and again closer to it (M-179). 0 = no reminder. */
+  firstReminderHours: number;
+  lastReminderHours: number;
   /** Sellers on this plan and above may take several clients at once (owner, 25 Dec 2026: above Plus). */
   capacityFromPlan: PlanName;
   /** The most people serving clients, and clients at once, a seller may enter. */
@@ -87,6 +90,8 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   minimumNoticeHours: 2,
   noShowReportHours: 48,
   sellerAnswerHours: 24,
+  firstReminderHours: 48,
+  lastReminderHours: 2,
   capacityFromPlan: 'Pro',
   maximumTeam: 50,
   hoursFromPlan: 'Plus',
@@ -127,6 +132,10 @@ export function parseBookingSettings(value: unknown): BookingSettings {
   if (newClientMaximumMinor !== 0 && newClientMaximumMinor < newClientMinimumMinor) throw new BadRequestException('newClientMaximumMinor must be 0 (no cap) or at least newClientMinimumMinor.');
   const bearer = body.paystackFeeBearer;
   if (bearer !== 'subaccount' && bearer !== 'account') throw new BadRequestException('paystackFeeBearer must be subaccount (the seller) or account (Matlao).');
+  // Settings saved before the reminders existed keep the defaults for them.
+  const firstReminderHours = body.firstReminderHours === undefined ? DEFAULT_BOOKING_SETTINGS.firstReminderHours : int(body, 'firstReminderHours', 0, 168);
+  const lastReminderHours = body.lastReminderHours === undefined ? DEFAULT_BOOKING_SETTINGS.lastReminderHours : int(body, 'lastReminderHours', 0, 24);
+  if (firstReminderHours !== 0 && firstReminderHours <= lastReminderHours) throw new BadRequestException('The first reminder must come earlier than the last one, or be 0 (off).');
   const plan = (key: 'capacityFromPlan' | 'hoursFromPlan' | 'whatsappFromPlan') => {
     const value = body[key] === undefined ? DEFAULT_BOOKING_SETTINGS[key] : body[key] as PlanName;
     if (!PLAN_ORDER.includes(value)) throw new BadRequestException(`${key} must be one of ${PLAN_ORDER.join(', ')}.`);
@@ -151,6 +160,7 @@ export function parseBookingSettings(value: unknown): BookingSettings {
     minimumNoticeHours: int(body, 'minimumNoticeHours', 0, 168),
     noShowReportHours: int(body, 'noShowReportHours', 1, 24 * 14),
     sellerAnswerHours: int(body, 'sellerAnswerHours', 1, 24 * 14),
+    firstReminderHours, lastReminderHours,
     capacityFromPlan: plan('capacityFromPlan'),
     hoursFromPlan: plan('hoursFromPlan'),
     whatsappFromPlan: plan('whatsappFromPlan'),
