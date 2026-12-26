@@ -271,9 +271,9 @@ test('every narration player offers no download and the library can delete unuse
   }
   const guard = readFileSync(new URL("audio-guard.ts", dir), "utf8");
   assert.match(guard, /controlsList: "nodownload/);
-  const library = readFileSync(new URL("Library.tsx", dir), "utf8");
-  assert.match(library, /Delete that post first/);
-  assert.match(library, /method: "DELETE"/);
+  const removal = readFileSync(new URL("media-removal.tsx", dir), "utf8");
+  assert.match(removal, /Delete that post first/);
+  assert.match(removal, /method: "DELETE"/);
 });
 
 test("AI-assisted articles are labelled, creators can edit them, and only admins see article costs", () => {

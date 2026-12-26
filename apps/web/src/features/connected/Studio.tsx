@@ -2,12 +2,14 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import RichText from "@/features/studio/RichText";
 import { NarrationRecorder, type VoiceActivity } from "./NarrationRecorder";
 import { api, ApiError, errorText } from "./api";
 import { draftAbsenceChoice, draftLoadChoice, draftSaveAcknowledged } from "./draft-state";
 import type { Collection, MediaItem, Page, Place, PlaceSearch, Post } from "./contracts";
+import { MediaDeletion, mediaNoun } from "./media-removal";
+import Icon from "@/components/Icon";
 import { UploadPanel, mediaStatus, type UploadActivity } from "./Library";
 import { isUsableUpload, postPath } from "./mode";
 import { sharedParam, takeSharedFiles } from "./shared-files";
@@ -330,18 +332,39 @@ function StudioContent() {
     setArrivals(waiting => [...waiting, { item, recorded }]);
     library.reload();
   }
+  // A wrong file goes from here, without a visit to the library (M-186).
+  const [removing, setRemoving] = useState("");
+  const [deletedNote, setDeletedNote] = useState("");
+  const pickHeading = useRef<HTMLSpanElement>(null);
+  function keepFile(id: string) {
+    setRemoving("");
+    requestAnimationFrame(() => document.getElementById("st-remove-" + id)?.focus());
+  }
+  function fileDeleted(item: MediaItem) {
+    setRemoving("");
+    setMediaIds(ids => ids.filter(id => id !== item.id));
+    setNarrationId(current => current === item.id ? "" : current);
+    setAdded(items => items.filter(other => other.id !== item.id));
+    setGone(ids => [...ids, item.id]);
+    setMediaNote("");
+    setDeletedNote(`${item.fileName || "Your " + mediaNoun(item)} was deleted.`);
+    library.reload();
+    (item.kind === "audio" ? document.getElementById("studio-step-1") : pickHeading.current)?.focus();
+  }
+  // Until the library list answers again it still names a file that was just deleted.
+  const [gone, setGone] = useState<string[]>([]);
   function startAgain() {
     rememberDraft(null);
     loaded.current = true;
     setDraftState("saved");
-    setIssue(""); setMediaNote(""); setTakenOut([]); setSharedNote(""); setArrivals([]); setShared(undefined);
+    setIssue(""); setMediaNote(""); setDeletedNote(""); setRemoving(""); setTakenOut([]); setSharedNote(""); setArrivals([]); setShared(undefined);
     setRound(current => current + 1);
   }
   const draftOpen = draftState !== "loading" && draftState !== "conflict";
   useEffect(() => {
     if (!arrivals.length || !draftOpen) return;
     setArrivals([]);
-    setMediaNote("");
+    setMediaNote(""); setDeletedNote("");
     const files = arrivals.filter(({ item }) => item.kind !== "audio").map(({ item }) => item.id);
     if (files.length) {
       const next = addToPost(mediaIds, files, mediaLimit);
@@ -371,7 +394,7 @@ function StudioContent() {
     setVisibility(value);
   }
   const privateAllowed = ["Pro", "Max", "Ultra"].includes(account.plan);
-  const available = withNewUploads(library.data?.items ?? [], added).filter(item => isUsableUpload(item.status)).map(item => item.url || !previews[item.id] ? item : { ...item, url: previews[item.id] });
+  const available = withNewUploads(library.data?.items ?? [], added).filter(item => isUsableUpload(item.status) && !gone.includes(item.id)).map(item => item.url || !previews[item.id] ? item : { ...item, url: previews[item.id] });
   const visuals = available.filter(item => item.kind !== "audio");
   const narration = available.find(item => item.id === narrationId && item.kind === "audio" && !item.usedAsNarration);
   const knownTooShort = typeof narration?.durationSeconds === "number" && narration.durationSeconds < minimum;
@@ -504,8 +527,10 @@ function StudioContent() {
         {mediaNote && <p className="ct-info" role="status">{mediaNote}</p>}
         {step === 0 && takenOutNote}
         {library.loading && !library.data ? <Loading text="Opening your media…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <>
-          <div className="ct-select-heading st-pick-head"><span>Your photos & clips</span>{visuals.length > 0 && <span className={"st-count" + (mediaIds.length ? " is-on" : "")} role="status">{mediaIds.length} of {mediaLimit} chosen.{mediaIds.length >= mediaLimit ? " Clear one to choose another." : ""}</span>}<button type="button" className="ct-text-button" onClick={library.reload}>Refresh</button></div>
-          {!visuals.length ? <p className="ct-muted st-empty">Nothing here yet. Add a photo or video above.</p> : <div className="ct-asset-choices st-tiles">{visuals.map(item => { const order = mediaIds.indexOf(item.id); return <label className={"ct-asset-choice st-tile" + (order >= 0 ? " selected" : "")} key={item.id}><input type="checkbox" checked={mediaIds.includes(item.id)} disabled={!mediaIds.includes(item.id) && mediaIds.length >= mediaLimit} onChange={event => setMediaIds(ids => event.target.checked ? (ids.length >= mediaLimit ? ids : [...ids, item.id]) : ids.filter(id => id !== item.id))} />{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span className="ct-asset-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span className="st-tile-mark" aria-hidden="true">{order >= 0 ? order + 1 : ""}</span><span className="st-tile-text"><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>; })}</div>}
+          <div className="ct-select-heading st-pick-head"><span ref={pickHeading} tabIndex={-1}>Your photos & clips</span>{visuals.length > 0 && <span className={"st-count" + (mediaIds.length ? " is-on" : "")} role="status">{mediaIds.length} of {mediaLimit} chosen.{mediaIds.length >= mediaLimit ? " Clear one to choose another." : ""}</span>}<button type="button" className="ct-text-button" onClick={library.reload}>Refresh</button></div>
+          {!visuals.length ? <p className="ct-muted st-empty">Nothing here yet. Add a photo or video above.</p> : <div className="ct-asset-choices st-tiles">{visuals.map(item => { const order = mediaIds.indexOf(item.id); return <Fragment key={item.id}><div className="st-tile-box"><label className={"ct-asset-choice st-tile" + (order >= 0 ? " selected" : "")}><input type="checkbox" checked={mediaIds.includes(item.id)} disabled={!mediaIds.includes(item.id) && mediaIds.length >= mediaLimit} onChange={event => setMediaIds(ids => event.target.checked ? (ids.length >= mediaLimit ? ids : [...ids, item.id]) : ids.filter(id => id !== item.id))} />{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span className="ct-asset-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span className="st-tile-mark" aria-hidden="true">{order >= 0 ? order + 1 : ""}</span><span className="st-tile-text"><strong>{item.fileName || "Your " + item.kind}</strong><small>{mediaStatus(item.status)}</small></span></label>{!item.usedOnPost && <button type="button" id={"st-remove-" + item.id} className="st-tile-remove" aria-label={"Delete " + (item.fileName || "your " + mediaNoun(item))} aria-expanded={removing === item.id} onClick={() => { setDeletedNote(""); setRemoving(removing === item.id ? "" : item.id); }}><Icon name="trash" size={18} /></button>}</div>
+            {removing === item.id && <MediaDeletion item={item} onPost={order >= 0} onDeleted={() => fileDeleted(item)} onKeep={() => keepFile(item.id)} />}</Fragment>; })}</div>}
+          {deletedNote && step === 0 && <p className="ct-success-text" role="status">{deletedNote}</p>}
         </>}
         {selectedMedia.length > 0 && <details className="ct-context st-describe" open={Object.keys(descriptions).length > 0}><summary>Describe your photos and clips <span>Optional · helps people using screen readers</span></summary>
           {selectedMedia.map((item, index) => <label className="ct-field st-describe-row" key={item.id}>{item.kind === "image" && item.url ? <img src={item.url} alt="" /> : <span className="st-describe-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span>{item.kind === "video" ? "Clip" : "Photo"} {index + 1} description<textarea rows={2} maxLength={500} value={descriptions[item.id] ?? ""} onChange={event => { const text = event.target.value; setDescriptions(current => ({ ...current, [item.id]: text })); }} placeholder="Describe the shape, texture and details someone would see." /></span></label>)}
@@ -519,6 +544,10 @@ function StudioContent() {
         {allowanceNote && <p className={allowanceNote.blocked ? "ct-error-text" : "ct-field-note"} role={allowanceNote.blocked ? "alert" : undefined}>{allowanceNote.text} <Link href="/plans/">See plans</Link></p>}
         {articlesSpent(use) && <p className="ct-field-note">Your plan’s AI-written articles for this month are used ({use!.articles.limit}). This post can still go live without one.</p>}
         {narration && !knownTooShort && !allowanceNote?.blocked && <p className="ct-success-text st-ok" role="status">✓ {narration.fileName || "Your recording"} will narrate this post.</p>}
+        {narration && (removing === narration.id
+          ? <MediaDeletion item={narration} onPost onDeleted={() => fileDeleted(narration)} onKeep={() => keepFile(narration.id)} />
+          : <button type="button" id={"st-remove-" + narration.id} className="ct-button ct-button-soft mr-open" onClick={() => { setDeletedNote(""); setRemoving(narration.id); }}><Icon name="trash" size={18} />Delete this recording</button>)}
+        {deletedNote && step === 1 && <p className="ct-success-text" role="status">{deletedNote}</p>}
         {curated && <CuratedFields hashtags={hashtags} setHashtags={setHashtags} originalDate={originalDate} setOriginalDate={setOriginalDate} />}
         {(privateAllowed || visibility === "private") && <label className="ct-check st-option"><input type="checkbox" checked={visibility === "private"} disabled={!privateAllowed && visibility !== "private"} onChange={event => changeVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>{privateAllowed ? "The recording can still inform the article on your post." : "This plan cannot publish private narration. Turn this off to use public playback."}</small></span></label>}
         {visibility === "private" && !privateAllowed && <p className="ct-error-text" role="status">This draft keeps the recording private. It will not be changed to public unless you turn private playback off.</p>}

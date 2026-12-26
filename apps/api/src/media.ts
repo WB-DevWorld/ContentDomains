@@ -232,13 +232,31 @@ export class MediaService {
  // The owner deletes a narration from the Library (M-015). A narration that still
  // belongs to a post stays until that post is deleted. The row is kept as a
  // tombstone for ownership and quota history; it is never played or reused again.
+ // M-186: a file added in the last day and never used anywhere is a wrong upload being put
+ // right, so it needs only the sign-in. Every other file still needs a recent password (M-045).
+ private async isNewAndUnused(accountId:string,id:string) {
+  const r=await this.db.query(`SELECT 1 FROM media_assets m WHERE m.id=$1 AND m.account_id=$2 AND m.created_at>now()-interval '24 hours'
+   AND NOT EXISTS(SELECT 1 FROM posts p WHERE p.narration_asset_id=m.id)
+   AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.asset_id=m.id)
+   AND NOT EXISTS(SELECT 1 FROM offering_media om WHERE om.asset_id=m.id)
+   AND NOT EXISTS(SELECT 1 FROM accounts a WHERE a.portrait_asset_id=m.id)`,[id,accountId]);
+  return r.rows.length>0;
+ }
  async remove(req:Request,id:string) {
-  const actor=await this.auth.assertRecentPassword(req);uuid(id);
+  uuid(id);
+  const account=await this.auth.requireAccount(req);
+  const actor=await this.isNewAndUnused(account.accountId,id)?await this.auth.assertMutation(req):await this.auth.assertRecentPassword(req);
   const deleted=await this.db.transaction(async c=>{
+   // A file still being checked can go too (M-186). Ending its job takes the worker's lease away,
+   // so the worker removes the copies it made. Jobs are locked before files, as the worker does.
+   await c.query("UPDATE jobs SET status='completed',locked_until=NULL,updated_at=now() WHERE kind='process-media' AND payload->>'assetId'=$1::text AND status IN('pending','running','blocked') AND EXISTS(SELECT 1 FROM media_assets WHERE id=$1::uuid AND account_id=$2 AND status<>'deleted')",[id,actor.accountId]);
    const r=await c.query<Asset>("SELECT * FROM media_assets WHERE id=$1 AND account_id=$2 AND status<>'deleted' FOR UPDATE",[id,actor.accountId]);
    const a=r.rows[0];if(!a)throw new NotFoundException();
    const noun=a.kind==='audio'?'recording':a.kind==='video'?'video':'photo';
-   if(!['ready','failed'].includes(a.status))throw new ConflictException(`Wait until this ${noun} finishes uploading and processing, then delete it.`);
+   if(!['uploaded','processing','ready','failed'].includes(a.status))throw new ConflictException(`This ${noun} has not finished uploading. Try again in a few minutes.`);
+   // Its check can have been queued between the two locks above.
+   const checking=await c.query("SELECT 1 FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$1 AND status IN('pending','running','blocked') LIMIT 1",[id]);
+   if(checking.rows.length)throw new ConflictException(`This ${noun} has only just arrived. Try again in a moment.`);
    if(a.kind==='audio'){
     const inUse=await c.query("SELECT 1 FROM posts WHERE narration_asset_id=$1 AND status NOT IN('failed','removed','deleted') LIMIT 1",[id]);
     if(inUse.rows.length)throw new ConflictException({message:'This narration belongs to a post. Delete that post first, then delete the recording.',error:'narration_in_use'});

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { S3Client } from '@aws-sdk/client-s3';
-import { NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { HttpException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { DEFAULT_PLAN_SETTINGS } from '../dist/billing/plan-settings.js';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { MediaService } from '../dist/media.js';
@@ -56,7 +56,10 @@ test('media custody, private source authorization, retained quotas and worker fe
     },
     requireFreshAccount: async (req: any) => { freshReads++; return auth.requireAccount(req); },
     assertMutation: async (req: any) => auth.requireAccount(req),
-    assertRecentPassword: async (req: any) => auth.requireAccount(req),
+    assertRecentPassword: async (req: any) => {
+      if (req.passwordOld) throw new HttpException({ message: 'Password', error: 'reauth_required' }, 403);
+      return auth.requireAccount(req);
+    },
   };
   const media = new MediaService(database as any, auth as any);
   const req = (accountId?: string) => ({ accountId, headers: {} } as any);
@@ -233,6 +236,45 @@ test('media custody, private source authorization, retained quotas and worker fe
     } finally {
       storage.restore();
     }
+  });
+
+  await t.test('a wrong upload goes with the sign-in alone; an older or used file still needs the password (M-186)', async () => {
+    const owner = await account(), stranger = await account();
+    const storage = storageFixture();
+    const needsPassword = (error: any) => error.getStatus() === 403 && error.getResponse().error === 'reauth_required';
+    const old = (id: string) => ({ ...req(id), passwordOld: true });
+    try {
+      const fresh = await asset(owner);
+      await assert.rejects(media.remove(old(stranger), fresh), needsPassword);
+      assert.deepEqual(await media.remove(old(owner), fresh), { deleted: true });
+      const aged = await asset(owner);
+      await db.query("UPDATE media_assets SET created_at=now()-interval '25 hours' WHERE id=$1", [aged]);
+      const portrait = await asset(owner);
+      await db.query('UPDATE accounts SET portrait_asset_id=$2 WHERE id=$1', [owner, portrait]);
+      const photo = await asset(owner), narration = await asset(owner, { kind: 'audio' });
+      const was = await post(owner, narration, [photo], 'published', 'public');
+      await db.query("UPDATE posts SET status='deleted' WHERE id=$1", [was.id]);
+      for (const id of [aged, portrait, photo, narration]) {
+        await assert.rejects(media.remove(old(owner), id), needsPassword);
+        assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [id])).rows[0].status, 'ready');
+      }
+      assert.deepEqual(await media.remove(req(owner), aged), { deleted: true });
+    } finally { storage.restore(); }
+  });
+  await t.test('a file can be deleted while it is still being checked, and the worker loses its lease (M-186)', async () => {
+    const owner = await account(), stranger = await account();
+    const storage = storageFixture();
+    try {
+      const photo = await asset(owner, { status: 'processing' });
+      const running = await job('process-media', { assetId: photo });
+      await assert.rejects(media.remove(req(stranger), photo), NotFoundException);
+      assert.equal((await db.query('SELECT status FROM jobs WHERE id=$1', [running.id])).rows[0].status, 'running');
+      assert.deepEqual(await media.remove(req(owner), photo), { deleted: true });
+      await assert.rejects(withJobLease(database as any, running as any, async () => assert.fail('the lease must be gone')), LostJobLease);
+      assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [photo])).rows[0].status, 'deleted');
+      const waiting = await asset(owner, { status: 'pending' });
+      await assert.rejects(media.remove(req(owner), waiting), /not finished uploading/);
+    } finally { storage.restore(); }
   });
 
   await t.test('failed and expired reservations remain charged while their objects may be retained', async () => {
