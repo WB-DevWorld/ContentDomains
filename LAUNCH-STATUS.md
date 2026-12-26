@@ -65,7 +65,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 ## Outstanding, in order
 
 1. On staging, signed in: three practice orders (card with next-day delivery, MoMo to be refused, MoMo to be confirmed), then refusal, delivery and refund to the pesewa. Plans after that.
-2. The next release of matlao.com, on the owner's typed approval of a named commit. It must hold at least 299, 304, 305, 307 and 308: readable product descriptions, the right reasons when Mobile Money is refused, and one client per seller's time.
+2. The next release of matlao.com, on the owner's typed approval of a named commit. It must hold at least 299, 304, 305, 307 and 308: readable product descriptions, the right reasons when Mobile Money is refused, and one client per seller's time. It should also hold release 4, which keeps email addresses from being shown as names. **It also erases for good the text that members have already deleted there; the owner's yes for that covers staging only, so the question must say it.**
 3. Launch products with prices and real stock on production Medusa. ERPNext proposes its last update for Sunday 27 December. **No order on production before that,** because order reading is off there until then.
 4. One practice order on production, read into ERPNext and refunded. **The Medusa, ERPNext and Delivery Engine teams recommend that no customer pays before the Bridge reads orders there** (issue 285, 25 Dec). We recommend the same, because Matlao's orders take the same way. The owner decides.
 5. Pause bookings in Admin **before** the payment mode changes, then the live payment settings and the opening, each on the owner's word. Right after, try a booking and check that it can't be paid. Medusa's address and key stay the same, so no Matlao setting changes for its move.
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **26 Dec, 14:30.** Release 5 (pull request 336, commit 5aaeb26) passed its second independent review and waits for the owner's yes and GitHub's last check. All staging checks of the deletion work are done and good. The next matlao.com release now carries a note on what it erases. Both sites healthy
 - **26 Dec, 14:30.** Release 5 is pull request 336: requests to purchasing (sending stays off), a shop page that no longer waits for a store that is away, and small repairs. The independent review found one fault and some wrong wording; both are repaired and a second look runs now. Both sites healthy
 - **26 Dec, 14:16.** **Release 4 is on staging** (d256162, since 14:00): booking reminders, asking the shop for a product, quantity prices, product words and pictures, faster photos, and an email address is never shown as a name. Checked signed out: pages open without errors and the shop lists its Medusa products. Signed-in use is not checked yet. FLAIROC's own site does not answer our server since 10:39, so its products are missing on staging and the shop page takes 4.5 seconds; release 5 repairs the wait. Both sites healthy
 - **26 Dec, 13:58.** All teams read. Release 4 (d256162) has passed every check on main and staging is building it. The INGCO brush for the practice orders is still in stock on staging (12). ERPNext cuts its final pair for the opening today. Both sites healthy
