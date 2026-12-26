@@ -24,7 +24,9 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 type Row = { ref: string; topic_hash: string; sku: string | null; quantity: number; customers: number; pending_quantity: number | null; pending_customers: number | null; needed_by: string | null; buying: string | null;
   settled: boolean; status: string; expected_by: string | null; retry_at: Date | string | null };
-type Share = { ref: string; request_id: string; quantity: number };
+type Share = { ref: string; request_id: string; quantity: number; status: string };
+/** What a line covers: for people who wait (by request), and for people whose account is closed for now. */
+type Held = { waiting: Map<string, number>; away: number };
 type Numbers = { quantity: number; customers: number; neededBy: string | null; buying: string };
 type Done = { sent: number; finished: number; refused: number; stumbled: number };
 export type PurchasingState = { status: string; expectedBy: string | null; refused: boolean };
@@ -58,13 +60,20 @@ export class Purchasing {
     if (!purchasingDoor(this.env)) return done;
     const until = this.now() + ROUND_MS;
     await this.readStatuses();
+    await this.useUp();
     const rows = await this.db.query<Row>(`SELECT ${COLUMNS} FROM shop_purchasing_lines ORDER BY created_at,ref`);
-    const shares = await this.db.query<Share>('SELECT ref,request_id,quantity FROM shop_purchasing_shares');
+    const shares = await this.db.query<Share>('SELECT s.ref,s.request_id,s.quantity,r.status FROM shop_purchasing_shares s JOIN shop_requests r ON r.id=s.request_id');
     const topics = new Map((await this.requests.wanted()).map((demand) => [topicHash(demand.key), demand]));
     const lines = new Map<string, Row[]>();
     for (const row of rows.rows) lines.set(row.topic_hash, [...(lines.get(row.topic_hash) ?? []), row]);
-    const held = new Map<string, Map<string, number>>(rows.rows.map((row) => [row.ref, new Map()]));
-    for (const share of shares.rows) held.get(share.ref)?.set(share.request_id, Number(share.quantity));
+    const waiting = new Set([...topics.values()].flatMap((topic) => topic.wishes.map((wish) => wish.id)));
+    const held = new Map<string, Held>(rows.rows.map((row) => [row.ref, { waiting: new Map(), away: 0 }]));
+    for (const share of shares.rows) {
+      const line = held.get(share.ref);
+      if (waiting.has(share.request_id)) line?.waiting.set(share.request_id, Number(share.quantity));
+      // Refused by staff: what was on order for them is free again. Anyone else may come back.
+      else if (line && share.status !== 'declined') line.away += Number(share.quantity);
+    }
     for (const hash of new Set([...lines.keys(), ...topics.keys()])) {
       if (this.now() > until) break;
       await this.settle(hash, topics.get(hash) ?? null, lines.get(hash) ?? [], held, done);
@@ -77,6 +86,13 @@ export class Purchasing {
     const names = new Map(topics.map((topic) => [topicHash(topic), topic]));
     const rows = names.size ? await this.db.query<Row>(`SELECT DISTINCT ON (topic_hash) ${COLUMNS} FROM shop_purchasing_lines WHERE topic_hash=ANY($1::text[]) ORDER BY topic_hash,created_at DESC,ref`, [[...names.keys()]]) : { rows: [] };
     return new Map(rows.rows.map((row) => [names.get(row.topic_hash)!, { status: row.status, expectedBy: row.expected_by, refused: row.retry_at !== null }]));
+  }
+
+  /** Members who could buy it have used up their part of what was ordered, so nobody else is given it. */
+  private async useUp() {
+    await this.db.query(`WITH served AS (DELETE FROM shop_purchasing_shares s USING shop_requests r, shop_purchasing_lines l
+        WHERE r.id=s.request_id AND l.ref=s.ref AND l.settled AND r.status='available' RETURNING s.ref,s.quantity)
+      UPDATE shop_purchasing_lines l SET quantity=greatest(0,l.quantity-u.quantity),updated_at=now() FROM (SELECT ref,sum(quantity)::int AS quantity FROM served GROUP BY ref) u WHERE l.ref=u.ref`);
   }
 
   private async readStatuses() {
@@ -97,13 +113,8 @@ export class Purchasing {
     }
   }
 
-  private async settle(hash: string, topic: Demand | null, rows: Row[], held: Map<string, Map<string, number>>, done: Done) {
+  private async settle(hash: string, topic: Demand | null, rows: Row[], held: Map<string, Held>, done: Done) {
     const wishes = topic?.wishes ?? [];
-    const waiting = new Set(wishes.map((wish) => wish.id));
-    for (const row of rows) {
-      const shares = held.get(row.ref)!;
-      for (const id of shares.keys()) if (!waiting.has(id)) shares.delete(id);
-    }
     const open = rows.find((row) => !row.settled);
     // An answer that was lost: exactly the same is said again, so both sides know what stands.
     if (open && open.pending_quantity !== null && wishes.length) {
@@ -111,11 +122,20 @@ export class Purchasing {
       // What it covers now is read afresh in the next round.
       return;
     }
-    const covered = (id: string) => rows.filter((row) => row.settled).reduce((total, row) => total + (held.get(row.ref)!.get(id) ?? 0), 0);
-    // Somebody left while their goods are still on the way: whoever waits without cover gets them.
-    for (const row of rows.filter((line) => line.settled && !HERE.includes(line.status) && !OVER.includes(line.status) && line.status !== 'unknown')) {
-      const shares = held.get(row.ref)!;
-      let spare = row.quantity - [...shares.values()].reduce((total, quantity) => total + quantity, 0);
+    const covered = (id: string) => rows.filter((row) => row.settled).reduce((total, row) => total + (held.get(row.ref)!.waiting.get(id) ?? 0), 0);
+    const coming = rows.filter((line) => line.settled && !HERE.includes(line.status) && !OVER.includes(line.status) && line.status !== 'unknown');
+    // Nobody holds more of what is on the way than they still want.
+    for (const wish of wishes) for (const row of coming) {
+      const shares = held.get(row.ref)!.waiting;
+      const share = shares.get(wish.id) ?? 0; const less = Math.min(share, covered(wish.id) - wish.quantity);
+      if (less <= 0) continue;
+      if (share === less) shares.delete(wish.id); else shares.set(wish.id, share - less);
+      await this.db.query(share === less ? 'DELETE FROM shop_purchasing_shares WHERE ref=$1 AND request_id=$2' : 'UPDATE shop_purchasing_shares SET quantity=$3 WHERE ref=$1 AND request_id=$2', [row.ref, wish.id, ...(share === less ? [] : [share - less])]);
+    }
+    // What somebody gave up while it is still on the way goes to whoever waits without cover.
+    for (const row of coming) {
+      const { waiting: shares, away } = held.get(row.ref)!;
+      let spare = row.quantity - away - [...shares.values()].reduce((total, quantity) => total + quantity, 0);
       for (const wish of wishes) {
         const share = Math.min(spare, wish.quantity - covered(wish.id));
         if (share <= 0 || !wish.fresh) continue;
@@ -125,13 +145,17 @@ export class Purchasing {
       }
     }
     // Everybody a line was for has been told or has given up.
-    for (const row of rows.filter((line) => line.settled && !held.get(line.ref)!.size)) await this.each(row, done, () => this.finish(row, done));
+    for (const row of rows.filter((line) => line.settled && !held.get(line.ref)!.waiting.size)) await this.each(row, done, () => this.finish(row, done));
 
-    const needs = wishes.filter((wish) => wish.fresh || (open && held.get(open.ref)!.has(wish.id))).map((wish) => ({ wish, quantity: wish.quantity - covered(wish.id) })).filter((need) => need.quantity > 0);
-    if (!needs.length) { if (open) await this.each(open, done, () => this.finish(open, done)); return; }
+    const needs = wishes.filter((wish) => wish.fresh || (open && held.get(open.ref)!.waiting.has(wish.id))).map((wish) => ({ wish, quantity: wish.quantity - covered(wish.id) })).filter((need) => need.quantity > 0);
+    if (!needs.length) {
+      // A changed number whose answer was lost is cleared up before the line is taken back.
+      if (open) await this.each(open, done, () => (open.pending_quantity !== null && open.quantity > 0 ? this.send(open, topic?.title ?? '', done) : this.finish(open, done)));
+      return;
+    }
     const wanted: Numbers = { quantity: Math.min(MOST, needs.reduce((total, need) => total + need.quantity, 0)), customers: needs.length,
       neededBy: needs.map(({ wish }) => wish.neededBy).filter((day) => day !== null).sort()[0] ?? null, buying: buying(needs.map((need) => need.wish)) };
-    const known = held.get(open?.ref ?? '');
+    const known = held.get(open?.ref ?? '')?.waiting;
     const shared = needs.every((need) => known?.get(need.wish.id) === need.quantity) && known?.size === needs.length;
     if (open && shared && open.quantity === wanted.quantity && open.customers === wanted.customers && open.needed_by === wanted.neededBy && open.buying === wanted.buying) {
       if (open.retry_at) await this.db.query('UPDATE shop_purchasing_lines SET retry_at=NULL WHERE ref=$1', [open.ref]);

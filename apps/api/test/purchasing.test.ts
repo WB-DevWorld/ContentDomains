@@ -259,3 +259,37 @@ test('the last day to collect is the latest of the parts that still stand', () =
   assert.equal(day({ metadata: { cetech_collect_by: '2027-01-02' } }, { metadata: { cetech_collect_by: '2027-01-05' } }, { canceled_at: 'x', metadata: { cetech_collect_by: '2027-02-01' } }), '2027-01-05');
   assert.equal(day({ metadata: { cetech_collect_by: '2027-02-31' } }, { metadata: null }), null);
 });
+
+test('goods that served members took are not given away again; a part that was given up is', async () => {
+  const first = await want(ama, 2); await want(kofi, 3); await purchasing.tick(); only().frozen = true;
+  // Two of the five came, and Ama could buy hers. The door says "arrived" only once all are there.
+  await sql.query("UPDATE shop_requests SET status='available' WHERE id=$1", [first.request.id]);
+  await want(esi, 4); await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([...book.values()].map((l) => l.quantity), [5, 4]);
+  await want(kofi, 1); await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([...book.values()].map((l) => l.quantity), [5, 2], 'Kofi needs two fewer, so Esi gets those');
+});
+
+test('whatever people and the buyer do, what is asked for is what is needed', async () => {
+  let seed = 7; const random = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  for (let run = 0; run < 25; run++) {
+    await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book = new Map(); mode = 'ok';
+    let served = 0; const story: string[] = [];
+    for (let step = 0; step < 14; step++) {
+      const who = [ama, kofi, esi][random(3)]; const mine = (await requests.mine(who)).requests.find((r) => r.status === 'open');
+      const does = random(6);
+      if (does < 3) { const n = 1 + random(9); await want(who, n); story.push(`${who.displayName} wants ${n}`); }
+      else if (does === 3 && mine) { await requests.withdraw(who, mine.id); story.push(`${who.displayName} leaves`); }
+      else if (does === 4) { for (const line of book.values()) if (line.status === 'on_order' && random(2)) line.frozen = true; story.push('ordered'); }
+      else if (mine) {
+        const { rows: [share] } = await sql.query('SELECT coalesce(sum(s.quantity),0)::int AS n, coalesce(bool_and(l.settled),false) AS settled FROM shop_purchasing_shares s JOIN shop_purchasing_lines l USING(ref) WHERE request_id=$1', [mine.id]) as any;
+        if (share.settled && share.n === mine.quantity) { served += share.n; await sql.query("UPDATE shop_requests SET status='available' WHERE id=$1", [mine.id]); story.push(`${who.displayName} served ${share.n}`); }
+      }
+      mode = random(5) ? 'ok' : (['lost', 'silent'] as const)[random(2)]; await purchasing.tick().catch(() => undefined); mode = 'ok';
+    }
+    for (let i = 0; i < 6; i++) await purchasing.tick();
+    const needed = ((await sql.query("SELECT coalesce(sum(quantity),0)::int AS n FROM shop_requests WHERE status='open'")).rows[0] as any).n;
+    const live = [...book.values()].filter((l) => l.status !== 'closed'); const total = (some: Line[]) => some.reduce((sum, l) => sum + l.quantity, 0);
+    assert.equal(total(live) - served, Math.max(needed, total(live.filter((l) => l.frozen)) - served), `run ${run}: ${story.join('; ')}`);
+  }
+});
