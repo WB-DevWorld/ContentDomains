@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 25 Dec 2026, 23:46 Ghana time (UTC)
-**Other teams' repositories last read:** 25 Dec 2026, 23:32
+**Last updated:** 26 Dec 2026, 00:01 Ghana time (UTC)
+**Other teams' repositories last read:** 26 Dec 2026, 00:01
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -49,7 +49,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| **Merge queue** (the owner, 24 Dec, 21:35: merge the pending pull requests until 05:35 on 25 Dec) | **Merged 25 Dec, 00:47:** [299](https://github.com/WB-DevWorld/ContentDomains/pull/299) (holds 292, 294 to 298 and 302: product facts, the "made with AI" mark, documents, visit counting switched **off**, containers that restart after a Docker crash) and [304](https://github.com/WB-DevWorld/ContentDomains/pull/304) (privacy repair). On shared staging since 01:01 (seen from outside, signed out). **Merged 25 Dec, 02:47, on staging since 03:08:** 306 and [307](https://github.com/WB-DevWorld/ContentDomains/pull/307) (one client per seller's time; Explore finds a style in a place). **Merged 25 Dec, 19:37, on staging since 19:46 at the latest:** 308 (the right reason when Mobile Money is refused; must be on matlao.com before it opens). **Merged 25 Dec, 20:27, going to staging:** 301 (removed things stay removed after a restored backup) and 305 (readable product descriptions). **Waiting for the owner's yes:** 313 (days without delivery beside the delivery choices). **From the roadmap, approved up to staging:** 314 to 320, in review or in checks. 300 (privacy wording) waits for the owner; 278 after the opening |
+| **Merge queue** (the owner, 24 Dec, 21:35: merge the pending pull requests until 05:35 on 25 Dec) | **Merged 25 Dec, 00:47:** [299](https://github.com/WB-DevWorld/ContentDomains/pull/299) (holds 292, 294 to 298 and 302: product facts, the "made with AI" mark, documents, visit counting switched **off**, containers that restart after a Docker crash) and [304](https://github.com/WB-DevWorld/ContentDomains/pull/304) (privacy repair). On shared staging since 01:01 (seen from outside, signed out). **Merged 25 Dec, 02:47, on staging since 03:08:** 306 and [307](https://github.com/WB-DevWorld/ContentDomains/pull/307) (one client per seller's time; Explore finds a style in a place). **Merged 25 Dec, 19:37, on staging since 19:46 at the latest:** 308 (the right reason when Mobile Money is refused; must be on matlao.com before it opens). **Merged 25 Dec, 20:27, on staging since 20:55:** 301 (removed things stay removed after a restored backup) and 305 (readable product descriptions). **Roadmap, on staging:** 322 (since 21:51) and 324 (since 22:41). **Ready, waits for its turn:** [328](https://github.com/WB-DevWorld/ContentDomains/pull/328), which holds 313, 317, 318, 320, 323, 325, 327 and 329, each approved by the owner where that is needed. 300 (privacy wording) waits for the owner; 278 after the opening |
 | When it reaches staging | On our turn on the shared staging server, with 10 GB free or more (AccessLobby issue 367): tonight if there is room, otherwise after about 00:30 |
 | matlao.com | Stays on `27e41a1`. None of this goes there without the owner's typed approval of a named commit |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
@@ -64,10 +64,11 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Outstanding, in order
 
-1. On staging, signed in: a second practice order (two of one item, next-day delivery), then MoMo confirmed, MoMo refused, and a plan.
-2. Launch products with prices and real stock on production Medusa. ERPNext proposes its last update for Sunday 27 December. **No order on production before that,** because order reading is off there until then.
-3. One practice order on production, read into ERPNext and refunded.
-4. The live payment settings and the opening, each on the owner's word. Medusa's address and key stay the same (its record), so no Matlao setting changes for its move.
+1. On staging, signed in: three practice orders (card with next-day delivery, MoMo to be refused, MoMo to be confirmed), then refusal, delivery and refund to the pesewa. Plans after that.
+2. The next release of matlao.com, on the owner's typed approval of a named commit. It must hold at least 299, 304, 305, 307 and 308: readable product descriptions, the right reasons when Mobile Money is refused, and one client per seller's time.
+3. Launch products with prices and real stock on production Medusa. ERPNext proposes its last update for Sunday 27 December. **No order on production before that,** because order reading is off there until then.
+4. One practice order on production, read into ERPNext and refunded. **The Medusa, ERPNext and Delivery Engine teams recommend that no customer pays before the Bridge reads orders there** (issue 285, 25 Dec). We recommend the same, because Matlao's orders take the same way. The owner decides.
+5. Pause bookings in Admin **before** the payment mode changes, then the live payment settings and the opening, each on the owner's word. Right after, try a booking and check that it can't be paid. Medusa's address and key stay the same, so no Matlao setting changes for its move.
 
 Done: matlao.com released with payments off (24 Dec, 13:23); joining there asks for an invite code first (13:27); the owner signed in there; AccessLobby's change (16:04); longer sign-ins (18:56).
 
@@ -83,7 +84,8 @@ Done: matlao.com released with payments off (24 Dec, 13:23); joining there asks 
 
 - **The opening day.** Medusa's record names Monday 28 December. We change our own dates when the owner confirms it to us.
 - The sign-in test on matlao.com: sign in with the existing Matlao account, "Keep me signed in" ticked, and keep the tab open for 20 minutes.
-- The second practice order on staging: two of one item, next-day delivery. Then Mobile Money confirmed, Mobile Money refused, and a plan.
+- The three practice orders on staging: one by card with next-day delivery, one Mobile Money order to be refused, one to be confirmed.
+- Whether customers may pay before the Bridge reads orders on production (recommended: no).
 - The privacy wording for the shared visit counter (PR 298).
 - Pickup hours and contact. Who packs, answers customers, checks returns, sends refunds and answers disputes.
 - The real costs and stock of the launch products (ERPNext), and the plan secret on staging Medusa.
@@ -176,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **26 Dec, 00:01.** The steps to the opening are brought up to date: the next release of matlao.com, bookings paused before the payment mode changes, and no customer payment before the Bridge reads orders on production (recommended by three teams and by us; the owner decides). Release 3 waits for its turn at about 01:30. Both sites healthy
 - **25 Dec, 23:46.** No change. Release 3 is ready and waits for its turn at about 01:30; the shared server's clean-up starts about now. Both sites healthy
 - **25 Dec, 23:31.** Release 3 (328) has every check green since 23:16. It waits for its turn on the shared server, after the clean-up, the CETECH shop's practice and AccessLobby's short install, at about 01:30, and for a free-space reading of at least 13 GB. All teams' repositories read; nothing there changes our plan. Both sites healthy
 - **25 Dec, 23:14.** Release 3 (328): the full test run, the browser tests and the first recovery rehearsal on GitHub passed; the two container builds are finishing. It goes to staging in its turn, after the CETECH shop's practice and AccessLobby's short install. Both sites healthy
