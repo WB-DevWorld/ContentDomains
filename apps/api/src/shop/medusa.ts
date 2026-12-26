@@ -379,6 +379,9 @@ export class MedusaError extends Error {
 /** M-130: Medusa refuses a basket holding a product that has left the Matlao shop. */
 export const notSoldHere = (error: unknown): error is MedusaError => error instanceof MedusaError && error.status < 500 && /not sold in this shop/i.test(error.message);
 
+/** M-187: Medusa could not place an order because its goods are sold out or no longer sold. It says so before it asks about the payment. */
+export const goodsGone = (message: string | null): boolean => /required inventory|not enough stock|not sold in this shop/i.test(message ?? '');
+
 /** M-151, CETECH_Medusa CM-045: Medusa refuses manual MoMo for this basket or this member, in words written for the customer. */
 export const momoRefusal = (error: unknown): string | null => error instanceof MedusaError && error.status === 400 && /mobile money/i.test(error.message) ? error.message : null;
 

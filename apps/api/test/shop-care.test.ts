@@ -30,7 +30,7 @@ const product = { id: `prod_${'B'.padEnd(26, '0')}`, title: 'Lace glue', status:
 // One fake Medusa: carts by number, each paid or not; one order per paid cart.
 let carts = 0; let down = false; let busy = false; let bodies: any[] = []; let orderReads = 0; let completes = 0;
 const paidCarts = new Set<string>(); const broken = new Set<string>(); const soldOut = new Set<string>(); const placed = new Map<string, any>(); const shipping = new Map<string, number>();
-const leftUnpaid = new Set<string>(); let offerEnded = false;
+const leftUnpaid = new Set<string>(); let offerEnded = false; const declined = new Map<string, string>();
 const fetcher = async (url: string, init: any = {}) => {
   const path = new URL(url).pathname; const body = init.body ? JSON.parse(init.body) : null;
   if (path === '/store/regions') return Response.json({ regions: [{ id: 'reg', currency_code: 'ghs' }] });
@@ -47,6 +47,7 @@ const fetcher = async (url: string, init: any = {}) => {
     completes++;
     if (broken.has(cart[1])) return Response.json({ message: 'An unknown error occurred.' }, { status: 500 });
     if (soldOut.has(cart[1])) return busy ? Response.json({ message: 'Too many requests' }, { status: 429 }) : Response.json({ message: 'Some variant does not have the required inventory' }, { status: 400 });
+    if (declined.has(cart[1])) return Response.json({ type: 'invalid_data', message: declined.get(cart[1]) }, { status: 400 });
     if (leftUnpaid.has(cart[1])) return Response.json({ type: 'not_allowed', message: 'Session: payses_01 was not authorized with the provider.' }, { status: 400 });
     if (!paidCarts.has(cart[1])) return Response.json({ type: 'cart', error: { message: 'not paid' } });
     const id = `order_${cart[1]}`; const total = 100 + shipping.get(cart[1])!;
@@ -331,13 +332,27 @@ test('M-187: sold out while the member was paying: nobody is asked to pay again,
   await shop.completeMedusa(o.id);
   assert.equal((await sql.query('SELECT 1 FROM notifications WHERE event_key=$1', ['shop:refused:' + o.id])).rows.length, 1, 'told once');
   busy = true; await shop.completeMedusa(o.id); busy = false; assert.deepEqual(await seen(), ['awaiting-payment', true, 'person'], 'a busy answer says nothing');
-  // Back in stock but not paid: an order like any other. Paid: it goes on by itself.
+  // Back in stock but not paid: an order like any other, which goes on once it is paid.
   soldOut.delete(o.cart); leftUnpaid.add(o.cart); await shop.completeMedusa(o.id); assert.deepEqual(await seen(), ['awaiting-payment', false, null]);
   leftUnpaid.delete(o.cart); paidCarts.add(o.cart); assert.equal(await shop.completeMedusa(o.id), 'paid'); assert.deepEqual(await seen(), ['pickup', false, 'prepare']);
+  // Back in stock and paid: staff may have refunded it already, so a person decides.
+  const back = await ordered(pickup); soldOut.add(back.cart); await shop.completeMedusa(back.id);
+  soldOut.delete(back.cart); paidCarts.add(back.cart); assert.equal(await shop.completeMedusa(back.id), 'needs_review');
+  const held = await row(back.id); assert.deepEqual([held.stage, held.payment_refusal], ['needs-review', null]); assert.match(held.note, /don’t pay again/);
 
   const late = await ordered(pickup); soldOut.add(late.cart); await age(late.id, 25); await sql.query("UPDATE shop_orders SET updated_at=now()-interval '2 minutes' WHERE id=$1", [late.id]);
   await shop.pollMedusa(); const closed = await row(late.id);
   assert.equal(closed.stage, 'cancelled'); assert.match(closed.note, /refund you in full/); assert.equal((await shop.adminOrder(staff, late.id)).order.task, 'person');
+});
+
+test('M-187: a declined card or a fault at Medusa is never called sold out', async () => {
+  const o = await ordered(pickup); leftUnpaid.add(o.cart); await shop.completeMedusa(o.id);
+  for (const message of ['Payment sessions are required to complete cart', 'A valid publishable key is required to proceed with the request']) {
+    declined.set(o.cart, message); assert.equal(await shop.completeMedusa(o.id), 'waiting');
+    const member = await shop.order(o.buyer, o.id);
+    assert.deepEqual([member.checkingPayment, Boolean(member.goodsPaymentUrl), (await shop.adminOrder(staff, o.id)).order.task], [false, true, null], message);
+  }
+  assert.equal((await sql.query('SELECT 1 FROM notifications WHERE event_key=$1', ['shop:refused:' + o.id])).rows.length, 0);
 });
 
 test('M-187: an offer that ends while paying starts is said in words, and the bag comes back', async () => {
