@@ -52,8 +52,10 @@ const view = (row: Row) => ({
   neededBy: day(row.needed_by), status: row.status, answer: row.answer, askedAt: iso(row.created_at), updatedAt: iso(row.updated_at),
 });
 
+/** One wish that still waits. fresh: purchasing may hear of it now; otherwise only a line that already covers it goes on. */
+export type Wish = { id: string; quantity: number; business: boolean; neededBy: string | null; fresh: boolean };
 /** What people wait for, of one thing. sku is null for something the shop has no code for. */
-export type Demand = { key: string; title: string; sku: string | null; people: number; quantity: number; businessPeople: number; neededBy: string | null };
+export type Demand = { key: string; title: string; sku: string | null; wishes: Wish[] };
 
 export class ProductRequests {
   constructor(private readonly db: DatabaseService, private readonly shop: Pick<ShopService, 'products'>, private readonly now: () => number = Date.now) {}
@@ -162,20 +164,29 @@ export class ProductRequests {
   }
 
   /**
-   * M-184: every wish purchasing may read. Something with the shop's own code goes at once; anything
-   * else, and what is only waiting for a delivery answer, once staff have set it to "sourcing".
-   * A store that does not answer keeps its last list, so its products keep their codes.
+   * M-184: everything people wait for, and which of it purchasing may hear of. Something with the
+   * shop's own code goes at once when the shop has fewer than wanted; anything else, such as words, a
+   * price question or goods that only need a delivery answer, once staff have set it to "sourcing".
    */
   async wanted(): Promise<Demand[]> {
-    const topics = await this.topics(null);
-    if (!topics.length) return [];
-    const { products } = await this.shop.products('every');
-    return topics.flatMap((t) => {
-      const item = t.productId ? itemOf(products, t.productId) : null;
+    const rows = await this.db.query<Row>(`SELECT * FROM shop_requests WHERE status IN ${WAITING} AND ${STANDING} ORDER BY created_at,id`);
+    if (!rows.rows.length) return [];
+    const { products, down } = await this.shop.products('every');
+    const today = new Date(this.now()).toISOString().slice(0, 10);
+    const demands = new Map<string, Demand>();
+    const sourcing = new Set(rows.rows.filter((row) => row.status === 'sourcing').map((row) => row.topic));
+    for (const row of rows.rows) {
+      const item = row.product_id ? itemOf(products, row.product_id) : null;
+      // A shop that cannot be read says nothing about its products.
+      const unread = row.product_id !== null && down.includes(storeOf(row.product_id));
       const sku = item?.sku && !item.elsewhere && item.sku.length <= 140 ? item.sku : null;
-      if (t.status !== 'sourcing' && (!sku || item!.askFirst)) return [];
-      return [{ key: t.key, title: t.title, sku, people: t.people, quantity: t.quantity, businessPeople: t.businessPeople, neededBy: t.neededBy }];
-    });
+      const demand = demands.get(row.topic) ?? { key: row.topic, title: row.title, sku, wishes: [] };
+      const until = day(row.needed_by);
+      demand.wishes.push({ id: row.id, quantity: Number(row.quantity), business: row.for_business, neededBy: until && until >= today ? until : null,
+        fresh: !unread && (sourcing.has(row.topic) || (sku !== null && !item!.askFirst && Number(row.quantity) > item!.stock)) });
+      demands.set(row.topic, demand);
+    }
+    return [...demands.values()];
   }
 
   /** Worker: says when the wanted number can be bought, and forgets old requests. */
@@ -202,12 +213,12 @@ export class ProductRequests {
     return { told };
   }
 
-  private async topics(limit: number | null = 500) {
+  private async topics() {
     const rows = await this.db.query<{ topic: string; product_id: string | null; title: string; people: number; quantity: string | number; business_people: number; business_quantity: string | number; needed_by: Date | string | null; sourcing: boolean; first_asked: Date | string; last_asked: Date | string }>(
       `SELECT topic, max(product_id) AS product_id, (array_agg(title ORDER BY created_at DESC))[1] AS title, count(*)::int AS people, sum(quantity) AS quantity,
               (count(*) FILTER (WHERE for_business))::int AS business_people, coalesce(sum(quantity) FILTER (WHERE for_business),0) AS business_quantity,
               min(needed_by) FILTER (WHERE needed_by >= $1::date) AS needed_by, bool_or(status='sourcing') AS sourcing, min(created_at) AS first_asked, max(updated_at) AS last_asked
-         FROM shop_requests WHERE status IN ${WAITING} AND ${STANDING} GROUP BY topic ORDER BY people DESC, first_asked LIMIT $2`, [new Date(this.now()).toISOString().slice(0, 10), limit]);
+         FROM shop_requests WHERE status IN ${WAITING} AND ${STANDING} GROUP BY topic ORDER BY people DESC, first_asked LIMIT 500`, [new Date(this.now()).toISOString().slice(0, 10)]);
     return rows.rows.map((r) => ({
       key: r.topic, productId: r.product_id, title: r.title, people: Number(r.people), quantity: Number(r.quantity), businessPeople: Number(r.business_people), businessQuantity: Number(r.business_quantity),
       neededBy: day(r.needed_by), status: r.sourcing ? 'sourcing' as const : 'open' as const, firstAskedAt: iso(r.first_asked), lastAskedAt: iso(r.last_asked),

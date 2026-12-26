@@ -131,8 +131,10 @@ const sale = (v: Pick<MedusaVariant, 'calculated_price'>) => v.calculated_price?
 /** M-161: the price before a sale, the unit and the prices for several, each only when there is one to show. */
 function variantPricing(v: MedusaVariant, currency: string) {
   const was = variantWas(v); const unit = variantUnit(v); const steps = quantitySteps(v, currency);
-  const wholesale = Number(v.metadata?.cetech_wholesale_from ?? NaN);
-  return { ...(Number.isSafeInteger(wholesale) && wholesale > 1 && wholesale <= 100_000 ? { wholesaleFrom: wholesale } : {}), ...(was ? { was } : {}), ...(unit ? { unit } : {}), ...(steps.length ? { steps } : {}) };
+  // Sent in single pieces; a pack is counted here as one.
+  const pieces = Number(v.metadata?.cetech_wholesale_from ?? NaN); const pack = Number(v.metadata?.cetech_units_in_pack ?? 1);
+  const wholesale = Number.isSafeInteger(pieces) && pieces > 1 ? Math.max(2, Math.ceil(pieces / (Number.isSafeInteger(pack) && pack > 1 ? pack : 1))) : NaN;
+  return { ...(wholesale <= 100_000 ? { wholesaleFrom: wholesale } : {}), ...(was ? { was } : {}), ...(unit ? { unit } : {}), ...(steps.length ? { steps } : {}) };
 }
 
 /**

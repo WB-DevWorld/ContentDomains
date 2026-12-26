@@ -13,7 +13,7 @@ type Topic = { key: string; productId: string | null; title: string; people: num
   requests: (ShopRequest & { accountId: string; displayName: string })[] };
 const people = (n: number) => n === 1 ? "1 person" : n + " people";
 
-const PURCHASING: Record<string, string> = { new: "Being sent to purchasing", waiting: "With purchasing", on_order: "Being bought", in_stock: "Purchasing has it in stock", arrived: "Arrived at the shop", told: "Finished by purchasing", closed: "Closed by purchasing without goods" };
+const PURCHASING: Record<string, string> = { new: "Being sent to purchasing", waiting: "With purchasing", on_order: "Being bought", in_stock: "Purchasing has it in stock", arrived: "Arrived at the shop", told: "Finished by purchasing", closed: "Closed by purchasing without goods", unknown: "Purchasing no longer has it" };
 const purchasingWords = ({ status, expectedBy, refused }: NonNullable<Topic["purchasing"]>) => refused ? "Purchasing did not take it; Matlao tries again" : (PURCHASING[status] ?? "With purchasing") + (status === "on_order" && expectedBy ? ", asked for by " + dayWords(expectedBy) : "");
 
 export function AdminShopRequests({ session }: { session: Session }) {

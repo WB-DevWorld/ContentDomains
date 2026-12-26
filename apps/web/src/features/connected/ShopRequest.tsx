@@ -48,7 +48,7 @@ function RequestFor({ productId, words, wanted, business }: { business: boolean;
   const list = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (sent) done.current?.focus(); }, [sent]);
 
-  const here = requestPath({ productId, title: words, quantity: readQuantity(wanted) ?? undefined });
+  const here = requestPath({ productId, title: words, quantity: readQuantity(wanted) ?? undefined, business });
   const product = about.data?.product;
   const version = product?.variations?.find(item => item.id === productId);
   const name = product ? product.title + (version ? " (" + Object.values(version.attributes).join(", ") + ")" : "") : "";

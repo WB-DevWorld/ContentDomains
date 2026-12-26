@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { ProductRequests } from '../dist/shop/product-requests.js';
 import { Purchasing, purchasingDoor } from '../dist/shop/purchasing.js';
-import { deliveryWish, medusaOrderState } from '../dist/shop/medusa.js';
+import { deliveryWish, medusaOrderState, productFromMedusa } from '../dist/shop/medusa.js';
 
 // M-184: members' requests as added-up lines at purchasing's door, against a stand-in that keeps the
 // rules of the Commerce Bridge's docs/CUSTOMER_REQUESTS.md.
@@ -19,11 +19,12 @@ const [ama, kofi, esi, staff] = ['Ama', 'Kofi', 'Esi', 'Staff'].map(actor);
 const base = { description: '', category: 'Tools', price: 20, currency: 'GHS', image: null, pickup: true, sample: false, images: [], details: '', attributes: [], categories: [], createdAt: null };
 let catalogue: any[];
 let clock = Date.parse('2026-12-26T08:00:00Z');
-const requests = new ProductRequests(database, { products: async () => ({ products: catalogue, down: [] }) } as any, () => clock);
+const requests = new ProductRequests(database, { products: async () => ({ products: catalogue, down }) } as any, () => clock);
 
 type Line = { sku?: string; asked_for?: string; quantity: number; customers: number; needed_by: string; buying_as: string[]; status: string; frozen: boolean };
 let book: Map<string, Line>;
 let calls: { name: string; body: any; headers: any }[];
+let down: string[] = []; let poison = '';
 let mode: 'ok' | 'closed' | 'silent' | 'lost' | 'refuse';
 const door = async (address: string, init: any) => {
   const url = new URL(address); const name = url.pathname.split('.').at(-1)!;
@@ -35,6 +36,7 @@ const door = async (address: string, init: any) => {
   if (name === 'statuses') return say(200, Object.fromEntries((JSON.parse(body.request_ids) as string[]).filter((id) => book.has(id)).map((id) => [id, { status: book.get(id)!.status, ...(book.get(id)!.status === 'on_order' ? { expected_by: '2027-01-31' } : {}) }])));
   const line = book.get(body.request_id);
   if (name === 'told') { if (!line) return say(404); if (!['in_stock', 'arrived', 'told'].includes(line.status)) return say(417); line.status = 'told'; return say(200, { status: 'told' }); }
+  if (poison && body.sku === poison) return say(500);
   if (mode === 'refuse') return say(417);
   if (!line) {
     if (!body.quantity) return say(417);
@@ -64,7 +66,7 @@ before(async () => {
 });
 beforeEach(async () => {
   await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines');
-  catalogue = [{ ...base, id: 'sample-comb', title: 'Comb', stock: 0, sku: 'CB-1' }]; book = new Map(); calls = []; mode = 'ok';
+  catalogue = [{ ...base, id: 'sample-comb', title: 'Comb', stock: 0, sku: 'CB-1' }]; book = new Map(); calls = []; mode = 'ok'; down = []; poison = '';
 });
 const P = 'sample-comb';
 const want = (who: any, quantity: number, more = {}) => requests.ask(who, { productId: P, quantity, ...more });
@@ -149,6 +151,66 @@ test('after some were served, later wishes are asked for in full; a line closed 
   for (const line of book.values()) line.status = 'closed';
   await purchasing.tick(); await purchasing.tick();
   assert.equal(book.size, 2);
+});
+
+test('people who joined later keep their own line when the first ones are served', async () => {
+  const first = await want(ama, 2); const second = await want(kofi, 3); await purchasing.tick();
+  only().frozen = true; await want(esi, 7); await purchasing.tick(); await purchasing.tick();
+  const [one, two] = [...book.values()] as [Line, Line];
+  assert.deepEqual([one.quantity, two.quantity, two.customers], [5, 7, 1]);
+  one.status = 'arrived';
+  await requests.withdraw(ama, first.request.id); await purchasing.tick();
+  assert.equal(one.status, 'arrived', 'Kofi still waits for them');
+  await requests.withdraw(kofi, second.request.id); await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([one.status, two.quantity, book.size], ['told', 7, 2]);
+});
+
+test('goods on order that somebody gave up go to whoever asks next, and more of the same is asked for on its own', async () => {
+  const mine = await want(ama, 4); await want(kofi, 1); await purchasing.tick(); only().frozen = true;
+  await want(kofi, 2); await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([...book.values()].map((l) => [l.quantity, l.customers]), [[5, 2], [1, 1]]);
+  await requests.withdraw(ama, mine.request.id); await want(esi, 5); await purchasing.tick();
+  // Four of Esi's five and Kofi's second one are wanted beyond the four that Ama left.
+  assert.equal([...book.values()].reduce((sum, l) => sum + l.quantity, 0), 5 + 2, 'seven wanted, seven asked for');
+});
+
+test('a shop that cannot be read changes nothing', async () => {
+  await want(ama, 2); await purchasing.tick(); const before = catalogue; calls = [];
+  catalogue = []; await purchasing.tick(); await purchasing.tick();
+  only().status = 'arrived'; await purchasing.tick();
+  assert.deepEqual([only().status, only().quantity, calls.filter((c) => c.name !== 'statuses').length], ['arrived', 2, 0]);
+  catalogue = before; await purchasing.tick(); assert.equal(book.size, 1);
+});
+
+test('a price question about goods in the shop waits for staff', async () => {
+  catalogue[0].stock = 40; await want(ama, 31, { forBusiness: true });
+  await purchasing.tick(); assert.equal(book.size, 0);
+});
+
+test('an answer lost before the goods were ordered is cleared up first, so nothing is bought twice', async () => {
+  await want(ama, 2); mode = 'lost'; await assert.rejects(purchasing.tick()); mode = 'ok';
+  only().frozen = true; await want(kofi, 1);
+  for (let i = 0; i < 4; i++) await purchasing.tick();
+  assert.deepEqual([...book.values()].map((l) => l.quantity), [2, 1]);
+});
+
+test('one line that the door fails on does not hold up the others', async () => {
+  catalogue.unshift({ ...catalogue[0], id: 'sample-bad', sku: 'BAD' }); poison = 'BAD';
+  await requests.ask(ama, { productId: 'sample-bad', quantity: 1 }); await want(kofi, 1);
+  await purchasing.tick(); assert.equal(only().sku, 'CB-1');
+});
+
+test('a line deleted there is named to staff; numbers that went back clear an old refusal', async () => {
+  await want(ama, 2); await purchasing.tick(); mode = 'refuse'; await want(ama, 3); await purchasing.tick(); mode = 'ok';
+  await want(ama, 2); await purchasing.tick();
+  const state = async () => ((await requests.demand(staff)).topics as any[])[0].purchasing;
+  clock += 3_700_000; await purchasing.tick(); await purchasing.tick(); assert.equal((await state()).refused, false);
+  book.clear(); await purchasing.tick(); assert.equal((await state()).status, 'unknown');
+});
+
+test('wholesale begins at whole packs', () => {
+  const of = (metadata: any) => productFromMedusa({ id: 'prod_01MA4T75R5EZ6SG5SRXVWNRDA4', title: 'Comb', metadata: { company: 'cb' }, variants: [{ id: 'variant_01MA4T75R5EZ6SG5SRXVWNRDA5', manage_inventory: false, calculated_price: { calculated_amount: 5, currency_code: 'ghs' }, metadata }] } as any, { key: 'cetech', label: 'CETECH', mode: 'sell', kind: 'medusa' } as any, 'GHS')?.wholesaleFrom;
+  assert.deepEqual([of({ cetech_wholesale_from: 31 }), of({ cetech_wholesale_from: 31, cetech_units_in_pack: 10 }), of({ cetech_wholesale_from: 'soon' }), of({})], [31, 4, undefined, undefined]);
 });
 
 test('a lost answer never makes a second line, a refusal waits an hour, and a closed door stops the round', async () => {
