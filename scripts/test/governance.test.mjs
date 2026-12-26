@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ownerPaths, protectedChanges, decide, approvedFor, judge, settle, changedPaths, pages, openPullsWith, OWNER_LABEL, REVIEW_LABEL } from '../governance/check-approvals.mjs';
+import { ownerPaths, ownerLogins, protectedChanges, decide, approvedFor, judge, settle, changedPaths, pages, openPullsWith, OWNER_LABEL, REVIEW_LABEL } from '../governance/check-approvals.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const patterns = ownerPaths(readFileSync(join(root, '.github', 'CODEOWNERS'), 'utf8'));
@@ -33,6 +33,19 @@ test('an approval counts only for the exact commit, from a trusted commenter, wi
   assert.equal(decide('owner', { ...base, labels: [OWNER_LABEL], paths: path, comments: [said('Approved-SHA', old)] }).ok, false);
   assert.equal(decide('owner', { ...base, labels: [], paths: path, comments: [said('Approved-SHA', sha)] }).ok, false);
   assert.equal(decide('owner', { ...base, labels: [OWNER_LABEL], paths: path, comments: [said('Approved-SHA', sha)] }).ok, true);
+});
+
+test('the owner named on main counts when GitHub hides the membership; nobody else does', () => {
+  assert.deepEqual([...ownerLogins('# @comment\nops/ @Boss @org/team a@b.c\n')], ['boss']);
+  const by = (login) => [{ user: { login }, author_association: 'NONE', body: `Reviewed-SHA: ${sha}` }];
+  const answer = (login) => judge(github({
+    // The pull request adds itself to CODEOWNERS: only main's copy counts.
+    [`repos/o/r/contents/.github/CODEOWNERS?ref=${sha}`]: { content: Buffer.from('ops/ @x @intruder\n').toString('base64') },
+    'repos/o/r/issues/7/labels?per_page=100&page=1': [{ name: REVIEW_LABEL }],
+    'repos/o/r/issues/7/comments?per_page=100&page=1': by(login) }), 'o/r', 7).answers.review.ok;
+  assert.equal(answer('X'), true);
+  assert.equal(answer('intruder'), false);
+  assert.equal(answer('x-1'), false);
 });
 
 test('every agent change needs the second review; dependency bots are exempt from it but not from owner paths', () => {
