@@ -1634,8 +1634,9 @@ export class ShopService implements OnApplicationBootstrap {
     try { order = await woo.getOrder(orderId); } catch { return 'unavailable'; }
     const isGoods = Number(row.goods_woo_order_id) === orderId;
     if (metaValue(order, isGoods ? '_matlao_shop_order' : '_matlao_shop_delivery') !== row.id) return this.review(row.id, 'The WooCommerce order does not carry this shop order.');
+    if (order.status === 'refunded' && row.stage === 'needs-review') return this.closeReview(row, order, isGoods);
     if (isGoods) {
-      if (order.status === 'refunded') { await this.stage(row, ['refund-pending', 'pickup', 'awaiting-quote', 'quote-ready', 'delivery-due', 'quote-expired', 'ready-to-dispatch', 'needs-review'], 'refunded'); return 'refunded'; }
+      if (order.status === 'refunded') { await this.stage(row, ['refund-pending', 'pickup', 'awaiting-quote', 'quote-ready', 'delivery-due', 'quote-expired', 'ready-to-dispatch'], 'refunded'); return 'refunded'; }
       if (DEAD_STATUSES.has(order.status)) {
         if (row.stage === 'awaiting-payment') { await this.stage(row, ['awaiting-payment'], 'cancelled'); return order.status; }
         // M-087: a paid goods order cancelled in WooCommerce must never go on to dispatch or pickup.
@@ -1656,6 +1657,19 @@ export class ShopService implements OnApplicationBootstrap {
     if (Math.round(Number(order.total) * 100) !== Math.round(Number(row.delivery_quote) * 100)) return this.review(row.id, `Delivery paid ${order.total} does not match the quote.`);
     await this.stage(row, ['delivery-due'], 'ready-to-dispatch', ',delivery_paid_at=now()');
     return 'paid';
+  }
+
+  /** M-185: an order that waits for a decision is finished only when no money of the member is left: the goods are refunded, and a delivery paid by itself is too. */
+  private async closeReview(row: OrderRow, refunded: WooOrder, isGoods: boolean): Promise<string> {
+    const other = isGoods ? row.delivery_woo_order_id : row.goods_woo_order_id;
+    if (other) {
+      let order: WooOrder;
+      try { order = await this.woo()!.getOrder(Number(other)); } catch { return 'unavailable'; }
+      // On hold is money that a person still has to look for (a manual MoMo transfer).
+      if (isGoods ? PAID_STATUSES.has(order.status) || order.status === 'on-hold' : order.status !== 'refunded') return 'needs_review';
+    }
+    await this.stage(row, ['needs-review'], 'refunded');
+    return refunded.status;
   }
 
   /**
@@ -1803,7 +1817,7 @@ export class ShopService implements OnApplicationBootstrap {
   async adminOrders(account: ActingAccount, query: { show?: unknown; find?: unknown } = {}) {
     await requireDuty(this.db, account.identityId, 'shop.orders');
     const show = typeof query.show === 'string' ? query.show : '';
-    const find = typeof query.find === 'string' ? query.find.replace(/\0/g, '').trim().replace(/^(order\s+)?((no\.?|#)\s*(?=\d))?/i, '').slice(0, 80) : '';
+    const find = typeof query.find === 'string' ? query.find.replace(/\0/g, '').trim().replace(/^(order\s+)?(#\s*(?=\S)|no\.?\s*(?=\d|[0-9a-f]{8}$))?/i, '').slice(0, 80) : '';
     const [where, params, order]: [string, unknown[], string] = find
       ? ["o.medusa_display_id::text=$1 OR o.goods_woo_order_id::text=$1 OR o.delivery_woo_order_id::text=$1 OR o.id::text LIKE lower($2)||'%' OR a.display_name ILIKE '%'||$2||'%'", [find, find.replace(/[\\%_]/g, '\\$&')], 'o.created_at DESC']
       : show === 'waiting' ? ["o.stage='pickup' AND o.ready_at IS NOT NULL", [], 'o.ready_at']
@@ -1827,7 +1841,7 @@ export class ShopService implements OnApplicationBootstrap {
       this.db.query<{ created_at: Date | string; metadata: StageEvent | string; name: string | null }>(
         `SELECT e.created_at,e.metadata,i.display_name AS name FROM audit_events e LEFT JOIN identities i ON i.id=e.actor_id
          WHERE e.account_id=$1 AND e.action='shop.order_stage' AND e.metadata->>'order'=$2 ORDER BY e.created_at DESC LIMIT 50`, [row.account_id, id]),
-      this.db.query<AdminOrderRow>(`SELECT o.*,a.display_name,${TASK_SQL} AS task FROM shop_orders o JOIN accounts a ON a.id=o.account_id WHERE (${TASK_SQL}) IS NOT NULL AND o.id<>$1 ORDER BY (${TASK_SQL}) IS NOT DISTINCT FROM $2 DESC,o.created_at,o.id LIMIT 1`, [id, typeof show === 'string' ? show : '']),
+      this.db.query<AdminOrderRow>(`SELECT o.*,a.display_name,${TASK_SQL} AS task FROM shop_orders o JOIN accounts a ON a.id=o.account_id WHERE (${TASK_SQL}) IS NOT NULL AND o.id<>$1 ORDER BY (${TASK_SQL}) IS NOT DISTINCT FROM $2 DESC,o.created_at,o.id LIMIT 1`, [id, (SHOP_TASKS as readonly unknown[]).includes(show) ? show : '']),
     ]);
     const medusa = row.backend === 'medusa' ? this.store(row.store)?.medusa?.baseUrl ?? null : null;
     return {

@@ -71,7 +71,7 @@ stateDiagram-v2
     refund_pending --> needs_review: delivery paid after cancel
 ```
 
-Stage names in the code use hyphens (`awaiting-quote`); the diagram uses underscores because Mermaid needs them. `pickup`, `awaiting-quote`, `quote-ready`, `delivery-due`, `quote-expired` and `ready-to-dispatch` move to `refunded` when WooCommerce shows the goods order fully refunded.
+Stage names in the code use hyphens (`awaiting-quote`); the diagram uses underscores because Mermaid needs them. `pickup`, `awaiting-quote`, `quote-ready`, `delivery-due`, `quote-expired` and `ready-to-dispatch` move to `refunded` when WooCommerce shows the goods order fully refunded. `needs-review` does so only when a delivery that was paid by itself is refunded as well, whichever refund comes first (M-185).
 
 ## Rules and where they are enforced
 
@@ -80,7 +80,7 @@ Stage names in the code use hyphens (`awaiting-quote`); the diagram uses undersc
 | Goods paid → quote → separate delivery payment → dispatch | `act()` stage checks; `reconcileWooOrder()` sets `awaiting-quote` only on a goods order read back as Processing or Completed at the stored total and currency; `ready-to-dispatch` only on a delivery order read back as paid at the quoted amount; `dispatch` only from `ready-to-dispatch`. | `shop.test.ts` "with WooCommerce …", "delivery follows v10 …" |
 | Pickup | Goods paid with method `pickup` → `pickup`; `collected` only from `pickup`. Switching to pickup refuses items tagged `no-pickup` in WooCommerce (M-087). | "expired simulated quotes …" |
 | Decline → cancel and full refund | `decline-quote` → `refund-pending` with `refund_amount` = goods (+ delivery if paid); an unpaid delivery order is cancelled in WooCommerce. Staff refund in WooCommerce; the `refunded` read-back closes it. | "declining keeps the goods on hold …" |
-| Late payment never resurrects a cancelled order | A goods payment after the order left `awaiting-payment`, or a delivery payment after it left `delivery-due`, goes to `needs-review` with a note to refund. No action leaves `needs-review` in Matlao. | "a delivery paid after the member switched …", quote expiry test |
+| Late payment never resurrects a cancelled order | A goods payment after the order left `awaiting-payment`, or a delivery payment after it left `delivery-due`, goes to `needs-review` with a note to refund. For WooCommerce no action leaves `needs-review` in Matlao; it closes once the goods and the delivery payment are both refunded there. | "a delivery paid after the member switched …", quote expiry test |
 | Failed or delayed refund never re-enables dispatch | `refund-pending` has no route to `ready-to-dispatch`. A refund that fails or is partial leaves the WooCommerce status unchanged, so the order stays `refund-pending`. | "declining keeps …" |
 | Duplicate and out-of-order webhooks | Every webhook and poll reads the order back (state, not event order, decides). Stage updates are conditional (`WHERE stage = ANY(from)`); `goods_paid_at` and `delivery_paid_at` stop a second payment effect. | "declining …" (repeated deliveries) |
 | Simultaneous accept and decline | The order row is locked (`FOR UPDATE`) for each step. If a decline lands while the delivery order is being created, that new WooCommerce order is cancelled at once (M-087). | Code review; not separately tested |
@@ -113,7 +113,7 @@ WooCommerce owns stock. It reduces stock when an order is paid or put On hold, a
 2. **Ready to dispatch:** confirm WooCommerce shows Processing and the note "Ready to dispatch", hand the parcel to the courier, then **Mark dispatched**.
 3. **Ready for pickup:** hand over to the member named on the order, then **Mark collected**.
 4. **Refund in WooCommerce:** open the WooCommerce goods order (On hold, note "Do not ship: the member cancelled"), refund the full amount through the gateway, tick **Restock refunded items** if the goods are back on the shelf. Matlao closes the order when WooCommerce shows Refunded. If the gateway refund fails, the order stays here; retry or refund by hand (manual MoMo) and then mark it refunded in WooCommerce.
-5. **Needs a person:** read the note. Typical cases: money arrived after cancellation (refund it), wrong amount (refund or ask the member), goods order cancelled after payment (check money and stock). Resolve in WooCommerce. No Matlao button closes this stage yet.
+5. **Needs a person:** read the note. Typical cases: money arrived after cancellation (refund it), wrong amount (refund or ask the member), goods order cancelled after payment (check money and stock). Resolve in WooCommerce. No Matlao button closes this stage for a WooCommerce order; it closes by itself once all its money has gone back. If only the delivery payment is refunded and the member keeps the goods, it stays in the list.
 
 **In WooCommerce admin, always:** never ship an order that is On hold or carries `_matlao_dispatch_hold = yes`. Only ship after Matlao shows **Ready to dispatch**.
 

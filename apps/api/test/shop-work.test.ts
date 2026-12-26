@@ -69,6 +69,7 @@ test('an order is found by its number, its reference or a name, and signs in a s
   assert.deepEqual(await found('No. 4321'), ['4321']); assert.deepEqual(await found('#43'), ['43']);
   assert.deepEqual(await found(id.slice(0, 8).toUpperCase()), ['4321']); assert.deepEqual(await found('100%'), ['4321']);
   assert.deepEqual(await found('Order No. 4321'), ['4321']); assert.deepEqual(await found('Order ' + id.slice(0, 8)), ['4321']); assert.deepEqual(await found('4321\0'), ['4321']);
+  assert.deepEqual(await found('#' + id.slice(0, 8)), ['4321']); assert.deepEqual(await found('No. ' + id.slice(0, 8)), ['4321']);
   assert.deepEqual(await found('Nora'), [], 'a name that starts like No. stays a name'); assert.deepEqual(await found('No'), []);
   await sql.query('UPDATE shop_orders SET goods_woo_order_id=777 WHERE medusa_display_id=43'); assert.deepEqual(await found('777'), ['43']);
   assert.deepEqual(await found('kof'), ['43']); assert.deepEqual(await found('%'), ['4321']); assert.deepEqual(await found('nobody'), []);
@@ -113,10 +114,21 @@ test('a request counts while it needs an answer from a person', async () => {
   await sql.query('UPDATE accounts SET deactivated_at=NULL WHERE id=$1', [ama.accountId]);
 });
 
-test('an order that waits for a decision closes by itself once WooCommerce shows the refund', async () => {
-  const id = await order('needs-review', { backend: 'woocommerce', store: null, medusa_order_id: null, goods_woo_order_id: 900, goods_paid_at: now() });
+test('an order in WooCommerce that waits for a decision closes once all its money has gone back, whichever refund comes first', async () => {
+  const states: Record<number, string> = {}; let id = '';
   const woo: any = new ShopService(database, null, { env: { ...env, MATLAO_BILLING_MODE: 'live' }, fetcher: fetch });
-  woo.woo = () => ({ getOrder: async () => ({ id: 900, status: 'refunded', total: '20.00', currency: 'GHS', meta_data: [{ key: '_matlao_shop_order', value: id }] }) });
-  assert.equal(await woo.reconcileWooOrder(900), 'refunded');
-  const page = await shop.adminOrder(seller, id); assert.deepEqual([page.order.stage, page.order.task], ['refunded', null]);
+  woo.woo = () => ({ getOrder: async (n: number) => { if (!states[n]) throw new Error('away'); return { id: n, status: states[n], total: '20.00', currency: 'GHS', meta_data: [{ key: '_matlao_shop_order', value: id }, { key: '_matlao_shop_delivery', value: id }] }; } });
+  const waits = async (more: object = {}) => { id = await order('needs-review', { backend: 'woocommerce', store: null, medusa_order_id: null, goods_paid_at: now(), ...more }); };
+  const stage = async () => (await shop.adminOrder(seller, id)).order.stage;
+
+  states[900] = 'refunded'; await waits({ goods_woo_order_id: 900 });
+  assert.equal(await woo.reconcileWooOrder(900), 'refunded'); assert.equal(await stage(), 'refunded');
+
+  Object.assign(states, { 901: 'refunded', 902: 'processing' }); await waits({ goods_woo_order_id: 901, delivery_woo_order_id: 902 });
+  for (const status of ['processing', 'on-hold', '']) { states[902] = status; await woo.reconcileWooOrder(901); assert.equal(await stage(), 'needs-review', 'a delivery payment is never lost from the list: ' + status); }
+  states[902] = 'refunded'; assert.equal(await woo.reconcileWooOrder(902), 'refunded'); assert.equal(await stage(), 'refunded');
+
+  Object.assign(states, { 903: 'processing', 904: 'refunded' }); await waits({ goods_woo_order_id: 903, delivery_woo_order_id: 904 });
+  await woo.reconcileWooOrder(904); assert.equal(await stage(), 'needs-review', 'the goods are still paid');
+  states[903] = 'refunded'; await woo.reconcileWooOrder(903); assert.equal(await stage(), 'refunded');
 });
