@@ -984,13 +984,18 @@ export class ShopService implements OnApplicationBootstrap {
         if (listed) listed.at = 0;
         return await chooseAgain('The price of the items changed.', `The total is now GHS ${total.toFixed(2)}. Nothing was charged and your items are back in your bag: check the new prices, then continue.`);
       }
+      // The page named a day. If the shop's hour passed meanwhile, the new day is shown before anything is paid.
+      const delivery = deliveryOptions([option], company, { delivery: true, station: true, pickup: true }, settings.pickupDesk)[0];
+      if (typeof body.deliveryDay === 'string' && delivery?.day && delivery.day !== body.deliveryDay) {
+        return await chooseAgain('The delivery day changed.', `This delivery now ${delivery.arrives.replace(/^A/, 'a').replace(/\.$/, '')}. Nothing was charged and your items are back in your bag: check the delivery, then continue.`);
+      }
       const { url } = await medusa.startPayment(cart.id, momo ? MOMO_PROVIDER : simulated ? 'pp_system_default' : store.medusa!.paymentProvider, prepared.email);
       if (!simulated && !momo && !url) return await fail('Paystack did not open a payment page.', 'The payment page did not open. Nothing was charged and your items are still in your bag. Please try again in a few minutes.');
       // Medusa's prices win and are shown before payment, never hidden.
       const amounts = medusaLineAmounts(priced, prepared.lines.map((line) => ({ variantId: medusaVariantId(line.productId)!, quantity: line.quantity })), total - shipping);
       const lines = amounts ? prepared.lines.map((line) => { const amount = amounts.get(medusaVariantId(line.productId)!)!; return { ...line, unitPrice: round(amount / line.quantity), amount }; }) : prepared.lines;
       await this.db.query('UPDATE shop_orders SET goods_total=$2,delivery_quote=$3,goods_payment_url=$4,delivery_option_name=$5,lines=$6::jsonb,updated_at=now() WHERE id=$1',
-        [prepared.id, round(total - shipping), round(shipping), momo ? null : url, deliveryOptions([option], company, { delivery: true, station: true, pickup: true }, settings.pickupDesk)[0]?.title ?? null, JSON.stringify(lines)]);
+        [prepared.id, round(total - shipping), round(shipping), momo ? null : url, delivery?.title ?? null, JSON.stringify(lines)]);
       if (momo) {
         // M-151: the order is placed at once, so its goods are held; its payment is only promised,
         // never paid, until staff confirm it in Medusa.

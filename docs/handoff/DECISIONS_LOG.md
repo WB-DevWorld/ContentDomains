@@ -2427,3 +2427,16 @@ The owner asked for everything that does not need them to be finished. These are
 **Authority:** the second review of M-180.
 
 - **Decision.** The note stays while a part loads again and focus stays there, unless the person has moved on; a part that fails is sent to the error reports.
+
+### M-151 addendum · 26 December 2026 · Buying at any hour, with the real delivery day before paying
+
+**Authority:** the owner, 26 December 2026: online ordering and payment are always open; opening hours, cut-offs and holidays may only change the delivery and collection choices and the promised day; and only choices that are really available are shown. How Matlao does it is the agent's choice and open to change.
+
+- **Checked first:** no code in the shop refuses an order or a payment because of the hour, the weekday or a holiday.
+- **The day stands beside next-day and same-day, at the delivery step and the pay step:** "Arrives tomorrow, Tuesday 29 December, if you pay by 5:00 pm." The hours, weekdays and closed days are Medusa's (`order_by`, `free_before`, `counted_from`, `closed_weekdays`, `timezone`, `closed`). Matlao keeps none of its own, and counts as the Commerce Bridge does for the promised day.
+- **Same-day leaves the list once it cannot arrive today,** as long as next-day is offered. Otherwise a member would pay GHS 80 instead of GHS 50 for something that is not same-day. Without next-day it stays with its real day, so the clock never leaves anybody without a way to buy.
+- **A page left open past the hour:** the order is not placed with the old day. The member reads the new day, nothing is charged, the bag stays, and they can go on.
+- **Manual MoMo** counts from when staff confirm the payment, so the pay step says that it may arrive later.
+- **When Medusa does not send its hours, or sends them badly,** nothing is named and the choices stay as before.
+- **Known limit:** after 5:00 pm the shop team's rules give a same-day order one day sooner than next-day. By hiding same-day Matlao does not sell that. The rule is theirs to settle.
+- **Found on the way, on staging since release 4:** the block with quantity prices used the same style name as the step bars of checkout and of an order, which then stood below each other. It has its own name now.
