@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { createHash } from 'node:crypto';
 import { AuthService } from '../auth/auth.service.js';
 import { InstallService } from './install.service.js';
+import { knownRobot } from './known-robots.js';
 import { clientAddress, trustCloudflareClientIp } from './client-address.js';
 
 /** Hash of the visitor's address for the hourly budget, using the sign-in budget's trust rule. */
@@ -22,6 +23,7 @@ export class InstallController {
   /** Public and anonymous: one install step. Only a hash of the address is held, in memory, for the budget. */
   @Post('install/events')
   async count(@Req() request: Request, @Body() body: unknown) {
+    if (knownRobot(request.headers['user-agent'])) return { counted: false };
     return this.install.count(body, installSourceKey(request));
   }
 
