@@ -8,7 +8,7 @@ import nodemailer from 'nodemailer';
  * smtps://<alias>%40matlao.com:<generated password>@smtp.forwardemail.net:465, and
  * MATLAO_MAIL_FROM is the sender, for example "Matlao <hello@matlao.com>". Setup steps and the
  * DNS records the domain needs are in auth/README.md. Without both, nothing is sent and invites wait.
- * Only the worker holds these values; it reports a yes/no to admin pages.
+ * The worker sends invites and reports a yes/no to admin pages; the API holds the values too, for alerts (M-172).
  *
  * FORWARDEMAIL_API_TOKEN (M-120 addendum, 18 Dec 2026) sends through Forward Email's HTTPS API
  * (POST https://api.forwardemail.net/v1/emails, the token as the Basic-auth user) instead of SMTP.

@@ -17,8 +17,10 @@ test("the account menu reaches Account and settings, and the page lists every me
 test("Your data downloads the export and schedules deletion only after typing DELETE (M-063)", () => {
   const account = read("features/connected/Account.tsx");
   assert.match(account, /api<unknown>\("\/api\/me\/export"\)/);
-  assert.match(account, /disabled=\{Boolean\(busy\) \|\| typed !== "DELETE"\}/);
-  assert.match(account, /"\/api\/me\/deletion", \{ method: "POST", csrfToken: session\.csrfToken, body: \{ confirm: "DELETE" \} \}/);
+  assert.match(account, /disabled=\{Boolean\(busy\) \|\| typed !== "DELETE" \|\| \(held !== null && !givingUp\)\}/);
+  assert.match(account, /"\/api\/me\/deletion", \{ method: "POST", csrfToken: session\.csrfToken, body: \{ confirm: "DELETE", \.\.\.\(held \? \{ giveUpCredit: true \} : \{\}\) \} \}/);
+  // Giving up wallet money (M-177) is offered only when the server allows it, and needs its own tick.
+  assert.match(account, /mayGiveUp = held !== null && status\.data\?\.canGiveUpCredit === true/);
   assert.match(account, /"\/api\/me\/deletion", \{ method: "DELETE"/);
   assert.match(account, /href="\/activity\/#notification-settings"/);
 });

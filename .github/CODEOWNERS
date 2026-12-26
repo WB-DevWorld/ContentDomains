@@ -51,6 +51,11 @@ scripts/deploy-production.sh @wbdevworld
 scripts/backup.sh @wbdevworld
 scripts/backup-nightly.sh @wbdevworld
 scripts/restore-check.sh @wbdevworld
+scripts/recover.sh @wbdevworld
+scripts/recovery-rehearsal.sh @wbdevworld
+scripts/media-copy.sh @wbdevworld
+scripts/signal.sh @wbdevworld
+scripts/outside-check.mjs @wbdevworld
 scripts/add-swap.sh @wbdevworld
 scripts/host-preflight.sh @wbdevworld
 scripts/check-env.mjs @wbdevworld

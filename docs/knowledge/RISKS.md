@@ -6,9 +6,9 @@ What could seriously hurt Matlao, and what we do about it. 24 December 2026. The
 | --- | --- | --- | --- | --- | --- | --- |
 | K-01 | Money goes wrong on the first real orders | Medium | High | Payment read back from the provider; test and live kept apart; everything off until opened | A full practice order, a rejected payment and a refund (TD-01 to TD-03) | Owner, launch thread |
 | K-02 | Everything depends on one person for approvals, keys, accounts and knowledge | High | High | This knowledge base; written decisions | A second trusted person with sealed access, and a list of who may do what if the owner cannot be reached | Owner |
-| K-03 | The server stops or is lost | Low | High | Encrypted backups elsewhere every six hours, restored nightly as a test | A practised rebuild on an empty server, with the time written down (TD-73) | Operator |
-| K-04 | Uploaded originals are lost | Low | High | Kept at a storage provider, separate from the server | They are **not** in our backups (TD-70). Decide on version history or a second copy | Owner, operator |
-| K-05 | A failure goes unseen | High | Medium | Health addresses, logs, optional alerts | Alerts that reach a person, and a check from outside (TD-13) | Owner, operator |
+| K-03 | The server stops or is lost | Low | High | Encrypted backups elsewhere every six hours, restored nightly as a test | The rebuild is scripted and practised with made-up data; practise it with a real backup on an empty server (TD-73) | Operator |
+| K-04 | Uploaded originals are lost | Low | High | Kept at a storage provider, separate from the server | They are **not** in our backups. The second copy is built; choose its store and switch it on (TD-70) | Owner, operator |
+| K-05 | A failure goes unseen | High | Medium | Health addresses, logs, optional alerts | Alerts and an outside check are built; name who hears them (TD-13) | Owner, operator |
 | K-06 | An agent merges or releases something it should not | Medium | High | Written rules, second review, typed approval for production | Enforcement in GitHub (TD-12) | Owner |
 | K-07 | A key or private detail is made public here | Medium | High | Rules, GitGuardian, the documents check | Secret scanning and push protection (TD-71); act as if old history is known (TD-50) | Owner |
 | K-08 | A partner is slow, down or changes its answers | High | Medium | Time limits, last good answer, switches | Contracts tested against the real systems before each launch step | Each team |

@@ -227,6 +227,18 @@ from the bucket (M-121). Record the elapsed seconds in the tracker.
 
 Rollback: `systemctl disable --now matlao-prod-backup.timer matlao-prod-backup-drill.timer`.
 
+**The second copy of members' files (M-172)** starts once `MATLAO_MEDIA_COPY_S3_*` are set
+([what it does](STORAGE.md#the-second-copy-of-members-files)):
+
+```bash
+install -m 0750 scripts/media-copy.sh /usr/local/sbin/matlao-media-copy
+install -m 0644 ops/systemd/matlao-prod-media-copy.service ops/systemd/matlao-prod-media-copy.timer /etc/systemd/system/
+systemctl daemon-reload
+MATLAO_DEPLOY_CONF=/etc/matlao/deploy-production.conf matlao-media-copy --check   # counts only
+systemctl start matlao-prod-media-copy.service      # the first copy; its log must end with "File copy verified."
+systemctl enable --now matlao-prod-media-copy.timer
+```
+
 ### 7. Smoke on the internal address (5 min) — no owner yes needed
 
 ```bash
@@ -290,7 +302,7 @@ matlao-deploy-production --compose logs --since 30m api worker | grep -ciE 'erro
 cat /opt/matlao-prod/state/last-backup-status.txt          # a 6-hourly backup each 6 h
 ```
 
-Also watch the alert webhook (if set), Admin › Health, the worker queue and the moderation
+Also watch Admin › Alerts (M-172), Admin › Health, the worker queue and the moderation
 queue. Signs to act on: a container restarting, memory near its cap, swap above 1 GB,
 other apps slowing, a failed backup.
 
@@ -324,9 +336,10 @@ follow [after any restore](knowledge/INCIDENT_AND_RECOVERY.md#after-any-restore-
 ## What is untested
 
 - Following this whole page on a new, empty server. The first install was done once, on the
-  present one. How long a rebuild takes is not known.
+  present one. [Recovery](knowledge/INCIDENT_AND_RECOVERY.md#the-worst-day-rebuilding) was practised
+  with made-up data (M-172), which does not cover getting a server, DNS or sign-in.
 - Restoring a production backup into production itself. The nightly drill restores the newest
   copy into a throwaway database and was recorded as passing on 19 December.
 - The production dry run does not run the waiting migrations. They run for the first time in the
   release, after a backup. A rehearsal on 23 December ran them on a database made at production's version.
-- Bringing back originals from the storage provider. They are not part of the backups.
+- Bringing members' files back from the second store at their real size.

@@ -8,20 +8,20 @@ One database belongs to Matlao. No other app reads or writes it, and Matlao read
 
 | Area | Main tables | What to know |
 | --- | --- | --- |
-| People and accounts | `identities`, `accounts`, `account_memberships`, `auth_sessions`, `staff_roles` | A person (`identities`) is known by AccessLobby's issuer and subject, never by email. They act through an account, personal or organisation. Staff rights belong to the person, not to the account or its plan |
+| People and accounts | `identities`, `accounts`, `account_memberships`, `auth_sessions`, `staff_roles` | A person (`identities`) is known by AccessLobby's issuer and subject, never by email. They act through an account, personal or organisation. Staff rights belong to the person, not to the account or its plan. `accounts.whatsapp_number` is private: only the member (for an organisation its owners and editors), and a client who paid to book them, can read it (M-178) |
 | Posts | `posts`, `post_media`, `post_drafts`, `collections`, `article_versions`, `post_attachments` | A post needs photos or video, its own voice note, a collection, a subject and a small area. The voice note belongs to one post (M-015) |
 | Files | `media_assets`, `media_placements`, `storage_deletions` | A row for each upload. Originals stay in a private bucket; public copies are tracked in `media_placements` |
 | Offers and contact | `content_offerings`, `offering_areas`, `enquiries`, `enquiry_messages`, `offering_reviews` | A member's own products and services, and private messages about them, a look or a person (an enquiry without an offering, M-173) |
 | Social and safety | `account_follows`, `post_likes`, `post_saves`, `post_comments`, `account_blocks`, `content_reports`, `moderation_actions`, `report_appeals` | A block is checked on every read that could show one person to the other |
-| Places | `places`, `place_sources`, `place_requests`, `place_import_runs` | A catalogue filled from GeoNames and CountryStateCity each week, after staff review |
+| Places | `places`, `place_sources`, `place_requests`, `place_import_runs` | A catalogue filled from GeoNames, CountryStateCity and CETECH open places (M-171) each week, after staff review |
 | Plans and money | `account_subscriptions`, `billing_invoices`, `billing_events`, `paystack_transactions`, `wallet_entries`, `wallet_topups`, `extra_team_seats` | A plan changes only on a payment checked with its provider. The wallet is a list of entries; the balance is their sum |
-| Shop | `shop_orders`, `shop_bag_items`, `shop_order_refunds`, `shop_hides`, `shop_store_terms`, `shop_store_charges` | Matlao's record of an order. The shop system (Medusa) stays the authority for stock, price and payment |
+| Shop | `shop_orders`, `shop_bag_items`, `shop_order_refunds`, `shop_hides`, `shop_store_terms`, `shop_store_charges` | Matlao's record of an order. The shop system (Medusa) stays the authority for stock, price and payment. `contact_whatsapp` is the number given for that order (M-178) |
 | Promote and ads | `promotion_campaigns`, `promotion_impressions`, `promotion_ledger`, `ad_spots`, `ad_sponsorships` | Every charge is a ledger line tied to what was shown |
 | Bookings | `bookings`, `booking_payouts`, `booking_seller_ledger`, `offering_booking_fees`, `booking_teams`, `booking_schedules`, `booking_days_off` | See M-133. The trigger `bookings_time_free` refuses more paid bookings at one time than the limits they were accepted under, one by default (M-167, M-169). Hours and days off: M-170 |
 | Rankings and research | `ranking_lists`, `ranking_entries`, `keyword_batches`, `keyword_records` | Each list names its sources |
 | Figures | `analytics_events`, `commerce_events`, `install_counts`, `survey_answers`, `intel_reports` | See the [event dictionary](analytics/EVENTS.md) |
 | Removals | `removal_log`, `removal_log_state` | Filled by triggers, copied outside the database, applied again after a restore (M-166) |
-| Running the app | `jobs`, `platform_settings`, `commercial_settings`, `platform_secrets`, `audit_events`, `schema_migrations` | `jobs` is the queue between the API and the worker |
+| Running the app | `jobs`, `platform_settings`, `commercial_settings`, `platform_secrets`, `audit_events`, `schema_migrations` | `jobs` is the queue between the API and the worker. `ops_signals` and `ops_faults` (M-172) hold what each part last said about itself and what is wrong now; the server's scripts write in the first one too |
 
 ```mermaid
 erDiagram
@@ -61,7 +61,7 @@ In the containers, the API and worker check their own rights when they start and
 2. **Only add.** The previous version of the app must still work on the new structure, because a failed release puts the app back but not the database. To remove a column, stop using it in one release and drop it in a later one.
 3. **Take the next free number from whoever coordinates the work.** Numbers have gaps (for example nothing between 0080 and 0090) because they were reserved for parallel work. Files run in name order.
 4. **A new function needs a named grant** in `ops/migrate-and-grant.mjs`. Forgetting this broke lists on staging once ([L-03](retrospective/LESSONS_LEARNED.md#l-03)).
-5. **A new table with personal data joins the download and the deletion** in `apps/api/src/content/account-data.ts`, in the same change ([L-16](retrospective/LESSONS_LEARNED.md#l-16)).
+5. **A new table with personal data joins the download and the deletion** in `apps/api/src/content/account-data.ts`, in the same change ([L-16](retrospective/LESSONS_LEARNED.md#l-16)). Any new text column is erased in `apps/api/src/content/erase-text.ts` or listed as kept, with the reason, in `apps/api/test/erase-text.test.ts`; that test fails otherwise (M-177).
 6. **A new way to remove or hide something joins `removal_log`** (a trigger as in 0125 or 0126, and `apps/api/src/removals.ts` or `removals-hidden.ts`), or a restored backup brings it back.
 7. **New money columns hold the smallest unit** (pesewas) as whole numbers, named `*_minor`, with the currency beside them. Promote and ads count in millionths (`*_micros`), because the price of one view is not a whole number of pesewas (GHS 0.025 is 2.5). Plan and data-plan invoices and the shop's orders and refunds hold decimal amounts (`numeric(12,2)`). Never mix the three in one sum.
 8. **Repeating a request must be safe.** Writes that people can send twice carry a request id with a unique rule.

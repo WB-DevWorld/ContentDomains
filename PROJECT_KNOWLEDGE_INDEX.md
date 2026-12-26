@@ -42,7 +42,8 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Decisions and their reasons | [Decision log](docs/handoff/DECISIONS_LOG.md) | Current, only added to |
 | Launch status | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264), [pointer](docs/status/LAUNCH_STATUS.md) | Current |
 | Goals and acceptance scenarios | [Project handoff](docs/handoff/PROJECT_HANDOFF.md) | Goals current, release notes a record of 11 December |
-| History and retrospective | [Retrospective](docs/retrospective/README.md) | Renewed every three days |
+| History and retrospective | [Retrospective](docs/retrospective/README.md) | Read once a day for anything new while work is active |
+| Learning between teams | [Lessons from other teams](docs/retrospective/FROM_OTHER_TEAMS.md) | Read once a day while work is active |
 
 ### How it is built
 

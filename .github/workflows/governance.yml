@@ -1,62 +1,50 @@
 name: Governance
-# Merge rules for agent pull requests (M-138), required on main by the repository ruleset
+# Merge rules for agent pull requests (M-138, M-172), required on main by the repository ruleset
 # (scripts/github/apply-repo-settings.sh):
 #   - "Owner approval": changes to owner paths in .github/CODEOWNERS wait for the owner's approval
 #     of the exact final commit;
 #   - "Second review": every agent change needs an independent AI review of the exact final commit.
-# pull_request_target runs this file and the checker from the BASE branch, so a pull request
-# cannot weaken its own gate by editing them or CODEOWNERS. It never runs the pull request's
-# code: it only reads its file list and its CODEOWNERS as data.
+# It runs from main after "Governance signal", so a pull request cannot weaken its own gate by
+# editing this file, the checker or CODEOWNERS. It checks out main only, never runs code of the
+# pull request, and may write nothing but commit statuses. GitHub stopped starting the earlier
+# version (pull_request_target) in public repositories in December 2026.
+# By hand: Actions > Governance > Run workflow, with the pull request's number.
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review]
+  workflow_run:
+    workflows: [Governance signal]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Number of the pull request
+        required: true
 permissions:
   contents: read
   pull-requests: read
   issues: read
+  statuses: write
 jobs:
-  owner:
-    name: Owner approval
+  answer:
+    name: Answer on the pull request
+    # By hand only from main: another branch could hold another checker.
+    if: github.event_name == 'workflow_run' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 5
+    # One at a time for one commit, and the newest state is read when it runs.
+    concurrency:
+      group: governance-${{ github.event.workflow_run.head_sha || inputs.number }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          fetch-depth: 0
+          ref: main
           persist-credentials: false
-      - name: Fetch the pull request's commits as data (never run)
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          SERVER: ${{ github.server_url }}
-          REPO: ${{ github.repository }}
-        run: git fetch --no-tags "$SERVER/$REPO" "refs/pull/$NUMBER/head" && git cat-file -e "$HEAD_SHA^{commit}"
-      - name: Owner paths wait for the owner
+      - run: node scripts/governance/check-approvals.mjs
+        # Without an answer the pull request cannot merge. This run hangs on main's newest commit, and a
+        # failure here must not stop its release.
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          OWNER_PATHS_HEAD="$(git show "$HEAD_SHA:.github/CODEOWNERS" 2>/dev/null || true)" \
-            node scripts/governance/check-approvals.mjs owner
-  review:
-    name: Second review
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Fetch the pull request's commits as data (never run)
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          SERVER: ${{ github.server_url }}
-          REPO: ${{ github.repository }}
-        run: git fetch --no-tags "$SERVER/$REPO" "refs/pull/$NUMBER/head" && git cat-file -e "$HEAD_SHA^{commit}"
-      - name: An independent review passed this exact commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/governance/check-approvals.mjs review
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_NUMBER: ${{ inputs.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

@@ -2200,6 +2200,98 @@ The owner asked for everything that does not need them to be finished. These are
 - **From the independent review:** an answer that came inside the page gives way when the API says the item is gone (a removed post stayed after the browser's Back), and is asked again when the visitor turns out to be a member. Security-policy reports keep only the kind of page. An address without a valid code answers 404.
 - **Going back:** the web version before this one does not know `/looks/` or `/people/<name>-<code>/`, so links shared since would not open while it runs.
 
+## M-171 · 25 December 2026 · Places and nearby search work in every country
+
+**Authority:** the owner's instruction on 25 December 2026 that nearby search "should work for the whole ghana, the whole west Africa, the whole africa and for the whole world", using the Delivery Engine team's list of locations. How it is done, below, is the agent's choice. It is not a release to matlao.com.
+
+- **Fault.** Of several places with one name the search took one by its id, so "braids tema" looked around a village. Tema city was in the list all along, as a city that cannot be chosen for a post. "braids lagos" looked around a village in Ghana, accents had to be typed, and nearby ended at 10 km.
+- **Decision, reading a place** (`content/search-places.ts`). A run of words that is a place's whole name or alias means that place. The better known place wins; the visitor's own country, then Ghana, weighs more; other words settle it. A city holds what lies within its reach (8 to 40 km by population), because its suburbs often name another suburb as their parent. Regions, countries and parts of the world mean every place in them. "Ghana braids" stays a style.
+- **Decision, nearby.** About 10, then 30, then 100 km, and the page says how far. Beyond 100 km nothing is called nearby. This changes M-168, which stopped at 10 km. A region is still never called nearby, and a place alone is never widened.
+- **Unchanged:** a post still needs a town or neighbourhood, never a city, region or country alone (owner, 8 December; M-088, M-092).
+- **Decision, the list.** [CETECH open places](https://github.com/WB-DevWorld/cetech-open-places) (ODbL 1.0) is a third source of the weekly import, one file per country. It has Ghana today; the team was asked for the other six ([issue 358](https://github.com/WB-DevWorld/cetech-woocommerce-delivery-engine/issues/358)) and each file is read once it exists. Places it still questions are not added. A missing, empty or broken file changes nothing, and a country's file that lost more than half its places stops the import.
+- **Decision, scope.** Without saved settings an import covers the 16 countries of West Africa in full and towns of 1,000 people or more everywhere else. Saved settings stay. Staff still activate every import (M-092).
+- **Size, measured on PostgreSQL 16.** 413,000 places: 307 MB for the list, 77 MB for its sources and 232 MB for the staged changes. The import works in portions: at most 873 MB of memory instead of 1,559 MB.
+- **Speed.** With 163,000 places, 300,000 posts and 20,000 services a search with a place took 50 to 670 ms, about 50 ms more than before in most cases. No search reads every post (M-116). Migration 0131 adds the index of whole names.
+- **What is not said.** Without a map position no distance is claimed, and an empty answer does not name a hamlet that may only be an ordinary word ("home braids").
+- **Together with M-173, one answer.** First every word in the place named, then around it (10, 30, 100 km), then near spellings and fewer words. A place typed in full is never the word left out, a country and a region included. So a page says either what was left out (`note`) or that there is no match in or near the place (`nothingNear`), never both. A hamlet's name one or two letters from a hair word ("barbar") may be read as that word, because a list of the whole world has a hamlet for almost any word. The fifty test searches gave 48 useful results with 154,000 places imported.
+- **Not covered:** names typed in a script other than Latin; villages under 1,000 people outside West Africa, which members can add.
+
+### M-159 addendum · 25 December 2026 · Learning runs both ways, every day
+
+**Authority:** the owner, 25 December 2026, 22:16 UTC, asked that what is learned is written down often and not only at milestones, that every team contributes and reads, and that important lessons are told to the other teams instead of only being filed. How it is done is the agent's choice and open to change.
+
+- **A lesson is written in the pull request that taught it.** The review by the lessons thread goes from every three days to once a day while work is active. A day without anything new adds nothing.
+- **Reading is part of it.** Lessons of other teams are checked against Matlao's own code, and the answer is recorded in [lessons from other teams](../retrospective/FROM_OTHER_TEAMS.md), also when it is "we already have this".
+- **No new noticeboard.** Two teams had opened a shared issue the same evening (POII 446 and the Delivery Engine's 351). Matlao uses those and proposes one.
+- **Alternative left out:** copying other teams' lessons here. Links go stale less often than copies.
+
+### M-176 addendum · 25 December 2026 · One staff page from search to completed visit
+
+**Authority:** the same instruction, for the roadmap item "One staff page from search to completed visit", with weekly numbers without manual work. The definitions below are the agent's choice and open to change.
+
+- **Decision.** Admin › Search to visit shows the last full week, where people stop, and nine weeks side by side. It reads records Matlao already keeps, so nothing new is recorded about anyone, and nothing on the page names a member.
+- **A useful search** found something, and the same person opened a look or a profile, or started a booking, within 30 minutes. Results alone say nothing about whether they helped.
+- **A visit counts in the week it took place,** once marked completed. A new client is a first completed visit with that maker; a returning client had another completed visit on an earlier day, at most 60 days before.
+- **A booking counts as paid only when the right amount arrived in time.** A payment that did not match, or came after the time was given to someone else, is not a booking.
+- **Staff and curated accounts are left out on both sides,** as clients and as makers. Simulated bookings count only on a practice server, and the page says so there.
+- **The steps are counts, not one group of people followed through.** Guests are known for one day only (M-125), and following them longer would need a lasting identifier. That was left out.
+
+### M-151 addendum · 25 December 2026 · Days without delivery beside the choices
+
+**Authority:** the Delivery Engine team reports that the owner wants the list of public holidays built now in every shop (issue 311). How Matlao shows it is the agent's choice and open to change.
+
+- **The shop team keeps the one list.** Medusa sends the closed days with each choice, in `metadata.cetech_delivery.closed`. Matlao keeps no list of its own. Medusa leaves metadata out of the delivery choices unless it is asked for, so the request now asks.
+- **Next-day and same-day say "No deliveries on Friday 1 January."** from seven days before until the end of the day, Ghana time. Bus station and pickup never do. The line stays on the pay step. Several days make one sentence.
+- **Medusa's own description may hold the same sentence.** It is left out only when the line already covers every day it names.
+- A missing list, or a wrong date in it, shows nothing. The choice itself is never hidden, and prices do not change.
+
+## M-178 · 25 December 2026 · WhatsApp only after a shop order or a booking
+
+**Authority:** the owner's two messages on 25 December 2026 (20:21 and 20:23). In short: ask for the number at the shop checkout when the account has none; from Max, the client can send a booking's confirmation to the seller on WhatsApp, for bookings and not for enquiries; never show or add the number on a profile; WhatsApp only once a shop order or a booking is made. It is for staging and does not release matlao.com.
+
+- **One private number for each account**, added in Account, at checkout or under Bookings. No post, profile, search or enquiry carries it.
+- **Checkout asks only when it helps.** A delivery has an optional WhatsApp field beside the courier's phone, filled from the account. When the account has none, a tick keeps the typed number; it is off to begin with. A pickup already asked for a WhatsApp number and keeps that one field.
+- **A booking's confirmation opens the client's own WhatsApp** with the message written, for them to send. The button shows while a paid booking is waiting or confirmed, and not when either has blocked the other. The server gives the number only to that client, and only when they press the button. Matlao sends nothing, so there is no message cost and no WhatsApp company account to run.
+- **The message gives the seller's own time**, because a client in another country sees the booking in theirs.
+- **A number without + or 00 must be Ghanaian**, with or without its 0, so that one typed short is never read as another country's. The checkout tick says that clients who paid can use a kept number when the member takes bookings on such a plan.
+- **"200 cedis plus"** is now read as a least price in search, and "plus size" is not (an addition to M-173).
+- **From Max**, as an admin setting (`whatsappFromPlan`). On a lower plan the number stays saved and the button is not offered.
+- **No message from a customer to the shop yet.** The Delivery Engine team plans one shared by all shops (contentdomains issue 311), so Matlao does not build its own.
+- **The privacy notice** needs a sentence about this number. The owner's answer on the wording is awaited; until then the change stays off matlao.com.
+- Deleting an account, or its data being erased after a restore, clears both columns. The member's data export carries them.
+
+## M-177 · 25 December 2026 · What a member deletes is erased, not only hidden
+
+**Authority:** the owner, 25 December 2026, asked for roadmap items P0-1 to P0-6 to be built, merged and put on staging; this is P0-5. The same day the owner chose 90 days for the sign-in name and email. Giving up wallet money waits for legal advice. The rest is the agent's choice and open to change.
+
+- **The fault (TD-53).** After a deletion, captions, titles, articles and their versions, comment text, collection and file names, product and service details and quotes in other people's notifications could stay in the database.
+- **A deleted account** loses all of it in the same step as the deletion. The worker does the same once for accounts deleted before this release.
+- **One deleted post, comment, collection or file** loses its text 30 days later (`TEXT_KEPT_DAYS`), and not while staff still have an open report or appeal about it, or while the person who reported it can still ask for another review. For comments deleted before this release the 30 days start with it. An archived product or service can be put back, so its text goes only with the account.
+- **The sign-in name and email** go after `signInKeptDays` (Admin › Limits). It starts at 90 days, as the owner chose; empty erases nothing. AccessLobby's number stays, so the person can still sign in and start again. Their waitlist entry goes at the same time. Someone who already came back is left alone.
+- **Giving up wallet money** (`giveUpToDelete`, Admin › Wallet) is off. When on, the member ticks a box that names the amount, can still spend it or cancel for 30 days, and what is left is booked as `forfeit` on the last day. If it was switched off meanwhile, the money and the account stay (M-100).
+- **Proof:** a test fills every text column that hangs off one member, deletes the account and lists what is left. The list must equal the kept list in `apps/api/test/erase-text.test.ts`, where each group has its reason. A new column in neither fails.
+- **Kept on purpose:** the other person's enquiry or booking, reports and moderation, orders and money records, and `audit_events`, which the app's database user may not change.
+- **With M-173:** the first line of a caption that an "Ask for this look" carries is replaced by "A look" when the post's text goes.
+- **From the independent review:** an open appeal by the person who reported something also stops the erasing; an article that the AI writer finishes after the deletion is thrown away; the name of a deleted collection and a member's own words about a booking no longer go into `audit_events` (older rows keep them, because audit records are not changed); the kept list also covers paid invoices, paid orders on their way and bookings in dispute.
+- **Before `giveUpToDelete` is switched on:** the `removals/` files do not say that a member gave up money. After a restore, such a request becomes a deactivation, and an account that is deleted again keeps its old balance in the ledger without a `forfeit` line. Add this to the files first.
+- **Rejected:** erasing at once (a report could no longer be judged); erasing inside the migration (it cannot be undone and would hold locks, so the worker does it in small steps).
+- **Erasing cannot be undone.** Going back one release does not bring text back; only a backup from before holds it, and after a restore it is erased again.
+
+## M-172 · 25 December 2026 · Failures are told, files get a second copy, and GitHub can check the merge rules
+
+**Authority:** the owner's instruction on 25 December 2026 to build, merge and deploy on staging the roadmap's points P0-3 (hear about failures), P0-4 (protect files, practise recovery) and P0-6 (enforce the merge rules). matlao.com is not included. The owner still chooses who is told, the second store and its cost, and switches on the GitHub settings.
+
+- **Matlao watches itself.** The API and the worker each tell when the other has stopped. Release, backup and file copy scripts write how they went into the database, and one place decides what is a fault and tells it once. Alternative left out: each script sending its own message, which needs secrets on the host and cannot notice a job that never ran.
+- **People are named in Admin › Alerts**, not in a settings file, so the owner can change them without a server. Email and the free phone app ntfy; WhatsApp and SMS need a paid service and were left out.
+- **A check from outside runs in GitHub Actions** and opens one issue. GitHub starts it late at times, so it is a safety net and not the main monitor. It runs every 30 minutes for now: each scheduled run hangs on the newest commit of `main`, where the release scripts installed on the servers count checks. Both scripts now count only what the merge itself started.
+- **The second copy of files is a copy, not only version history at the provider.** Version history does not help when the account or the bucket itself is lost. Deleted files are kept for 30 days, then removed for good.
+- **Recovery is a script that is rehearsed**, every Monday and when it changes, on made-up data with every table compared. It refuses a server that already holds data, and leaves the worker off.
+- **The merge checks no longer use `pull_request_target`.** A workflow without rights on the pull request starts one that runs from `main` and writes the two answers as commit statuses. This replaces the workflow part of M-138; the rules themselves are unchanged. Dependency auto-merge stays off.
+
+### M-178 addendum · 25 December 2026 · The WhatsApp line in the privacy notice
+
+**Authority:** the owner chose "Yes, add it" at 22:55 UTC on a question that showed the exact words. Section 3 of the privacy notice now says that a WhatsApp number is for the shop about an order and for clients who paid to book the member, is never on posts or profiles, and can be removed any time. The condition above that kept M-178 off matlao.com is met; a release there still needs the owner's typed approval. The notice is version 1.1 (M-177 raised it in the same package) and its date stays 26 December 2026; if an earlier version is in force on matlao.com before this line is, change the date in that release.
+
 ## M-179 · 25 December 2026 · Reminders before an appointment
 
 **Authority:** the owner's ecosystem launch brief of 25 December 2026, which asks for complete appointment management, and Matlao's row in the storefront team's readiness list, which names reminders as missing. The details below are the agent's choices and can be changed. It does not release matlao.com.

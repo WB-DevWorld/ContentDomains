@@ -49,6 +49,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "Plan changes, curated accounts, renames and cleared handles waiting for an admin." },
     { href: "/admin/insights/", label: "Insights", show: admin,
       text: "Members, activity, searches and where new members came from, against the period before." },
+    { href: "/admin/search-to-visit/", label: "Search to visit", show: admin,
+      text: "Each week from a search to a completed visit: where people stop, and whether makers answer and clients return." },
     { href: "/admin/questions/", label: "Questions", show: admin,
       text: "Quick questions members and visitors answer: the question bank, where each shows, on/off switches and the answers so far." },
     { href: "/admin/invites/", label: "Invites", show: admin,
@@ -97,6 +99,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   { id: "system", label: "AI and system", pages: [
     { href: "/admin/settings/ai/", also: ["/admin/settings/articles/", "/admin/settings/keys/"], label: "AI", show: admin,
       text: "AI features and the monthly budget, the automatic article writer, and providers’ keys." },
+    { href: "/admin/alerts/", label: "Alerts", show: admin,
+      text: "What is wrong with Matlao now, who is told when something fails, and a test alert." },
     { href: "/admin/test-data/", label: "Test data", show: admin,
       text: "Load or remove sample accounts, posts and activity on staging." },
   ] },

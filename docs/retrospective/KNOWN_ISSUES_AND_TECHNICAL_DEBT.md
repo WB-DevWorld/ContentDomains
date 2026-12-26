@@ -10,7 +10,7 @@ These are gaps in evidence. The code may be right.
 
 | ID | What has not been shown | Why it matters | Evidence | When |
 | --- | --- | --- | --- | --- |
-| TD-01 | A signed-in order on the launch versions: bag, delivery, payment, stock, dispatch, refund | It is the launch. Earlier versions took test orders ([history](PROJECT_HISTORY.md#test-orders-that-did-work)) | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) | Now |
+| TD-01 | A signed-in order on the launch versions: bag, delivery, payment, stock, dispatch, refund | It is the launch. One order did on staging on 24 December: bus delivery, paid by card on Paystack's test page, read into ERPNext by hand. Next-day delivery, two of one item, Mobile Money, a refund and a plan are still to be tried | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) | Now |
 | TD-02 | A plan paid through Medusa | Plans cannot open that way before it passes | M-150 | Now |
 | TD-03 | Manual Mobile Money, including a rejected payment and a large screenshot through the web server | A size limit could refuse real proof | M-151 | Now |
 | TD-04 | Bookings, ads, surveys and data plans used by a signed-in person | They were tested by code only | EA-039, M-132 to M-135 | Before each is promoted |
@@ -25,16 +25,21 @@ These are gaps in evidence. The code may be right.
 | --- | --- | --- | --- | --- |
 | TD-10 | Five browser journeys run on every pull request (M-176), at phone width only. None runs on staging after a release, and none buys in the shop | A fault in the real sign-in, storage or payment service still waits for a person | The same journeys after each staging release, once TD-11 is solved; add wider screens and a shop order | Next |
 | TD-11 | No automation identity on staging | Signed-in checks wait for the owner | Ask AccessLobby for a staging-only one | Now |
-| TD-12 | GitHub does not enforce the merge rules: no ruleset, auto-merge off. The `Governance` and `Dependency auto-merge` workflows end in `startup_failure` every time: 23 of 23 and 12 of 12 in the latest 100 runs on 24 December | Owner approval and second review are not checked by any machine | The owner's two steps in [DELIVERY.md](../DELIVERY.md#switching-it-on), in that order | Now |
-| TD-13 | No alert when a release or backup fails, or when none has succeeded; no outside check that the site is up | Failures were found by chance ([PR 253](https://github.com/WB-DevWorld/ContentDomains/pull/253), [PR 270](https://github.com/WB-DevWorld/ContentDomains/pull/270)) | Alerts, plus "no success in N hours" | Now |
+| TD-12 | GitHub does not enforce the merge rules: no ruleset, auto-merge off. The check itself was rebuilt so that GitHub starts it (M-172) | Owner approval and second review are checked by hand until the ruleset is on | The owner switches it on, in the order in [delivery](../DELIVERY.md#switching-it-on) | Now |
+| TD-13 | Alerts and an outside check are built (M-172), but nobody is named to hear them, and the server's own copies of the scripts must be installed again | Failures are still found by chance until then | Name the people in Admin › Alerts, send a test, install the scripts ([steps](../OPERATIONS.md#logs-request-ids-and-alerts)) | Now |
 | TD-14 | Staging builds from source; production uses finished images | Staging does not prove the exact production package | Release the same image to both | Later |
 | TD-15 | Migrations are not checked for long locks | A large table could block members | A check in CI, and a rehearsal on production-sized data | Later |
 | TD-16 | Staging's backups are kept only on that server | Loss of the server loses them. Production's are copied elsewhere | Copy off the server, or accept in writing that staging can be lost | Later |
 | TD-17 | The status page and decision log are about 630 KB, with 109 rows still "In review" | Slow starts, wrong statements, conflicts | [R-05](RECOMMENDATIONS.md#r-05) | After the release |
-| TD-70 | The database backup does not hold uploaded originals, and nothing else copies them | A lost bucket loses every original | Version history at the provider, or a second copy | Before opening sign-up |
+| TD-70 | The second copy of uploaded originals is built (M-172) but not switched on | A lost bucket loses every original | The owner chooses a second store; then its bucket and key go into the settings ([steps](../STORAGE.md#the-second-copy-of-members-files)) | Before opening sign-up |
 | TD-71 | GitHub's secret scanning, push protection and Dependabot alerts are off (read from the settings, 24 December) | A leaked key or a new weakness is noticed late | The owner turns them on ([steps](../SECURITY.md#repository-settings-owner-to-enable)) | Now |
 | TD-72 | The public code has no licence file | Nobody else may reuse it, which may not be what is meant | The owner decides; say it in the README | Later |
-| TD-73 | The incident and recovery plan has never been practised | The first time would be the real one | One practice rebuild ([plan](../knowledge/INCIDENT_AND_RECOVERY.md)) | Before opening sign-up |
+| TD-73 | Recovery is written and practised with made-up data (17 seconds, M-172), but not with a real backup on a real empty server | The first real time still holds surprises: server, images, DNS, sign-in | One practice with the owner's keys ([plan](../knowledge/INCIDENT_AND_RECOVERY.md)) | Before opening sign-up |
+| TD-75 | `DATABASE_POOL_MAX` is in the settings template and read by `apps/api/src/database.ts`, but no Compose file hands it to the containers (read in the code, 25 December; found with [lessons from Medusa and POII](FROM_OTHER_TEAMS.md)) | Setting it on a server does nothing; the default of 20 stays | Pass it on in `ops/compose.yml` (owner path), and let a check fail when a setting reaches no server | Before somebody relies on it |
+| TD-76 | The browser journeys of [PR 316](https://github.com/WB-DevWorld/ContentDomains/pull/316) run in Chromium only | A fault that only iPhones show would pass. DonLoft found two such faults | Run the same journeys in WebKit too, at least once a day | The journeys are on `main` since 25 December |
+| TD-77 | The API's tests are run with `--experimental-strip-types`, and `apps/api/tsconfig.json` leaves them out, so nothing checks their types (tried on 25 December: the type check does not pass with them included, mostly because the built files have no type descriptions) | A test can use a function wrongly and still pass | Produce the type descriptions, then check the tests in CI | Later |
+| TD-78 | `governance.yml` lets one answer wait for each commit, and GitHub cancels the waiting one when a third event comes. Such a run hangs on main's newest commit, where the release script installed before M-172 counts "cancelled" as failed (read in the code, 25 December, review of pull request 328; not reproduced) | Several labels or pushes on one pull request within seconds can stop a staging release | Install the new `deploy-staging.sh` on the server, or drop the `concurrency` block (owner path) | Until then: no labels or pushes on pull requests between a merge and its release |
+| TD-79 | The hourly erasing of deleted text (M-177) only writes a line in the worker's log when it fails; Admin › Alerts does not hear of it (read in the code, 25 December) | The promise of 30 and 90 days could fail for weeks unseen | Report it like the payment checks, with `reported()` in `worker.ts` (owner path) | With the next change of the alerts |
 
 ## Shop and money
 
@@ -46,7 +51,7 @@ These are gaps in evidence. The code may be right.
 | TD-26 | Same-day delivery can be chosen after closing time | A promise that cannot be kept | Medusa says when an option is closed (EA-093) | Now |
 | TD-27 | Hiding a product waits for every connected store | Slow staff action | Hide first, refresh afterwards | Later |
 | TD-28 | Cards do not renew by themselves. Extra seats can be bought but are switched off ([PR 282](https://github.com/WB-DevWorld/ContentDomains/pull/282)) | Members must act each month | Build after plans are proven | Later |
-| TD-74 | While payments are switched off (`MATLAO_BILLING_MODE` empty), a booking that was already paid can be marked expired, and the worker does not look at it again when payments come back. Only a repeated message from Paystack or the payer's return page can still recover it. Payments sellers owe Matlao have the same fault (`booking.service.ts`, read in the code, not tried) | Someone paid and has no booking | Treat "not connected" as "try later", with a test | Before bookings take real money |
+| TD-74 | While payments are switched off (`MATLAO_BILLING_MODE` empty), a booking that was already paid can be marked expired, and the worker does not look at it again when payments come back. A repeated message from Paystack, the payer's return page or a staff recheck through the API (`check_payment`, no button yet) can still recover it. Payments sellers owe Matlao have the same fault (`booking.service.ts`, read in the code, not tried) | Someone paid and has no booking | Treat "not connected" as "try later", with a test | Before bookings take real money |
 
 ## Product and content
 
@@ -74,7 +79,7 @@ These are gaps in evidence. The code may be right.
 | --- | --- | --- | --- | --- |
 | TD-50 | Git history still holds operational details removed from current files (M-141) | Public knowledge | Treat them as public; change what depends on them being secret | Now |
 | TD-51 | New tables must be added by hand to account deletion and download | Missed data | A test that lists every such table (L-16) | Now |
-| TD-53 | Deleting an account or a post leaves some text behind: article versions, the caption and article of deleted posts, the body of deleted comments, the details of archived offerings and a few old account numbers (M-152) | The privacy notice says so, but members expect it gone | Erase them, clean existing rows, then shorten the notice. Owner path | Now |
+| TD-53 | Built (M-177): the text of deleted accounts, posts, comments, collections and files is erased, also for earlier deletions. Left: names and emails inside `audit_events`, which the app may not change by design | Staff audit records can hold a name or email | A lawyer says how long audit records are needed | After legal advice |
 | TD-52 | No rule for how long original uploads are kept, and the storage clean-up for downgraded plans only records | Cost and privacy | The owner's rule, then a job with a dry run | Later |
 
 ## Conflicts found in the notes

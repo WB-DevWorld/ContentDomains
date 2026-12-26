@@ -12,10 +12,11 @@ import { FeaturedService } from './featured.service.js';
 import { InstallController } from './install.controller.js';
 import { InstallService } from './install.service.js';
 import { ContentDomainsController, ContentDomainsService } from './content-domains.js';
+import { DeletionSettingsService } from './erase-text.js';
 import { WriteLimitsController } from './write-limits.controller.js';
 import { WriteLimitsService } from './write-limits.js';
 import { ShareController } from './share.controller.js';
 import { ShareService } from './share.service.js';
 
-@Module({ imports: [AuthModule, AnalyticsModule], controllers: [ContentController, AccountDataController, FeaturedController, InstallController, ShareController, WriteLimitsController, ContentDomainsController], providers: [ContentDomainsService, AccountDataService, ContentService, ContentEngagementService, ContentReviewService, FeaturedService, InstallService, ShareService, WriteLimitsService], exports: [ContentService, ContentEngagementService] })
+@Module({ imports: [AuthModule, AnalyticsModule], controllers: [ContentController, AccountDataController, FeaturedController, InstallController, ShareController, WriteLimitsController, ContentDomainsController], providers: [ContentDomainsService, AccountDataService, ContentService, ContentEngagementService, ContentReviewService, FeaturedService, InstallService, ShareService, WriteLimitsService, DeletionSettingsService], exports: [ContentService, ContentEngagementService] })
 export class ContentModule {}
