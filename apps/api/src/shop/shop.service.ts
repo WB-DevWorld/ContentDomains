@@ -736,7 +736,7 @@ export class ShopService implements OnApplicationBootstrap {
         const listed = this.storeCache.get(store.key);
         if (listed) listed.at = 0;
         const names = [...new Set(items.filter(({ item }) => error.message.includes(`"${item!.product.storeTitle ?? item!.title}"`)).map(({ item }) => item!.title))];
-        throw new ConflictException(`${names.length ? names.join(' and ') : 'An item in your bag'} ${names.length > 1 ? 'are' : 'is'} no longer sold here. Remove ${names.length > 1 ? 'them' : 'it'} from your bag to continue.`);
+        throw new ConflictException(`${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.length ? names[0] : 'An item in your bag'} ${names.length > 1 ? 'are' : 'is'} no longer sold here. Remove ${names.length > 1 ? 'them' : 'it'} from your bag to continue.`);
       }
       throw new ServiceUnavailableException('The shop did not answer. Please try again in a moment.');
     }

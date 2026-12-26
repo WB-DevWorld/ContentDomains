@@ -2401,3 +2401,11 @@ The owner asked for everything that does not need them to be finished. These are
 ### M-109 addendum · 26 December 2026 · Rarer ways to type an address as a name
 
 **Authority:** three small points of the independent review of EA-168. The check for an email address in a name now runs before the name is cut to 160 characters, and sees through invisible characters. An address stored earlier with a full-width sign is replaced too.
+
+### M-184 addendum · 26 December 2026 · A refused line never stays on order unseen
+
+**Authority:** the independent review of the fifth joined package (PR 336). To be live before the two purchasing settings are filled in.
+
+- **A refused change is dropped.** When purchasing refuses a changed number in so many words, its earlier number stands. After the wait of about an hour Matlao says today's number, or takes the line back when nobody waits. Before, the refused number was repeated for ever.
+- **Staff are told what they cannot see.** A refusal stands beside the people who wait. A line that nobody waits for and that purchasing does not take back shows nowhere, so the round then counts as failed and staff get an alert after about an hour.
+- **Unreadable settings are not "off".** Both settings empty is off. One of them missing, or a login that is not two parts with a colon, counts as a failed round and is told the same way.

@@ -11,7 +11,8 @@ import type { Demand, ProductRequests, Wish } from './product-requests.js';
 const METHOD = '/api/method/cetech_commerce_bridge.customer_requests.';
 const MOST = 100_000;
 const AT_ONCE = 100;
-const RETRY_MS = 3_600_000;
+/** Shorter than the hour of failed rounds that staff are not told about, so that one passing refusal stays quiet. */
+const RETRY_MS = 3_300_000;
 /** One round never holds the worker for longer than about this. */
 const ROUND_MS = 45_000;
 /** The goods are there. */
@@ -37,6 +38,11 @@ class Stumbled extends Refused {}
 /** The door cannot be used at all just now: closed, a wrong login or no answer. */
 export class PurchasingDown extends Error { override name = 'PurchasingDown'; }
 
+/** Something that will not come right by itself. Its name is what the alert says. */
+function trouble(name: 'PurchasingSettingsUnreadable' | 'LineNobodyWantsNotTakenBack', message: string) {
+  const error = new Error(message); error.name = name; return error;
+}
+
 export const topicHash = (topic: string) => createHash('sha256').update(topic).digest('hex');
 const COLUMNS = 'ref,topic_hash,sku,quantity,customers,pending_quantity,pending_customers,needed_by::text AS needed_by,buying,settled,status,expected_by::text AS expected_by,retry_at';
 
@@ -57,7 +63,11 @@ export class Purchasing {
   /** Worker: brings purchasing's lines in step with what members wait for. Throws when the door cannot be used. */
   async tick(): Promise<Done> {
     const done: Done = { sent: 0, finished: 0, refused: 0, stumbled: 0 };
-    if (!purchasingDoor(this.env)) return done;
+    if (!purchasingDoor(this.env)) {
+      // Empty is off. Filled in but unreadable must not look the same.
+      if (this.env.MATLAO_PURCHASING_URL?.trim() || this.env.MATLAO_PURCHASING_LOGIN?.trim()) throw trouble('PurchasingSettingsUnreadable', 'MATLAO_PURCHASING_URL or MATLAO_PURCHASING_LOGIN is missing or cannot be read.');
+      return done;
+    }
     const until = this.now() + ROUND_MS;
     await this.readStatuses();
     await this.useUp();
@@ -78,6 +88,9 @@ export class Purchasing {
       if (this.now() > until) break;
       await this.settle(hash, topics.get(hash) ?? null, lines.get(hash) ?? [], held, done);
     }
+    // Staff see a refusal beside the people who wait. A line without them shows nowhere, so its failing is told.
+    const unseen = await this.db.query<{ ref: string; topic_hash: string }>('SELECT ref,topic_hash FROM shop_purchasing_lines WHERE retry_at IS NOT NULL');
+    if (unseen.rows.some((row) => !topics.has(row.topic_hash))) throw trouble('LineNobodyWantsNotTakenBack', 'Purchasing refuses to take back a line that nobody waits for.');
     return done;
   }
 
@@ -176,8 +189,17 @@ export class Purchasing {
 
   /** Says what is written down as pending, and records which of its numbers purchasing now has. */
   private async send(row: Row, title: string, done: Done) {
-    const answer = await this.call('POST', 'receive', { request_id: row.ref, ...(row.sku ? { sku: row.sku, missing: 'sold_out' } : { asked_for: title.slice(0, 1000) || NOT_WANTED, missing: 'unknown' }),
-      quantity: row.pending_quantity, customers: row.pending_customers, needed_by: row.needed_by ?? '', buying_as: row.buying!.split(',') });
+    let answer: Record<string, unknown>;
+    try { answer = await this.call('POST', 'receive', { request_id: row.ref, ...(row.sku ? { sku: row.sku, missing: 'sold_out' } : { asked_for: title.slice(0, 1000) || NOT_WANTED, missing: 'unknown' }),
+      quantity: row.pending_quantity, customers: row.pending_customers, needed_by: row.needed_by ?? '', buying_as: row.buying!.split(',') }); } catch (error) {
+      // Refused in so many words: the earlier numbers stand. After the wait today's are said, or the line is taken back.
+      if (error instanceof Refused && !(error instanceof Stumbled) && row.quantity > 0) await this.db.transaction(async (client: SqlClient) => {
+        await client.query('DELETE FROM shop_purchasing_shares WHERE ref=$1 AND quantity=0', [row.ref]);
+        await client.query('UPDATE shop_purchasing_shares SET pending=NULL WHERE ref=$1', [row.ref]);
+        await client.query('UPDATE shop_purchasing_lines SET pending_quantity=NULL,pending_customers=NULL WHERE ref=$1', [row.ref]);
+      });
+      throw error;
+    }
     if (answer.received !== true) throw new Refused('not received');
     const settled = answer.changed === false;
     // Ordered or finished: it keeps the numbers it had, and a new line asks for the rest. Without

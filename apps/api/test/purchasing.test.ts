@@ -25,7 +25,8 @@ type Line = { sku?: string; asked_for?: string; quantity: number; customers: num
 let book: Map<string, Line>;
 let calls: { name: string; body: any; headers: any }[];
 let down: string[] = []; let poison = '';
-let mode: 'ok' | 'closed' | 'silent' | 'lost' | 'refuse' | 'stumble';
+let mode: 'ok' | 'closed' | 'silent' | 'lost' | 'refuse' | 'stumble' | 'silent-send';
+let limit = Infinity;
 const door = async (address: string, init: any) => {
   const url = new URL(address); const name = url.pathname.split('.').at(-1)!;
   const body = init.body ? JSON.parse(init.body) : Object.fromEntries(url.searchParams);
@@ -37,7 +38,8 @@ const door = async (address: string, init: any) => {
   const line = book.get(body.request_id);
   if (name === 'told') { if (!line) return say(404); if (!['in_stock', 'arrived', 'told'].includes(line.status)) return say(417); line.status = 'told'; return say(200, { status: 'told' }); }
   if ((poison && body.sku === poison) || mode === 'stumble') return say(500);
-  if (mode === 'refuse' || (body.quantity && !body.sku && !body.asked_for)) return say(417);
+  if (mode === 'silent-send') throw new TypeError('fetch failed');
+  if (mode === 'refuse' || body.quantity > limit || (body.quantity && !body.sku && !body.asked_for)) return say(417);
   if (!line) {
     if (!body.quantity) return say(417);
     book.set(body.request_id, { ...body, status: 'on_order', frozen: false });
@@ -67,7 +69,7 @@ before(async () => {
 });
 beforeEach(async () => {
   await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines');
-  catalogue = [{ ...base, id: 'sample-comb', title: 'Comb', stock: 0, sku: 'CB-1' }]; book = new Map(); calls = []; mode = 'ok'; down = []; poison = '';
+  catalogue = [{ ...base, id: 'sample-comb', title: 'Comb', stock: 0, sku: 'CB-1' }]; book = new Map(); calls = []; mode = 'ok'; down = []; poison = ''; limit = Infinity;
 });
 const P = 'sample-comb';
 const want = (who: any, quantity: number, more = {}) => requests.ask(who, { productId: P, quantity, ...more });
@@ -75,6 +77,7 @@ const want = (who: any, quantity: number, more = {}) => requests.ask(who, { prod
 test('it stays off until both settings are there, and never sends a login over plain http', async () => {
   await want(ama, 1);
   await new Purchasing(database, requests, door as any, {} as any).tick();
+  for (const wrong of [{ MATLAO_PURCHASING_LOGIN: 'half' }, { MATLAO_PURCHASING_LOGIN: '' }, { MATLAO_PURCHASING_URL: 'erp' }]) await assert.rejects(new Purchasing(database, requests, door as any, { ...env, ...wrong }).tick(), { name: 'PurchasingSettingsUnreadable' });
   assert.equal(calls.length, 0);
   assert.equal(purchasingDoor({ ...env, MATLAO_PURCHASING_URL: 'http://erp.example.test' }), null);
   assert.equal(purchasingDoor({ ...env, NODE_ENV: 'production', MATLAO_PURCHASING_URL: 'http://localhost:8000' }), null);
@@ -328,7 +331,22 @@ test('answers lost on the way are cleared up before a line is taken back or forg
   book.clear(); await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines');
   const other = await want(esi, 5); mode = 'lost'; await assert.rejects(purchasing.tick()); mode = 'ok';
   await requests.withdraw(esi, other.request.id); const real = only();
-  mode = 'stumble'; await purchasing.tick(); mode = 'ok';
+  mode = 'stumble'; await assert.rejects(purchasing.tick(), { name: 'LineNobodyWantsNotTakenBack' }); mode = 'ok';
   assert.equal((await lines()).length, 1, 'a failing door is not a line that is gone');
   clock += 3_700_000; await purchasing.tick(); assert.equal(real.status, 'closed'); assert.equal((await lines()).length, 0);
+});
+
+test('a number that the door keeps refusing never leaves goods on order that nobody wants', async () => {
+  const mine = await want(ama, 2); await purchasing.tick(); assert.equal(only().quantity, 2);
+  limit = 10; await want(ama, 50); assert.equal((await purchasing.tick()).refused, 1);
+  const asked = ((await requests.demand(staff)).topics as any[])[0]; assert.equal(asked.purchasing.refused, true);
+  clock += 3_700_000; await want(ama, 7); await purchasing.tick(); assert.equal(only().quantity, 7, 'a number it takes is sent, not the old one again');
+  // The answer to a change is lost, the repeat is refused, and Ama has gone.
+  limit = Infinity; mode = 'silent-send'; await want(ama, 50); await assert.rejects(purchasing.tick()); mode = 'ok'; limit = 10;
+  assert.equal((await lines())[0].pending_quantity, 50);
+  await requests.withdraw(ama, mine.request.id);
+  await assert.rejects(purchasing.tick(), { name: 'LineNobodyWantsNotTakenBack' });
+  await assert.rejects(purchasing.tick(), { name: 'LineNobodyWantsNotTakenBack' }, 'told until it is over');
+  clock += 3_700_000; await purchasing.tick();
+  assert.equal(only().status, 'closed'); assert.equal((await lines()).length, 0);
 });

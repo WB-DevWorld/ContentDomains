@@ -522,9 +522,9 @@ function ShopFor({ view }: { view: ShopView }) {
                   <button type="button" className="ms-linkish" disabled={busy} aria-label={`Remove ${l.title}${l.options ? ", " + l.options : ""}`} onClick={() => removeLine(l)}>Remove</button></span>
               </span>
               <div className="ms-stepper">
-                <button type="button" disabled={busy} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => l.quantity === 1 ? removeLine(l) : void setQuantity(l.productId, l.quantity - 1)}>−</button>
+                <button type="button" disabled={busy || (l.askFirst && l.quantity > 1)} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => l.quantity === 1 ? removeLine(l) : void setQuantity(l.productId, l.quantity - 1)}>−</button>
                 <span>{l.quantity}</span>
-                <button type="button" disabled={busy || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
+                <button type="button" disabled={busy || l.askFirst || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
               </div>
               <strong>{money(linePrice(offer, l).amount, l.currency)}</strong>
             </li>)}</ul>

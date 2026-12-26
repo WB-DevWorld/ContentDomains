@@ -3,7 +3,7 @@ import { useState } from "react";
 import { BillingNameField, type useBillingName } from "./BillingName";
 import { money } from "./shop-catalog";
 import { Problem } from "./Shell";
-import { CHECKOUT_STEPS, placeLine, type CheckoutOptions, type CheckoutStep, type DeliveryChoice, type DeliveryDetails, type MissingPart } from "./shop-delivery";
+import { CHECKOUT_STEPS, inWords, placeLine, type CheckoutOptions, type CheckoutStep, type DeliveryChoice, type DeliveryDetails, type MissingPart } from "./shop-delivery";
 
 /** Where the member is in checkout. Finished steps can be opened again; the ones ahead cannot be skipped to. */
 export function CheckoutSteps({ at, go }: { at: CheckoutStep; go: (step: CheckoutStep) => void }) {
@@ -37,7 +37,7 @@ export function DeliveryChoices({ currency, options, value, onChange, busy, erro
         <input type="radio" name="delivery-choice" value={option.code} checked={value === option.code} onChange={() => onChange(option.code)} />
         <span><span className="shp-choice-head"><strong>{option.title}</strong><b>{option.price ? money(option.price, currency) : "Free"}</b></span>{option.notice && <small className="shp-closed">{option.notice}</small>}{value === option.code && option.description && <small>{option.description}</small>}</span>
       </label>)}
-    {Boolean(options?.pickupOnly?.length) && <p className="ms-fine">{options!.pickupOnly!.join(" and ")} can only be collected, so this whole order is a pickup. For delivery of the rest, order it separately.</p>}
+    {Boolean(options?.pickupOnly?.length) && <p className="ms-fine">{inWords(options!.pickupOnly!)} can only be collected, so this whole order is a pickup. For delivery of the rest, order it separately.</p>}
     {options && busy && <p role="status" className="ms-fine">Updating prices…</p>}
   </fieldset>;
 }

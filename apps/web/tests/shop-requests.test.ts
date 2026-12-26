@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readQuantity, requestLine, requestPath } from "../src/features/connected/shop-requests.ts";
 import { deliverySentence } from "../src/features/connected/shop-journey.ts";
+import { inWords } from "../src/features/connected/shop-delivery.ts";
 import { priceAt, shownSteps, stepWords } from "../src/features/connected/shop-steps.ts";
 
 test("the form opens with what the page before it knows", () => {
@@ -32,4 +33,7 @@ test("the last step ends where the wholesale price begins", () => {
 });
 test("nothing promises delivery of what can only be collected", () => {
   assert.equal(deliverySentence([{ store: { mode: "sell" }, pickupOnly: true }], { deliveryCountries: ["GH"], pickupEnabled: true, pickupDesk: "Desk", countries: { GH: "Ghana" }, deliveryAreas: ["Osu"] }), "");
+});
+test("names are read as a list", () => {
+  assert.deepEqual([[], ["A"], ["A", "B"], ["A", "B", "C"]].map(inWords), ["", "A", "A and B", "A, B and C"]);
 });
