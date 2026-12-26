@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 26 Dec 2026, 12:53 Ghana time (UTC)
-**Other teams' repositories last read:** 26 Dec 2026, 12:33
+**Last updated:** 26 Dec 2026, 13:09 Ghana time (UTC)
+**Other teams' repositories last read:** 26 Dec 2026, 13:09
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -179,6 +179,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **26 Dec, 13:09.** All teams read. The ERPNext team may update its staging site from about 13:30; our release 4 (pull request 334) follows its done, once the owner has said yes. Both sites healthy
 - **26 Dec, 12:53.** No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
 - **26 Dec, 12:37.** All teams read at 12:33. No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
 - **26 Dec, 12:16.** No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
