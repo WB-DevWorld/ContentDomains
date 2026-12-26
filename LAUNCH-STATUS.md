@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **26 Dec, 15:18.** Release 5 now holds the later repairs too, as one commit (9962a740, pull request 336), so staging needs one build instead of two. Independently reviewed; GitHub's checks are running and the owner's yes is asked. The shared server's order is ERPNext, the CETECH shop's dashboard, then us. Both sites healthy
 - **26 Dec, 15:18.** Release 5 (pull request 336) still waits for the owner's yes. Release 6 is tested and in its last independent look. Both sites healthy
 - **26 Dec, 14:49.** Release 5 (pull request 336, commit 5aaeb26) is green on GitHub and reviewed; it waits only for the owner's yes and a turn on the shared server. Release 6 is being prepared: the shop's pages, bag and checkout no longer wait for a shop that stays silent, and repairs to requests to purchasing, which stay switched off until then. Both sites healthy
 - **26 Dec, 14:31.** All teams read. The shared server is in use: the CETECH shop's dashboard until about 14:55, then AccessLobby's install. Release 5 (pull request 336) follows once the owner has said yes. Both sites healthy
