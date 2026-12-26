@@ -400,9 +400,10 @@ export type ShopOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: ()
 /**
  * How a store's list is read. Checkout wants it at most a minute old; pages would rather answer at once.
  * A redirect store sells nothing here, so nobody waits long for it except on its own product's page.
+ * That short wait is 'brief'. 'browse' is for pages that only list products, which skip it after a wait in vain.
  * The worker, which keeps nobody waiting, reads 'every' store afresh: a notice must not rest on an old list.
  */
-type Reading = 'every' | 'fresh' | 'stale' | 'browse';
+type Reading = 'every' | 'fresh' | 'stale' | 'brief' | 'browse';
 /** A list this old is still shown while a new one is fetched. Checkout and Medusa check the price again. */
 const STALE_MS = 10 * 60_000;
 /** After a store fails, pages leave it alone this long instead of each waiting for it. */
@@ -419,6 +420,8 @@ export class ShopService implements OnApplicationBootstrap {
   /** One read of a store at a time, shared by everyone who needs it, and when it last failed. */
   private readonly storeReads = new Map<string, Promise<{ products: Product[]; ok: boolean }>>();
   private readonly storeFailed = new Map<string, number>();
+  /** When a store last kept someone waiting in vain, until it answers. */
+  private readonly storeLate = new Map<string, number>();
   private readonly browseWaitMs: number;
   /** M-151: delivery prices by basket, and the email each open MoMo order was placed with. Memory only. */
   private readonly quotes = new Map<string, { at: number; answer: Promise<{ shipping: ShippingOption[]; momo: boolean; goods: number | null; lines: { productId: string; quantity: number; amount: number }[] | null }> }>();
@@ -476,7 +479,7 @@ export class ShopService implements OnApplicationBootstrap {
     const standing = await this.storeBilling.standings();
     const stores = this.stores().filter((s) => standing.get(s.key)?.listed !== false);
     const wanted = medusaStoreKey(productId) ?? WOO_STORE_PRODUCT_ID.exec(productId)?.[1];
-    const [own, ...others] = await Promise.all([this.ownProducts(currency), ...stores.map((store) => this.storeProducts(store, store.mode === 'redirect' && store.key !== wanted && reading !== 'every' ? 'browse' : reading, currency))]);
+    const [own, ...others] = await Promise.all([this.ownProducts(currency), ...stores.map((store) => this.storeProducts(store, store.mode === 'redirect' && store.key !== wanted && reading !== 'every' && reading !== 'browse' ? 'brief' : reading, currency))]);
     const down = [...(own.down ?? []), ...stores.filter((_, index) => !others[index]!.ok).map((store) => store.key)];
     if (!stores.length) return { ...own, down };
     // A linked store that is not Medusa has one list, in its own currency: in dollars, only what is in dollars.
@@ -497,6 +500,8 @@ export class ShopService implements OnApplicationBootstrap {
    * M-117: one connected store's products, cached for a minute. Sell stores list nothing while payments are off.
    * One slow store never holds a page up: with a recent list the page gets that at once while a new one is
    * fetched, and without one it waits a few seconds, then goes on without the store and says so.
+   * After a wait in vain or a failure, pages that list products do not wait for it again: it is asked in the
+   * background until it answers, or until that is 10 minutes ago (EA-175).
    */
   private async storeProducts(store: ConnectedStore, reading: Reading, currency: ShopCurrency): Promise<{ products: Product[]; ok: boolean }> {
     const key = listKey(store, currency);
@@ -508,15 +513,17 @@ export class ShopService implements OnApplicationBootstrap {
     const failedAt = this.storeFailed.get(key);
     const resting = failedAt !== undefined && Date.now() - failedAt < STORE_REST_MS;
     if (resting) return { products: cached?.products ?? [], ok: false };
-    // A store that failed last time is asked again behind the page: nobody browsing waits for it, however old its list.
-    const away = reading === 'browse' && failedAt !== undefined;
-    if (away || (cached && age < STALE_MS)) {
+    if (cached && age < STALE_MS) {
       void this.readStore(store, currency);
-      return { products: cached?.products ?? [], ok: failedAt === undefined };
+      return { products: cached.products, ok: failedAt === undefined };
+    }
+    if (reading === 'browse' && Date.now() - Math.max(failedAt ?? 0, this.storeLate.get(key) ?? 0) < STALE_MS) {
+      void this.readStore(store, currency);
+      return { products: cached?.products ?? [], ok: false };
     }
     const read = this.readStore(store, currency);
     let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<{ products: Product[]; ok: boolean }>((resolve) => { timer = setTimeout(() => resolve({ products: cached?.products ?? [], ok: false }), reading === 'stale' ? 5 * this.browseWaitMs : this.browseWaitMs); });
+    const late = new Promise<{ products: Product[]; ok: boolean }>((resolve) => { timer = setTimeout(() => { this.storeLate.set(key, Date.now()); resolve({ products: cached?.products ?? [], ok: false }); }, reading === 'stale' ? 5 * this.browseWaitMs : this.browseWaitMs); });
     return Promise.race([read, late]).finally(() => clearTimeout(timer));
   }
 
@@ -529,6 +536,7 @@ export class ShopService implements OnApplicationBootstrap {
     const read = this.fetchStore(store, currency).then((products) => {
       this.storeCache.set(key, { at: Date.now(), products });
       this.storeFailed.delete(key);
+      this.storeLate.delete(key);
       if (Date.now() - started > SLOW_STORE_MS) logEvent({ level: 'warn', event: 'shop_store_slow', store: store.key, durationMs: Date.now() - started });
       return { products, ok: true };
     }).catch((error: unknown) => {

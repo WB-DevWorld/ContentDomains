@@ -45,6 +45,40 @@ test('a page goes on without a store that has never answered, and gets it once i
   assert.deepEqual(later.down, []);
 });
 
+test('a store that stays silent makes one page wait, not every page (EA-175)', async () => {
+  const { state, service, names } = shop();
+  state.hold = true;
+  await service.products('browse');
+  // One page waits 30 ms here, so 20 ms tells the two apart.
+  const next = await Promise.race([service.products('browse'), new Promise((resolve) => setTimeout(() => resolve('waited'), 20))]) as any;
+  assert.notEqual(next, 'waited');
+  assert.deepEqual(names(next), ['quick']); assert.deepEqual(next.down, ['slow']);
+  assert.equal(state.reads, 1);
+  state.release(); await tick(); await tick(); await tick();
+  assert.deepEqual(names(await service.products('browse')), ['quick', 'slow'], 'back as soon as it answers');
+});
+
+test('saving a product still waits a moment for its store, and an old failure is forgotten (EA-175)', async () => {
+  const { state, service, names } = shop();
+  let now = Date.now();
+  const clock = mock.method(Date, 'now', () => now);
+  try {
+    state.fail = true;
+    await service.products('browse');
+    now += 21_000; state.fail = false;
+    assert.deepEqual(names(await service.products()), ['quick', 'slow'], 'the read behind saving a product gets the answer');
+    now += 11 * 60_000; state.fail = true;
+    await service.products('browse');
+    now += 21_000; state.fail = false; state.price = '1500';
+    assert.equal((await service.products('brief')).products.find((p: any) => p.store.key === 'slow')!.price, 15, 'asking the shop is not judged by the old list');
+    now += 11 * 60_000; state.fail = true;
+    await service.products('browse');
+    now += 3 * 3_600_000; state.fail = false; state.price = '2000';
+    const page = await service.products('browse');
+    assert.equal(page.products.find((p: any) => p.store.key === 'slow')!.price, 20, 'a page hours later gets the new list, not the old one');
+  } finally { clock.mock.restore(); }
+});
+
 test('a recent list is shown at once while a new one is fetched, and a fresh read waits for the new one', async () => {
   const { state, service } = shop();
   const start = Date.now(); let now = start;

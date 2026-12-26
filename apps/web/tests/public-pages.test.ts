@@ -136,7 +136,7 @@ test("the first photo is not kept waiting: a phone takes the small file, and wha
   for (const file of ["Discussion.tsx", "Offerings.tsx", "Reviews.tsx", "ProfilePortfolio.tsx"]) assert.doesNotMatch(read("src/features/connected/" + file), /^import .*"\.\/(?:Moderation|OwnOfferings|BookingSchedule)";/m, file);
   // A part that fails to load must not take the page with it, as next/dynamic does.
   for (const file of ["Post.tsx", "Offerings.tsx", "OwnOfferings.tsx", "StaffModeration.tsx"]) assert.doesNotMatch(read("src/features/connected/" + file), /next\/dynamic/, file);
-  assert.match(read("src/features/connected/lazy-part.tsx"), /\(\) => setMissed\(true\)/);
+  assert.match(read("src/features/connected/lazy-part.tsx"), /setState\("missed"\); reportCaughtError\(error\)/);
   assert.match(read("src/features/connected/StaffModeration.tsx"), /capabilities\.editorialReview === true \? <Panel/);
 });
 
