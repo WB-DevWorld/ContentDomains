@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 26 Dec 2026, 01:45 Ghana time (UTC)
-**Other teams' repositories last read:** 26 Dec 2026, 01:32
+**Last updated:** 26 Dec 2026, 02:01 Ghana time (UTC)
+**Other teams' repositories last read:** 26 Dec 2026, 02:02
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **26 Dec, 02:01.** Release 4 now holds product words and pictures (331), faster photos (332), repairs to alerts and the merge check (333) and the name fix. All API, web and browser journey tests passed on the joined code before the last small merge-check repair, whose own tests pass. Booking reminders (330) still to join. AccessLobby confirms every sign-in carries a name. Both sites healthy
 - **26 Dec, 01:45.** Release 4 is being joined: product words and pictures chosen for Matlao (331) and never showing an email address as a name are in; faster photos (332), small alert repairs (333) and booking reminders (330) are in review. GitHub's merge check starts again by itself since release 3. Both sites healthy
 - **26 Dec, 01:39.** **Release 3 is on staging** (eada998, since 01:38): places in every country, days without delivery, WhatsApp after an order or a booking, erasing of deleted text, alerts and recovery, readable FLAIROC descriptions, weekly staff figures. Checked signed out: twelve pages without errors, 47 of 50 test searches useful. Not checked yet: signed-in use, the worker, and the server itself. Release 4 is being joined, for one build before 08:00. AccessLobby: our answer on usernames is on its issue 377
 - **26 Dec, 01:31.** Release 3 (eada998): the tests, browser tests and code scan passed on main; GitHub builds the containers now. All teams' repositories read. Both sites healthy
