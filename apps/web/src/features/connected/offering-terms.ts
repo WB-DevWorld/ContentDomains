@@ -5,7 +5,9 @@ export const PRICE_UNCLEAR = "Write the price like 320, 45.50 or 1,250. Use a fu
 
 /** Turns the form's price and time into the API's fields (M-081), or explains what is wrong. */
 export function offeringTerms(price: string, hours: string, minutes: string): { priceMinor: number | null; priceCurrency?: string; durationMinutes: number | null } | string {
-  const cleanPrice = price.replace(/\s/gu, "").replace(/^GH[S₵¢]?/iu, "");
+  const typed = price.trim().replace(/^GH[S₵¢]?\s*/iu, "");
+  // A space, like a comma, may only separate thousands: "12 50" is not 1,250.
+  const cleanPrice = /^\d{1,3}(\s\d{3})+(\.\d*)?$/u.test(typed) ? typed.replace(/\s/gu, "") : typed;
   let priceMinor: number | null = null;
   if (cleanPrice) {
     priceMinor = typedMinor(cleanPrice, "GHS");

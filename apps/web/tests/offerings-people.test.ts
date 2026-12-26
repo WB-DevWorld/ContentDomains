@@ -126,10 +126,10 @@ test("on phones the own profile's invite box takes the full row, so /me/ never s
   assert.ok(profile.includes(".ct-portfolio-head .ct-invite-nudge { grid-column: 1 / -1;"));
 });
 
-test("a price typed with a comma is read right or refused, never a hundred times too high (M-188)", () => {
+test("a price typed with a comma or a space is read right or refused, never a hundred times too high (M-188)", () => {
   const minor = (price: string) => { const terms = offeringTerms(price, "", ""); return typeof terms === "string" ? terms : terms.priceMinor; };
-  for (const [typed, expected] of [["320", 32000], ["45.50", 4550], ["45.", 4500], ["1,250", 125000], ["1,250.50", 125050], ["1 250", 125000], ["GHS 1,250", 125000], ["GH₵320", 32000], ["GH¢ 12.50", 1250], ["", null], ["1,000,000", 100000000]] as const) assert.equal(minor(typed), expected, typed);
-  for (const typed of ["12,50", "1,5", "12,500,5", "1.250,00", "1,25", "abc", "-5", "12.505"]) assert.equal(minor(typed), PRICE_UNCLEAR, typed);
+  for (const [typed, expected] of [["320", 32000], ["45.50", 4550], ["45.", 4500], ["1,250", 125000], ["1,250.50", 125050], ["1 250", 125000], ["12 500.50", 1250050], [" 320 ", 32000], ["GHS 1,250", 125000], ["GH₵320", 32000], ["GH¢ 12.50", 1250], ["", null], ["1,000,000", 100000000]] as const) assert.equal(minor(typed), expected, typed);
+  for (const typed of ["12,50", "1,5", "12 50", "1 5", "GHS 12 50", "1 250,50", "12,500,5", "1.250,00", "1,25", "abc", "-5", "12.505"]) assert.equal(minor(typed), PRICE_UNCLEAR, typed);
   assert.equal(minor("1,000,001"), "Enter a price up to GHS 1,000,000.");
   assert.deepEqual(offeringTerms("12.50", "1", "30"), { priceMinor: 1250, priceCurrency: "GHS", durationMinutes: 90 });
 });

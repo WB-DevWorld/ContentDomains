@@ -127,7 +127,6 @@ const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS ac
   'JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id ' +
   'WHERE s.token_hash=$1 AND (NOT a.managed OR EXISTS(SELECT 1 FROM staff_roles r WHERE r.identity_id=s.identity_id AND r.role=\'account_manager\'))';
 
-// A person's sign-ins ($1) that still work or could quietly come back; mirrors quietReturnPossible.
 /**
  * How long a started sign-in waits for the person to come back (M-188). Signing in or joining may
  * include opening AccessLobby's confirmation email, whose link works for 30 minutes, after filling
@@ -135,6 +134,7 @@ const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS ac
  */
 const SIGN_IN_WAIT_SECONDS = 45 * 60;
 const CHECK_WAIT_SECONDS = 10 * 60;
+// A person's sign-ins ($1) that still work or could quietly come back; mirrors quietReturnPossible.
 const OPEN_SIGN_IN = 'identity_id=$1 AND revoked_at IS NULL AND COALESCE(absolute_expires_at,LEAST(expires_at,receipt_expires_at))>now()';
 
 /** Renewal starts this long before a token runs out. Five minutes, not 90 seconds, so a
