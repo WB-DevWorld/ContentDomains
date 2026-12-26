@@ -70,7 +70,7 @@ export class ProductRequests {
     let short = false;
     if (body.productId !== undefined && body.productId !== null) {
       if (!isProductId(body.productId)) throw new BadRequestException('Choose a product.');
-      const { products, down } = await this.shop.products('browse');
+      const { products, down } = await this.shop.products('brief');
       const item = itemOf(products, body.productId);
       if (!item && down.includes(storeOf(body.productId))) throw new ServiceUnavailableException('This product’s shop can’t be reached just now. Please try again.');
       if (!item) throw new NotFoundException('This product is no longer in the shop. Describe it in words instead.');
