@@ -45,11 +45,13 @@ test('a maker removes a wrong upload from the post, and an older one from the li
   const [window] = await Promise.all([page.waitForEvent('popup'), older.getByRole('button', { name: 'Enter password' }).click()]);
   await window.getByLabel('Who is signing in?').fill(maker);
   await window.getByRole('button', { name: 'Continue' }).click();
+  await expect(older.getByText('You’re signed in again.')).toBeVisible();
+  await older.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByText('right.jpg was deleted.')).toBeVisible();
   expect(await statusOf('right.jpg')).toBe('deleted');
 });
 
-// A question left open is not an order: only the password entered for a file deletes that file.
+// A question left open is not an order: a sign-in alone never deletes a file.
 test('a password entered for something else deletes nothing', async ({ open }) => {
   const maker = unique('Akos Maker');
   const page = await open(maker, '/library/');
@@ -71,14 +73,17 @@ test('a password entered for something else deletes nothing', async ({ open }) =
   const [window] = await Promise.all([page.waitForEvent('popup'), two.getByRole('button', { name: 'Enter password' }).click()]);
   await window.getByLabel('Who is signing in?').fill(maker);
   await window.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByText('two.jpg was deleted.')).toBeVisible();
-  // The other question is asked anew, and nothing else has gone.
+  // Both questions are asked anew; only the one answered deletes its file.
   await expect(one.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+  await two.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('two.jpg was deleted.')).toBeVisible();
   expect(await left()).toEqual(['one.jpg', 'three.jpg']);
 
-  // A sign-in in another tab, for its own reasons.
+  // The password window is closed again, and later there is a sign-in in another tab for its own reasons.
   await db.query('UPDATE auth_sessions SET provider_auth_time=provider_auth_time-86400 WHERE active_account_id=$1', [accountId]);
   const three = await ask('three.jpg');
+  const [closed] = await Promise.all([page.waitForEvent('popup'), three.getByRole('button', { name: 'Enter password' }).click()]);
+  await closed.close();
   const other = await page.context().newPage();
   await signIn(other, maker);
   await other.close();

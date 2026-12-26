@@ -335,6 +335,8 @@ function StudioContent() {
   // A wrong file goes from here, without a visit to the library (M-186).
   const [removing, setRemoving] = useState("");
   const [deletedNote, setDeletedNote] = useState("");
+  const narrationRef = useRef(narrationId);
+  narrationRef.current = narrationId;
   const pickHeading = useRef<HTMLSpanElement>(null);
   function keepFile(id: string) {
     setRemoving("");
@@ -343,7 +345,9 @@ function StudioContent() {
   function fileDeleted(item: MediaItem) {
     setRemoving("");
     setMediaIds(ids => ids.filter(id => id !== item.id));
-    if (item.id === narrationId) {
+    setArrivals(waiting => waiting.filter(arrival => arrival.item.id !== item.id));
+    // Another recording may have been chosen while this one was being deleted.
+    if (item.id === narrationRef.current) {
       setNarrationId("");
       // The exact words belonged to that recording and must not be shown with the next one.
       changeDetails({ transcript: "" });
