@@ -59,7 +59,7 @@ const fetcher = async (url: string, init: any = {}) => {
   return new Response('missing', { status: 404 });
 };
 const env = { MATLAO_BILLING_MODE: 'test', APP_ORIGIN: 'https://staging.example.test', MATLAO_SHOP_STORES: JSON.stringify([{ key: 'cetech', kind: 'medusa', mode: 'sell', label: 'CETECH', url: 'https://cetech.example.test', publishableKey: 'pk_0123456789abcdef0123' }]) };
-const shop: any = new ShopService(database as any, null, { env, fetcher: fetcher as any });
+const shop: any = new ShopService(database as any, null, { env, fetcher: fetcher as any }); shop.soldOutPauseMs = 5;
 const row = async (id: string) => (await sql.query('SELECT * FROM shop_orders WHERE id=$1', [id])).rows[0] as any;
 const notices = async (account: any) => (await sql.query('SELECT title FROM notifications WHERE account_id=$1 ORDER BY created_at,title', [account.accountId])).rows.map((r: any) => r.title);
 const age = (id: string, hours: number) => sql.query(`UPDATE shop_orders SET created_at=now()-($2::int*interval '1 hour'),updated_at=now()-interval '5 minutes' WHERE id=$1`, [id, hours]);
@@ -343,6 +343,14 @@ test('M-187: sold out while the member was paying: nobody is asked to pay again,
   const late = await ordered(pickup); soldOut.add(late.cart); await age(late.id, 25); await sql.query("UPDATE shop_orders SET updated_at=now()-interval '2 minutes' WHERE id=$1", [late.id]);
   await shop.pollMedusa(); const closed = await row(late.id);
   assert.equal(closed.stage, 'cancelled'); assert.match(closed.note, /refund you in full/); assert.equal((await shop.adminOrder(staff, late.id)).order.task, 'person');
+});
+
+test('M-187: goods held for a moment by another payment are not sold out', async () => {
+  const o = await ordered(pickup); soldOut.add(o.cart); leftUnpaid.add(o.cart); shop.soldOutPauseMs = 300;
+  setTimeout(() => soldOut.delete(o.cart), 30);
+  await shop.completeMedusa(o.id); shop.soldOutPauseMs = 5;
+  assert.equal((await row(o.id)).payment_refusal, null);
+  assert.equal((await sql.query('SELECT 1 FROM notifications WHERE event_key=$1', ['shop:refused:' + o.id])).rows.length, 0);
 });
 
 test('M-187: a declined card or a fault at Medusa is never called sold out', async () => {

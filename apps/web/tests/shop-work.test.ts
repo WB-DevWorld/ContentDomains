@@ -39,6 +39,8 @@ test("every task says what to do, and every press says first what it does", () =
     else assert.ok(work.open || more.stage === "cancelled" || /Paystack/.test(work.title) || more.backend === "woocommerce", "the way on is outside Matlao and named");
   }
   for (const stage of ["awaiting-payment", "quote-ready", "delivery-due", "dispatched", "collected", "refunded", "cancelled"]) { const work = orderWork(order({ stage })); assert.ok(work.how.length && !work.act, stage); }
+  assert.match(orderWork(order({ task: "person", stage: "needs-review" })).how.join(" "), /already have refunded this payment there/);
+  assert.doesNotMatch(orderWork(order({ task: "person", stage: "needs-review", payment: "momo" })).how.join(" "), /Paystack/);
   const soldOut = orderWork(order({ task: "person", stage: "awaiting-payment", paymentRefusal: "Not enough stock available for item iitem_1" }));
   assert.match(soldOut.how[0]!, /sold out while Ama was paying/); assert.doesNotMatch(soldOut.how.join(" "), /iitem/);
   assert.match(orderWork(order({ task: "refund", stage: "refund-pending", refund: 12.5 })).title, /GHS 12\.50/);

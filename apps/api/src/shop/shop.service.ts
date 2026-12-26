@@ -434,6 +434,8 @@ export class ShopService implements OnApplicationBootstrap {
   /** M-151: delivery prices by basket, and the email each open MoMo order was placed with. Memory only. */
   private readonly quotes = new Map<string, { at: number; answer: Promise<{ shipping: ShippingOption[]; momo: boolean; goods: number | null; lines: { productId: string; quantity: number; amount: number }[] | null }> }>();
   private readonly momoEmails = new Map<string, string>();
+  /** How long Medusa gets before "sold out" is asked about again (M-187). */
+  private readonly soldOutPauseMs: number = 2_000;
   /** M-151: when the worker first saw a MoMo order confirmed without its money, or unknown to Medusa. */
   private readonly momoDoubts = new Map<string, { of: 'unknown' | 'unfunded'; at: number }>();
   // M-073/M-074: the FLAIROC source and commerce events, shared with the commerce module.
@@ -1055,7 +1057,14 @@ export class ShopService implements OnApplicationBootstrap {
     const medusa = this.medusaFor(this.store(row.store));
     if (!medusa) return late ? 'not_found' : 'unavailable';
     let result: Awaited<ReturnType<MedusaClient['complete']>>;
-    try { result = await medusa.complete(row.medusa_cart_id); } catch { return 'unavailable'; }
+    try {
+      result = await medusa.complete(row.medusa_cart_id);
+      // Medusa holds the goods for a moment while it checks someone else's payment, so "sold out" counts only when it says so twice.
+      if (!late && !row.payment_refusal && result.refused && goodsGone(result.error)) {
+        await new Promise((resolve) => setTimeout(resolve, this.soldOutPauseMs));
+        result = await medusa.complete(row.medusa_cart_id);
+      }
+    } catch { return 'unavailable'; }
     if (!result.order) {
       // Sold out after the member paid, for example: Medusa stops before it asks Paystack, so staff look.
       if (late && !result.busy) await this.db.query('UPDATE shop_orders SET payment_refusal=$2 WHERE id=$1', [row.id, result.refused ? (result.error ?? 'No reason given.').slice(0, 300) : null]);
