@@ -40,9 +40,9 @@ test('a maker removes a wrong upload from the post, and an older one from the li
   await page.getByRole('button', { name: 'Delete right.jpg' }).click();
   const older = page.getByRole('group', { name: 'Delete right.jpg' });
   await older.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(older.getByRole('button', { name: 'Enter password' })).toBeInViewport();
+  await expect(older.getByRole('button', { name: 'Confirm it’s you' })).toBeInViewport();
   expect(await statusOf('right.jpg')).not.toBe('deleted');
-  const [window] = await Promise.all([page.waitForEvent('popup'), older.getByRole('button', { name: 'Enter password' }).click()]);
+  const [window] = await Promise.all([page.waitForEvent('popup'), older.getByRole('button', { name: 'Confirm it’s you' }).click()]);
   await window.getByLabel('Who is signing in?').fill(maker);
   await window.getByRole('button', { name: 'Continue' }).click();
   await expect(older.getByText('You’re signed in again.')).toBeVisible();
@@ -65,12 +65,12 @@ test('a password entered for something else deletes nothing', async ({ open }) =
     await page.getByRole('button', { name: 'Delete ' + name }).click();
     const question = page.getByRole('group', { name: 'Delete ' + name });
     await question.getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect(question.getByRole('button', { name: 'Enter password' })).toBeVisible();
+    await expect(question.getByRole('button', { name: 'Confirm it’s you' })).toBeVisible();
     return question;
   };
   const one = await ask('one.jpg');
   const two = await ask('two.jpg');
-  const [window] = await Promise.all([page.waitForEvent('popup'), two.getByRole('button', { name: 'Enter password' }).click()]);
+  const [window] = await Promise.all([page.waitForEvent('popup'), two.getByRole('button', { name: 'Confirm it’s you' }).click()]);
   await window.getByLabel('Who is signing in?').fill(maker);
   await window.getByRole('button', { name: 'Continue' }).click();
   // Both questions are asked anew; only the one answered deletes its file.
@@ -82,7 +82,7 @@ test('a password entered for something else deletes nothing', async ({ open }) =
   // The password window is closed again, and later there is a sign-in in another tab for its own reasons.
   await db.query('UPDATE auth_sessions SET provider_auth_time=provider_auth_time-86400 WHERE active_account_id=$1', [accountId]);
   const three = await ask('three.jpg');
-  const [closed] = await Promise.all([page.waitForEvent('popup'), three.getByRole('button', { name: 'Enter password' }).click()]);
+  const [closed] = await Promise.all([page.waitForEvent('popup'), three.getByRole('button', { name: 'Confirm it’s you' }).click()]);
   await closed.close();
   const other = await page.context().newPage();
   await signIn(other, maker);

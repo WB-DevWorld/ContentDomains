@@ -95,7 +95,7 @@ function AdminCountriesContent() {
         </div>
       </section>
       <div className="ap-save"><button className="ct-button" type="submit" disabled={busy || !dirty || !currenciesValid}>{busy ? "Saving…" : "Save"}</button></div>
-      <p className="ct-admin-meta">Members who already have an account are never affected by a sign-up rule. Saving asks for your password again if you haven’t entered it recently, and is recorded under your name.{data.updatedAt ? ` Last changed ${new Date(data.updatedAt).toLocaleString()}.` : " Until you save here, Ghana uses cedis and other countries US dollars."}</p>
+      <p className="ct-admin-meta">Members who already have an account are never affected by a sign-up rule. Saving asks you to confirm it’s you if you haven’t done so recently, and is recorded under your name.{data.updatedAt ? ` Last changed ${new Date(data.updatedAt).toLocaleString()}.` : " Until you save here, Ghana uses cedis and other countries US dollars."}</p>
       {issue && <Problem message={issue} />}
       {done && <p className="ct-success-text" role="status">{done}</p>}
     </form>

@@ -33,6 +33,8 @@ function LibraryContent() {
   const [draft, setDraft] = useState("");
   const [q, setQ] = useState("");
   const [deleted, setDeleted] = useState("");
+  // A deletion gives space back even when the next page fills the list up again.
+  const [deletions, setDeletions] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const params = new URLSearchParams();
   if (kind !== "all") params.set("kind", kind);
@@ -50,7 +52,7 @@ function LibraryContent() {
   }, [pending, library.reload, status]);
   function clear() { setKind("all"); setUse("all"); setSort("newest"); setDraft(""); setQ(""); }
   return <div className="ct-page"><header className="ct-heading"><div><span className="ct-eyebrow">Media library</span><h1>A home for your media.</h1><p>Keep photos, videos and narration together, ready for your next post.</p></div><Link className="ct-button ct-button-soft" href="/studio/">Create a post</Link></header>
-    <StorageMeter revision={library.items.length} />
+    <StorageMeter revision={library.items.length + "/" + deletions} />
     <UploadPanel onUploaded={library.reload} onPending={library.reload} />
     <div className="ct-section-heading"><h2 ref={heading} tabIndex={-1}>Your files</h2><button type="button" className="ct-text-button" disabled={library.loading} onClick={library.reload}>Refresh</button></div>
     {deleted && <p className="ct-success-text ct-library-deleted" role="status">{deleted} was deleted.</p>}
@@ -64,7 +66,7 @@ function LibraryContent() {
       <label className="ct-field ct-library-select">Order<select value={sort} onChange={event => setSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
     </div>
     {filtered && <p className="ct-field-note" role="status">Showing {library.items.length}{library.nextCursor ? "+" : ""} {library.items.length === 1 ? "file" : "files"} that match. <button className="ct-text-button" type="button" onClick={clear}>Show all files</button></p>}
-    {library.loading && !library.data ? <Loading text="Opening your library…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : !library.items.length ? (filtered ? <Empty title="No files match."><p>Try another type, use or name.</p><button className="ct-button" type="button" onClick={clear}>Show all files</button></Empty> : <Empty title="Keep the details you love."><p>Add your first photo, clip or spoken explanation above.</p></Empty>) : <><div className="ct-library-grid">{library.items.map(item => <MediaTile key={item.id} item={item} onRecovered={library.reload} onDeleted={() => { setDeleted(item.fileName || "Your file"); library.reload(); heading.current?.focus(); }} onPrivacyChanged={library.reload} />)}</div>
+    {library.loading && !library.data ? <Loading text="Opening your library…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : !library.items.length ? (filtered ? <Empty title="No files match."><p>Try another type, use or name.</p><button className="ct-button" type="button" onClick={clear}>Show all files</button></Empty> : <Empty title="Keep the details you love."><p>Add your first photo, clip or spoken explanation above.</p></Empty>) : <><div className="ct-library-grid">{library.items.map(item => <MediaTile key={item.id} item={item} onRecovered={library.reload} onDeleted={() => { setDeleted(item.fileName || "Your file"); setDeletions(count => count + 1); library.reload(); heading.current?.focus(); }} onPrivacyChanged={library.reload} />)}</div>
       <MorePosts nextCursor={library.nextCursor} more={library.more} busy={library.loading || library.moreBusy} error={library.moreError} count={library.items.length} label="Show more files" noun={["file", "files"]} /></>}
   </div>;
 }
@@ -236,7 +238,7 @@ type Usage = { plan: string; managed: boolean; usedBytes: number; allowanceBytes
 const formatBytes = (bytes: number) => bytes >= 1024 ** 3 ? (bytes / 1024 ** 3).toLocaleString(undefined, { maximumFractionDigits: 1 }) + " GB" : Math.max(0, Math.round(bytes / 1024 ** 2)).toLocaleString() + " MB";
 
 /** Storage used against the plan's allowance (M-095). Near the limit it offers more space. */
-function StorageMeter({ revision }: { revision: number }) {
+function StorageMeter({ revision }: { revision: string }) {
   const { session } = useSession();
   const usage = useResource<Usage>("/api/media/usage", (session?.account.id ?? "") + ":" + revision);
   const data = usage.data;

@@ -2440,3 +2440,14 @@ The owner asked for everything that does not need them to be finished. These are
 - **A deleted recording** also leaves the recorder, and the exact words typed for it are cleared.
 - **Unchanged.** A file on a post stays until that post is deleted. Deleting does not release storage (EA-178).
 - **Evidence.** `apps/api/test/media.integration.test.ts`, `tests/journeys/remove.spec.ts` and `recording.spec.ts`, EA-177. Not checked on staging.
+
+### M-186 addendum · 26 December 2026 · Deleting a file gives its storage back
+
+**Authority:** the owner, 26 December 2026: "yes fix it", about storage not being given back (EA-178), and "your rule is fine", about deleting an unused file from the last 24 hours without a password.
+
+- **Decision.** A deleted file stops counting towards the account's storage at once, in the library's meter and in the limit for new uploads. Files deleted earlier stop counting too, without a migration. Failed and unfinished uploads still count until they are deleted, because their bytes may be stored.
+- **Alternative.** Waiting until the file store confirms was not chosen: people would delete and still be told they are full. Failed deletions there are recorded and tried again (M-071).
+- **Limit.** The hourly and daily upload limits (M-065) still hold back uploading and deleting in a loop. The address given for an upload works for 10 minutes, so that place is cleared again after it ends.
+- **Also repaired,** from the last review of pull request 340: the words typed for a deleted recording leave the saved draft, and a draft that opens after a deletion can't bring the file back.
+- **Words, not rules.** The owner asked what someone who signs in to AccessLobby with a passkey does here. The check (M-045) only needs a sign-in made just now, so a passkey passes too, but Matlao said "Enter your password". It now says "Confirm it's you", with a password or passkey, everywhere (EA-179). Read in AccessLobby's sign-in setup and Keycloak 26.8.4's source; not tried with a real passkey.
+- **Evidence.** `apps/api/test/media.integration.test.ts`, `tests/journeys/remove.spec.ts`. Not checked on staging.

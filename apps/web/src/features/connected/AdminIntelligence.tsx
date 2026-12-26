@@ -109,7 +109,7 @@ function SettingsForm({ data, reload }: { data: View; reload: () => void }) {
       <small className="ap-hint">No VAT or levies are added until the tax review decides how they apply. Each invoice keeps the seller block it was issued with.</small>
     </section>
     <div className="ap-save"><button className="ct-button" type="submit" disabled={busy || !dirty}>{busy ? "Saving…" : "Save plans and invoice details"}</button></div>
-    <p className="ct-admin-meta">Saving asks for your password again if you haven’t entered it recently, and is recorded under your name.{data.updated ? ` Last changed ${new Date(data.updated.at).toLocaleString()}.` : " Until you save here, the defaults from the monetisation strategy apply."}</p>
+    <p className="ct-admin-meta">Saving asks you to confirm it’s you if you haven’t done so recently, and is recorded under your name.{data.updated ? ` Last changed ${new Date(data.updated.at).toLocaleString()}.` : " Until you save here, the defaults from the monetisation strategy apply."}</p>
     {issue && <Problem message={issue} />}
     {done && <p className="ct-success-text" role="status">{done}</p>}
   </form>;

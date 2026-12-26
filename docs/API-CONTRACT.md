@@ -121,9 +121,9 @@ qualification, original absolute deadline, one-use credential claims and fallbac
   recording that has arrived, also while it is still being checked (M-186: the
   check is stopped). An upload that has not arrived returns 409. A narration whose post is processing, in review
   or published returns 409 narration_in_use: delete the post first. The asset is
-  kept as a deleted record for ownership and quota history, its stored files are
-  removed, and it never plays, lists or attaches again. Its storage charge is
-  not yet released.
+  kept as a deleted record for ownership history, its stored files are
+  removed, and it never plays, lists or attaches again. It stops counting towards
+  the account's storage at once (EA-178).
 - Narration playback is offered without a download control and the signed
   rendition is served inline. A browser can still capture what it plays.
 - Staff review adds reviewPostId to the media URL. It still requires a current

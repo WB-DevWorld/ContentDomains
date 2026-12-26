@@ -138,7 +138,7 @@ function TierForm({ view, onSaved }: { view: TierView; onSaved: () => void }) {
           {extras.map(p => <td key={p.part}><input type="checkbox" aria-label={`${p.label} on ${plan}`} disabled={!draft[plan].longest} checked={draft[plan].parts.includes(p.part)} onChange={e => toggle(plan, p.part, e.target.checked)} /></td>)}
         </tr>)}</tbody>
       </table></div>
-      <p className="ct-admin-meta">Each plan must keep everything the plan below it has. A plan with Insights always shows views, visits, likes, saves, comments and followers. Saving asks for your password again if you haven’t entered it recently.</p>
+      <p className="ct-admin-meta">Each plan must keep everything the plan below it has. A plan with Insights always shows views, visits, likes, saves, comments and followers. Saving asks you to confirm it’s you if you haven’t done so recently.</p>
       <button className="ct-button" type="submit" disabled={busy || !dirty}>{busy ? "Saving…" : "Save tiers"}</button>
       {dirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setDraft(initial)}>Undo changes</button>}
       {view.custom && !dirty && <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void send({ reset: true }, "Back to the default tiers.")}>Use the defaults</button>}
