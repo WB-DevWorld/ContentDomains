@@ -60,10 +60,10 @@ export function profileFacts(profile: PublicProfile, offerings: Offering[], orig
   });
 }
 
-export type ProductForFacts = { id: string; title: string; description?: string; price: number; currency: string; stock: number; image: string | null; images?: { src: string }[]; sku?: string | null; variable?: boolean; sample?: boolean; canBuy?: false };
+export type ProductForFacts = { id: string; title: string; description?: string; price: number; currency: string; stock: number; image: string | null; images?: { src: string }[]; sku?: string | null; variable?: boolean; sample?: boolean; canBuy?: false; askFirst?: true };
 /** Null for a sample product and for one nobody sells: a price for it would not be true. */
 export function productFacts(product: ProductForFacts, origin: string, path: string): Facts | null {
-  if (product.sample || product.canBuy === false) return null;
+  if (product.sample || product.canBuy === false || product.askFirst) return null;
   const availability = `${CONTEXT}/${product.stock > 0 ? "InStock" : "OutOfStock"}`;
   const images = product.images?.length ? product.images.map(image => image.src) : product.image ? [product.image] : [];
   return known({

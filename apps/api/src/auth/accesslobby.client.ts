@@ -22,7 +22,8 @@ interface Discovery {
 }
 /** The name of somebody whose sign-in brings no name that others may see. */
 export const NO_NAME = 'Matlao member';
-const EMAIL_IN_TEXT = /[^\s@]@[^\s@]/;
+/** Checked on the whole text, before it is cut, and past invisible characters and full-width signs. */
+const holdsEmail = (value: string) => /[^\s@]@[^\s@]/.test(value.normalize('NFKC').replace(/\p{Cf}/gu, ''));
 export interface VerifiedLogin {
   subject: string;
   sid: string;
@@ -253,8 +254,8 @@ export class AccessLobbyClient {
     // Everyone sees this name, so an email address is never one. AccessLobby's usernames become
     // email addresses (its PR 399), and a person may type one as their name.
     const displayName = [id.name, id.preferred_username]
-      .map(x => typeof x === 'string' ? x.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 160) : '')
-      .find(x => x && !EMAIL_IN_TEXT.test(x.normalize('NFKC')));
+      .map(x => typeof x === 'string' ? x.replace(/[\u0000-\u001f\u007f]/g, '').trim() : '')
+      .find(x => x && !holdsEmail(x))?.slice(0, 160).trim();
     return {
       subject: id.sub, sid: id.sid, issuedAt: id.iat, expiresAt: Math.min(id.exp, access.exp),
       displayName: displayName ?? NO_NAME,

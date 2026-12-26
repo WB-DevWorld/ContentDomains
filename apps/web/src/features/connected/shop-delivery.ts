@@ -5,7 +5,7 @@ import { looksLikeWhatsapp } from "./whatsapp.ts";
 export type DeliveryKind = "same-day" | "next-day" | "station" | "delivery" | "pickup";
 export type DeliveryChoice = { code: string; kind: DeliveryKind; method: "delivery" | "pickup"; title: string; description: string; price: number; /** Coming days without this delivery, in a sentence. */ notice?: string };
 /** goods is what the shop charges for the items; null when it did not say. */
-export type CheckoutOptions = { options: DeliveryChoice[]; momo: boolean; goods?: number | null; lines?: { productId: string; quantity: number; amount: number }[] | null };
+export type CheckoutOptions = { options: DeliveryChoice[]; momo: boolean; goods?: number | null; lines?: { productId: string; quantity: number; amount: number }[] | null; /** M-184: what can only be collected, which makes the order a pickup. */ pickupOnly?: string[] };
 
 /**
  * M-158: what a bag line costs. The shop's own amount wins over the number times the listed price,

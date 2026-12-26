@@ -10,6 +10,7 @@ import { IntelligenceService } from './intelligence/intelligence.service.js';
 import { ShopService } from './shop/shop.service.js';
 import { ShopSaves } from './shop/saves.js';
 import { ProductRequests } from './shop/product-requests.js';
+import { Purchasing } from './shop/purchasing.js';
 import { PromotionService } from './promotions/promotion.service.js';
 import { BookingService } from './bookings/booking.service.js';
 import { AdsService } from './promotions/ads.service.js';
@@ -680,6 +681,7 @@ async function runWorker() {
   const shop=new ShopService(db,billing);
   const shopSaves=new ShopSaves(db,shop);
   const productRequests=new ProductRequests(db,shop);
+  const purchasing=new Purchasing(db,productRequests);
   const promotions=new PromotionService(db,billing,null);
   const bookings=new BookingService(db,null);
   const ads=new AdsService(db);
@@ -772,6 +774,8 @@ async function runWorker() {
    ] as [string,()=>Promise<unknown>,string][])await reported(db,name,work,()=>process.stderr.write(note+'\n'));
    await shopSaves.tick().catch(()=>process.stderr.write('Saved product notices failed.\n'));
    await productRequests.tick().catch(()=>process.stderr.write('Product request notices failed.\n'));
+   // After the notices, so purchasing hears of an arrival only once its people were told (M-184).
+   await reported(db,'shop:purchasing',()=>purchasing.tick(),()=>process.stderr.write('Purchasing lines failed.\n'));
    nextBilling=Date.now()+300000;
   }
   // Finished jobs older than 30 days, hourly and in small batches. Media processing history
