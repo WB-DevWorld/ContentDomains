@@ -1,6 +1,6 @@
 # Browser journeys
 
-Five journeys that use Matlao the way people do, in a real browser at phone width ([M-176](../../docs/handoff/DECISIONS_LOG.md)). They run on every pull request as the check `journeys`. If one fails, the change is not published and does not reach staging.
+Six journeys that use Matlao the way people do, in a real browser at phone width ([M-176](../../docs/handoff/DECISIONS_LOG.md)). They run on every pull request as the check `journeys`. If one fails, the change is not published and does not reach staging.
 
 | Journey | What must work |
 | --- | --- |
@@ -8,6 +8,7 @@ Five journeys that use Matlao the way people do, in a real browser at phone widt
 | [ask](ask.spec.ts) | A member asks about a look, the maker answers in Activity, the member reads the answer |
 | [post](post.spec.ts) | A new maker uploads a photo and a voice note, publishes, and a guest can see it |
 | [book](book.spec.ts) | A client books and pays, a second client is refused the same time, the maker confirms and completes the visit |
+| [pack](pack.spec.ts) | The shop's staff start from the menu, send one order, pack and hand over the next, and find the list as they left it. Two people who press for the same order tell the member once |
 | [delete](delete.spec.ts) | A maker deletes a look, then the account, and nothing public is left |
 
 A page error or a server error (5xx) anywhere also fails the journey.
@@ -33,6 +34,8 @@ DATABASE_URL=<migrator address> node ops/migrate-and-grant.mjs
 INTERNAL_API_ORIGIN=http://127.0.0.1:3001 pnpm build
 DATABASE_URL=<runtime address> pnpm test:journeys --trace off
 ```
+
+The `pack` journey gives somebody a staff role, which the app's own login may not do. If your migrator password is not the one in `verify.yml`, set `MATLAO_JOURNEYS_OPERATOR_URL` to the migrator address.
 
 Add a name to run one, such as `pnpm test:journeys --trace off book`. After changing the app, build again: the tests open the built app. Ports 3001, 3010, 3100 and 3110 must be free. Deleting takes about a minute, because it waits for the real worker.
 

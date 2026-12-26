@@ -3,8 +3,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ScrollRow } from "../../components/ScrollRow";
-import { ADMIN_HOME, currentPage, isAdminPath, visibleGroups, type AdminGroup, type AdminPage } from "./admin-sections";
+import { ADMIN_HOME, currentPage, hasDuty, isAdminPath, visibleGroups, type AdminGroup, type AdminPage } from "./admin-sections";
 import { useResource } from "./resource";
+import type { ShopTask } from "./shop-work";
 import { useSession } from "./session";
 
 export { ADMIN_PATHS, isAdminPath } from "./admin-sections";
@@ -14,13 +15,15 @@ export { ADMIN_PATHS, isAdminPath } from "./admin-sections";
 // sidebar with every group in view; narrower screens get the current group's pages in
 // one row and an "All admin pages" panel. Queue links carry the number of items waiting.
 
+/** Each part is null for staff whose role does not cover it. */
 export type AdminSummary = {
-  review: { posts: number; reports: number; places: number; articles: number; services: number; appeals: number; total: number };
-  moderation: { total: number };
+  review: { posts: number; reports: number; places: number; articles: number; services: number; appeals: number; total: number } | null;
+  moderation: { total: number } | null;
+  shop: { orders: Record<ShopTask, number>; requests: number; total: number } | null;
 };
 type SummaryState = { data: AdminSummary | null; reload: () => void };
 const SummaryContext = createContext<SummaryState>({ data: null, reload: () => {} });
-/** Counts of work waiting for staff; null until loaded or for roles without review. */
+/** Counts of work waiting for staff; null until loaded or for roles without a queue. */
 export function useAdminSummary() { return useContext(SummaryContext); }
 
 /** Wraps every admin page: navigation beside (or above) the page, one shared summary. */
@@ -29,12 +32,12 @@ export function AdminFrame({ children }: { children: ReactNode }) {
   const { session } = useSession();
   const groups = visibleGroups(session);
   const inAdmin = isAdminPath(pathname) && groups.length > 0;
-  const review = inAdmin && !!session?.capabilities.editorialReview;
-  const summary = useResource<AdminSummary>(review ? "/api/admin/summary" : null, session?.user.id ?? "public");
+  const counted = inAdmin && (!!session?.capabilities.editorialReview || hasDuty(session, "shop.orders"));
+  const summary = useResource<AdminSummary>(counted ? "/api/admin/summary" : null, session?.user.id ?? "public");
   // Refresh the counts when staff move between admin pages, so a cleared queue updates.
   const { reload } = summary;
   const seen = useRef(pathname);
-  useEffect(() => { if (review && seen.current !== pathname) reload(); seen.current = pathname; }, [pathname, review, reload]);
+  useEffect(() => { if (counted && seen.current !== pathname) reload(); seen.current = pathname; }, [pathname, counted, reload]);
   if (!inAdmin) return <>{children}</>;
   return <SummaryContext.Provider value={{ data: summary.data, reload }}>
     <div className="ct-admin-frame">
@@ -47,7 +50,10 @@ export function AdminFrame({ children }: { children: ReactNode }) {
 function countFor(page: AdminPage, summary: AdminSummary | null) {
   if (!summary || !page.count) return 0;
   // Requests for another review are answered on the Moderation page, so they count there.
-  return page.count === "review" ? summary.review.total - summary.review.appeals : summary.moderation.total + summary.review.appeals;
+  if (page.count === "shop") return summary.shop?.total ?? 0;
+  const { review, moderation } = summary;
+  if (!review || !moderation) return 0;
+  return page.count === "review" ? review.total - review.appeals : moderation.total + review.appeals;
 }
 
 function PageLink({ page, here, summary }: { page: AdminPage; here?: string; summary: AdminSummary | null }) {

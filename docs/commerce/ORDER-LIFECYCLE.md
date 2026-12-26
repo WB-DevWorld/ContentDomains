@@ -107,7 +107,7 @@ WooCommerce owns stock. It reduces stock when an order is paid or put On hold, a
 
 ## Operator procedure
 
-**Daily, Admin › Shop › Orders that need a step.**
+**Daily, Admin › Shop › Orders** (M-185). Open an order: its page says what to do now and what the button does. The buttons are **Send the price**, **It has left the shop**, **It is ready to collect** and **It was handed over**; below they carry their earlier names.
 
 1. **Needs a delivery quote / Quote expired:** enter the amount in GHS and send. The member has `quoteValidityHours` to accept and pay.
 2. **Ready to dispatch:** confirm WooCommerce shows Processing and the note "Ready to dispatch", hand the parcel to the courier, then **Mark dispatched**.

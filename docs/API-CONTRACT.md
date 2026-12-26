@@ -465,7 +465,8 @@ since, the account was deleted, or a post's files or collection are gone. Servic
 "changed" while a later decision on the same content waits for an answer or can still be asked about (`later` in the list).
 GET /admin/summary (staff only, M-101) returns counts of work waiting for a staff
 decision, never content: {review:{posts,reports,places,articles,services,appeals,total},
-moderation:{total}}. Moderation counts items flagged or with a pending member report.
+moderation:{total}, shop:{orders:{person,momo,refund,quote,send,prepare},requests,total}}. M-185: shop is null
+without shop.orders; staff with only shop.orders get review and moderation as null. Moderation counts items flagged or with a pending member report.
 DELETE /comments/:id lets the author delete their own comment (404 for anyone
 else; 409 once Matlao removed it; repeating is harmless). The comment keeps its
 place with status "deleted" and message null, so replies stay; its open
@@ -1083,6 +1084,8 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 | `POST /api/shop/orders/:id/momo/proof` | Order owner, CSRF | M-151: the transaction ID and a PNG, JPEG or WebP screenshot, both required, passed to Medusa and not stored. JSON up to 2 MB on this path only. Answers like `GET`. |
 | `POST /api/shop/orders/:id/steps` `{action}` | Order owner, CSRF | `accept-quote` (makes the WooCommerce delivery order; 409 once the quote has expired), `decline-quote`, `switch-pickup` (409 when an item carries `no-pickup`), and after expiry `request-quote` (M-087); on simulated orders also `issue-quote`, `pay-delivery`, `confirm-refund`. Orders carry `quoteExpiresAt` and may be in stage `quote-expired` (M-087). |
 | `GET /api/admin/shop` · `PUT /api/admin/shop/settings` | Admin (settings: recent password) | Settings, catalogue source and orders; saves settings, audited `admin.shop_changed`. |
+| `GET /api/admin/shop/orders?show=&find=` | Staff with `shop.orders` | M-185: orders with their `task` (`person`, `momo`, `refund`, `quote`, `send`, `prepare` or null) and `counts` of each and of `waiting`. Without `show`: everything that has a task, longest waiting first. `show` is a task, `waiting` or `all`; `find` looks for an order number, the start of a reference or a name in all orders. At most 100. |
+| `GET /api/admin/shop/orders/:id?show=` | Staff with `shop.orders` | M-185: `{order, history: [{at, action, to, by, self}], next, medusa: {order, momo} or null}`. `next` is the next order with a task, of the kind in `show` first. |
 | `POST /api/admin/shop/orders/:id/steps` `{action, amount?}` | Admin, CSRF | `issue-quote` with an amount (also from `quote-expired`; valid for `quoteValidityHours`), `dispatch`, `collected`, and `confirm-refund` for simulated orders. |
 
 M-151: for a connected Medusa store, `POST /api/shop/checkout` also takes `deliveryOption` (a `code` from `checkout-options`), `deliveryPrice` and `total` (the prices the member saw) and `payment` (`momo`, or Paystack when absent). 409 with the bag kept when the choice is gone, its price moved, or another MoMo order is still unpaid. The same 409 carries Medusa's own sentence when it refuses manual MoMo for this basket or person (CETECH_Medusa CM-045: at most 10 pieces of one product, one unpaid MoMo order for each email or phone); the member can pay the same bag with Paystack. Orders add `deliveryOption` `{code,name}`, `payment`, `momoExpiresAt` and `momoSubmittedAt`.

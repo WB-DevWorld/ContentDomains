@@ -2427,3 +2427,17 @@ The owner asked for everything that does not need them to be finished. These are
 **Authority:** the second review of M-180.
 
 - **Decision.** The note stays while a part loads again and focus stays there, unless the person has moved on; a part that fails is sent to the error reports.
+
+## M-185 · 26 December 2026 · The shop's staff are led from one step to the next
+
+**Authority:** the owner's brief of 26 December on the staff workflow, given to the ERPNext, PIM and Bridge team: staff must see where they are, what to do now, what comes next and how to go back. That team rebuilds its own screens; this is Matlao's own part.
+
+- **What was wrong here.** Admin › Shop was one page with orders, requests, hidden products and settings under each other. Each order was a table row with one or two buttons, such as "Mark dispatched", and nothing said what they do. The Overview said "All clear" while seven orders waited, and shop staff who are not reviewers saw no counts at all.
+- **One page for each order** (`/admin/shop/order/?id=`): its way by name (Ordered, Paid, Packed, Collected), what to do now, what a press does before it is pressed, a receipt after it, who has it next, the next order that waits, what happened and who did it. The way back keeps the list, the search and the row.
+- **The server decides the task** (`apps/api/src/shop/shop-work.ts`), once, for the Overview, the menu, the list and the page. The words are in the web app's `shop-work.ts`. No new table and no saved progress: the task follows from the order itself.
+- **Four parts with their own addresses:** Orders, What members ask for, Hidden products, Settings (admins). `/admin/shop/` stays and opens the orders.
+- **Work done elsewhere is said to be elsewhere.** MoMo checks and refunds happen in Medusa; the page links there. Packing and sending may be recorded in ERPNext or Medusa and then reach Matlao by themselves; a press here still does not write back to Medusa (M-143), and the page says to record it there too.
+- **No undo.** A member is told at once when an order is ready or sent, so the page says before the press that it can't be taken back.
+- **Requests** say what to do, suggest the answer that fits and say what it does. A request counts as waiting while a person has to answer it: typed words, a business, or a line that purchasing closed.
+- **Admin stands in the phone's "More" menu too.** It was only behind the small account picture.
+- **Not in it:** a return is still made in Medusa and starts with a message to Contact; staff get no notice for a new order, only the counts; other Admin queues keep their pages.
