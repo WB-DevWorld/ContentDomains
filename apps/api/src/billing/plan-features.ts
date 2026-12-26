@@ -13,7 +13,7 @@ const first = (test: (plan: Plan) => boolean): Plan | null => ORDER.find(test) ?
 
 export type PlanFeature = { key: string; label: string; from: Plan | null };
 
-export function planFeatures(featuredSettings: unknown, insightSettings?: unknown, bookings: Pick<BookingSettings, 'capacityFromPlan' | 'hoursFromPlan'> = DEFAULT_BOOKING_SETTINGS): PlanFeature[] {
+export function planFeatures(featuredSettings: unknown, insightSettings?: unknown, bookings: Pick<BookingSettings, 'capacityFromPlan' | 'hoursFromPlan' | 'whatsappFromPlan'> = DEFAULT_BOOKING_SETTINGS): PlanFeature[] {
   const featured = storedFeaturedSettings(featuredSettings);
   // Insights are paid (M-125): each row starts at the first plan whose tier has it.
   const tiers = parseInsightTiers(insightSettings);
@@ -29,6 +29,7 @@ export function planFeatures(featuredSettings: unknown, insightSettings?: unknow
     { key: 'controlAttachments', label: 'Choose who attaches services to your posts', from: first((plan) => CONTROL_PLANS.has(plan)) },
     { key: 'bookingHours', label: 'Bookings: opening hours, days off and holidays', from: bookings.hoursFromPlan },
     { key: 'bookingCapacity', label: 'Bookings: several clients at the same time', from: bookings.capacityFromPlan },
+    { key: 'bookingWhatsapp', label: 'Bookings: clients can confirm on WhatsApp', from: bookings.whatsappFromPlan },
     { key: 'featured', label: 'Featured members', from: first((plan) => featured.monthly[plan] > 0) },
     { key: 'insights', label: 'Insights: views, visits, likes and saves', from: insights('totals') },
     { key: 'insightsTrends', label: 'Insights: day-by-day trends and change', from: insights('change') },

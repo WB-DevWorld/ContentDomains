@@ -14,7 +14,7 @@ Every outside service, what passes between us, and what happens when it fails. R
 | **OpenAI, Anthropic** | Voice to text, articles, photos for staff-managed accounts | OpenAI: the recording, private ones too. The writer, OpenAI or Anthropic: its text, caption, place, collection, photo descriptions, tags and the member's private extra context | The post stays live without an article. A limit, missing credit or a spent budget makes the job wait. Other errors are tried three times, then staff see it. An admin can switch each use off and set a monthly budget | `apps/api/src/enrichment/` |
 | **Forward Email** | Invitations and answers to visitors | Address and message | The message is tried again a few times, then left for staff to see. Without a setting nothing is sent | [Guide](../../apps/api/src/auth/README.md) |
 | **Browser push services** | Notices on devices | A short notice, encrypted | The notice is still in the app | `apps/api/src/push/` |
-| **GeoNames, CountryStateCity** | Weekly place list | Nothing about members | The old list stays. Staff approve each import | `apps/api/src/places/` |
+| **GeoNames, CountryStateCity, [CETECH open places](https://github.com/WB-DevWorld/cetech-open-places)** (M-171) | Weekly place list: West Africa in full, towns of 1,000 people elsewhere | Nothing about members | The old list stays. A country without a CETECH file is read from the other two. Staff approve each import | `apps/api/src/places/` |
 | **OpenFreeMap** | Map drawing in the area picker | The browser asks for map tiles | The person picks the area by name | [web config](../../apps/web/next.config.ts) |
 | **Umami, Prometheus, GlitchTip** | Visits (the owner's shared Umami, M-164), health figures, error reports | Public page addresses with the country, city, device and language of each view; counts; cleaned error text | Nothing for members | [Operations](../OPERATIONS.md#metrics-error-tracking-and-site-analytics-m-125) |
 | **GitHub** | Code, checks, images | | No new release. The running app is not affected | [Delivery](../DELIVERY.md) |
@@ -50,7 +50,7 @@ Matlao speaks only to Medusa. It never writes to ERPNext or the PIM. A product a
 | What people look at | Our database, without names for visitors | Cloudflare and Umami may count page visits |
 | Everything in the database | Encrypted backups | The backup storage provider, which cannot read them |
 
-Members can download their data in Settings. A personal account can be deleted there too: it takes 30 days and is refused while the wallet holds money. Organisation accounts are closed with staff. Some text stays after deletion today ([TD-53](../retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#privacy-and-safety)). What members are told: [privacy notice](../legal/matlao/privacy-notice.md).
+Members can download their data in Settings. A personal account can be deleted there too: it takes 30 days and is refused while the wallet holds money. Organisation accounts are closed with staff. Their text is erased with the account (M-177); the sign-in name and email go after the time set in Admin › Limits. What members are told: [privacy notice](../legal/matlao/privacy-notice.md).
 
 ## Adding a partner
 

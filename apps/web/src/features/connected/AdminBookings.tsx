@@ -15,7 +15,7 @@ import { bookingMoney } from "./bookings-shared";
 type Holiday = { date: string; name: string };
 type Settings = Record<string, number | boolean | string | Holiday[]>;
 const PLANS = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"];
-const PLAN_KEYS = ["capacityFromPlan", "hoursFromPlan"];
+const PLAN_KEYS = ["capacityFromPlan", "hoursFromPlan", "whatsappFromPlan"];
 type Row = {
   id: string; service: { name: string }; mode: string; startsAt: string; status: string; statusLabel: string; currency: string; feeMinor: number; matlaoFeeMinor: number; feeReason: string;
   matlaoDueMinor?: number; debtRecoveredMinor?: number; feeBps?: number | null;
@@ -143,6 +143,7 @@ function Content() {
           <label className="ct-field">Who pays Paystack’s charge<select value={String(draft.paystackFeeBearer)} onChange={e => setDraft({ ...draft, paystackFeeBearer: e.target.value })}><option value="subaccount">The seller</option><option value="account">Matlao</option></select></label>
           <label className="ct-field">Several clients at once, from plan<select value={String(draft.capacityFromPlan)} onChange={e => setDraft({ ...draft, capacityFromPlan: e.target.value })}>{PLANS.map(plan => <option key={plan}>{plan}</option>)}</select><small className="ap-hint">Owner rule: above Plus, so Pro.</small></label>
           <label className="ct-field">Opening hours and days off, from plan<select value={String(draft.hoursFromPlan)} onChange={e => setDraft({ ...draft, hoursFromPlan: e.target.value })}>{PLANS.map(plan => <option key={plan}>{plan}</option>)}</select><small className="ap-hint">Owner rule: Plus.</small></label>
+          <label className="ct-field">Confirmation on WhatsApp, from plan<select value={String(draft.whatsappFromPlan)} onChange={e => setDraft({ ...draft, whatsappFromPlan: e.target.value })}>{PLANS.map(plan => <option key={plan}>{plan}</option>)}</select><small className="ap-hint">Owner rule: Max.</small></label>
           <label className="ct-field">Public holidays sellers can close on<textarea rows={8} value={String(draft.publicHolidays ?? "")} onChange={e => setDraft({ ...draft, publicHolidays: e.target.value })} /><small className="ap-hint">One a line, such as “2027-03-06 Independence Day”. Add the Eid days and any day the government moves when they are announced.</small></label>
         </div>
         {view.updated && <p className="ct-muted">Last changed {new Date(view.updated.at).toLocaleString("en-GB")}.</p>}

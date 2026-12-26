@@ -37,23 +37,36 @@ lock="$MATLAO_STATE_DIR/deploy.lock"
 exec 9>"$lock"; flock -n 9 || { echo "Another deployment is running."; exit 0; }
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 status() { printf '%s\n' "$*" > "$MATLAO_STATE_DIR/last-deploy-status.txt"; }
+# M-172: people hear about a release that failed. The helper comes from a release folder, because
+# this script is installed on its own; releases from before M-172 have none.
+tell() {
+  local dir
+  for dir in "${src:-}" "$MATLAO_BUILD_ROOT/src-${current:0:7}"; do
+    [ -n "$dir" ] && [ -f "$dir/scripts/signal.sh" ] || continue
+    MATLAO_COMPOSE_PROJECT=matlao bash "$dir/scripts/signal.sh" "$@" </dev/null || true
+    return 0
+  done
+}
+fault=""
+on_exit() { local rc=$?; [ "$rc" = 0 ] || tell release failed "${sha:0:7} ${fault:-stopped before the switch, see the release log}"; }
 
 git -C "$MATLAO_SRC" fetch -q origin main
 current="$(sed -n 's/^APP_REVISION=//p' "$MATLAO_ENV_FILE" | tail -1)"
 failed_list="$MATLAO_STATE_DIR/failed-revisions"
 
-# Deploy only a commit whose CI passed: verify and both container builds. "none" means
-# GitHub ran no checks at all for the commit; it is reported in the status file and the
-# next merge to main supersedes it.
+# Deploy only a commit whose own checks passed: every workflow its merge started, and with them
+# verify and both container builds. "none" means GitHub ran none for it; that is reported in the
+# status file and the next merge to main supersedes it. Runs on a schedule and runs that answer
+# for pull requests (M-172) also hang on main's newest commit. They say nothing about it, and there
+# are many, so only event=push counts.
 ci_state() {
-  curl -fsS -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/commits/$1/check-runs?per_page=100" | python3 -c '
+  curl -fsS -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/actions/runs?head_sha=$1&event=push&per_page=100" | python3 -c '
 import json,sys
-runs=json.load(sys.stdin)["check_runs"]
-need={"verify","containers (api)","containers (web)"}
-done={r["name"] for r in runs if r["status"]=="completed" and r["conclusion"]=="success"}
-pending=[r["name"] for r in runs if r["status"]!="completed"]
-failed=[r["name"] for r in runs if r["status"]=="completed" and r["conclusion"] not in ("success","skipped","neutral")]
-print("failed" if failed else "ok" if need<=done else "none" if not runs else "pending")'
+runs=json.load(sys.stdin)["workflow_runs"]
+ended=[r for r in runs if r["status"]=="completed"]
+failed=[r for r in ended if r["conclusion"] not in ("success","skipped","neutral")]
+built=any(r["path"].split("@")[0]==".github/workflows/verify.yml" and r["conclusion"]=="success" for r in ended)
+print("failed" if failed else "ok" if built and len(ended)==len(runs) else "none" if not runs else "pending")'
 }
 
 if [ -n "$want_sha" ]; then
@@ -91,12 +104,14 @@ fi
 if [ "$ci_ok" != ok ]; then log "CI for $sha is $ci_ok; not deploying."; status "skipped $sha ci=$ci_ok $(date -u +%FT%TZ)"; exit 0; fi
 log "Deploying $sha (running $current)"
 [ "$dry_run" = 1 ] && { log "Dry run: stopping before any change."; exit 0; }
+trap on_exit EXIT
 # Building images on a nearly full disk could stop every app on this shared server
 # (23 December: 99% full). Wait for space; this does not count as an attempt.
 min_free_mb="${MATLAO_MIN_FREE_MB:-4000}"; [[ "$min_free_mb" =~ ^[0-9]+$ ]] || min_free_mb=4000
 free_mb="$(df -Pm "$MATLAO_BUILD_ROOT" | awk 'NR==2{print $4}')"
 if [ "$free_mb" -lt "$min_free_mb" ]; then
   log "Only $free_mb MB free, $min_free_mb MB needed; not deploying $sha."
+  fault="is waiting for disk space"
   status "waiting for disk space: $free_mb MB free, $min_free_mb MB needed, for $sha $(date -u +%FT%TZ)"; exit 1
 fi
 # A release that stops before the switch (backup, restore check, build) is not in
@@ -140,8 +155,11 @@ cp -p "$MATLAO_ENV_FILE" "$MATLAO_ENV_FILE.pre-$short-$stamp"
 printf 'previous_revision=%s\nprevious_env=%s\nrecovery_point=%s\n' "$current" "$MATLAO_ENV_FILE.pre-$short-$stamp" "$dump" > "$MATLAO_STATE_DIR/rollback-pre-$short-$stamp.txt"
 sed -i -e "s|^APP_REVISION=.*|APP_REVISION=$sha|" -e "s|^MATLAO_API_IMAGE=.*|MATLAO_API_IMAGE=$api_ref|" -e "s|^MATLAO_WEB_IMAGE=.*|MATLAO_WEB_IMAGE=$web_ref|" "$MATLAO_ENV_FILE"
 
+fault="stopped in the middle of the switch: look at staging now"
+
 rollback() {
   log "Release failed: $1. Restoring $current."
+  fault="$1, so the version before it was put back"
   cp -p "$MATLAO_ENV_FILE.pre-$short-$stamp" "$MATLAO_ENV_FILE"
   compose_old up -d --no-deps --remove-orphans api worker web </dev/null || true
   status "failed $sha: $1; rolled back to $current $(date -u +%FT%TZ)"
@@ -192,6 +210,8 @@ for path in /api/health/live /api/health/ready; do
 done
 log "Deployed $sha; health and revision verified."
 status "deployed $sha $(date -u +%FT%TZ) recovery_point=$dump"
+tell release ok "$short"
+trap - EXIT
 
 # 5. Keep only the newest releases (running one and the one before it at least). This
 # removes Matlao's own build folders and image tags only, never other projects' images.

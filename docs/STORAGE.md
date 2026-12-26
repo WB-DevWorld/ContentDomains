@@ -93,3 +93,14 @@ Its lessons went into the shared list of 35 tests:
   release, and leave failed ones out.
 - A release waiting to go live has no container, so "unused" is not "unneeded".
 - A list made earlier must be checked again by identity just before anything is removed.
+
+## The second copy of members' files
+
+Members' original photos, videos and recordings live in one private bucket. [scripts/media-copy.sh](../scripts/media-copy.sh)
+(M-172) keeps the same files in a second one every night at 03:30 UTC. **It is not switched on yet**: the owner chooses the store.
+
+- The copy has a bucket and a key of its own. RECOMMENDED: another provider than the original, so that one closed account cannot take both.
+- `current/` is the same as the original. A file that was deleted or replaced waits in `removed/<day>/` for 30 days and is then gone for good. So a mistake can be undone for a month, and what a member deleted does not stay longer than the [privacy notice](legal/matlao/privacy-notice.md) allows for backups.
+- It stops without changing anything when the original looks empty, or when more than 500 files, or a tenth of them, are missing at once. After looking, raise `MATLAO_MEDIA_COPY_MAX_REMOVED` in the server's `deploy.conf` for one run.
+- It checks every file's size at the end and reports to [Admin › Alerts](OPERATIONS.md#logs-request-ids-and-alerts).
+- To start it: set `MATLAO_MEDIA_COPY_S3_*` in the settings file, then [these commands](PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers). On staging the units are `matlao-media-copy.*`.

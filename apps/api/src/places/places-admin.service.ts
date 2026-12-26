@@ -4,7 +4,7 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { mergePlaceInto } from './place-merge.js';
-import { activateRun, loadPlacesSettings, parsePlacesSettings, rollbackRun } from './places-import.js';
+import { activateRun, loadPlacesSettings, parsePlacesSettings, PLACE_SOURCES, rollbackRun } from './places-import.js';
 
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -126,7 +126,7 @@ export class PlacesAdminService {
 
   /**
    * One click for the copies an import made of places on our own list (M-102 follow-up): each
-   * GeoNames or CountryStateCity copy listed as a possible duplicate of a place Matlao reviewed is
+   * imported copy listed as a possible duplicate of a place Matlao reviewed is
    * merged into that place. Pairs of two imported places, or two of our own, are left for staff.
    */
   async mergeImportedCopies(account: ActingAccount, value: unknown) {
@@ -168,7 +168,7 @@ type DuplicateRow = {
   a_id: string; a_name: string; a_parent: string | null; a_region: string | null; a_source: string | null; a_lat: number | null; a_lon: number | null; a_posts: number;
   b_id: string; b_name: string; b_parent: string | null; b_region: string | null; b_source: string | null; b_lat: number | null; b_lon: number | null; b_posts: number;
 };
-const IMPORTED_SOURCES = ['geonames', 'countrystatecity'];
+const IMPORTED_SOURCES: string[] = Object.values(PLACE_SOURCES);
 
 /**
  * Possible duplicate places (M-102): approved fine places in one country with the same main name

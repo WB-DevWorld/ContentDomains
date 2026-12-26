@@ -394,6 +394,32 @@ test('EA-056: a payment page that is not on Paystack is never handed out; the or
   assert.match(order.paymentUrl ?? order.goodsPaymentUrl ?? '', /^https:\/\/checkout\.paystack\.com\//);
 });
 
+test('EA-154: a connected store\'s description keeps its lines, and a long one ends after a whole word', async () => {
+  const { productFromWooStore } = await import('../dist/shop/stores.js');
+  const flairoc: any = { key: 'flairoc', kind: 'woocommerce', mode: 'redirect', label: 'FLAIROC', wooStoreUrl: 'https://flairoc.example.test' };
+  const show = (fields: object): any => productFromWooStore({ id: 7, name: 'Wig', permalink: 'https://flairoc.example.test/product/wig', prices: { price: '4815', currency_code: 'USD', currency_minor_unit: 2 }, is_purchasable: true, ...fields } as any, flairoc);
+  const wig = show({ short_description: '<p>A soft grey wig.</p>\n<p>Ships from the USA.</p>',
+    description: '<h2>Grey wig</h2>\n<p>Made for daily\nwear &amp;#8211; and light.</p>\n<h3>Specifications</h3><ul><li><strong>Density</strong>: 130%</li><li>Length: 30 inches</li></ul><table><tr><td>Weight</td><td>300 g</td></tr></table>' });
+  assert.equal(wig.description, 'A soft grey wig. Ships from the USA.');
+  assert.equal(wig.details, ['Grey wig', 'Made for daily wear \u2013 and light.', 'Specifications', '\u2022 Density: 130%', '\u2022 Length: 30 inches', 'Weight: 300 g'].join('\n'));
+  assert.equal(show({ description: '<h2>Grey wig</h2><p>Soft hair.</p>' }).description, 'Soft hair.', 'without a short text the first sentence of the long one is used');
+  assert.deepEqual([show({}).description, show({}).details], ['', '']);
+  const long = show({ short_description: `<p>${'technology '.repeat(40)}</p>`, description: `<p>${'technology '.repeat(600)}</p>` });
+  assert.ok(long.description.length <= 220 && long.description.endsWith('technology\u2026'));
+  assert.ok(long.details.length <= 4000 && long.details.length > 3900 && long.details.endsWith('technology\u2026'));
+  assert.equal(show({ short_description: '<ul><li>Density: 130%</li><li>Length: 30 inches</li></ul>' }).description, 'Density: 130% \u00b7 Length: 30 inches');
+  const only = show({ short_description: '<p><strong>Features:</strong></p><ul><li>Human hair</li></ul><p>Not suitable for heat.</p>' });
+  assert.deepEqual([only.description, only.details], ['Features: Human hair \u00b7 Not suitable for heat.', 'Features:\n\u2022 Human hair\nNot suitable for heat.'], 'a short text alone is also the long one');
+  const inches = show({ description: `<p>${'Length 30&#8243; lace '.repeat(300)}</p>` }).details;
+  assert.ok(inches.length > 3900 && /(Length|30\u2033|lace)\u2026$/.test(inches), inches.slice(-30));
+  const before = Date.now();
+  show({ description: '<!--'.repeat(25_000) });
+  assert.ok(Date.now() - before < 1000, 'tags without an end are read in one go');
+  // Text pasted from an editor carries more markup than words.
+  const heavy = show({ description: '<p data-start="1204" data-end="1310" class="whitespace-normal break-words"><span style="font-weight: 400;">Soft hair.</span></p>\n'.repeat(400) });
+  assert.ok(heavy.details.length > 3900, `only ${heavy.details.length} characters were read`);
+});
+
 test('M-145: doubly escaped WooCommerce names are decoded once into plain text', async () => {
   const { decodeEntities } = await import('../dist/shop/stores.js');
   assert.equal(decodeEntities('32 Inch &amp;#8211; Blonde'), '32 Inch \u2013 Blonde');

@@ -28,8 +28,9 @@ import { useShopSaves } from "./ShopSaves";
 import { OrderHelp, PayingMeans, ReturnsPromise } from "./ShopPromise";
 import { isSavedMessage } from "./shop-saves";
 import { canReview, checkedMessage, orderSteps } from "./shop-journey";
+import { WHATSAPP_PATH, type OwnWhatsapp } from "./WhatsappNumber";
 import { CheckoutSteps, DeliveryChoices, DeliveryChosen, DeliveryFields, PaymentChoices, ReceiptName, type PayWith } from "./ShopCheckout";
-import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
+import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, withSavedWhatsapp, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
 import { MOMO_REVIEW, afterPayment } from "./shop-momo";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
@@ -149,7 +150,7 @@ function ShopFor({ view }: { view: ShopView }) {
   const [area, setArea] = useState("");
   // M-151: a connected store's delivery choice and details. Until the member changes them they come from the last order.
   const [picked, setPicked] = useState("");
-  const [typedDetails, setTypedDetails] = useState<DeliveryDetails | null>(null);
+  const [typedDetails, setTypedDetails] = useState<Partial<DeliveryDetails>>({});
   const [payWith, setPayWith] = useState<PayWith>("paystack");
   const [accept, setAccept] = useState(false);
   const [step, setStep] = useState<CheckoutStep>("bag");
@@ -166,7 +167,9 @@ function ShopFor({ view }: { view: ShopView }) {
   const [seller, setSeller] = useState("");
   // M-143: start from the member's last order, so a repeat order needs no retyping.
   const last = useMemo(() => detailsFrom(bag?.orders ?? []), [bag]);
-  const details = typedDetails ?? last.details;
+  // M-178: the number saved in the account, read once checkout is past the bag.
+  const ownWhatsapp = useResource<OwnWhatsapp>(view === "bag" && session && step !== "bag" ? WHATSAPP_PATH : null, viewerScope(session));
+  const details = { ...withSavedWhatsapp(last.details, ownWhatsapp.data?.number), ...typedDetails };
   // Real payments are confirmed by the provider, so check open orders every 20 seconds while the
   // page is in view, and at once on coming back to it (often from the payment tab).
   const waitingOrder = bag?.orders.some(o => !o.simulated && ["awaiting-payment", "delivery-due", "needs-review", "refund-pending"].includes(o.stage)) ?? false;
@@ -552,7 +555,7 @@ function ShopFor({ view }: { view: ShopView }) {
             </> : at === "delivery" ? <>
               <DeliveryChoices currency={payIn} options={offer} value={choice?.code ?? ""} onChange={code => { setPicked(code); setTried(false); }} busy={offerRead.loading} error={offerRead.error} retry={offerRead.reload} />
               {tried && missing?.field === "choice" && <p role="alert" className="shp-field-issue">{missing.text}</p>}
-              {choice && <DeliveryFields choice={choice} details={details} change={next => setTypedDetails({ ...details, ...next })} areas={areas} missing={tried ? missing : null} />}
+              {choice && <DeliveryFields choice={choice} details={details} change={next => setTypedDetails(typed => ({ ...typed, ...next }))} areas={areas} missing={tried ? missing : null} askToKeep={ownWhatsapp.data?.number === null} />}
             </> : !choice ? offerRead.error ? <Problem message={offerRead.error} retry={offerRead.reload} /> : <Loading text="Reading delivery prices…" /> : <>
               <DeliveryChosen choice={choice} details={details} change={() => go("delivery")} />
               {offer?.momo && <PaymentChoices value={payWith} onChange={setPayWith} />}

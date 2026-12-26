@@ -56,6 +56,8 @@ test('a complete production environment passes', () => {
 
 test('production refusals name the variable and never print its value', () => {
   const cases = [
+    [{ MATLAO_MEDIA_COPY_S3_BUCKET: 'matlao-production-copy' }, /Set all of MATLAO_MEDIA_COPY_S3_ENDPOINT/],
+    [{ MATLAO_MEDIA_COPY_S3_ENDPOINT: 'https://copy.example.test', MATLAO_MEDIA_COPY_S3_BUCKET: 'matlao-production-media', MATLAO_MEDIA_COPY_S3_ACCESS_KEY_ID: 'copy-key', MATLAO_MEDIA_COPY_S3_SECRET_ACCESS_KEY: 'copy-secret' }, /MATLAO_MEDIA_COPY_S3_BUCKET must be separate/],
     [{ MATLAO_BILLING_MODE: 'simulate' }, /simulate is refused/],
     [{ MATLAO_BILLING_MODE: 'live', MATLAO_BILLING_PROVIDER: 'paystack', PAYSTACK_SECRET_KEY: 'sk_test_abc123' }, /test keys are refused/],
     [{ MATLAO_BILLING_MODE: 'live', MATLAO_BILLING_PROVIDER: 'paystack', PAYSTACK_SECRET_KEY: 'sk_live_abc', PAYSTACK_PUBLIC_KEY: 'pk_test_abc' }, /test keys are refused/],

@@ -1,6 +1,6 @@
 # When something goes wrong
 
-A plan for the first hour and for the worst day. RECOMMENDED: put together on 24 December 2026 from the scripts and guides in this repository. **It has not been practised.** Commands that change the live site are in the [production runbook](../PRODUCTION-RUNBOOK.md) and need the owner's yes.
+A plan for the first hour and for the worst day. RECOMMENDED: put together on 24 December 2026 from the scripts and guides in this repository. **The rebuild was practised with made-up data on 25 December 2026** ([result](#the-worst-day-rebuilding)); the rest has not been. Commands that change the live site are in the [production runbook](../PRODUCTION-RUNBOOK.md) and need the owner's yes.
 
 ## The first hour
 
@@ -72,7 +72,7 @@ Stop it, keep the evidence, and tell the owner immediately. Our [privacy notice]
 | --- | --- | --- | --- |
 | Database, production | Encrypted, in a separate storage bucket | About six hours | VERIFIED in the scripts; the nightly restore test was recorded as passing on 19 December |
 | Database, staging | Only on that server | Everything, if the server is lost | VERIFIED (TD-16) |
-| Original uploads | The storage provider only | Everything, if the bucket is lost | VERIFIED: not part of our backups |
+| Original uploads | The storage provider. A second copy once [media-copy.sh](../../scripts/media-copy.sh) is switched on (M-172) | Everything, if the bucket is lost before that; after it, one day | VERIFIED: built and tried between two local stores. **Not switched on:** it needs a second bucket and its key |
 | Public copies on R2 | Can be made again from the cleaned files on B2 | Nothing for good | INFERRED. It does not happen by itself: the database still lists the lost copies as made, so an operator must clear that list, and the record that the first copying is finished. Never tried |
 | Code and images | GitHub, and every clone | Nothing | VERIFIED |
 | Settings and keys | The server and the owner's private record | | UNKNOWN: the private record was not checked |
@@ -80,19 +80,36 @@ Stop it, keep the evidence, and tell the owner immediately. Our [privacy notice]
 
 An unencrypted copy of recent production backups also stays on the server for some days ([runbook](../PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers)). If someone broke into the server, assume they have it.
 
-**There is no written and tested command for putting a backup into a new server** (TD-73). An operator must write it and try it on an empty machine first. The [production runbook](../PRODUCTION-RUNBOOK.md) installs an empty Matlao; following it unchanged would get in the way. Know this before starting:
+**The command is [scripts/recover.sh](../../scripts/recover.sh)** (M-172). It fills an empty server from one backup, encrypted or not: it makes the database and its logins, restores the data with owners and rights, runs the migration step, takes away again what was removed after the backup (from releases that have M-166), and starts the API and the web. The worker stays off until you start it, because it sends emails and checks payments. It refuses a server that already has this project's containers or database volume.
 
-1. Write down the name of the last good backup, and keep a second copy of it.
-2. Use the **old** backup password, and the old encryption keys if they are safe. The runbook's step 4 makes new ones, which cannot open the old backup.
-3. Restore into an empty database, not one that the migrations have already filled. The logins `matlao_migrator` and `matlao_runtime` must exist first, and `matlao_migrator` must own the `public` schema and the restored tables. The restore test's command drops ownership, so do not copy it unchanged: leave out `--no-owner` and `--no-acl`, and restore as the administrator. Then run the migration step, which also gives the rights again. VERIFIED on 24 December on a developer's machine with PostgreSQL 16 and sample rows, not with the containers.
-4. **Remove again what was removed after the backup** (M-166, next section), before the API and the web start.
-5. Do not switch on the backup timers (step 6) before the data is back. Otherwise the newest backup is a copy of an empty database.
-6. Check the counts of accounts, posts and orders, then run the smoke check, and only then open the site.
-7. Look for payments made after the backup at Medusa and Paystack, and for uploads with no record. Keep the old server untouched if it still exists.
+**Time, VERIFIED on 25 December 2026:** 17 seconds from "everything is gone" to a working site with the same rows in all 119 tables. This was on one computer, with 5,000 made-up members and a 1.4 MB backup, and with the images already there. The workflow **Recovery rehearsal** repeats it every Monday and when these scripts change.
+
+**UNKNOWN until it is practised with the real things:** getting a server, installing Docker and the proxy, downloading the images and the backup, changing the address (DNS), and signing in through AccessLobby. Expect those to take most of the time. RECOMMENDED: practise once on an empty rented server with a real backup and the owner's keys, before the shop opens to everyone, and write the time here.
+
+What to do:
+
+1. Write down the name of the last good backup, and keep a second copy of it. Keep the old server untouched if it still exists.
+2. Prepare the server with steps 0 to 4 of the [production runbook](../PRODUCTION-RUNBOOK.md), but use the **old** settings file, backup password and encryption keys if they are safe. New ones cannot open the old backup. Leave the runbook's first install (step 5) out: `recover.sh` replaces it.
+3. Download the newest `.dump.gpg` and its `.sha256` from the backup bucket into an empty folder.
+4. If the file bucket is lost too, do this **before** the next step: copy the files back from the second store: `rclone copy <copy bucket>/current <new bucket>`, then name the new bucket in `B2_*`. The record of what was removed later (`removals/`) is among these files. With an empty bucket `recover.sh` finds nothing to remove, says so without an error, and removed things are public again. The second copy can be a day old: check by hand what was removed on the last day.
+5. From the folder of the release named in the settings file:
+
+   ```bash
+   MATLAO_BACKUP_PASSPHRASE_FILE=/etc/matlao/backup-passphrase bash scripts/recover.sh \
+     --env-file /etc/matlao/production.env --project matlao-prod \
+     --override ops/compose.production.yml /root/recovery/<name>.dump.gpg
+   ```
+
+   It ends with `RECOVERY DONE ... seconds=<n>`, or `RECOVERY STOPPED while ...`. After a stop, find the cause, and remove only what this run made on this new server before trying again.
+6. Compare the counts it prints with what you expect, look at the site, and run the smoke check. Then open the address and start the worker (`--compose up -d worker`).
+7. Look for payments made after the backup at Medusa and Paystack, and for uploads with no record.
+8. Only now switch on the backup and file copy timers. Earlier, the newest backup would be a copy of an empty database.
 
 ### After any restore: what was removed stays removed
 
 A backup is a copy of an earlier moment. Put back, it shows posts, comments, reviews and accounts that were removed later, and it forgets that a member cancelled the deletion of an account. It also shows again what was made private or hidden later: posts, collections and files, profiles, deactivated and suspended accounts, and products staff hid from the shop. So the worker copies every removal, within about a minute, to `removals/<site address>/<day>.json` in the private file storage. The files hold ids, states, times and the code of a hidden shop product or owner: no names, no text, no reasons and no share links. For a block or a person taken off a share list that is the ids of both.
+
+`recover.sh` does this by itself, before the site starts, and stops when it fails; do not pass `--skip-removals` for a real recovery. After any other kind of restore do it by hand.
 
 With the restored database running and **the old server's worker stopped for good** (`docker update --restart=no` and then `docker stop` on its container; otherwise it starts again with Docker):
 
@@ -106,15 +123,13 @@ The first only counts. The second removes the same things again and must end wit
 - **If it is forgotten, the worker does the same when it starts,** and also when a database is put back under a running worker. It sends an alert. But the site may show removed things until it is done, and a bio that a member writes in those minutes can be cleared again, and a setting changed in those minutes counts as the newer choice, so run the command first.
 - **A member who asks for deletion on the restored copy and then keeps the account,** before the command has run, keeps the account. Posts, comments and files that an earlier deletion had already removed stay removed.
 - **Nobody's account is deleted while the files cannot be read.** Deletions wait and are done later. After ten failed minutes there is an alert.
-- **Not covered, do these by hand:** removals in the last minute or so before the server was lost; a photo or bio that was changed or taken away on its own (a profile cleared of both is covered); a name or @handle that was changed; corrected captions and articles; products and services taken off a post; Promote campaigns, sponsorships and featured members that were stopped (check Admin › Ads, Promote and Featured before opening the site); anything staff erased by hand on request (repeat it from the request).
+- **Not covered, do these by hand:** removals in the last minute or so before the server was lost; a photo or bio that was changed or taken away on its own (a profile cleared of both is covered); a name or @handle that was changed; a WhatsApp number that a member removed or changed, in the account or on an order (M-178); corrected captions and articles; products and services taken off a post; Promote campaigns, sponsorships and featured members that were stopped (check Admin › Ads, Promote and Featured before opening the site); anything staff erased by hand on request (repeat it from the request).
 - **A backup from before this record existed** (made before migration 0125 ran) is covered for what was gone when it ran. Reviews that members deleted, blocks they undid and profiles that were cleared between that backup and the migration left no trace. For private and hidden things the same holds for migration 0126, except that people taken off a share list and links that were replaced before it ran are not known.
 - **Something put back or opened after the backup** (a hidden post that staff showed again, a post made public, an account that came back) stays as the backup has it. If it is hidden there, staff or the member open it again.
 - **Members may have to share some things again.** Something that was shared with chosen people after the backup starts with an empty list, and something that got a new link gets another new one, because lists and links are not in the files. Someone who was added to a list after the backup, or taken off and put back, is not on it. Whether posts follow their collection, and files their post, stays as the backup has it if that was switched on later; choosing "apply to everything" again sets it.
 - **Reasons are not in the files.** An account that staff deactivated and a product they hid say that the first reason is not known. Correct them from staff's own notes if needed.
 - **Practising:** use a machine without the production storage settings. A worker there would act on the real files.
 - **Do not delete the `removals/` files** while a backup from before their day still exists. Nothing deletes them by itself.
-
-How long a rebuild takes is UNKNOWN. RECOMMENDED: practise it once on an empty machine before the shop opens to everyone, and write the time here.
 
 ## Afterwards
 
