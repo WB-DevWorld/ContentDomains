@@ -3,7 +3,8 @@
 //   - every agent pull request needs an independent second (AI) review of its final revision;
 //   - a pull request that touches an owner path in .github/CODEOWNERS (migrations, money, sign-in,
 //     CI, deployment) also needs the owner's approval of its final revision.
-// Each approval is tied to an exact commit: a comment by a repository owner, member or collaborator
+// Each approval is tied to an exact commit: a comment by an owner named in main's CODEOWNERS, or by a
+// repository owner, member or collaborator,
 // with a line "Reviewed-SHA: <head sha>" (second review) or "Approved-SHA: <head sha>" (owner),
 // plus the matching label (ai-review-passed / owner-approved) that re-runs this check. A new
 // commit therefore needs a new approval, whatever happens to labels or workflow runs.
@@ -41,14 +42,22 @@ export function protectedChanges(paths, patterns) {
   return paths.filter(path => patterns.some(pattern => matches(pattern, path)));
 }
 
-// True when a trusted comment names this exact head commit for this kind of approval.
-export function approvedFor(kind, sha, comments) {
-  const line = new RegExp(`^\\s*${MARKER[kind]}:\\s*${sha}\\s*$`, 'mi');
-  return comments.some(c => TRUSTED.has(c.author_association) && line.test(c.body || ''));
+/** The accounts named in CODEOWNERS (@name, not teams or email addresses), in lower case. */
+export function ownerLogins(codeowners) {
+  return new Set(codeowners.split('\n').flatMap(line => line.replace(/#.*/, '').trim().split(/\s+/).slice(1))
+    .filter(name => /^@[a-z0-9-]+$/i.test(name)).map(name => name.slice(1).toLowerCase()));
 }
 
-export function decide(kind, { labels, paths, author, patterns, sha, comments }) {
-  const ok = (label) => labels.includes(label) && approvedFor(kind, sha, comments);
+// True when a trusted comment names this exact head commit for this kind of approval.
+// The workflow's own token does not see a private organisation membership: GitHub then does not
+// answer MEMBER for the owner's comment. So the accounts in main's CODEOWNERS count by name.
+export function approvedFor(kind, sha, comments, owners = new Set()) {
+  const line = new RegExp(`^\\s*${MARKER[kind]}:\\s*${sha}\\s*$`, 'mi');
+  return comments.some(c => (TRUSTED.has(c.author_association) || owners.has(String(c.user?.login ?? '').toLowerCase())) && line.test(c.body || ''));
+}
+
+export function decide(kind, { labels, paths, author, patterns, sha, comments, owners }) {
+  const ok = (label) => labels.includes(label) && approvedFor(kind, sha, comments, owners);
   if (kind === 'review') {
     if (BOTS.has(author)) return { ok: true, note: `Opened by ${author}: dependency updates rely on the cooldown and CI, not an AI review.` };
     return ok(REVIEW_LABEL)
@@ -105,7 +114,7 @@ export function judge(read, repo, number) {
   const labels = pages(read, `repos/${repo}/issues/${number}/labels`, 5).map((l) => l.name);
   const comments = pages(read, `repos/${repo}/issues/${number}/comments`, 50);
   const paths = changedPaths(pages(read, `repos/${repo}/pulls/${number}/files`, 30), pr.changed_files);
-  const input = { labels, paths, author: pr.user?.login || '', patterns, sha, comments };
+  const input = { labels, paths, author: pr.user?.login || '', patterns, sha, comments, owners: ownerLogins(main) };
   return { sha, answers: { owner: decide('owner', input), review: decide('review', input) } };
 }
 
