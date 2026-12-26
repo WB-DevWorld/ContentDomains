@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 26 Dec 2026, 18:03 Ghana time (UTC)
+**Last updated:** 26 Dec 2026, 18:21 Ghana time (UTC)
 **Other teams' repositories last read:** 26 Dec 2026, 18:03
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **26 Dec, 18:21.** Release 6 (pull request 339) waits for the owner's yes and a turn on the shared server. Both sites healthy
 - **26 Dec, 18:03.** All teams read. Release 6 (pull request 339) waits for the owner's yes and a turn on the shared server. Both sites healthy
 - **26 Dec, 17:47.** **Release 5 is on staging** (19bf727, since 17:46): members' requests can go to purchasing (sending stays switched off), the shop's pages no longer wait for a store that is away, and its list answers in 0.2 to 0.6 seconds (4 to 4.5 before). Checked signed out: 12 pages and four products open, 47 of 50 test searches useful. Release 6 (pull request 339) has passed every check and waits for the owner's yes and a turn on the shared server. matlao.com is unchanged
 - **26 Dec, 17:35.** Release 5 is merged (main 19bf727); staging takes it after GitHub's checks. Release 6 is pull request 339. Both sites healthy
