@@ -115,9 +115,9 @@ test('a request counts while it needs an answer from a person', async () => {
 });
 
 test('an order in WooCommerce that waits for a decision closes once all its money has gone back, whichever refund comes first', async () => {
-  const states: Record<number, string> = {}; let id = '';
+  const states: Record<number, string> = {}; const paid: Record<number, string> = {}; let id = '';
   const woo: any = new ShopService(database, null, { env: { ...env, MATLAO_BILLING_MODE: 'live' }, fetcher: fetch });
-  woo.woo = () => ({ getOrder: async (n: number) => { if (!states[n]) throw new Error('away'); return { id: n, status: states[n], total: '20.00', currency: 'GHS', meta_data: [{ key: '_matlao_shop_order', value: id }, { key: '_matlao_shop_delivery', value: id }] }; } });
+  woo.woo = () => ({ getOrder: async (n: number) => { if (!states[n]) throw new Error('away'); return { id: n, status: states[n], total: '20.00', currency: 'GHS', date_paid_gmt: paid[n] ?? null, meta_data: [{ key: '_matlao_shop_order', value: id }, { key: '_matlao_shop_delivery', value: id }] }; } });
   const waits = async (more: object = {}) => { id = await order('needs-review', { backend: 'woocommerce', store: null, medusa_order_id: null, goods_paid_at: now(), ...more }); };
   const stage = async () => (await shop.adminOrder(seller, id)).order.stage;
 
@@ -131,4 +131,20 @@ test('an order in WooCommerce that waits for a decision closes once all its mone
   Object.assign(states, { 903: 'processing', 904: 'refunded' }); await waits({ goods_woo_order_id: 903, delivery_woo_order_id: 904 });
   await woo.reconcileWooOrder(904); assert.equal(await stage(), 'needs-review', 'the goods are still paid');
   states[903] = 'refunded'; await woo.reconcileWooOrder(903); assert.equal(await stage(), 'refunded');
+
+  // Cancelling a paid delivery sends nothing back, whether Matlao or only WooCommerce knows that it was paid.
+  Object.assign(states, { 905: 'refunded', 906: 'cancelled' }); await waits({ goods_woo_order_id: 905, delivery_woo_order_id: 906, delivery_paid_at: now() });
+  for (const n of [905, 906]) { await woo.reconcileWooOrder(n); assert.equal(await stage(), 'needs-review'); }
+  Object.assign(states, { 907: 'refunded', 908: 'cancelled' }); paid[908] = '2026-12-26T08:00:00'; await waits({ goods_woo_order_id: 907, delivery_woo_order_id: 908 });
+  await woo.reconcileWooOrder(907); assert.equal(await stage(), 'needs-review');
+  // A delivery that was never paid is no money; the order closes when it is cancelled last, too.
+  Object.assign(states, { 909: 'refunded', 910: 'on-hold' }); await waits({ goods_woo_order_id: 909, delivery_woo_order_id: 910 });
+  await woo.reconcileWooOrder(909); assert.equal(await stage(), 'needs-review');
+  states[910] = 'cancelled'; await woo.reconcileWooOrder(910); assert.equal(await stage(), 'refunded');
+
+  // Both were paid and only the goods were refunded: somebody has to refund the delivery.
+  Object.assign(states, { 911: 'refunded', 912: 'processing' });
+  id = await order('ready-to-dispatch', { backend: 'woocommerce', store: null, medusa_order_id: null, goods_paid_at: now(), delivery_paid_at: now(), goods_woo_order_id: 911, delivery_woo_order_id: 912 });
+  await woo.reconcileWooOrder(911); assert.equal(await stage(), 'needs-review');
+  states[912] = 'refunded'; await woo.reconcileWooOrder(912); assert.equal(await stage(), 'refunded');
 });

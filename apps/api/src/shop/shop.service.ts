@@ -1634,8 +1634,13 @@ export class ShopService implements OnApplicationBootstrap {
     try { order = await woo.getOrder(orderId); } catch { return 'unavailable'; }
     const isGoods = Number(row.goods_woo_order_id) === orderId;
     if (metaValue(order, isGoods ? '_matlao_shop_order' : '_matlao_shop_delivery') !== row.id) return this.review(row.id, 'The WooCommerce order does not carry this shop order.');
-    if (order.status === 'refunded' && row.stage === 'needs-review') return this.closeReview(row, order, isGoods);
+    if (row.stage === 'needs-review' && DEAD_STATUSES.has(order.status)) return this.closeReview(row, order, isGoods);
     if (isGoods) {
+      if (order.status === 'refunded' && row.delivery_paid_at && !['dispatched', 'collected', 'refunded'].includes(row.stage) && row.delivery_woo_order_id) {
+        const held = await this.deliveryHeld(row);
+        if (held === null) return 'unavailable';
+        if (held) return this.review(row.id, 'The goods were refunded, but the delivery was paid by itself. Refund the delivery payment too.');
+      }
       if (order.status === 'refunded') { await this.stage(row, ['refund-pending', 'pickup', 'awaiting-quote', 'quote-ready', 'delivery-due', 'quote-expired', 'ready-to-dispatch'], 'refunded'); return 'refunded'; }
       if (DEAD_STATUSES.has(order.status)) {
         if (row.stage === 'awaiting-payment') { await this.stage(row, ['awaiting-payment'], 'cancelled'); return order.status; }
@@ -1660,16 +1665,23 @@ export class ShopService implements OnApplicationBootstrap {
   }
 
   /** M-185: an order that waits for a decision is finished only when no money of the member is left: the goods are refunded, and a delivery paid by itself is too. */
-  private async closeReview(row: OrderRow, refunded: WooOrder, isGoods: boolean): Promise<string> {
-    const other = isGoods ? row.delivery_woo_order_id : row.goods_woo_order_id;
-    if (other) {
-      let order: WooOrder;
-      try { order = await this.woo()!.getOrder(Number(other)); } catch { return 'unavailable'; }
-      // On hold is money that a person still has to look for (a manual MoMo transfer).
-      if (isGoods ? PAID_STATUSES.has(order.status) || order.status === 'on-hold' : order.status !== 'refunded') return 'needs_review';
-    }
+  private async closeReview(row: OrderRow, order: WooOrder, isGoods: boolean): Promise<string> {
+    let goods = order;
+    if (!isGoods) { try { goods = await this.woo()!.getOrder(Number(row.goods_woo_order_id)); } catch { return 'unavailable'; } }
+    if (goods.status !== 'refunded') return 'needs_review';
+    const held = await this.deliveryHeld(row, isGoods ? undefined : order);
+    if (held !== false) return held ? 'needs_review' : 'unavailable';
     await this.stage(row, ['needs-review'], 'refunded');
-    return refunded.status;
+    return 'refunded';
+  }
+
+  /** Whether WooCommerce may still hold a delivery payment, or null when it can't be read. Cancelling an order there sends no money back, and On hold is money a person still has to look for. */
+  private async deliveryHeld(row: OrderRow, known?: WooOrder): Promise<boolean | null> {
+    if (!row.delivery_woo_order_id) return false;
+    let order = known;
+    if (!order) { try { order = await this.woo()!.getOrder(Number(row.delivery_woo_order_id)); } catch { return null; } }
+    if (order.status === 'refunded') return false;
+    return Boolean(row.delivery_paid_at || order.date_paid_gmt) || PAID_STATUSES.has(order.status) || order.status === 'on-hold';
   }
 
   /**

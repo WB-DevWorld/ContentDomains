@@ -71,7 +71,7 @@ stateDiagram-v2
     refund_pending --> needs_review: delivery paid after cancel
 ```
 
-Stage names in the code use hyphens (`awaiting-quote`); the diagram uses underscores because Mermaid needs them. `pickup`, `awaiting-quote`, `quote-ready`, `delivery-due`, `quote-expired` and `ready-to-dispatch` move to `refunded` when WooCommerce shows the goods order fully refunded. `needs-review` does so only when a delivery that was paid by itself is refunded as well, whichever refund comes first (M-185).
+Stage names in the code use hyphens (`awaiting-quote`); the diagram uses underscores because Mermaid needs them. `pickup`, `awaiting-quote`, `quote-ready`, `delivery-due`, `quote-expired` and `ready-to-dispatch` move to `refunded` when WooCommerce shows the goods order fully refunded. If a delivery was paid by itself and is not refunded yet, the order goes to `needs-review` instead; cancelling the delivery order there is not a refund. `needs-review` does so only when a delivery that was paid by itself is refunded as well, whichever refund comes first (M-185).
 
 ## Rules and where they are enforced
 
