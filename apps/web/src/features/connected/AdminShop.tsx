@@ -11,11 +11,9 @@ import type { Catalog, Product } from "./shop-catalog";
 import { AdminStoreFees } from "./AdminStoreFees";
 import { AdminShopHides } from "./AdminShopHides";
 import { AdminShopRequests } from "./AdminShopRequests";
-import { placeLine } from "./shop-delivery";
 
-// Admin > Shop (M-057): where the official shop sells, delivery and pickup, FLAIROC
-// links, and the orders that need a staff step (delivery quotes, dispatch, pickup).
-// Products, prices and stock are managed in WooCommerce. Refunds are made there too.
+// Admin > Shop (M-057), in four parts since M-185: Orders (AdminShopOrders.tsx), and here Requests,
+// Hidden products and Settings. Products, prices and stock come from the connected stores.
 // M-077: variable products are counted with how many variations can be bought; a variable
 // product with no readable variations is not listed (see docs/BILLING-WOOCOMMERCE.md).
 const variableCount = (products: Product[]) => {
@@ -23,27 +21,52 @@ const variableCount = (products: Product[]) => {
   return variable.length ? ` (${variable.length} with options, ${variable.reduce((sum, p) => sum + (p.variations?.length ?? 0), 0)} variations)` : "";
 };
 type Settings = Catalog["settings"];
-type Order = { id: string; accountId: string; displayName: string; stage: string; method: string; area: string; lines: { title: string; quantity: number }[]; goods: number; quote: number | null; simulated: boolean; wooOrderId: number | null; note: string | null; createdAt: string; backend?: string; orderNumber?: string | null; phone?: string | null; whatsapp?: string | null; address?: string | null; readyAt?: string | null; refunded?: number; checkingPayment?: boolean; paymentRefusal?: string | null; payment?: string | null; momoSubmittedAt?: string | null; deliveryOption?: { code: string; name: string } | null };
-type View = { settings: Settings; updated: { by: string | null; at: string } | null; products: Product[]; source: string; reason: string | null; payments: { mode: string; simulated: boolean; woocommerce: string | null }; orders: Order[] };
+type View = { settings: Settings; updated: { by: string | null; at: string } | null; products: Product[]; source: string; reason: string | null; payments: { mode: string; simulated: boolean; woocommerce: string | null } };
 const csv = (list: string[]) => list.join(", ");
 const parse = (value: string) => value.split(/[\s,]+/).map(item => item.trim()).filter(Boolean);
-const STAGE: Record<string, string> = { "awaiting-payment": "Waiting for payment", "awaiting-quote": "Needs a delivery quote", "quote-ready": "Quote sent", "delivery-due": "Delivery payment due", "quote-expired": "Quote expired", "ready-to-dispatch": "Paid · to dispatch", dispatched: "Dispatched", pickup: "Paid · to prepare for pickup", collected: "Collected", "refund-pending": "Refund in WooCommerce", refunded: "Refunded", cancelled: "Cancelled", "needs-review": "Needs a person" };
-
-/** M-151: the member says they paid by MoMo; only Medusa has the proof, so staff check it there. */
-const momoToCheck = (order: Order) => order.stage === "awaiting-payment" && Boolean(order.momoSubmittedAt);
-
-export default function AdminShop() {
-  return <AccountRequired><AdminShopContent /></AccountRequired>;
+export function NotForYou() {
+  return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
 }
 
-function AdminShopContent() {
+/** Admin > Shop > Requests: what members ask for (M-182). */
+export function AdminShopAsked({ embedded: _ }: { embedded?: boolean }) {
+  return <AccountRequired><Asked /></AccountRequired>;
+}
+function Asked() {
+  const { session } = useSession();
+  if (!session) return <Loading text="Checking your account…" />;
+  if (!hasDuty(session, "shop.orders")) return <NotForYou />;
+  return <><p className="ap-hint">Things the shop doesn’t have, or not enough of, added up. One answer goes to everybody who waits. The purchasing team never sees names; what a member typed goes to them once you choose “We’re looking for it”.</p>
+    <AdminShopRequests session={session} /></>;
+}
+
+/** Admin > Shop > Hidden products (M-130). */
+export function AdminShopHidden({ embedded: _ }: { embedded?: boolean }) {
+  return <AccountRequired><Hidden /></AccountRequired>;
+}
+function Hidden() {
   const { session } = useSession();
   const allowed = hasDuty(session, "shop.orders");
-  const admin = session?.capabilities.platformSettings === true;
   const result = useResource<View>(allowed ? "/api/admin/shop" : null, viewerScope(session));
+  if (!session) return <Loading text="Checking your account…" />;
+  if (!allowed) return <NotForYou />;
+  if (result.error) return <Problem message={result.error} retry={result.reload} />;
+  if (!result.data) return <Loading text="Opening products…" />;
+  return <><p className="ap-hint">Hide a product, or every product of one owner, from Matlao only: listings, product pages, the bag and checkout. Matlao can hide but never add; what may be sold is set upstream in the PIM, the Commerce Bridge and Medusa. Each hide is recorded under your name with its reason.</p>
+    <AdminShopHides session={session} products={result.data.products} onChanged={result.reload} /></>;
+}
+
+/** Admin > Shop > Settings: where the shop sells, connected stores and FLAIROC. Admins only. */
+export default function AdminShopSettings({ embedded: _ }: { embedded?: boolean }) {
+  return <AccountRequired><SettingsForm /></AccountRequired>;
+}
+
+function SettingsForm() {
+  const { session } = useSession();
+  const admin = session?.capabilities.platformSettings === true;
+  const result = useResource<View>(admin ? "/api/admin/shop" : null, viewerScope(session));
   const [draft, setDraft] = useState<Record<string, string | boolean> | null>(null);
   const [links, setLinks] = useState("");
-  const [quotes, setQuotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [receipt, setReceipt] = useState("");
@@ -54,11 +77,11 @@ function AdminShopContent() {
     setLinks(s.externalProducts.map(p => `${p.category} | ${p.title} | ${p.url}`).join("\n"));
   }, [result.data]);
 
-  if (!session) return <div className="ct-page"><Loading text="Checking your account…" /></div>;
-  if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
-  if (result.error) return <div className="ct-page"><Problem message={result.error} retry={result.reload} /></div>;
+  if (!session) return <Loading text="Checking your account…" />;
+  if (!admin) return <NotForYou />;
+  if (result.error) return <Problem message={result.error} retry={result.reload} />;
   const view = result.data;
-  if (!view || !draft) return <div className="ct-page"><Loading text="Opening the shop…" /></div>;
+  if (!view || !draft) return <Loading text="Opening the settings…" />;
 
   async function run(path: string, method: "PUT" | "POST", body: unknown, done: string) {
     if (!session) return;
@@ -90,15 +113,11 @@ function AdminShopContent() {
       deliveryAreas: String(d.deliveryAreas).split("\n").map(x => x.trim()).filter(Boolean),
     }, "Shop settings saved.");
   }
-  const step = (order: Order, action: string, extra: Record<string, unknown> = {}) => run(`/api/admin/shop/orders/${encodeURIComponent(order.id)}/steps`, "POST", { action, ...extra }, "Order updated.");
   const field = (key: string, label: string, hint?: string) => <label className="ct-field">{label}<input value={String(draft[key])} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />{hint && <small className="ap-hint">{hint}</small>}</label>;
   const toggle = (key: string, label: string) => <label className="ap-switch"><input type="checkbox" checked={draft[key] === true} onChange={event => setDraft({ ...draft, [key]: event.target.checked })} /> {label}</label>;
-  const open = view.orders.filter(o => ["needs-review", "awaiting-quote", "quote-expired", "ready-to-dispatch", "pickup", "refund-pending"].includes(o.stage) || momoToCheck(o) || Boolean(o.checkingPayment && o.paymentRefusal));
 
-  return <div className="ct-page ct-settings-page ap-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Shop</h1>
-      <p>Orders that need a step and hidden products{admin ? ", where the official shop sells, delivery and pickup, and FLAIROC links" : ""}. Products, prices and stock are managed in WooCommerce. {admin ? "Settings changes need a recent password. " : ""}What you do is recorded under your name.</p></div>
-      <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
+  return <div className="ap-page">
+    <p className="ap-hint">Changes need a recent password and are recorded under your name. Products, prices and stock come from the connected stores.</p>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {receipt && <p className="mb-notice" role="status">{receipt}</p>}
 
@@ -111,37 +130,7 @@ function AdminShopContent() {
       {view.reason && <small className="ap-hint">{view.reason}</small>}
     </section>
 
-    <section className="ap-section" aria-labelledby="as-orders"><h2 id="as-orders">Orders that need a step ({open.length})</h2>
-      {open.length === 0 ? <p className="ct-muted">Nothing waiting.</p> : <div className="ct-admin-table-wrap"><table className="ct-admin-table">
-        <thead><tr><th scope="col">Member</th><th scope="col">Order</th><th scope="col">Stage</th><th scope="col">Step</th></tr></thead>
-        <tbody>{open.map(order => <tr key={order.id}>
-          <td><strong>{order.displayName}</strong><small>{new Date(order.createdAt).toLocaleDateString()}{order.simulated ? " · simulated" : ""}</small></td>
-          <td>{order.lines.map(l => `${l.quantity} × ${l.title}`).join(", ")}<small>GHS {order.goods} · {order.method === "pickup" ? "Pickup" : (order.deliveryOption?.name ?? "Delivery") + ": " + placeLine({ ...order, method: "delivery", phone: null, whatsapp: null })}{order.phone ? ` · ${order.phone}` : ""}{order.whatsapp && <> · <a href={"https://wa.me/" + order.whatsapp} target="_blank" rel="noreferrer">WhatsApp +{order.whatsapp}</a></>}{order.orderNumber ? ` · Medusa No. ${order.orderNumber}` : ""}{order.refunded ? ` · GHS ${order.refunded} refunded` : ""}{order.wooOrderId ? ` · WooCommerce ${order.wooOrderId}` : ""}</small></td>
-          <td><span className="ct-admin-badge">{momoToCheck(order) ? "MoMo payment to check" : order.stage === "pickup" && order.readyAt ? "Ready · waiting to be collected" : order.stage === "refund-pending" && order.backend === "medusa" ? "Refund in Medusa" : STAGE[order.stage] ?? order.stage}</span>{order.checkingPayment && order.paymentRefusal ? <small>Medusa could not place this order: {order.paymentRefusal} Check Paystack for a payment and refund it there if there is one.</small> : order.note && <small>{order.note}</small>}</td>
-          <td><div className="ct-admin-plan-form">
-            {(order.stage === "awaiting-quote" || order.stage === "quote-expired") && <><input aria-label="Delivery quote in GHS" type="number" min={0} step="0.01" placeholder="GHS" value={quotes[order.id] ?? ""} onChange={event => setQuotes({ ...quotes, [order.id]: event.target.value })} /><button className="ct-button" type="button" disabled={busy || !quotes[order.id]} onClick={() => void step(order, "issue-quote", { amount: Number(quotes[order.id]) })}>Send quote</button></>}
-            {momoToCheck(order) && <small>Check it in Medusa, under MoMo payments. This updates by itself within five minutes.</small>}
-            {order.stage === "ready-to-dispatch" && <button className="ct-button" type="button" disabled={busy} onClick={() => void step(order, "dispatch")}>Mark dispatched</button>}
-            {order.stage === "pickup" && !order.readyAt && <button className="ct-button" type="button" disabled={busy} onClick={() => void step(order, "ready")}>Ready to collect</button>}
-            {order.stage === "needs-review" && order.backend === "medusa" && <><button className="ct-button" type="button" disabled={busy} onClick={() => void step(order, "resume")}>Paid, continue order</button><small>Or refund it in Medusa; this updates by itself.</small></>}
-            {order.stage === "pickup" && <button className="ct-button" type="button" disabled={busy} onClick={() => void step(order, "collected")}>Mark collected</button>}
-            {order.stage === "refund-pending" && (order.simulated ? <button className="ct-button" type="button" disabled={busy} onClick={() => void step(order, "confirm-refund")}>Confirm refund</button> : <small>Refund the full amount in {order.backend === "medusa" ? "Medusa" : "WooCommerce"}; this updates by itself.</small>)}
-          </div></td>
-        </tr>)}</tbody>
-      </table></div>}
-    </section>
-
-    <section className="ap-section" aria-labelledby="as-requests"><h2 id="as-requests">What members ask for</h2>
-      <p className="ap-hint">Things the shop doesn’t have, or not enough of, added up. One answer goes to everybody who waits. When something from a connected store is in stock again in the number a member wants, Matlao tells them by itself. The purchasing team reads this list without names; what a member typed joins it once you choose “We’re looking for it”.</p>
-      <AdminShopRequests session={session} />
-    </section>
-
-    <section className="ap-section" aria-labelledby="as-hides"><h2 id="as-hides">Hidden on Matlao</h2>
-      <p className="ap-hint">Hide a product, or every product of one owner, from Matlao only: listings, product pages, the bag and checkout. Matlao can hide but never add; what may be sold is set upstream in the PIM, the Commerce Bridge and Medusa. Each hide is recorded under your name with its reason.</p>
-      <AdminShopHides session={session} products={view.products} onChanged={result.reload} />
-    </section>
-
-    {admin && <><section className="ap-section" aria-labelledby="as-stores"><h2 id="as-stores">Connected stores</h2>
+    <section className="ap-section" aria-labelledby="as-stores"><h2 id="as-stores">Connected stores</h2>
       <p className="ap-hint">Each WooCommerce or Medusa store connected to Matlao, what it pays (monthly fee, sale commission, per click or tracked sales) and whether it is listed. All fees are prepaid from the owner’s wallet.</p>
       <AdminStoreFees session={session} />
     </section>
@@ -168,6 +157,6 @@ function AdminShopContent() {
       <small className="ap-hint">FLAIROC cards never show prices; they open FLAIROC in a new tab.</small>
       <div className="ap-save"><button className="ct-button" type="button" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save shop settings"}</button>
         <small>{view.updated ? `Last changed ${new Date(view.updated.at).toLocaleDateString()}` : "Defaults from the v10 prototype"}</small></div>
-    </section></>}
+    </section>
   </div>;
 }

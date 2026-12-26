@@ -171,7 +171,7 @@ function ProductFor() {
         <small>{product.seller ? "Sold by " : ""}{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
         <h1 id="ms-product-title">{product.title}</h1>
         <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong>{perUnit(product, chosen)}<WasPrice product={product} chosen={chosen} /></p>
-        {(steps.length > 0 || wholesaleFrom) && <section className="shp-steps" aria-labelledby="shp-steps-title"><h2 id="shp-steps-title">Price by quantity</h2>
+        {(steps.length > 0 || wholesaleFrom) && <section className="shp-qty-prices" aria-labelledby="shp-steps-title"><h2 id="shp-steps-title">Price by quantity</h2>
           <dl>{shownSteps(steps, wholesaleFrom).map(step => <div key={step.from} data-now={inBag + amount >= step.from && (step.to === null || inBag + amount <= step.to) || undefined}><dt>{stepWords(step)}</dt><dd>{money(step.price, product.currency)} each</dd></div>)}
             {wholesaleFrom && <div><dt>{wholesaleFrom.toLocaleString("en-GB")} or more</dt><dd><Link href={requestPath({ productId: itemId ?? product.id, quantity: wholesaleFrom, business: true })}>Ask for a wholesale price</Link></dd></div>}</dl>
         </section>}

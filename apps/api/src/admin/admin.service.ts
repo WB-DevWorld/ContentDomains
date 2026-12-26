@@ -20,6 +20,8 @@ import { AUTO_APPLY_FACTOR, PRICE_SOURCES, refreshCheck } from '../enrichment/pr
 import { applyStoredPrices, runPriceCheck, storedPriceCheck } from '../enrichment/price-update.js';
 import { IMAGE_MODELS } from '../enrichment/images.js';
 import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE, articleEstimates, parseArticleSettings, storedArticleSettings } from '../enrichment/settings.js';
+import { dutiesOf } from '../auth/staff-duties.js';
+import { shopWork } from '../shop/shop-work.js';
 import { hiddenKinds, readPushSettings } from '../push/push-policy.js';
 import { linkFor } from '../push/notification-link.js';
 
@@ -52,6 +54,11 @@ export class AdminService {
   // that are only hidden were already decided and do not count.
   async attentionSummary(account: ActingAccount) {
     return this.db.transaction(async (client) => {
+      const roles = (await client.query<{ role: string }>('SELECT role FROM staff_roles WHERE identity_id=$1', [account.identityId])).rows.map((held) => held.role);
+      const sells = dutiesOf(roles).includes('shop.orders');
+      // M-185: the shop's staff start on the same Overview, with their own work and nothing else.
+      const shop = sells ? await shopWork(client) : null;
+      if (sells && !roles.some((role) => role === 'admin' || role === 'moderator')) return { review: null, moderation: null, shop };
       await this.requireStaff(client, account);
       const row = (await client.query<Record<string, number>>(
         `SELECT
@@ -76,6 +83,7 @@ export class AdminService {
         review: { posts: n('posts'), reports: n('reports'), places: n('places'), articles: n('articles'), services: n('services'), appeals: n('appeals'),
           total: n('posts') + n('reports') + n('places') + n('articles') + n('services') + n('appeals') },
         moderation: { total: n('moderation') },
+        shop,
       };
     });
   }
