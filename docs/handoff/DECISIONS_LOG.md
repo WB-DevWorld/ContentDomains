@@ -2417,5 +2417,6 @@ The owner asked for everything that does not need them to be finished. These are
 
 - **Fault.** After release 4 on staging, the FLAIROC store did not answer, so there was no last list to show. Every 20 seconds pages tried it again and waited the full 4 seconds, and the shop then opened without products inside the page.
 - **Decision.** For 10 minutes after a store kept somebody waiting in vain, or failed, pages that list products do not wait for it. It is asked again in the background, at most every 20 seconds, and is back on the shelf as soon as it answers. The page says that a shop could not be reached, as before.
-- **Unchanged:** checkout, the bag, saving a product, asking the shop for one, a product's own page and notices about stock and price wait as they did. The independent review found that a first version let saving use an old price.
+- **The bag and checkout** no longer wait at all for a shop that sells on its own site once it has kept one page waiting; they need nothing from it.
+- **Unchanged:** checkout and the bag for shops that sell here, saving a product, asking the shop for one, a product's own page and notices about stock and price wait as they did. The independent review found that a first version let saving use an old price.
 - **Evidence.** `apps/api/test/shop-slow-store.test.ts`; not measured on staging yet. Why the store does not answer is not known.

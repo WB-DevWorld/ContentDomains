@@ -59,7 +59,7 @@ export class ShopSaves {
     if (!isProductId(productId)) throw new BadRequestException('Choose a product.');
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     for (const key of ['notifyStock', 'notifyPrice']) if (body[key] !== undefined && typeof body[key] !== 'boolean') throw new BadRequestException('Notices are either on or off.');
-    const { products, down, hiddenIds = [] } = await this.shop.products();
+    const { products, down, hiddenIds = [] } = await this.shop.products('save', productId);
     const product = products.find((p) => p.id === productId);
     if (!product && !hiddenIds.includes(productId) && down.includes(storeOf(productId))) throw new ServiceUnavailableException('This product’s shop can’t be reached just now. Please try again later.');
     if (!product) throw new NotFoundException('This product is not offered.');

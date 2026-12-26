@@ -66,7 +66,7 @@ test('saving a product still waits a moment for its store, and an old failure is
     state.fail = true;
     await service.products('browse');
     now += 21_000; state.fail = false;
-    assert.deepEqual(names(await service.products()), ['quick', 'slow'], 'the read behind saving a product gets the answer');
+    assert.deepEqual(names(await service.products('save', slowProduct)), ['quick', 'slow'], 'the read behind saving a product gets the answer');
     now += 11 * 60_000; state.fail = true;
     await service.products('browse');
     now += 21_000; state.fail = false; state.price = '1500';
@@ -141,6 +141,8 @@ test('checkout and the bag never wait for a shop that sells nothing here; its ow
   const { state, service, names } = shop();
   state.hold = true;
   assert.deepEqual(names(await service.products()), ['quick']);
+  const bag = await Promise.race([service.products(), new Promise((resolve) => setTimeout(() => resolve('waited'), 20))]);
+  assert.notEqual(bag, 'waited', 'after one wait in vain the bag goes on at once');
   assert.deepEqual(names(await service.products('stale')), ['quick']);
   const own = service.products('stale', slowProduct);
   await new Promise((resolve) => setTimeout(resolve, 60));

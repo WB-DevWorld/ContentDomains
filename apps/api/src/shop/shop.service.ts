@@ -404,6 +404,11 @@ export type ShopOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: ()
  * The worker, which keeps nobody waiting, reads 'every' store afresh: a notice must not rest on an old list.
  */
 type Reading = 'every' | 'fresh' | 'stale' | 'brief' | 'browse';
+/** The bag and checkout need nothing from a redirect store, so it never holds them up. Saving one of its products may take a short wait. */
+const readingFor = (store: ConnectedStore, wanted: boolean, reading: Reading | 'save'): Reading => {
+  if (store.mode === 'redirect' && !wanted && (reading === 'fresh' || reading === 'stale' || reading === 'save')) return 'browse';
+  return reading !== 'save' ? reading : store.mode === 'redirect' ? 'brief' : 'fresh';
+};
 /** A list this old is still shown while a new one is fetched. Checkout and Medusa check the price again. */
 const STALE_MS = 10 * 60_000;
 /** After a store fails, pages leave it alone this long instead of each waiting for it. */
@@ -460,7 +465,7 @@ export class ShopService implements OnApplicationBootstrap {
    * v10's samples in simulate mode) comes first, then each connected store in list order.
    * All stores are read in parallel; a store that fails keeps its last good list.
    */
-  async products(reading: Reading = 'fresh', productId?: string, currency: ShopCurrency = 'GHS'): Promise<Listing> {
+  async products(reading: Reading | 'save' = 'fresh', productId?: string, currency: ShopCurrency = 'GHS'): Promise<Listing> {
     // M-130: hidden products leave listings, product pages, the bag and checkout at once.
     const [all, hides, { settings }] = await Promise.all([this.allProducts(reading, productId, currency), this.hides.active(), loadShopSettings(this.db)]);
     const listed = hides.length ? { ...all, hiddenIds: hides.filter((h) => h.kind === 'product').map((h) => h.target), products: all.products.filter((p) => !isHidden(p, hides)) } : all;
@@ -474,12 +479,12 @@ export class ShopService implements OnApplicationBootstrap {
   }
 
   /** Every product the stores offer, before staff hides (M-130). Staff pages read this. */
-  private async allProducts(reading: Reading = 'fresh', productId = '', currency: ShopCurrency = 'GHS'): Promise<Listing> {
+  private async allProducts(reading: Reading | 'save' = 'fresh', productId = '', currency: ShopCurrency = 'GHS'): Promise<Listing> {
     // M-117 addendum: a store that has not paid its fees, or owes commission, is not listed.
     const standing = await this.storeBilling.standings();
     const stores = this.stores().filter((s) => standing.get(s.key)?.listed !== false);
     const wanted = medusaStoreKey(productId) ?? WOO_STORE_PRODUCT_ID.exec(productId)?.[1];
-    const [own, ...others] = await Promise.all([this.ownProducts(currency), ...stores.map((store) => this.storeProducts(store, store.mode === 'redirect' && store.key !== wanted && reading !== 'every' && reading !== 'browse' ? 'brief' : reading, currency))]);
+    const [own, ...others] = await Promise.all([this.ownProducts(currency), ...stores.map((store) => this.storeProducts(store, readingFor(store, store.key === wanted, reading), currency))]);
     const down = [...(own.down ?? []), ...stores.filter((_, index) => !others[index]!.ok).map((store) => store.key)];
     if (!stores.length) return { ...own, down };
     // A linked store that is not Medusa has one list, in its own currency: in dollars, only what is in dollars.
