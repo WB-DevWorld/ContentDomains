@@ -1,10 +1,10 @@
 # Browser journeys
 
-Five tests that use Matlao the way people do, in a real browser at phone width ([M-176](../../docs/handoff/DECISIONS_LOG.md)). They run on every pull request as the check `journeys`. If one fails, the change is not published and does not reach staging.
+Five journeys that use Matlao the way people do, in a real browser at phone width ([M-176](../../docs/handoff/DECISIONS_LOG.md)). They run on every pull request as the check `journeys`. If one fails, the change is not published and does not reach staging.
 
 | Journey | What must work |
 | --- | --- |
-| [find](find.spec.ts) | A guest searches for a style and a place, sees the service and the look, and opens the maker's profile. A post also stays when an extra part of its page does not load |
+| [find](find.spec.ts) | A guest searches for a style and a place, sees the service and the look, and opens the maker's profile. A post also stays when an extra part of its page does not load, and a missing part can be loaded again |
 | [ask](ask.spec.ts) | A member asks about a look, the maker answers in Activity, the member reads the answer |
 | [post](post.spec.ts) | A new maker uploads a photo and a voice note, publishes, and a guest can see it |
 | [book](book.spec.ts) | A client books and pays, a second client is refused the same time, the maker confirms and completes the visit |
