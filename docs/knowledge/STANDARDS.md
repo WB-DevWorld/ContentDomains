@@ -14,12 +14,12 @@ Why: the most common ways web apps are broken into. Matlao holds private message
 | --- | --- | --- | --- | --- |
 | A01 Broken access control | Partly | Ownership, role, plan and blocks checked in the API for each request; staff duties read fresh each time; many tests act as the wrong person | No signed-in test with two real people on the launch version (TD-01, TD-07) | 1 |
 | A02 Security misconfiguration | Partly | matlao.com sends a content security policy, HSTS and frame limits; the app's containers run without root; three database logins | The policy still allows inline scripts, which Next.js needs without extra work. Try nonces | 3 |
-| A03 Software supply chain | Partly | One frozen lockfile; every CI action pinned to a commit; updates wait 3 to 14 days; `pnpm audit --prod` found nothing on 24 December | Dependabot **alerts** are off, so nobody is told of a new weakness between updates (TD-71). Turn them on (owner) | 1 |
+| A03 Software supply chain | Partly | One frozen lockfile; every CI action pinned to a commit; updates wait 3 to 14 days; `pnpm audit --prod` found nothing on 24 December | Dependabot alerts are on since 26 December; updates wait for an agent to merge them | 2 |
 | A04 Cryptographic failures | In place | HTTPS; sign-in tokens and AI keys sealed with AES-256-GCM; session tokens stored only as hashes | No smooth way to change the sealing keys ([what happens](INCIDENT_AND_RECOVERY.md#if-a-key-leaks)) | 3 |
 | A05 Injection | In place | SQL with parameters; React escapes text; CodeQL runs on each change | CodeQL's findings could not be read with our access. The owner should look once | 2 |
 | A06 Insecure design | Partly | Money rules, blocks and privacy written as decisions; independent review | No written threat model. Start with money, uploads and staff powers | 2 |
 | A07 Authentication failures | In place | AccessLobby does it; one-time code with PKCE; limits on attempts; password asked again for risky acts | A real suspension has not been tried (TD-06) | 1 |
-| A08 Integrity failures | Partly | Webhooks are signed and then checked with the provider; images named by digest | The images are not signed. The approval checks do not start (TD-12) | 1 |
+| A08 Integrity failures | Partly | Webhooks are signed and then checked with the provider; images named by digest | The images are not signed. The approval checks are enforced by GitHub since 26 December | 2 |
 | A09 Logging and alerting | Partly | Request ids, cleaned logs, staff actions recorded | No proven alert for a failed release, failed backup or a site that is down (TD-13) | 1 |
 | A10 Exceptional conditions | Partly | One error filter hides details; failed payments stay unpaid; jobs retry | A partner that is slow or half-working was tested only with stand-ins | 2 |
 
@@ -45,8 +45,8 @@ Priority 3. Certification is not advised now.
 | Practice | State | Next step | Priority |
 | --- | --- | --- | --- |
 | Security checks on each change | In place: CodeQL, GitGuardian, pinned actions, second review | | |
-| Secrets stopped before they are public | Partly: GitHub's own secret scanning and push protection are **off** | Turn both on (owner, [steps](../SECURITY.md#repository-settings-owner-to-enable)) | 1 |
-| Rules enforced by machine | Missing: no ruleset on `main` | [R-06](../retrospective/RECOMMENDATIONS.md#r-06) | 1 |
+| Secrets stopped before they are public | In place: GitHub's secret scanning and push protection are on since 26 December | [Settings](../SECURITY.md#repository-settings-owner-to-enable) | Done |
+| Rules enforced by machine | In place: a ruleset on `main` since 26 December, nobody can go around it | [Delivery](../DELIVERY.md#switching-it-on) | Done |
 | Outside penetration test | Missing | Before opening to everyone | 2 |
 
 ## Privacy
@@ -97,8 +97,8 @@ Partly. It is the project's own standard (M-136): focus, labels, 24-pixel target
 
 ## What to do first
 
-1. The owner turns on secret scanning, push protection and Dependabot alerts. A few minutes, no cost for a public repository.
-2. The owner's two steps that make the approval rules real ([DELIVERY.md](../DELIVERY.md#switching-it-on)).
+1. Done 26 December: secret scanning, push protection and Dependabot alerts.
+2. Done 26 December: the approval rules are enforced by GitHub ([DELIVERY.md](../DELIVERY.md#switching-it-on)).
 3. Alerts that reach a person when a release or backup fails or the site is down.
 4. Check on staging that deleted text is erased (M-177).
 5. Signed-in checks with two people, one using a screen reader.

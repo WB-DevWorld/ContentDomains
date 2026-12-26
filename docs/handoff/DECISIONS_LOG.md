@@ -2484,3 +2484,11 @@ The owner asked for everything that does not need them to be finished. These are
 - **Also repaired,** from the last review of pull request 340: the words typed for a deleted recording leave the saved draft, and a draft that opens after a deletion can't bring the file back.
 - **Words, not rules.** The owner asked what someone who signs in to AccessLobby with a passkey does here. The check (M-045) only needs a sign-in made just now, so a passkey passes too, but Matlao said "Enter your password". It now says "Confirm it's you", with a password or passkey, on the member and staff pages (EA-179). One staff sign-in message in `auth.service.ts` and the privacy notice still speak of a password: that file and legal wording wait for the owner. Read in AccessLobby's sign-in setup and Keycloak 26.8.4's source; not tried with a real passkey.
 - **Evidence.** `apps/api/test/media.integration.test.ts`, `tests/journeys/remove.spec.ts`. Not checked on staging.
+
+### M-172 addendum · 26 December 2026 · The merge rules are on
+
+**Authority:** the owner chose "Yes, switch them on" at 17:37 UTC and typed the yes for `apply-repo-settings.sh --apply` at 19:03 UTC.
+
+- GitHub enforces M-138 on `main`: nine checks, squash merges only, nobody can go around it. Secret scanning, push protection, vulnerability alerts and Dependabot security updates are on, and auto-merge is allowed.
+- Switched on only after PR 336 had shown both answers green, so that good changes still get through.
+- Trial: PR 342 held one test that failed on purpose. `verify` failed on it and GitHub reported the pull request as blocked. It also lacked the second review and a memory update, so the trial does not show each check alone. It was closed; no merge was tried, because a merge starts a build on the shared staging server.
