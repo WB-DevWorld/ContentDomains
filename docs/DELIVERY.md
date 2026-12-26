@@ -33,7 +33,7 @@ Dependabot waits 3 days after a release (14 for majors) before proposing it, so 
 
 ## Switching it on
 
-**On since 26 December 2026, 19:05 UTC** (ruleset 30577447), on the owner's typed yes. GitHub refuses a merge into `main` until all nine checks are green on the final commit, and nobody can go around it. If a needed release is stuck, the owner can set the ruleset to Evaluate for a moment in Settings › Rules.
+**On since 26 December 2026, 19:04 UTC** (ruleset 30577447), on the owner's typed yes. GitHub refuses a merge into `main` until all nine checks are green on the final commit, and nobody can go around it. If a needed release is stuck, the owner can set the ruleset to Evaluate for a moment in Settings › Rules.
 
 These are GitHub repository settings, which agents in this project cannot change through their connection. `scripts/github/apply-repo-settings.sh --apply` sets them, from a computer with an admin sign-in, and can be run again: a ruleset on `main` with no bypass (pull requests only, no force-push or deletion, the nine required checks), auto-merge, squash merges, deleting merged branches, secret scanning with push protection, vulnerability alerts and Dependabot security updates. Branches need not be up to date before merging, because approvals are tied to exact commits and every merge would otherwise demand fresh ones. Run it without `--apply` first to see the changes. GitHub also added a setting of its own, "extra approval for unattributed changes"; by its documentation it has no effect while no approving GitHub review is required.
 
@@ -42,7 +42,7 @@ These are GitHub repository settings, which agents in this project cannot change
 1. `--security --apply` switches on secret scanning, push protection and Dependabot fixes. It stops no pull request, so it can go first.
 2. With M-172 on `main`, one pull request must show both statuses. Every open pull request gets them at its next commit or label, or by hand.
 3. `--apply` switches on the ruleset. Do it when no package of pull requests is halfway, and only require checks whose job is already on `main`.
-4. Prove it with a pull request that must be refused. Here [PR 342](https://github.com/WB-DevWorld/ContentDomains/pull/342), with a test that failed on purpose, was reported as blocked.
+4. Prove it with a pull request that must be refused. Here [PR 342](https://github.com/WB-DevWorld/ContentDomains/pull/342), with a test that failed on purpose, was reported as blocked. It also lacked the second review, so it does not show each check alone, and no merge was tried.
 
 Since 2 December 2026 GitHub blocks `pull_request_target` in public repositories unless an Actions event policy allows it. `Governance` no longer uses it. `Dependency auto-merge` still does and does not start, so dependency updates wait for an agent to merge them. RECOMMENDED: leave that so until after the opening. To allow it later, the owner adds a policy in Settings › Actions › Policies for `.github/workflows/dependabot-auto-merge.yml` only.
 

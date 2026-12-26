@@ -2447,4 +2447,4 @@ The owner asked for everything that does not need them to be finished. These are
 
 - GitHub enforces M-138 on `main`: nine checks, squash merges only, nobody can go around it. Secret scanning, push protection, vulnerability alerts and Dependabot security updates are on, and auto-merge is allowed.
 - Switched on only after PR 336 had shown both answers green, so that good changes still get through.
-- Trial: PR 342 held one test that failed on purpose. `verify` failed on it and GitHub reported the pull request as blocked. It was closed; no merge was tried, because a merge starts a build on the shared staging server.
+- Trial: PR 342 held one test that failed on purpose. `verify` failed on it and GitHub reported the pull request as blocked. It also lacked the second review and a memory update, so the trial does not show each check alone. It was closed; no merge was tried, because a merge starts a build on the shared staging server.
