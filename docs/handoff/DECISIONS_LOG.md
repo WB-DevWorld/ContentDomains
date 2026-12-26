@@ -2473,3 +2473,13 @@ The owner asked for everything that does not need them to be finished. These are
 
 - **Found by the review of the joined package:** when WooCommerce said that the goods were refunded but did not answer for the delivery paid by itself, the order stayed on "Pack it and send it", and nothing asked again later.
 - **Decision.** The order goes to "Needs a decision" with a note to check the delivery payment, and closes once that is refunded too. Only the WooCommerce route is concerned; shop orders go through Medusa today.
+
+## M-187 · 26 December 2026 · Sold out while the member is paying
+
+**Authority:** the owner's launch brief of 26 December 2026 (find what blocks the first real sale and repair it). How is the agent's choice and open to change.
+
+- **How it was found:** release 6 was run against the Medusa version of production (`f57be45`) with a pretend Paystack, on one machine. Sixteen cases were tried: page closed after paying, the message from Paystack missing or sent twice, too little paid, paid after a day, price changed, two presses at once, packing, sending, collecting, cancelling, part and full refund, manual MoMo confirmed, rejected and sold out. Fifteen did as they should.
+- **What was wrong.** Medusa does not keep goods aside for a card payment. When the last piece sold in between, it refuses the order before it asks Paystack, so nobody knows yet whether money came. Matlao showed "Waiting for payment" with a working Pay button for 24 hours, and staff saw nothing until the order closed.
+- **Decision.** The refusal is kept at once. The member reads that the shop couldn't place the order and not to pay, without a Pay button, and gets one notice. Staff see "Look for a payment in Paystack" on the Overview and on the order. Matlao keeps asking Medusa: back in stock and paid, the order goes on by itself. Closing after a day stays, with a note that says what happened.
+- **An offer that ends while paying starts** (production Medusa stops there since 26 December) now says so and to check the new total, instead of "the shop did not answer".
+- **Not in it:** the refund itself stays with staff in Paystack, and goods are still not kept aside during a card payment. Both would need Medusa.

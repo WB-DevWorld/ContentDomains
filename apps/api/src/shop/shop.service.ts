@@ -1016,6 +1016,12 @@ export class ShopService implements OnApplicationBootstrap {
       if (error instanceof ServiceUnavailableException || error instanceof ConflictException) throw error;
       const reason = momo && !notSoldHere(error) ? momoRefusal(error) : null;
       if (reason) return await momoRefused(reason);
+      // M-187: Medusa works out a promotion once more when the payment starts, and stops when the total changed.
+      if (error instanceof MedusaError && error.status === 400 && /offer in this basket has changed or ended/i.test(error.message)) {
+        const listed = this.storeCache.get(store.key);
+        if (listed) listed.at = 0;
+        return await chooseAgain('An offer changed or ended.', 'An offer in your bag has just changed or ended. Nothing was charged and your items are back in your bag: check the new total, then continue.');
+      }
       // M-130: Medusa refuses a product taken out of the Matlao channel (CM-026, "Not sold in
       // this shop"). Nothing was charged: put the items back in the bag, forget the store's
       // cached list so the product drops out now, and say which step to take.
@@ -1053,7 +1059,7 @@ export class ShopService implements OnApplicationBootstrap {
     if (!result.order) {
       // Sold out after the member paid, for example: Medusa stops before it asks Paystack, so staff look.
       if (late && !result.busy) await this.db.query('UPDATE shop_orders SET payment_refusal=$2 WHERE id=$1', [row.id, result.refused ? (result.error ?? 'No reason given.').slice(0, 300) : null]);
-      if (!late) await this.db.query('UPDATE shop_orders SET updated_at=now() WHERE id=$1', [row.id]);
+      else if (!late) await this.refusedWhilePaying(row, result.busy ? row.payment_refusal ?? null : result.refused ? (result.error ?? 'No reason given.').slice(0, 300) : null);
       return 'waiting';
     }
     if (late) return this.latePayment(row, result.order.id, displayId(result.order));
@@ -1299,6 +1305,16 @@ export class ShopService implements OnApplicationBootstrap {
     return changed;
   }
 
+  /**
+   * M-187: Medusa stops before it asks Paystack when, for example, the last piece sold while the member was paying.
+   * Nobody can tell yet whether money arrived, so the member is asked not to pay (again) and staff look at once.
+   * Medusa keeps being asked: if it can place the order after all, the order simply goes on.
+   */
+  private async refusedWhilePaying(row: OrderRow, refusal: string | null) {
+    const kept = await this.db.query("UPDATE shop_orders SET payment_refusal=$2,updated_at=now() WHERE id=$1 AND stage='awaiting-payment' RETURNING id", [row.id, refusal]);
+    if (refusal && !row.payment_refusal && kept.rows.length) await notify(this.db, row.account_id, `shop:refused:${row.id}`, 'Please don’t pay for this order now', 'The shop couldn’t place it: something in it may have just sold out. If you already paid, don’t pay again. The shop will send your order or refund you in full.');
+  }
+
   /** Brings one placed order in line with Medusa: refunds and cancellation first, then packing and dispatch. */
   private async applyMedusaOrder(row: OrderRow): Promise<'changed' | 'same' | 'unavailable'> {
     const medusa = this.medusaFor(this.store(row.store));
@@ -1371,7 +1387,7 @@ export class ShopService implements OnApplicationBootstrap {
     for (const row of waiting.rows) {
       const outcome = await this.completeMedusa(row.id, true).catch(() => 'unavailable');
       if (outcome === 'paid') paid++;
-      else if (outcome === 'waiting' && row.old) await this.db.query("UPDATE shop_orders SET stage='cancelled',note='Not paid within a day.',version=version+1,updated_at=now() WHERE id=$1 AND stage='awaiting-payment'", [row.id]);
+      else if (outcome === 'waiting' && row.old) await this.db.query("UPDATE shop_orders SET stage='cancelled',note=CASE WHEN payment_refusal IS NULL THEN 'Not paid within a day.' ELSE 'The shop couldn’t place this order: something in it may have sold out. If you paid, the shop will refund you in full.' END,version=version+1,updated_at=now() WHERE id=$1 AND stage='awaiting-payment'", [row.id]);
     }
     return paid;
   }
@@ -1406,8 +1422,8 @@ export class ShopService implements OnApplicationBootstrap {
       deliveryPaidAt: iso(row.delivery_paid_at),
       // M-143: where the courier goes and whom they call, and what the shop has confirmed since.
       phone: row.contact_phone ?? null, whatsapp: row.contact_whatsapp ?? null, address: row.delivery_address ?? null, readyAt: iso(row.ready_at ?? null), collectBy: day(row.collect_by), deliveredAt: iso(row.delivered_at ?? null), refunded: Number(row.refunded_total ?? 0),
-      // A closed order that may still turn out to be paid; Matlao keeps asking until this is false.
-      checkingPayment: row.backend === 'medusa' && row.stage === 'cancelled' && !row.medusa_order_id && Boolean(row.goods_payment_url) && Date.now() - new Date(row.created_at).getTime() < LATE_PAYMENT_DAYS * 86400_000,
+      // A closed order, or one Medusa refuses to place (M-187), that may still turn out to be paid; Matlao keeps asking until this is false.
+      checkingPayment: row.backend === 'medusa' && (row.stage === 'cancelled' || (row.stage === 'awaiting-payment' && Boolean(row.payment_refusal))) && !row.medusa_order_id && Boolean(row.goods_payment_url) && Date.now() - new Date(row.created_at).getTime() < LATE_PAYMENT_DAYS * 86400_000,
       refund: row.refund_amount === null ? null : Number(row.refund_amount), note: row.note,
       wooOrderId: row.goods_woo_order_id === null ? null : Number(row.goods_woo_order_id), createdAt: iso(row.created_at), version: Number(row.version),
       // M-117: a connected Medusa store prices delivery before payment; both are paid together.

@@ -62,9 +62,10 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
       <Link className="ms-primary ms-pay" href={"/shop/pay/?order=" + order.id}>{order.momoSubmittedAt ? "See your payment" : `Pay ${sum(order.amountDue ?? order.goods)} with MoMo`}</Link>
     </>}
     {stage === "awaiting-payment" && order.backend === "medusa" && order.payment !== "momo" && <>
-      {order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl}>Pay {sum(order.amountDue ?? order.goods)} on Paystack</a>}
-      <p className="ms-fine">Goods and delivery are paid together. Your order is placed once Paystack confirms the payment, and this page updates by itself.</p>
-      {offerCheck && <p className="ms-fine">Paid but still shown as unpaid? <button type="button" disabled={busy} onClick={() => act(order, "check-payment")}>Check again</button></p>}
+      {order.checkingPayment && <p>The shop couldn’t place this order: something in it may have just sold out. Please don’t pay for it now. If you already paid, the shop will send your order or refund you in full. <Link href="/help/contact/">Contact Matlao</Link></p>}
+      {!order.checkingPayment && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl}>Pay {sum(order.amountDue ?? order.goods)} on Paystack</a>}
+      {!order.checkingPayment && <p className="ms-fine">Goods and delivery are paid together. Your order is placed once Paystack confirms the payment, and this page updates by itself.</p>}
+      {!order.checkingPayment && offerCheck && <p className="ms-fine">Paid but still shown as unpaid? <button type="button" disabled={busy} onClick={() => act(order, "check-payment")}>Check again</button></p>}
 
     </>}
     {stage === "awaiting-payment" && order.backend !== "medusa" && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl} target="_blank" rel="noopener">Pay {sum(order.goods)} on checkout</a>}
@@ -394,7 +395,7 @@ function ShopFor({ view }: { view: ShopView }) {
       bagResource.reload();
       return next;
     }, next => action === "accept-quote" && !order.simulated ? "Quote accepted. Choose Pay delivery on your order."
-      : action === "check-payment" ? (next.stage === "awaiting-payment" ? "Paystack hasn’t confirmed this payment yet. If you’ve paid, it shows here within a minute." : checkedMessage([next.stage])) : "");
+      : action === "check-payment" ? (next.checkingPayment ? "The shop couldn’t place this order. Please don’t pay for it now." : next.stage === "awaiting-payment" ? "Paystack hasn’t confirmed this payment yet. If you’ve paid, it shows here within a minute." : checkedMessage([next.stage])) : "");
   }
   // M-117: an order waiting for Paystack is checked by itself, so members never have to
   // press "I've paid". Paystack may send the member back here (with ?reference=…) or to
@@ -419,6 +420,8 @@ function ShopFor({ view }: { view: ShopView }) {
       void Promise.all(waiting.map(o => api<Order>(`/api/shop/orders/${encodeURIComponent(o.id)}/steps`, { method: "POST", csrfToken, body: { action: "check-payment" } }).catch(() => null)))
         .then(results => {
           if (results.some(r => r && r.stage !== "awaiting-payment")) { setStatus(checkedMessage(results.flatMap(r => r ? [r.stage] : []))); bagResource.reload(); }
+          // M-187: sold out meanwhile, or back in stock: the card changes at once.
+          else if (results.some((r, i) => r && Boolean(r.checkingPayment) !== Boolean(waiting[i]!.checkingPayment))) bagResource.reload();
           // Paystack can take a little while to confirm: look again a few times, then stop.
           else if (retries.current < 6) { retries.current++; retry = window.setTimeout(check, 20_000); }
           // After about two minutes of automatic checks, offer a manual check as a fallback.
@@ -457,7 +460,7 @@ function ShopFor({ view }: { view: ShopView }) {
 
   const everything = pool.length + external.length;
   const simple = !filtered && everything < FEW_PRODUCTS;
-  const waitingToPay = bag?.orders.filter(o => (o.stage === "awaiting-payment" && !o.momoSubmittedAt) || o.stage === "delivery-due").length ?? 0;
+  const waitingToPay = bag?.orders.filter(o => (o.stage === "awaiting-payment" && !o.momoSubmittedAt && !o.checkingPayment) || o.stage === "delivery-due").length ?? 0;
   const countrySelect = <label className="shp-country">Shopping in
     <select value={market} onChange={event => { writeMarket(event.target.value); change({ category: "All" }); setRefine(NO_REFINE); setAccept(false); }}>
       {Object.entries(countries).map(([id, name]) => <option key={id} value={id}>{name}</option>)}

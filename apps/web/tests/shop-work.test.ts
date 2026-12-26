@@ -28,7 +28,7 @@ test("the way of an order is named, and it is at one place on it", () => {
 test("every task says what to do, and every press says first what it does", () => {
   const cases: [Partial<AdminOrder>, string | undefined][] = [
     [{ task: "send" }, "dispatch"], [{ task: "prepare", stage: "pickup", method: "pickup" }, "ready"], [{ task: "quote", stage: "awaiting-quote", backend: "woocommerce" }, "issue-quote"],
-    [{ task: "person", stage: "needs-review" }, "resume"], [{ task: "person", stage: "needs-review", refunded: 5 }, undefined], [{ task: "person", stage: "needs-review", area: "" }, undefined], [{ task: "person", stage: "needs-review", backend: "woocommerce" }, undefined], [{ task: "person", stage: "cancelled", paymentRefusal: "Sold out." }, undefined],
+    [{ task: "person", stage: "needs-review" }, "resume"], [{ task: "person", stage: "needs-review", refunded: 5 }, undefined], [{ task: "person", stage: "needs-review", area: "" }, undefined], [{ task: "person", stage: "needs-review", backend: "woocommerce" }, undefined], [{ task: "person", stage: "cancelled", paymentRefusal: "Sold out." }, undefined], [{ task: "person", stage: "awaiting-payment", paymentRefusal: "Not enough stock available for item iitem_1" }, undefined],
     [{ task: "momo", stage: "awaiting-payment" }, undefined], [{ task: "refund", stage: "refund-pending" }, undefined], [{ task: "refund", stage: "refund-pending", simulated: true }, "confirm-refund"],
     [{ stage: "pickup", method: "pickup", readyAt: "x" }, "collected"],
   ];
@@ -36,9 +36,11 @@ test("every task says what to do, and every press says first what it does", () =
     const work = orderWork(order(more));
     assert.equal(work.act?.action, action, JSON.stringify(more)); assert.ok(work.title && work.how.length);
     if (work.act) assert.ok(work.act.effect.length > 20 && work.act.done);
-    else assert.ok(work.open || more.stage === "cancelled" || more.backend === "woocommerce", "the way on is outside Matlao and named");
+    else assert.ok(work.open || more.stage === "cancelled" || /Paystack/.test(work.title) || more.backend === "woocommerce", "the way on is outside Matlao and named");
   }
   for (const stage of ["awaiting-payment", "quote-ready", "delivery-due", "dispatched", "collected", "refunded", "cancelled"]) { const work = orderWork(order({ stage })); assert.ok(work.how.length && !work.act, stage); }
+  const soldOut = orderWork(order({ task: "person", stage: "awaiting-payment", paymentRefusal: "Not enough stock available for item iitem_1" }));
+  assert.match(soldOut.how[0]!, /sold out while Ama was paying/); assert.doesNotMatch(soldOut.how.join(" "), /iitem/);
   assert.match(orderWork(order({ task: "refund", stage: "refund-pending", refund: 12.5 })).title, /GHS 12\.50/);
   assert.match(orderWork(order({ task: "momo", stage: "awaiting-payment" })).how[0]!, /GHS 50\.00/);
 });
