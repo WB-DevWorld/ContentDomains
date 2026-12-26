@@ -1,4 +1,5 @@
 import type { MedusaProduct } from './medusa.js';
+import { fullText } from './plain-text.js';
 import type { ProductImage, ProductLink } from './shop.service.js';
 
 // What the PIM's staff chose for Matlao, as the Commerce Bridge writes it in a Medusa product's
@@ -11,8 +12,8 @@ const record = (value: unknown) => (value && typeof value === 'object' && !Array
 const words = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 /** An address a page may show or link to: https, with no sign-in in it. */
 function webAddress(value: unknown): string | null {
-  if (typeof value !== 'string' || value.length > 2000) return null;
-  try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? value : null; } catch { return null; }
+  if (typeof value !== 'string' || value.length > 2000 || !/^https:\/\//i.test(value)) return null;
+  try { const url = new URL(value); return !url.username && !url.password ? value : null; } catch { return null; }
 }
 
 export type LocalWords = { title?: string; short_description?: string; long_description?: string };
@@ -43,7 +44,8 @@ export function localWords(metadata: Metadata, country: string | null, channel?:
   rows.sort((a, b) => a.rank - b.rank);
   const found: LocalWords = {};
   for (const box of BOXES) {
-    const row = rows.find(({ text }) => typeof text[box] === 'string' && (text[box] as string).replace(/<[^<>]*>|&nbsp;/g, ' ').trim());
+    // A box that reads as nothing, such as an empty paragraph, does not hide the product's own words.
+    const row = rows.find(({ text }) => fullText(text[box]));
     if (row) found[box] = row.text[box] as string;
   }
   return found;

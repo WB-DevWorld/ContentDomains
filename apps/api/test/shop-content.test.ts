@@ -37,7 +37,7 @@ test('M-181: words that are not for this shopper or this shop are never shown', 
     'another country': row({ country: 'TG', text }), 'another language': row({ locale: 'fr', text }), 'a language that only starts like English': row({ locale: 'enm', text }),
     'a town, which the shop does not ask for': row({ kind: 'city', place: 'ghana-accra', text }),
     'a shop that is not named': row({ only_here: true, text }), 'another shop': row({ only_here: true, channels: [OTHER], text }),
-    'empty boxes': row({ text: { title: ' ', short_description: '<p>&nbsp;</p>', long_description: 7 } }), 'nonsense': 'x', 'no text': row({ text: null }),
+    'empty boxes': row({ text: { title: ' ', short_description: '<p>&nbsp;</p>', long_description: 7 } }), 'boxes that read as nothing': row({ text: { title: '&nbsp;', short_description: '&#160;', long_description: '<p>&#160;</p>' } }), 'nonsense': 'x', 'no text': row({ text: null }),
   })) { const p = show({}, words([sent as object])); assert.deepEqual([p.title, p.description, p.details], own, why); }
   assert.equal(show({}, { cetech_local_texts: 'x' }).title, own[0]);
   assert.equal(show({}, words([row({ ...here, text })]), 'GHS', null).title, own[0], 'without a channel no shop is known');
@@ -60,7 +60,7 @@ test('M-181: pictures bring their sizes and words, and a card only those of its 
   assert.deepEqual(card.images[1], { src: at('b'), alt: 'Work gloves' });
   const bad = show({}, { cetech_pictures: [{ url: at('a'), sizes: [{ url: 'http://x.test/a', width: 400 }, { url: at('a, b'), width: 500 }, { url: at('c'), width: 'x' }, null] }, null, 'x'], cetech_picture_words: { [at('b')]: 'Seen from behind' } });
   assert.deepEqual(bad.images, [{ src: at('a'), alt: 'Work gloves' }, { src: at('b'), alt: 'Seen from behind' }]);
-  assert.deepEqual(show({ images: [{ url: 'javascript:alert(1)' }, { url: 'http://x.test/a.png' }, { url: 'https://user:pw@x.test/a.png' }], thumbnail: at('t') }).images.map((i: any) => i.src), [at('t')]);
+  assert.deepEqual(show({ images: [{ url: 'javascript:alert(1)' }, { url: 'http://x.test/a.png' }, { url: 'https:evil' }, { url: 'https://user:pw@x.test/a.png' }], thumbnail: at('t') }).images.map((i: any) => i.src), [at('t')]);
 });
 
 test('M-181: pictures, documents and videos chosen for Matlao stand in for the shared ones', () => {

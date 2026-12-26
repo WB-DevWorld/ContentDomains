@@ -53,8 +53,10 @@ export type Product = {
    * and variations every published, purchasable variation with a positive price.
    */
   variable?: boolean; variationAttributes?: ProductAttribute[]; variations?: ProductVariation[];
-  /** M-181: on the product's own page only. */
+  /** M-181: on the product's own page and in Compare, not in lists. */
   documents?: ProductLink[]; videos?: ProductLink[];
+  /** M-181: Medusa's own title where title is Matlao's, because Medusa's messages use it. Never sent to members. */
+  storeTitle?: string;
   /** M-161: the price before a sale and what one of it is ("yard"), for a product without choices. */
   was?: number; unit?: string;
   /** M-117: the company that sells it in its store (Medusa products only), and its name. */
@@ -241,10 +243,10 @@ const WOO_OR_SAMPLE_ID = /^(woo-[0-9]{1,18}(-[0-9]{1,18})?|sample-[a-z0-9-]{1,40
 // wcs-<store>-<id> a product of a WooCommerce store connected in redirect mode (migration 0068).
 const PRODUCT_ID = { test: (value: string) => WOO_OR_SAMPLE_ID.test(value) || MEDUSA_PRODUCT_ID.test(value) || WOO_STORE_PRODUCT_ID.test(value) };
 
-/** What members see of a product: everything but the stored outbound address. */
+/** What members see of a product: everything but the stored outbound address and the store's own title. */
 export function forMembers(product: Product): Product {
-  if (product.outUrl === undefined) return product;
-  const { outUrl: _out, ...rest } = product;
+  if (product.outUrl === undefined && product.storeTitle === undefined) return product;
+  const { outUrl: _out, storeTitle: _title, ...rest } = product;
   return rest;
 }
 
@@ -716,7 +718,7 @@ export class ShopService implements OnApplicationBootstrap {
       if (notSoldHere(error)) {
         const listed = this.storeCache.get(store.key);
         if (listed) listed.at = 0;
-        const names = [...new Set(items.map(({ item }) => item!.title).filter((title) => error.message.includes(`"${title}"`)))];
+        const names = [...new Set(items.filter(({ item }) => error.message.includes(`"${item!.product.storeTitle ?? item!.title}"`)).map(({ item }) => item!.title))];
         throw new ConflictException(`${names.length ? names.join(' and ') : 'An item in your bag'} ${names.length > 1 ? 'are' : 'is'} no longer sold here. Remove ${names.length > 1 ? 'them' : 'it'} from your bag to continue.`);
       }
       throw new ServiceUnavailableException('The shop did not answer. Please try again in a moment.');

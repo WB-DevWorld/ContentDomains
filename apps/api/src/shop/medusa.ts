@@ -187,11 +187,12 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
   const variants = offered.filter((o) => o.company!.code === company.code && (!dollars || o.named === chosen.named)).map((o) => o.v).slice(0, 300);
   // M-181: what the PIM's staff chose for this shop. Cedis are Ghana's prices; in dollars the country is not known.
   const local = localWords(product.metadata, currency === 'GHS' ? 'GH' : null, channel);
-  const title = text(local.title, 200) || text(product.title, 200);
+  const storeTitle = text(product.title, 200);
+  const title = text(local.title, 200) || storeTitle;
   const images = productPictures(product, title, channel);
   const categories = (product.categories ?? []).map((c) => text(c?.name, 80)).filter(Boolean).slice(0, 10);
   const base = {
-    title, description: firstParagraph(local.short_description || product.subtitle || local.long_description || product.description, 220), category: categories[0] ?? 'Shop', currency,
+    title, ...(title === storeTitle ? {} : { storeTitle }), description: firstParagraph(local.short_description || product.subtitle || local.long_description || product.description, 220), category: categories[0] ?? 'Shop', currency,
     image: images[0]?.src ?? null, pickup: product.metadata?.no_pickup !== true, sample: false,
     images, details: fullText(local.long_description || product.description), ...productLinks(product.metadata, channel), attributes: specifications(product.metadata), categories,
     createdAt: product.created_at && Number.isFinite(Date.parse(product.created_at)) ? new Date(product.created_at).toISOString() : null,
