@@ -68,6 +68,9 @@ test('an order is found by its number, its reference or a name, and signs in a s
   const found = async (find: string) => (await shop.adminOrders(seller, { find })).orders.map((o: any) => o.orderNumber);
   assert.deepEqual(await found('No. 4321'), ['4321']); assert.deepEqual(await found('#43'), ['43']);
   assert.deepEqual(await found(id.slice(0, 8).toUpperCase()), ['4321']); assert.deepEqual(await found('100%'), ['4321']);
+  assert.deepEqual(await found('Order No. 4321'), ['4321']); assert.deepEqual(await found('Order ' + id.slice(0, 8)), ['4321']); assert.deepEqual(await found('4321\0'), ['4321']);
+  assert.deepEqual(await found('Nora'), [], 'a name that starts like No. stays a name'); assert.deepEqual(await found('No'), []);
+  await sql.query('UPDATE shop_orders SET goods_woo_order_id=777 WHERE medusa_display_id=43'); assert.deepEqual(await found('777'), ['43']);
   assert.deepEqual(await found('kof'), ['43']); assert.deepEqual(await found('%'), ['4321']); assert.deepEqual(await found('nobody'), []);
 });
 
@@ -98,13 +101,22 @@ test('only staff of the shop see orders and shop work', async () => {
 test('a request counts while it needs an answer from a person', async () => {
   const ask = (topic: string, product: string | null, more: Record<string, unknown> = {}) => sql.query('INSERT INTO shop_requests(id,account_id,topic,product_id,title,quantity,for_business,status,short) VALUES($1,$2,$3,$4,$5,1,$6,$7,true)', [randomUUID(), more.who ?? ama.accountId, topic, product, topic, more.business ?? false, more.status ?? 'open']);
   await ask('w:brush', null); await ask('w:gel', null, { status: 'sourcing' }); await ask('w:oil', null, { status: 'sourcing' });
+  await ask('w:wax', null, { status: 'sourcing' }); await ask('w:wax', null, { who: kofi.accountId });
   await ask('p:comb', 'comb'); await ask('p:net', 'net', { business: true }); await ask('p:cap', 'cap'); await ask('p:pin', 'pin');
   const line = (topic: string, status: string, ref: string, age = 0) => sql.query("INSERT INTO shop_purchasing_lines(ref,topic_hash,quantity,status,settled,created_at) VALUES($1,$2,1,$3,true,now()-($4::int*interval '1 day'))", ['m_' + ref.repeat(20), createHash('sha256').update(topic).digest('hex'), status, age]);
   await line('w:oil', 'arrived', 'a'); await line('p:cap', 'closed', 'b'); await line('p:pin', 'closed', 'c', 2); await line('p:pin', 'on_order', 'd');
   const topics = (await requests.demand(seller)).topics as any[];
-  assert.deepEqual(topics.filter((t) => t.needsAnswer).map((t) => t.key).sort(), ['p:cap', 'p:net', 'w:brush', 'w:oil']);
-  assert.equal((await overview.attentionSummary(seller)).shop.requests, 4);
+  assert.deepEqual(topics.filter((t) => t.needsAnswer).map((t) => t.key).sort(), ['p:cap', 'p:net', 'w:brush', 'w:oil', 'w:wax'], 'a new request on something already looked for is read too');
+  assert.equal((await overview.attentionSummary(seller)).shop.requests, 5);
   await sql.query('UPDATE accounts SET deactivated_at=now() WHERE id=$1', [ama.accountId]);
-  assert.equal((await overview.attentionSummary(seller)).shop.requests, 0);
+  assert.equal((await overview.attentionSummary(seller)).shop.requests, 1, 'only the member who is still here');
   await sql.query('UPDATE accounts SET deactivated_at=NULL WHERE id=$1', [ama.accountId]);
+});
+
+test('an order that waits for a decision closes by itself once WooCommerce shows the refund', async () => {
+  const id = await order('needs-review', { backend: 'woocommerce', store: null, medusa_order_id: null, goods_woo_order_id: 900, goods_paid_at: now() });
+  const woo: any = new ShopService(database, null, { env: { ...env, MATLAO_BILLING_MODE: 'live' }, fetcher: fetch });
+  woo.woo = () => ({ getOrder: async () => ({ id: 900, status: 'refunded', total: '20.00', currency: 'GHS', meta_data: [{ key: '_matlao_shop_order', value: id }] }) });
+  assert.equal(await woo.reconcileWooOrder(900), 'refunded');
+  const page = await shop.adminOrder(seller, id); assert.deepEqual([page.order.stage, page.order.task], ['refunded', null]);
 });

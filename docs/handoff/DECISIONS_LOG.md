@@ -2440,4 +2440,5 @@ The owner asked for everything that does not need them to be finished. These are
 - **No undo.** A member is told at once when an order is ready or sent, so the page says before the press that it can't be taken back.
 - **Requests** say what to do, suggest the answer that fits and say what it does. A request counts as waiting while a person has to answer it: typed words, a business, or a line that purchasing closed.
 - **Admin stands in the phone's "More" menu too.** It was only behind the small account picture.
+- **After the review of the same day:** a lost connection is said as "not certain that this was saved"; an order in WooCommerce that waits for a decision now closes once it is refunded there; a new request on something the shop already looks for is shown again; the button to go on is not offered where the server refuses it. Known: `audit_events` has no index for an order's history (196 ms with 500,000 rows on a test machine).
 - **Not in it:** a return is still made in Medusa and starts with a message to Contact; staff get no notice for a new order, only the counts; other Admin queues keep their pages.

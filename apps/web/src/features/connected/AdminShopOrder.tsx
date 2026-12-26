@@ -2,14 +2,14 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, errorText } from "./api";
+import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useAdminSummary } from "./AdminNav";
 import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
 import { Loading, Problem } from "./Shell";
 import { NotForYou } from "./AdminShop";
-import { TASKS, eventWords, orderName, orderPath, orderSteps, ordersPath, orderWork, standing, when, type AdminOrder, type OrderEvent } from "./shop-work";
+import { TASKS, eventWords, orderName, orderPath, orderSteps, ordersPath, orderWork, pressFailed, standing, when, type AdminOrder, type OrderEvent } from "./shop-work";
 import { viewerScope } from "./social-scope";
 import { dayWords } from "./shop-requests";
 
@@ -34,6 +34,8 @@ function Order() {
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [receipt, setReceipt] = useState("");
+  // What was pressed on: the button waits until the order has been read again.
+  const [pressed, setPressed] = useState<View | null>(null);
   const status = useRef<HTMLParagraphElement>(null);
   // The next order opens on this same page: nothing said about the last one may stay.
   useEffect(() => { setIssue(""); setReceipt(""); setAmount(""); }, [id]);
@@ -45,16 +47,17 @@ function Order() {
   const view = result.data;
   if (!session || !view) return <div className="ct-page">{back}<Loading text="Opening the order…" /></div>;
   const { order, next } = view;
+  const waiting = busy || (pressed === view && result.loading);
   const work = orderWork(order);
   const outside = work.open && view.medusa?.[work.open];
 
   async function press(act: NonNullable<ReturnType<typeof orderWork>["act"]>) {
-    if (!session || busy) return;
+    if (!session || !view || waiting) return;
     setBusy(true); setIssue(""); setReceipt("");
     try {
       await api(`/api/admin/shop/orders/${encodeURIComponent(order.id)}/steps`, { method: "POST", csrfToken: session.csrfToken, body: { action: act.action, ...(act.amount ? { amount: Number(amount) } : {}) } });
-      setReceipt(act.done); recount();
-    } catch (error) { setIssue(errorText(error) + (error instanceof ApiError && error.status < 500 ? " Nothing was changed by this press." : " It is not certain that this was saved.") + " The order is shown as it is now."); }
+      setReceipt(act.done); setPressed(view); recount();
+    } catch (error) { setIssue(errorText(error) + " " + pressFailed((error as { status?: number }).status)); }
     finally { setBusy(false); result.reload(); }
   }
 
@@ -70,10 +73,10 @@ function Order() {
       {outside && <a className="ct-button" href={outside} target="_blank" rel="noreferrer">{work.open === "momo" ? "Open MoMo payments in Medusa" : "Open the order in Medusa"} ↗</a>}
       {work.act && <form onSubmit={event => { event.preventDefault(); void press(work.act!); }}>
         {work.act.amount && <label className="ct-field">Delivery price in GHS<input type="number" inputMode="decimal" min={0} step="0.01" required value={amount} onChange={event => setAmount(event.target.value)} /></label>}
-        <button className={"ct-button" + (outside ? " ct-button-soft" : "")} type="submit" disabled={busy} aria-describedby="as-effect">{busy ? "Saving…" : work.act.label}</button>
+        <button className={"ct-button" + (outside ? " ct-button-soft" : "")} type="submit" disabled={waiting} aria-describedby="as-effect">{busy ? "Saving…" : work.act.label}</button>
         <small id="as-effect">{work.act.effect}</small>
       </form>}
-      {order.stage === "pickup" && order.task && <details><summary>{order.displayName} has it already?</summary><p>If it was handed over at once, finish the order here.</p><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void press({ action: "collected", label: "", effect: "", done: "Handed over. The order is finished." })}>It was handed over</button></details>}
+      {order.stage === "pickup" && order.task && <details><summary>{order.displayName} has it already?</summary><p>If it was handed over at once, finish the order here.</p><button className="ct-button ct-button-soft" type="button" disabled={waiting} onClick={() => void press({ action: "collected", label: "", effect: "", done: "Handed over. The order is finished." })}>It was handed over</button></details>}
     </section>
     {!order.task && (next ? <p className="as-next"><Link className={"ct-button" + (work.act ? " ct-button-soft" : "")} href={orderPath(next.id, { show: from.show === next.task ? from.show : null })}>Next: {TASKS[next.task!].toLowerCase().replace("momo", "MoMo")}, {orderName(next)}</Link></p>
       : <p className="ct-admin-quiet">No other order waits for the shop.</p>)}

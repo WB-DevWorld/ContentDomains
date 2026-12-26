@@ -53,10 +53,14 @@ export type Work = {
   /** Where the work itself is done, when that is not Matlao. */
   open?: "momo" | "order";
 };
+/** What is known after a press that failed. Only a refusal (4xx) is certain: a lost answer may have been saved. */
+export const pressFailed = (status?: number) => status !== undefined && status >= 400 && status < 500 ? "Nothing was changed by this press." : "It is not certain that this was saved. Load this page again and see where the order stands before you press again.";
 const byItself = "If the shop records it in ERPNext or Medusa, this page changes by itself within about ten minutes. If you press the button here, record it there too.";
 
 export function orderWork(order: AdminOrder): Work {
   const name = order.displayName; const medusa = order.backend === "medusa"; const system = medusa ? "Medusa" : "WooCommerce";
+  // The server refuses to go on with an order that was partly refunded or has no address left.
+  const goesOn = medusa && !order.refunded && (order.method === "pickup" || Boolean(order.area));
   const money = (amount: number) => `${order.currency} ${amount.toFixed(2)}`;
   if (order.stage === "cancelled" && order.task) return { title: "Look for a payment in Paystack", how: [`${system} could not place this order: ${order.paymentRefusal}`, "Look in Paystack for a payment for this order. If there is one, refund it there. If there is none, nothing is owed.", "It leaves your list by itself 14 days after it was ordered."] };
   switch (order.task) {
@@ -65,8 +69,8 @@ export function orderWork(order: AdminOrder): Work {
       ? { title: "Confirm the practice refund", how: ["This is a practice order. No money moves."], act: { action: "confirm-refund", label: "Confirm refund", effect: "The order is closed as refunded.", done: "Closed as refunded." } }
       : { title: `Refund ${money(order.refund ?? order.amountDue)}`, open: "order", how: [`Make the refund in ${system}, not here.${order.payment === "momo" ? " MoMo money has to be sent by hand first; then record the refund there." : ""}`, `This order closes by itself once ${system} shows the refund.`] };
     case "quote": return { title: "Set the delivery price", how: [`The goods are paid. Say what delivery to ${order.area} costs.`, ...(order.stage === "quote-expired" ? ["The earlier price ran out before it was paid."] : [])], act: { action: "issue-quote", label: "Send the price", amount: true, effect: `${name} is told the price, and accepts and pays it, collects the goods instead, or cancels for a full refund.`, done: `${name} was told the price.` } };
-    case "person": return { title: "Decide: send it or refund it", open: "order", how: [order.note ?? "Something about this payment has to be looked at by a person.", `Open the order in ${system} and check that the money is there and the goods are too.`, `To refund it, do that in ${system}; this page follows by itself.`],
-      ...(medusa ? { act: { action: "resume", label: "It is paid, continue the order", effect: `Matlao asks Medusa again first. ${name} is told that the order goes ahead.`, done: `The order goes ahead, and ${name} was told.` } } : {}) };
+    case "person": return { title: "Decide: send it or refund it", open: "order", how: [order.note ?? "Something about this payment has to be looked at by a person.", `Open the order in ${system} and check that the money is there and the goods are too.`, `To refund it, do that in ${system}; this page follows by itself.`, ...(!medusa && order.quote !== null ? ["If the delivery was paid too, refund that order there as well."] : []), ...(medusa && !goesOn ? [order.refunded > 0 ? "Part of the money went back already, so it can only be refunded in full from here." : "The address was removed with the account, so it can only be refunded."] : [])],
+      ...(goesOn ? { act: { action: "resume", label: "It is paid, continue the order", effect: `Matlao asks Medusa again first. ${name} is told that the order goes ahead.`, done: `The order goes ahead, and ${name} was told.` } } : {}) };
     case "send": return { title: "Pack it and send it", how: [...(order.deliveryOption?.code === "delivery-station" ? [`Take it to the ${order.address ?? "bus"} station for ${order.area}.`] : []), medusa ? byItself : "Give the parcel to the courier first."], act: { action: "dispatch", label: "It has left the shop", effect: `${name} is told that it is on its way. This can’t be taken back.`, done: `Sent. ${name} was told that it is on its way.` } };
     case "prepare": return { title: "Pack it and set it aside", how: ["Put the goods aside with the order number on them.", ...(medusa ? [byItself] : [])], act: { action: "ready", label: "It is ready to collect", effect: `${name} is asked to come to ${order.area}. This can’t be taken back.`, done: `Ready. ${name} was asked to come.` } };
   }
@@ -91,7 +95,7 @@ export type Answer = "sourcing" | "available" | "declined";
 /** What to do about something members ask for, and the answer that then fits. */
 export function requestWork(topic: Topic): { now: string; answer: Answer } {
   const at = topic.purchasing?.status;
-  if (at === "closed") return { now: "Purchasing closed this without goods. Tell them the shop can’t get it, or keep looking.", answer: "declined" };
+  if (at === "closed") return { now: "Purchasing closed this without goods. Tell them the shop can’t get it.", answer: "declined" };
   if (topic.needsAnswer && (at === "arrived" || at === "in_stock")) return { now: "The goods are here. Tell them once it can be bought in the shop.", answer: "available" };
   if (topic.needsAnswer) return { now: topic.businessPeople > 0 && topic.productId ? "A business asks about a price or a larger number. Read it and answer." : "Read it and answer.", answer: "sourcing" };
   if (topic.status === "sourcing") return { now: topic.purchasing ? "Nothing to do until the goods come." : "You are looking for it. Answer again when it can be bought, or when you can’t get it.", answer: "available" };

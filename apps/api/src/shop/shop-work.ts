@@ -22,14 +22,15 @@ export const TASK_SQL = `CASE
 /**
  * The things members ask for that wait for an answer from staff. A product the shop has a code for is asked for
  * and announced by itself (M-182, M-184); words, and a business that asks for a price, need a person: first to
- * read them, and again when purchasing has the goods. When purchasing closes a line, somebody has to say so.
+ * read them, also when others asked before, and again when purchasing has the goods. When purchasing closes a line, somebody has to say so.
  */
 export async function requestsToAnswer(client: Pick<SqlClient, 'query'>): Promise<Set<string>> {
   const rows = await client.query<{ topic: string }>(`SELECT t.topic FROM (
-      SELECT r.topic, bool_or(r.product_id IS NULL OR r.for_business) AS by_hand, bool_or(r.status='sourcing') AS sourcing
+      SELECT r.topic, bool_or(r.product_id IS NULL OR r.for_business) AS by_hand,
+          bool_or(r.status='open' AND (r.product_id IS NULL OR r.for_business)) AS unread
         FROM shop_requests r JOIN accounts a ON a.id=r.account_id WHERE a.deactivated_at IS NULL AND r.status IN ('open','sourcing') GROUP BY r.topic) t
     LEFT JOIN LATERAL (SELECT l.status FROM shop_purchasing_lines l WHERE l.topic_hash=encode(sha256(convert_to(t.topic,'UTF8')),'hex') ORDER BY l.created_at DESC,l.ref LIMIT 1) line ON true
-    WHERE (t.by_hand AND NOT t.sourcing) OR (t.by_hand AND line.status IN ('in_stock','arrived')) OR line.status='closed'`);
+    WHERE t.unread OR (t.by_hand AND line.status IN ('in_stock','arrived')) OR line.status='closed'`);
   return new Set(rows.rows.map((row) => row.topic));
 }
 

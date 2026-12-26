@@ -1635,7 +1635,7 @@ export class ShopService implements OnApplicationBootstrap {
     const isGoods = Number(row.goods_woo_order_id) === orderId;
     if (metaValue(order, isGoods ? '_matlao_shop_order' : '_matlao_shop_delivery') !== row.id) return this.review(row.id, 'The WooCommerce order does not carry this shop order.');
     if (isGoods) {
-      if (order.status === 'refunded') { await this.stage(row, ['refund-pending', 'pickup', 'awaiting-quote', 'quote-ready', 'delivery-due', 'quote-expired', 'ready-to-dispatch'], 'refunded'); return 'refunded'; }
+      if (order.status === 'refunded') { await this.stage(row, ['refund-pending', 'pickup', 'awaiting-quote', 'quote-ready', 'delivery-due', 'quote-expired', 'ready-to-dispatch', 'needs-review'], 'refunded'); return 'refunded'; }
       if (DEAD_STATUSES.has(order.status)) {
         if (row.stage === 'awaiting-payment') { await this.stage(row, ['awaiting-payment'], 'cancelled'); return order.status; }
         // M-087: a paid goods order cancelled in WooCommerce must never go on to dispatch or pickup.
@@ -1803,9 +1803,9 @@ export class ShopService implements OnApplicationBootstrap {
   async adminOrders(account: ActingAccount, query: { show?: unknown; find?: unknown } = {}) {
     await requireDuty(this.db, account.identityId, 'shop.orders');
     const show = typeof query.show === 'string' ? query.show : '';
-    const find = typeof query.find === 'string' ? query.find.trim().replace(/^(no\.?|#)\s*/i, '').slice(0, 80) : '';
+    const find = typeof query.find === 'string' ? query.find.replace(/\0/g, '').trim().replace(/^(order\s+)?((no\.?|#)\s*(?=\d))?/i, '').slice(0, 80) : '';
     const [where, params, order]: [string, unknown[], string] = find
-      ? ["o.medusa_display_id::text=$1 OR o.id::text LIKE lower($2)||'%' OR a.display_name ILIKE '%'||$2||'%'", [find, find.replace(/[\\%_]/g, '\\$&')], 'o.created_at DESC']
+      ? ["o.medusa_display_id::text=$1 OR o.goods_woo_order_id::text=$1 OR o.delivery_woo_order_id::text=$1 OR o.id::text LIKE lower($2)||'%' OR a.display_name ILIKE '%'||$2||'%'", [find, find.replace(/[\\%_]/g, '\\$&')], 'o.created_at DESC']
       : show === 'waiting' ? ["o.stage='pickup' AND o.ready_at IS NOT NULL", [], 'o.ready_at']
         : show === 'all' ? ['true', [], 'o.created_at DESC']
           : (SHOP_TASKS as readonly string[]).includes(show) ? [`(${TASK_SQL})=$1`, [show], 'o.created_at'] : [`(${TASK_SQL}) IS NOT NULL`, [], 'o.created_at'];
