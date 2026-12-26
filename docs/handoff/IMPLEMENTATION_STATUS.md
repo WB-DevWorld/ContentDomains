@@ -291,6 +291,8 @@ Completed means the named check passed in the stated scope. In progress identifi
 
 ## Exact next action
 
+**26 December 2026 · fourth joined package for staging (pull requests 330 to 333 and the name repair EA-168, migration 0140):** waits for its checks, the second review, the owner's approval of the exact commit and the turn on shared staging (merge before 07:00 UTC, otherwise after 14:00). On staging, signed in: a new account's name is never an email address; Admin › Bookings shows the two reminder times; ask the shop for a product as a member and answer it as staff; open the FLAIROC products. Then measure home and a post on a slow phone, and write on AccessLobby issue 377 only once matlao.com has the name repair.
+
 **25 December 2026 · WhatsApp after an order or a booking (M-178):** needs its checks, the second review and the owner's approval of the exact commit (migration 0138, bookings, shop). On staging: buy with a WhatsApp number and keep it, then book a Max seller who has a number, pay, and open the confirmation on a real phone.
 
 **25 December 2026 · search, first screen and asking (M-173):** the pull request from `claude/project-thread-9morqj` waits for its checks, the second review and the merge by the thread "Get Matlao ready for 26 December". After it is on staging: reload Admin › Test data, run `node scripts/quality/search-check.mjs https://staging.matlao.com` (pass: 45 of 50 or more), then send one ask between two real accounts.
