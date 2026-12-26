@@ -170,7 +170,7 @@ function ProductFor() {
         <small>{product.seller ? "Sold by " : ""}{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
         <h1 id="ms-product-title">{product.title}</h1>
         <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong>{perUnit(product, chosen)}<WasPrice product={product} chosen={chosen} /></p>
-        {steps.length > 0 && <section className="shp-steps" aria-labelledby="shp-steps-title"><h2 id="shp-steps-title">Buy more, pay less for each</h2>
+        {steps.length > 0 && <section className="shp-steps" aria-labelledby="shp-steps-title"><h2 id="shp-steps-title">Price by quantity</h2>
           <dl>{steps.map(step => <div key={step.from} data-now={inBag + amount >= step.from && (step.to === null || inBag + amount <= step.to) || undefined}><dt>{stepWords(step)}</dt><dd>{money(step.price, product.currency)} each</dd></div>)}</dl>
         </section>}
         <div className="shp-condition-live" aria-live="polite">{condition && <div className="shp-condition"><strong>{condition.label}{condition.grade && <> · {condition.grade}</>}</strong>{condition.faults && <p>Faults and repairs: {condition.faults}</p>}</div>}</div>

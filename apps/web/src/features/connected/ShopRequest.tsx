@@ -30,7 +30,6 @@ function RequestFor({ productId, words, wanted }: { productId: string; words: st
   const mine = useResource<{ requests: Request[] }>(session ? "/api/shop/requests" : null, viewerScope(session));
   const about = useResource<About>(session && productId ? shopProductPath(productId) : null, "shop");
   const [changed, setChanged] = useState<Request[] | null>(null);
-  const requests = changed ?? mine.data?.requests ?? null;
   const [title, setTitle] = useState(words.slice(0, 200));
   const [quantity, setQuantity] = useState(wanted || (productId ? "" : "1"));
   const [forBusiness, setForBusiness] = useState(false);
@@ -40,6 +39,8 @@ function RequestFor({ productId, words, wanted }: { productId: string; words: st
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [sent, setSent] = useState<Request | null>(null);
+  // A request sent before the list had arrived still stands on top of it.
+  const requests = changed ?? (mine.data ? sent ? [sent, ...mine.data.requests.filter(item => item.id !== sent.id)] : mine.data.requests : null);
   const [message, setMessage] = useState("");
   const [today, setToday] = useState("");
   useEffect(() => { setToday(new Date().toISOString().slice(0, 10)); }, []);
@@ -62,9 +63,9 @@ function RequestFor({ productId, words, wanted }: { productId: string; words: st
     setBusy(true); setIssue("");
     try {
       const { request } = await api<{ request: Request }>("/api/shop/requests", { method: "POST", csrfToken: session.csrfToken, body: { ...(known ? { productId } : { title }), quantity: count, forBusiness, neededBy: neededBy || null, area, details } });
-      setChanged([request, ...(requests ?? []).filter(item => item.id !== request.id)]);
+      if (requests) setChanged([request, ...requests.filter(item => item.id !== request.id)]);
+      else mine.reload();
       setSent(request);
-      if (!requests) mine.reload();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -84,7 +85,7 @@ function RequestFor({ productId, words, wanted }: { productId: string; words: st
       <h2 id="shp-sent-title" ref={done} tabIndex={-1}>The shop has your request</h2>
       <p>{sent.title}: {requestLine(sent)}. We’ll tell you in Matlao when you can buy it, or if the shop can’t get it. You haven’t ordered or paid for anything.</p>
       <Link className="ms-primary" href="/shop/">Back to the shop</Link>
-      <Link className="shp-quiet" href="/shop/request/" onClick={() => { setSent(null); setTitle(""); setQuantity("1"); setDetails(""); }}>Ask for something else</Link>
+      <Link className="shp-quiet" href="/shop/request/" onClick={() => { setSent(null); setTitle(""); setQuantity("1"); setDetails(""); setForBusiness(false); setNeededBy(""); setArea(""); }}>Ask for something else</Link>
     </section>;
     if (productId && about.loading && !about.data) return <Loading text="Opening the product…" />;
     return <form className="shp-request" onSubmit={event => void submit(event)}>

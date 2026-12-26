@@ -5,6 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { MAX_WAITING, ProductRequests } from '../dist/shop/product-requests.js';
+import { DEFAULT_SHOP_SETTINGS } from '../dist/shop/shop-settings.js';
 import { linkFor } from '../dist/push/notification-link.js';
 
 // M-182: asking the shop for something it does not have, demand added up, and one answer to all.
@@ -120,12 +121,38 @@ test('a business asking for a price is answered by staff, not told that there is
   await requests.withdraw(ama, request.id);
 });
 
+test('more than a bag takes is for staff, and nothing is announced while the shop is closed', async () => {
+  const before = catalogue;
+  catalogue = [{ ...brush, stock: 500 }];
+  await assert.rejects(requests.ask(ama, { productId: 'sample-brush', quantity: 99 }), status(409));
+  const many = await requests.ask(ama, { productId: 'sample-brush', quantity: 200 });
+  assert.deepEqual(await requests.tick(), { told: 0 });
+  await requests.withdraw(ama, many.request.id);
+  const open = async (officialEnabled: boolean) => sql.query("INSERT INTO commercial_settings(key,value) VALUES('shop',$1::jsonb) ON CONFLICT (key) DO UPDATE SET value=excluded.value", [JSON.stringify({ ...DEFAULT_SHOP_SETTINGS, officialEnabled })]);
+  await open(false);
+  const closed = await requests.ask(ama, { productId: 'sample-brush', quantity: 2 });
+  assert.deepEqual(await requests.tick(), { told: 0 });
+  await open(true);
+  assert.deepEqual(await requests.tick(), { told: 1 });
+  await requests.withdraw(ama, closed.request.id);
+  assert.ok(!(await notices(ama)).some((n) => /Paddle brush/.test(n.body)), 'its notice goes with it');
+  catalogue = before;
+});
+
+test('a shop that does not answer is not a product that is gone', async () => {
+  const before = [catalogue, down] as const;
+  catalogue = []; down = ['cetech'];
+  await assert.rejects(requests.ask(ama, { productId: RED, quantity: 5 }), status(503));
+  [catalogue, down] = before;
+});
+
 test('a refusal needs a reason, and everybody who waits hears it', async () => {
   const oil = (await requests.demand(staff)).topics.find((t) => !t.productId)!;
   await assert.rejects(requests.answer(staff, { key: oil.key, status: 'declined' }), status(400));
   await requests.answer(staff, { key: oil.key, status: 'declined', answer: 'No supplier in Ghana sells it now.' });
   assert.deepEqual((await notices(esi)).map((n) => n.title), ['We’re looking for it', 'The shop can’t get this']);
   assert.match((await notices(esi))[1].body, /No supplier/);
+  assert.doesNotMatch(JSON.stringify((await sql.query("SELECT metadata FROM audit_events WHERE action='shop.request_answered'")).rows), /rosemary/i, 'the audit never holds a member’s words');
   assert.equal((await requests.mine(kofi)).requests.find((r) => !r.productId)!.answer, 'No supplier in Ghana sells it now.');
 });
 

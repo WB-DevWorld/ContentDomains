@@ -41,9 +41,9 @@ export function medusaVariantId(productId: string): string | null {
 
 type MedusaVariant = {
   id: string; title?: string | null; sku?: string | null; manage_inventory?: boolean; allow_backorder?: boolean; inventory_quantity?: number | null;
-  calculated_price?: { calculated_amount?: number | null; original_amount?: number | null; currency_code?: string; calculated_price?: { price_list_type?: string | null } | null } | null; options?: { value?: string; option_id?: string; option?: { title?: string } | null }[] | null;
+  calculated_price?: { calculated_amount?: number | null; original_amount?: number | null; currency_code?: string; calculated_price?: { id?: string | null; price_list_id?: string | null; price_list_type?: string | null } | null } | null; options?: { value?: string; option_id?: string; option?: { title?: string } | null }[] | null;
   thumbnail?: string | null; metadata?: Record<string, unknown> | null;
-  prices?: { amount?: number | string | null; currency_code?: string | null; min_quantity?: number | string | null; max_quantity?: number | string | null; price_list_id?: string | null; rules_count?: number | null }[] | null;
+  prices?: { id?: string | null; amount?: number | string | null; currency_code?: string | null; min_quantity?: number | string | null; max_quantity?: number | string | null; price_list_id?: string | null; rules_count?: number | null }[] | null;
 };
 export type MedusaProduct = {
   id: string; title: string; subtitle?: string | null; description?: string | null; handle?: string; status?: string; thumbnail?: string | null; created_at?: string;
@@ -83,17 +83,23 @@ const MAX_STEPS = 12;
  * M-183: what one costs when several are bought. Only prices for everybody count: Medusa also sends
  * those of a price list or a customer group. Where no step covers a number, Medusa charges the price
  * of one, and during a sale the lower of the two; the steps say the same. Empty when nothing changes
- * with the number, or when the price of one is not today's price, because the steps then may not hold.
+ * with the number, and when Medusa may charge something else: today's price comes from another row or
+ * an overriding list, the sale has steps of its own, or a step costs more than one alone.
  */
 export function quantitySteps(v: Pick<MedusaVariant, 'prices' | 'calculated_price'>, currency: string): PriceStep[] {
   const today = variantPrice(v);
   const whole = (value: unknown) => (value === null || value === undefined ? null : Number(value));
-  const rows = (v.prices ?? []).filter((p) => p?.currency_code?.toLowerCase() === currency.toLowerCase() && !p.price_list_id && !p.rules_count)
-    .map((p) => ({ from: whole(p.min_quantity) ?? 1, to: whole(p.max_quantity), price: Math.round(Number(p.amount) * 100) / 100, plain: whole(p.min_quantity) === null && whole(p.max_quantity) === null }));
+  const applied = v.calculated_price?.calculated_price;
+  const sent = (v.prices ?? []).filter((p) => p?.currency_code?.toLowerCase() === currency.toLowerCase());
+  if (applied?.price_list_type === 'override' || (sale(v) && sent.some((p) => p.price_list_id === applied?.price_list_id && (whole(p.min_quantity) !== null || whole(p.max_quantity) !== null)))) return [];
+  const rows = sent.filter((p) => !p.price_list_id && !p.rules_count)
+    .map((p) => ({ id: p.id, from: whole(p.min_quantity) ?? 1, to: whole(p.max_quantity), price: Math.round(Number(p.amount) * 100) / 100, plain: whole(p.min_quantity) === null && whole(p.max_quantity) === null }));
   if (today === null || rows.some((r) => !(r.price > 0) || !Number.isSafeInteger(r.from) || r.from < 1 || (r.to !== null && (!Number.isSafeInteger(r.to) || r.to < r.from)))) return [];
   const one = rows.find((r) => r.plain);
+  const first = rows.find((r) => r.from === 1);
+  if (!sale(v) && applied?.id && first?.id && !rows.some((r) => r.from === 1 && r.id === applied.id)) return [];
   const limited = rows.filter((r) => !r.plain).sort((a, b) => a.from - b.from);
-  if (!limited.length || limited.some((r, i) => i > 0 && r.from <= (limited[i - 1]!.to ?? limited[i - 1]!.from))) return [];
+  if (!limited.length || limited.some((r) => first && r.price > first.price) || limited.some((r, i) => i > 0 && r.from <= (limited[i - 1]!.to ?? limited[i - 1]!.from))) return [];
   const steps: PriceStep[] = [];
   const put = (from: number, to: number | null, price: number) => {
     const paid = sale(v) ? Math.min(price, today) : price;

@@ -2310,11 +2310,11 @@ The owner asked for everything that does not need them to be finished. These are
 **Authority:** the owner's brief of 26 December 2026 on the whole product lifecycle, which starts with a request for a product that is not available and says to build everything that does not need the owner. The details below are the agent's choices and can be changed. It does not release matlao.com.
 
 - **Decision.** A signed-in member asks for a product in the shop (sold out, or not enough of it) or describes one in words, with a number and, if they like, a date, an area and whether it is for a business. Equal requests are added up. Staff with the shop duty give one answer to everybody who waits.
-- **Matlao says so by itself** when a connected store has the number a member wanted. A store that does not answer is never read as having stock.
+- **Matlao says so by itself** when a connected store has the number a member wanted, up to the 99 that a bag line takes; staff answer larger requests. A store that does not answer is never read as having stock, and nothing is announced while the shop is closed.
 - **Purchasing stays in ERPNext.** `GET /api/shop/demand` gives how much is wanted, with Medusa ids and SKU, and never who, where or what they wrote. Words typed by a member are left out until staff have read them.
 - **Asking is not an order.** Nothing is paid, reserved or promised.
 - **Not for what can be bought now,** except for a business, which may be asking for a price; staff answer that.
-- **Kept** until the member erases it, the account is deleted, or 12 months after the last change. It is in the account's data export.
+- **Kept** until the member erases it (its notices go too, and the audit never holds what a member wrote), the account is deleted, or 12 months after the last change. It is in the account's data export.
 - **Alternatives left out:** visitors without an account (no way to tell them, and an open form invites abuse); sending each request to ERPNext as a document (that team decides what it wants to read); the "Tell me when it's back" notice of M-145 stays for one tap without a number.
 
 ## M-183 · 26 December 2026 · Prices for several are shown before checkout
@@ -2323,6 +2323,6 @@ The owner asked for everything that does not need them to be finished. These are
 
 - **Decision.** When Medusa sends price rows with a quantity for a variant, the product page lists them and the bag counts with the price for the number in it. Medusa's cart still decides what is charged.
 - **Only prices for everybody.** Rows of a price list or with a rule, such as a customer group, are left out. During a sale the lower price holds, as Medusa charges.
-- **Silent when unsure.** If the rows overlap, leave a gap without a price of one, or do not agree with today's price of one, no steps are shown and everything works as before.
+- **Silent when unsure.** If the rows overlap, leave a gap without a price of one, cost more than one alone, or do not agree with where Medusa takes today's price from (another row, an overriding list, a sale with its own steps), no steps are shown and everything works as before.
 - **Above the last step** a member can still buy at that price, up to 99 in a line, and "Ask the shop" (M-182) takes larger or business needs.
 - **Evidence.** `apps/api/test/quantity-steps.test.ts`; not tried with a real product, because no store sends steps to Matlao yet.

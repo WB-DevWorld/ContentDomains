@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { requireDuty } from '../auth/staff-duties.js';
 import type { ActingAccount } from '../content/content.service.js';
 import type { DatabaseService, SqlClient } from '../database.js';
+import { loadShopSettings } from './shop-settings.js';
 import { medusaIds, requirePartnerToken } from './shop-hides.js';
 import { isProductId, storeOf } from './saves.js';
 import { findPurchasable, type Product, type ShopService } from './shop.service.js';
@@ -13,6 +14,8 @@ import { findPurchasable, type Product, type ShopService } from './shop.service.
 
 export const MAX_WAITING = 20;
 export const MAX_QUANTITY = 100_000;
+/** The most of one thing that a bag takes. */
+const MAX_LINE = 99;
 /** Requests of an account that is being deleted count for nobody. */
 const STANDING = 'EXISTS (SELECT 1 FROM accounts s WHERE s.id=account_id AND s.deactivated_at IS NULL)';
 const KEEP_MONTHS = 12;
@@ -26,7 +29,7 @@ type Row = {
 };
 type Item = { title: string; stock: number; sku: string | null; options: string };
 
-const line = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const line = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/[\s\u0000]+/g, ' ').trim().slice(0, max) : '');
 const iso = (value: Date | string) => new Date(value).toISOString();
 /** A date column as YYYY-MM-DD, whichever way the driver returns it. */
 const day = (value: Date | string | null) => (value === null ? null : typeof value === 'string' ? value.slice(0, 10) : new Date(value.getTime() - value.getTimezoneOffset() * 60_000).toISOString().slice(0, 10));
@@ -38,7 +41,8 @@ function itemOf(products: Product[], id: string): Item | null {
   const one = findPurchasable(products, id);
   if (one) return { title: one.title, stock: one.stock, sku: one.variation?.sku ?? one.product.sku, options: one.options };
   const whole = products.find((p) => p.id === id);
-  return whole ? { title: whole.title, stock: whole.stock, sku: whole.sku, options: '' } : null;
+  // No version was chosen: the number has to be there in one version, not spread over all.
+  return whole ? { title: whole.title, stock: Math.max(0, ...(whole.variations ?? []).map((v) => v.stock)), sku: whole.sku, options: '' } : null;
 }
 
 const view = (row: Row) => ({
@@ -66,19 +70,24 @@ export class ProductRequests {
     let short = false;
     if (body.productId !== undefined && body.productId !== null) {
       if (!isProductId(body.productId)) throw new BadRequestException('Choose a product.');
-      const item = itemOf((await this.shop.products('browse')).products, body.productId);
+      const { products, down } = await this.shop.products('browse');
+      const item = itemOf(products, body.productId);
+      if (!item && down.includes(storeOf(body.productId))) throw new ServiceUnavailableException('This product’s shop can’t be reached just now. Please try again.');
       if (!item) throw new NotFoundException('This product is no longer in the shop. Describe it in words instead.');
-      short = item.stock < quantity;
+      // More than one bag line can hold is always for staff to answer.
+      const buyable = item.stock >= quantity && (await loadShopSettings(this.db)).settings.officialEnabled;
+      short = !buyable && quantity <= MAX_LINE;
       // A business may ask for a price; anyone else can simply buy it.
-      if (!short && body.forBusiness !== true) throw new ConflictException(`The shop has ${item.stock} now, so you can buy ${quantity === 1 ? 'it' : 'them'} without asking. Ask for more than that, or say that it’s for a business.`);
+      if (buyable && quantity <= MAX_LINE && body.forBusiness !== true) throw new ConflictException(`The shop has ${item.stock} now, so you can buy ${quantity === 1 ? 'it' : 'them'} without asking. Ask for more than that, or say that it’s for a business.`);
       productId = body.productId;
       title = item.options ? `${item.title} (${item.options})` : item.title;
     }
     const topic = productId ? 'p:' + productId : wordsTopic(title);
     if (title.length < 2 || topic.length < 4) throw new BadRequestException('Say what you are looking for.');
     const row = await this.db.transaction(async (client) => {
-      // One at a time for each member, so two requests at once cannot pass the limit.
-      await client.query('SELECT 1 FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      // One at a time for each member, so two requests at once cannot pass the limit. Not a full lock:
+      // a notice being written for this account needs its key, and the two would wait for each other.
+      await client.query('SELECT 1 FROM accounts WHERE id=$1 FOR NO KEY UPDATE', [account.accountId]);
       const waiting = await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM shop_requests WHERE account_id=$1 AND topic<>$2 AND status IN ${WAITING}`, [account.accountId, topic]);
       if (Number(waiting.rows[0]?.n ?? 0) >= MAX_WAITING) throw new ConflictException(`You can have ${MAX_WAITING} requests waiting. Withdraw one to ask for something else.`);
       const saved = await client.query<Row>(
@@ -93,8 +102,13 @@ export class ProductRequests {
 
   /** DELETE /api/shop/requests/:id: erased for good, whether it still waits or is finished. */
   async withdraw(account: ActingAccount, id: unknown) {
-    const row = isUuid(id) ? await this.db.query('DELETE FROM shop_requests WHERE id=$1 AND account_id=$2 RETURNING id', [id, account.accountId]) : null;
-    if (!row?.rows[0]) throw new NotFoundException('This request is no longer in your list.');
+    const gone = isUuid(id) && await this.db.transaction(async (client) => {
+      const row = await client.query('DELETE FROM shop_requests WHERE id=$1 AND account_id=$2 RETURNING id', [id, account.accountId]);
+      // Its notices repeat what the member wrote.
+      if (row.rows[0]) await client.query("DELETE FROM notifications WHERE account_id=$1 AND event_key LIKE 'shop:request:%' AND split_part(event_key,':',4)=$2", [account.accountId, String(id).toLowerCase()]);
+      return Boolean(row.rows[0]);
+    });
+    if (!gone) throw new NotFoundException('This request is no longer in your list.');
     return this.mine(account);
   }
 
@@ -118,8 +132,9 @@ export class ProductRequests {
     const told = await this.db.transaction(async (client) => {
       const rows = await client.query<Row>(`UPDATE shop_requests SET status=$2,answer=$3,handled_by=$4,updated_at=now() WHERE topic=$1 AND status IN ${WAITING} AND (status<>$2 OR answer IS DISTINCT FROM $3) RETURNING *`, [body.key, status, words, account.identityId]);
       for (const row of rows.rows) await tell(client, row, status, words);
+      // The audit is kept for good, so it never holds what a member wrote (M-177).
       if (rows.rows.length) await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
-        [randomUUID(), account.identityId, account.accountId, 'shop.request_answered', account.accountId, JSON.stringify({ topic: body.key, status, answer: words, people: rows.rows.length })]);
+        [randomUUID(), account.identityId, account.accountId, 'shop.request_answered', account.accountId, JSON.stringify({ product: rows.rows[0]!.product_id, status, people: rows.rows.length })]);
       return rows.rows.length;
     });
     if (!told) throw new ConflictException('Nobody is waiting for this any more, or they already have this answer.');
@@ -141,8 +156,10 @@ export class ProductRequests {
   }
 
   /** Worker: says when the wanted number can be bought, and forgets old requests. */
-  async tick(limit = 500) {
+  async tick(limit = 5000) {
     await this.db.query(`DELETE FROM shop_requests WHERE updated_at < now() - interval '${KEEP_MONTHS} months'`);
+    // While the shop is closed nothing can be bought, whatever the stores say.
+    if (!(await loadShopSettings(this.db)).settings.officialEnabled) return { told: 0 };
     const waiting = await this.db.query<Row>(`SELECT * FROM shop_requests WHERE short AND status IN ${WAITING} AND ${STANDING} ORDER BY created_at LIMIT $1`, [limit]);
     if (!waiting.rows.length) return { told: 0 };
     // A shop that does not answer keeps its last list, and says so in `down`: nothing is announced from it.
@@ -152,7 +169,7 @@ export class ProductRequests {
       const item = itemOf(products, row.product_id!);
       if (!item || item.stock < Number(row.quantity) || down.includes(storeOf(row.product_id!))) continue;
       await this.db.transaction(async (client) => {
-        const changed = await client.query<Row>(`UPDATE shop_requests SET status='available',updated_at=now() WHERE id=$1 AND status IN ${WAITING} RETURNING *`, [row.id]);
+        const changed = await client.query<Row>(`UPDATE shop_requests SET status='available',updated_at=now() WHERE id=$1 AND quantity<=$2 AND short AND status IN ${WAITING} RETURNING *`, [row.id, item.stock]);
         if (changed.rows[0]) { await tell(client, changed.rows[0], 'available', null); told += 1; }
       });
     }

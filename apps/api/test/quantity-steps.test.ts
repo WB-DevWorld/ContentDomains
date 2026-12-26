@@ -29,6 +29,16 @@ test('nothing is shown when it could be wrong', () => {
   assert.deepEqual(at(20, [row(20), row(NaN, 6)]), []);
   assert.deepEqual(quantitySteps({ calculated_price: null } as any, 'GHS'), []);
 });
+test('nothing is shown when Medusa takes its price from somewhere else', () => {
+  const from = (id: string, prices: any[], type: string | null = null, list: string | null = null) => quantitySteps({ calculated_price: { calculated_amount: 100, calculated_price: { id, price_list_id: list, price_list_type: type } }, prices } as any, 'GHS');
+  const base = [row(100, null, null, { id: 'one' }), row(80, 10, null, { id: 'ten' })];
+  assert.equal(from('one', base).length, 2);
+  assert.deepEqual(from('region', [...base, row(100, null, null, { id: 'region', rules_count: 1 })]), [], 'a price for one region');
+  assert.deepEqual(from('list', base, 'override', 'plist_1'), []);
+  assert.deepEqual(from('list', [...base, row(70, 10, null, { price_list_id: 'plist_1' })], 'sale', 'plist_1'), [], 'the sale has its own steps');
+  assert.equal(from('one', [...base, row(60, 10, null, { price_list_id: 'plist_wholesale' })]).length, 2, 'a list that does not hold for a visitor changes nothing');
+  assert.deepEqual(from('one', [base[0], row(110, 10, null, { id: 'ten' })]), [], 'a step that costs more');
+});
 test('a line costs the price for its number', () => {
   const product: any = { price: 20, steps: at(20, [row(20), row(18, 6, 11), row(15, 12)]) };
   const item: any = { product, variation: null, price: 20 };
