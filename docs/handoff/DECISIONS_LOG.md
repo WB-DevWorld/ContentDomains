@@ -2440,3 +2440,12 @@ The owner asked for everything that does not need them to be finished. These are
 - **A deleted recording** also leaves the recorder, and the exact words typed for it are cleared.
 - **Unchanged.** A file on a post stays until that post is deleted. Deleting does not release storage (EA-178).
 - **Evidence.** `apps/api/test/media.integration.test.ts`, `tests/journeys/remove.spec.ts` and `recording.spec.ts`, EA-177. Not checked on staging.
+
+### M-117 and M-125 addendum · 26 December 2026 · Known robots are not visitors
+
+**Authority:** the owner, 26 December 2026, chose to stop counting and charging for known robots. How it is done is the agent's choice and can be changed.
+
+- **Decision.** A signed-out request whose user agent names a robot, a link preview or a script, or names nothing, is not recorded: no store click, FLAIROC click, product event, view, search, quick question or advert view, and so no charge to a store or advertiser. It gets the same pages and is still sent on. A signed-in member always counts.
+- **One short list, no package.** Robots name themselves in few ways, and a wrong match would lose a real person: CUBOT phones and the browsers inside Facebook, Instagram and TikTok are tested as people. A robot posing as a browser is not recognised; the hourly budgets and the 30-minute rule still limit it.
+- **Asked to stay off.** `robots.txt` closes only `/api/out/`, and those links carry `nofollow`. Pages stay open so that a crawler can read their noindex (M-146).
+- **Not changed.** Numbers already recorded are kept as they are. No limit on page visits was added; the owner left that out for now.

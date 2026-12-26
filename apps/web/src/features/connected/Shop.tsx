@@ -489,7 +489,7 @@ function ShopFor({ view }: { view: ShopView }) {
     {filtered && marketOpen && !products.length && !catalog.loading && filters.source !== "flairoc" && <div className="shp-empty" role="status"><h2>Nothing matches{filters.q ? ` “${filters.q}”` : " these filters"}</h2><p>Try fewer filters or another word{filters.q ? ", or see looks that members shared" : ""}.</p><button type="button" className="ms-primary" onClick={clearFilters}>Show everything</button>{filters.q && <Link href={requestPath({ title: filters.q })}>Ask the shop to get “{filters.q}”</Link>}{filters.q && <Link href={"/explore/?q=" + encodeURIComponent(filters.q)}>See looks for “{filters.q}”</Link>}</div>}
     {hasExternal && <section className="ms-external">
       <div className="ms-heading"><h2>From FLAIROC</h2><small>External shop · {settings?.externalCategories.join(", ")}</small></div>
-      <div className="shp-partners">{external.slice(0, limit).map(p => <a key={p.id} href={flairocHref(p.id, "shop", market)} target="_blank" rel="noopener noreferrer">
+      <div className="shp-partners">{external.slice(0, limit).map(p => <a key={p.id} href={flairocHref(p.id, "shop", market)} target="_blank" rel="nofollow noopener noreferrer">
         <span><small>FLAIROC International</small><strong>{p.title}</strong></span>
         <span>View on FLAIROC <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></span>
       </a>)}</div>

@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import type { SqlClient } from '../database.js';
 import type { SearchContext } from '../content/content.service.js';
+import { knownRobot } from '../content/known-robots.js';
 
 // Real page traffic for Matlao Ads (M-132). The owner asked (21 December 2026) that buyers
 // see realistic numbers from the site's real traffic, not account totals. Every page that
@@ -11,12 +12,12 @@ export type Surface = 'feed' | 'explore' | 'rankings' | 'hub' | 'category' | 'pe
 
 /**
  * The same viewer key Promote has used since M-058: the account for members, otherwise a
- * keyed hash of address and browser. Null for a signed-out request with no browser (a bot).
+ * keyed hash of address and browser. Null for a signed-out robot (known-robots.ts).
  */
 export function viewerKeyFor(secret: string, accountId: string | null, context: SearchContext | null): string | null {
   if (accountId) return 'a:' + accountId.toLowerCase();
   const agent = context?.userAgent;
-  if (!agent) return null;
+  if (knownRobot(agent)) return null;
   return 'g:' + createHmac('sha256', secret).update(`${context?.address ?? ''}|${agent}`).digest('base64url').slice(0, 32);
 }
 

@@ -5,6 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
+import { ShopController } from '../dist/shop/shop.controller.js';
 import { ShopService } from '../dist/shop/shop.service.js';
 import { parseTerms, rateAmount } from '../dist/shop/store-billing.js';
 
@@ -154,8 +155,24 @@ test('pay per click: charged once per visitor and product in 30 minutes; a short
   assert.equal(first.tracked, false);
   await shop.storeBilling.click({ storeKey: 'wigs', productId: 'wcs-wigs-7', priceMinor: 125000, accountId: buyer.accountId, visitorHash: 'v2' });
   assert.equal(await balance(wigOwner.accountId), start - 2500);
+  // A robot following the link is sent on, but the store pays nothing and no click is kept; a person's click still counts.
+  const kept = async () => Number(((await sql.query('SELECT count(*)::text AS n FROM shop_store_clicks')).rows[0] as any).n);
+  const clicksBefore = await kept();
+  let counted = 0;
+  const signedOut = { requireAccount: async () => { throw new Error('signed out'); } };
+  const events = { salt: { hash: (address: string, agent: string) => address + agent }, budget: { allow: () => true }, record: async () => { counted += 1; return true; } };
+  const controller = new ShopController(shop, signedOut as any, events as any);
+  const follow = async (agent?: string) => {
+    let sent: unknown[] = [];
+    await controller.outbound({ headers: { 'user-agent': agent }, socket: { remoteAddress: '10.0.0.5' } } as any, { redirect: (...args: unknown[]) => { sent = args; } } as any, 'wcs-wigs-7', 'shop');
+    return sent;
+  };
+  for (const agent of ['Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)', undefined]) assert.deepEqual(await follow(agent), [302, 'https://wigs.example.test/product/lace-wig/']);
+  assert.deepEqual([counted, await kept(), await balance(wigOwner.accountId)], [0, clicksBefore, start - 2500]);
+  assert.deepEqual(await follow('Mozilla/5.0 (Linux; Android 10; K) Chrome/131.0.0.0 Mobile Safari/537.36'), [302, 'https://wigs.example.test/product/lace-wig/']);
+  assert.deepEqual([counted, await kept(), await balance(wigOwner.accountId)], [1, clicksBefore + 1, start - 3750]);
   // Spend the rest; the next click is owed and the store disappears until settled.
-  const clicksLeft = Math.floor((start - 2500) / 1250);
+  const clicksLeft = Math.floor((start - 3750) / 1250);
   for (let i = 0; i < clicksLeft + 1; i++) await shop.storeBilling.click({ storeKey: 'wigs', productId: 'wcs-wigs-7', priceMinor: 125000, accountId: null, visitorHash: `w${i}` });
   shop.storeBilling.forget();
   const standing = await shop.storeBilling.standing('wigs');

@@ -32,7 +32,7 @@ function FeedGroup({ domain, context }: { domain: string; context: string[] }) {
             {item.product.image ? <img alt={item.product.title} src={item.product.image} loading="lazy" width={128} height={128} /> : <span className="ms-noimage" aria-hidden="true" />}
             <strong>{item.product.title}</strong><small>{productPrice(item.product)}</small>
           </Link>
-        : <a key={"flairoc-" + item.link.id} href={flairocHref(item.link.id, "feed", market)} target="_blank" rel="noopener noreferrer" className="ms-rail-external">
+        : <a key={"flairoc-" + item.link.id} href={flairocHref(item.link.id, "feed", market)} target="_blank" rel="nofollow noopener noreferrer" className="ms-rail-external">
             <span className="ms-noimage ms-flairoc-tile" aria-hidden="true">FLAIROC</span>
             <strong>{item.link.title}</strong><small>FLAIROC · View on FLAIROC ↗<span className="ms-sr"> (opens in a new tab)</span></small>
           </a>)}
@@ -88,6 +88,6 @@ export function ShopSearchResults({ query }: { query: string }) {
         <small>Matlao{p.sample ? " · Sample" : ""}</small><strong>{p.title}</strong><small>{productPrice(p)}</small>
       </Link>)}
     </div>
-    {external.map(p => <p key={p.id}><a href={flairocHref(p.id, "explore", market)} target="_blank" rel="noopener noreferrer">{p.title} · View on FLAIROC ↗</a></p>)}
+    {external.map(p => <p key={p.id}><a href={flairocHref(p.id, "explore", market)} target="_blank" rel="nofollow noopener noreferrer">{p.title} · View on FLAIROC ↗</a></p>)}
   </section>;
 }
