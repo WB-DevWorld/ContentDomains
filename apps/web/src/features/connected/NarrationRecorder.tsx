@@ -40,7 +40,7 @@ type Take = { blob: Blob; url: string; seconds: number | null; recorded: number;
  * unless the member records again (M-174); the server measures it again before the post
  * can publish.
  */
-export function NarrationRecorder({ minimum, chosenId, onUploaded, onActivity }: { minimum: number; chosenId: string; onUploaded(item: MediaItem): void; onActivity?(activity: VoiceActivity): void }) {
+export function NarrationRecorder({ minimum, chosenId, deletedIds, onUploaded, onActivity }: { minimum: number; chosenId: string; /** Files deleted on this page. */ deletedIds?: string[]; onUploaded(item: MediaItem): void; onActivity?(activity: VoiceActivity): void }) {
   const { session, status } = useSession();
   const enabled = status === "authenticated" && Boolean(session?.capabilities.media);
   const [supported, setSupported] = useState(false);
@@ -157,6 +157,9 @@ export function NarrationRecorder({ minimum, chosenId, onUploaded, onActivity }:
     reservation.current = null;
     setTake(null); setAdded(null); setStage("idle"); setIssue("");
   }
+  // A deleted recording can't be offered again.
+  const deleted = Boolean(added && deletedIds?.includes(added.id));
+  useEffect(() => { if (deleted) discard(); }, [deleted]);
   const activity: VoiceActivity = stage === "asking" || stage === "recording" ? "recording" : stage === "uploading" ? "uploading" : stage === "review" ? "stopped" : "idle";
   useEffect(() => { onActivity?.(activity); }, [activity]);
 

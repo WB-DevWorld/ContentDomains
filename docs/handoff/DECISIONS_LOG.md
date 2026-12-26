@@ -2427,3 +2427,16 @@ The owner asked for everything that does not need them to be finished. These are
 **Authority:** the second review of M-180.
 
 - **Decision.** The note stays while a part loads again and focus stays there, unless the person has moved on; a part that fails is sent to the error reports.
+
+## M-186 · 26 December 2026 · A wrong upload is removed where it was made
+
+**Authority:** the owner, 26 December 2026: people must be able to remove a wrong upload from the post creation screen, find delete easily in the library, and get a clear way to sign in when it is needed. How it is done is the agent's choice and can be changed.
+
+- **Cause.** Deleting a file needs a password entered in the last 15 minutes (M-045). The page did offer "Enter password", but at its very top; the person looking at the file saw only a red line. A file still being checked could not be deleted at all.
+- **In Studio** each photo and clip that is not on a post has a bin, and the chosen recording has "Delete this recording". One question, then the file leaves the post and the library.
+- **No password for a wrong upload.** This narrows M-045: a file added in the last 24 hours that was never on a post, and is not on a product, service or profile now, needs only the sign-in. Someone at an unlocked phone could delete such a file; that was judged smaller than people being stuck. All other files, posts and collections still need the password.
+- **The password beside the button.** For a file that needs it, the question changes in place. After the password the question stands there again and Delete works. It doesn't delete by itself: two independent reviews showed how a sign-in made for something else could then finish an old deletion, which cannot be undone. For other deletions the notice at the top now comes into view and takes focus.
+- **A file still being checked** can be deleted. Its job is ended in the same transaction, so the worker loses its lease and removes the copies it made; they are also queued for deletion 15 minutes later in case the worker stops first. Jobs are locked before files, as the worker does.
+- **A deleted recording** also leaves the recorder, and the exact words typed for it are cleared.
+- **Unchanged.** A file on a post stays until that post is deleted. Deleting does not release storage (EA-178).
+- **Evidence.** `apps/api/test/media.integration.test.ts`, `tests/journeys/remove.spec.ts` and `recording.spec.ts`, EA-177. Not checked on staging.

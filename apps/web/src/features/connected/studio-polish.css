@@ -159,6 +159,35 @@
   .st-tile-text { opacity: 0; transition: opacity var(--duration-fast) var(--ease-standard); }
   .st-tile:hover .st-tile-text, .st-tile:focus-within .st-tile-text { opacity: 1; }
 }
+/* The bin sits beside the label, not in it, so pressing it never chooses the photo (M-186). */
+.st-tile-box { position: relative; min-width: 0; }
+.st-tile-box .st-tile { width: 100%; }
+.st-tile-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+.st-tile-remove svg { box-sizing: content-box; padding: 5px; border-radius: var(--radius-round); background: var(--white); border: 1px solid var(--color-border); }
+.st-tile-remove:is(:hover, [aria-expanded="true"]) svg { background: var(--color-accent); color: var(--color-text-on-accent); }
+.st-tile-remove:focus-visible { outline: 3px solid var(--color-focus); outline-offset: -3px; border-radius: var(--radius-md); }
+/* The question opens under the photo's own row; later photos fill the gap beside it. */
+.st-tiles { grid-auto-flow: row dense; }
+.st-tiles > .mr-question { grid-column: 1 / -1; }
+.mr-open { display: inline-flex; align-items: center; justify-self: start; gap: var(--space-2); }
+.mr-question { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--color-border); border-left: 3px solid var(--color-accent); border-radius: var(--radius-md); background: var(--color-bg-surface); }
+.mr-question .ct-actions { margin: 0; }
+/* A library tile on a phone is narrow, so the question uses its full width. */
+.ct-media-tile .mr-question { min-width: 0; padding: 0; border: 0; border-radius: 0; }
+.mr-question p { margin: 0; overflow-wrap: anywhere; line-height: 1.55; }
 .st-empty { padding: var(--space-6); text-align: center; border-radius: var(--radius-md); background: var(--color-bg-subtle); }
 
 /* Narration and details */
