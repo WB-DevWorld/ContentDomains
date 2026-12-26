@@ -2316,3 +2316,11 @@ The owner asked for everything that does not need them to be finished. These are
 - **Smaller pictures:** a browser picks from the sizes of the shared picture store, so a phone does not load the largest. A card carries the sizes of its one picture only.
 - **Addresses:** pictures may also come from any subdomain of cetechbpa.com. A picture store on another domain needs one more change in `next.config.ts`.
 
+### M-172 addendum · 25 December 2026 · What the review of the joined release found
+
+**Authority:** the owner's approval of M-172 for `main` and staging, 25 December 2026. These are repairs to it.
+
+- The merge check has no concurrency group any more, because GitHub cancels a waiting run when a third comes, and a cancelled run on the newest commit of `main` could hold back a release. Instead it reads again after writing and corrects itself.
+- The hourly erasing of deleted text (M-177) reports to Admin › Alerts like the payment checks.
+- After a restore, the removals step stops when the database knows of removal files and the storage has none of them. Before, an empty storage counted as "nothing to remove". When only some days are missing it goes on and names them, because the second copy is made once a day and often lacks the newest file. `--accept-missing-removals` is the way on when the files are lost for good.
+- The weekly rehearsal also tells the owner when it could not start.

@@ -271,7 +271,7 @@ by the rollback; use the recorded recovery point only after a person has reviewe
 A commit whose release failed is listed in `failed-revisions` in the state folder and the
 timer does not try it again; one that keeps stopping before the switch (backup, restore
 check or build) is given up after three attempts (`deploy-attempts`). A commit with no CI
-checks at all shows `ci=none` in the status file and waits for the next merge; fix the cause, then retry by hand with `--sha`. After a
+checks at all shows `ci=none` in the status file and waits for the next merge. A `Verify and package` run started by hand does not count (M-172): only what the merge itself started does. To re-run it, open the merge's own run on GitHub and choose Re-run. After a
 successful release the script keeps the three newest build folders and Matlao image tags
 (`MATLAO_KEEP_RELEASES`, at least 2, always including the running and previous release).
 Blobs in the local registry are not garbage-collected; watch free disk space, and see
@@ -416,7 +416,7 @@ write that they run, and whichever comes first looks for faults:
 | A backup failed or did not run | At once; or nothing for 26 hours on staging, 8 hours in production |
 | The second copy of members' files failed or did not run | At once; or nothing for 26 hours |
 | Background work waits | A job has been ready for 20 minutes |
-| A regular payment check fails | From the second time in a row |
+| A regular payment check, or the hourly erasing of deleted text, fails | From the second time in a row |
 | A payment needs a person, or a shop order or Promote campaign waits for a refund | When one appears, and again when there are more |
 | A booking refund failed, or has waited an hour for the payment provider | The same |
 | An address or phone did not take the last message | Through the ones that work |

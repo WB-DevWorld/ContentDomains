@@ -7,7 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
 import { AccountDataService, purgeDueAccounts, DELETED_NAME } from '../dist/content/account-data.js';
-import { RemovalKeeper, applyRemovals, exportRemovals, missingRemovals, removalStore } from '../dist/removals.js';
+import { RemovalKeeper, applyRemovals, exportRemovals, missingRemovals, removalFiles, removalStore } from '../dist/removals.js';
 
 // A backup is a copy of the whole database, so these tests copy it, carry on, and go back to the copy.
 
@@ -170,6 +170,24 @@ test('a backup from before the record existed is covered too (M-166)', async () 
   await new RemovalKeeper(old, store).tick();
   assert.equal(await status(old, 'posts', early.id), 'deleted');
   assert.equal(await status(old, 'posts', kept.id), 'published');
+});
+
+test('an empty file storage is noticed, one missing day is only named (M-172)', async () => {
+  const db = await backup({ pg: base }), { store, objects } = storage();
+  assert.deepEqual(await removalFiles(db, store), { gone: false, absent: [] }, 'nothing was ever copied out');
+  const owner = await person(db, 'Owner');
+  await new ContentService(db).deletePost(owner, (await post(db, owner)).id);
+  await db.query("UPDATE removal_log SET at=at-interval '2 days'");
+  await new ContentService(db).deletePost(owner, (await post(db, owner)).id);
+  await exportRemovals(db, store);
+  const old = await backup(db), names = [...objects.keys()].sort();
+  assert.equal(names.length, 2);
+  assert.deepEqual(await removalFiles(old, store), { gone: false, absent: [] });
+  // The second copy is made once a day, so the newest file is often not in it.
+  objects.delete(names[1]!);
+  assert.deepEqual(await removalFiles(old, store), { gone: false, absent: [names[1]!.slice(-15, -5)] });
+  objects.clear();
+  assert.equal((await removalFiles(old, store)).gone, true);
 });
 
 test('while the files cannot be read the check fails, and nothing already copied is lost (M-166)', async () => {

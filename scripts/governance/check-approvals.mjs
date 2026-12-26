@@ -113,24 +113,47 @@ export function openPullsWith(read, repo, sha) {
   return pages(read, `repos/${repo}/pulls?state=open&base=main`, 10).filter((pr) => pr.head.sha === sha).map((pr) => pr.number);
 }
 
+/**
+ * Writes both answers, then reads again: a label or commit may have changed meanwhile, and two runs
+ * can end in the other order. Stops when what it wrote is still true. When it cannot make sure, it
+ * takes a yes back: a missing yes only makes someone run the check again.
+ */
+export function settle(look, write, none) {
+  let written = '', last;
+  for (let round = 0; round < 5; round++) {
+    let seen;
+    for (let attempt = 1; !seen; attempt++) {
+      try { seen = look(); } catch (error) {
+        if (attempt < 3) continue;
+        if (last) unsure(write, last);
+        throw error;
+      }
+    }
+    const { sha, answers } = seen;
+    if (!answers) { none(); return; }
+    const now = [sha, answers.owner.ok, answers.review.ok].join();
+    if (now === written) return;
+    for (const kind of ['owner', 'review']) write(sha, kind, answers[kind]);
+    written = now;
+    last = sha;
+  }
+  unsure(write, last);
+}
+const unsure = (write, sha) => { for (const kind of ['owner', 'review']) write(sha, kind, { ok: false, note: 'GitHub could not be read again. Run Governance once more.' }); };
+
 function main() {
   const repo = process.env.GITHUB_REPOSITORY, dry = process.argv.includes('--dry-run');
   const given = process.env.PR_NUMBER || '', head = process.env.HEAD_SHA || '';
   if (!(/^\d{1,7}$/.test(given) || /^[0-9a-f]{40}$/.test(head))) { console.error('Set PR_NUMBER or HEAD_SHA.'); process.exitCode = 2; return; }
   const numbers = given ? [Number(given)] : openPullsWith(api, repo, head);
   if (!numbers.length) console.log('No open pull request to main has this commit as its last one.');
-  for (const number of numbers) {
-    const { sha, answers } = judge(api, repo, number);
-    if (!answers) { console.log(`#${number} is not an open pull request to main: no answer is written.`); continue; }
-    for (const kind of ['owner', 'review']) {
-      const { ok, note } = answers[kind];
-      console.log(`#${number} ${CONTEXTS[kind]}: ${ok ? 'yes' : 'not yet'}. ${note}`);
-      if (dry) continue;
-      // "pending" and not "failure" while it waits: nothing is broken, and the pull request still cannot merge.
-      api(`repos/${repo}/statuses/${sha}`, { state: ok ? 'success' : 'pending', context: CONTEXTS[kind], description: note.split('\n')[0].slice(0, 139),
-        ...(process.env.RUN_URL ? { target_url: process.env.RUN_URL } : {}) });
-    }
-  }
+  for (const number of numbers) settle(() => judge(api, repo, number), (sha, kind, { ok, note }) => {
+    console.log(`#${number} ${CONTEXTS[kind]}: ${ok ? 'yes' : 'not yet'}. ${note}`);
+    if (dry) return;
+    // "pending" and not "failure" while it waits: nothing is broken, and the pull request still cannot merge.
+    api(`repos/${repo}/statuses/${sha}`, { state: ok ? 'success' : 'pending', context: CONTEXTS[kind], description: note.split('\n')[0].slice(0, 139),
+      ...(process.env.RUN_URL ? { target_url: process.env.RUN_URL } : {}) });
+  }, () => console.log(`#${number} is not an open pull request to main: no answer is written.`));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
