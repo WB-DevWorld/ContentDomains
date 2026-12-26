@@ -211,7 +211,7 @@ async function applyOne(client: SqlClient, item: Removal): Promise<boolean> {
       `UPDATE media_assets SET status='deleted',deleted_at=now(),link_token=NULL,updated_at=now() WHERE id=$1 AND status<>'deleted'
        RETURNING object_key,original_version_id,upload_key,derivative_key,small_key,share_key`, [id])).rows[0];
     if (!gone) return false;
-    await client.query('UPDATE post_drafts SET narration_asset_id=CASE WHEN narration_asset_id=$1 THEN NULL ELSE narration_asset_id END,media_ids=array_remove(media_ids,$1::uuid) WHERE narration_asset_id=$1 OR $1::uuid=ANY(media_ids)', [id]);
+    await client.query('UPDATE post_drafts SET narration_asset_id=CASE WHEN narration_asset_id=$1 THEN NULL ELSE narration_asset_id END,details=CASE WHEN narration_asset_id=$1 THEN details-\'transcript\' ELSE details END,media_ids=array_remove(media_ids,$1::uuid) WHERE narration_asset_id=$1 OR $1::uuid=ANY(media_ids)', [id]);
     await queueFiles(client, [
       ...(gone.object_key ? [{ Key: gone.object_key, ...(gone.original_version_id ? { VersionId: gone.original_version_id } : {}) }] : []),
       ...[gone.upload_key, gone.derivative_key, gone.small_key, gone.share_key].filter((key): key is string => Boolean(key)).map((Key) => ({ Key })),

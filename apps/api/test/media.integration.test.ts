@@ -262,6 +262,25 @@ test('media custody, private source authorization, retained quotas and worker fe
       assert.deepEqual(await media.remove(req(owner), aged), { deleted: true });
     } finally { storage.restore(); }
   });
+  await t.test('a deleted file gives its storage back at once, and leaves nothing in the draft (EA-178)', async () => {
+    const owner = await account();
+    const storage = storageFixture();
+    const upload = (byteLength: number) => media.begin(req(owner), { kind: 'image', fileName: 'next.png', contentType: 'image/png', byteLength });
+    try {
+      const photo = await asset(owner, { bytes: 60 }), narration = await asset(owner, { kind: 'audio', bytes: 40 });
+      await db.query(`INSERT INTO post_drafts(account_id,generation,version,narration_asset_id,media_ids,details) VALUES($1,$2,1,$3,$4,'{"transcript":"Its words","title":"Kept"}')`, [owner, randomUUID(), narration, [photo]]);
+      assert.equal((await media.usage(req(owner))).usedBytes, 100);
+      await assert.rejects(upload(1), /storage allowance/);
+      await media.remove(req(owner), narration);
+      assert.equal((await media.usage(req(owner))).usedBytes, 60);
+      await assert.rejects(upload(41), /storage allowance/);
+      assert.ok((await upload(40)).id);
+      const draft = (await db.query('SELECT narration_asset_id,media_ids,details FROM post_drafts WHERE account_id=$1', [owner])).rows[0];
+      assert.deepEqual(draft, { narration_asset_id: null, media_ids: [photo], details: { title: 'Kept' } });
+      // A late upload to the address that was given out is cleared after the address ends.
+      assert.equal((await db.query('SELECT count(*)::int AS n FROM storage_deletions d JOIN media_assets m ON m.upload_key=d.object_key WHERE d.object_key=$1 AND d.next_at>m.upload_expires_at', ['incoming/' + owner + '/' + narration])).rows[0].n, 1);
+    } finally { storage.restore(); }
+  });
   await t.test('a file can be deleted while it is still being checked, and the worker loses its lease (M-186)', async () => {
     const owner = await account(), stranger = await account();
     const storage = storageFixture();

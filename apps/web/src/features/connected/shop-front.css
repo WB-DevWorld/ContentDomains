@@ -339,15 +339,15 @@ body:has(.shp-momo) .mn-install { display: none; }
 .shp-facts-list dd { overflow-wrap: anywhere; }
 
 /* Prices for several (M-183) and asking the shop to get something (M-182) */
-.ms-shop .shp-steps { display: block; margin: var(--space-3) 0; }
-.ms-shop .shp-steps h2 { margin: 0 0 var(--space-2); font-size: var(--text-md); }
-.shp-steps dl { display: grid; margin: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }
-.shp-steps dl > div { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); font-size: var(--text-md); }
-.shp-steps dl > div + div { border-top: 1px solid var(--color-border); }
-.shp-steps dl > div[data-now] { background: var(--color-bg-subtle); font-weight: var(--weight-bold); }
-.shp-steps dd { margin: 0; }
+.ms-shop .shp-qty-prices { display: block; margin: var(--space-3) 0; }
+.ms-shop .shp-qty-prices h2 { margin: 0 0 var(--space-2); font-size: var(--text-md); }
+.shp-qty-prices dl { display: grid; margin: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }
+.shp-qty-prices dl > div { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); font-size: var(--text-md); }
+.shp-qty-prices dl > div + div { border-top: 1px solid var(--color-border); }
+.shp-qty-prices dl > div[data-now] { background: var(--color-bg-subtle); font-weight: var(--weight-bold); }
+.shp-qty-prices dd { margin: 0; }
 .shp-ask { margin: var(--space-2) 0; color: var(--color-text-secondary); font-size: var(--text-md); }
-:is(.shp-ask, .shp-steps dl, .shp-request, .shp-requests) a:not(.ms-primary, .shp-quiet) { text-decoration: underline; text-underline-offset: 3px; }
+:is(.shp-ask, .shp-qty-prices dl, .shp-request, .shp-requests) a:not(.ms-primary, .shp-quiet) { text-decoration: underline; text-underline-offset: 3px; }
 .shp-request-intro { max-width: 60ch; margin: 0 0 var(--space-4); color: var(--color-text-secondary); }
 .shp-request, .shp-requests, .shp-request-sent { max-width: 560px; }
 .shp-request .ct-field { margin: var(--space-4) 0; }

@@ -200,13 +200,13 @@ export function PasswordCheckNotice() {
   }, [passwordCheck]);
   if (passwordCheck === "idle") return null;
   if (passwordCheck === "done") return <div className="ct-password-check" role="status">
-    <p><strong>Password confirmed.</strong> Try the action again. Nothing was changed before you confirmed.</p>
+    <p><strong>Thanks, that’s confirmed.</strong> Try the action again. Nothing was changed before you confirmed.</p>
     <button className="ct-text-button" type="button" onClick={dismissPasswordCheck}>Dismiss</button>
   </div>;
   return <div className="ct-password-check" role="alert" ref={notice} tabIndex={-1}>
-    <p><strong>Enter your password to continue.</strong> For your safety, Matlao asks again before deleting things, changing plans or staff work. Nothing was changed.</p>
+    <p><strong>Confirm it’s you to continue.</strong> Use your AccessLobby password or passkey. Matlao asks before deleting things, changing plans or staff work. Nothing was changed.</p>
     <div className="ct-actions">
-      <button className="ct-button" type="button" onClick={() => reauthenticate({ password: true })}>{reauthenticating ? "Open the password window" : "Enter password"}</button>
+      <button className="ct-button" type="button" onClick={() => reauthenticate({ password: true })}>{reauthenticating ? "Open the sign-in window" : "Confirm it’s you"}</button>
       <button className="ct-text-button" type="button" onClick={dismissPasswordCheck}>Not now</button>
     </div>
     {reauthenticating && <p>Finish in the other window, then return to this tab.</p>}

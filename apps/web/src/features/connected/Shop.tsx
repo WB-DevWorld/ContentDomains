@@ -558,7 +558,7 @@ function ShopFor({ view }: { view: ShopView }) {
               {tried && missing?.field === "choice" && <p role="alert" className="shp-field-issue">{missing.text}</p>}
               {choice && <DeliveryFields choice={choice} details={details} change={next => setTypedDetails(typed => ({ ...typed, ...next }))} areas={areas} missing={tried ? missing : null} askToKeep={ownWhatsapp.data?.number === null} />}
             </> : !choice ? offerRead.error ? <Problem message={offerRead.error} retry={offerRead.reload} /> : <Loading text="Reading delivery prices…" /> : <>
-              <DeliveryChosen choice={choice} details={details} change={() => go("delivery")} />
+              <DeliveryChosen choice={choice} details={details} byMomo={byMomo} change={() => go("delivery")} />
               {offer?.momo && <PaymentChoices value={payWith} onChange={setPayWith} />}
               {!simulated && <ReceiptName billing={billing} disabled={busy || leaving} tried={tried} />}
             </>}

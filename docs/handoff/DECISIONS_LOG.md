@@ -2440,3 +2440,47 @@ The owner asked for everything that does not need them to be finished. These are
 - **A deleted recording** also leaves the recorder, and the exact words typed for it are cleared.
 - **Unchanged.** A file on a post stays until that post is deleted. Deleting does not release storage (EA-178).
 - **Evidence.** `apps/api/test/media.integration.test.ts`, `tests/journeys/remove.spec.ts` and `recording.spec.ts`, EA-177. Not checked on staging.
+
+## M-185 · 26 December 2026 · The shop's staff are led from one step to the next
+
+**Authority:** the owner's brief of 26 December on the staff workflow, given to the ERPNext, PIM and Bridge team: staff must see where they are, what to do now, what comes next and how to go back. That team rebuilds its own screens; this is Matlao's own part.
+
+- **What was wrong here.** Admin › Shop was one page with orders, requests, hidden products and settings under each other. Each order was a table row with one or two buttons, such as "Mark dispatched", and nothing said what they do. The Overview said "All clear" while seven orders waited, and shop staff who are not reviewers saw no counts at all.
+- **One page for each order** (`/admin/shop/order/?id=`): its way by name (Ordered, Paid, Packed, Collected), what to do now, what a press does before it is pressed, a receipt after it, who has it next, the next order that waits, what happened and who did it. The way back keeps the list, the search and the row.
+- **The server decides the task** (`apps/api/src/shop/shop-work.ts`), once, for the Overview, the menu, the list and the page. The words are in the web app's `shop-work.ts`. No new table and no saved progress: the task follows from the order itself.
+- **Four parts with their own addresses:** Orders, What members ask for, Hidden products, Settings (admins). `/admin/shop/` stays and opens the orders.
+- **Work done elsewhere is said to be elsewhere.** MoMo checks and refunds happen in Medusa; the page links there. Packing and sending may be recorded in ERPNext or Medusa and then reach Matlao by themselves; a press here still does not write back to Medusa (M-143), and the page says to record it there too.
+- **No undo.** A member is told at once when an order is ready or sent, so the page says before the press that it can't be taken back.
+- **Requests** say what to do, suggest the answer that fits and say what it does. A request counts as waiting while a person has to answer it: typed words, a business, or a line that purchasing closed.
+- **Admin stands in the phone's "More" menu too.** It was only behind the small account picture.
+- **After the review of the same day:** a lost connection is said as "not certain that this was saved"; an order in WooCommerce that waits for a decision now closes once the goods and a delivery paid by itself are both refunded there; a new request on something the shop already looks for is shown again; the button to go on is not offered where the server refuses it. Known: `audit_events` has no index for an order's history (196 ms with 500,000 rows on a test machine).
+- **Not in it:** a return is still made in Medusa and starts with a message to Contact; staff get no notice for a new order, only the counts; other Admin queues keep their pages.
+
+### M-151 addendum · 26 December 2026 · Buying at any hour, with the real delivery day before paying
+
+**Authority:** the owner, 26 December 2026: online ordering and payment are always open; opening hours, cut-offs and holidays may only change the delivery and collection choices and the promised day; and only choices that are really available are shown. How Matlao does it is the agent's choice and open to change.
+
+- **Checked first:** no code in the shop refuses an order or a payment because of the hour, the weekday or a holiday.
+- **The day stands beside next-day and same-day, at the delivery step and the pay step:** "Arrives tomorrow, Tuesday 29 December, if you pay by 5:00 pm." The hours, weekdays and closed days are Medusa's (`order_by`, `free_before`, `counted_from`, `closed_weekdays`, `timezone`, `closed`). Matlao keeps none of its own, and counts as the Commerce Bridge does for the promised day.
+- **Same-day leaves the list once it cannot arrive today,** as long as next-day is offered. Otherwise a member would pay GHS 80 instead of GHS 50 for something that is not same-day. Without next-day it stays with its real day, so the clock never leaves anybody without a way to buy.
+- **A page left open past the hour:** the order is not placed with the old day. The member reads the new day, nothing is charged, the bag stays, and they can go on.
+- **Manual MoMo** counts from when staff confirm the payment, so the pay step says that it may arrive later.
+- **When Medusa does not send its hours, or sends them badly,** nothing is named and the choices stay as before. Without a readable list of closed days no day is named either, because it could be a holiday; same-day still leaves the list after its hour. On 26 December Medusa's staging sent the hours but not yet the list.
+- **Known limit:** after 5:00 pm the shop team's rules give a same-day order one day sooner than next-day. By hiding same-day Matlao does not sell that. The rule is theirs to settle.
+- **Found on the way, on staging since release 4:** the block with quantity prices used the same style name as the step bars of checkout and of an order, which then stood below each other. It has its own name now.
+
+### M-185 addendum · 26 December 2026 · Refunded goods never wait to be sent
+
+- **Found by the review of the joined package:** when WooCommerce said that the goods were refunded but did not answer for the delivery paid by itself, the order stayed on "Pack it and send it", and nothing asked again later.
+- **Decision.** The order goes to "Needs a decision" with a note to check the delivery payment, and closes once that is refunded too. Only the WooCommerce route is concerned; shop orders go through Medusa today.
+
+### M-186 addendum · 26 December 2026 · Deleting a file gives its storage back
+
+**Authority:** the owner, 26 December 2026: "yes fix it", about storage not being given back (EA-178), and "your rule is fine", about deleting an unused file from the last 24 hours without a password.
+
+- **Decision.** A deleted file stops counting towards the account's storage at once, in the library's meter and in the limit for new uploads. Files deleted earlier stop counting too, without a migration. Failed and unfinished uploads still count until they are deleted, because their bytes may be stored.
+- **Alternative.** Waiting until the file store confirms was not chosen: people would delete and still be told they are full. Failed deletions there are recorded and tried again (M-071). The store can still keep hidden versions the meter no longer counts ([operations](../OPERATIONS.md)).
+- **Limit.** The hourly and daily upload limits (M-065) still hold back uploading and deleting in a loop. The address given for an upload works for 10 minutes, so that place is cleared again after it ends.
+- **Also repaired,** from the last review of pull request 340: the words typed for a deleted recording leave the saved draft, and a draft that opens after a deletion can't bring the file back.
+- **Words, not rules.** The owner asked what someone who signs in to AccessLobby with a passkey does here. The check (M-045) only needs a sign-in made just now, so a passkey passes too, but Matlao said "Enter your password". It now says "Confirm it's you", with a password or passkey, on the member and staff pages (EA-179). One staff sign-in message in `auth.service.ts` and the privacy notice still speak of a password: that file and legal wording wait for the owner. Read in AccessLobby's sign-in setup and Keycloak 26.8.4's source; not tried with a real passkey.
+- **Evidence.** `apps/api/test/media.integration.test.ts`, `tests/journeys/remove.spec.ts`. Not checked on staging.

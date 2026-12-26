@@ -121,9 +121,9 @@ qualification, original absolute deadline, one-use credential claims and fallbac
   recording that has arrived, also while it is still being checked (M-186: the
   check is stopped). An upload that has not arrived returns 409. A narration whose post is processing, in review
   or published returns 409 narration_in_use: delete the post first. The asset is
-  kept as a deleted record for ownership and quota history, its stored files are
-  removed, and it never plays, lists or attaches again. Its storage charge is
-  not yet released.
+  kept as a deleted record for ownership history, its stored files are
+  removed, and it never plays, lists or attaches again. It stops counting towards
+  the account's storage at once (EA-178).
 - Narration playback is offered without a download control and the signed
   rendition is served inline. A browser can still capture what it plays.
 - Staff review adds reviewPostId to the media URL. It still requires a current
@@ -469,7 +469,8 @@ since, the account was deleted, or a post's files or collection are gone. Servic
 "changed" while a later decision on the same content waits for an answer or can still be asked about (`later` in the list).
 GET /admin/summary (staff only, M-101) returns counts of work waiting for a staff
 decision, never content: {review:{posts,reports,places,articles,services,appeals,total},
-moderation:{total}}. Moderation counts items flagged or with a pending member report.
+moderation:{total}, shop:{orders:{person,momo,refund,quote,send,prepare},requests,total}}. M-185: shop is null
+without shop.orders; staff with only shop.orders get review and moderation as null. Moderation counts items flagged or with a pending member report.
 DELETE /comments/:id lets the author delete their own comment (404 for anyone
 else; 409 once Matlao removed it; repeating is harmless). The comment keeps its
 place with status "deleted" and message null, so replies stay; its open
@@ -1081,15 +1082,17 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 | `DELETE /api/shop/products/:id/review` | Signed in, CSRF | M-146: takes the account's own review back. Answers like `GET`. 409 while staff look at it or once they moderated it. |
 | `GET /api/shop/compare?ids=a,b` | Anyone | M-146: up to 4 products in the order given, sold out or not (404 while the official shop is closed): `{products, reviews:{id:{count,average}}, missing, incomplete}`. |
 | `POST /api/shop/checkout` `{method, market, country, area, accept, bagSnapshot}` | Signed in, CSRF | Rechecks the bag and makes the order: a WooCommerce goods order with `goodsPaymentUrl`, or on simulated staging an order already paid. M-077: a variation line is sent to WooCommerce with `product_id`, `variation_id` and `quantity`, and stored with its `options`. |
-| `GET /api/shop/checkout-options?seller=` | Signed in | M-151: `{options:[{code,kind,method,title,description,price,notice}], momo, goods, lines}` (`notice` names coming days without next-day or same-day delivery, or is empty; `goods` is what Medusa charges for the items, or null; M-158: `lines` is `[{productId, quantity, amount}]`, what it charges for each line, or null) for one seller's part of the bag, from Medusa. `kind` is `same-day`, `next-day`, `station`, `delivery` or `pickup`. The web app adds a `bag` value that changes with the bag; the server ignores it. M-158: 409 names an item that has left the shop. Lines of a Medusa order carry `amount`, what the whole line cost. |
+| `GET /api/shop/checkout-options?seller=` | Signed in | M-151: `{options:[{code,kind,method,title,description,price,notice,day,arrives}], momo, goods, lines}` (`notice` names coming days without next-day or same-day delivery, or is empty; `day` is the date the choice arrives if it is paid for now and `arrives` says it in a sentence, null and empty when Medusa does not send the hours and its list of closed days; same-day is left out once it cannot arrive today and next-day is offered; `goods` is what Medusa charges for the items, or null; M-158: `lines` is `[{productId, quantity, amount}]`, what it charges for each line, or null) for one seller's part of the bag, from Medusa. `kind` is `same-day`, `next-day`, `station`, `delivery` or `pickup`. The web app adds a `bag` value that changes with the bag; the server ignores it. M-158: 409 names an item that has left the shop. Lines of a Medusa order carry `amount`, what the whole line cost. |
 | `GET /api/shop/orders/:id/momo` | Order owner | M-151: the MoMo payment as Medusa states it: status, `message`, account, amount, time left and whether more time can be added. Never cached. |
 | `POST /api/shop/orders/:id/momo/extend` | Order owner, CSRF | M-151: asks Medusa for the one extension. Answers like `GET`. |
 | `POST /api/shop/orders/:id/momo/proof` | Order owner, CSRF | M-151: the transaction ID and a PNG, JPEG or WebP screenshot, both required, passed to Medusa and not stored. JSON up to 2 MB on this path only. Answers like `GET`. |
 | `POST /api/shop/orders/:id/steps` `{action}` | Order owner, CSRF | `accept-quote` (makes the WooCommerce delivery order; 409 once the quote has expired), `decline-quote`, `switch-pickup` (409 when an item carries `no-pickup`), and after expiry `request-quote` (M-087); on simulated orders also `issue-quote`, `pay-delivery`, `confirm-refund`. Orders carry `quoteExpiresAt` and may be in stage `quote-expired` (M-087). |
 | `GET /api/admin/shop` · `PUT /api/admin/shop/settings` | Admin (settings: recent password) | Settings, catalogue source and orders; saves settings, audited `admin.shop_changed`. |
+| `GET /api/admin/shop/orders?show=&find=` | Staff with `shop.orders` | M-185: orders with their `task` (`person`, `momo`, `refund`, `quote`, `send`, `prepare` or null) and `counts` of each and of `waiting`. Without `show`: everything that has a task, longest waiting first. `show` is a task, `waiting` or `all`; `find` looks for an order number, the start of a reference or a name in all orders. At most 100. |
+| `GET /api/admin/shop/orders/:id?show=` | Staff with `shop.orders` | M-185: `{order, history: [{at, action, to, by, self}], next, medusa: {order, momo} or null}`. `next` is the next order with a task, of the kind in `show` first. |
 | `POST /api/admin/shop/orders/:id/steps` `{action, amount?}` | Admin, CSRF | `issue-quote` with an amount (also from `quote-expired`; valid for `quoteValidityHours`), `dispatch`, `collected`, and `confirm-refund` for simulated orders. |
 
-M-151: for a connected Medusa store, `POST /api/shop/checkout` also takes `deliveryOption` (a `code` from `checkout-options`), `deliveryPrice` and `total` (the prices the member saw) and `payment` (`momo`, or Paystack when absent). 409 with the bag kept when the choice is gone, its price moved, or another MoMo order is still unpaid. The same 409 carries Medusa's own sentence when it refuses manual MoMo for this basket or person (CETECH_Medusa CM-045: at most 10 pieces of one product, one unpaid MoMo order for each email or phone); the member can pay the same bag with Paystack. Orders add `deliveryOption` `{code,name}`, `payment`, `momoExpiresAt` and `momoSubmittedAt`.
+M-151: for a connected Medusa store, `POST /api/shop/checkout` also takes `deliveryOption` (a `code` from `checkout-options`), `deliveryPrice` and `total` (the prices the member saw), `deliveryDay` (the day the member saw) and `payment` (`momo`, or Paystack when absent). 409 with the bag kept when the choice is gone, its price or its day moved, or another MoMo order is still unpaid. The same 409 carries Medusa's own sentence when it refuses manual MoMo for this basket or person (CETECH_Medusa CM-045: at most 10 pieces of one product, one unpaid MoMo order for each email or phone); the member can pay the same bag with Paystack. Orders add `deliveryOption` `{code,name}`, `payment`, `momoExpiresAt` and `momoSubmittedAt`.
 
 M-178: for a connected Medusa store, `POST /api/shop/checkout` takes an optional `whatsapp` for a delivery (a pickup's `phone` already is one; 400 when it is not a number) and `saveWhatsapp: true` to keep it in the account. Orders add `whatsapp` for the member and staff.
 

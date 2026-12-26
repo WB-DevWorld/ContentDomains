@@ -89,7 +89,7 @@ function AdminPlansContent() {
 
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Plans and billing</h1>
-      <p>Prices, allowances and renewal rules. Changes need a recent password, are recorded under your name and apply to new payments; a payment already started keeps its price. Featured members has its own settings.</p></div>
+      <p>Prices, allowances and renewal rules. Changes need you to confirm it’s you, are recorded under your name and apply to new payments; a payment already started keeps its price. Featured members has its own settings.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {receipt && <p className="mb-notice" role="status">{receipt}</p>}

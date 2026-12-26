@@ -52,9 +52,9 @@ export function MediaDeletion({ item, onPost = false, onDeleted, onKeep }: { ite
   }, [refused, status, session]);
   return <div className="mr-question" role="group" aria-label={"Delete " + name} ref={panel} tabIndex={-1}>
     {refused ? <>
-      <p><strong>Enter your password to delete {name}.</strong> Matlao asks again before it deletes older files. Then press Delete once more.</p>
+      <p><strong>Confirm it’s you to delete {name}.</strong> Use your AccessLobby password or passkey, then press Delete once more. Matlao asks this before it deletes older files.</p>
       <div className="ct-actions">
-        <button className="ct-button" type="button" onClick={() => { pressed.current = true; reauthenticate({ password: true }); }}>{reauthenticating ? "Open the password window" : "Enter password"}</button>
+        <button className="ct-button" type="button" onClick={() => { pressed.current = true; reauthenticate({ password: true }); }}>{reauthenticating ? "Open the sign-in window" : "Confirm it’s you"}</button>
         <button className="ct-button ct-button-soft" type="button" onClick={onKeep}>Keep</button>
       </div>
       {reauthenticating && <p role="status">Finish in the other window, then return here. <a className="ct-text-link" href={reauthenticationUrl} target="_blank" rel="noopener noreferrer">Open it in a new tab instead</a></p>}

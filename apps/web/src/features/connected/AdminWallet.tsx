@@ -88,7 +88,7 @@ function AdminWalletContent() {
     </section>}
 
     {admin && <section className="ap-section"><h2>Correct a balance</h2>
-      <p className="ct-muted">For example, credit a top-up paid after it was replaced. Use a minus sign to remove money. Needs a recent password; recorded under your name and shown to the member.</p>
+      <p className="ct-muted">For example, credit a top-up paid after it was replaced. Use a minus sign to remove money. You confirm it’s you first; it is recorded under your name and shown to the member.</p>
       <div className="ap-grid">
         <label className="ct-field">Account id<input value={adjust.accountId} onChange={e => setAdjust({ ...adjust, accountId: e.target.value })} /></label>
         <label className="ct-field">Amount ({view.settings.currency})<input inputMode="decimal" value={adjust.amount} onChange={e => setAdjust({ ...adjust, amount: e.target.value })} placeholder="20 or -5.50" /></label>

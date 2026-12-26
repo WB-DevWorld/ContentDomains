@@ -97,7 +97,7 @@ function AdminAdsContent() {
 
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Ads and sponsorships</h1>
-      <p>Sponsor spots on Rankings, hub and category pages, paid from the wallet and reviewed here before they show. Sponsors sit beside lists, never in them; nothing here can change a ranking. Settings need the admin role and a recent password.</p></div>
+      <p>Sponsor spots on Rankings, hub and category pages, paid from the wallet and reviewed here before they show. Sponsors sit beside lists, never in them; nothing here can change a ranking. Settings need the admin role, and you confirm it’s you first.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {receipt && <p className="mb-notice" role="status">{receipt}</p>}
