@@ -204,7 +204,7 @@ export class Purchasing {
         let answer: Record<string, unknown>;
         try { answer = await this.call('POST', 'receive', { request_id: row.ref, quantity: 0 }); } catch (error) {
           // Purchasing does not have it: the first send did not arrive, or somebody deleted it there.
-          if (!(error instanceof Refused) || (row.quantity > 0 && row.status !== 'unknown')) throw error;
+          if (!(error instanceof Refused) || error instanceof Stumbled || !['new', 'unknown'].includes(row.status)) throw error;
           answer = { changed: true };
         }
         if (answer.changed === false && answer.why !== 'finished') {

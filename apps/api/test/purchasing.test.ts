@@ -25,7 +25,7 @@ type Line = { sku?: string; asked_for?: string; quantity: number; customers: num
 let book: Map<string, Line>;
 let calls: { name: string; body: any; headers: any }[];
 let down: string[] = []; let poison = '';
-let mode: 'ok' | 'closed' | 'silent' | 'lost' | 'refuse';
+let mode: 'ok' | 'closed' | 'silent' | 'lost' | 'refuse' | 'stumble';
 const door = async (address: string, init: any) => {
   const url = new URL(address); const name = url.pathname.split('.').at(-1)!;
   const body = init.body ? JSON.parse(init.body) : Object.fromEntries(url.searchParams);
@@ -36,7 +36,7 @@ const door = async (address: string, init: any) => {
   if (name === 'statuses') return say(200, Object.fromEntries((JSON.parse(body.request_ids) as string[]).filter((id) => book.has(id)).map((id) => [id, { status: book.get(id)!.status, ...(book.get(id)!.status === 'on_order' ? { expected_by: '2027-01-31' } : {}) }])));
   const line = book.get(body.request_id);
   if (name === 'told') { if (!line) return say(404); if (!['in_stock', 'arrived', 'told'].includes(line.status)) return say(417); line.status = 'told'; return say(200, { status: 'told' }); }
-  if (poison && body.sku === poison) return say(500);
+  if ((poison && body.sku === poison) || mode === 'stumble') return say(500);
   if (mode === 'refuse') return say(417);
   if (!line) {
     if (!body.quantity) return say(417);
@@ -48,6 +48,7 @@ const door = async (address: string, init: any) => {
   if (line.quantity === body.quantity && line.customers === body.customers) return say(200, { received: true, reference: 'ASK-1' });
   if (line.frozen || ['in_stock', 'arrived'].includes(line.status)) return say(200, { received: true, changed: false, why: 'ordered' });
   if (body.quantity === 0) line.status = 'closed'; else Object.assign(line, body);
+  if (mode === 'lost') throw new TypeError('socket hang up');
   return say(200, { received: true, changed: true });
 };
 const env: any = { MATLAO_PURCHASING_URL: 'https://erp.example.test/', MATLAO_PURCHASING_LOGIN: 'abcdef123456789:fedcba987654321' };
@@ -292,4 +293,29 @@ test('whatever people and the buyer do, what is asked for is what is needed', as
     const live = [...book.values()].filter((l) => l.status !== 'closed'); const total = (some: Line[]) => some.reduce((sum, l) => sum + l.quantity, 0);
     assert.equal(total(live) - served, Math.max(needed, total(live.filter((l) => l.frozen)) - served), `run ${run}: ${story.join('; ')}`);
   }
+});
+
+test('somebody whose account is closed for a while finds their goods still kept, and a served member may erase the request', async () => {
+  const first = await want(ama, 5); await purchasing.tick(); only().frozen = true;
+  const away = (at: string) => sql.query(`UPDATE accounts SET deactivated_at=${at} WHERE id=$1`, [ama.accountId]);
+  await away('now()'); await want(kofi, 6); await purchasing.tick(); await away('NULL'); await purchasing.tick();
+  assert.deepEqual([...book.values()].map((l) => l.quantity), [5, 6]);
+  await sql.query("UPDATE shop_requests SET status='available' WHERE id=$1", [first.request.id]); await purchasing.tick();
+  await requests.withdraw(ama, first.request.id); await want(esi, 3); await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([...book.values()].map((l) => l.quantity), [5, 9], 'what Ama took is not spare');
+});
+
+test('answers lost on the way are cleared up before a line is taken back or forgotten', async () => {
+  const mine = await want(ama, 2); await purchasing.tick();
+  await want(ama, 5); mode = 'lost'; await assert.rejects(purchasing.tick()); mode = 'ok';
+  assert.equal(only().quantity, 5); only().frozen = true;
+  await requests.withdraw(ama, mine.request.id); await purchasing.tick(); await purchasing.tick();
+  await want(kofi, 5); await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([book.size, (await lines())[0].quantity], [1, 5]);
+  book.clear(); await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines');
+  const other = await want(esi, 5); mode = 'lost'; await assert.rejects(purchasing.tick()); mode = 'ok';
+  await requests.withdraw(esi, other.request.id); const real = only();
+  mode = 'stumble'; await purchasing.tick(); mode = 'ok';
+  assert.equal((await lines()).length, 1, 'a failing door is not a line that is gone');
+  clock += 3_700_000; await purchasing.tick(); assert.equal(real.status, 'closed'); assert.equal((await lines()).length, 0);
 });
