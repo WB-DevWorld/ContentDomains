@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 26 Dec 2026, 00:16 Ghana time (UTC)
-**Other teams' repositories last read:** 26 Dec 2026, 00:01
+**Last updated:** 26 Dec 2026, 00:31 Ghana time (UTC)
+**Other teams' repositories last read:** 26 Dec 2026, 00:31
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **26 Dec, 00:31.** All teams' repositories read. ERPNext's tests of its next version passed; the CETECH shop's practice on the shared server is done, AccessLobby is next, then release 3 when it is our turn. Both sites healthy
 - **26 Dec, 00:16.** No change; release 3 waits for its turn at about 01:30. Both sites healthy
 - **26 Dec, 00:01.** The steps to the opening are brought up to date: the next release of matlao.com, bookings paused before the payment mode changes, and no customer payment before the Bridge reads orders on production (recommended by three teams and by us; the owner decides). Release 3 waits for its turn at about 01:30. Both sites healthy
 - **25 Dec, 23:46.** No change. Release 3 is ready and waits for its turn at about 01:30; the shared server's clean-up starts about now. Both sites healthy
