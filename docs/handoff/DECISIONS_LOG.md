@@ -2388,3 +2388,15 @@ The owner asked for everything that does not need them to be finished. These are
 - **Delivery wishes** (`cetech_delivery_wish`): one thing that can only be collected makes the whole order a pickup, because it is one order. "Ask first" goods cannot be put in the bag.
 - **The last day to collect** (`cetech_collect_by`) is in the notice and on the order. When the shop moves it, the order changes and no second notice is sent.
 - **Quantity prices (M-183) are held back in three more cases** that the independent review of M-183 found, because Medusa could charge something else: a sale over a price for some people only, a dearer open step behind a cheaper one, and a list price below one of the steps.
+
+### M-117 addendum · 26 December 2026 · A store that stays away never slows the shop's pages
+
+**Authority:** a fault seen on staging on 26 December. FLAIROC's list had taken 14 to 40 seconds since the night and did not come at all from 10:39 UTC. The change is the agent's and open to change. It does not release matlao.com.
+
+- **What was wrong.** The addendum of 23 December showed the last list only while it was less than 10 minutes old. With a store away for longer, a shop page waited the full 4 seconds again, each time the 20 seconds of rest after a failure were over.
+- **Now** a page shows the last list at once when the store's last read failed, however old the list is, and asks the store again behind the page. The note that some shops could not be reached stays.
+- **Not changed:** the bag, delivery prices, orders and notices never use an old list. A store that answered last time but has not been read for 10 minutes is still waited for, up to 4 seconds.
+
+### M-109 addendum · 26 December 2026 · Rarer ways to type an address as a name
+
+**Authority:** three small points of the independent review of EA-168. The check for an email address in a name now runs before the name is cut to 160 characters, and sees through invisible characters. An address stored earlier with a full-width sign is replaced too.

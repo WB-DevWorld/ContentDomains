@@ -80,6 +80,27 @@ test('a store that just failed is left alone for a moment, keeps its last list, 
   } finally { clock.mock.restore(); }
 });
 
+test('while a store stays away, nobody browsing waits for it, and it comes back by itself', async () => {
+  const { state, service, names } = shop();
+  const start = Date.now(); let now = start;
+  const clock = mock.method(Date, 'now', () => now);
+  try {
+    await service.products('browse');
+    now = start + 11 * 60_000; state.fail = true;
+    await service.products('browse');
+    now += 60_000; state.fail = false; state.hold = true;
+    const reads = state.reads;
+    const away = await Promise.race([service.products('browse'), new Promise<null>((resolve) => setImmediate(() => setImmediate(() => resolve(null))))]);
+    assert.ok(away, 'the page has its answer while the store is still being asked');
+    assert.deepEqual(names(away), ['quick', 'slow']);
+    assert.deepEqual(away.down, ['slow'], 'and says that the shop could not be reached');
+    assert.equal(state.reads, reads + 1, 'the store is asked again behind the page');
+    state.release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual((await service.products('browse')).down, []);
+  } finally { clock.mock.restore(); }
+});
+
 test('checkout and the bag never wait for a shop that sells nothing here; its own product page does', async () => {
   const { state, service, names } = shop();
   state.hold = true;

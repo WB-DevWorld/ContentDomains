@@ -507,7 +507,8 @@ export class ShopService implements OnApplicationBootstrap {
     if (reading === 'fresh' || reading === 'every') return this.readStore(store, currency);
     const failedAt = this.storeFailed.get(key);
     const resting = failedAt !== undefined && Date.now() - failedAt < STORE_REST_MS;
-    if (cached && (age < STALE_MS || resting)) {
+    // A store that failed last time is asked again behind the page: nobody browsing waits for it, however old its list.
+    if (cached && (age < STALE_MS || resting || (reading === 'browse' && failedAt !== undefined))) {
       if (!resting) void this.readStore(store, currency);
       return { products: cached.products, ok: failedAt === undefined };
     }

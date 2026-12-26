@@ -305,7 +305,7 @@ export class AuthService {
           accountId = existing.account_id;
           if (!await liftSuspension(tx, accountId, startedAt)) throw new SignInRefused('AccessLobby did not admit this sign-in', 'suspended');
           // A sign-in without a name keeps the name the person had, unless that is an email address.
-          const takesName = login!.displayName === NO_NAME ? "display_name ~ '[^[:space:]@]@[^[:space:]@]'" : 'true';
+          const takesName = login!.displayName === NO_NAME ? "normalize(display_name, NFKC) ~ '[^[:space:]@]@[^[:space:]@]'" : 'true';
           // Keep AccessLobby's name and email current (invoices go to the stored address).
           // Only a confirmed address replaces the stored one, and the row is written only
           // when something changed, so a normal sign-in costs no extra write.
