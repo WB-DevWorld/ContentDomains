@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 26 Dec 2026, 18:21 Ghana time (UTC)
+**Last updated:** 26 Dec 2026, 18:32 Ghana time (UTC)
 **Other teams' repositories last read:** 26 Dec 2026, 18:03
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -64,7 +64,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 ## Outstanding, in order
 
-1. On staging, signed in: three practice orders (card with next-day delivery, MoMo to be refused, MoMo to be confirmed), then refusal, delivery and refund to the pesewa. Plans after that.
+1. On staging, signed in: practice orders (card with next-day delivery, then MoMo to be refused, then MoMo to be confirmed: Medusa allows one open MoMo order a person), then refusal, delivery and refund to the pesewa. Plans after that.
 2. The next release of matlao.com, on the owner's typed approval of a named commit. It must hold at least 299, 304, 305, 307 and 308: readable product descriptions, the right reasons when Mobile Money is refused, and one client per seller's time. It should also hold release 4, which keeps email addresses from being shown as names. **It also erases for good the text that members have already deleted there; the owner's yes for that covers staging only, so the question must say it.**
 3. Launch products with prices and real stock on production Medusa. ERPNext makes no production update on Sunday 27 December; the new date is open. **No order on production before that update,** because order reading is off there until then.
 4. One practice order on production, read into ERPNext and refunded. **The Medusa, ERPNext and Delivery Engine teams recommend that no customer pays before the Bridge reads orders there** (issue 285, 25 Dec). We recommend the same, because Matlao's orders take the same way. The owner decides.
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **26 Dec, 18:32.** Release 6 (pull request 339) waits for the owner's yes and a turn on the shared server. Both sites healthy
 - **26 Dec, 18:21.** Release 6 (pull request 339) waits for the owner's yes and a turn on the shared server. Both sites healthy
 - **26 Dec, 18:03.** All teams read. Release 6 (pull request 339) waits for the owner's yes and a turn on the shared server. Both sites healthy
 - **26 Dec, 17:47.** **Release 5 is on staging** (19bf727, since 17:46): members' requests can go to purchasing (sending stays switched off), the shop's pages no longer wait for a store that is away, and its list answers in 0.2 to 0.6 seconds (4 to 4.5 before). Checked signed out: 12 pages and four products open, 47 of 50 test searches useful. Release 6 (pull request 339) has passed every check and waits for the owner's yes and a turn on the shared server. matlao.com is unchanged
