@@ -40,8 +40,8 @@ The checker `docs/handoff/check-memory.mjs` has to change with it, and it is an 
 
 ### R-06
 
-**Turn on the rules that are only written down.** The owner's two GitHub steps, in the order given in [DELIVERY.md](../DELIVERY.md#switching-it-on).
-The Actions setting comes first: until then the approval checks never start, and turning on the ruleset would block every merge ([L-26](LESSONS_LEARNED.md#l-26)).
+**Turn on the rules that are only written down.** *Done on 26 December 2026* ([DELIVERY.md](../DELIVERY.md#switching-it-on)). The checks were rebuilt first, because
+GitHub never started the old ones and the ruleset would have blocked every merge ([L-26](LESSONS_LEARNED.md#l-26)).
 *Finished when:* a pull request without a second review cannot be merged, shown once with a test pull request. *Closes:* TD-12.
 
 ### R-07

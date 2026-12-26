@@ -2440,3 +2440,11 @@ The owner asked for everything that does not need them to be finished. These are
 - **A deleted recording** also leaves the recorder, and the exact words typed for it are cleared.
 - **Unchanged.** A file on a post stays until that post is deleted. Deleting does not release storage (EA-178).
 - **Evidence.** `apps/api/test/media.integration.test.ts`, `tests/journeys/remove.spec.ts` and `recording.spec.ts`, EA-177. Not checked on staging.
+
+### M-172 addendum · 26 December 2026 · The merge rules are on
+
+**Authority:** the owner chose "Yes, switch them on" at 17:37 UTC and typed the yes for `apply-repo-settings.sh --apply` at 19:03 UTC.
+
+- GitHub enforces M-138 on `main`: nine checks, squash merges only, nobody can go around it. Secret scanning, push protection, vulnerability alerts and Dependabot security updates are on, and auto-merge is allowed.
+- Switched on only after PR 336 had shown both answers green, so that good changes still get through.
+- Trial: PR 342 held one test that failed on purpose. `verify` failed on it and GitHub reported the pull request as blocked. It also lacked the second review and a memory update, so the trial does not show each check alone. It was closed; no merge was tried, because a merge starts a build on the shared staging server.
