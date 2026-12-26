@@ -57,6 +57,8 @@ export type Wish = { id: string; quantity: number; business: boolean; neededBy: 
 /** What people wait for, of one thing. sku is null for something the shop has no code for. */
 export type Demand = { key: string; title: string; sku: string | null; wishes: Wish[] };
 
+const AWAY = 'This product’s shop can’t be reached just now. Please try again.';
+
 export class ProductRequests {
   constructor(private readonly db: DatabaseService, private readonly shop: Pick<ShopService, 'products'>, private readonly now: () => number = Date.now) {}
 
@@ -79,13 +81,17 @@ export class ProductRequests {
       if (!isProductId(body.productId)) throw new BadRequestException('Choose a product.');
       const { products, down } = await this.shop.products('browse');
       const item = itemOf(products, body.productId);
-      if (!item && down.includes(storeOf(body.productId))) throw new ServiceUnavailableException('This product’s shop can’t be reached just now. Please try again.');
+      if (!item && down.includes(storeOf(body.productId))) throw new ServiceUnavailableException(AWAY);
       if (!item) throw new NotFoundException('This product is no longer in the shop. Describe it in words instead.');
       // More than one bag line can hold is always for staff to answer.
       const buyable = item.stock >= quantity && (await loadShopSettings(this.db)).settings.officialEnabled;
       short = !buyable && quantity <= MAX_LINE;
       // A business may ask for a price; anyone else can simply buy it.
-      if (buyable && quantity <= MAX_LINE && body.forBusiness !== true) throw new ConflictException(`The shop has ${item.stock} now, so you can buy ${quantity === 1 ? 'it' : 'them'} without asking. Ask for more than that, or say that it’s for a business.`);
+      if (buyable && quantity <= MAX_LINE && body.forBusiness !== true) {
+        // Its last list may be old, so nobody is sent away with "you can buy it" on that.
+        if (down.includes(storeOf(body.productId))) throw new ServiceUnavailableException(AWAY);
+        throw new ConflictException(`The shop has ${item.stock} now, so you can buy ${quantity === 1 ? 'it' : 'them'} without asking. Ask for more than that, or say that it’s for a business.`);
+      }
       productId = body.productId;
       title = item.options ? `${item.title} (${item.options})` : item.title;
     }

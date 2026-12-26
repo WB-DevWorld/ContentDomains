@@ -37,7 +37,7 @@ const door = async (address: string, init: any) => {
   const line = book.get(body.request_id);
   if (name === 'told') { if (!line) return say(404); if (!['in_stock', 'arrived', 'told'].includes(line.status)) return say(417); line.status = 'told'; return say(200, { status: 'told' }); }
   if ((poison && body.sku === poison) || mode === 'stumble') return say(500);
-  if (mode === 'refuse') return say(417);
+  if (mode === 'refuse' || (body.quantity && !body.sku && !body.asked_for)) return say(417);
   if (!line) {
     if (!body.quantity) return say(417);
     book.set(body.request_id, { ...body, status: 'on_order', frozen: false });
@@ -108,6 +108,19 @@ test('words wait until staff look for it, and the line keeps no words', async ()
   await purchasing.tick();
   assert.equal(only().asked_for, 'Purple edge brush');
   assert.ok(!JSON.stringify(await lines()).toLowerCase().includes('purple'));
+});
+
+test('words that nobody asks for any more are taken back, also when the answer to the last change was lost', async () => {
+  await requests.ask(ama, { title: 'Silk wrap', quantity: 2 });
+  const [topic] = (await requests.demand(staff)).topics;
+  await requests.answer(staff, { key: topic!.key, status: 'sourcing' }); await purchasing.tick();
+  assert.equal(only().quantity, 2);
+  mode = 'lost'; const changed = await requests.ask(ama, { title: 'Silk wrap', quantity: 50 });
+  await purchasing.tick().catch(() => undefined);
+  assert.equal(only().quantity, 50); assert.equal((await lines())[0].pending_quantity, 50);
+  mode = 'ok'; await requests.withdraw(ama, changed.request.id);
+  await purchasing.tick(); await purchasing.tick();
+  assert.equal(only().status, 'closed'); assert.equal((await lines()).length, 0);
 });
 
 test('once goods are ordered, people who join later get a line of their own', async () => {

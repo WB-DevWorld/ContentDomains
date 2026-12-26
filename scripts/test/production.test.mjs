@@ -64,6 +64,7 @@ test('production refusals name the variable and never print its value', () => {
     [{ MATLAO_BILLING_PROVIDER: 'medusa' }, /MATLAO_PLANS_MEDUSA_URL is missing/],
     [{ MATLAO_BILLING_PROVIDER: 'medusa', MATLAO_PLANS_MEDUSA_URL: 'https://medusastaging.example.test', MATLAO_PLANS_SECRET: 's'.repeat(40) }, /MATLAO_PLANS_MEDUSA_URL points at staging/],
     [{ MATLAO_BILLING_PROVIDER: 'medusa', MATLAO_PLANS_MEDUSA_URL: 'https://medusa.example.test', MATLAO_PLANS_SECRET: 'too-short-secret' }, /MATLAO_PLANS_SECRET must be at least 32/],
+    [{ MATLAO_PURCHASING_URL: 'https://erp.example.test', MATLAO_PURCHASING_LOGIN: 'no-colon-here' }, /MATLAO_PURCHASING_LOGIN must be the key and the secret/],
     [{ APP_ORIGIN: 'https://staging.matlao.com' }, /APP_ORIGIN must be https:\/\/matlao.com/],
     [{ ACCESSLOBBY_ISSUER: 'https://staging-id.example.test' }, /ACCESSLOBBY_ISSUER points at staging/],
     [{ WOOCOMMERCE_URL: 'https://staging-headless.matlao.com' }, /WOOCOMMERCE_URL points at staging/],

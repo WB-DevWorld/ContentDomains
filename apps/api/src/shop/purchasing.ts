@@ -176,7 +176,7 @@ export class Purchasing {
 
   /** Says what is written down as pending, and records which of its numbers purchasing now has. */
   private async send(row: Row, title: string, done: Done) {
-    const answer = await this.call('POST', 'receive', { request_id: row.ref, ...(row.sku ? { sku: row.sku, missing: 'sold_out' } : { asked_for: title.slice(0, 1000), missing: 'unknown' }),
+    const answer = await this.call('POST', 'receive', { request_id: row.ref, ...(row.sku ? { sku: row.sku, missing: 'sold_out' } : { asked_for: title.slice(0, 1000) || NOT_WANTED, missing: 'unknown' }),
       quantity: row.pending_quantity, customers: row.pending_customers, needed_by: row.needed_by ?? '', buying_as: row.buying!.split(',') });
     if (answer.received !== true) throw new Refused('not received');
     const settled = answer.changed === false;
@@ -249,5 +249,8 @@ export class Purchasing {
     return message as Record<string, unknown>;
   }
 }
+
+/** Purchasing refuses a line without words. Said for a line it already has, just before the line is taken back. */
+const NOT_WANTED = 'No longer asked for';
 
 const buying = (wishes: Wish[]) => [...(wishes.some((wish) => !wish.business) ? ['retail'] : []), ...(wishes.some((wish) => wish.business) ? ['business'] : [])].join(',');

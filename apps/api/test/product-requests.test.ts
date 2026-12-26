@@ -146,6 +146,9 @@ test('a shop that does not answer is not a product that is gone', async () => {
   const before = [catalogue, down] as const;
   catalogue = []; down = ['cetech'];
   await assert.rejects(requests.ask(ama, { productId: RED, quantity: 5 }), status(503));
+  // The last list of a shop that is away may be old: nobody is told to buy there instead.
+  catalogue = [bonnet(9)];
+  await assert.rejects(requests.ask(esi, { productId: BLUE, quantity: 1 }), status(503));
   [catalogue, down] = before;
 });
 

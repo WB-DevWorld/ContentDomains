@@ -113,6 +113,7 @@ function checkProduction(){
  if(set('MATLAO_MEDIA_PUBLIC_BASE_URL')){try{if(new URL(env.MATLAO_MEDIA_PUBLIC_BASE_URL).protocol!=='https:')throw 0;}catch{problems.push('MATLAO_MEDIA_PUBLIC_BASE_URL must be an https URL');}}
  // Sending members' requests to purchasing (M-184) needs both the address and the login.
  if(Boolean(env.MATLAO_PURCHASING_URL)!==Boolean(env.MATLAO_PURCHASING_LOGIN))problems.push('Set both MATLAO_PURCHASING_URL and MATLAO_PURCHASING_LOGIN, or neither');
+ if(env.MATLAO_PURCHASING_LOGIN&&!/^[A-Za-z0-9]{8,64}:[A-Za-z0-9]{8,64}$/.test(env.MATLAO_PURCHASING_LOGIN.trim()))problems.push('MATLAO_PURCHASING_LOGIN must be the key and the secret with a colon between them');
  // Nothing may point at staging: hosts, buckets, shop or identity.
  for(const k of ['APP_ORIGIN','ACCESSLOBBY_ISSUER','ACCESSLOBBY_API_URL','ACCESSLOBBY_ACCOUNT_URL','B2_BUCKET','R2_BUCKET','MATLAO_MEDIA_PUBLIC_BASE_URL','MATLAO_BACKUP_S3_BUCKET','MATLAO_BACKUP_S3_PREFIX','MATLAO_MEDIA_COPY_S3_BUCKET','WOOCOMMERCE_URL','MATLAO_SHOP_STORES','MATLAO_PURCHASING_URL','MATLAO_MAIL_FROM'])
   if(env[k]&&/staging|localhost|127\.0\.0\.1/i.test(env[k]))problems.push(k+' points at staging or a local address');
