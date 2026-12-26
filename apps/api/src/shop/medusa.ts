@@ -84,14 +84,16 @@ const MAX_STEPS = 12;
  * those of a price list or a customer group. Where no step covers a number, Medusa charges the price
  * of one, and during a sale the lower of the two; the steps say the same. Empty when nothing changes
  * with the number, and when Medusa may charge something else: today's price comes from another row or
- * an overriding list, the sale has steps of its own, or a step costs more than one alone.
+ * an overriding list, a list or a rule has steps of its own (Medusa does not say for whom), or a step
+ * costs more than one alone.
  */
 export function quantitySteps(v: Pick<MedusaVariant, 'prices' | 'calculated_price'>, currency: string): PriceStep[] {
   const today = variantPrice(v);
   const whole = (value: unknown) => (value === null || value === undefined ? null : Number(value));
   const applied = v.calculated_price?.calculated_price;
   const sent = (v.prices ?? []).filter((p) => p?.currency_code?.toLowerCase() === currency.toLowerCase());
-  if (applied?.price_list_type === 'override' || (sale(v) && sent.some((p) => p.price_list_id === applied?.price_list_id && (whole(p.min_quantity) !== null || whole(p.max_quantity) !== null)))) return [];
+  const counted = (p: (typeof sent)[number]) => whole(p.min_quantity) !== null || whole(p.max_quantity) !== null;
+  if (applied?.price_list_type === 'override' || sent.some((p) => (p.price_list_id || p.rules_count) && counted(p))) return [];
   const rows = sent.filter((p) => !p.price_list_id && !p.rules_count)
     .map((p) => ({ id: p.id, from: whole(p.min_quantity) ?? 1, to: whole(p.max_quantity), price: Math.round(Number(p.amount) * 100) / 100, plain: whole(p.min_quantity) === null && whole(p.max_quantity) === null }));
   if (today === null || rows.some((r) => !(r.price > 0) || !Number.isSafeInteger(r.from) || r.from < 1 || (r.to !== null && (!Number.isSafeInteger(r.to) || r.to < r.from)))) return [];
@@ -99,7 +101,8 @@ export function quantitySteps(v: Pick<MedusaVariant, 'prices' | 'calculated_pric
   const first = rows.find((r) => r.from === 1);
   if (!sale(v) && applied?.id && first?.id && !rows.some((r) => r.from === 1 && r.id === applied.id)) return [];
   const limited = rows.filter((r) => !r.plain).sort((a, b) => a.from - b.from);
-  if (!limited.length || limited.some((r) => first && r.price > first.price) || limited.some((r, i) => i > 0 && r.from <= (limited[i - 1]!.to ?? limited[i - 1]!.from))) return [];
+  // Behind a step without an end, one that ends falls back to it and not to the price of one.
+  if (!limited.length || limited.some((r, i) => r.to === null && limited.slice(i + 1).some((later) => later.to !== null)) || limited.some((r) => first && r.price > first.price) || limited.some((r, i) => i > 0 && r.from <= (limited[i - 1]!.to ?? limited[i - 1]!.from))) return [];
   const steps: PriceStep[] = [];
   const put = (from: number, to: number | null, price: number) => {
     const paid = sale(v) ? Math.min(price, today) : price;

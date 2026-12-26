@@ -14,7 +14,7 @@ test('steps cover every number, and after a last step that ends the price of one
   assert.deepEqual(at(20, [row(20, 1, 5), row(18, 6, null)]), [{ from: 1, to: 5, price: 20 }, { from: 6, to: null, price: 18 }]);
 });
 test('prices for some customers, other currencies and price lists are not shown', () => {
-  assert.deepEqual(at(20, [row(20), row(12, 6, null, { rules_count: 1 }), row(11, 6, null, { price_list_id: 'plist_1' }), row(2, 6, null, { currency_code: 'usd' })]), []);
+  assert.deepEqual(at(20, [row(20), row(12, null, null, { rules_count: 1 }), row(11, null, null, { price_list_id: 'plist_1' }), row(2, 6, null, { currency_code: 'usd' })]), []);
 });
 test('during a sale the lower price holds, and steps that no longer matter go', () => {
   assert.deepEqual(at(17, [row(20), row(18, 6, 11), row(15, 12)], true), [{ from: 1, to: 11, price: 17 }, { from: 12, to: null, price: 15 }]);
@@ -36,7 +36,10 @@ test('nothing is shown when Medusa takes its price from somewhere else', () => {
   assert.deepEqual(from('region', [...base, row(100, null, null, { id: 'region', rules_count: 1 })]), [], 'a price for one region');
   assert.deepEqual(from('list', base, 'override', 'plist_1'), []);
   assert.deepEqual(from('list', [...base, row(70, 10, null, { price_list_id: 'plist_1' })], 'sale', 'plist_1'), [], 'the sale has its own steps');
-  assert.equal(from('one', [...base, row(60, 10, null, { price_list_id: 'plist_wholesale' })]).length, 2, 'a list that does not hold for a visitor changes nothing');
+  assert.deepEqual(from('one', [...base, row(60, 10, null, { price_list_id: 'plist_2' })]), [], 'a list with steps, for whom is not said');
+  assert.deepEqual(from('one', [...base, row(90, 5, 12, { rules_count: 1 })]), [], 'a rule with steps');
+  assert.equal(from('one', [...base, row(60, null, null, { price_list_id: 'plist_2' })]).length, 2);
+  assert.deepEqual(from('one', [base[0], row(60, 10), row(55, 12, 19)]), [], 'after 19 Medusa goes back to 60');
   assert.deepEqual(from('one', [base[0], row(110, 10, null, { id: 'ten' })]), [], 'a step that costs more');
 });
 test('a line costs the price for its number', () => {

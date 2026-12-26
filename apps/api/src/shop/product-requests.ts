@@ -157,7 +157,10 @@ export class ProductRequests {
 
   /** Worker: says when the wanted number can be bought, and forgets old requests. */
   async tick(limit = 5000) {
-    await this.db.query(`DELETE FROM shop_requests WHERE updated_at < now() - interval '${KEEP_MONTHS} months'`);
+    await this.db.transaction(async (client) => {
+      const old = await client.query<{ id: string }>(`DELETE FROM shop_requests WHERE updated_at < now() - interval '${KEEP_MONTHS} months' RETURNING id`);
+      if (old.rows.length) await client.query("DELETE FROM notifications WHERE event_key LIKE 'shop:request:%' AND split_part(event_key,':',4)=ANY($1::text[])", [old.rows.map((row) => row.id)]);
+    });
     // While the shop is closed nothing can be bought, whatever the stores say.
     if (!(await loadShopSettings(this.db)).settings.officialEnabled) return { told: 0 };
     const waiting = await this.db.query<Row>(`SELECT * FROM shop_requests WHERE short AND status IN ${WAITING} AND ${STANDING} ORDER BY created_at LIMIT $1`, [limit]);
@@ -169,7 +172,7 @@ export class ProductRequests {
       const item = itemOf(products, row.product_id!);
       if (!item || item.stock < Number(row.quantity) || down.includes(storeOf(row.product_id!))) continue;
       await this.db.transaction(async (client) => {
-        const changed = await client.query<Row>(`UPDATE shop_requests SET status='available',updated_at=now() WHERE id=$1 AND quantity<=$2 AND short AND status IN ${WAITING} RETURNING *`, [row.id, item.stock]);
+        const changed = await client.query<Row>(`UPDATE shop_requests SET status='available',answer=NULL,updated_at=now() WHERE id=$1 AND quantity<=$2 AND short AND status IN ${WAITING} RETURNING *`, [row.id, item.stock]);
         if (changed.rows[0]) { await tell(client, changed.rows[0], 'available', null); told += 1; }
       });
     }

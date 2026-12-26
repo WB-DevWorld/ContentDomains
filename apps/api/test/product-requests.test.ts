@@ -132,9 +132,11 @@ test('more than a bag takes is for staff, and nothing is announced while the sho
   const open = async (officialEnabled: boolean) => sql.query("INSERT INTO commercial_settings(key,value) VALUES('shop',$1::jsonb) ON CONFLICT (key) DO UPDATE SET value=excluded.value", [JSON.stringify({ ...DEFAULT_SHOP_SETTINGS, officialEnabled })]);
   await open(false);
   const closed = await requests.ask(ama, { productId: 'sample-brush', quantity: 2 });
+  await requests.answer(staff, { key: 'p:sample-brush', status: 'sourcing', answer: 'Not before March.' });
   assert.deepEqual(await requests.tick(), { told: 0 });
   await open(true);
   assert.deepEqual(await requests.tick(), { told: 1 });
+  assert.equal((await requests.mine(ama)).requests.find((r) => r.id === closed.request.id)!.answer, null, 'what staff said before no longer holds');
   await requests.withdraw(ama, closed.request.id);
   assert.ok(!(await notices(ama)).some((n) => /Paddle brush/.test(n.body)), 'its notice goes with it');
   catalogue = before;
@@ -173,6 +175,9 @@ test('a member cannot fill the list, and old requests are forgotten', async () =
   await assert.rejects(requests.ask(esi, { title: 'One more', quantity: 1 }), status(409));
   await requests.ask(esi, { title: 'Thing 3', quantity: 9 });
   await sql.query("UPDATE shop_requests SET updated_at=now() - interval '13 months' WHERE account_id=$1", [esi.accountId]);
+  const [old] = (await requests.mine(esi)).requests;
+  await sql.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'shop','x','x')", [randomUUID(), esi.accountId, `shop:request:sourcing:${old.id}:1`]);
   await requests.tick();
   assert.equal((await requests.mine(esi)).requests.length, 0);
+  assert.ok(!(await notices(esi)).some((n) => n.event_key.includes(old.id)), 'and so are their notices');
 });
