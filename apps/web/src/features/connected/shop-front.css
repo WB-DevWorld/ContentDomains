@@ -347,7 +347,7 @@ body:has(.shp-momo) .mn-install { display: none; }
 .shp-steps dl > div[data-now] { background: var(--color-bg-subtle); font-weight: var(--weight-bold); }
 .shp-steps dd { margin: 0; }
 .shp-ask { margin: var(--space-2) 0; color: var(--color-text-secondary); font-size: var(--text-md); }
-:is(.shp-ask, .shp-request, .shp-requests) a:not(.ms-primary, .shp-quiet) { text-decoration: underline; text-underline-offset: 3px; }
+:is(.shp-ask, .shp-steps dl, .shp-request, .shp-requests) a:not(.ms-primary, .shp-quiet) { text-decoration: underline; text-underline-offset: 3px; }
 .shp-request-intro { max-width: 60ch; margin: 0 0 var(--space-4); color: var(--color-text-secondary); }
 .shp-request, .shp-requests, .shp-request-sent { max-width: 560px; }
 .shp-request .ct-field { margin: var(--space-4) 0; }
