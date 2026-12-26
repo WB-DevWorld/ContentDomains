@@ -68,6 +68,11 @@ export class BookingController {
   @HttpCode(200)
   async act(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.bookings.act(await this.auth.assertMutation(request), id, body); }
 
+  /** M-178: the client of a paid booking gets the seller's WhatsApp chat. */
+  @Post('bookings/:id/whatsapp')
+  @HttpCode(200)
+  async whatsapp(@Req() request: Request, @Param('id') id: string) { return this.bookings.whatsapp(await this.auth.assertMutation(request), id); }
+
   /** Paystack sends the client back here with ?reference=. Verified with Paystack before anything changes. */
   @Get('bookings/paystack/callback')
   async paystackReturn(@Query('reference') reference: unknown, @Query('trxref') trxref: unknown, @Res() res: Response) {

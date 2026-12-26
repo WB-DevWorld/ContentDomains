@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { searchWords, wordQuery, wordStyles } from '../dist/content/search-words.js';
+import { exactQuery, searchWords, wordQuery, wordStyles } from '../dist/content/search-words.js';
 
 const query = (q: string) => searchWords(q).map(wordQuery).join(' & ');
 
@@ -25,4 +25,16 @@ test('a word names its style categories', () => {
   assert.deepEqual(styles('braider'), [['Braids']]);
   assert.deepEqual(styles('loctician osu'), [['Locs'], []]);
   assert.deepEqual(styles('wig'), [['Wigs']]);
+});
+
+test('a word with accents also finds it written without them, and other letters are never dropped (M-171)', () => {
+  assert.equal(query('Ọ̀yọ́'), '(oyo:* | ọ̀yọ́:*)');
+  assert.equal(query('Ọ̀yọ́'.normalize('NFD')), query('Ọ̀yọ́'));
+  assert.equal(query('Lomé'), '(lome:* | lomé:*)');
+  assert.deepEqual(searchWords('Lomé osu').map(exactQuery), ['(lomé | lome)', 'osu']);
+  assert.equal(query('日本a'), '(日本a:*)');
+  // A letter without a plain form keeps the word as typed: a space inside a query is an error.
+  for (const word of ['cœur', 'aʋegame', 'nẵng', 'straße', 'ærø']) assert.equal(query(word), `(${word}:*)`, word);
+  assert.equal(query('ℹ️ braids™ ✂️ tema ❤️'), '(braid:*) & (tema:*)', 'an emoji is no word');
+  assert.equal(query('1️⃣ braids'), '(1:*) & (braid:*)');
 });

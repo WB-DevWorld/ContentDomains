@@ -61,7 +61,9 @@ It cannot tell whether a sentence is true. The reviewer reads the changed pages 
 | --- | --- | --- |
 | Every change | The table at the top | Its author; the reviewer checks |
 | About every 15 minutes during a launch | The launch status, on GitHub first and then the owner's local copy | The launch thread only |
-| Every three days while work is active | New lessons, fixed issues, finished recommendations, history. Walk the index for pages the last changes made wrong | The lessons thread ([steps](docs/retrospective/README.md#keeping-it-current)) |
+| The day it is learned | A lesson that would change what the next person does, in the pull request that taught it. If it can save another team money, data or a day, [tell them](docs/retrospective/FROM_OTHER_TEAMS.md#how-we-share) | Its author |
+| Once a day while work is active | What is new here and in the other teams' lessons; what applies to Matlao is checked and written down | The lessons thread ([steps](docs/retrospective/README.md#keeping-it-current)) |
+| Every three days while work is active | Fixed issues, finished recommendations, history. Walk the index for pages the last changes made wrong | The lessons thread ([steps](docs/retrospective/README.md#keeping-it-current)) |
 | After each release to matlao.com | What was released and what it changed | Whoever released it |
 | After any failure members could notice | What happened, how it was found, the fix, and a lesson if it teaches one | Whoever fixed it |
 | Every three months | Read each "current" page of the index against the code. Try the README on a clean computer. Restore a backup | A named person, agreed with the owner |

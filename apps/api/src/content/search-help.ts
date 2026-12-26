@@ -1,4 +1,4 @@
-import { isTradeWord, searchWords, wordStyles } from './search-words.js';
+import { isTradeWord, searchWords, typedWords, wordStyles } from './search-words.js';
 
 // M-173: help for a search as people type it. "hairdreser who does home service under 200 cedis in Osu"
 // asks for a price, a home visit and three words, one of them misspelt. This file reads the price and
@@ -14,14 +14,14 @@ const PRICES = [
   // "under 200", "less than GHS 1,500", "up to 300 cedis". Not "under 18s", "under 5 km" or "under 30 minutes".
   new RegExp(String.raw`(?<![\p{L}\p{N}])(?:under|below|less than|(?:not|no) more than|up to|maximum|max)\s+${CURRENCY}?\s*${AMOUNT}(?:\s*${CURRENCY})?(?![\p{L}\p{N}])(?!\s*(?:km|kilomet|min|hour|hr|day|week|month|year|inch|cm))`, 'iu'),
   // An amount with its currency: "GHS 200", "200 cedis".
-  new RegExp(String.raw`(?<![\p{L}\p{N}])${CURRENCY}\s*${AMOUNT}(?![\p{L}\p{N}])`, 'iu'),
+  new RegExp(String.raw`(?<![\p{L}\p{N}])${CURRENCY}\s*${AMOUNT}(?:\s*${CURRENCY})?(?![\p{L}\p{N}])`, 'iu'),
   new RegExp(String.raw`(?<![\p{L}\p{N}])${AMOUNT}\s*${CURRENCY}(?![\p{L}\p{N}])`, 'iu'),
 ];
 /** "at home" is left alone: people look for care they can do at home themselves. */
 const HOME = /(?<![\p{L}\p{N}])(?:(?:home|house)[\s-]*(?:services?|visits?|calls?)|(?:comes?|coming) to (?:me|you|my (?:home|house|place))|mobile(?=\s+(?:hair|braid|barber|stylist|loctician|salon)))(?![\p{L}\p{N}])/iu;
 /** "over 500 cedis" and "from GHS 200" name the least, not the most: there is no such filter, so they stay words. */
-const LEAST = new RegExp(String.raw`(?:^|\s)(?:over|above|(?<!(?:not|no) )more than|at least|from|minimum|min|starting at|not|no)(?:\s+${CURRENCY})?\s*$`, 'iu');
-const OR_MORE = /^\s*(?:(?:and|or)\s+(?:above|over|more|up|upwards)|upwards|\+)/iu;
+const LEAST = new RegExp(String.raw`(?:^|\s)(?:over|above|(?<!(?:not|no) )more than|greater than|at least|from|minimum|min|start(?:s|ing) (?:at|from)|not|no)(?:\s+${CURRENCY})?\s*$`, 'iu');
+const OR_MORE = /^\s*(?:(?:(?:and|or)\s+(?:above|over|more|higher|up|upwards)|upwards|minimum|min|plus(?!\s+siz))(?![\p{L}\p{N}])|\+)/iu;
 /** The highest price a search can ask for, the same as in parseOfferTerms. */
 const MOST_PRICE = 1_000_000;
 /** Below this a bare number is more likely an age or a size than a price in cedis. */
@@ -105,7 +105,7 @@ export function closestWord(word: string, lists: Iterable<string>[]): string | n
 
 /** "corn rows" and "dread locks" are one word here. Null when nothing was joined. */
 export function joinWords(q: string): string | null {
-  const words = q.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const words = typedWords(q);
   const joined: string[] = [];
   for (let i = 0; i < words.length; i++) {
     const pair = words[i]! + (words[i + 1] ?? '');
@@ -148,7 +148,8 @@ export function otherSearches(q: string, unmatched: Set<string>, lists: Iterable
   // "cornrow styles for kids": each word matches something, but no one thing matches both.
   if (!unknown.some((word) => core.has(word))) {
     const left = words.filter((word) => !unknown.includes(word));
-    const isLook = (word: string) => core.has(word) || HAIR_WORDS.has(fixes.get(word) ?? word);
+    // "ghana" is a kind of braid and a country: where it means the place it is kept like one.
+    const isLook = (word: string) => !places.has(word) && (core.has(word) || HAIR_WORDS.has(fixes.get(word) ?? word));
     const extras = left.filter((word) => !isLook(word) && !places.has(word));
     const looks = left.filter(isLook);
     const without = (dropped: string[]) => {
@@ -160,7 +161,9 @@ export function otherSearches(q: string, unmatched: Set<string>, lists: Iterable
     const weight = (word: string) => (OCCASION.test(word) ? 0 : core.has(word) ? 2 : 1);
     // "silk press" is one look: its words are not left out one by one.
     const alone = looks.filter((word) => !looks.some((other) => other !== word && styles.get(word)?.some((style) => styles.get(other)?.includes(style))));
-    if (looks.length > 1) for (const word of [...alone].sort((a, b) => weight(a) - weight(b)).slice(0, 3)) without([...extras, word]);
+    // "ghana" without its braids would be everything in the country.
+    const tellsAlone = (word: string) => looks.some((other) => other !== word && other !== 'ghana');
+    if (looks.length > 1) for (const word of [...alone].sort((a, b) => weight(a) - weight(b)).filter(tellsAlone).slice(0, 3)) without([...extras, word]);
   }
   attempts.splice(MOST_TRIES);
   const all = known || spelled;

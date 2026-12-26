@@ -358,8 +358,9 @@ If development pauses, retain the running accepted images, protected environment
 schema history, backup schedule, staff access, moderation/report queue, support
 contact, secret-rotation ownership and a documented way to export user data.
 Members can download their data, and delete a personal account, themselves in Settings
-(M-063). Deletion takes 30 days; organisation accounts are closed with staff. Some text stays after a deletion; see TD-53 in the
-[known issues](retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#privacy-and-safety).
+(M-063). Deletion takes 30 days; organisation accounts are closed with staff. The worker
+erases the text of deleted things every hour (M-177); how long the sign-in name and email stay is
+set in Admin › Limits, under Deleted accounts, and nothing brings erased text back.
 
 ## Watch
 
@@ -404,23 +405,60 @@ docker compose -p matlao logs --since 24h worker | grep '"event":"job_failed_per
 
 The worker's lines carry the same `revision`: Compose passes `APP_REVISION` to both.
 
-**Alerts.** Set `MATLAO_ALERT_WEBHOOK_URL` in the protected environment file to an https
-incoming-webhook address and recreate the API and worker. The API posts on 5xx answers;
-the worker posts on permanently failed jobs and when its loop crashes. Each alert is a
-short `{"text": …, "content": …}` JSON message (Slack, Mattermost and Discord accept it;
-an `ntfy` host gets plain text instead), never with personal data. At most one alert per
-kind (route and status, or job kind and category) every 10 minutes; later ones are
-counted and the count rides on the next alert. Delivery never holds a request and gives
-up after 3 seconds; a failed delivery logs `alert_failed`. An address that is not https
-is ignored and the API logs `alert_webhook_ignored` at start. The address is a secret:
-keep it out of the repository and chat. Unset means no alerts.
+**Alerts (M-172).** Since M-172 Matlao watches itself. Every minute the API and the worker each
+write that they run, and whichever comes first looks for faults:
 
-**Uptime monitor (owner action).** Nothing outside the server watches it yet. The owner
-needs to create an account with an external uptime monitor (a free plan such as
-UptimeRobot or Better Stack is enough) and check `https://<host>/api/health/ready` every
-few minutes, alerting on anything but 200. On staging the host sits behind Cloudflare
-Access, so the monitor needs an Access service token or a bypass for that one path. No
-monitor account has been created by the agents.
+| Fault | When it is told |
+| --- | --- |
+| The API or the worker has stopped | No word for 3 minutes. Either one tells about the other |
+| The worker's regular round has stopped | No full round for 20 minutes |
+| A release failed, was put back, or waits for disk space | At once |
+| A backup failed or did not run | At once; or nothing for 26 hours on staging, 8 hours in production |
+| The second copy of members' files failed or did not run | At once; or nothing for 26 hours |
+| Background work waits | A job has been ready for 20 minutes |
+| A regular payment check fails | From the second time in a row |
+| A payment needs a person, or a shop order or Promote campaign waits for a refund | When one appears, and again when there are more |
+| A booking refund failed, or has waited an hour for the payment provider | The same |
+| An address or phone did not take the last message | Through the ones that work |
+
+Each fault is told once, again when it grows and once a day while it lasts, and once when it is
+over. Who is told is set in **Admin › Alerts**: up to five email addresses and a phone topic of
+the free app ntfy. "Send a test" there goes the whole way a real fault goes. A topic works like
+a password. Alerts never hold names, amounts or references. The page also shows what each part
+last said. The code is `apps/api/src/alerts/`; the tables are `ops_signals` and `ops_faults`.
+
+The release, backup and file copy scripts report through [scripts/signal.sh](../scripts/signal.sh),
+which writes one row in the database. Those scripts are installed on the server by hand, so
+**install them again once after M-172** (the commands are in the sections on
+[staging](#automatic-staging-deployment-and-nightly-backup-m-038) and in the
+[production runbook](PRODUCTION-RUNBOOK.md)). Until then these three say nothing.
+
+`MATLAO_ALERT_WEBHOOK_URL` in the protected environment file is one more channel: an https
+incoming-webhook address (Slack, Mattermost, Discord, or an `ntfy` host). It gets the same
+alerts. All channels also get, as before, at most one alert every 10 minutes for each kind of
+5xx answer and permanently failed job, and one when the worker's loop crashes; by email and
+phone at most 20 of these an hour. Delivery never holds a request and gives up after a few
+seconds. An address that is not https is ignored (`alert_webhook_ignored`). Keep it out of the
+repository and chat.
+
+**The check from outside.** Matlao cannot tell anyone when its whole server is down.
+`.github/workflows/outside-check.yml` runs [scripts/outside-check.mjs](../scripts/outside-check.mjs)
+every 30 minutes. It reads the home page, `/api/health/ready` and `/api/health/watch` of
+matlao.com and staging, and compares staging with the newest green commit of `main`. A fault it
+sees twice opens one issue, "Matlao needs attention: outside check", assigned to the owner, which
+GitHub mails; the issue closes by itself. With the repository secret `ALERT_PHONE_TOPIC` (an ntfy
+topic) it also rings the phone. **GitHub often starts scheduled runs late**, sometimes by many
+minutes, and stops them after 60 days without activity in the repository. Every scheduled run also
+hangs on `main`'s newest commit, where the release scripts from before M-172 count checks; once the
+new ones are installed on both servers, change the schedule to five minutes. RECOMMENDED: let the
+owner's existing monitoring read `https://matlao.com/api/health/ready` every minute as well; that
+waits for the owner's yes.
+
+`/api/health/watch` answers `ok`, `attention` or `not_watching`, and `unheard: true` when a fault
+has reached nobody for five minutes. `not_watching` also means that the rounds start but break. It says nothing about what is wrong.
+
+Measured on 25 December 2026 with the real containers: a worker that was stopped was noticed after
+171 seconds. The message leaves in the same round.
 
 ## Metrics, error tracking and site analytics (M-125)
 

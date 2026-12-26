@@ -15,7 +15,7 @@ export function AskSetting() {
   const { trigger, close } = useFocusReturn(setOpen);
   const [receipt, setReceipt] = useState("");
   return <li className="al-setting"><div><strong>Questions about your looks</strong><small>People can ask you from your posts and profile.</small></div>
-    {!open && <button ref={trigger} type="button" className="ct-text-button" aria-expanded={false} onClick={() => { setReceipt(""); setOpen(true); }}>Change</button>}
+    {!open && <button ref={trigger} type="button" className="ct-text-button" aria-expanded={false} aria-label="Change questions about your looks" onClick={() => { setReceipt(""); setOpen(true); }}>Change</button>}
     {open && <div className="al-settings"><AskSettingForm onClose={close} onSaved={() => { setReceipt("Saved."); close(); }} /></div>}
     <small role="status">{receipt}</small>
   </li>;

@@ -100,12 +100,19 @@ function checkProduction(){
  const backupBucket=env.MATLAO_BACKUP_S3_BUCKET||'';
  if(backupBucket&&[env.B2_BUCKET,env.R2_BUCKET].includes(backupBucket))problems.push('MATLAO_BACKUP_S3_BUCKET must be separate from the media buckets');
  if(set('MATLAO_BACKUP_S3_ACCESS_KEY_ID')&&[env.B2_ACCESS_KEY_ID,env.R2_ACCESS_KEY_ID].includes(env.MATLAO_BACKUP_S3_ACCESS_KEY_ID))problems.push('MATLAO_BACKUP_S3_ACCESS_KEY_ID must be a key of its own, not a media key');
+ // The second copy of members' files (M-172) is all or nothing, in a bucket and with a key of its own.
+ const copy=['MATLAO_MEDIA_COPY_S3_ENDPOINT','MATLAO_MEDIA_COPY_S3_BUCKET','MATLAO_MEDIA_COPY_S3_ACCESS_KEY_ID','MATLAO_MEDIA_COPY_S3_SECRET_ACCESS_KEY'];
+ if(copy.every(k=>!env[k]))console.warn('Note: members\' files have one copy only; set MATLAO_MEDIA_COPY_S3_* to keep a second one.');
+ else if(!copy.every(set))problems.push('Set all of '+copy.join(', ')+' or none');
+ if(set('MATLAO_MEDIA_COPY_S3_ENDPOINT')){try{if(new URL(env.MATLAO_MEDIA_COPY_S3_ENDPOINT).protocol!=='https:')throw 0;}catch{problems.push('MATLAO_MEDIA_COPY_S3_ENDPOINT must be an https URL');}}
+ if(set('MATLAO_MEDIA_COPY_S3_BUCKET')&&[env.B2_BUCKET,env.R2_BUCKET,backupBucket].includes(env.MATLAO_MEDIA_COPY_S3_BUCKET))problems.push('MATLAO_MEDIA_COPY_S3_BUCKET must be separate from the media and backup buckets');
+ if(set('MATLAO_MEDIA_COPY_S3_ACCESS_KEY_ID')&&[env.B2_ACCESS_KEY_ID,env.R2_ACCESS_KEY_ID].includes(env.MATLAO_MEDIA_COPY_S3_ACCESS_KEY_ID))problems.push('MATLAO_MEDIA_COPY_S3_ACCESS_KEY_ID must be a key of its own, not a media key');
  // Public media on R2 (M-118) is all or nothing.
  const r2=['R2_ENDPOINT','R2_BUCKET','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','MATLAO_MEDIA_PUBLIC_BASE_URL'];
  if(r2.some(k=>env[k])&&!r2.every(set))problems.push('Set all of '+r2.join(', ')+' or none');
  if(set('MATLAO_MEDIA_PUBLIC_BASE_URL')){try{if(new URL(env.MATLAO_MEDIA_PUBLIC_BASE_URL).protocol!=='https:')throw 0;}catch{problems.push('MATLAO_MEDIA_PUBLIC_BASE_URL must be an https URL');}}
  // Nothing may point at staging: hosts, buckets, shop or identity.
- for(const k of ['APP_ORIGIN','ACCESSLOBBY_ISSUER','ACCESSLOBBY_API_URL','ACCESSLOBBY_ACCOUNT_URL','B2_BUCKET','R2_BUCKET','MATLAO_MEDIA_PUBLIC_BASE_URL','MATLAO_BACKUP_S3_BUCKET','MATLAO_BACKUP_S3_PREFIX','WOOCOMMERCE_URL','MATLAO_SHOP_STORES','MATLAO_MAIL_FROM'])
+ for(const k of ['APP_ORIGIN','ACCESSLOBBY_ISSUER','ACCESSLOBBY_API_URL','ACCESSLOBBY_ACCOUNT_URL','B2_BUCKET','R2_BUCKET','MATLAO_MEDIA_PUBLIC_BASE_URL','MATLAO_BACKUP_S3_BUCKET','MATLAO_BACKUP_S3_PREFIX','MATLAO_MEDIA_COPY_S3_BUCKET','WOOCOMMERCE_URL','MATLAO_SHOP_STORES','MATLAO_MAIL_FROM'])
   if(env[k]&&/staging|localhost|127\.0\.0\.1/i.test(env[k]))problems.push(k+' points at staging or a local address');
  for(const k of ['MATLAO_TRAEFIK_ENABLE','AUTH_TRUST_CF_CONNECTING_IP'])if(env[k]!==undefined&&env[k]!==''&&!['true','false'].includes(env[k]))problems.push(k+' must be true or false');
 }

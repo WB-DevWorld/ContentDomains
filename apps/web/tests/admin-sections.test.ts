@@ -23,9 +23,9 @@ test("every admin page appears exactly once, with a label and a sentence", () =>
 
 test("each app/admin page and staff queue has a navigation entry", () => {
   const hrefs = new Set(ADMIN_GROUPS.flatMap(group => group.pages.flatMap(page => [page.href, ...(page.also ?? [])])));
-  for (const href of ["/admin/users/", "/admin/plans/", "/admin/shop/", "/admin/revenue/", "/admin/insights/", "/admin/invites/", "/admin/wallet/", "/admin/promotions/", "/moderation/", "/review-queue/",
+  for (const href of ["/admin/users/", "/admin/plans/", "/admin/shop/", "/admin/revenue/", "/admin/insights/", "/admin/search-to-visit/", "/admin/invites/", "/admin/wallet/", "/admin/promotions/", "/moderation/", "/review-queue/",
     "/admin/articles/", "/admin/research/", "/admin/featured/", "/admin/content-domains/", "/admin/install/", "/admin/notifications/", "/admin/limits/", "/admin/places/", "/curated-accounts/",
-    "/admin/settings/ai/", "/admin/settings/keys/", "/admin/settings/articles/", "/admin/test-data/"]) assert.ok(hrefs.has(href), href);
+    "/admin/settings/ai/", "/admin/settings/keys/", "/admin/settings/articles/", "/admin/alerts/", "/admin/test-data/"]) assert.ok(hrefs.has(href), href);
 });
 
 test("roles see only their pages; empty groups disappear", () => {

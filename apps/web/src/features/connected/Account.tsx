@@ -14,6 +14,7 @@ import { GuestActions } from "./guest-prompt";
 import { useSession } from "./session";
 import { initials, Loading, Problem } from "./Shell";
 import { AskSetting } from "./AskSetting";
+import { WhatsappSetting } from "./WhatsappNumber";
 import { useResource } from "./resource";
 import type { Page, Post } from "./contracts";
 import { LegalLinks } from "./legal-links";
@@ -43,7 +44,7 @@ export default function ConnectedAccount() {
       <header className="ct-profile-heading"><span className="ct-avatar ct-avatar-large">{initials(session.account.displayName)}</span><div><span className="ct-eyebrow">Your account</span><h1>{session.account.displayName}</h1><p>{session.account.kind.toLowerCase() === "organization" ? `Organisation account${session.account.organizationType ? " · " + [session.account.organizationType.label, session.account.organizationType.businessCategory].filter(Boolean).join(" · ") + " (self-described)" : ""}` : "Personal account"} · {session.account.plan}</p></div></header>
       <InvitePanel />
       <nav className="ct-account-more" aria-label="Your pages"><Link className="ct-text-link" href="/library/">Media library</Link>{!session.account.managed && <Link className="ct-text-link" href="/listings/">Your products and services</Link>}<Link className="ct-text-link" href="/insights/">Insights</Link><Link className="ct-text-link" href="/people/">People</Link></nav>
-      <AccountSettings managed={session.account.managed === true} personal={session.account.kind.toLowerCase() === "personal"} plan={session.account.plan} />
+      <AccountSettings managed={session.account.managed === true} canChange={session.capabilities.publishing} personal={session.account.kind.toLowerCase() === "personal"} plan={session.account.plan} />
       <OrganizationsPanel />
       <OwnPosts posts={posts} />
       <BlockedAccounts />
@@ -76,7 +77,7 @@ function OwnPosts({ posts }: { posts: ReturnType<typeof useResource<Page<Post>>>
  * screen that owns the setting, so nothing is duplicated. Four named groups (M-154), so a
  * person looks in one place instead of reading seventeen rows.
  */
-function AccountSettings({ managed, personal, plan }: { managed: boolean; personal: boolean; plan: string }) {
+function AccountSettings({ managed, canChange, personal, plan }: { managed: boolean; /** An owner or editor, not someone who may only look. */ canChange: boolean; personal: boolean; plan: string }) {
   const dataSaver = useDataSaver();
   const links = useResource<{ signInSecurityUrl: string | null }>("/api/account/links");
   const security = links.data?.signInSecurityUrl;
@@ -87,6 +88,7 @@ function AccountSettings({ managed, personal, plan }: { managed: boolean; person
       <li><div><strong>Privacy</strong><small>Choose who sees each collection and post. Open a collection or post to change it.</small></div><Link className="ct-text-link" href="/me/">Your collections</Link></li>
       <InterestsSetting />
       {!managed && <AskSetting />}
+      {!managed && canChange && <WhatsappSetting />}
       <li><div><strong>Notifications</strong><small>Choose what reaches you. Safety, moderation and billing notices always do.</small></div><Link className="ct-text-link" href="/activity/#notification-settings">Choose</Link></li>
     </ul></div>
     <div className="ct-settings-group"><h3 id="settings-sign-in">Sign-in and this device</h3><ul className="ct-settings-list" aria-labelledby="settings-sign-in">
@@ -110,7 +112,7 @@ function AccountSettings({ managed, personal, plan }: { managed: boolean; person
   </section>;
 }
 
-type Deletion = { requestedAt: string; dueAt: string } | null;
+type Deletion = { requestedAt: string; dueAt: string; givesUpCredit?: boolean } | null;
 const longDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 
 /**
@@ -119,18 +121,22 @@ const longDate = (value: string) => new Date(value).toLocaleDateString(undefined
  */
 function YourData() {
   const { session } = useSession();
-  const status = useResource<{ deletion: Deletion; deactivatedAt?: string | null; deactivatedBy?: string | null; deactivationReason?: string | null; wallet?: { balanceMinor: number; currency: string } | null }>(session ? "/api/me/deletion" : null, session?.account.id ?? "guest");
+  const status = useResource<{ deletion: Deletion; deactivatedAt?: string | null; deactivatedBy?: string | null; deactivationReason?: string | null; wallet?: { balanceMinor: number; currency: string } | null; canGiveUpCredit?: boolean }>(session ? "/api/me/deletion" : null, session?.account.id ?? "guest");
   const [busy, setBusy] = useState<"" | "export" | "delete" | "cancel" | "deactivate">("");
   const [issue, setIssue] = useState("");
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
+  const [givingUp, setGivingUp] = useState(false);
   if (!session) return null;
   const deletion = status.data?.deletion ?? null;
   // M-100: an account holding wallet money can't be deleted; it can be deactivated.
+  // M-177: where Matlao allows it, the member may give the money up instead.
   const deactivatedAt = status.data?.deactivatedAt ?? null;
   const byStaff = status.data?.deactivatedBy === "moderation";
   const held = status.data?.wallet && status.data.wallet.balanceMinor > 0 ? status.data.wallet : null;
+  const amount = held ? `${held.currency} ${(held.balanceMinor / 100).toFixed(2)}` : "";
+  const mayGiveUp = held !== null && status.data?.canGiveUpCredit === true;
   async function toggleActive(on: boolean) {
     if (!session || busy) return;
     setBusy("deactivate"); setIssue(""); setNote("");
@@ -153,9 +159,9 @@ function YourData() {
     finally { setBusy(""); }
   }
   async function remove() {
-    if (!session || busy || typed !== "DELETE") return;
+    if (!session || busy || typed !== "DELETE" || (held && !givingUp)) return;
     setBusy("delete"); setIssue(""); setNote("");
-    try { await api("/api/me/deletion", { method: "POST", csrfToken: session.csrfToken, body: { confirm: "DELETE" } }); setConfirming(false); setTyped(""); status.reload(); }
+    try { await api("/api/me/deletion", { method: "POST", csrfToken: session.csrfToken, body: { confirm: "DELETE", ...(held ? { giveUpCredit: true } : {}) } }); setConfirming(false); setTyped(""); setGivingUp(false); status.reload(); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(""); }
   }
@@ -170,21 +176,23 @@ function YourData() {
     <div className="ct-section-heading"><h2 id="your-data-heading">Your data</h2></div>
     <div className="ct-data-row"><div><strong>Download my data</strong><small>A copy of everything you added, as one JSON file.</small><details className="ct-more-detail"><summary>What’s in it</summary><small>Your profile, the styles you like, collections, posts with their private notes, comments, reviews, likes, saves, follows, blocks, products and services, enquiry messages, reports, notifications, shop orders, the Promote campaigns you paid for, how you joined, how many people joined from your invites and your recent sign-ins. Photos, videos and recordings are listed; open them in your library to save copies.</small></details></div><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void download()}>{busy === "export" ? "Preparing…" : "Download"}</button></div>
     {status.loading && !status.data ? <Loading text="Checking your account…" /> : status.error ? <Problem message={status.error} retry={status.reload} /> : deletion
-      ? <div className="ct-deletion-pending" role="status"><strong>Your account will be deleted on {longDate(deletion.dueAt)}.</strong><p>Until then everything stays as it is and you can change your mind. After that, your posts, photos, videos, recordings, comments, reviews, collections, follows and profile are removed, and your name shows as “Deleted account” on enquiries you took part in. Your Matlao sessions end. Your AccessLobby account and other apps are not affected, and signing in again starts a new Matlao profile.</p><button className="ct-button" type="button" disabled={Boolean(busy)} onClick={() => void cancel()}>{busy === "cancel" ? "Cancelling…" : "Keep my account"}</button></div>
-      : held ? <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>Your wallet holds {held.currency} {(held.balanceMinor / 100).toFixed(2)}, so this account can’t be deleted yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it.</small>
+      ? <div className="ct-deletion-pending" role="status"><strong>Your account will be deleted on {longDate(deletion.dueAt)}.</strong><p>Until then everything stays as it is and you can change your mind. After that, your posts, photos, videos, recordings, comments, reviews, collections, follows and profile are removed, and your name shows as “Deleted account” on enquiries you took part in.{deletion.givesUpCredit && " You also give up what is left in your Matlao wallet. Until then you can still spend it."} Your Matlao sessions end. Your AccessLobby account and other apps are not affected, and signing in again starts a new Matlao profile.</p><button className="ct-button" type="button" disabled={Boolean(busy)} onClick={() => void cancel()}>{busy === "cancel" ? "Cancelling…" : "Keep my account"}</button></div>
+      : held ? <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>Your wallet holds {amount}, so this account can’t be deleted yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it.</small>
         <small><strong>To delete, spend the balance to {held.currency} 0.00:</strong> <Link href="/plans/">pay for a plan</Link>, or <Link href="/promote/several/">promote several posts at once</Link>, your own or other members’ public posts, in several places. Then come back here.</small>
-        <small>Or deactivate the account below: it is hidden from everyone, and you can still sign in, contact support and spend the balance.</small></div><Link className="ct-text-link" href="/wallet/">Open wallet</Link></div>
+        <small>Or deactivate the account below: it is hidden from everyone, and you can still sign in, contact support and spend the balance.</small>
+        {mayGiveUp && !confirming && <small>Don’t want the money? <button className="ct-text-button" type="button" onClick={() => setConfirming(true)}>Give up {amount} and delete</button></small>}</div><Link className="ct-text-link" href="/wallet/">Open wallet</Link></div>
       : <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>You get 30 days to change your mind. Then your Matlao posts, media and profile are removed and cannot be restored. Your AccessLobby account and other apps are not affected.</small></div>{!confirming && <button className="ct-button ct-button-soft" type="button" onClick={() => setConfirming(true)}>Delete account</button>}</div>}
     {!deletion && byStaff && <div className="ct-data-row ct-data-danger"><div><strong>Matlao deactivated your account</strong><small>{`For breaking the community rules${status.data?.deactivationReason ? `: ${status.data.deactivationReason}` : ""}. Your profile and posts are hidden from everyone. You can still sign in, use your wallet and contact support to ask for a review.`}</small></div><Link className="ct-button ct-button-soft" href="/help/contact/">Contact support</Link></div>}
     {!deletion && !byStaff && <div className="ct-data-row"><div><strong>{deactivatedAt ? "Your account is deactivated" : "Deactivate my account"}</strong><small>{deactivatedAt
         ? `Since ${longDate(deactivatedAt)} your profile is hidden and your public posts are private. You can still sign in, contact support and use your wallet to promote other members’ posts.`
         : "Hide your profile and make your public posts private, without deleting anything. You can still sign in, contact support and use your wallet. Undo it here at any time."}</small></div>
       <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void toggleActive(!deactivatedAt)}>{busy === "deactivate" ? "Working…" : deactivatedAt ? "Reactivate" : "Deactivate"}</button></div>}
-    {confirming && !deletion && !held && <form className="ct-confirm" onSubmit={event => { event.preventDefault(); void remove(); }}>
+    {confirming && !deletion && (!held || mayGiveUp) && <form className="ct-confirm" onSubmit={event => { event.preventDefault(); void remove(); }}>
       <p>Your Matlao posts and media will be removed. Your AccessLobby account and other apps are not affected. Signing in again starts a new Matlao profile.</p><p>This happens in 30 days; until then you can cancel here. After that it cannot be undone, so download your data first if you want a copy. To remove Matlao from your AccessLobby account too, disconnect it in AccessLobby’s connected apps.</p>
+      {held && <label className="ct-check"><input type="checkbox" checked={givingUp} onChange={event => setGivingUp(event.target.checked)} disabled={Boolean(busy)} /> I give up the {amount} in my Matlao wallet. It is not paid out, and it is gone when the account is deleted.</label>}
       <label className="ct-field">Type DELETE to confirm<input value={typed} onChange={event => setTyped(event.target.value)} autoComplete="off" spellCheck={false} disabled={Boolean(busy)} /></label>
       <p className="ct-field-note">You may be asked for your password again.</p>
-      <div className="ct-actions"><button className="ct-button ct-button-danger" type="submit" disabled={Boolean(busy) || typed !== "DELETE"}>{busy === "delete" ? "Scheduling…" : "Delete my account in 30 days"}</button><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => { setConfirming(false); setTyped(""); }}>Cancel</button></div>
+      <div className="ct-actions"><button className="ct-button ct-button-danger" type="submit" disabled={Boolean(busy) || typed !== "DELETE" || (held !== null && !givingUp)}>{busy === "delete" ? "Scheduling…" : "Delete my account in 30 days"}</button><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => { setConfirming(false); setTyped(""); setGivingUp(false); }}>Cancel</button></div>
     </form>}
     {issue && <Problem message={issue} />}
     {note && <p className="ct-success-text" role="status">{note}</p>}

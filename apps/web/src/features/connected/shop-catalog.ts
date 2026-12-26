@@ -58,7 +58,7 @@ export type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; c
   /** M-124: Medusa's order number once the order is placed; the number on the shop's own records. */
   orderNumber?: string | null;
   /** M-143: the courier's phone number and address, and what the shop has confirmed since payment. */
-  phone?: string | null; address?: string | null; readyAt?: string | null; deliveredAt?: string | null; refunded?: number;
+  phone?: string | null; whatsapp?: string | null; address?: string | null; readyAt?: string | null; deliveredAt?: string | null; refunded?: number;
   /** M-143: closed unpaid, but a late payment is still being looked for. */
   checkingPayment?: boolean;
   /** M-151: the delivery choice, how it is paid, and when the MoMo proof was sent. */

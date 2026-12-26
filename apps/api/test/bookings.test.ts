@@ -6,7 +6,9 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { BillingService } from '../dist/billing/billing.service.js';
+import { findFaults } from '../dist/alerts/watch.js';
 import { BookingService } from '../dist/bookings/booking.service.js';
+import { purgeDueAccounts } from '../dist/content/account-data.js';
 import { DEFAULT_BOOKING_SETTINGS, parseBookingSettings } from '../dist/bookings/booking-settings.js';
 import { effectiveCapacity, placesLeft } from '../dist/bookings/booking-capacity.js';
 import { instantOf } from '../dist/bookings/booking-schedule.js';
@@ -456,6 +458,23 @@ test('EA-052: a refund is sent to Paystack once, even when the seller, staff and
   assert.equal(r.refund_reference, String(refundOf(reference)[0].id));
 });
 
+test('M-172: a refund the provider never takes is told after an hour, although the worker keeps trying', async () => {
+  const { id } = await paidLive(await payingClient('Stuck Refund'));
+  const told = async () => (await findFaults(database as any)).some((fault) => fault.key === 'payments:refunds');
+  paystackDown = true;
+  try {
+    await live.act(salon, id, { action: 'decline', reason: 'Closed' });
+    assert.equal(await told(), false);
+    await sql.query("UPDATE bookings SET refund_waiting_since=refund_waiting_since-interval '61 minutes' WHERE id=$1", [id]);
+    await live.tick();
+    assert.equal((await row(id)).refund_status, 'due');
+    assert.equal(await told(), true, 'a retry must not start the hour again');
+  } finally { paystackDown = false; }
+  await live.tick();
+  assert.equal((await row(id)).refund_status, 'requested');
+  assert.equal(await told(), false);
+});
+
 test('EA-052: a refund whose answer was lost is found at Paystack before asking again', async () => {
   const who = await payingClient('Lost Answer');
   const { id, reference } = await paidLive(who);
@@ -711,6 +730,78 @@ test('the database refuses two paid bookings for one time; an old pair can be co
   assert.equal(declined.refundStatus, 'simulated');
 });
 
+/** Same database; `seen` gets every statement of a transaction, and `stop` may end one the way PostgreSQL ends a deadlock. */
+const watched = (seen: string[], stop: (statement: string) => boolean = () => false) => ({ ...sql, transaction: (fn: any) => pg.transaction((tx) => fn({
+  query: (statement: string, params: unknown[] = []) => {
+    seen.push(statement);
+    if (stop(statement)) throw Object.assign(new Error('deadlock detected'), { code: '40P01' });
+    return client(tx).query(statement, params);
+  },
+})) });
+
+test('a payment, a confirmation and an account deletion lock the payout row before any booking', async () => {
+  clock = Date.parse('2027-07-01T10:00:00Z');
+  const { seller, service } = await timedSeller('Closing salon', 60);
+  const payoutFirst = (seen: string[], what: string) => {
+    const payout = seen.findIndex((s) => /FROM booking_payouts .*FOR UPDATE/.test(s));
+    const booking = seen.findIndex((s) => /^UPDATE bookings /.test(s.trim()));
+    assert.ok(payout >= 0 && booking > payout, `${what}: payout row ${payout}, booking ${booking}`);
+  };
+  const paid: any = await book(live, clients[0], service, { startsAt: start() });
+  settle(paid.id);
+  let seen: string[] = [];
+  const watching = (statements: string[]) => new BookingService(watched(statements) as any, billing, { env: psEnv, fetcher: fetcher as any, now });
+  assert.equal((await watching(seen).paystackReturn('mtl-book-' + paid.id)).outcome, 'paid');
+  payoutFirst(seen, 'payment');
+  seen = [];
+  await watching(seen).act(seller, paid.id, { action: 'confirm' });
+  payoutFirst(seen, 'confirmation');
+  await sql.query("INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at) VALUES($1,$2,$3,now()-interval '15 days',now()-interval '1 day')", [randomUUID(), seller.accountId, seller.identityId]);
+  seen = [];
+  assert.equal((await purgeDueAccounts(watched(seen) as any)).length, 1);
+  payoutFirst(seen, 'deletion');
+  assert.equal((await row(paid.id)).status, 'cancelled_by_seller');
+});
+
+test('a payment that the database stopped is recorded on the next try, also after the seller is gone', async () => {
+  clock = Date.parse('2027-07-05T10:00:00Z');
+  const { seller, service } = await timedSeller('Leaving salon', 60);
+  let stops = 0;
+  const stopping = new BookingService(watched([], (s) => stops > 0 && /^UPDATE bookings /.test(s.trim()) && stops-- > 0) as any, billing, { env: psEnv, fetcher: fetcher as any, now });
+  const first: any = await book(live, clients[0], service, { startsAt: start() });
+  settle(first.id);
+  stops = 1;
+  assert.equal((await stopping.paystackReturn('mtl-book-' + first.id)).outcome, 'unavailable');
+  assert.equal(stops, 0);
+  assert.equal((await row(first.id)).paid_at, null, 'nothing half recorded');
+  // The worker asks again when the payment window ends.
+  clock = new Date((await row(first.id)).payment_expires_at).getTime() + MINUTE;
+  await stopping.tick();
+  assert.equal((await row(first.id)).status, 'requested');
+  assert.ok((await row(first.id)).paid_at);
+
+  // Stopped by the deletion of the seller's account: that booking is closed, so Paystack's next message records it.
+  const second: any = await book(live, clients[1], service, { startsAt: start(120) });
+  settle(second.id);
+  await sql.query("INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at) VALUES($1,$2,$3,now()-interval '15 days',now()-interval '1 day')", [randomUUID(), seller.accountId, seller.identityId]);
+  await purgeDueAccounts(database as any);
+  assert.equal((await row(second.id)).status, 'expired');
+  const message = { event: 'charge.success', data: { reference: 'mtl-book-' + second.id } };
+  const { transaction } = database;
+  database.transaction = async () => { throw Object.assign(new Error('deadlock detected'), { code: '40P01' }); };
+  await assert.rejects(signed(message), (error: any) => error.getStatus() === 503).finally(() => { database.transaction = transaction; });
+  assert.equal((await row(second.id)).paid_at, null);
+  await signed(message);
+  assert.ok((await row(second.id)).paid_at, 'the money is on record');
+  assert.equal((await notes(clients[1].accountId, 'Booking sent')).length > 0, true);
+  // Nobody can answer it any more: it is declined and paid back in time.
+  clock += (DEFAULT_BOOKING_SETTINGS.sellerAnswerHours + 1) * HOUR;
+  await live.tick();
+  const back = await row(second.id);
+  assert.equal(back.status, 'declined');
+  assert.equal(back.refund_status, 'requested');
+});
+
 // ---------- M-169: several clients at once ----------
 async function plan(seller: typeof salon, name: string) { await sql.query('UPDATE accounts SET plan=$2 WHERE id=$1', [seller.accountId, name]); }
 const capacity = (seller: typeof salon, service: string, teamSize: number, clientsAtOnce: number, peoplePerClient = 1) =>
@@ -883,6 +974,7 @@ test('settings: the plans and holidays are admin-set and checked', () => {
   assert.throws(() => parseBookingSettings({ ...base, publicHolidays: [{ date: '2027-02-30', name: 'No day' }] }), /public holiday/);
   const { capacityFromPlan, maximumTeam, hoursFromPlan, publicHolidays, ...older } = base;
   assert.deepEqual([capacityFromPlan, maximumTeam, hoursFromPlan], ['Pro', 50, 'Plus']);
+  assert.equal(parseBookingSettings(older).whatsappFromPlan, 'Max');
   assert.deepEqual(parseBookingSettings(older).publicHolidays, publicHolidays, 'settings saved earlier keep working');
 });
 
@@ -901,4 +993,40 @@ test('a long booking may not run into a day off or a closed holiday (M-170)', as
   assert.equal(from('2027-07-05T14:00:00Z', 10), null, 'ending at midnight is fine');
   assert.match(from('2027-07-06T10:00:00Z', 1)!, /off that day/);
   assert.match(from('2027-07-09T20:00:00Z', 6)!, /Test day/);
+});
+
+test('WhatsApp: only the client of a paid, standing booking gets the number, and only of a seller on Max or above (M-178)', async () => {
+  const { seller, service } = await timedSeller('Esi WhatsApp', 60);
+  const client = clients[7];
+  const number = '233241234567';
+  const booked = await sim.create(client, { offeringId: service, mode: 'salon', startsAt: start(), clientRequestId: randomUUID(), acceptRules: true }) as any;
+  const offered = async () => ((await sim.mine(client)) as any).asClient.find((b: any) => b.id === booked.id).whatsapp === true;
+  const refused = () => assert.rejects(sim.whatsapp(client, booked.id), (e: any) => e.getStatus() === 409);
+  await sql.query('UPDATE accounts SET whatsapp_number=$2 WHERE id=$1', [seller.accountId, number]);
+  await plan(seller, 'Max');
+  assert.equal(await offered(), false, 'not paid yet'); await refused();
+  await sim.simulatePayment(client, booked.id);
+  assert.equal(await offered(), true);
+  assert.deepEqual(await sim.whatsapp(client, booked.id), { url: `https://wa.me/${number}`, timeZone: 'Africa/Accra' });
+  await plan(seller, 'Ultra'); assert.equal(await offered(), true);
+  for (const lower of ['Free', 'Pro']) { await plan(seller, lower); assert.equal(await offered(), false, lower); await refused(); }
+  await plan(seller, 'Max');
+  await setSettings({ whatsappFromPlan: 'Ultra' }); assert.equal(await offered(), false, 'the admin setting decides'); await refused();
+  await setSettings({}); assert.equal(await offered(), true);
+  await assert.rejects(sim.whatsapp(clients[6], booked.id), (e: any) => e.getStatus() === 404, 'someone else');
+  await assert.rejects(sim.whatsapp(seller, booked.id), (e: any) => e.getStatus() === 404, 'the seller has no use for it');
+  assert.ok(!JSON.stringify([await sim.mine(client), await sim.mine(seller), await sim.options(service)]).includes(number), 'no list holds the number');
+  for (const pair of [[seller, client], [client, seller]]) {
+    await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', pair.map((a) => a.accountId));
+    assert.equal(await offered(), false); await refused();
+    await sql.query('DELETE FROM account_blocks');
+  }
+  await sql.query('UPDATE accounts SET deactivated_at=now() WHERE id=$1', [seller.accountId]);
+  assert.equal(await offered(), false, 'a deactivated seller'); await refused();
+  await sql.query('UPDATE accounts SET deactivated_at=NULL WHERE id=$1', [seller.accountId]);
+  await sql.query('UPDATE accounts SET whatsapp_number=NULL WHERE id=$1', [seller.accountId]);
+  assert.equal(await offered(), false); await refused();
+  await sql.query('UPDATE accounts SET whatsapp_number=$2 WHERE id=$1', [seller.accountId, number]);
+  await sim.act(client, booked.id, { action: 'cancel' });
+  assert.equal(await offered(), false, 'cancelled'); await refused();
 });

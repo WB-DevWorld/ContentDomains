@@ -38,6 +38,7 @@ test("a sponsored post is not repeated in organic results, and only visible fore
   // Every match is a paid one: the post is shown as an ordinary result, not "No matching posts".
   assert.deepEqual(exploreResults([], [slot]), { organic: [{ id: "b" }], sponsored: [] });
   assert.deepEqual(exploreResults([], []), { organic: [], sponsored: [] });
+  assert.match(read("src/features/connected/ExploreGrid.tsx"), /const \{ organic, sponsored \} = exploreResults\(result\.items/);
   assert.equal(viewable(0.5, 50, false), true);
   assert.equal(viewable(0.49, 50, false), false);
   assert.equal(viewable(1, 50, true), false);

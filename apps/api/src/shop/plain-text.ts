@@ -6,6 +6,9 @@ const CELL = '\u0001', HEAD = '\u0002', EDGE = '\u0003', PART = '\u0004';
 const RAISED = '⁰¹²³⁴⁵⁶⁷⁸⁹', LOWERED = '₀₁₂₃₄₅₆₇₈₉';
 const small = (set: string, number: string) => [...number].map((n) => set[Number(n)]).join('');
 
+// How much of a shop's text is read. Text pasted from an editor can carry ten times more markup than words.
+const LONGEST = 100_000;
+
 /** The start of a long text. A tag that the cut opened is dropped, or its insides would show. */
 function startOf(value: string, max: number): string {
   if (value.length <= max) return value;
@@ -43,8 +46,9 @@ function readRows(lines: string[]): string[] {
 
 /** A shop's HTML (WooCommerce, or ERPNext's through Medusa) as plain text with paragraph breaks kept; never rendered as HTML. */
 export function plainText(html: string | undefined, max: number): string {
-  // Nobody reads past this length.
-  const lines = startOf(html ?? '', 100_000).replace(/[\u0001-\u0004]/g, '').replace(/<(?![a-z/!])/gi, '&lt;')
+  const source = startOf(html ?? '', LONGEST), end = source.lastIndexOf('>') + 1;
+  // A "<" that no ">" follows opens no tag. Read as one, thousands of them would each be searched to the end.
+  const lines = (source.slice(0, end) + source.slice(end).replace(/</g, '&lt;')).replace(/[\u0001-\u0004]/g, '').replace(/<(?![a-z/!])/gi, '&lt;')
     .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
     // Bold words and links sit inside a sentence: a space in their place would part a word from its comma.
     // They go first, because a bold "10³" arrives with the bold inside the power.
@@ -64,14 +68,34 @@ export function plainText(html: string | undefined, max: number): string {
 }
 
 /**
- * A Medusa description, typed as plain text or sent by ERPNext as HTML. In HTML only tags end a
+ * A description from Medusa or a connected WooCommerce store, typed as plain text or sent as HTML. In HTML only tags end a
  * paragraph, not line breaks in its source, and "<50 mm" is a size, not a tag.
  */
 export function medusaText(value: unknown, max: number): string {
   if (typeof value !== 'string') return '';
-  const source = startOf(value, 20_000).replace(/<(?![a-z/!])/gi, '&lt;');
+  const source = startOf(value, LONGEST).replace(/<(?![a-z/!])/gi, '&lt;');
   const html = /<\/?(p|div|br|ul|ol|li|h[1-6]|table|blockquote)\b/i.test(source);
-  return decodeEntities(plainText(html ? source.replace(/\s+/g, ' ') : source, max)).split('\n').map((line) => line.trim()).filter(Boolean).join('\n');
+  // Signs are decoded before the text is cut: "&#8243;" is one letter to a reader, and half of it is none.
+  return decodeEntities(plainText(html ? source.replace(/\s+/g, ' ') : source, LONGEST)).split('\n').map((line) => line.trim()).filter(Boolean).join('\n').slice(0, max).trim();
+}
+
+/** A text that is too long ends after a whole word, with "…", so nobody reads half a word as a fault. */
+export function wholeWords(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1), end = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\n'));
+  return `${(end > 0 ? cut.slice(0, end) : cut).trimEnd()}…`;
+}
+
+/** Everything the shop wrote about a product, for its page, up to a length a buyer still reads. */
+export const fullText = (value: unknown) => wholeWords(medusaText(value, LONGEST), 4000);
+
+/**
+ * A WooCommerce short text for the shelf and the top of a page. It is often a list, and the page shows
+ * it nowhere else, so all its lines are kept: "Density: 130% · Length: 30 inches".
+ */
+export function shortText(value: unknown, max: number): string {
+  const lines = medusaText(value, 4000).split('\n').map((line) => line.replace(/^• /, '')).filter(Boolean);
+  return wholeWords(lines.reduce((all, line) => (!all ? line : `${all}${/[.!?:;,…]$/.test(all) ? ' ' : ' · '}${line}`), ''), max);
 }
 
 /**
@@ -79,10 +103,8 @@ export function medusaText(value: unknown, max: number): string {
  * table says little on a card, so they are passed over when there is anything else.
  */
 export function firstParagraph(value: unknown, max: number): string {
-  const words = typeof value === 'string' ? startOf(value, 20_000).replace(/<(h[1-6]|table)\b[^>]*>[\s\S]*?<\/\1>/gi, '<br>') : '';
+  const words = typeof value === 'string' ? startOf(value, LONGEST).replace(/<(h[1-6]|table)\b[^>]*>[\s\S]*?<\/\1>/gi, '<br>') : '';
   const [first = ''] = (medusaText(words, 4000) || medusaText(value, 4000)).split('\n');
   const line = first.replace(/^• /, '');
-  if (line.length <= max) return line;
-  const cut = line.slice(0, max - 1);
-  return `${cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : cut.length)}…`;
+  return wholeWords(line, max);
 }

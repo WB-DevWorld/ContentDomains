@@ -1,4 +1,6 @@
 "use client";
+import { WhatsappNumberForm } from "./WhatsappNumber";
+import { bookingMessage, whatsappLink } from "./whatsapp";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -9,7 +11,7 @@ import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { BookingPercentFields, bookingMoney, bookingPercent, percentText } from "./bookings-shared";
 import { CapacityFields, DaysOffCard, HoursCard } from "./BookingSchedule";
-import { capacityBody, type CapacityInfo, type ScheduleInfo } from "./booking-words";
+import { capacityBody, type CapacityInfo, type ScheduleInfo, planList } from "./booking-words";
 import "./v10-promote.css";
 import { QuickQuestion } from "./QuickQuestion";
 import "./bookings.css";
@@ -22,6 +24,7 @@ type Booking = {
   id: string; role: "client" | "seller"; service: { name: string; price?: { minor: number; currency: string } | null }; mode: "salon" | "home"; startsAt: string; note: string;
   status: string; statusLabel: string; currency: string; feeMinor: number; simulated: boolean; refundStatus: string; cancelReason: string | null; actions: string[];
   paymentUrl?: string | null; sellerName?: string; clientName?: string; matlaoFeeMinor?: number; matlaoDueMinor?: number; debtRecoveredMinor?: number; feeBps?: number | null; feeReason?: string; sellerGetsMinor?: number;
+  /** M-178: the seller takes confirmations on WhatsApp for this booking. */ whatsapp?: boolean;
 };
 type Mine = { rules: string[]; asClient: Booking[]; asSeller: Booking[] };
 type Service = { offeringId: string; name: string; price: { minor: number; currency: string } | null; bookingEnabled: boolean; salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null; durationMinutes: number | null; clientsAtOnce: number; peoplePerClient: number };
@@ -30,7 +33,7 @@ type Seller = {
   payout: { businessName: string; settlementKind: "bank" | "mobile_money"; bankName: string | null; bankCode: string; accountLast4: string; simulated: boolean; linkPath: string } | null;
   payoutSetup: { available: boolean; simulated: boolean; reason: string | null };
   fees: { minimumMinor: number; maximumMinor: number; minimumBps: number; maximumBps: number; homeMustExceedSalon: boolean };
-  capacity: CapacityInfo; schedule: ScheduleInfo;
+  capacity: CapacityInfo; schedule: ScheduleInfo; whatsapp: { allowed: boolean; plans: string[] };
   owed: Owed;
   matlaoFee: { introFree: number; monthlyFree: number; rateBps: number; thresholdMinor: number; upperRateBps: number; minimumMinor: number; maximumMinor: number; introLeft: number; monthlyLeft: number };
   services: Service[];
@@ -53,7 +56,7 @@ const REASON_LABEL: Record<string, string> = {
   returning: "returning client, no Matlao fee", seller_link: "came through your link, no Matlao fee", intro_free: "one of your first free new clients", monthly_free: "free new client this month", charged: "new client from Matlao",
 };
 const NEEDS_REASON = new Set(["decline", "report_no_show"]);
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string, timeZone?: string) => new Date(iso).toLocaleString("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export default function Bookings() {
   return <AccountRequired><BookingsContent /></AccountRequired>;
@@ -114,6 +117,15 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
+  async function confirmOnWhatsapp() {
+    if (!session || busy) return;
+    setBusy(true); setIssue("");
+    try {
+      const { url, timeZone } = await api<{ url: string; timeZone: string }>(`/api/bookings/${encodeURIComponent(b.id)}/whatsapp`, { method: "POST", csrfToken: session.csrfToken });
+      window.location.assign(whatsappLink(url, bookingMessage({ ...b, paid: bookingMoney(b.currency, b.feeMinor) }, when(b.startsAt, timeZone), window.location.origin + "/bookings/?tab=seller")));
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
   const other = b.role === "client" ? b.sellerName : b.clientName;
   return <article className="mb-card bk-card">
     <div className="bk-card-head"><div><strong>{b.service.name}</strong><small>{b.mode === "home" ? "Home service" : "Salon visit"} · {when(b.startsAt)} · {b.role === "client" ? "with" : "for"} {other}</small></div><span className={"bk-status bk-" + b.status}>{b.statusLabel}</span></div>
@@ -125,8 +137,10 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
     {b.note && <p className="ct-preserve-text bk-note">{b.note}</p>}
     {b.cancelReason && <p className="ct-muted">Reason: {b.cancelReason}</p>}
     {asking && <label className="ct-field">{asking === "report_no_show" ? "What happened?" : "Tell the client why"}<input autoFocus maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>}
-    {(b.actions.length > 0 || b.paymentUrl) && <div className="mb-actions">
+    {b.whatsapp && <p className="ct-muted">You can also tell {other} on WhatsApp. They will see your number.</p>}
+    {(b.actions.length > 0 || b.paymentUrl || b.whatsapp) && <div className="mb-actions">
       {b.paymentUrl && <a className="ct-button" href={b.paymentUrl}>Pay booking fee</a>}
+      {b.whatsapp && <button type="button" className="ct-button" disabled={busy} onClick={() => void confirmOnWhatsapp()}>Send confirmation on WhatsApp</button>}
       {b.actions.map(a => <button key={a} type="button" className={"ct-button" + (["confirm", "complete", "simulate"].includes(a) ? "" : " ct-button-soft")} disabled={busy} onClick={() => void step(a)}>{asking === a ? `Send: ${ACTION_LABEL[a]}` : ACTION_LABEL[a] ?? a}</button>)}
     </div>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
@@ -204,6 +218,12 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
       </> : !view.canManage ? <p className="ct-muted">Only the account owner can set where booking money is paid.</p>
         : !view.payoutSetup.available ? <p className="ct-muted">{view.payoutSetup.reason}</p>
         : session && <PayoutForm onSaved={() => { setEditingPayout(false); onChanged(); }} onCancel={view.payout ? () => setEditingPayout(false) : undefined} simulated={view.payoutSetup.simulated} />}
+    </section>
+
+    <section className="mb-card al-settings"><h2>Booking confirmations on WhatsApp</h2>
+      {view.whatsapp.allowed ? <><p>A client who has paid your booking fee can send you the booking on WhatsApp. Only they get your number, and it is never on your posts or profile.</p>
+        {view.canEdit ? <WhatsappNumberForm /> : <p className="ct-muted">Only an owner or editor can set the number.</p>}</>
+        : <p>With {planList(view.whatsapp.plans)}, a client who has paid your booking fee can send you the booking on WhatsApp. <Link className="ct-text-link" href="/plans/">See plans</Link></p>}
     </section>
 
     <HoursCard info={view.schedule} canEdit={view.canEdit} longest={longest} onChanged={onChanged} />

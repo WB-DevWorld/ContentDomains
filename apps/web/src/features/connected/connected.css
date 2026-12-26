@@ -529,6 +529,8 @@ fieldset.ct-form-section > legend + * { clear: both; }
 /* Account › Your data (M-063) */
 .ct-your-data { margin-top: 28px; display: grid; gap: 12px; }
 .ct-data-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: white; }
+.ct-alert-list { display: grid; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
+.ct-alert-list + .ct-more-detail, .ct-more-detail > .ct-alert-list { margin-top: 10px; }
 .ct-data-row > div { display: grid; gap: 3px; min-width: 0; }
 .ct-data-row strong { font-size: .92rem; }
 .ct-data-row small { color: var(--muted); font-size: .8rem; line-height: 1.5; }

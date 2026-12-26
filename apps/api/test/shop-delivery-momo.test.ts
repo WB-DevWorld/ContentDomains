@@ -8,6 +8,7 @@ import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ShopService } from '../dist/shop/shop.service.js';
 import { deliveryOptions } from '../dist/shop/delivery-options.js';
 import { medusaLineAmounts } from '../dist/shop/medusa.js';
+import { closedDays, closedNotice, soonClosed, withoutClosed } from '../dist/shop/delivery-closed.js';
 import { parseMomoProof } from '../dist/shop/momo.js';
 
 // M-151: Medusa's delivery choices in Matlao's bag, and "Pay with MoMo on your phone". The rule
@@ -27,7 +28,7 @@ const W = `variant_${'C'.padEnd(26, '0')}`; const OTHER = `med-cetech-${W}`;
 const second = { ...product, id: `prod_${'D'.padEnd(26, '0')}`, title: 'Satin scarf', variants: [{ ...product.variants[0], id: W }] };
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 
-let carts = 0; let named = true; let flat = true; let momoOn = true; let soldOut = false; let orderDown = false; let dayPrice = 80; let quoteCarts = 0; let unit = 1000; let lowerEmails = false; let odd = false; let bulk = 0; let split = false; let gone = ''; let lists = 0;
+let carts = 0; let named = true; let flat = true; let momoOn = true; let soldOut = false; let orderDown = false; let dayPrice = 80; let quoteCarts = 0; let unit = 1000; let lowerEmails = false; let odd = false; let bulk = 0; let split = false; let gone = ''; let lists = 0; let closed: any[] | null = null; let said = '';
 // A limit Medusa puts on manual MoMo (its CM-045), and the call that answers with it.
 let momoRule: { at: 'session' | 'complete'; message: string } | null = null;
 const basket = new Map<string, any>(); const orders = new Map<string, any>(); const momos = new Map<string, any>(); const sent: any[] = [];
@@ -59,7 +60,11 @@ const fetcher = async (url: string, init: any = {}) => {
   if (path === '/store/products') return Response.json({ products: [product, second], count: 2 });
   if (path === '/store/payment-providers') return Response.json({ payment_providers: [{ id: 'pp_paystack_paystack' }, ...(momoOn ? [{ id: 'pp_momo_momo' }] : [])] });
   if (path === '/store/carts') { const id = `cart_${++carts}`; basket.set(id, body); if (body.metadata.matlao_quote) quoteCarts++; return Response.json({ cart: { id, total: goodsOf(body), ...itemsOf(body) } }); }
-  if (path === '/store/shipping-options') return Response.json({ shipping_options: fees(goodsOf(basket.get(at.searchParams.get('cart_id')!))) });
+  if (path === '/store/shipping-options') {
+    // As Medusa does: metadata only when the request asks for it. The shop team puts the days on every choice's own terms.
+    const extra = (o: any) => (closed && at.searchParams.get('fields') === '+metadata' ? { ...o, type: { ...o.type, description: `${o.type.description ?? ''}${said}` }, metadata: { cetech_delivery: { closed } } } : o);
+    return Response.json({ shipping_options: fees(goodsOf(basket.get(at.searchParams.get('cart_id')!))).map(extra) });
+  }
   const cart = /^\/store\/carts\/(cart_\d+)\/(.+)$/.exec(path);
   if (cart?.[2] === 'shipping-methods') { const b = basket.get(cart[1]); const goods = goodsOf(b); b.option = body.option_id; b.fee = fees(goods).find((o) => o.id === body.option_id)!.amount; return Response.json({ cart: { id: cart[1], total: goods + b.fee, shipping_total: b.fee, ...itemsOf(b) } }); }
   if (path === '/store/payment-collections') return Response.json({ payment_collection: { id: body.cart_id } });
@@ -123,7 +128,7 @@ before(async () => {
   for (const name of [...all, '0119_shop_delivery_options_momo.sql']) await pg.exec(await readFile(new URL(name, dir), 'utf8'));
   await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
 });
-beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; unit = 1000; lowerEmails = false; odd = false; bulk = 0; split = false; gone = ''; momoRule = null; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
+beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; unit = 1000; lowerEmails = false; odd = false; bulk = 0; split = false; gone = ''; momoRule = null; closed = null; said = ''; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
 
 test('the migration moves the pickup desk only where it was still the first example', async () => {
   const desk = async () => (await sql.query("SELECT value->>'pickupDesk' AS d FROM commercial_settings WHERE key='shop'")).rows[0].d;
@@ -205,6 +210,45 @@ test('M-158: an item that left the shop is named, and the shop list is read agai
   gone = 'Something else'; await assert.rejects(shop.checkoutOptions(who, 'cetech'), (e: any) => e.getStatus() === 503);
 });
 
+test('days without delivery stand beside next-day and same-day only, and are said once', async () => {
+  const date = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  closed = [{ date, name: 'A holiday' }]; said = ` ${closedNotice([date])}`;
+  const { options } = await shop.checkoutOptions(await buyer(), 'cetech');
+  assert.deepEqual(options.map((o: any) => [o.code, o.notice]), [['delivery-same-day', closedNotice([date])], ['delivery-next-day', closedNotice([date])], ['delivery-station', ''], ['pickup', '']]);
+  assert.match(options[0].notice, /^No deliveries on \w+ \d+ \w+\.$/);
+  assert.equal(options[0].description, 'Order before 3:00 pm.');
+});
+
+test('the closed-days line: a week before, Ghana time, several days, and never a wrong date', () => {
+  const at = (iso: string) => new Date(iso); const soonNotice = (days: string[], now: Date) => closedNotice(soonClosed(days, now)); const day = ['2027-01-01'];
+  assert.equal(soonNotice(day, at('2026-12-24T23:59:59Z')), '');
+  assert.equal(soonNotice(day, at('2026-12-25T00:00:00Z')), 'No deliveries on Friday 1 January.');
+  assert.equal(soonNotice(day, at('2027-01-01T23:59:59Z')), 'No deliveries on Friday 1 January.');
+  assert.equal(soonNotice(day, at('2027-01-02T00:00:00Z')), '');
+  assert.equal(soonNotice(['2027-03-26', '2027-03-29'], at('2027-03-24T10:00:00Z')), 'No deliveries on Friday 26 March and Monday 29 March.');
+  assert.equal(soonNotice(['2026-12-25', '2026-12-26', '2027-01-01', '2027-01-07'], at('2026-12-25T10:00:00Z')), 'No deliveries on Friday 25 December, Saturday 26 December and Friday 1 January.');
+  const from = (list: unknown) => closedDays({ cetech_delivery: { closed: list } });
+  assert.deepEqual(from([{ date: '2027-03-29' }, { date: '2027-01-01', name: "New Year's Day" }, { date: '2027-01-01' }]), ['2027-01-01', '2027-03-29']);
+  assert.deepEqual(from([{ date: '2027-02-30' }, { date: '2027-13-01' }, { date: '1 January' }, { date: 20270101 }, null, 'x']), []);
+  for (const bad of [undefined, null, 'x', {}, { cetech_delivery: null }, { cetech_delivery: { closed: 'x' } }]) assert.deepEqual(closedDays(bad), []);
+});
+
+test('a closed day further than a week ahead stays in the shop’s words', () => {
+  const now = new Date('2026-12-28T10:00:00Z'); const closed = ['2027-01-01', '2027-03-26'];
+  const choice = (description: string) => { const [o] = deliveryOptions([{ id: 'so_1', name: 'Next day', amount: 50, code: 'cb-delivery-next-day', description, closed }], 'cb', { delivery: true, station: true, pickup: true }, 'Desk', now); return [o.notice, o.description]; };
+  const notice = 'No deliveries on Friday 1 January.';
+  for (const kept of ['Order by 5 pm. No deliveries on Friday 1 January and Friday 26 March.', 'Order by 5 pm. No deliveries on Friday 26 March.']) assert.deepEqual(choice(kept), [notice, kept]);
+  assert.deepEqual(choice(`Order by 5 pm. ${notice}`), [notice, 'Order by 5 pm.']);
+});
+
+test('only a sentence the notice already covers leaves the shop’s words', () => {
+  const said = (text: string, days = ['2027-01-01', '2027-01-04']) => withoutClosed(text, days);
+  assert.equal(said('Order by 5:00 pm. No deliveries on Friday 1 January. Free from GHS 10,000.'), 'Order by 5:00 pm. Free from GHS 10,000.');
+  assert.equal(said('No deliveries on Friday 1 January and Monday 4 January. We call first.'), 'We call first.');
+  assert.equal(said('Order by 5 pm. No deliveries on Friday, 1 January 2027.'), 'Order by 5 pm.');
+  for (const kept of ['No deliveries on Sundays.', 'No deliveries on Sundays and Friday 1 January.', 'No deliveries on Monday 11 January.']) assert.equal(said(kept), kept);
+});
+
 test('prices are read again when the bag changes, and drop to zero from GHS 10,000', async () => {
   const who = await buyer(9); const start = quoteCarts;
   assert.equal((await shop.checkoutOptions(who, 'cetech')).options[1].price, 50);
@@ -253,8 +297,8 @@ test('the bus station choice takes any town and an Accra station; other deliveri
   await assert.rejects(shop.checkout(who, { ...same, area: 'Tamale' }), /don’t deliver to Tamale/);
   await assert.rejects(shop.checkout(who, { ...station, address: '' }), /bus station/);
   await assert.rejects(shop.checkout(who, { ...station, phone: '1' }), /the station can call/);
-  const order = await shop.checkout(who, station);
-  assert.deepEqual([order.area, order.address, order.quote], ['Tamale', 'Neoplan, Circle', 30]);
+  const order = await shop.checkout(who, { ...station, whatsapp: '020 765 4321' });
+  assert.deepEqual([order.area, order.address, order.quote, order.phone, order.whatsapp], ['Tamale', 'Neoplan, Circle', 30, '+233241234567', '233207654321']);
   const cart = basket.get(`cart_${carts}`);
   assert.equal(cart.shipping_address.address_1, 'Bus station: Neoplan, Circle'); assert.equal(cart.shipping_address.city, 'Tamale');
 });
@@ -486,4 +530,32 @@ test('the bag and the delivery step agree on what can be bought, even when the s
   const { lines } = await shop.bag(who);
   assert.equal(lines[0].available, true, 'the bag asks for the list of the last minute');
   assert.equal((await shop.checkoutOptions(who, 'cetech')).options.length, 4);
+});
+
+test('a delivery can carry a WhatsApp number; it is kept in the account only when asked, and never over a saved one (M-178)', async () => {
+  const saved = async (a: any) => (await sql.query('SELECT whatsapp_number AS n FROM accounts WHERE id=$1', [a.accountId])).rows[0].n;
+  const who = await buyer();
+  const order = await shop.checkout(who, { ...same, deliveryPrice: 80, whatsapp: '020 765 4321' });
+  assert.equal(order.whatsapp, '233207654321');
+  assert.equal(await saved(who), null, 'not kept without a yes');
+  // Once the account is gone and the order finished, its number goes too.
+  await sql.query("UPDATE shop_orders SET stage='dispatched' WHERE id=$1", [order.id]);
+  const gone = (await sql.query("INSERT INTO account_deletions(id,account_id,requested_by,due_at,completed_at) VALUES($1,$2,$3,now()+interval '1 day',now()) RETURNING id", [randomUUID(), who.accountId, who.identityId])).rows[0].id;
+  await shop.clearDeletedContacts();
+  assert.equal((await row(order.id)).contact_whatsapp, null);
+  await sql.query('DELETE FROM account_deletions WHERE id=$1', [gone]);
+  await shop.setQuantity(who, ITEM, { quantity: 1 });
+  await shop.checkout(who, { ...same, deliveryPrice: 80, whatsapp: '020 765 4321', saveWhatsapp: true });
+  assert.equal(await saved(who), '233207654321');
+  await shop.setQuantity(who, ITEM, { quantity: 1 });
+  const other = await shop.checkout(who, { ...same, deliveryPrice: 80, whatsapp: '+44 7700 900123', saveWhatsapp: true });
+  assert.deepEqual([other.whatsapp, await saved(who)], ['447700900123', '233207654321']);
+  // A pickup's one number is a WhatsApp number; an empty one blocks nothing; a wrong one is refused before any order.
+  const collects = await buyer();
+  assert.equal((await shop.checkout(collects, pickup)).whatsapp, null);
+  await shop.setQuantity(collects, ITEM, { quantity: 1 });
+  await shop.checkout(collects, { ...pickup, phone: '024 123 4567', saveWhatsapp: true });
+  assert.equal(await saved(collects), '233241234567');
+  await shop.setQuantity(collects, ITEM, { quantity: 1 });
+  await assert.rejects(shop.checkout(collects, { ...same, deliveryPrice: 80, whatsapp: '12' }), /WhatsApp number/);
 });
