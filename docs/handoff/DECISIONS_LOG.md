@@ -2291,3 +2291,84 @@ The owner asked for everything that does not need them to be finished. These are
 ### M-178 addendum · 25 December 2026 · The WhatsApp line in the privacy notice
 
 **Authority:** the owner chose "Yes, add it" at 22:55 UTC on a question that showed the exact words. Section 3 of the privacy notice now says that a WhatsApp number is for the shop about an order and for clients who paid to book the member, is never on posts or profiles, and can be removed any time. The condition above that kept M-178 off matlao.com is met; a release there still needs the owner's typed approval. The notice is version 1.1 (M-177 raised it in the same package) and its date stays 26 December 2026; if an earlier version is in force on matlao.com before this line is, change the date in that release.
+
+### M-109 addendum · 26 December 2026 · A sign-in never makes an email address a member's name
+
+**Authority:** agent choice, open to change; it protects a private address and changes nothing else about names.
+
+- **Fault, found before it could happen.** Without a `name` from AccessLobby, Matlao used `preferred_username` as the name everyone sees, and set it again at each sign-in. AccessLobby told all teams on 26 December that this field will hold the email address.
+- **Decision.** Text that holds an email address is not taken as a name, from either field. A sign-in without a usable name keeps the name the person had; when there is none, or it is an email address, "Matlao member" is shown. A name the member or staff set is never touched.
+- **A name with an "@" inside a word** ("DJ@Night") is refused too, because it can't be told apart from an address. The member can set such a name in Matlao. "@ama" and "Ama @ Osu" are fine.
+- **Stored earlier:** a name that is an address already goes at that person's next sign-in, not before. Count them before the next release of matlao.com.
+- **Not covered:** names that members, organisations or staff type themselves.
+- **Unchanged:** people are recognised by `iss` and `sub`.
+- **Alternative left out:** ignoring `preferred_username` altogether. Accounts with an ordinary username and no name would have lost it.
+
+## M-179 · 25 December 2026 · Reminders before an appointment
+
+**Authority:** the owner's ecosystem launch brief of 25 December 2026, which asks for complete appointment management, and Matlao's row in the storefront team's readiness list, which names reminders as missing. The details below are the agent's choices and can be changed. It does not release matlao.com.
+
+- **Fault.** A client pays a booking fee that is not refunded when they forget, and a seller loses the time. Nobody was reminded of a confirmed booking.
+- **Decision.** Both sides get a notice two days and two hours before, in Activity and on their device. The two numbers are the roadmap's proposal (P2-2) and staff can change them; 0 switches one off.
+- **The notice names the day and time on the seller's clock,** never "tomorrow", so one that waits for quiet hours is still true.
+- **Not repeated:** a booking confirmed inside a reminder's window skips that reminder. Each is written once, even with two workers.
+- **Only free channels.** Text message, email or WhatsApp is the owner's choice (roadmap P2-2), and the owner's WhatsApp rules of 25 December (M-178) stay as they are.
+- **Alternatives left out:** a stored reminder for each booking (a migration, and copies to correct when a booking changes); a switch for each member (booking notices are not switchable today).
+- **Limits.** A device message follows the admin's quiet hours and daily limit, so for an early appointment the last one can come late or stay in Activity only. A member without device messages sees it only when they open Matlao. Moving a booking to another time is not built: how late, how often and by whom is for the owner.
+- **Evidence.** `apps/api/test/bookings.test.ts` (four tests), `push.test.ts`, EA-173.
+
+## M-181 · 26 December 2026 · Matlao shows the words, pictures, manuals and videos chosen for it
+
+**Authority:** the owner's brief for the whole product cycle, given to the ERPNext, PIM and Bridge team and shared with Matlao on 26 December 2026: staff write separate content for each sales surface. It is for staging and does not release matlao.com. No migration.
+
+- **One new reader**, `apps/api/src/shop/medusa-content.ts`, for fields the Commerce Bridge already sends: `cetech_local_texts`, `cetech_media_by_channel`, `cetech_pictures`, `cetech_picture_words`, `cetech_variant_pictures`, `cetech_documents`, `cetech_videos`. A product without them looks as before.
+- **Words:** each box on its own, in English: Ghana in this shop alone, Ghana in every shop, everywhere in this shop alone, then the product's own. The shop is priced in cedis for Ghana, so the country is Ghana; in dollars it is not known and no country's words are used. A region's or a town's words are not used, because the shop knows a country only.
+- **Words for one shop need its name.** The Bridge marks them `only_here` and does not say which shop is meant; it sends those of the surface named first on its connection. On a product that several shops share, that could be another shop. Matlao uses them only when the row names Matlao's sales channel in `channels`. The Bridge team is asked to add that on issue 264. Until then such words are not shown, which is safer than showing another shop's.
+- **Pictures, manuals and videos for Matlao** need `salesChannel` in the store's entry. It may be set before several sellers are switched on: without `cetech_sellers` the seller is read as before.
+- **A version never brings back a picture that was not chosen for Matlao.**
+- **Smaller pictures:** a browser picks from the sizes of the shared picture store, so a phone does not load the largest. A card carries the sizes of its one picture only.
+- **Addresses:** pictures may also come from any subdomain of cetechbpa.com. A picture store on another domain needs one more change in `next.config.ts`.
+
+### M-172 addendum · 25 December 2026 · What the review of the joined release found
+
+**Authority:** the owner's approval of M-172 for `main` and staging, 25 December 2026. These are repairs to it.
+
+- The merge check has no concurrency group any more, because GitHub cancels a waiting run when a third comes, and a cancelled run on the newest commit of `main` could hold back a release. Instead it reads again after writing and corrects itself.
+- Seen on GitHub on 26 December: the check answered "pending" to a complete second review, because the workflow's own token is not told that the owner is a member of the organisation. Accounts named in `CODEOWNERS` on `main` now count by name. A pull request that edits its own copy gains nothing.
+- The hourly erasing of deleted text (M-177) reports to Admin › Alerts like the payment checks.
+- After a restore, the removals step stops when the database knows of removal files and the storage has none of them. Before, an empty storage counted as "nothing to remove". When only some days are missing it goes on and names them, because the second copy is made once a day and often lacks the newest file. `--accept-missing-removals` is the way on when the files are lost for good.
+- The weekly rehearsal also tells the owner when it could not start.
+
+## M-180 · 25 December 2026 · The first photo comes first on a phone
+
+**Authority:** the same instruction of 25 December 2026 for item P1-5, up to staging. Follows M-175.
+
+- **Fault, found once staging could be measured with its real photos.** Main content still came after 4.1 seconds on home, 3.9 on a post and 3.2 on Explore. A phone was meant to take the 720-pixel photo, but the page told the browser the photo's full width; with a sharp screen that asks for 721 pixels or more, so it took the 1,600-pixel file, about eight times the data.
+- **A post's photo counts as 180 pixels wide on screens up to 480 pixels** (`POST_PHOTO_SIZES`), so phones up to four screen dots per pixel take the small file. It is slightly softer on the sharpest screens. Opening the photo, and "Load full quality" with Data Saver, still give the full one. A third size of about 1,080 pixels would be sharper, but needs every stored photo made again.
+- **Clips further down a page** ask for their still and their length only when they come near. The shop's suggestions under a post do the same.
+- **Code for a few people loads only for them:** staff tools, the forms for a member's own products and services, who can see a post, organisation settings, and the lists of blocked people and reports.
+- **A part that fails to load never takes the page with it** (found by the independent review: one lost request replaced the whole post with the error page). `lazyPart` shows a short note with "Try again", or nothing for the shop's suggestions. A browser journey guards it.
+- **Tried and left out:** putting all styles inside the page. It made the page four times larger and every measured page slower.
+- **Measuring:** the roadmap's test estimates, and averages the photo's arrival with a case that waits for every script. The framework's scripts alone keep that second half near 4 seconds, so also measure with the connection really slowed down (`--throttling-method=devtools`).
+
+## M-182 · 26 December 2026 · Members ask the shop for what it doesn't have
+
+**Authority:** the owner's brief of 26 December 2026 on the whole product lifecycle, which starts with a request for a product that is not available and says to build everything that does not need the owner. The details below are the agent's choices and can be changed. It does not release matlao.com.
+
+- **Decision.** A signed-in member asks for a product in the shop (sold out, or not enough of it) or describes one in words, with a number and, if they like, a date, an area and whether it is for a business. Equal requests are added up. Staff with the shop duty give one answer to everybody who waits.
+- **Matlao says so by itself** when a connected store has the number a member wanted, up to the 99 that a bag line takes; staff answer larger requests. A store that does not answer is never read as having stock, and nothing is announced while the shop is closed.
+- **Purchasing stays in ERPNext.** `GET /api/shop/demand` gives how much is wanted, with Medusa ids and SKU, and never who, where or what they wrote. Words typed by a member are left out until staff have read them.
+- **Asking is not an order.** Nothing is paid, reserved or promised.
+- **Not for what can be bought now,** except for a business, which may be asking for a price; staff answer that.
+- **Kept** until the member erases it (its notices go too, and the audit never holds what a member wrote), the account is deleted, or 12 months after the last change, its notices with it. It is in the account's data export.
+- **Alternatives left out:** visitors without an account (no way to tell them, and an open form invites abuse); sending each request to ERPNext as a document (that team decides what it wants to read); the "Tell me when it's back" notice of M-145 stays for one tap without a number.
+
+## M-183 · 26 December 2026 · Prices for several are shown before checkout
+
+**Authority:** as M-182. The brief asks shops to show every step of a quantity price and to send larger buyers to a wholesale contact. Whether Matlao's members get such prices at all is the owner's choice and is set in the Commerce Bridge, not here.
+
+- **Decision.** When Medusa sends price rows with a quantity for a variant, the product page lists them and the bag counts with the price for the number in it. Medusa's cart still decides what is charged.
+- **Only prices for everybody.** Rows of a price list or with a rule, such as a customer group, are left out. During a sale the lower price holds, as Medusa charges.
+- **Silent when unsure.** If the rows overlap, leave a gap without a price of one, cost more than one alone, or do not agree with where Medusa takes today's price from (another row, an overriding list, a list or a rule with its own steps), no steps are shown and everything works as before.
+- **Above the last step** a member can still buy at that price, up to 99 in a line, and "Ask the shop" (M-182) takes larger or business needs.
+- **Evidence.** `apps/api/test/quantity-steps.test.ts`; not tried with a real product, because no store sends steps to Matlao yet.

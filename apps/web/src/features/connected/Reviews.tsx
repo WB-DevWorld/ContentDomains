@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import type { Offering } from "./contracts";
-import { ModerationPanel } from "./Moderation";
+import { ModerationPanel } from "./StaffModeration";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { Problem } from "./Shell";

@@ -30,10 +30,8 @@ jobs:
     if: github.event_name == 'workflow_run' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    # One at a time for one commit, and the newest state is read when it runs.
-    concurrency:
-      group: governance-${{ github.event.workflow_run.head_sha || inputs.number }}
-      cancel-in-progress: false
+    # No concurrency group: GitHub cancels a waiting run when a third one comes, and a cancelled run
+    # on main's newest commit can hold back a release. The checker reads again after it wrote.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

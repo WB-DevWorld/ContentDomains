@@ -3,7 +3,8 @@
 //   - every agent pull request needs an independent second (AI) review of its final revision;
 //   - a pull request that touches an owner path in .github/CODEOWNERS (migrations, money, sign-in,
 //     CI, deployment) also needs the owner's approval of its final revision.
-// Each approval is tied to an exact commit: a comment by a repository owner, member or collaborator
+// Each approval is tied to an exact commit: a comment by an owner named in main's CODEOWNERS, or by a
+// repository owner, member or collaborator,
 // with a line "Reviewed-SHA: <head sha>" (second review) or "Approved-SHA: <head sha>" (owner),
 // plus the matching label (ai-review-passed / owner-approved) that re-runs this check. A new
 // commit therefore needs a new approval, whatever happens to labels or workflow runs.
@@ -41,14 +42,22 @@ export function protectedChanges(paths, patterns) {
   return paths.filter(path => patterns.some(pattern => matches(pattern, path)));
 }
 
-// True when a trusted comment names this exact head commit for this kind of approval.
-export function approvedFor(kind, sha, comments) {
-  const line = new RegExp(`^\\s*${MARKER[kind]}:\\s*${sha}\\s*$`, 'mi');
-  return comments.some(c => TRUSTED.has(c.author_association) && line.test(c.body || ''));
+/** The accounts named in CODEOWNERS (@name, not teams or email addresses), in lower case. */
+export function ownerLogins(codeowners) {
+  return new Set(codeowners.split('\n').flatMap(line => line.replace(/#.*/, '').trim().split(/\s+/).slice(1))
+    .filter(name => /^@[a-z0-9-]+$/i.test(name)).map(name => name.slice(1).toLowerCase()));
 }
 
-export function decide(kind, { labels, paths, author, patterns, sha, comments }) {
-  const ok = (label) => labels.includes(label) && approvedFor(kind, sha, comments);
+// True when a trusted comment names this exact head commit for this kind of approval.
+// The workflow's own token does not see a private organisation membership: GitHub then does not
+// answer MEMBER for the owner's comment. So the accounts in main's CODEOWNERS count by name.
+export function approvedFor(kind, sha, comments, owners = new Set()) {
+  const line = new RegExp(`^\\s*${MARKER[kind]}:\\s*${sha}\\s*$`, 'mi');
+  return comments.some(c => (TRUSTED.has(c.author_association) || owners.has(String(c.user?.login ?? '').toLowerCase())) && line.test(c.body || ''));
+}
+
+export function decide(kind, { labels, paths, author, patterns, sha, comments, owners }) {
+  const ok = (label) => labels.includes(label) && approvedFor(kind, sha, comments, owners);
   if (kind === 'review') {
     if (BOTS.has(author)) return { ok: true, note: `Opened by ${author}: dependency updates rely on the cooldown and CI, not an AI review.` };
     return ok(REVIEW_LABEL)
@@ -105,7 +114,7 @@ export function judge(read, repo, number) {
   const labels = pages(read, `repos/${repo}/issues/${number}/labels`, 5).map((l) => l.name);
   const comments = pages(read, `repos/${repo}/issues/${number}/comments`, 50);
   const paths = changedPaths(pages(read, `repos/${repo}/pulls/${number}/files`, 30), pr.changed_files);
-  const input = { labels, paths, author: pr.user?.login || '', patterns, sha, comments };
+  const input = { labels, paths, author: pr.user?.login || '', patterns, sha, comments, owners: ownerLogins(main) };
   return { sha, answers: { owner: decide('owner', input), review: decide('review', input) } };
 }
 
@@ -113,24 +122,47 @@ export function openPullsWith(read, repo, sha) {
   return pages(read, `repos/${repo}/pulls?state=open&base=main`, 10).filter((pr) => pr.head.sha === sha).map((pr) => pr.number);
 }
 
+/**
+ * Writes both answers, then reads again: a label or commit may have changed meanwhile, and two runs
+ * can end in the other order. Stops when what it wrote is still true. When it cannot make sure, it
+ * takes a yes back: a missing yes only makes someone run the check again.
+ */
+export function settle(look, write, none) {
+  let written = '', last;
+  for (let round = 0; round < 5; round++) {
+    let seen;
+    for (let attempt = 1; !seen; attempt++) {
+      try { seen = look(); } catch (error) {
+        if (attempt < 3) continue;
+        if (last) unsure(write, last);
+        throw error;
+      }
+    }
+    const { sha, answers } = seen;
+    if (!answers) { none(); return; }
+    const now = [sha, answers.owner.ok, answers.review.ok].join();
+    if (now === written) return;
+    for (const kind of ['owner', 'review']) write(sha, kind, answers[kind]);
+    written = now;
+    last = sha;
+  }
+  unsure(write, last);
+}
+const unsure = (write, sha) => { for (const kind of ['owner', 'review']) write(sha, kind, { ok: false, note: 'GitHub could not be read again. Run Governance once more.' }); };
+
 function main() {
   const repo = process.env.GITHUB_REPOSITORY, dry = process.argv.includes('--dry-run');
   const given = process.env.PR_NUMBER || '', head = process.env.HEAD_SHA || '';
   if (!(/^\d{1,7}$/.test(given) || /^[0-9a-f]{40}$/.test(head))) { console.error('Set PR_NUMBER or HEAD_SHA.'); process.exitCode = 2; return; }
   const numbers = given ? [Number(given)] : openPullsWith(api, repo, head);
   if (!numbers.length) console.log('No open pull request to main has this commit as its last one.');
-  for (const number of numbers) {
-    const { sha, answers } = judge(api, repo, number);
-    if (!answers) { console.log(`#${number} is not an open pull request to main: no answer is written.`); continue; }
-    for (const kind of ['owner', 'review']) {
-      const { ok, note } = answers[kind];
-      console.log(`#${number} ${CONTEXTS[kind]}: ${ok ? 'yes' : 'not yet'}. ${note}`);
-      if (dry) continue;
-      // "pending" and not "failure" while it waits: nothing is broken, and the pull request still cannot merge.
-      api(`repos/${repo}/statuses/${sha}`, { state: ok ? 'success' : 'pending', context: CONTEXTS[kind], description: note.split('\n')[0].slice(0, 139),
-        ...(process.env.RUN_URL ? { target_url: process.env.RUN_URL } : {}) });
-    }
-  }
+  for (const number of numbers) settle(() => judge(api, repo, number), (sha, kind, { ok, note }) => {
+    console.log(`#${number} ${CONTEXTS[kind]}: ${ok ? 'yes' : 'not yet'}. ${note}`);
+    if (dry) return;
+    // "pending" and not "failure" while it waits: nothing is broken, and the pull request still cannot merge.
+    api(`repos/${repo}/statuses/${sha}`, { state: ok ? 'success' : 'pending', context: CONTEXTS[kind], description: note.split('\n')[0].slice(0, 139),
+      ...(process.env.RUN_URL ? { target_url: process.env.RUN_URL } : {}) });
+  }, () => console.log(`#${number} is not an open pull request to main: no answer is written.`));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

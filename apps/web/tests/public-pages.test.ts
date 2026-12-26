@@ -124,6 +124,22 @@ test("the feed, Explore and a post do not bring the whole shop or Studio", () =>
   for (const file of ["Feed.tsx", "FeedRail.tsx", "ShopRails.tsx", "ExploreGrid.tsx", "Post.tsx", "Offerings.tsx", "ProfilePortfolio.tsx"]) assert.doesNotMatch(read("src/features/connected/" + file), /^import [^;]*from "\.\/(?:Shop|Studio)";/m, file);
 });
 
+test("the first photo is not kept waiting: a phone takes the small file, and what is far down or for others only loads later (M-180)", () => {
+  const media = read("src/features/connected/PostMedia.tsx");
+  assert.match(media, /POST_PHOTO_SIZES = "\(max-width: 480px\) 180px, /);
+  assert.match(media, /const responsive = !saver && !fullQuality && small;/, "Load full quality gives the full file on a phone too");
+  assert.match(media, /preload=\{saver \|\| !near \? "none" : "metadata"\}/);
+  assert.match(read("src/features/connected/ExploreGrid.tsx"), /fetchPriority=\{first \? "high" : undefined\}/);
+  const post = read("src/features/connected/Post.tsx");
+  assert.match(post, /<WhenNear><PostShopSuggestions post=\{post\} \/><\/WhenNear>/);
+  assert.doesNotMatch(post, /^import .*"\.\/(?:ShopRails|CollectionPrivacy)";/m);
+  for (const file of ["Discussion.tsx", "Offerings.tsx", "Reviews.tsx", "ProfilePortfolio.tsx"]) assert.doesNotMatch(read("src/features/connected/" + file), /^import .*"\.\/(?:Moderation|OwnOfferings|BookingSchedule)";/m, file);
+  // A part that fails to load must not take the page with it, as next/dynamic does.
+  for (const file of ["Post.tsx", "Offerings.tsx", "OwnOfferings.tsx", "StaffModeration.tsx"]) assert.doesNotMatch(read("src/features/connected/" + file), /next\/dynamic/, file);
+  assert.match(read("src/features/connected/lazy-part.tsx"), /\(\) => setMissed\(true\)/);
+  assert.match(read("src/features/connected/StaffModeration.tsx"), /capabilities\.editorialReview === true \? <Panel/);
+});
+
 test("an answer that came inside the page gives way: a removed post is gone after Back, and a member asks for their own", () => {
   for (const status of [401, 403, 404, 410]) assert.equal(keepsAfterFailure(true, status), false, String(status));
   for (const status of [undefined, 429, 500, 503]) assert.equal(keepsAfterFailure(true, status), true, "a failing connection or server keeps what is on screen");

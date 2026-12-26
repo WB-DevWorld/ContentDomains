@@ -3,7 +3,7 @@
 # Read docs/knowledge/INCIDENT_AND_RECOVERY.md first: it says what must be ready before this runs.
 #
 #   recover.sh --env-file <file> --project <name> [--override ops/compose.production.yml]
-#              [--with-worker] [--skip-removals] <backup.dump | backup.dump.gpg>
+#              [--with-worker] [--skip-removals | --accept-missing-removals] <backup.dump | backup.dump.gpg>
 #
 # Run it from the release folder to bring back (it uses this folder's Compose files). The
 # environment file must name that release's images. An encrypted copy also needs
@@ -12,13 +12,15 @@
 #                     emails and checks payments: start it after someone has looked at the site.
 #   --skip-removals   do not take away again what was removed after the backup was made. For a
 #                     rehearsal without file storage only.
+#   --accept-missing-removals  go on although no removal file is in the file storage, because they
+#                     are lost for good. What was removed after the backup must be checked by hand.
 #
 # It never touches existing data: it stops when the project already has a database volume or a
 # container. It ends with one line "RECOVERY DONE ... seconds=<n>" or "RECOVERY STOPPED ...".
 set -euo pipefail
 umask 077
 started="$(date +%s)"
-env_file=""; project=""; override=""; with_worker=0; skip_removals=0; input=""
+env_file=""; project=""; override=""; with_worker=0; skip_removals=0; removals=(); input=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --env-file) env_file="${2:-}"; shift;;
@@ -26,6 +28,7 @@ while [ $# -gt 0 ]; do
     --override) override="${2:-}"; shift;;
     --with-worker) with_worker=1;;
     --skip-removals) skip_removals=1;;
+    --accept-missing-removals) removals=(--accept-missing-files);;
     -*) echo "Unknown option $1" >&2; exit 2;;
     *) input="$1";;
   esac
@@ -103,7 +106,7 @@ step="taking away what was removed after the backup"
 image="$(envval MATLAO_API_IMAGE)"
 if [ "$skip_removals" = 1 ]; then say "Removals skipped. Do not open this copy to members."
 elif docker run --rm --network none --entrypoint test "$image" -f dist/removals.js </dev/null; then
-  compose run --rm --no-deps -T worker node dist/removals.js
+  compose run --rm --no-deps -T worker node dist/removals.js "${removals[@]}"
   say "Later removals applied again."
 else say "This release cannot reapply later removals (it is from before M-166). Check them by hand."; fi
 

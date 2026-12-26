@@ -20,7 +20,7 @@ import { canSeeAdmin } from "./admin-sections";
 import { menuGroups, sheetGroups, type MenuGroup, type MenuViewer } from "./menu-groups";
 import { CuratedSessionBanner } from "./Curated";
 import { setDataSaver, useDataSaver } from "./data-saver";
-import { OrganizationSessionBanner } from "./Organizations";
+import { OrganizationSessionBanner } from "./OrganizationBanner";
 import { TwoStepReminder } from "./TwoStepReminder";
 import InstallOffer, { InstallMenuItem } from "./InstallOffer";
 import { SignupConsent } from "./legal-links";

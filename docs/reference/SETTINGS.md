@@ -71,7 +71,7 @@ Every setting the app or its Compose files read, with the note beside it in [.en
 | `MATLAO_PUBLIC_HOST` | The addresses the production proxy answers on (ops/compose.production.yml). | [compose.production.yml](../../ops/compose.production.yml) |
 | `MATLAO_RUNTIME_PASSWORD` | Use three different passwords of at least 32 characters. The plain bootstrap role passwords below must match the URL passwords (percent-encode URL values). | [compose.yml](../../ops/compose.yml) |
 | `MATLAO_SETTINGS_ENCRYPTION_KEY` | 32 random bytes, base64 (openssl rand -base64 32). Seals AI keys saved in admin settings (M-046). | [ai-secrets.ts](../../apps/api/src/ai-secrets.ts), [compose.yml](../../ops/compose.yml) |
-| `MATLAO_SHOP_HIDES_TOKEN` | Shared secret for the store backend's read of the hidden-product list (M-130). | [shop-hides.ts](../../apps/api/src/shop/shop-hides.ts), [compose.yml](../../ops/compose.yml) |
+| `MATLAO_SHOP_HIDES_TOKEN` | Shared secret for the store backend's read of the hidden-product list (M-130) and of what members ask the shop for, without names (M-182). | [shop-hides.ts](../../apps/api/src/shop/shop-hides.ts), [compose.yml](../../ops/compose.yml) |
 | `MATLAO_SHOP_LEGACY_WOO` | off hides the older WooCommerce shop, and the name members see for it. | [stores.ts](../../apps/api/src/shop/stores.ts), [compose.yml](../../ops/compose.yml) |
 | `MATLAO_SHOP_LEGACY_WOO_LABEL` | off hides the older WooCommerce shop, and the name members see for it. | [stores.ts](../../apps/api/src/shop/stores.ts), [compose.yml](../../ops/compose.yml) |
 | `MATLAO_SHOP_STORES` | Shop (M-117, docs/commerce/MEDUSA.md). A JSON list of connected stores; empty means none. | [stores.ts](../../apps/api/src/shop/stores.ts), [compose.yml](../../ops/compose.yml) |

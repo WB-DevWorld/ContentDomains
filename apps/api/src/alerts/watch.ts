@@ -13,13 +13,13 @@ export type Fault = { key: string; message: string; level: number };
 
 export const HEARTBEAT_MINUTES = 3;
 /** A payment check runs every 5 minutes and a provider can be away for a moment, so one miss is not told. */
-const TOLERATED: Record<string, number> = { money: 1 };
+const TOLERATED: Record<string, number> = { money: 1, 'erase-text': 1 };
 const JOBS_WAIT_MINUTES = 20;
 
 const NAMES: Record<string, string> = {
   api: 'The API', worker: 'The worker (photos, posts, payment checks, emails)', 'worker-loop': 'The worker’s regular round',
   backup: 'The database backup', 'file-copy': 'The second copy of members’ files', release: 'The release',
-  test: 'The test alert', channels: 'Telling everyone who is named', 'money:plans': 'The check of plan payments', 'money:shop': 'The check of shop payments',
+  'erase-text': 'The erasing of deleted text (every hour)', test: 'The test alert', channels: 'Telling everyone who is named', 'money:plans': 'The check of plan payments', 'money:shop': 'The check of shop payments',
   'money:promote': 'The check of Promote payments', 'money:ads': 'The check of ads', 'money:wallet': 'The check of wallet top-ups',
   'money:data-plans': 'The check of data plan payments', 'money:bookings': 'The check of booking payments and refunds',
 };

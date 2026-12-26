@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ownerPaths, protectedChanges, decide, approvedFor, judge, changedPaths, pages, openPullsWith, OWNER_LABEL, REVIEW_LABEL } from '../governance/check-approvals.mjs';
+import { ownerPaths, ownerLogins, protectedChanges, decide, approvedFor, judge, settle, changedPaths, pages, openPullsWith, OWNER_LABEL, REVIEW_LABEL } from '../governance/check-approvals.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const patterns = ownerPaths(readFileSync(join(root, '.github', 'CODEOWNERS'), 'utf8'));
@@ -33,6 +33,19 @@ test('an approval counts only for the exact commit, from a trusted commenter, wi
   assert.equal(decide('owner', { ...base, labels: [OWNER_LABEL], paths: path, comments: [said('Approved-SHA', old)] }).ok, false);
   assert.equal(decide('owner', { ...base, labels: [], paths: path, comments: [said('Approved-SHA', sha)] }).ok, false);
   assert.equal(decide('owner', { ...base, labels: [OWNER_LABEL], paths: path, comments: [said('Approved-SHA', sha)] }).ok, true);
+});
+
+test('the owner named on main counts when GitHub hides the membership; nobody else does', () => {
+  assert.deepEqual([...ownerLogins('# @comment\nops/ @Boss @org/team a@b.c\n')], ['boss']);
+  const by = (login) => [{ user: { login }, author_association: 'NONE', body: `Reviewed-SHA: ${sha}` }];
+  const answer = (login) => judge(github({
+    // The pull request adds itself to CODEOWNERS: only main's copy counts.
+    [`repos/o/r/contents/.github/CODEOWNERS?ref=${sha}`]: { content: Buffer.from('ops/ @x @intruder\n').toString('base64') },
+    'repos/o/r/issues/7/labels?per_page=100&page=1': [{ name: REVIEW_LABEL }],
+    'repos/o/r/issues/7/comments?per_page=100&page=1': by(login) }), 'o/r', 7).answers.review.ok;
+  assert.equal(answer('X'), true);
+  assert.equal(answer('intruder'), false);
+  assert.equal(answer('x-1'), false);
 });
 
 test('every agent change needs the second review; dependency bots are exempt from it but not from owner paths', () => {
@@ -81,6 +94,23 @@ test('a pull request to another branch, or a closed one, gets no answer on its c
   assert.equal(judge(github({ 'repos/o/r/pulls/7': { ...pr, base: { ref: 'feature-a' } } }), 'o/r', 7).answers, null);
   assert.equal(judge(github({ 'repos/o/r/pulls/7': { ...pr, state: 'closed' } }), 'o/r', 7).answers, null);
   assert.match(readFileSync(join(root, '.github/workflows/governance-signal.yml'), 'utf8'), /edited/, 'a changed base asks again');
+});
+
+test('an answer that became wrong while it was written is written again', () => {
+  const say = (ok) => ({ sha, answers: { owner: { ok, note: '' }, review: { ok: true, note: '' } } });
+  const looks = [say(true), say(false), say(false)], written = [];
+  settle(() => looks.shift(), (_, kind, { ok }) => written.push([kind, ok]), () => assert.fail());
+  assert.deepEqual(written.filter(([kind]) => kind === 'owner').map(([, ok]) => ok), [true, false]);
+  assert.equal(looks.length, 0);
+  // It cannot read again, or the answer never rests: a yes does not stay.
+  let turn = 0; const after = {};
+  const keep = (_, kind, { ok }) => { after[kind] = ok; };
+  assert.throws(() => settle(() => { if (turn++) throw new Error('502'); return say(true); }, keep, () => assert.fail()), /502/);
+  assert.deepEqual(after, { owner: false, review: false });
+  turn = 0;
+  settle(() => say(turn++ % 2 === 0), keep, () => assert.fail());
+  assert.deepEqual(after, { owner: false, review: false });
+  assert.doesNotMatch(readFileSync(join(root, '.github/workflows/governance.yml'), 'utf8'), /^\s*concurrency:/m);
 });
 
 test('the workflow with rights runs main only, and the one on the pull request has no rights', () => {

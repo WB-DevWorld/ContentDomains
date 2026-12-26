@@ -4,7 +4,7 @@ Five tests that use Matlao the way people do, in a real browser at phone width (
 
 | Journey | What must work |
 | --- | --- |
-| [find](find.spec.ts) | A guest searches for a style and a place, sees the service and the look, and opens the maker's profile |
+| [find](find.spec.ts) | A guest searches for a style and a place, sees the service and the look, and opens the maker's profile. A post also stays when an extra part of its page does not load |
 | [ask](ask.spec.ts) | A member asks about a look, the maker answers in Activity, the member reads the answer |
 | [post](post.spec.ts) | A new maker uploads a photo and a voice note, publishes, and a guest can see it |
 | [book](book.spec.ts) | A client books and pays, a second client is refused the same time, the maker confirms and completes the visit |

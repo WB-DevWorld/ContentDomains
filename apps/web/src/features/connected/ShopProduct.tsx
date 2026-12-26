@@ -9,7 +9,7 @@ import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { useStillHere, useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
-import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product } from "./shop-catalog";
+import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product, type ShopLink } from "./shop-catalog";
 import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, type Choice } from "./shop-helpers";
 import ProductReviews from "./ProductReviews";
 import { CompareProduct, isCompareMessage } from "./ShopCompare";
@@ -17,6 +17,8 @@ import LengthGuide from "./LengthGuide";
 import ShopGallery from "./ShopGallery";
 import ShopLooks from "./ShopLooks";
 import { conditionOf, factGroups, factsFor, perUnit } from "./shop-facts";
+import { priceAt, stepWords } from "./shop-steps";
+import { requestPath } from "./shop-requests";
 import { chooseCurrency, useShopCurrency, withCurrency } from "./shop-currency";
 import { RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopToast, WasPrice, useGuestBag, useGuestBagMove } from "./ShopParts";
 import { BackInStock, SaveProduct, useShopSaves } from "./ShopSaves";
@@ -118,6 +120,12 @@ function ProductFor() {
   const delivery = deliverySentence([product], settings);
   const lengths = attributes.find(a => a.options.filter(option => lengthInches(option) !== null).length > 1);
   const tag = lookTag(product);
+  // M-183: prices for several, of the chosen version or of a product without versions.
+  const priced = product.variable ? chosen : product;
+  const steps = product.canBuy === false || redirect ? [] : priced?.steps ?? [];
+  const eachNow = priced ? priceAt(priced, inBag + amount) : 0;
+  // M-182: what the shop does not have enough of can be asked for.
+  const soldOut = product.stock <= 0 || Boolean(chosen && chosen.stock <= 0);
 
   async function put(key: string, next: number, message: string, thenBag = false) {
     if (busy) return;
@@ -162,6 +170,9 @@ function ProductFor() {
         <small>{product.seller ? "Sold by " : ""}{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
         <h1 id="ms-product-title">{product.title}</h1>
         <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong>{perUnit(product, chosen)}<WasPrice product={product} chosen={chosen} /></p>
+        {steps.length > 0 && <section className="shp-steps" aria-labelledby="shp-steps-title"><h2 id="shp-steps-title">Price by quantity</h2>
+          <dl>{steps.map(step => <div key={step.from} data-now={inBag + amount >= step.from && (step.to === null || inBag + amount <= step.to) || undefined}><dt>{stepWords(step)}</dt><dd>{money(step.price, product.currency)} each</dd></div>)}</dl>
+        </section>}
         <div className="shp-condition-live" aria-live="polite">{condition && <div className="shp-condition"><strong>{condition.label}{condition.grade && <> · {condition.grade}</>}</strong>{condition.faults && <p>Faults and repairs: {condition.faults}</p>}</div>}</div>
         {settings.dollarsEnabled && <><ShopCurrencyChoice />{!detail.loading && currency !== product.currency && !redirect && <p className="ms-fine" role="status">No dollar price for this yet, so it’s shown in cedis.</p>}</>}
         {product.description && <p>{product.description}</p>}
@@ -204,7 +215,9 @@ function ProductFor() {
                 <button type="button" disabled={busy || room <= 0} onClick={() => void add(false)}>{!reason && itemId && room <= 0 ? "All in your bag" : "Add to bag"}</button>
                 <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(true)}>Buy now</button>
               </div>
+              {steps.length > 0 && !reason && room > 0 && <p className="ms-fine" aria-live="polite">{money(eachNow, product.currency)} each for {inBag + amount}{inBag ? ", counting those in your bag" : ""}: {money(Math.round(eachNow * (inBag + amount) * 100) / 100, product.currency)} together.</p>}
             </>}
+        {!redirect && sellsHere && product.canBuy !== false && <p className="shp-ask">{soldOut ? "Need it soon, or a certain number?" : "Need more than the shop has, or buying for a business?"} <Link href={requestPath({ productId: itemId ?? product.id })}>Ask the shop</Link></p>}
         <section className="ms-receive" aria-label="Paying, pickup and delivery">
           <h2>Getting your order</h2>
           {redirect ? <p>{product.store?.label} sells, delivers and supports this product on its own site.</p> : <>
@@ -220,6 +233,8 @@ function ProductFor() {
         {groups.length > 0 && <section className="shp-facts-list" aria-labelledby="shp-facts-title"><h2 id="shp-facts-title">Specifications</h2>
           {groups.map(group => <div key={group.name}>{group.name && <h3>{group.name}</h3>}<dl className="ms-specs">{group.facts.map(fact => <div key={fact.code}><dt>{fact.name}</dt><dd>{fact.options.join(", ")}</dd></div>)}</dl></div>)}
         </section>}
+        {product.documents?.length ? <ProductLinks title="Manuals and documents" links={product.documents} /> : null}
+        {product.videos?.length ? <ProductLinks title="Videos" links={product.videos} /> : null}
         {(specAttributes.length > 0 || sku || Boolean(product.categories?.length)) && <dl className="ms-specs">
           {specAttributes.map(a => <div key={a.name}><dt>{a.name}</dt><dd>{a.options.join(", ")}</dd></div>)}
           {Boolean(product.categories?.length) && <div><dt>Category</dt><dd>{product.categories!.map((c, i) => <span key={c}>{i > 0 && ", "}<Link href={"/shop/?category=" + encodeURIComponent(c)}>{c}</Link></span>)}</dd></div>}
@@ -241,6 +256,11 @@ function ProductFor() {
     </BuyBar>}
     <ShopToast message={status} onClose={() => setStatus("")}>{isCompareMessage(status) ? <Link href="/shop/compare/">Compare</Link> : isSavedMessage(status) ? <Link href="/shop/saved/">See saved</Link> : status.includes("in your bag") || status.includes("to your bag") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>
   </div>;
+}
+
+/** M-181: files and videos the shop's staff put with the product. They open on their own page, so this one stays. */
+function ProductLinks({ title, links }: { title: string; links: ShopLink[] }) {
+  return <section className="shp-links"><h2>{title}</h2><ul>{links.map(link => <li key={link.url}><a href={link.url} target="_blank" rel="noopener noreferrer">{link.title} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a>{link.kind && <small>{link.kind}</small>}</li>)}</ul></section>;
 }
 
 /** On phones, the price and the button stay within reach once the main button has scrolled away (M-144). */

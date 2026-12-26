@@ -147,6 +147,8 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/admin/shop/hides` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | POST | `/api/admin/shop/hides/:id/lift` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | POST | `/api/admin/shop/orders/:id/steps` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
+| GET | `/api/admin/shop/requests` | Signed in, checked with AccessLobby now | [product-requests.controller.ts](../../apps/api/src/shop/product-requests.controller.ts) |
+| POST | `/api/admin/shop/requests` | Signed in, allowed to change | [product-requests.controller.ts](../../apps/api/src/shop/product-requests.controller.ts) |
 | PUT | `/api/admin/shop/settings` | Signed in, password just entered | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/admin/shop/stores` | Signed in, checked with AccessLobby now | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | PUT | `/api/admin/shop/stores/:key` | Signed in, password just entered | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
@@ -380,6 +382,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/shop/checkout` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/shop/checkout-options` | Signed in | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/shop/compare` | No member check | [product-reviews.controller.ts](../../apps/api/src/shop/product-reviews.controller.ts) |
+| GET | `/api/shop/demand` | No member check | [product-requests.controller.ts](../../apps/api/src/shop/product-requests.controller.ts) |
 | GET | `/api/shop/hides` | No member check | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/shop/orders/:id/momo` | Signed in | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | POST | `/api/shop/orders/:id/momo/extend` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
@@ -389,6 +392,9 @@ Every address the API answers. "Who" is the check made in the request handler it
 | DELETE | `/api/shop/products/:id/review` | Signed in, allowed to change | [product-reviews.controller.ts](../../apps/api/src/shop/product-reviews.controller.ts) |
 | PUT | `/api/shop/products/:id/review` | Signed in, allowed to change | [product-reviews.controller.ts](../../apps/api/src/shop/product-reviews.controller.ts) |
 | GET | `/api/shop/products/:id/reviews` | Anyone; knows a signed-in viewer | [product-reviews.controller.ts](../../apps/api/src/shop/product-reviews.controller.ts) |
+| GET | `/api/shop/requests` | Signed in | [product-requests.controller.ts](../../apps/api/src/shop/product-requests.controller.ts) |
+| POST | `/api/shop/requests` | Signed in, allowed to change | [product-requests.controller.ts](../../apps/api/src/shop/product-requests.controller.ts) |
+| DELETE | `/api/shop/requests/:id` | Signed in, allowed to change | [product-requests.controller.ts](../../apps/api/src/shop/product-requests.controller.ts) |
 | GET | `/api/shop/saves` | Signed in | [saves.controller.ts](../../apps/api/src/shop/saves.controller.ts) |
 | DELETE | `/api/shop/saves/:productId` | Signed in, allowed to change | [saves.controller.ts](../../apps/api/src/shop/saves.controller.ts) |
 | PUT | `/api/shop/saves/:productId` | Signed in, allowed to change | [saves.controller.ts](../../apps/api/src/shop/saves.controller.ts) |

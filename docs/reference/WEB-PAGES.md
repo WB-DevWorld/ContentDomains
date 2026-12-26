@@ -95,6 +95,7 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/shop/pay` | Page | [code](../../apps/web/src/app/shop/pay/page.tsx) |
 | `/shop/product` | Page | [code](../../apps/web/src/app/shop/product/page.tsx) |
 | `/shop/protection` | Page | [code](../../apps/web/src/app/shop/protection/page.tsx) |
+| `/shop/request` | Page | [code](../../apps/web/src/app/shop/request/page.tsx) |
 | `/shop/return` | Page | [code](../../apps/web/src/app/shop/return/page.tsx) |
 | `/shop/returns` | Page | [code](../../apps/web/src/app/shop/returns/page.tsx) |
 | `/shop/returns/hair` | Page | [code](../../apps/web/src/app/shop/returns/hair/page.tsx) |
