@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 27 Dec 2026, 20:35 Ghana time (UTC)
+**Last updated:** 27 Dec 2026, 21:06 Ghana time (UTC)
 **Other teams' repositories last read:** 27 Dec 2026, 01:55
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -50,7 +50,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| **Release 7** ([346](https://github.com/WB-DevWorld/ContentDomains/pull/346), commit `29977e5`): known robots are not counted or charged | Reviewed. Waits for GitHub's checks, the owner's yes and a turn on the shared staging server |
+| **Release 7** ([346](https://github.com/WB-DevWorld/ContentDomains/pull/346), commit `29977e5`): known robots are not counted or charged | Tested, reviewed and approved by the owner on 27 December. Merged after the quiet hours on the shared staging server, not before Monday 28 December, 12:00 UTC |
 | matlao.com | Runs `d4d79da` since 27 December, 20:32 UTC, approved by the owner in typed words. Shop and payments closed |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
 
@@ -65,7 +65,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 ## Outstanding, in order
 
 1. On staging, signed in: practice orders (card with next-day delivery, then MoMo to be refused, then MoMo to be confirmed: Medusa allows one open MoMo order a person), then refusal, delivery and refund to the pesewa. Plans after that.
-2. The next release of matlao.com, on the owner's typed approval of a named commit. It must hold at least 299, 304, 305, 307 and 308: readable product descriptions, the right reasons when Mobile Money is refused, and one client per seller's time. It should also hold release 4, which keeps email addresses from being shown as names. **It also erases for good the text that members have already deleted there; the owner's yes for that covers staging only, so the question must say it.**
+2. ~~The next release of matlao.com~~ Done on 27 December, 20:32 UTC (`d4d79da`). A real sign-in with it is still to be tried.
 3. Launch products with prices and real stock on production Medusa. ERPNext makes no production update on Sunday 27 December; the new date is open. **No order on production before that update,** because order reading is off there until then.
 4. One practice order on production, read into ERPNext and refunded. **The Medusa, ERPNext and Delivery Engine teams recommend that no customer pays before the Bridge reads orders there** (issue 285, 25 Dec). We recommend the same, because Matlao's orders take the same way. The owner decides.
 5. Pause bookings in Admin **before** the payment mode changes, then the live payment settings and the opening, each on the owner's word. Right after, try a booking and check that it can't be paid. Medusa's address and key stay the same, so no Matlao setting changes for its move.
@@ -170,7 +170,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 1. **Time.** Medusa's three new servers run its launch version and passed their crash tests again on 24 Dec (its record, 09:56), but there are no products on them yet. ERPNext's production update is done, and its first 29 products are in the production PIM since 11:17. They still need a second person's approval, prices and counted stock. Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
-4. **Production.** Runs `d4d79da` with 113 migrations since 27 Dec, 20:32, healthy. No product of our own is listed and no order can be paid: payments are off for the whole server. Joining is by invitation. There are no posts yet. Going back restores the older version but does not undo the migrations. If Docker alone crashes there, our containers stay stopped until a person starts them; the fix waits for the owner's yes.
+4. **Production.** Runs `d4d79da` with 113 migrations since 27 Dec, 20:32, healthy. No product of our own is listed and no order can be paid: payments are off for the whole server. Joining is by invitation. There are no posts yet. Going back restores the older version but does not undo the migrations. If Docker alone crashes there, our containers start again by themselves.
 5. **Slow shop: fixed on staging.** The shop list takes about half a second there since PR 272 (measured 16:58, three tries); it took about 15 seconds before.
 6. **Sign-in length.** Longer sign-ins are on at matlao.com, but no sign-in there has been seen to last past 15 minutes yet.
 7. **Legal pages.** The owner approved them for use. No lawyer's review has been reported, and Ghana's 14-day return right may not allow the unopened-hair rule.
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **27 Dec, 21:06.** Both sites healthy on `d4d79da`. The repository's own notes about the release of matlao.com are written and go in with release 8. Next on staging: release 7 (346), after Monday 28 December, 12:00 UTC
 - **27 Dec, 20:35.** **matlao.com runs `d4d79da` since 20:32 UTC,** approved by the owner. 15 database changes, about 5 seconds of interruption, pages checked from outside, the new release and backup scripts installed, a backup with a restore test right after. Shop and payments stay closed. A real sign-in with the new version is not tried yet. AccessLobby, ERPNext and Medusa are told
 - **27 Dec, 20:24.** **The owner approved release 7 (346).** It waits for the quiet hours on the shared staging server to end on Monday 28 December, 12:00 UTC, because the two WooCommerce shops are tested there. Release 8 (pull request 347 and a sign-out repair) is joined and waits behind it
 - **27 Dec, 19:32.** Waiting for the owner: release 7 (346), the release of matlao.com and the opening day. New on the list before a live payment key: all shops share one Paystack account with one live message address, Medusa's; the teams are asked who holds it
