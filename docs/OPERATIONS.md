@@ -300,8 +300,8 @@ systemctl enable --now matlao-staging-deploy.timer matlao-backup.timer
 ```
 
 The two scripts were installed again on staging on 26 December 2026 at 13:48 UTC, from `eada998`. A
-release is now judged only by the workflow runs that its own merge started. Production still
-has its earlier scripts.
+release is now judged only by the workflow runs that its own merge started. Production
+got both on 27 December 2026 at 20:30 UTC, from `d4d79da`.
 
 A container that Docker restarts after a crash needs `restart: always`. A new value in a compose
 file reaches only containers that are created again; `docker update --restart always <name>` sets
