@@ -1,7 +1,7 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 27 Dec 2026, 01:22 Ghana time (UTC)
-**Other teams' repositories last read:** 26 Dec 2026, 19:00
+**Last updated:** 27 Dec 2026, 01:48 Ghana time (UTC)
+**Other teams' repositories last read:** 27 Dec 2026, 01:55
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
 **No clock times (the owner, 23 Dec).** Work goes as fast as it can, in the order below. The shop opens on Medusa's three new production servers, once they pass every test, even if that is after 26 December. The matlao.com release with the shop closed does not wait for those servers.
@@ -43,14 +43,14 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | Easier wallet, own profile and membership pages (PR 271, `517dcdc`, M-154, web only) | Merged 16:57. On staging since about 17:10; pages checked signed out |
 | Release rehearsal: production's recorded version up to `main` with PRs 262 and 263 included (68 to 98 migrations), a repeat run and the role check | Test database (PostgreSQL 16) with made-up data, 23 Dec. Not on the production server |
 
+| **Release 6** (PR 344, `d4d79da`): guided order pages for shop staff, the real delivery day before paying, goods that sell out while somebody pays, storage given back after a deletion, 45 minutes to finish a sign-in, prices with a comma refused | Merged 27 Dec, 01:23, on the owner's yes. On staging since about 01:45: public pages, four products and 47 of 50 searches checked signed out. The staff pages were not tried there signed in |
 | Merged 24 Dec on the owner's yes of 02:19, each after its checks and an independent review: 273, 275, 276, 277, 279 to 288 | All on staging (`50148c1`, health check 06:32), checked signed out only. Two currencies, several sellers and extra team seats are switched off. Migrations 0121 and 0124 ran there |
 
 ## In progress
 
 | What | State |
 |---|---|
-| **Merge queue** (the owner, 24 Dec, 21:35: merge the pending pull requests until 05:35 on 25 Dec) | **Merged 25 Dec, 00:47:** [299](https://github.com/WB-DevWorld/ContentDomains/pull/299) (holds 292, 294 to 298 and 302: product facts, the "made with AI" mark, documents, visit counting switched **off**, containers that restart after a Docker crash) and [304](https://github.com/WB-DevWorld/ContentDomains/pull/304) (privacy repair). On shared staging since 01:01 (seen from outside, signed out). **Merged 25 Dec, 02:47, on staging since 03:08:** 306 and [307](https://github.com/WB-DevWorld/ContentDomains/pull/307) (one client per seller's time; Explore finds a style in a place). **Merged 25 Dec, 19:37, on staging since 19:46 at the latest:** 308 (the right reason when Mobile Money is refused; must be on matlao.com before it opens). **Merged 25 Dec, 20:27, on staging since 20:55:** 301 (removed things stay removed after a restored backup) and 305 (readable product descriptions). **Roadmap, on staging:** 322 (since 21:51) and 324 (since 22:41). **On staging since 26 Dec, 01:38:** [328](https://github.com/WB-DevWorld/ContentDomains/pull/328), which holds 313, 317, 318, 320, 323, 325, 327 and 329, each approved by the owner where that is needed. 300 (privacy wording) waits for the owner; 278 after the opening |
-| When it reaches staging | On our turn on the shared staging server, with 10 GB free or more (AccessLobby issue 367): tonight if there is room, otherwise after about 00:30 |
+| **Release 7** ([346](https://github.com/WB-DevWorld/ContentDomains/pull/346), commit `29977e5`): known robots are not counted or charged | Reviewed. Waits for GitHub's checks, the owner's yes and a turn on the shared staging server |
 | matlao.com | Stays on `27e41a1`. None of this goes there without the owner's typed approval of a named commit |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
 
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **27 Dec, 01:48.** **Release 6 is on staging** (main d4d79da, since about 01:45). One browser test failed once on main and passed when repeated, which cost ten minutes. None of the prices saved on staging looks a hundred times too high. Release 7 (pull request 346) is reviewed and waits for the owner's yes
 - **27 Dec, 01:22.** Release 6 is merged (pull request 344, main d4d79da). Staging takes it after GitHub's checks
 - **27 Dec, 01:03.** The shared server has room again. Release 6 goes in after DonLoft's turn. A look at staging's saved prices found none that are too high. Both sites healthy
 - **27 Dec, 00:32.** Release 6 waits for its turn after 01:00. Both sites healthy
