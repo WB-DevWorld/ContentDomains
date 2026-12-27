@@ -86,9 +86,10 @@ test('a password entered for something else deletes nothing', async ({ open }) =
   // The password window is closed again, and later there is a sign-in in another tab for its own reasons.
   await db.query('UPDATE auth_sessions SET provider_auth_time=provider_auth_time-86400 WHERE active_account_id=$1', [accountId]);
   const three = await ask('three.jpg');
+  // Opened before the window closes: once on GitHub the browser never opened a tab asked for right after that (27 December).
+  const other = await page.context().newPage();
   const [closed] = await Promise.all([page.waitForEvent('popup'), three.getByRole('button', { name: 'Confirm it’s you' }).click()]);
   await closed.close();
-  const other = await page.context().newPage();
   await signIn(other, maker);
   await other.close();
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
