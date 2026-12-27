@@ -2516,3 +2516,12 @@ The owner asked for everything that does not need them to be finished. These are
 - **Prices, what was wrong.** Three fields removed every comma: the price of a member's service or product, the promotion budgets and the floor price of an ad place. "12,50" became 1,250. The wallet already refused it.
 - **Decision.** All three use `typedMinor`. A comma may only separate thousands. Anything else is refused with an example, beside the field for members and at the top of the page for staff; Matlao does not guess what was meant. In a member's price a space follows the same rule ("1 250" is right, "12 50" is refused). An ad floor now takes two decimals at most, as the page shows it.
 - **Not in it:** prices saved wrongly before this are not searched for or changed.
+
+### M-175 addendum · 27 December 2026 · Old links also forward for people who come back
+
+**Authority:** a fault found in the daily look at other teams' lessons. A repair within M-175, no new rule.
+
+- **What was wrong.** `/post/?id=` and `/profile/?id=` send a public page on to its readable address when somebody opens it, not when they move inside the app. The two were told apart by the header `Sec-Fetch-Dest`. From the second visit on, the app's own worker passes an opened page on, and Chromium then sends the same value for both. The page opened, at its old address.
+- **Decision.** `Sec-Fetch-Mode: navigate` also counts as opening a page. Moves inside the app never send it.
+- **The journeys now give the web app the API's address, as `ops/compose.yml` does.** Without it no journey saw the pages that the server makes. One new journey opens an old link twice, the second time with the worker in charge. It failed on the second visit before the repair.
+- **Not looked at:** Safari and Firefox.
