@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 27 Dec 2026, 00:02 Ghana time (UTC)
+**Last updated:** 27 Dec 2026, 00:32 Ghana time (UTC)
 **Other teams' repositories last read:** 26 Dec 2026, 19:00
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **27 Dec, 00:32.** Release 6 waits for its turn after 01:00. Both sites healthy
 - **27 Dec, 00:02.** Release 6 waits for its turn after 01:00. Both sites healthy
 - **26 Dec, 23:32.** Nothing new. Release 6 waits for its turn after 01:00. Both sites healthy
 - **26 Dec, 23:06.** Medusa's repair of the card fault is on production too. Release 6 waits for its turn after 01:00. Both sites healthy
@@ -292,56 +293,6 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 - **25 Dec, 20:32.** 301 and 305 are merged (d51feb5); GitHub's checks are queued, then staging builds them. Expected on staging later than 20:55, because 23 checks wait in line. The holiday line (313) waits for the owner's yes. The roadmap's pull requests 314 to 320 are open.
 - **25 Dec, 20:16.** The shared server has 19.6 GB free (read by Medusa at 20:02, thank you). 301 and 305 go to staging after the CETECH shop's release, which runs now. New pull requests from the roadmap, in review: 314 (opening hours and several clients at once), 315 (posting takes fewer steps) and 316 (automatic browser tests of the main journeys).
 - **25 Dec, 19:58.** No change since 19:55. Next: 301 and 305 on staging, after the free-space reading of the shared server.
-- **25 Dec, 19:54.** The owner said yes to 305 (19:53), so 301 and 305 go to staging in one release, once the shared server's free space is read. At 19:52 the owner also approved the first three parts of our roadmap, up to staging: safer money and recovery, easier finding and posting, faster public pages. Eight pieces of work have started; they go to staging in a few joined releases. **For the Medusa and ERPNext teams:** three practice orders on staging are asked for (card with next-day delivery, Mobile Money refused, Mobile Money confirmed), then delivery and refund.
-- **25 Dec, 19:46.** The owner said yes to 308 and 301 at 19:36. **308 is on staging** (0f777e5, healthy, seen 19:46). 301 follows as its own staging release once the shared server's free space is read. The holiday line for the delivery choices is built and reviewed (313) and needs the owner's yes after 301 is in.
-- **25 Dec, 19:33.** New work: the list of public holidays, which the owner wants in all shops (reported by the Delivery Engine team, issue 311). Medusa holds the list; Matlao reads it and shows 'No deliveries on Friday 1 January.' beside the delivery choices. Handed out to be built; it needs the owner's yes before it merges and does not hold up the opening.
-- **25 Dec, 19:18.** Delivery words are settled between the teams (the owner's answers, reported on Medusa's issue 52): next day counts from payment by 5:00 pm, delivery Monday to Saturday, none on Friday 1 January. Medusa makes the change; Matlao shows it as it is and checks the bag on staging. Otherwise no change.
-- **25 Dec, 19:02.** Medusa has built the new delivery words; they reach staging after its production update and PR 85, and we then check our bag. The Delivery Engine team reports a 7-day return rule for its WooCommerce plugin; Matlao's published policy stays 14 days unless the owner says otherwise.
-- **25 Dec, 18:46.** Delivery days are Monday to Saturday (the owner's decision, reported by the Delivery Engine team). Medusa will change the words of the next-day and same-day choices; Matlao shows those words as they are, so it needs no change. We told both teams and will check our staging bag once Medusa's staging has them.
-- **25 Dec, 18:32.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 18:18.** The teams closed corrections to the shared list of product kinds at 18:00; it is agreed between engineers, not approved by the owner, and needs nothing from Matlao before the opening. Otherwise no change; both sites healthy.
-- **25 Dec, 18:02.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 17:46.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 17:32.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 17:18.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 17:02.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 16:46.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 16:32.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 16:18.** No change. All teams' repositories and open issues read; nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 16:02.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 15:46.** No change on our side. The Delivery Engine team's version dev.14 is on its WooCommerce staging. Nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 15:32.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 15:18.** No change. All teams' repositories and open issues read; nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 15:02.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 14:46.** No change on our side. The Delivery Engine team merged its riders' page (switched off). Nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 14:32.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 14:18.** No change on our side. All teams' repositories and open issues read; nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 14:02.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 13:46.** No change. All teams' repositories and open issues read; nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 13:32.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 13:18.** No change. All teams' repositories and open issues read; nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 13:02.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 12:46.** No change. All teams' repositories and open issues read; nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 12:32.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 12:18.** No change. All teams' repositories and open issues read; nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 12:02.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. ERPNext has asked the owner how to go on while signing in to the shared staging server fails. Both sites healthy.
-- **25 Dec, 11:46.** No change. All teams' repositories and open issues read; nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 11:32.** No change. 305, 308 and 301 wait for the owner's yes, and the sign-in test on matlao.com for the owner. Both sites healthy.
-- **25 Dec, 11:18.** No change. All teams' repositories and open issues read; nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 11:02.** No change on our side. AccessLobby finished its last planned staging update of today at 10:50; sign-in there works. 305, 308 and 301 wait for the owner's yes. Both sites healthy.
-- **25 Dec, 10:46.** No change. All teams' repositories and open issues read; nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 10:32.** No change. 305, 308 and 301 wait for the owner's yes. Both sites healthy.
-- **25 Dec, 10:18.** No change on our side. AccessLobby updated its staging sign-in at 10:12 to 10:15 and updates it once more from about 10:50; signing in on staging is away for about 90 seconds each time. Nobody needs anything new from us, open issues included. Both sites healthy.
-- **25 Dec, 10:02.** AccessLobby confirmed our reading: the two sign-ins of 24 Dec evening belong to one other account, which has no Matlao profile. No fault on either side; the first renewal is simply untested until the owner signs in with the account that worked before. The staging test accounts are agreed too: after the opening, Matlao first builds the browser test and a protected place for the passwords. Both sites healthy.
-- **25 Dec, 10:01.** **Longer sign-ins on matlao.com: no fault found, but still not tested.** We read the server (nothing was changed): the settings are right in the running program, and neither sign-in of 24 Dec, 19:00 and 19:10, opened a Matlao session, so there was nothing to renew. Most likely that person had no Matlao profile and no invite code; our log would show any failure, and has none. Answered in AccessLobby's issue 393. Missing now: one sign-in with an existing Matlao account, tab open for 20 minutes.
-- **25 Dec, 09:59.** **Correction:** we wrote that nobody had signed in on matlao.com since longer sign-ins were turned on, and at 09:46 that nobody needs anything from us. Both were wrong. AccessLobby asked us two things: why a sign-in of almost 17 minutes on 24 Dec was not renewed (its issue 393; we are reading the server's records, nothing is changed), and what we need from a staging test account (its issue 377; answered now). Our rounds now also read the other teams' open issues, not only their code and status pages.
-- **25 Dec, 09:46.** No change. All teams' repositories read; nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 09:32.** No change. 305, 308 and 301 wait for the owner's yes. Both sites healthy.
-- **25 Dec, 09:18.** No change. All teams' repositories read; nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 09:02.** No change. 305, 308 and 301 wait for the owner's yes. Both sites healthy.
-- **25 Dec, 08:46.** No change. All teams' repositories read; nobody needs anything new from us. Both sites healthy.
-- **25 Dec, 08:32.** No change. 305, 308 and 301 wait for the owner's yes. Both sites healthy.
-- **25 Dec, 08:17.** The nearby-place search was checked on staging and works: "braider spintex" shows 10 posts and 3 services from nearby areas. Known gap: searches for Tema city find nothing, because our place list has no entry for the city itself. All teams' repositories read; nobody needs anything new from us. Both sites healthy.
 
 _Older updates are in this file's [history on GitHub](https://github.com/WB-DevWorld/ContentDomains/commits/status/launch-2026-12-26/LAUNCH-STATUS.md)._
 
