@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 27 Dec 2026, 17:32 Ghana time (UTC)
+**Last updated:** 27 Dec 2026, 17:33 Ghana time (UTC)
 **Other teams' repositories last read:** 27 Dec 2026, 01:55
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -82,7 +82,7 @@ Done: matlao.com released with payments off (24 Dec, 13:23); joining there asks 
 
 ## Waiting for the owner
 
-- **The opening day.** The ERPNext team reports the owner's decision of 26 December: neither Matlao nor the CETECH shop opens on Monday 28 December; both open together with ERPNext's live system. No new date is set. matlao.com can't take a payment until then: its shop is closed and its payment mode is off (read 15:33).
+- **The opening day.** On 27 December the CETECH storefront team reported the owner's decision that the new CETECH shop opens in January 2028; nothing was said about Matlao, and the owner is asked. Before that: The ERPNext team reports the owner's decision of 26 December: neither Matlao nor the CETECH shop opens on Monday 28 December; both open together with ERPNext's live system. No new date is set. matlao.com can't take a payment until then: its shop is closed and its payment mode is off (read 15:33).
 - The sign-in test on matlao.com: sign in with the existing Matlao account, "Keep me signed in" ticked, and keep the tab open for 20 minutes.
 - The three practice orders on staging: one by card with next-day delivery, one Mobile Money order to be refused, one to be confirmed.
 - Whether customers may pay before the Bridge reads orders on production (recommended: no).
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **27 Dec, 17:33.** **The new CETECH shop opens in January 2028,** as its team reports from the owner. Nothing was said about Matlao, so the owner is asked when Matlao's shop opens. Release 7 (346) and the release of matlao.com still wait for the owner
 - **27 Dec, 17:32.** Waiting for the owner: release 7 (346) and the release of matlao.com. The shared staging server had 12 GB free at 16:19, less than a build needs, so release 7 also waits for a clean-up. Both sites healthy
 - **27 Dec, 16:32.** Waiting for the owner: release 7 (346) and the release of matlao.com. Both sites healthy
 - **27 Dec, 15:32.** Waiting for the owner: release 7 (346) and the release of matlao.com. Both sites healthy
