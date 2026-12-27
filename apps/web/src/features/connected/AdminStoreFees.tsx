@@ -108,7 +108,7 @@ export function AdminStoreFees({ session }: { session: Session }) {
       </div>
       <div className="ap-save"><button className="ct-button" type="button" disabled={busy} onClick={() => void save(store)}>{busy ? "Saving…" : "Save terms"}</button>
         <button className="ct-button ct-button-soft" type="button" onClick={() => setOpen(null)}>Cancel</button>
-        <small>Saving needs a recent password and is recorded under your name.</small></div>
+        <small>Saving needs you to confirm it’s you and is recorded under your name.</small></div>
     </div>; })()}
   </>;
 }

@@ -8,7 +8,7 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { profilePath } from "./mode";
-import { formatMinor } from "./promotion-rules";
+import { formatMinor, typedMinor } from "./promotion-rules";
 
 // Admin › Ads (M-132): sponsor spots and their floor prices, bidding per spot, seasons and
 // every other Matlao Ads number, the sponsorship review queue, and real traffic per page.
@@ -79,10 +79,10 @@ function AdminAdsContent() {
   }
   function saveSpot(key: string) {
     const s = spots[key] ?? { label: key, maxSponsors: "3", floor: "37.50", fallback: "200", biddingEnabled: false, active: true };
-    const floor = Number(String(s.floor).replace(/,/g, ""));
-    if (!Number.isFinite(floor) || floor <= 0) { setIssue("Enter the floor in cedis per 1,000 views, for example 37.50."); return; }
+    const floor = typedMinor(String(s.floor), "");
+    if (!floor) { setIssue("Enter the floor in cedis per 1,000 views, for example 37.50. A comma may only separate thousands."); return; }
     void run(`/api/admin/ads/spots/${encodeURIComponent(key)}`, "PUT", {
-      label: String(s.label), maxSponsors: Number(s.maxSponsors), floorMicros: Math.round(floor * 1000), fallbackDailyViews: Number(s.fallback),
+      label: String(s.label), maxSponsors: Number(s.maxSponsors), floorMicros: floor * 10, fallbackDailyViews: Number(s.fallback),
       biddingEnabled: s.biddingEnabled === true, active: s.active === true,
     }, "Spot saved.");
   }
@@ -97,7 +97,7 @@ function AdminAdsContent() {
 
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Ads and sponsorships</h1>
-      <p>Sponsor spots on Rankings, hub and category pages, paid from the wallet and reviewed here before they show. Sponsors sit beside lists, never in them; nothing here can change a ranking. Settings need the admin role and a recent password.</p></div>
+      <p>Sponsor spots on Rankings, hub and category pages, paid from the wallet and reviewed here before they show. Sponsors sit beside lists, never in them; nothing here can change a ranking. Settings need the admin role, and you confirm it’s you first.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {receipt && <p className="mb-notice" role="status">{receipt}</p>}

@@ -47,7 +47,7 @@ function ContentDomains() {
       <p>This list controls which domains Studio offers when members post, and which domains the server accepts posts in. A domain only works once it has its own style categories and rankings, so today only Hair can be switched on. The other domains are listed so staff can see what comes next; each one becomes switchable when its style categories and rankings are built.</p>
     </div></header>
     {page.loading && !page.data ? <Loading text="Opening content domains…" /> : page.error ? <Problem message={page.error} retry={page.reload} /> : <>
-      <p className="ct-admin-meta">{openCount === 1 ? "1 domain is open for posts." : `${openCount} domains are open for posts.`} {canEdit ? "Switching asks for your password again if you haven’t entered it recently, and is recorded under your name." : "Only admins can switch domains."}</p>
+      <p className="ct-admin-meta">{openCount === 1 ? "1 domain is open for posts." : `${openCount} domains are open for posts.`} {canEdit ? "Switching asks you to confirm it’s you if you haven’t done so recently, and is recorded under your name." : "Only admins can switch domains."}</p>
       <div className="ct-admin-table-wrap"><table className="ct-admin-table">
         <thead><tr><th scope="col">Domain</th><th scope="col">Status</th><th scope="col">Live posts</th><th scope="col">Last changed</th>{canEdit && <th scope="col">Action</th>}</tr></thead>
         <tbody>{domains.map(domain => <tr key={domain.id}>

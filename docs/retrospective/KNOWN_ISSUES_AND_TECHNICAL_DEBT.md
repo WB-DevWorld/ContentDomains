@@ -25,14 +25,12 @@ These are gaps in evidence. The code may be right.
 | --- | --- | --- | --- | --- |
 | TD-10 | Five browser journeys run on every pull request (M-176), at phone width only. None runs on staging after a release, and none buys in the shop | A fault in the real sign-in, storage or payment service still waits for a person | The same journeys after each staging release, once TD-11 is solved; add wider screens and a shop order | Next |
 | TD-11 | No automation identity on staging | Signed-in checks wait for the owner | Ask AccessLobby for a staging-only one | Now |
-| TD-12 | GitHub does not enforce the merge rules: no ruleset, auto-merge off. The check itself was rebuilt so that GitHub starts it (M-172) | Owner approval and second review are checked by hand until the ruleset is on | The owner switches it on, in the order in [delivery](../DELIVERY.md#switching-it-on) | Now |
-| TD-13 | Alerts and an outside check are built (M-172), but nobody is named to hear them, and the server's own copies of the scripts must be installed again | Failures are still found by chance until then | Name the people in Admin › Alerts, send a test, install the scripts ([steps](../OPERATIONS.md#logs-request-ids-and-alerts)) | Now |
+| TD-13 | Alerts and an outside check are built (M-172), but nobody is named to hear them, and production's own copies of the scripts must be installed again (staging's were on 26 December) | Failures are still found by chance until then | Name the people in Admin › Alerts, send a test, install the scripts ([steps](../OPERATIONS.md#logs-request-ids-and-alerts)) | Now |
 | TD-14 | Staging builds from source; production uses finished images | Staging does not prove the exact production package | Release the same image to both | Later |
 | TD-15 | Migrations are not checked for long locks | A large table could block members | A check in CI, and a rehearsal on production-sized data | Later |
 | TD-16 | Staging's backups are kept only on that server | Loss of the server loses them. Production's are copied elsewhere | Copy off the server, or accept in writing that staging can be lost | Later |
 | TD-17 | The status page and decision log are about 630 KB, with 109 rows still "In review" | Slow starts, wrong statements, conflicts | [R-05](RECOMMENDATIONS.md#r-05) | After the release |
 | TD-70 | The second copy of uploaded originals is built (M-172) but not switched on | A lost bucket loses every original | The owner chooses a second store; then its bucket and key go into the settings ([steps](../STORAGE.md#the-second-copy-of-members-files)) | Before opening sign-up |
-| TD-71 | GitHub's secret scanning, push protection and Dependabot alerts are off (read from the settings, 24 December) | A leaked key or a new weakness is noticed late | The owner turns them on ([steps](../SECURITY.md#repository-settings-owner-to-enable)) | Now |
 | TD-72 | The public code has no licence file | Nobody else may reuse it, which may not be what is meant | The owner decides; say it in the README | Later |
 | TD-73 | Recovery is written and practised with made-up data (17 seconds, M-172), but not with a real backup on a real empty server | The first real time still holds surprises: server, images, DNS, sign-in | One practice with the owner's keys ([plan](../knowledge/INCIDENT_AND_RECOVERY.md)) | Before opening sign-up |
 | TD-75 | `DATABASE_POOL_MAX` is in the settings template and read by `apps/api/src/database.ts`, but no Compose file hands it to the containers (read in the code, 25 December; found with [lessons from Medusa and POII](FROM_OTHER_TEAMS.md)) | Setting it on a server does nothing; the default of 20 stays | Pass it on in `ops/compose.yml` (owner path), and let a check fail when a setting reaches no server | Before somebody relies on it |
@@ -89,12 +87,16 @@ These are gaps in evidence. The code may be right.
 | TD-61 | EA-028 says the browser security policy only reports. `apps/web/next.config.ts` enforces it (M-085, [PR 110](https://github.com/WB-DevWorld/ContentDomains/pull/110)) | Corrected in the audit with this folder |
 | TD-62 | The status page still pointed at [PR 1](https://github.com/WB-DevWorld/ContentDomains/pull/1) and 11 December as the current state | Corrected with this folder |
 | TD-64 | The parity report of 12 December ([Document 6](../design/06-V10-PARITY-RECHECK-2026-12-12.md)) was written before most of the later work merged and is still easy to quote | Read it as history. A fresh comparison on staging has not been recorded as complete |
-| TD-63 | [AGENTS.md](../../AGENTS.md) and [DELIVERY.md](../DELIVERY.md) say agents turn on auto-merge; the repository setting is off | Listed as TD-12. The rule itself is unchanged |
+| TD-63 | [AGENTS.md](../../AGENTS.md) and [DELIVERY.md](../DELIVERY.md) said agents turn on auto-merge while the repository setting was off | Settled on 26 December: the setting is on |
 
 ## Fixed
 
 | ID | Fixed by |
 | --- | --- |
+| TD-81, a started sign-in ended after 10 minutes, while AccessLobby's confirmation link works for 30 | In source on 26 December (M-188): 45 minutes for signing in and joining. Not yet tried on staging with a real email |
+| TD-82, "12,50" typed as a price was saved as GHS 1,250 | In source on 26 December (M-188): refused beside the field |
+| TD-12, GitHub did not enforce the merge rules | 26 December: the ruleset is on, seen with [PR 342](https://github.com/WB-DevWorld/ContentDomains/pull/342) ([delivery](../DELIVERY.md#switching-it-on)) |
+| TD-71, secret scanning, push protection and Dependabot alerts were off | 26 December: switched on with the same script |
 | TD-78, quick events on one pull request could cancel a merge check and hold back staging | M-172 follow-up, 25 December: no concurrency group; the checker reads again after it wrote |
 | TD-79, a failing hourly erase of deleted text was only in a log | M-172 follow-up, 25 December: told in Admin › Alerts from the second failure in a row |
 | TD-20, launch products showed code marks in their descriptions | [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277), 24 December. Not yet looked at on staging for this record |

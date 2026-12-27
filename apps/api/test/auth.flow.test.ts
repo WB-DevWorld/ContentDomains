@@ -240,6 +240,33 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.equal(session.absolute_expires_at, null);
     assert.ok(new Date(session.expires_at).getTime() <= receiptExpiry * 1000);
   });
+  await t.test('joining and signing in wait 45 minutes, a password check 10 (M-188)', async () => {
+    const wait = async (signup: boolean, reauth: boolean) => {
+      const started = await service.start(anonymous, '/feed', signup, reauth);
+      const state = new URL(started.url).searchParams.get('state')!;
+      const row = (await db.query<{ intent: string; seconds: number }>(
+        'SELECT intent,round(extract(epoch FROM expires_at-created_at))::int AS seconds FROM auth_oidc_states WHERE state_hash=$1', [hash(state)])).rows[0]!;
+      // The cookie and the stored row are one limit.
+      assert.equal(Number(/Max-Age=(\d+)/.exec(started.setCookie)![1]), row.seconds);
+      return row;
+    };
+    assert.deepEqual(await wait(true, false), { intent: 'signup', seconds: 2700 });
+    assert.deepEqual(await wait(false, false), { intent: 'login', seconds: 2700 });
+    assert.deepEqual(await wait(false, true), { intent: 'reauth', seconds: 600 });
+    // As if the person came back after so many minutes.
+    const after = async (minutes: number, signup: boolean, reauth = false) => {
+      const flow = await begin(signup, reauth);
+      await db.query("UPDATE auth_oidc_states SET expires_at=expires_at-make_interval(mins => $2) WHERE state_hash=$1", [hash(flow.query.state), minutes]);
+      return service.callback(flow.req, flow.query);
+    };
+    for (const signup of [true, false]) {
+      assert.equal((await after(31, signup)).location, origin + '/feed?view=following');
+      await assert.rejects(() => after(46, signup), status(400));
+    }
+    await assert.rejects(() => after(11, false, true), status(400));
+    // Every test here comes from one address, which may start 30 sign-ins a minute: give these back.
+    await db.query('DELETE FROM auth_login_limits');
+  });
   await t.test('mutations enforce both Origin and CSRF and use the database plan', async () => {
     const me = await service.me(first.req);
     await assert.rejects(() => service.assertMutation({ headers: {

@@ -16,6 +16,13 @@ export function closedDays(metadata: unknown): string[] {
   return [...new Set(dates)].sort();
 }
 
+/** The same dates, or null when the list is missing or any entry cannot be read: a day can then not be promised. An empty list means no closed days. */
+export function closedDaysOrUnknown(metadata: unknown): string[] | null {
+  const closed = (metadata as { cetech_delivery?: { closed?: unknown } | null } | null | undefined)?.cetech_delivery?.closed;
+  if (!Array.isArray(closed)) return null;
+  return closed.every((day) => closedDays({ cetech_delivery: { closed: [day] } }).length) ? closedDays(metadata) : null;
+}
+
 /** "Friday 1 January" */
 const dayName = (date: string) => { const day = new Date(date); return `${WEEKDAYS[day.getUTCDay()]} ${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]}`; };
 

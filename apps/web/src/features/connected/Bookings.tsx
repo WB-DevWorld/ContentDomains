@@ -267,7 +267,7 @@ function PayoutForm({ onSaved, onCancel, simulated }: { onSaved(): void; onCance
       <label className="ct-field">{kind === "bank" ? "Account number" : "Mobile Money number"}<input required inputMode="numeric" value={number} onChange={e => setNumber(e.target.value)} /></label>
       <label className="ct-field">Name on the account<input required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></label>
     </div>
-    <small className="ap-hint">Paystack pays booking fees into this account. Matlao keeps only the last four digits. You may be asked for your password again.</small>
+    <small className="ap-hint">Paystack pays booking fees into this account. Matlao keeps only the last four digits. You may be asked to confirm it’s you first.</small>
     <div className="mb-actions"><button type="submit" className="ct-button" disabled={busy}>{busy ? "Saving…" : "Save payout account"}</button>{onCancel && <button type="button" className="ct-button ct-button-soft" onClick={onCancel}>Cancel</button>}</div>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
   </form>;

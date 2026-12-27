@@ -20,7 +20,7 @@ export type AdminPage = {
   /** Other paths that belong to this entry: the tabs of a combined page (AdminHub.tsx). */
   also?: string[];
   /** Which attention count (from /api/admin/summary) belongs on this page's link. */
-  count?: "review" | "moderation";
+  count?: "review" | "moderation" | "shop";
 };
 export type AdminGroup = { id: string; label: string; pages: AdminPage[] };
 
@@ -63,8 +63,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   { id: "money", label: "Money", pages: [
     { href: "/admin/plans/", label: "Plans", show: admin,
       text: "Plan prices, allowances and renewal rules. Changes apply to new payments." },
-    { href: "/admin/shop/", label: "Shop", show: duty("shop.orders"),
-      text: "Orders that need a step, what members ask for and hidden products. Admins also set where the shop sells, delivery and store fees." },
+    { href: "/admin/shop/", label: "Shop", count: "shop", show: duty("shop.orders"),
+      text: "What to do with each order, what members ask for and hidden products. Admins also set where the shop sells, delivery and store fees." },
     { href: "/admin/wallet/", label: "Wallet", show: duty("wallet.view"),
       text: "Member credit for plans and promotions: balances and what Matlao owes as service." },
     { href: "/admin/bookings/", label: "Bookings", show: duty("bookings.view"),

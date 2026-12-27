@@ -16,13 +16,13 @@ export function CheckoutSteps({ at, go }: { at: CheckoutStep; go: (step: Checkou
 }
 
 /** What was settled on the delivery step, with the way back to it. */
-export function DeliveryChosen({ choice, details, change }: { choice: DeliveryChoice; details: DeliveryDetails; change: () => void }) {
+export function DeliveryChosen({ choice, details, byMomo, change }: { choice: DeliveryChoice; details: DeliveryDetails; /** Staff check this payment, and the day counts from then. */ byMomo: boolean; change: () => void }) {
   const station = choice.kind === "station", pickup = choice.kind === "pickup";
   const place = pickup ? details.phone.trim() ? `WhatsApp ${details.phone}` : ""
     : placeLine({ method: "delivery", area: station ? details.town : details.area, address: station ? details.station : details.address, phone: details.phone, deliveryOption: station ? { code: "delivery-station", name: choice.title } : null });
   const whatsapp = pickup ? "" : details.whatsapp?.trim();
   return <section className="shp-chosen" aria-label="Delivery">
-    <div><strong>{choice.title}</strong>{place && <span>{place}</span>}{whatsapp && <span>WhatsApp {whatsapp}</span>}{choice.notice && <small className="shp-closed">{choice.notice}</small>}{choice.description && <small>{choice.description}</small>}</div>
+    <div><strong>{choice.title}</strong>{place && <span>{place}</span>}{whatsapp && <span>WhatsApp {whatsapp}</span>}{choice.arrives && <span>{choice.arrives}{byMomo && " The shop has to check a MoMo payment first, so it may arrive later."}</span>}{choice.notice && <small className="shp-closed">{choice.notice}</small>}{choice.description && <small>{choice.description}</small>}</div>
     <button type="button" className="ms-linkish" onClick={change} aria-label="Change delivery">Change</button>
   </section>;
 }
@@ -35,7 +35,7 @@ export function DeliveryChoices({ currency, options, value, onChange, busy, erro
       : !options.options.length ? <p role="status">Delivery and pickup aren’t offered for these items right now. Your bag is kept.</p>
       : options.options.map(option => <label key={option.code}>
         <input type="radio" name="delivery-choice" value={option.code} checked={value === option.code} onChange={() => onChange(option.code)} />
-        <span><span className="shp-choice-head"><strong>{option.title}</strong><b>{option.price ? money(option.price, currency) : "Free"}</b></span>{option.notice && <small className="shp-closed">{option.notice}</small>}{value === option.code && option.description && <small>{option.description}</small>}</span>
+        <span><span className="shp-choice-head"><strong>{option.title}</strong><b>{option.price ? money(option.price, currency) : "Free"}</b></span>{option.arrives && <small className="shp-arrives">{option.arrives}</small>}{option.notice && <small className="shp-closed">{option.notice}</small>}{value === option.code && option.description && <small>{option.description}</small>}</span>
       </label>)}
     {Boolean(options?.pickupOnly?.length) && <p className="ms-fine">{inWords(options!.pickupOnly!)} can only be collected, so this whole order is a pickup. For delivery of the rest, order it separately.</p>}
     {options && busy && <p role="status" className="ms-fine">Updating prices…</p>}

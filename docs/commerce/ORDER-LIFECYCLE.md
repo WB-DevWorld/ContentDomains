@@ -24,6 +24,8 @@ The rest of this page describes the original WooCommerce shop. An order from the
 | MoMo proof sent | Medusa accepts it | Still `awaiting-payment`, shown as being checked. Admin shows **MoMo payment to check**; staff check it in Medusa. It cannot be dispatched, and the 24-hour rule does not close it. |
 | MoMo confirmed / rejected or out of time | Medusa captures the full amount / Medusa's status | As Paid below / `cancelled` with Medusa's reason. The goods go back in the bag only when the time ran out, because a rejected order had a payment claimed. Medusa's order is read first: captured money is never closed as unpaid, and money taken within 14 days of the order goes to review. |
 | Paid | Medusa completes the cart after Paystack verifies | `ready-to-dispatch` or `pickup` ("being prepared"). |
+| Sold out while the member pays (M-187) | Medusa refuses to complete the cart, before it asks Paystack | Stays `awaiting-payment`, but the member reads not to pay, without a Pay button, and gets one notice. Staff see **Look for a payment in Paystack** at once. Medusa must say it twice, two seconds apart, because it also holds goods for a moment while it checks someone else's payment. Matlao keeps asking: back in stock and paid, it goes to `needs-review`, because staff may have refunded it. After 24 hours it closes as below. |
+| Card declined, or Medusa refuses for a reason that is not the goods | Medusa's answer | Stays `awaiting-payment` with the Pay button. |
 | Not paid in 24 hours | Worker | `cancelled`. The order is asked about again for 14 days, hourly at first, then less often. |
 | Paid after that | Worker | `needs-review`, and the member is told not to pay again. Staff press **Paid, continue order**, or refund it in Medusa. Matlao never continues it by itself, because the member may have ordered again. |
 | Packed (pickup) | Staff press **Ready to collect**, or Medusa `fulfilled` | `ready_at` is set and the member is told to come. The stage stays `pickup`. |
@@ -36,7 +38,7 @@ The rest of this page describes the original WooCommerce shop. An order from the
 
 Refunds are made in Medusa, never in Matlao. Open orders are read every 10 minutes and finished ones twice a day for 60 days. Matlao's commission is returned in proportion to the goods refunded: a refund up to the goods total counts as goods, because Medusa does not say which part was delivery. A commission already paid goes back to the store owner's wallet; one still owed is reduced.
 
-**Not covered:** An order in review that has had any refund cannot be continued; refund the rest in Medusa. A payment Medusa refuses for stock reaches staff only after the order closes (24 hours). Matlao does not write back to Medusa, so staff who press Mark dispatched here must also ship the order there. If Medusa refuses to place a late order (for example out of stock), it stops before asking Paystack, and refunds by itself only when Paystack's webhook had already recorded the payment. Matlao therefore lists the order in Admin > Shop with Medusa's reason, and staff check Paystack.
+**Not covered:** An order in review that has had any refund cannot be continued; refund the rest in Medusa. A payment for goods that sold out meanwhile is not refunded by itself: staff look in Paystack and refund it there. Matlao does not write back to Medusa, so staff who press Mark dispatched here must also ship the order there. If Medusa refuses to place a late order (for example out of stock), it stops before asking Paystack, and refunds by itself only when Paystack's webhook had already recorded the payment. Matlao therefore lists the order in Admin > Shop with Medusa's reason, and staff check Paystack.
 
 ## States
 
@@ -71,7 +73,7 @@ stateDiagram-v2
     refund_pending --> needs_review: delivery paid after cancel
 ```
 
-Stage names in the code use hyphens (`awaiting-quote`); the diagram uses underscores because Mermaid needs them. `pickup`, `awaiting-quote`, `quote-ready`, `delivery-due`, `quote-expired` and `ready-to-dispatch` move to `refunded` when WooCommerce shows the goods order fully refunded.
+Stage names in the code use hyphens (`awaiting-quote`); the diagram uses underscores because Mermaid needs them. `pickup`, `awaiting-quote`, `quote-ready`, `delivery-due`, `quote-expired` and `ready-to-dispatch` move to `refunded` when WooCommerce shows the goods order fully refunded. If a delivery was paid by itself and is not refunded yet, the order goes to `needs-review` instead; cancelling the delivery order there is not a refund. `needs-review` does so only when a delivery that was paid by itself is refunded as well, whichever refund comes first (M-185).
 
 ## Rules and where they are enforced
 
@@ -80,7 +82,7 @@ Stage names in the code use hyphens (`awaiting-quote`); the diagram uses undersc
 | Goods paid → quote → separate delivery payment → dispatch | `act()` stage checks; `reconcileWooOrder()` sets `awaiting-quote` only on a goods order read back as Processing or Completed at the stored total and currency; `ready-to-dispatch` only on a delivery order read back as paid at the quoted amount; `dispatch` only from `ready-to-dispatch`. | `shop.test.ts` "with WooCommerce …", "delivery follows v10 …" |
 | Pickup | Goods paid with method `pickup` → `pickup`; `collected` only from `pickup`. Switching to pickup refuses items tagged `no-pickup` in WooCommerce (M-087). | "expired simulated quotes …" |
 | Decline → cancel and full refund | `decline-quote` → `refund-pending` with `refund_amount` = goods (+ delivery if paid); an unpaid delivery order is cancelled in WooCommerce. Staff refund in WooCommerce; the `refunded` read-back closes it. | "declining keeps the goods on hold …" |
-| Late payment never resurrects a cancelled order | A goods payment after the order left `awaiting-payment`, or a delivery payment after it left `delivery-due`, goes to `needs-review` with a note to refund. No action leaves `needs-review` in Matlao. | "a delivery paid after the member switched …", quote expiry test |
+| Late payment never resurrects a cancelled order | A goods payment after the order left `awaiting-payment`, or a delivery payment after it left `delivery-due`, goes to `needs-review` with a note to refund. For WooCommerce no action leaves `needs-review` in Matlao; it closes once the goods and the delivery payment are both refunded there. | "a delivery paid after the member switched …", quote expiry test |
 | Failed or delayed refund never re-enables dispatch | `refund-pending` has no route to `ready-to-dispatch`. A refund that fails or is partial leaves the WooCommerce status unchanged, so the order stays `refund-pending`. | "declining keeps …" |
 | Duplicate and out-of-order webhooks | Every webhook and poll reads the order back (state, not event order, decides). Stage updates are conditional (`WHERE stage = ANY(from)`); `goods_paid_at` and `delivery_paid_at` stop a second payment effect. | "declining …" (repeated deliveries) |
 | Simultaneous accept and decline | The order row is locked (`FOR UPDATE`) for each step. If a decline lands while the delivery order is being created, that new WooCommerce order is cancelled at once (M-087). | Code review; not separately tested |
@@ -107,13 +109,13 @@ WooCommerce owns stock. It reduces stock when an order is paid or put On hold, a
 
 ## Operator procedure
 
-**Daily, Admin › Shop › Orders that need a step.**
+**Daily, Admin › Shop › Orders** (M-185). Open an order: its page says what to do now and what the button does. The buttons are **Send the price**, **It has left the shop**, **It is ready to collect** and **It was handed over**; below they carry their earlier names.
 
 1. **Needs a delivery quote / Quote expired:** enter the amount in GHS and send. The member has `quoteValidityHours` to accept and pay.
 2. **Ready to dispatch:** confirm WooCommerce shows Processing and the note "Ready to dispatch", hand the parcel to the courier, then **Mark dispatched**.
 3. **Ready for pickup:** hand over to the member named on the order, then **Mark collected**.
 4. **Refund in WooCommerce:** open the WooCommerce goods order (On hold, note "Do not ship: the member cancelled"), refund the full amount through the gateway, tick **Restock refunded items** if the goods are back on the shelf. Matlao closes the order when WooCommerce shows Refunded. If the gateway refund fails, the order stays here; retry or refund by hand (manual MoMo) and then mark it refunded in WooCommerce.
-5. **Needs a person:** read the note. Typical cases: money arrived after cancellation (refund it), wrong amount (refund or ask the member), goods order cancelled after payment (check money and stock). Resolve in WooCommerce. No Matlao button closes this stage yet.
+5. **Needs a person:** read the note. Typical cases: money arrived after cancellation (refund it), wrong amount (refund or ask the member), goods order cancelled after payment (check money and stock). Resolve in WooCommerce. No Matlao button closes this stage for a WooCommerce order; it closes by itself once all its money has gone back. If only the delivery payment is refunded and the member keeps the goods, it stays in the list.
 
 **In WooCommerce admin, always:** never ship an order that is On hold or carries `_matlao_dispatch_hold = yes`. Only ship after Matlao shows **Ready to dispatch**.
 

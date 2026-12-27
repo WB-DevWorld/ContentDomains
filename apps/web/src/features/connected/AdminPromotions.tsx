@@ -8,7 +8,7 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { postPath, profilePath } from "./mode";
-import { budgetMinor, formatMicros, formatMinor, microsInput, parseMicros } from "./promotion-rules";
+import { formatMicros, formatMinor, microsInput, parseMicros, typedMinor } from "./promotion-rules";
 
 // Admin > Promotions (M-058): campaign prices and rules, the review queue, suspensions,
 // settlement, refund obligations, per-campaign ledgers, invalid traffic and campaign
@@ -88,9 +88,9 @@ function AdminPromotionsContent() {
   function save() {
     const d = draft!;
     const base = parseMicros(String(d.base));
-    const minimum = budgetMinor(String(d.minimumBudget).replace(/,/g, ""));
-    const maximum = budgetMinor(String(d.maximumBudget).replace(/,/g, ""));
-    if (base === null || minimum === null || maximum === null) { setIssue("Enter prices as plain numbers, for example 0.015 and 15.00."); return; }
+    const minimum = typedMinor(String(d.minimumBudget), "");
+    const maximum = typedMinor(String(d.maximumBudget), "");
+    if (base === null || minimum === null || maximum === null) { setIssue("Enter prices like 0.015 and 15.00. A comma may only separate thousands, as in 1,250."); return; }
     const countries = Object.fromEntries(String(d.countries).split("\n").map(line => line.split("=")).filter(parts => parts.length === 2).map(([code, name]) => [code.trim().toUpperCase(), name.trim()]));
     void run("/api/admin/promotions/settings", "PUT", {
       enabled: d.enabled, currency: String(d.currency).trim().toUpperCase(), baseImpressionMicros: base, basePriceApproved: d.basePriceApproved,
@@ -113,7 +113,7 @@ function AdminPromotionsContent() {
 
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Promotions</h1>
-      <p>Paid post promotion. Review campaigns before delivery, suspend suspicious ones and settle. Nothing is refunded as cash: a declined campaign is credited to the payer’s wallet; settings changes need the admin role and a recent password and are recorded under your name.</p></div>
+      <p>Paid post promotion. Review campaigns before delivery, suspend suspicious ones and settle. Nothing is refunded as cash: a declined campaign is credited to the payer’s wallet; settings changes need the admin role, ask you to confirm it’s you and are recorded under your name.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {receipt && <p className="mb-notice" role="status">{receipt}</p>}

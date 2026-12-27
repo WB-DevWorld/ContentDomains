@@ -31,6 +31,17 @@ export async function accountOf(person: string): Promise<string> {
   return rows[0].account_id;
 }
 
+/**
+ * Gives somebody a staff role, as an operator does on a server. The app's own login may never write roles, so this
+ * uses the login that prepares the throwaway database: the one in verify.yml, or MATLAO_JOURNEYS_OPERATOR_URL.
+ */
+export async function giveRole(person: string, role: string) {
+  const operator = new URL(process.env.DATABASE_URL!);
+  operator.username = 'matlao_migrator'; operator.password = 'test-only-migrator-password-0000001';
+  const pool = new Pool({ connectionString: process.env.MATLAO_JOURNEYS_OPERATOR_URL ?? operator.href, max: 1 });
+  try { await pool.query('INSERT INTO staff_roles(identity_id,role) SELECT id,$2 FROM identities WHERE display_name=$1', [person, role]); } finally { await pool.end(); }
+}
+
 export type Maker = { name: string; accountId: string; postId: string; serviceId: string; service: string; title: string };
 
 /** Writes one published look in Osu and returns the place. */

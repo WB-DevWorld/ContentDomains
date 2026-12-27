@@ -135,7 +135,7 @@ function SettingsForm({ initial, onSaved }: { initial: FeaturedSettings; onSaved
         <label className="ct-field">Members in the rail<input type="number" min={1} max={20} value={draft.railSize} onChange={event => setNumber("railSize", event.target.value)} /></label>
         <label className="ct-field">Counted views per viewer a day<input type="number" min={1} max={20} value={draft.appearancesPerViewerPerDay} onChange={event => setNumber("appearancesPerViewerPerDay", event.target.value)} /></label>
       </div>
-      <p className="ct-admin-meta">Saving asks for your password again if you haven’t entered it recently. Months and days are counted in UTC.</p>
+      <p className="ct-admin-meta">Saving asks you to confirm it’s you if you haven’t done so recently. Months and days are counted in UTC.</p>
       <button className="ct-button" type="submit" disabled={busy || !dirty}>{busy ? "Saving…" : "Save allowances"}</button>
       {dirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setDraft(initial)}>Undo changes</button>}
       {done && <p role="status">{done}</p>}

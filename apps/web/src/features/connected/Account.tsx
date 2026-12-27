@@ -53,7 +53,7 @@ export default function ConnectedAccount() {
       <div className="ct-sign-out">
         <button type="button" className="ct-text-button" onClick={() => void leave("this_app")} disabled={busy}>{busy ? "Signing out…" : "Sign out of Matlao"}</button>
         <button type="button" className="ct-text-button" onClick={() => void leave("all_connected_apps")} disabled={busy}>Sign out of all apps</button>
-        <p className="ct-muted">On a shared computer, sign out of all apps. Either way, Matlao asks for your password the next time you sign in.</p>
+        <p className="ct-muted">On a shared computer, sign out of all apps. Either way, Matlao asks you to confirm it’s you the next time you sign in.</p>
       </div>
       <LegalLinks />
     </section>}
@@ -191,7 +191,7 @@ function YourData() {
       <p>Your Matlao posts and media will be removed. Your AccessLobby account and other apps are not affected. Signing in again starts a new Matlao profile.</p><p>This happens in 30 days; until then you can cancel here. After that it cannot be undone, so download your data first if you want a copy. To remove Matlao from your AccessLobby account too, disconnect it in AccessLobby’s connected apps.</p>
       {held && <label className="ct-check"><input type="checkbox" checked={givingUp} onChange={event => setGivingUp(event.target.checked)} disabled={Boolean(busy)} /> I give up the {amount} in my Matlao wallet. It is not paid out, and it is gone when the account is deleted.</label>}
       <label className="ct-field">Type DELETE to confirm<input value={typed} onChange={event => setTyped(event.target.value)} autoComplete="off" spellCheck={false} disabled={Boolean(busy)} /></label>
-      <p className="ct-field-note">You may be asked for your password again.</p>
+      <p className="ct-field-note">You may be asked to confirm it’s you first.</p>
       <div className="ct-actions"><button className="ct-button ct-button-danger" type="submit" disabled={Boolean(busy) || typed !== "DELETE" || (held !== null && !givingUp)}>{busy === "delete" ? "Scheduling…" : "Delete my account in 30 days"}</button><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => { setConfirming(false); setTyped(""); setGivingUp(false); }}>Cancel</button></div>
     </form>}
     {issue && <Problem message={issue} />}

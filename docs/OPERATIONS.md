@@ -165,12 +165,15 @@ policy explicitly. For disposable acceptance objects, record keys and returned
 version IDs and clean up only those exact test versions with an appropriate
 credential. A successful delete or subsequent 404 does not prove reclamation.
 Object versions and generated renditions incur provider storage even when the
-user quota charges a single original.
+user quota charges a single original. A deleted file stops counting at once
+(M-186), so what the provider holds and bills can be more than the sum of the
+members' meters until hidden versions are cleared. If the API stops between
+recording a deletion and clearing the store, those files are neither cleared nor queued.
 
 Completed uploads are copied to server-only original keys, decoded in a worker,
 and served through safe renditions. The browser cannot overwrite the original
 through its old upload URL. Failed/expired rows conservatively retain their
-quota until an operator verifies the associated objects are removed; there is
+quota until the member deletes them or an operator verifies the associated objects are removed; there is
 no invented automatic garbage collector or arbitrary data deletion.
 
 Qualification must include: real image/audio/video upload, expired URL, foreign

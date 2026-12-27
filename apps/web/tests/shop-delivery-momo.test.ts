@@ -32,6 +32,8 @@ test("checkout sends the choice, the price shown and only its own details", () =
   assert.deepEqual(deliveryBody(choice("station", 30), full), { method: "delivery", country: "GH", deliveryOption: "delivery-station", deliveryPrice: 30, accept: true, area: "Tamale", address: "VIP, Circle", phone: "024 123 4567" });
   assert.equal("address" in deliveryBody(choice("pickup", 0), full), false);
   assert.equal(deliveryBody(choice("station", 30), full, 1030).total, 1030);
+  assert.equal("deliveryDay" in deliveryBody(choice("station", 30), full), false);
+  assert.equal((deliveryBody({ ...choice("next-day", 50), day: "2026-12-28" }, full) as { deliveryDay?: string }).deliveryDay, "2026-12-28");
 });
 
 test("a repeat order starts from the last one, keeping a station apart from a street", () => {

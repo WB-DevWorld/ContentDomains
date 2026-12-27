@@ -92,7 +92,8 @@ const stages: Record<Stage, string> = {
   "needs-review": "Being checked by the shop",
 };
 /** M-143: a stage in words, with what the shop has confirmed: ready to collect, or delivered. */
-export function stageText(order: Pick<Order, "stage" | "readyAt" | "deliveredAt" | "payment" | "momoSubmittedAt">) {
+export function stageText(order: Pick<Order, "stage" | "readyAt" | "deliveredAt" | "payment" | "momoSubmittedAt" | "checkingPayment">) {
+  if (order.stage === "awaiting-payment" && order.checkingPayment) return "Not placed · being checked";
   if (order.stage === "awaiting-payment" && order.payment === "momo") return order.momoSubmittedAt ? "MoMo payment being checked" : "Waiting for your MoMo payment";
   if (order.stage === "pickup" && order.readyAt) return "Ready to collect";
   if (order.stage === "dispatched" && order.deliveredAt) return "Delivered";

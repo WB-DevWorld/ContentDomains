@@ -57,11 +57,16 @@ Overview sits above the groups. Its counts come from `GET /api/admin/summary`, w
 - [ ] It works at 390, 834 and 1440 px.
 - [ ] `IMPLEMENTATION_STATUS.md` is updated. A new rule gets a decision entry.
 
+## Work that goes through steps (M-185)
+
+A queue whose items pass through several steps gets a page for each item. `AdminShopOrder.tsx` is the pattern: the way by name with the current step, one main action with what it does written beside it, a receipt after it, the next item that waits, what happened and who did it, and a way back that keeps the list, its search and the row. Work that is done in another system is named, with a link to it. The server decides which task an item has, once, for the Overview, the menu, the list and the page.
+
 ## Combined pages
 
 A combined page (`AdminHub.tsx`) has one title and a tab for each part. Each tab keeps its own URL, so links and bookmarks still work. The part pages render with `embedded`, which replaces their page title with their one-paragraph explanation. To add a tab, add it to `ADMIN_HUBS`, wrap the route in `<AdminHub>`, and list the path under `also` in `admin-sections.ts`.
 
 - **AI** (14 December 2026): Features and costs, Automatic articles and Keys. The automatic-articles switch moved from Keys to Automatic articles (`AutoArticlesSwitch.tsx`), next to the writer it controls.
+- **Shop** (26 December 2026, M-185): Orders, What members ask for, Hidden products and, for admins, Settings.
 - **Install and notifications** (14 December 2026): App install and Notifications. Both are about how Matlao reaches members' devices.
 
 Next candidate, not done: **Plans + Featured members settings.** Featured is a plan benefit (M-050), so its allowance settings could live with plan allowances. The list of members staff choose to feature would stay in Content. Check with the owners of those pages first.
