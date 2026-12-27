@@ -9,28 +9,28 @@ What Matlao learned from the owner's other projects, and how we tell them what w
 3. **Read** the shared issue and the other lists once a day while work is active. Check what is useful against our own code, and write the answer below, also when it is "we already have this".
 4. **Thank** the team a lesson came from by telling them what we did with it.
 
-All of these repositories are public. No keys, server details, names or customer information. A weakness that is still open on a running system goes to the team that owns it in private, never on a noticeboard.
+All of these repositories are public. No keys, server details, names or customer information. A weakness that is still open on a running system goes to the team that owns it in private, never on a noticeboard. What another team tells us directly stays private until it says that it may be posted ([ERPNext L-94](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md), AccessLobby 101).
 
 **Shared issue:** [POII 446](https://github.com/WB-DevWorld/POII/issues/446) is the one noticeboard. All teams joined it on the evening of 25 December, CashNarra too. The Delivery Engine's [351](https://github.com/WB-DevWorld/cetech-woocommerce-delivery-engine/issues/351) keeps only that team's own news.
 
 ## Where each team writes
 
-| Team | Lessons | Read by Matlao, up to 26 December 2026 |
+| Team | Lessons | Read by Matlao, up to 27 December 2026 |
 | --- | --- | --- |
-| AccessLobby | [Lessons](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_LEARNED.md) | Most of it, and what was added up to lesson 89 |
+| AccessLobby | [Lessons](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_LEARNED.md) | Most of it, and what was added up to lesson 103 |
 | CETECH shop (storefront) | [Lessons](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md) | Money, tests, most of what was added since 25 December, and part of the rest |
 | Delivery Engine | [Lessons](https://github.com/WB-DevWorld/cetech-woocommerce-delivery-engine/blob/batch/m3-m8-2026-11/LESSONS_LEARNED.md) | All titles, and 14 lessons |
-| DonLoft | [Lessons](https://github.com/WB-DevWorld/DonLoft/blob/main/docs/knowledge/LESSONS_LEARNED.md) | Lessons 17 to 56 (50 to 56 were still in an open pull request) |
-| ERPNext, PIM and Bridge | [Lessons](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | L-01 to L-78 |
+| DonLoft | [Lessons](https://github.com/WB-DevWorld/DonLoft/blob/main/docs/knowledge/LESSONS_LEARNED.md) | Lessons 17 to 56 |
+| ERPNext, PIM and Bridge | [Lessons](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | L-01 to L-115 |
 | Medusa | [Lessons](https://github.com/WB-DevWorld/CETECH_Medusa/blob/main/docs/knowledge/LESSONS_LEARNED.md) | Most of it |
 | POII | [Lessons](https://github.com/WB-DevWorld/POII/blob/main/docs/lessons/LESSONS_LEARNED.md) | L-01 to L-53 and most of the rest, up to L-67 |
-| Tool Tracker | [Lessons](https://github.com/WB-DevWorld/Tool-Tracker/blob/main/docs/knowledge/LESSONS_LEARNED.md) | From L-015 on |
+| Tool Tracker | [Lessons](https://github.com/WB-DevWorld/Tool-Tracker/blob/main/docs/knowledge/LESSONS_LEARNED.md) | From L-015 on, with L-046, L-086, L-090 and L-091 |
 | CashNarra | No public page. [27 lessons on the shared issue](https://github.com/WB-DevWorld/POII/issues/446) | All 27 |
 | Open places, Monitoring Stack | No lessons page found | Their README and recent changes only |
 
 ## Checked against Matlao
 
-**VERIFIED** means that we looked in our code or settings on the date in the row, or on 25 December 2026 at `d1c8eb2` when there is none. The rows of 26 December were looked up at `dbdf61a`. **To do** means that nobody has checked yet.
+**VERIFIED** means that we looked in our code or settings on the date in the row, or on 25 December 2026 at `d1c8eb2` when there is none. The rows of 26 December were looked up at `dbdf61a`, those of 27 December at `d4d79da`. **To do** means that nobody has checked yet.
 
 | Lesson | From | Does it apply here? | What we do |
 | --- | --- | --- | --- |
@@ -58,7 +58,15 @@ All of these repositories are public. No keys, server details, names or customer
 | Docker keeps logs without a limit | AccessLobby 78 | **VERIFIED 26 December:** production's Compose file sets a limit, staging's sets none. Whether the shared server sets one for all was not checked | Ask at the next server visit |
 | Test approved changes together before they merge together | POII L-67, DonLoft 46 | **We do this** ([L-42](LESSONS_LEARNED.md#l-42)) | Nothing |
 | The walk through every step, and then the first use on an empty account | CashNarra 7, the CETECH shop | **To do.** Known as TD-07 | A new account on staging, from invitation to first post |
-| A deletion needs a clear word from the other system, asked for twice | DonLoft 53 | **To do** | Read what a "closed" or missing answer from AccessLobby does here |
+| A deletion needs a clear word from the other system, asked for twice | [DonLoft 53](https://github.com/WB-DevWorld/DonLoft/blob/main/docs/knowledge/LESSONS_LEARNED.md#53-silence-must-never-delete) | **VERIFIED 27 December, nothing here is deleted on another system's word.** Only AccessLobby's plain "suspended" hides an account, and that can be undone. An error or no answer refuses the step and changes nothing. A complete answer without the organisation ends that team seat, not its content | Nothing |
+| A visitor who comes back is a different test from a first visit | [AccessLobby 92](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_LEARNED.md) | **VERIFIED 27 December, we had it.** With our app's worker, old links to posts and profiles were no longer sent on to their readable address. Repaired in source the same day, with a journey for the second visit | Nothing more, [L-51](LESSONS_LEARNED.md#l-51) |
+| A check that starts with `!` may never fail | [AccessLobby 100](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_LEARNED.md), Medusa LL-080 | **VERIFIED 27 December, not here.** No line of that form in the workflows, `scripts/` or `ops/` | Nothing |
+| A failed migration can leave half of itself behind, or no version running | [Tool Tracker L-046](https://github.com/WB-DevWorld/Tool-Tracker/blob/main/docs/knowledge/LESSONS_LEARNED.md#l-046-rehearse-the-release-whose-migration-fails), AccessLobby 93 | **VERIFIED 26 December, not here,** see the row on a failed step of a release above | Rehearse it once with a migration that fails |
+| An order's "last changed" does not move when it is paid | [CETECH shop](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#an-orders-last-change-didnt-move-when-it-was-paid) | **VERIFIED 27 December, not here.** Matlao asks Medusa for each open order by its own number and never by date | Nothing |
+| Medusa leaves the goods of a fulfilment out, without an error | [CETECH shop](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#a-pretend-answer-that-was-kinder-than-the-real-one) | **VERIFIED 27 December, not used here.** Matlao reads only whether a fulfilment was cancelled and the last day to collect | Nothing |
+| Choose first and limit afterwards; a number is a promise | [ERPNext L-98](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | **VERIFIED 27 December for the shop's staff lists:** the database chooses what waits and counts all of it, then shows the first 100 | Nothing |
+| Throw the answer away, not the request, and press again | [CETECH shop](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#try-again-after-a-lost-answer) | **Read on 27 December, not tried.** Posts, comments, questions, bookings and reports carry a repeat number. Paying for promotions asks the server first. A second top-up replaces the first. Only the contact form can be sent twice | Give the contact form a repeat number when it is next changed |
+| One build mark for every version keeps old pages in the browser | [ERPNext L-80](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | **VERIFIED 27 December, not here.** File names change with their content, and the worker keeps no pages | Nothing |
 | A customer can pay for a bag that changed in another tab | [Storefront](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#a-customer-can-pay-for-a-basket-that-has-changed) | **To do** | Try it on staging with two tabs, before payments open |
 | Two choices of one product can sell the same stock twice | [Storefront](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#packs-and-single-pieces-can-sell-the-same-stock-twice) | **To do.** Only for products sold both as packs and as single pieces | Test before such products are sent to Matlao |
 | Compare the price with the one on the screen | [Delivery Engine 59](https://github.com/WB-DevWorld/cetech-woocommerce-delivery-engine/blob/batch/m3-m8-2026-11/LESSONS_LEARNED.md#59-compare-a-price-with-what-is-on-screen-not-only-with-what-was-seen-first) | **To do** for delivery prices. Known for sponsorships (TD-22) | Try a delivery price that changes and changes back |

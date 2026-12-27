@@ -21,6 +21,19 @@ test('a guest finds a maker by style and place, and opens their work', async ({ 
   await expect(page.getByRole('main').getByText(maker.service)).toBeVisible();
 });
 
+// Someone who comes back has the app's own worker, which passes on every page they open. The other journeys block it.
+test('an old link opens at its readable address, also for a visitor who comes back', async ({ browser, contextOptions, maker }) => {
+  const context = await browser.newContext({ ...contextOptions, serviceWorkers: 'allow' });
+  const page = await context.newPage();
+  for (const visit of ['first', 'later']) {
+    await page.goto('/post/?id=' + maker.postId);
+    await expect(page.getByRole('heading', { name: maker.title, level: 1 }), visit).toBeVisible();
+    await expect(page, visit).toHaveURL(/\/looks\//);
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  }
+  await context.close();
+});
+
 // On a weak connection one request can get lost. It must never cost the visitor the post (M-180).
 test('a post stays when an extra part of the page does not load', async ({ page, maker }) => {
   let lost = 0;

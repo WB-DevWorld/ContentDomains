@@ -46,7 +46,8 @@ let stopping = false;
 const children = [
   ['api', root + 'apps/api', ['dist/main.js'], server],
   ['worker', root + 'apps/api', ['dist/worker.js'], server],
-  ['web', standalone, ['server.js'], { ...base, NODE_ENV: 'production', PORT: String(WEB_PORT), HOSTNAME: '127.0.0.1' }],
+  // As ops/compose.yml: without the API's address the pages would come without their content (M-175).
+  ['web', standalone, ['server.js'], { ...base, NODE_ENV: 'production', PORT: String(WEB_PORT), HOSTNAME: '127.0.0.1', INTERNAL_API_ORIGIN: `http://127.0.0.1:${API_PORT}` }],
 ].map(([name, cwd, args, env]) => {
   const child = spawn(process.execPath, args, { cwd, env, stdio: 'inherit' });
   child.on('exit', code => { if (!stopping) { process.stderr.write(`The ${name} stopped (${code}).\n`); stop(1); } });

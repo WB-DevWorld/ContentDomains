@@ -2525,3 +2525,12 @@ The owner asked for everything that does not need them to be finished. These are
 - **One short list, no package.** Robots name themselves in few ways, and a wrong match would lose a real person: CUBOT phones and the browsers inside Facebook, Instagram and TikTok are tested as people. A robot posing as a browser is not recognised: it still counts, once per visitor and product in 30 minutes.
 - **Asked to stay off.** `robots.txt` closes only `/api/out/`, and those links carry `nofollow`. Pages stay open so that a crawler can read their noindex (M-146).
 - **Not changed.** Numbers already recorded are kept as they are. No limit on page visits was added; the owner left that out for now.
+
+### M-175 addendum · 27 December 2026 · Old links also forward for people who come back
+
+**Authority:** a fault found in the daily look at other teams' lessons. A repair within M-175, no new rule.
+
+- **What was wrong.** `/post/?id=` and `/profile/?id=` send a public page on to its readable address when somebody opens it, not when they move inside the app. The two were told apart by the header `Sec-Fetch-Dest`. From the second visit on, the app's own worker passes an opened page on, and Chromium then sends the same value for both. The page opened, at its old address.
+- **Decision.** `Sec-Fetch-Mode: navigate` also counts as opening a page. Moves inside the app never send it.
+- **The journeys now give the web app the API's address, as `ops/compose.yml` does.** Without it no journey saw the pages that the server makes. One new journey opens an old link twice, the second time with the worker in charge. It failed on the second visit before the repair.
+- **Not looked at:** Safari and Firefox.
