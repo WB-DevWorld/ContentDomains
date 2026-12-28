@@ -216,6 +216,7 @@ test('the download includes shop orders and paid campaigns; the purge keeps mone
   const checked = await order('awaiting-payment', 'pickup', 'The desk', false);
   await sql.query("UPDATE shop_orders SET payment_method='momo',momo_submitted_at=now() WHERE id=$1", [checked]);
   await sql.query("UPDATE shop_orders SET contact_phone='+233241234567',delivery_address='16 Done Lane' WHERE id=ANY($1::uuid[])", [[unpaid, open, done]]);
+  await sql.query("UPDATE shop_orders SET delivery_option='delivery-next-day',goods_paid_at='2026-12-28T10:00:00Z',delivery_terms=$2::jsonb WHERE id=$1", [open, JSON.stringify({ orderBy: '17:00', freeBefore: null, countedFrom: 'payment', closedWeekdays: [0], closed: [], open: [], timezone: 'Africa/Accra' })]);
   const campaign = async (payer: typeof buyer, postId: string, creator: typeof buyer, status: string, paid: boolean, extra: Record<string, unknown> = {}) => {
     const id = randomUUID();
     const values: Record<string, unknown> = {
@@ -250,6 +251,8 @@ test('the download includes shop orders and paid campaigns; the purge keeps mone
   assert.equal(shown.stage, 'ready-to-dispatch');
   assert.equal(shown.lines[0].quantity, 2);
   assert.ok(shown.goodsPaidAt && shown.createdAt);
+  assert.equal(shown.promisedDay, '2026-12-29'); assert.ok(!('delivery_terms' in shown));
+  assert.equal(exported.shopOrders.find((o: any) => o.id === unpaid).promisedDay, null);
   const run = exported.promotionCampaigns.find((c: any) => c.id === running);
   assert.deepEqual([run.postId, run.ownPost, run.status, run.country, run.budgetMinor, run.impressions, run.clicks, run.spentMicros], [otherPost, false, 'active', 'GH', 1500, 1, 1, 60000]);
   const settledView = exported.promotionCampaigns.find((c: any) => c.id === finished);

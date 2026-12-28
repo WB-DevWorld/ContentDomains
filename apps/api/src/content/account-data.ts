@@ -1,6 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { onlyLooks } from './whatsapp.js';
 import { loadWalletSettings, walletBalance, walletCredit, walletDebit } from '../wallet/wallet-ledger.js';
+import { promisedDay } from '../shop/promised-day.js';
 import { DELETED_NAME, eraseAccountText } from './erase-text.js';
 
 /** The wallet balance, or null before migration 0059 (M-100). */
@@ -97,10 +98,11 @@ export class AccountDataService {
     // M-079: the member's shop orders and the campaigns they paid for. Payment links, order
     // keys and internal WooCommerce addresses are left out; the WooCommerce order number is
     // the one on the member's receipt.
-    const shopOrders = await q(`SELECT id,stage,method,country,area,delivery_address AS "deliveryAddress",contact_phone AS "contactPhone",contact_whatsapp AS "contactWhatsapp",delivery_option_name AS "deliveryOption",payment_method AS "paymentMethod",momo_submitted_at AS "momoProofSentAt",ready_at AS "readyAt",delivered_at AS "deliveredAt",refunded_total::float8 AS "refunded",lines,goods_total::float8 AS "goodsTotal",delivery_quote::float8 AS "deliveryQuote",
+    const shopOrders = (await q(`SELECT id,stage,method,country,area,delivery_address AS "deliveryAddress",contact_phone AS "contactPhone",contact_whatsapp AS "contactWhatsapp",delivery_option_name AS "deliveryOption",payment_method AS "paymentMethod",momo_submitted_at AS "momoProofSentAt",ready_at AS "readyAt",delivered_at AS "deliveredAt",refunded_total::float8 AS "refunded",lines,goods_total::float8 AS "goodsTotal",delivery_quote::float8 AS "deliveryQuote",
         refund_amount::float8 AS "refundAmount",currency,simulated,goods_woo_order_id::text AS "wooOrderNumber",goods_paid_at AS "goodsPaidAt",
-        delivery_paid_at AS "deliveryPaidAt",note,created_at AS "createdAt",updated_at AS "updatedAt"
-      FROM shop_orders WHERE account_id=$1 ORDER BY created_at`);
+        delivery_paid_at AS "deliveryPaidAt",note,created_at AS "createdAt",updated_at AS "updatedAt",delivery_option,delivery_terms
+      FROM shop_orders WHERE account_id=$1 ORDER BY created_at`)).map(({ delivery_option, delivery_terms, ...order }: any) => ({
+      ...order, promisedDay: promisedDay({ delivery_option, delivery_terms, delivery_quote: order.deliveryQuote, goods_paid_at: order.goodsPaidAt, created_at: order.createdAt }) }));
     const campaigns = await q(`SELECT c.id,c.post_id AS "postId",(c.creator_account_id=c.payer_account_id) AS "ownPost",c.status,c.country,pl.name AS place,
         o.name AS "promotedOffering",c.currency,c.budget_minor::float8 AS "budgetMinor",c.guaranteed_impressions AS "guaranteedImpressions",
         c.delivery_days AS "deliveryDays",c.simulated,c.created_at AS "createdAt",c.paid_at AS "paidAt",c.starts_at AS "startsAt",c.ends_at AS "endsAt",

@@ -47,7 +47,7 @@ const KEPT: [reason: string, columns: string][] = [
   ['Staff notes: what was asked and decided, and why',
     'staff_requests: decision_note reason; bookings: staff_note; featured_members: created_by'],
   ['Orders: what was bought and where a still open delivery goes',
-    'shop_orders: area company delivery_option delivery_option_name delivery_payment_url goods_payment_url lines medusa_cart_id medusa_order_id payment_refusal store woo_synced_stage; shop_store_charges: currency note reference store_key; shop_store_conversions: currency external_order store_key; shop_store_terms: currency store_key tracking_token_hash'],
+    'shop_orders: area company delivery_option delivery_option_name delivery_payment_url delivery_terms goods_payment_url lines medusa_cart_id medusa_order_id payment_refusal store woo_synced_stage; shop_store_charges: currency note reference store_key; shop_store_conversions: currency external_order store_key; shop_store_terms: currency store_key tracking_token_hash'],
   ['Until it is finished: the address of a paid order still on its way, and a booking in dispute',
     'shop_orders: contact_phone contact_whatsapp delivery_address note; bookings: dispute_note'],
   ['An invoice that was paid stays as it was issued, without the email address',

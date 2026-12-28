@@ -419,7 +419,7 @@ deactivates or restores the account of someone on staff (403, M-193).
 GET /me/export returns the member's own data as JSON (M-063): account, collections,
 posts (with private notes), media list, comments, likes, saved, following (names),
 followerCount, blocked, offerings, enquiryMessages, reports, notifications, and
-(M-079) shopOrders (lines, totals, stages, dates, WooCommerce order number; no payment
+(M-079) shopOrders (lines, totals, stages, dates, promisedDay, WooCommerce order number; no payment
 links) and promotionCampaigns the member paid for (post, targeting, budget, status,
 delivery totals, refund outcome). Commerce events are counts only and not exported.
 It also carries (EA-054) bookings {asClient (with the member's own note), asSeller (paid
@@ -1105,7 +1105,7 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 | `GET /api/admin/shop/orders/:id?show=` | Staff with `shop.orders` | M-185: `{order, history: [{at, action, to, by, self}], next, medusa: {order, momo} or null}`. `next` is the next order with a task, of the kind in `show` first. |
 | `POST /api/admin/shop/orders/:id/steps` `{action, amount?}` | Admin, CSRF | `issue-quote` with an amount (also from `quote-expired`; valid for `quoteValidityHours`), `dispatch`, `collected`, and `confirm-refund` for simulated orders. |
 
-M-151: for a connected Medusa store, `POST /api/shop/checkout` also takes `deliveryOption` (a `code` from `checkout-options`), `deliveryPrice` and `total` (the prices the member saw), `deliveryDay` (the day the member saw) and `payment` (`momo`, or Paystack when absent). 409 with the bag kept when the choice is gone, its price or its day moved, or another MoMo order is still unpaid. The same 409 carries Medusa's own sentence when it refuses manual MoMo for this basket or person (CETECH_Medusa CM-045: at most 10 pieces of one product, one unpaid MoMo order for each email or phone); the member can pay the same bag with Paystack. Orders add `deliveryOption` `{code,name}`, `payment`, `momoExpiresAt` and `momoSubmittedAt`.
+M-151: for a connected Medusa store, `POST /api/shop/checkout` also takes `deliveryOption` (a `code` from `checkout-options`), `deliveryPrice` and `total` (the prices the member saw), `deliveryDay` (the day the member saw) and `payment` (`momo`, or Paystack when absent). 409 with the bag kept when the choice is gone, its price or its day moved, or another MoMo order is still unpaid. The same 409 carries Medusa's own sentence when it refuses manual MoMo for this basket or person (CETECH_Medusa CM-045: at most 10 pieces of one product, one unpaid MoMo order for each email or phone); the member can pay the same bag with Paystack. Orders add `deliveryOption` `{code,name}`, `due` `{date, words, passed}` (the promised day of a paid same-day or next-day delivery that is still to come, counted from the payment with the terms kept at checkout, migration 0142; `words` is "today, …", "tomorrow, …" or "on …", `passed` is true from the day after; otherwise null; member and staff orders alike), `payment`, `momoExpiresAt` and `momoSubmittedAt`.
 
 M-178: for a connected Medusa store, `POST /api/shop/checkout` takes an optional `whatsapp` for a delivery (a pickup's `phone` already is one; 400 when it is not a number) and `saveWhatsapp: true` to keep it in the account. Orders add `whatsapp` for the member and staff.
 

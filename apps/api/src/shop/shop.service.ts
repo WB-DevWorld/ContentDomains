@@ -12,6 +12,7 @@ import type { CommerceEvents } from '../commerce/commerce-events.js';
 import { plainText } from './plain-text.js';
 import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaLineAmounts, medusaStoreKey, medusaVariantId, momoRefusal, isWarning, goodsGone, notSoldHere, productFromMedusa, type ShippingOption } from './medusa.js';
 import { DELIVERY_OPTION, deliveryKind, deliveryOptions, hasNamedDelivery, type DeliveryOption } from './delivery-options.js';
+import { dueDay } from './promised-day.js';
 import { MOMO_PROVIDER, momoView, parseMomoProof, type MedusaMomo, type MomoView } from './momo.js';
 import { StoreBilling } from './store-billing.js';
 import { parseDeliveryContact, parsePickupPhone, parseStationContact } from './delivery-contact.js';
@@ -115,7 +116,7 @@ type OrderRow = {
   contact_phone?: string | null; contact_whatsapp?: string | null; delivery_address?: string | null; ready_at?: Date | string | null; collect_by?: Date | string | null; delivered_at?: Date | string | null;
   refunded_total?: string | number; payment_refusal?: string | null; backend_checked_at?: Date | string | null;
   /** M-151 (migration 0119). */
-  delivery_option?: string | null; delivery_option_name?: string | null; payment_method?: 'paystack' | 'momo' | null; momo_expires_at?: Date | string | null; momo_submitted_at?: Date | string | null;
+  delivery_option?: string | null; delivery_option_name?: string | null; /** Migration 0142. */ delivery_terms?: unknown; payment_method?: 'paystack' | 'momo' | null; momo_expires_at?: Date | string | null; momo_submitted_at?: Date | string | null;
 };
 type StageEvent = { action?: string; to?: string; staff?: boolean; change?: string | null };
 type AdminOrderRow = OrderRow & { display_name: string; task: ShopTask | null };
@@ -1034,8 +1035,10 @@ export class ShopService implements OnApplicationBootstrap {
       // Medusa's prices win and are shown before payment, never hidden.
       const amounts = medusaLineAmounts(priced, prepared.lines.map((line) => ({ variantId: medusaVariantId(line.productId)!, quantity: line.quantity })), total - shipping);
       const lines = amounts ? prepared.lines.map((line) => { const amount = amounts.get(medusaVariantId(line.productId)!)!; return { ...line, unitPrice: round(amount / line.quantity), amount }; }) : prepared.lines;
-      await this.db.query('UPDATE shop_orders SET goods_total=$2,delivery_quote=$3,goods_payment_url=$4,delivery_option_name=$5,lines=$6::jsonb,updated_at=now() WHERE id=$1',
-        [prepared.id, round(total - shipping), round(shipping), momo ? null : url, delivery?.title ?? null, JSON.stringify(lines)]);
+      await this.db.query('UPDATE shop_orders SET goods_total=$2,delivery_quote=$3,goods_payment_url=$4,delivery_option_name=$5,lines=$6::jsonb,delivery_terms=$7::jsonb,updated_at=now() WHERE id=$1',
+        [prepared.id, round(total - shipping), round(shipping), momo ? null : url, delivery?.title ?? null, JSON.stringify(lines),
+          // Kept only when a day was named, so that the order can say the same day later.
+          delivery?.day ? JSON.stringify(option.terms) : null]);
       if (momo) {
         // M-151: the order is placed at once, so its goods are held; its payment is only promised,
         // never paid, until staff confirm it in Medusa.
@@ -1478,7 +1481,7 @@ export class ShopService implements OnApplicationBootstrap {
       // M-124: the order number the member quotes: Medusa's display_id once the order is placed.
       orderNumber: row.medusa_display_id ? String(row.medusa_display_id) : null,
       // M-151: the delivery choice by name, and how a MoMo payment stands. Empty on older orders.
-      deliveryOption: row.delivery_option_name ? { code: row.delivery_option ?? row.method, name: row.delivery_option_name } : null,
+      deliveryOption: row.delivery_option_name ? { code: row.delivery_option ?? row.method, name: row.delivery_option_name } : null, due: dueDay(row),
       payment: row.payment_method ?? null, momoExpiresAt: iso(row.momo_expires_at ?? null), momoSubmittedAt: iso(row.momo_submitted_at ?? null),
       amountDue: row.backend === 'medusa' ? round(Number(row.goods_total) + Number(row.delivery_quote ?? 0)) : Number(row.goods_total),
     };
@@ -1655,8 +1658,9 @@ export class ShopService implements OnApplicationBootstrap {
     const goods = round(Number(order.total) - Number(row.delivery_quote ?? 0));
     if ((order.currency_code ?? '').toLowerCase() !== 'ghs' || !Number.isFinite(goods) || goods <= 0) throw new ConflictException('The amount in Medusa cannot be used here. Refund this order in Medusa.');
     const to: Stage = row.method === 'pickup' ? 'pickup' : 'ready-to-dispatch';
+    // Staff continue it long after the member paid, and when that was is not known here: no day is counted from now.
     await this.db.transaction(async (client) => {
-      const moved = await client.query(`UPDATE shop_orders SET stage=$2,goods_total=$3,goods_paid_at=now()${to === 'ready-to-dispatch' ? ',delivery_paid_at=now()' : ''}${row.payment_method === 'momo' ? ',momo_captured_at=now()' : ''},note=NULL,version=version+1,updated_at=now()
+      const moved = await client.query(`UPDATE shop_orders SET stage=$2,goods_total=$3,goods_paid_at=now()${to === 'ready-to-dispatch' ? ',delivery_paid_at=now()' : ''}${row.payment_method === 'momo' ? ',momo_captured_at=now()' : ''},note=NULL,delivery_terms=NULL,version=version+1,updated_at=now()
         WHERE id=$1 AND stage='needs-review' AND version=$4 RETURNING id`, [row.id, to, goods, row.version]);
       if (!moved.rows.length) throw new ConflictException('The order has already moved to another stage.');
       await audit(client, account.identityId, row.account_id, 'shop.order_stage', { order: row.id, from: row.stage, to, action: 'resume', staff: true, goods, shown: Number(row.goods_total) });

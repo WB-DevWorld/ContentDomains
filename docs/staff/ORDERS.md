@@ -40,7 +40,11 @@ The shop team's [full MoMo guide](https://github.com/WB-DevWorld/CETECH_Medusa/b
 
 ## Delivery
 
-Matlao's order page does not show the promised day. Read it as the Delivery Date on the order in ERPNext. If it is not there, count from the time the payment was confirmed:
+The list and the order's page show the promised day of a same-day or next-day delivery: **Due today**, **Due tomorrow** or a date. **Late** means that the day has passed and the parcel is still here: send it first, and [tell the member](#it-will-be-late). The member reads the same day under Orders. The list stays in the order in which people bought, so look through it for what is due today.
+
+If the payment was confirmed a few minutes before the hour in the table, Matlao can show one day too late, because it reads the payment a little later. Then the Delivery Date on the order in ERPNext counts.
+
+No day is shown for a bus station, for an order that was continued after **Needs a decision**, for older orders, or when the shop did not send its closed days. Then read the Delivery Date in ERPNext, or count from the time the payment was confirmed:
 
 | Choice | When it goes |
 | --- | --- |

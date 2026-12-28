@@ -30,6 +30,17 @@ export function deliveryTerms(metadata: unknown): DeliveryTerms | null {
   return { orderBy, freeBefore, countedFrom, closedWeekdays: weekdays.map((day) => WEEKDAYS.indexOf(day as string)), closed: closedDaysOrUnknown(metadata), open: openDays(metadata), timezone };
 }
 
+/** Terms an order kept (as deliveryTerms gave them), read as strictly as Medusa's own, or null. */
+export function storedTerms(value: unknown): DeliveryTerms | null {
+  if (!value || typeof value !== 'object') return null;
+  const { orderBy, freeBefore, countedFrom, closedWeekdays, closed, open, timezone } = value as Record<string, unknown>;
+  const days = (list: unknown) => Array.isArray(list) ? list.map((date) => ({ date })) : list;
+  return deliveryTerms({ cetech_delivery: { order_by: orderBy, free_before: freeBefore, counted_from: countedFrom, timezone: timezone ?? null,
+    closed_weekdays: Array.isArray(closedWeekdays) ? closedWeekdays.map((day) => WEEKDAYS[day]) : null, closed: days(closed), open: days(open) } });
+}
+/** The date it is now where the shop is, YYYY-MM-DD. */
+export const today = (terms: DeliveryTerms, now = new Date()): string | null => clock(terms.timezone, now)?.date ?? null;
+
 /** The date and the time of day in the shop's own time zone; null for a zone that does not exist. */
 function clock(timeZone: string, now: Date): { date: string; time: string } | null {
   try {

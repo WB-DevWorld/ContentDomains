@@ -2765,3 +2765,16 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **The second file copy is one command** that asks for the bucket's key on the server itself. RECOMMENDED: only for matlao.com, because staging holds test data.
 - **Small repairs from a security review the same day:** only an account named in main's `CODEOWNERS` gives the owner's approval; a dependency bot skips the second review only while every commit is its own and signed; the backup script keeps the store's keys in a root-only file; and `check-env --production` asks for the two Cloudflare values when R2 is used, so that a removed photo also leaves the cache. A release of matlao.com stops at that check when one is missing.
 - **Evidence.** `apps/api/test/alerts.test.ts`, `scripts/test/operations.test.mjs`, `governance.test.mjs`, `production.test.mjs`, and the whole rehearsal with real containers on one computer. Nothing was run on a server.
+
+### M-151 addendum · 28 December 2026 · An order says the day it was promised for
+
+**Why:** members read the day before paying, but nobody could read it afterwards. Staff had to look it up in ERPNext, and the member's order did not say it. How is the agent's choice and open to change.
+
+- **The terms are kept, not the day.** At checkout the order stores the hour, weekdays, closed and opened days and time zone as they stood (`shop_orders.delivery_terms`, migration 0142), only when a day was named to the member. The day is counted when it is read, from the payment, or from the order if the shop's terms say so. A day stored at checkout would be wrong for everybody who pays after the hour. A holiday added later does not move a promise already made.
+- **Shown only for paid goods that are still to come** (to send, or sent and not recorded as delivered). Not before the payment, also when the terms count from the order, because nothing is sent unpaid. Not while a person checks the order, and not after arrival, cancellation or refund. Stored terms that cannot be read show nothing.
+- **Words.** Staff: "Due today, …"; "Late: was due on …" while the parcel is still here; "Was due on …, not recorded as delivered" once it left, because it may have arrived. Member: "It should arrive tomorrow, …", and after the day only "It was due on …", above the line that says whom to contact.
+- **An order that staff continue after "Needs a decision" drops its terms.** Its payment moment is then the moment staff pressed, and a day counted from that would be later than the one promised.
+- **Known limit.** `goods_paid_at` is when Matlao saw the payment, not the second it was made. For manual MoMo that is up to some minutes after staff confirm it in Medusa. A payment confirmed just before the hour can therefore show one day later than ERPNext. The staff guide says so. Reading the time of the payment from Medusa would close it.
+- **WooCommerce orders** have no such terms and show nothing.
+- **The list to send keeps its order,** longest waiting first. It is cut at 100 in the database, which does not know the day, and "Next" on an order's page follows the same order. The day stands in each row instead.
+- **The member's download** has the day as `promisedDay`.

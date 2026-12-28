@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ANSWER_EFFECT, SHOWS, eventWords, numberDoubt, orderName, orderPath, orderSteps, ordersPath, orderWork, pressFailed, requestWork, standing, type AdminOrder } from "../src/features/connected/shop-work.ts";
+import { ANSWER_EFFECT, SHOWS, dueWords, eventWords, numberDoubt, orderName, orderPath, orderSteps, ordersPath, orderWork, pressFailed, requestWork, standing, type AdminOrder } from "../src/features/connected/shop-work.ts";
+import { dueText } from "../src/features/connected/shop-journey.ts";
 
 // M-185: every order says where it stands, what to do now and what a press does.
 const order = (more: Partial<AdminOrder>): AdminOrder => ({
@@ -91,4 +92,14 @@ test("the Shop page has four parts, each with its own address", () => {
   const hub = readFileSync(new URL("../src/features/connected/AdminHub.tsx", import.meta.url), "utf8");
   for (const part of ["", "requests/", "hidden/", "settings/"]) { assert.ok(hub.includes(`href: "/admin/shop/${part}"`), part); assert.ok(existsSync(new URL(`../src/app/admin/shop/${part}page.tsx`, import.meta.url)), part); }
   assert.match(hub, /settings\/", label: "Settings", admin: true/);
+});
+
+test("the promised day: late only while the parcel is still here, and never promised again once it passed", () => {
+  const due = { date: "2026-12-29", words: "tomorrow, Tuesday 29 December", passed: false };
+  const over = { date: "2026-12-29", words: "on Tuesday 29 December", passed: true };
+  assert.equal(dueWords(order({ due })), "Due tomorrow, Tuesday 29 December");
+  assert.equal(dueWords(order({ due: over })), "Late: was due on Tuesday 29 December");
+  assert.equal(dueWords(order({ due: over, stage: "dispatched" })), "Was due on Tuesday 29 December, not recorded as delivered");
+  assert.equal(dueWords(order({ due: null })), ""); assert.equal(dueWords(order({})), "");
+  assert.equal(dueText(due), "It should arrive tomorrow, Tuesday 29 December."); assert.equal(dueText(over), "It was due on Tuesday 29 December.");
 });

@@ -9,7 +9,8 @@ import { ShopService } from '../dist/shop/shop.service.js';
 import { deliveryOptions } from '../dist/shop/delivery-options.js';
 import { medusaLineAmounts } from '../dist/shop/medusa.js';
 import { closedDays, closedDaysOrUnknown, closedNotice, soonClosed, withoutClosed } from '../dist/shop/delivery-closed.js';
-import { arrivalWords, deliveryDay, deliveryTerms } from '../dist/shop/delivery-day.js';
+import { arrivalWords, deliveryDay, deliveryTerms, storedTerms } from '../dist/shop/delivery-day.js';
+import { dueDay, promisedDay } from '../dist/shop/promised-day.js';
 import { parseMomoProof } from '../dist/shop/momo.js';
 
 // M-151: Medusa's delivery choices in Matlao's bag, and "Pay with MoMo on your phone". The rule
@@ -335,6 +336,67 @@ test('the day the member saw is checked before paying, and an order is never ref
   assert.equal((await shop.checkout(who, { ...same, deliveryOption: 'delivery-next-day', deliveryPrice: 50, deliveryDay: next.day })).goodsPaymentUrl, 'https://checkout.paystack.com/x');
   await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'");
   assert.equal((await shop.checkout(await buyer(), { ...same, deliveryOption: 'delivery-next-day', deliveryPrice: 50 })).goodsPaymentUrl, 'https://checkout.paystack.com/x');
+});
+
+// A paid next-day order as the database gives it back.
+const kept = (values: object = {}, more: object = {}) => ({ stage: 'ready-to-dispatch', delivery_option: 'delivery-next-day', delivery_quote: '50.00', created_at: '2026-12-28T09:00:00Z', goods_paid_at: '2026-12-28T16:59:00Z', delivered_at: null, delivery_terms: { ...JSON.parse(JSON.stringify(terms(NEXT))), ...values }, ...more });
+test('an order says the day it was promised for, counted from the moment that counts', () => {
+  assert.equal(promisedDay(kept()), '2026-12-29');
+  assert.equal(promisedDay(kept({}, { goods_paid_at: '2026-12-28T17:01:00Z' })), '2026-12-30', 'paid after the hour');
+  assert.equal(promisedDay(kept({}, { goods_paid_at: new Date('2026-12-28T17:01:00Z') })), '2026-12-30', 'a date as pg gives it');
+  assert.equal(promisedDay(kept({}, { goods_paid_at: null })), null, 'not paid yet');
+  assert.equal(promisedDay(kept({ countedFrom: 'order' }, { goods_paid_at: '2026-12-28T20:00:00Z' })), '2026-12-29', 'counted from the order');
+  assert.equal(promisedDay(kept({ closed: ['2026-12-29'], open: [] })), '2026-12-30');
+  // Same-day: free delivery has the earlier hour.
+  const same = (quote: string) => promisedDay(kept(JSON.parse(JSON.stringify(terms(SAME))), { delivery_option: 'delivery-same-day', delivery_quote: quote, goods_paid_at: '2026-12-28T14:00:00Z' }));
+  assert.equal(same('80.00'), '2026-12-28'); assert.equal(same('0.00'), '2026-12-29');
+  for (const option of ['delivery-station', 'delivery', 'pickup', null]) assert.equal(promisedDay(kept({}, { delivery_option: option })), null);
+});
+test('the day shows while the goods are still to come, in the shop’s own time', () => {
+  const at = (iso: string, more: object = {}, values: object = {}) => dueDay(kept(values, more), new Date(iso));
+  assert.deepEqual(at('2026-12-28T18:00:00Z'), { date: '2026-12-29', words: 'tomorrow, Tuesday 29 December', passed: false });
+  assert.deepEqual(at('2026-12-29T23:59:59Z'), { date: '2026-12-29', words: 'today, Tuesday 29 December', passed: false });
+  assert.deepEqual(at('2026-12-30T00:00:00Z'), { date: '2026-12-29', words: 'on Tuesday 29 December', passed: true });
+  assert.equal(at('2026-12-29T23:30:00Z', {}, { timezone: 'Africa/Lagos', orderBy: '18:00' })!.passed, true, 'already the next day there');
+  assert.ok(at('2026-12-28T18:00:00Z', { stage: 'dispatched' }));
+  assert.equal(at('2026-12-28T18:00:00Z', { stage: 'dispatched', delivered_at: '2026-12-28T17:30:00Z' }), null);
+  for (const stage of ['awaiting-payment', 'needs-review', 'refund-pending', 'refunded', 'cancelled', 'collected', 'pickup', 'awaiting-quote']) assert.equal(at('2026-12-28T18:00:00Z', { stage }), null, stage);
+});
+test('kept terms that cannot be read show nothing', () => {
+  assert.deepEqual(storedTerms(JSON.parse(JSON.stringify(terms(SAME)))), terms(SAME), 'what was kept is read back the same');
+  for (const bad of [undefined, null, 'x', 5, [], {}]) assert.equal(promisedDay(kept({}, { delivery_terms: bad })), null);
+  for (const bad of [{ orderBy: '5 pm' }, { freeBefore: 13 }, { countedFrom: 'today' }, { closedWeekdays: [7] }, { closedWeekdays: 'x' }, { closed: null }, { closed: ['1 January'] }, { closed: 'x' }, { open: ['x'] }, { open: {} }, { timezone: 'Mars/Base' }, { timezone: null }]) assert.equal(promisedDay(kept(bad)), null, JSON.stringify(bad));
+});
+
+test('checkout keeps the terms of a named day, and a MoMo order counts from the confirmation', async () => {
+  const open = { order_by: '23:59', counted_from: 'payment', closed_weekdays: [], closed: [], timezone: 'Africa/Accra' };
+  hours = { 'cb-delivery-next-day': open, 'cb-delivery-station': open };
+  const next = { ...same, deliveryOption: 'delivery-next-day', deliveryPrice: 50 };
+  const { who, id, order, m, o } = await momoOrder(next);
+  assert.deepEqual((await row(id)).delivery_terms, { orderBy: '23:59', freeBefore: null, countedFrom: 'payment', closedWeekdays: [], closed: [], open: [], timezone: 'Africa/Accra' });
+  assert.equal(order.due, null, 'nothing is promised before the payment is confirmed');
+  await sql.query("UPDATE shop_orders SET created_at=now()-interval '3 days' WHERE id=$1", [id]);
+  await shop.sendMomoProof(who, id, proof); assert.equal((await shop.order(who, id)).due, null);
+  m.status = 'confirmed'; o.payment_status = 'captured'; o.payment_collections = [{ captured_amount: 1050, refunded_amount: 0 }]; await shop.completeMedusa(id, true);
+  const paid = await row(id); const day = new Date(new Date(paid.goods_paid_at).getTime() + 86_400_000).toISOString().slice(0, 10);
+  assert.equal((await shop.order(who, id)).due.date, day, 'the day after the confirmation, not after the order');
+  assert.equal((await shop.bag(who)).orders[0].due.date, day);
+  const staff = await buyer(); await sql.query("INSERT INTO staff_roles(identity_id,role,granted_by) VALUES($1,'admin',$1)", [staff.identityId]);
+  assert.equal((await shop.adminOrder(staff, id)).order.due.date, day);
+  assert.equal((await shop.adminOrders(staff, { show: 'send' })).orders.find((x: any) => x.id === id).due.date, day);
+  // No day was named, so none is kept: a bus station, and a shop that does not send its closed days.
+  const stationOrder = await shop.checkout(await buyer(), { ...station, deliveryPrice: 30 }); assert.equal((await row(stationOrder.id)).delivery_terms, null);
+  const { closed: _, ...unsaid } = open; hours = { 'cb-delivery-next-day': unsaid };
+  const plain = await shop.checkout(await buyer(), next); assert.equal((await row(plain.id)).delivery_terms, null);
+});
+
+test('an order that staff continue after a check names no day, because when it was paid is not known', async () => {
+  hours = { 'cb-delivery-next-day': { ...NEXT, closed_weekdays: [] } };
+  const { id, m, o } = await momoOrder({ ...same, deliveryOption: 'delivery-next-day', deliveryPrice: 50 });
+  assert.ok((await row(id)).delivery_terms); m.status = 'confirmed'; await confirmedForMinutes(id);
+  o.payment_collections = [{ captured_amount: 1050, refunded_amount: 0 }];
+  const staff = await buyer(); await sql.query("INSERT INTO staff_roles(identity_id,role,granted_by) VALUES($1,'admin',$1)", [staff.identityId]);
+  const order = await shop.act(staff, id, { action: 'resume' }, true); assert.equal(order.stage, 'ready-to-dispatch'); assert.equal(order.due, null);
 });
 
 test('a closed day further than a week ahead stays in the shop’s words', () => {

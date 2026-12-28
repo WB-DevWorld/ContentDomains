@@ -147,6 +147,7 @@
 .as-list a:focus { outline: 2px solid var(--plum); outline-offset: -2px; }
 .as-list strong { font-size: .88rem; }
 .as-list small { color: var(--muted); font-size: .76rem; }
+.as-list small b { color: var(--color-text-primary); }
 .as-task { justify-self: start; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--soft-plum); color: var(--plum); font-size: .76rem; font-weight: 680; }
 .as-task.is-quiet { background: var(--color-bg-subtle); color: var(--color-text-secondary); }
 @media (min-width: 834px) {

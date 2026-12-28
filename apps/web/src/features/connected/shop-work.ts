@@ -1,10 +1,11 @@
 // What the shop's staff do next with an order (M-185), apart from React so tests import it. The server says
 // which task an order has (apps/api/src/shop/shop-work.ts); here are the words, the steps and the button.
+import type { DueDay } from "./shop-journey.ts";
 export type ShopTask = "person" | "momo" | "refund" | "quote" | "send" | "prepare";
 export type AdminOrder = {
   id: string; displayName: string; stage: string; task: ShopTask | null; method: string; area: string; lines: { title: string; quantity: number }[]; goods: number; currency: string;
   quote: number | null; quoteExpiresAt: string | null; amountDue: number; refund: number | null; refunded: number; simulated: boolean; note: string | null; createdAt: string; goodsPaidAt: string | null; backend: string; wooOrderId: number | null; orderNumber: string | null;
-  phone: string | null; whatsapp: string | null; address: string | null; readyAt: string | null; collectBy: string | null; deliveredAt: string | null; checkingPayment: boolean; paymentRefusal: string | null; payment: string | null; deliveryOption: { code: string; name: string } | null;
+  phone: string | null; whatsapp: string | null; address: string | null; readyAt: string | null; collectBy: string | null; deliveredAt: string | null; checkingPayment: boolean; paymentRefusal: string | null; payment: string | null; deliveryOption: { code: string; name: string } | null; due?: DueDay | null;
 };
 export type OrderEvent = { at: string; action: string | null; to: string | null; by: string | null; self: boolean };
 
@@ -31,6 +32,9 @@ export function orderPath(id: string, from: { show?: string | null; find?: strin
 
 const STAGE: Record<string, string> = { "awaiting-payment": "Waiting for payment", "awaiting-quote": "Needs a delivery price", "quote-ready": "Delivery price sent", "delivery-due": "Delivery payment due", "quote-expired": "Delivery price ran out", "ready-to-dispatch": "Paid, to send", dispatched: "Sent", pickup: "Paid, to pack", collected: "Collected", "refund-pending": "To refund", refunded: "Refunded", cancelled: "Cancelled", "needs-review": "Needs a decision" };
 export const standing = (order: Pick<AdminOrder, "task" | "stage" | "readyAt" | "deliveredAt">) => order.task ? TASKS[order.task] : order.stage === "pickup" ? TASKS.waiting : order.stage === "dispatched" && order.deliveredAt ? "Delivered" : STAGE[order.stage] ?? order.stage;
+
+/** The promised day as staff read it. A parcel that left is not called late: it may have arrived without anybody recording it. */
+export const dueWords = ({ due, stage }: Pick<AdminOrder, "due" | "stage">) => !due ? "" : !due.passed ? `Due ${due.words}` : stage === "dispatched" ? `Was due ${due.words}, not recorded as delivered` : `Late: was due ${due.words}`;
 
 export type Step = { label: string; state: "done" | "now" | "later" };
 /** The whole way of an order, by name, and where it is on it. */
