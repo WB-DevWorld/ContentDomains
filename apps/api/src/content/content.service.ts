@@ -2036,8 +2036,8 @@ export class ContentService {
          AND ($6::text IS NULL OR p.style_category = $6)`;
     const newest = 'ORDER BY p.published_at DESC NULLS LAST, p.id DESC';
     const offers = 'FROM post_attachments pa JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts oa ON oa.id=o.account_id';
-    const offered = `pa.kind='own' AND pa.status='active' AND o.kind='service' AND o.status='active' AND o.flagged_at IS NULL
-             AND matlao_service_shown(oa.plan,o.id,o.account_id)${withinTerms(match.terms)}`;
+    const priced = `pa.kind='own' AND pa.status='active' AND o.kind='service' AND o.status='active' AND o.flagged_at IS NULL${withinTerms(match.terms)}`;
+    const shown = 'matlao_service_shown(oa.plan,o.id,o.account_id)';
     const terms = hasTerms(match.terms);
     const words = match.text === undefined ? 'true' : this.wordConditions(match, values);
     if (!words) return [];
@@ -2050,15 +2050,20 @@ export class ContentService {
          FROM posts p WHERE ${seen} ${newest} LIMIT ${SEARCH_WINDOW}),
        found AS (
          SELECT p.id, p.published_at FROM newest p
-         WHERE ${words}${terms ? ` AND EXISTS (SELECT 1 ${offers} WHERE pa.post_id=p.id AND ${offered} OFFSET 0)` : ''} ${newest} LIMIT ${take})
+         WHERE ${words}${terms ? ` AND EXISTS (SELECT 1 ${offers} WHERE pa.post_id=p.id AND ${priced} AND ${shown} OFFSET 0)` : ''} ${newest} LIMIT ${take})
        SELECT p.id, looked.n AS looked FROM (SELECT count(*)::int AS n FROM newest) looked LEFT JOIN found p ON true ${newest}`, values);
     const ids = near.rows.flatMap((row) => (row.id ? [row.id] : []));
     if (ids.length >= enough || near.rows[0].looked < SEARCH_WINDOW) return ids;
-    // With a price or a visit the few services that meet it lead to their posts.
+    // With a price or a visit the services that meet it lead to their posts. Whether a service is
+    // shown is costly to tell, so it is asked last, newest post first, and only until the page is full.
     if (terms) {
       return (await this.db.query<{ id: string }>(
-        `WITH offered AS MATERIALIZED (SELECT DISTINCT pa.post_id ${offers} WHERE ${offered})
-         SELECT p.id FROM offered JOIN posts p ON p.id=offered.post_id WHERE ${seen} AND ${words} ${newest} LIMIT ${take}`, values)).rows.map((row) => row.id);
+        `WITH priced AS MATERIALIZED (SELECT pa.post_id, oa.plan, o.id, o.account_id ${offers} WHERE ${priced}),
+         matched AS MATERIALIZED (
+           SELECT p.id AS post_id, o.plan, o.id, o.account_id, row_number() OVER (${newest}) AS place
+           FROM priced o JOIN posts p ON p.id=o.post_id WHERE ${seen} AND ${words})
+         SELECT o.post_id AS id FROM (SELECT * FROM matched ORDER BY place OFFSET 0) o
+         WHERE matlao_service_shown(o.plan,o.id,o.account_id) ORDER BY o.place LIMIT ${take}`, values)).rows.map((row) => row.id);
     }
     // Walking on for a rare match could read the whole table, so the indexes are required here. The
     // memory keeps their answer exact, so no post is opened only to be checked again.

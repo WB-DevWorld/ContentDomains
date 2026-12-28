@@ -2562,7 +2562,8 @@ The owner asked for everything that does not need them to be finished. These are
 | Search "silk press" | 3.2 s | 0.06 s |
 | Search "braids osu" | 5.7 s | 0.13 s |
 | Search with five common words | failed after 15 s | 0.09 s |
-| Search with a highest price | 1.2 s | 0.04 s |
+| Search with a highest price only | 1.2 s | 0.04 s |
+| Search with a word, a place and a highest price (36 kinds tried) | 0.1 to 4.4 s | 0.06 to 0.6 s |
 | People by style, alone; answers a second when busy | 1.7 s; 2 | 0.08 s; 34 |
 | People by area | 1.5 s | 0.16 s |
 | People, answers a second when busy | 21 | 82 |
@@ -2572,7 +2573,7 @@ The owner asked for everything that does not need them to be finished. These are
 | Size of a search answer | 119 KB | 58 KB |
 
 - **The words of a post are kept with it.** `posts.search_words` is worked out by PostgreSQL from the caption, the article and, only when public, the transcript. Before, every check of every post worked them out again. An erased text takes its words along by itself.
-- **Search looks in the newest 2,000 posts first.** A full page from there is exact, because everything newer than its last post was seen. Otherwise every match is read through the indexes. Only a filter that leaves fewer than 2,000 posts, such as a subject with few posts, reads the table: about 0.13 s on the copy.
+- **Search looks in the newest 2,000 posts first.** A full page from there is exact, because everything newer than its last post was seen. Otherwise every match is read through the indexes. A filter that leaves few posts, such as a subject with few of them, still reads the table: 0.13 to 0.17 s on the copy. With a price, whether a service may be shown is asked last, because it is the costly part. One kind became slower: a rare word with a high price limit, from 0.1 to between 0.2 and 0.5 s.
 - **Accepted:** the list of places beside the results comes from the matches at hand, so on a very large Matlao any search that fills its page but has fewer than 100 matches among the newest 2,000 posts offers fewer places to filter by ("locs osu": 33 instead of 80). Posts, services and people are the same. With fewer than 2,000 posts nothing changes.
 - **People in two steps:** first who, then what is shown about these 40. Before, everything was worked out for everybody.
 - **Lists leave the article to the post page,** and a search answer no longer carries the same posts twice (`posts` beside `items`). No page of Matlao read either.
