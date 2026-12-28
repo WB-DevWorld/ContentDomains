@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { api, errorText } from "./api";
+import { api } from "./api";
+import { notAddedText } from "./shop-bag";
 import { useResource } from "./resource";
 import { shopProductPath } from "./page-paths";
 import { useSession } from "./session";
@@ -128,25 +129,26 @@ function ProductFor() {
   // M-182: what the shop does not have enough of can be asked for.
   const soldOut = product.stock <= 0 || Boolean(chosen && chosen.stock <= 0);
 
-  async function put(key: string, next: number, message: string, thenBag = false) {
+  /** Adds to what the bag holds now, which can be more than this page read when it opened (EA-191). */
+  async function put(key: string, more: number, message: string, thenBag = false) {
     if (busy) return;
     setStatus("");
     if (!session) {
-      if (!setGuestQuantity(key, next)) { setStatus("This device couldn’t keep your bag. Sign in to add things."); return; }
+      if (!setGuestQuantity(key, bagged(key) + more)) { setStatus("This device couldn’t keep your bag. Sign in to add things."); return; }
       if (thenBag) router.push("/shop/bag/"); else setStatus(message);
       return;
     }
     setBusy(true);
     try {
-      setBag(await api<Bag>("/api/shop/bag/" + encodeURIComponent(key), { method: "PUT", csrfToken: session.csrfToken, body: { quantity: next } }));
+      setBag(await api<Bag>("/api/shop/bag/" + encodeURIComponent(key), { method: "POST", csrfToken: session.csrfToken, body: { add: more } }));
       if (thenBag) { if (stillHere()) router.push("/shop/bag/"); return; }
       setStatus(message);
-    } catch (error) { setStatus(errorText(error)); }
+    } catch (error) { setStatus(notAddedText(error)); bagResource.reload(); }
     finally { setBusy(false); }
   }
   async function add(thenBag: boolean) {
     if (!product || !itemId) return;
-    await put(itemId, inBag + amount, `Added ${amount} × ${product.title}${chosen ? " (" + attributes.map(a => chosen.attributes[a.name]).join(", ") + ")" : ""} to your bag.`, thenBag);
+    await put(itemId, amount, `Added ${amount} × ${product.title}${chosen ? " (" + attributes.map(a => chosen.attributes[a.name]).join(", ") + ")" : ""} to your bag.`, thenBag);
     setQuantity(1);
   }
   async function share() {

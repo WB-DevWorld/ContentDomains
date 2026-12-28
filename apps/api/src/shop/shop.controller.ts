@@ -59,6 +59,11 @@ export class ShopController {
   @Put('shop/bag/:productId')
   async setQuantity(@Req() request: Request, @Param('productId') productId: string, @Body() body: unknown) { return this.shop.setQuantity(await this.auth.assertMutation(request), productId, body); }
 
+  /** M-144: adds to the bag, whatever number the page last saw. PUT sets a number. */
+  @Post('shop/bag/:productId')
+  @HttpCode(200)
+  async addToBag(@Req() request: Request, @Param('productId') productId: string, @Body() body: unknown) { return this.shop.addToBag(await this.auth.assertMutation(request), productId, body); }
+
   /** M-151: delivery choices, prices and payment methods for the bag's items from one shop. */
   @Get('shop/checkout-options')
   async checkoutOptions(@Req() request: Request, @Query('seller') seller?: string) { return this.shop.checkoutOptions(await this.auth.requireAccount(request), seller); }

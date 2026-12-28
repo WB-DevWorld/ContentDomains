@@ -381,6 +381,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/share/sitemap/:kind` | No member check | [share.controller.ts](../../apps/api/src/content/share.controller.ts) |
 | GET | `/api/shop` | No member check | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/shop/bag` | Signed in | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
+| POST | `/api/shop/bag/:productId` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | PUT | `/api/shop/bag/:productId` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | POST | `/api/shop/checkout` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/shop/checkout-options` | Signed in | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |

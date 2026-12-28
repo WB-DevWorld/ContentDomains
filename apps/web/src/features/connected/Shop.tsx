@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SignupConsent } from "./legal-links";
 import { signInPath, signupPath } from "./mode";
-import { api, errorText } from "./api";
+import { api, ApiError, errorText } from "./api";
+import { findPlaced, unanswered } from "./checkout-answer";
 import { useResource } from "./resource";
 import { useFirstPart } from "./first-data";
 import { SHOP_PATH } from "./page-paths";
@@ -12,6 +13,7 @@ import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { type Product, type External, type Catalog, type Line, type Order, type Bag, stageText, money, useMarket, writeMarket, permitted, externalFor, revealToast, flairocHref } from "./shop-catalog";
 import { useStillHere, useViewerKey } from "./use-viewer-key";
+import { notAddedText } from "./shop-bag";
 import { useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { useProductImpressions } from "./product-impressions";
@@ -177,6 +179,9 @@ function ShopFor({ view }: { view: ShopView }) {
   /** Paystack's page is opening. */
   const [leaving, setLeaving] = useState(false);
   const left = useRef(false);
+  /** The answer to "Pay now" never came, and what happened could not be read either (EA-190). */
+  const [doubt, setDoubt] = useState<{ look: () => Promise<void> } | null>(null);
+  const lostBefore = useRef(false);
   const billing = useBillingName();
   // M-117/M-124: a bag can hold items from several shops; one checkout covers one shop.
   const [seller, setSeller] = useState("");
@@ -355,6 +360,8 @@ function ShopFor({ view }: { view: ShopView }) {
     setStatus("Sign in to use your bag and see your orders.");
     return true;
   }
+  /** Adds to what the bag holds now; this page may have read it a while ago (EA-191). */
+  const addToBag = (product: Product) => api<Bag>(`/api/shop/bag/${encodeURIComponent(product.id)}`, { method: "POST", csrfToken: session!.csrfToken, body: { add: 1 } });
   const setQuantity = (id: string, quantity: number, message = "") => run(async () => {
     const next = await api<Bag>(`/api/shop/bag/${encodeURIComponent(id)}`, { method: "PUT", csrfToken: session!.csrfToken, body: { quantity } });
     setBag(next);
@@ -363,13 +370,12 @@ function ShopFor({ view }: { view: ShopView }) {
   /** From a shelf card: into the account's bag, or a visitor's bag on this device (M-144). */
   async function addOne(product: Product) {
     if (busy) return;
-    const quantity = inBagOf(product.id) + 1;
-    if (!session) { setAdded(setGuestQuantity(product.id, quantity) ? `${product.title} is in your bag.` : "This device couldn’t keep your bag. Sign in to add things."); return; }
+    if (!session) { setAdded(setGuestQuantity(product.id, inBagOf(product.id) + 1) ? `${product.title} is in your bag.` : "This device couldn’t keep your bag. Sign in to add things."); return; }
     setBusy(true); setAdded("");
     try {
-      setBag(await api<Bag>(`/api/shop/bag/${encodeURIComponent(product.id)}`, { method: "PUT", csrfToken: session.csrfToken, body: { quantity } }));
+      setBag(await addToBag(product));
       setAdded(`${product.title} is in your bag.`);
-    } catch (error) { setAdded(errorText(error)); }
+    } catch (error) { setAdded(notAddedText(error)); reloadBag(); }
     finally { setBusy(false); }
   }
   function removeLine(line: Line) {
@@ -380,6 +386,37 @@ function ShopFor({ view }: { view: ShopView }) {
     });
   }
   useGuestBagMove(bag, message => { setAdded(message); reloadBag(); });
+  function placed(order: Order) {
+    lostBefore.current = false;
+    setAccept(false); setDoubt(null);
+    // Placed, so the next order starts from this one, also when the member has left this page meanwhile.
+    if (readDelivery(owner)) clearDelivery();
+    if (!stillHere()) return;
+    const pay = payNow(order, due);
+    if (!pay) return router.push(order.payment === "momo" ? "/shop/pay/?order=" + order.id : "/shop/orders/?placed=1");
+    // The member has just agreed to this total, so nothing else stands before Paystack. Coming back lands on the order.
+    left.current = true; setLeaving(true);
+    history.replaceState(null, "", "/shop/orders/");
+    window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); }, { once: true });
+    location.assign(pay);
+  }
+  /** Whether the order was placed though its answer was lost: goes on with it, or says what is known. Never asks for a second payment. */
+  async function findOut(error: unknown) {
+    const known = new Set((bag?.orders ?? []).map(order => order.id));
+    const wanted = checkoutLines.map(({ productId, quantity }) => ({ productId, quantity }));
+    lostBefore.current = true;
+    const look = async (cause?: unknown) => {
+      setStatus("The connection was lost. Checking whether your order went through…");
+      const found = await findPlaced(() => api<Bag>("/api/shop/bag", { timeoutMs: 10_000 }), known, wanted, cause);
+      if (found.order) return placed(found.order);
+      if (!stillHere()) return;
+      if (!found.inBag) { setDoubt({ look: () => look() }); return; }
+      setDoubt(null);
+      reloadBag(); if (pricedNow) offerRead.reload();
+      throw cause instanceof ApiError && cause.status !== 0 ? cause : new Error("The connection was lost, and we see no new order. Your items are still in your bag and nothing was charged. You can try again.");
+    };
+    await look(error);
+  }
   async function checkout() {
     if (needSignIn()) return;
     await run(async () => {
@@ -387,19 +424,10 @@ function ShopFor({ view }: { view: ShopView }) {
       const bagSnapshot = JSON.stringify(checkoutLines.map(l => [l.productId, l.quantity, l.unitPrice]));
       const how = pricedNow ? { ...deliveryBody(choice!, details, offer?.goods ? goods + choice!.price : undefined), payment: payWith } : { method, country: destination, area, accept };
       try {
-        const order = await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, timeoutMs: 60_000, body: { ...how, market, seller: sellerGroup, bagSnapshot } });
-        setAccept(false);
-        // Placed, so the next order starts from this one, also when the member has left this page meanwhile.
-        if (readDelivery(owner)) clearDelivery();
-        if (!stillHere()) return;
-        const pay = payNow(order, due);
-        if (!pay) return router.push(order.payment === "momo" ? "/shop/pay/?order=" + order.id : "/shop/orders/?placed=1");
-        // The member has just agreed to this total, so nothing else stands before Paystack. Coming back lands on the order.
-        left.current = true; setLeaving(true);
-        history.replaceState(null, "", "/shop/orders/");
-        window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); }, { once: true });
-        location.assign(pay);
+        placed(await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, timeoutMs: 60_000, body: { ...how, market, seller: sellerGroup, bagSnapshot } }));
       } catch (error) {
+        // After a lost answer the order may be there all the same, and the next try is then refused for an empty bag.
+        if (unanswered(error) || lostBefore.current) return await findOut(error);
         // The items are back in the bag; its prices and choices may have changed.
         reloadBag(); if (pricedNow) offerRead.reload();
         throw error;
@@ -453,6 +481,7 @@ function ShopFor({ view }: { view: ShopView }) {
     return () => { window.clearTimeout(retry); window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
   }, [session, bag, bagResource]);
 
+  useEffect(() => { if (doubt) stepTitle.current?.focus(); }, [doubt]);
   const bagProblem = session && bagResource.error ? <Problem message={bagResource.error} retry={bagResource.reload} /> : null;
   const bagLoading = session && !bagResource.error && !bag;
   // Orders need only the bag, so they open even when the catalogue is slow or down.
@@ -525,12 +554,16 @@ function ShopFor({ view }: { view: ShopView }) {
     {at === "bag" ? <ShopBar current="bag" count={qty} /> : <CheckoutSteps at={at} go={go} />}
     {notes}
     <section id="ms-bag" className="ms-bag shp-bag" data-empty={!qty}>
-      <div className="ms-heading"><h1 ref={stepTitle} tabIndex={-1}>{CHECKOUT_STEPS.find(item => item.step === at)!.title}</h1>{at === "bag" && <small>{qty} {qty === 1 ? "item" : "items"}</small>}</div>
+      <div className="ms-heading"><h1 ref={stepTitle} tabIndex={-1}>{doubt ? "Did your order go through?" : CHECKOUT_STEPS.find(item => item.step === at)!.title}</h1>{at === "bag" && !doubt && <small>{qty} {qty === 1 ? "item" : "items"}</small>}</div>
       {session && removed && at === "bag" && <p className="shp-undo" role="status">{removed.title} was removed. <button type="button" className="ms-linkish" disabled={busy} onClick={() => void run(async () => {
         setBag(await api<Bag>(`/api/shop/bag/${encodeURIComponent(removed.id)}`, { method: "PUT", csrfToken: session!.csrfToken, body: { quantity: removed.quantity } }));
         setRemoved(null);
       })}>Undo</button></p>}
-      {!session ? sessionStatus === "expired" ? <div className="shp-empty"><h2>Sign in again to see your bag</h2><p>Your session ended. Everything in your bag is kept in your account.</p><a className="ms-primary" href={signInPath("/shop/bag/")}>Sign in</a></div> : guest ? <GuestBag lines={guestLines} products={data?.products ?? []} closed={data && !marketOpen ? countries[market] ?? market : ""} loading={!data} /> : <Loading text="Opening your bag…" /> : bagProblem ?? (bagLoading ? <Loading text="Opening your bag…" /> : !lines.length ? <EmptyBag /> : <>
+      {!session ? sessionStatus === "expired" ? <div className="shp-empty"><h2>Sign in again to see your bag</h2><p>Your session ended. Everything in your bag is kept in your account.</p><a className="ms-primary" href={signInPath("/shop/bag/")}>Sign in</a></div> : guest ? <GuestBag lines={guestLines} products={data?.products ?? []} closed={data && !marketOpen ? countries[market] ?? market : ""} loading={!data} /> : <Loading text="Opening your bag…" /> : doubt ? <div className="shp-empty">
+        <p>We lost the connection while you were ordering, so your order may already be placed. Please don’t order or pay again before you’ve looked.</p>
+        <Link className="ms-primary" href="/shop/orders/">See your orders</Link>
+        <button type="button" className="shp-quiet" disabled={busy} onClick={() => void run(doubt.look)}>{busy ? "Checking…" : "Check again"}</button>
+      </div> : bagProblem ?? (bagLoading ? <Loading text="Opening your bag…" /> : !lines.length ? <EmptyBag orders={Boolean(bag?.orders.length)} /> : <>
         <form ref={form} noValidate={pricedNow} className="shp-checkout" onSubmit={event => { event.preventDefault(); next(); }}>
           <div className="shp-checkout-main">
             {at === "bag" ? <>
@@ -594,7 +627,10 @@ function ShopFor({ view }: { view: ShopView }) {
             {at !== "bag" && soldBy && <p className="shp-side-items">{soldBy}</p>}
             <dl className="shp-summary">
               <div><dt>Items ({checkoutLines.reduce((sum, l) => sum + l.quantity, 0)})</dt><dd>{money(goods, payIn)}</dd></div>
-              {at !== "bag" && choice ? <>
+              {at === "delivery" && !pricedNow && method === "pickup" ? <>
+                <div><dt>Pickup</dt><dd>Free</dd></div>
+                <div data-total><dt>Total to pay</dt><dd>{money(due, payIn)}</dd></div>
+              </> : at !== "bag" && choice ? <>
                 <div><dt>{choice.method === "pickup" ? "Pickup" : "Delivery"}</dt><dd>{choice.price ? money(choice.price, payIn) : "Free"}</dd></div>
                 <div data-total><dt>Total to pay</dt><dd>{money(due, payIn)}</dd></div>
               </> : <div><dt>Delivery or pickup</dt><dd>{at === "bag" ? "Next step" : pricedNow ? "Not chosen yet" : "Quoted after"}</dd></div>}
@@ -602,7 +638,7 @@ function ShopFor({ view }: { view: ShopView }) {
             {paying && <PayingMeans />}
             <div className="shp-buybar shp-paybar">
               {paying && <p className="shp-paying shp-paybar-terms">By paying, you agree to the <a href="/shop/terms/" target="_blank" rel="noopener">Shop terms<span className="ms-sr"> (opens in a new tab)</span></a> and <a href="/shop/returns/" target="_blank" rel="noopener">returns policy<span className="ms-sr"> (opens in a new tab)</span></a>.</p>}
-              <span><small>{at !== "bag" && choice ? "Total to pay" : "Items"}</small><strong>{money(due, payIn)}</strong></span>
+              <span><small>{at !== "bag" && (choice || (!pricedNow && method === "pickup")) ? "Total to pay" : "Items"}</small><strong>{money(due, payIn)}</strong></span>
               <button type="submit" className="ms-primary" disabled={busy || leaving || unavailableLines || (at !== "bag" && pricedNow && !offer?.options.length) || (paying && (pricedNow ? offerRead.loading || !choice : !accept || (method === "delivery" && (!deliverable || area.trim().length < 2)))) || (paying && !simulated && !billing.ready && !billing.missing)}>
                 {at === "bag" ? "Check out" : !paying ? "Continue" : simulated ? "Simulate payment" : byMomo ? "Place order" : "Pay now"}
               </button>

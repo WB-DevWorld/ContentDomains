@@ -9,6 +9,7 @@ import { signInFor } from "./pending-action";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
+import { notAddedText } from "./shop-bag";
 import { useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
 import type { Bag, Product } from "./shop-catalog";
@@ -117,9 +118,9 @@ function SavedFor() {
     if (busy || !session) return;
     setBusy(true); say("");
     try {
-      setBag(await api<Bag>("/api/shop/bag/" + encodeURIComponent(product.id), { method: "PUT", csrfToken: session.csrfToken, body: { quantity: inBag(product.id) + 1 } }));
+      setBag(await api<Bag>("/api/shop/bag/" + encodeURIComponent(product.id), { method: "POST", csrfToken: session.csrfToken, body: { add: 1 } }));
       say(`${product.title} is in your bag.`);
-    } catch (error) { say(errorText(error)); }
+    } catch (error) { say(notAddedText(error)); bagResource.reload(); }
     finally { setBusy(false); }
   }
   async function remove(product: Product) {

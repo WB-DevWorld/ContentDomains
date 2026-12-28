@@ -200,6 +200,6 @@ export function GuestBag({ lines, products, closed, loading }: { lines: GuestLin
     </div>
   </>;
 }
-export function EmptyBag() {
-  return <div className="shp-empty"><Icon name="bag" size={30} /><h2>Your bag is empty</h2><p>Add something from the shelf and it waits for you here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>;
+export function EmptyBag({ orders = false }: { /** They have ordered before, perhaps a moment ago. */ orders?: boolean }) {
+  return <div className="shp-empty"><Icon name="bag" size={30} /><h2>Your bag is empty</h2><p>Add something from the shelf and it waits for you here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link>{orders && <Link className="shp-quiet" href="/shop/orders/">See your orders</Link>}</div>;
 }

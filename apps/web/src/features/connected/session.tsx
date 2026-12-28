@@ -5,7 +5,7 @@ import { api, ApiError, errorText } from "./api";
 import { parseSession, type Session } from "./contracts";
 import { passwordCheckPath, quietReturnPath, routeReturnTo, signInPath } from "./mode";
 import { useRouteReturn } from "./route-return";
-import { memberGone, memberHere } from "./member-device";
+import { memberGone, memberHere, memberUnsure } from "./member-device";
 import { GuestActions, guestPrompt } from "./guest-prompt";
 import {
   accountRecoveryView, createSessionMonitor, initialSessionState, isReauthenticationMessage,
@@ -92,6 +92,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // Before the pages hear of it: nothing of the member before may reach this one (EA-187).
         if (!next.checking && next.session) memberHere(next.session.user.id);
         else if (!next.checking && (next.status === "guest" || next.status === "expired")) memberGone();
+        else if (!next.checking) memberUnsure();
         setState(next);
         const pending = pendingSignIn.current;
         if (pending && next.status === "authenticated" && signInPart(next.session?.csrfToken) !== signInPart(pending.previousCsrf)) {

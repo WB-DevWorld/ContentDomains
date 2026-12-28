@@ -47,6 +47,7 @@ export const compareRaw = () => read(COMPARE_KEY);
 export const parseCompare = (raw: string): string[] => [...new Set(list(raw).filter((id): id is string => typeof id === "string" && ID.test(id)))].slice(0, COMPARE_LIMIT);
 /** Adds or removes one product. False when the list is full or this device cannot keep it. */
 export function setCompared(id: string, on: boolean): boolean {
+  beforeChange();
   const others = parseCompare(compareRaw()).filter(item => item !== id);
   if (on && others.length >= COMPARE_LIMIT) return false;
   return write(COMPARE_KEY, on ? [...others, id] : others);
@@ -56,8 +57,13 @@ export function subscribeShopLocal(refresh: () => void) {
   return () => { window.removeEventListener(SHOP_LOCAL_EVENT, refresh); window.removeEventListener("storage", refresh); };
 }
 
+/** Called just before a list changes, so that a member's lists can be told from what the next person picks (EA-187). */
+let beforeChange = () => {};
+export function onShopChange(call: () => void) { beforeChange = call; }
+
 /** Sets a guest line's quantity (0 removes it). False when this device cannot keep a bag. */
 export function setGuestQuantity(id: string, quantity: number): boolean {
+  beforeChange();
   const lines = parseGuestBag(guestBagRaw());
   const at = lines.findIndex(line => line.id === id);
   const next = Math.max(0, Math.min(MAX_QUANTITY, Math.floor(quantity)));
@@ -95,26 +101,33 @@ export function moveGuestBag(server: { productId: string; quantity: number; stoc
 export function clearShopLocal() { write(BAG_KEY, []); write(SEEN_KEY, []); write(COMPARE_KEY, []); }
 
 type ShopThings = { bag: GuestLine[]; seen: SeenProduct[]; compare: string[] };
-/** Takes a member's lists off the shop pages when their sign-in ends, to be put back for them alone (EA-187). */
-export function takeShopLocal(): ShopThings {
-  const things = { bag: parseGuestBag(guestBagRaw()), seen: parseSeen(seenRaw()), compare: parseCompare(compareRaw()) };
-  clearShopLocal();
-  return things;
+/** What a kept copy holds, checked again, since anything can stand in the browser's storage. */
+function things(kept: unknown): ShopThings {
+  const from = (kept && typeof kept === "object" ? kept : {}) as Partial<Record<keyof ShopThings, unknown>>;
+  const raw = (value: unknown) => JSON.stringify(value ?? []);
+  return { bag: parseGuestBag(raw(from.bag)), seen: parseSeen(raw(from.seen)), compare: parseCompare(raw(from.compare)) };
+}
+/** The lists as they are now. */
+export const shopLocal = (): ShopThings => ({ bag: parseGuestBag(guestBagRaw()), seen: parseSeen(seenRaw()), compare: parseCompare(compareRaw()) });
+/** Takes a member's lists off the shop pages (EA-187). What was picked on top of them stays: it is somebody else's. */
+export function takeOffShopLocal(theirs: unknown) {
+  const { bag, seen, compare } = things(theirs), now = shopLocal();
+  write(BAG_KEY, now.bag.map(line => ({ ...line, quantity: line.quantity - (bag.find(item => item.id === line.id)?.quantity ?? 0) })).filter(line => line.quantity > 0));
+  write(SEEN_KEY, now.seen.filter(item => !seen.some(other => other.id === item.id)));
+  write(COMPARE_KEY, now.compare.filter(id => !compare.includes(id)));
 }
 /** Puts them back, together with what was chosen meanwhile without signing in. */
-export function putBackShopLocal(things: unknown) {
-  const from = (things && typeof things === "object" ? things : {}) as Partial<Record<keyof ShopThings, unknown>>;
-  const raw = (value: unknown) => JSON.stringify(value ?? []);
-  const bag = parseGuestBag(raw(from.bag));
+export function putBackShopLocal(kept: unknown) {
+  const { bag, seen: before, compare: chosen } = things(kept);
   for (const line of parseGuestBag(guestBagRaw())) {
     const same = bag.find(item => item.id === line.id);
     if (same) same.quantity = Math.min(MAX_QUANTITY, same.quantity + line.quantity); else bag.push(line);
   }
   if (bag.length) write(BAG_KEY, bag.slice(0, GUEST_LINES));
   const now = parseSeen(seenRaw());
-  const seen = [...now, ...parseSeen(raw(from.seen)).filter(item => !now.some(other => other.id === item.id))];
+  const seen = [...now, ...before.filter(item => !now.some(other => other.id === item.id))];
   if (seen.length) write(SEEN_KEY, seen.slice(0, SEEN_LIMIT));
-  const compare = [...new Set([...parseCompare(raw(from.compare)), ...parseCompare(compareRaw())])];
+  const compare = [...new Set([...chosen, ...parseCompare(compareRaw())])];
   if (compare.length) write(COMPARE_KEY, compare.slice(0, COMPARE_LIMIT));
 }
 export function movedMessage(result: { moved: number; refused: number; kept: number }): string {
@@ -128,7 +141,8 @@ export function movedMessage(result: { moved: number; refused: number; kept: num
 
 /** Remembers a product the visitor opened, newest first. */
 export function rememberSeen(product: SeenProduct) {
+  beforeChange();
   const seen = parseSeen(seenRaw()).filter(item => item.id !== product.id);
   write(SEEN_KEY, [{ id: product.id, title: product.title.slice(0, 200), image: product.image, price: product.price, variable: product.variable, currency: product.currency }, ...seen].slice(0, SEEN_LIMIT));
 }
-export function clearSeen() { write(SEEN_KEY, []); }
+export function clearSeen() { beforeChange(); write(SEEN_KEY, []); }

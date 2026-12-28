@@ -687,6 +687,42 @@ export class ShopService implements OnApplicationBootstrap {
       await this.db.query('DELETE FROM shop_bag_items WHERE account_id=$1 AND product_id=$2', [account.accountId, productId]);
       return this.bag(account);
     }
+    const product = await this.bagItem(productId);
+    if (quantity > product.stock) throw new ConflictException(tooMany(product));
+    await this.db.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,$2,$3)
+      ON CONFLICT (account_id,product_id) DO UPDATE SET quantity=excluded.quantity,updated_at=now()`, [account.accountId, productId, quantity]);
+    return this.bagAdded(account, productId);
+  }
+
+  /**
+   * M-144: "Add to bag" adds to what the bag holds now, not to what the page showed when it was opened.
+   * One statement, so the row is locked while it counts and two presses at once are both counted. More
+   * than the shop has adds nothing.
+   */
+  async addToBag(account: ActingAccount, productId: unknown, value: unknown) {
+    if (typeof productId !== 'string' || !PRODUCT_ID.test(productId)) throw new BadRequestException('Choose a product.');
+    const add = (value && typeof value === 'object' ? value as Record<string, unknown> : {}).add;
+    if (typeof add !== 'number' || !Number.isSafeInteger(add) || add < 1 || add > 99) throw new BadRequestException('Add 1 to 99.');
+    const product = await this.bagItem(productId);
+    const most = Math.min(99, product.stock);
+    if (add > most) throw new ConflictException(tooMany(product));
+    const added = await this.db.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,$2,$3)
+      ON CONFLICT (account_id,product_id) DO UPDATE SET quantity=shop_bag_items.quantity+excluded.quantity,updated_at=now()
+      WHERE shop_bag_items.quantity+excluded.quantity <= $4 RETURNING quantity`, [account.accountId, productId, add, most]);
+    if (!added.rows.length) {
+      const held = Number((await this.db.query<{ quantity: number }>('SELECT quantity FROM shop_bag_items WHERE account_id=$1 AND product_id=$2', [account.accountId, productId])).rows[0]?.quantity ?? 0);
+      throw new ConflictException(`${product.stock > 99 ? 'A bag holds up to 99 of one item' : `Only ${product.stock} left${product.options ? ` in ${product.options}` : ''}`}, and your bag already has ${held}. Nothing was added.`);
+    }
+    return this.bagAdded(account, productId);
+  }
+
+  private async bagAdded(account: ActingAccount, productId: string) {
+    await this.events?.record({ kind: 'bag_add', surface: 'shop', product: productId }, { accountId: account.accountId, visitorHash: null });
+    return this.bag(account);
+  }
+
+  /** Something that can go into a bag today; otherwise says why not. */
+  private async bagItem(productId: string) {
     const { settings } = await loadShopSettings(this.db);
     if (!settings.officialEnabled) throw new ConflictException('The official shop is closed.');
     const products = (await this.products()).products;
@@ -697,11 +733,7 @@ export class ShopService implements OnApplicationBootstrap {
     }
     if (product.product.store?.mode === 'redirect') throw new BadRequestException(`Buy this on ${product.product.store.label}.`);
     if (product.product.askFirst) throw new ConflictException(ASK_FIRST(product.title));
-    if (quantity > product.stock) throw new ConflictException(product.stock > 0 ? `Only ${product.stock} left${product.options ? ` in ${product.options}` : ''}.` : `${product.options || 'This item'} is out of stock.`);
-    await this.db.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,$2,$3)
-      ON CONFLICT (account_id,product_id) DO UPDATE SET quantity=excluded.quantity,updated_at=now()`, [account.accountId, productId, quantity]);
-    await this.events?.record({ kind: 'bag_add', surface: 'shop', product: productId }, { accountId: account.accountId, visitorHash: null });
-    return this.bag(account);
+    return product;
   }
 
   // ---------- Checkout ----------
@@ -2034,6 +2066,8 @@ const DOUBT_MS = 4 * 60_000;
 
 /** What the member reads when the shop's order service fails before payment. Nothing was charged and the bag is kept. */
 const SHOP_UNAVAILABLE = 'The shop did not answer. Nothing was charged and your items are still in your bag. Please try again in a few minutes.';
+
+const tooMany = (item: { stock: number; options: string }) => item.stock > 0 ? `Only ${item.stock} left${item.options ? ` in ${item.options}` : ''}.` : `${item.options || 'This item'} is out of stock.`;
 
 /** Puts an unpaid order's items back in the bag. Items the member added again meanwhile keep the quantity they chose. */
 async function restoreBagItems(client: Pick<SqlClient, 'query'>, accountId: string, lines: { productId: string; quantity: number }[]) {

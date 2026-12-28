@@ -2568,10 +2568,21 @@ The owner asked for everything that does not need them to be finished. These are
 - **Decision, one rule.** Signing out by hand clears everything, as before. When a sign-in just ends, the member's lists (looked at, compared, a visitor's bag line not moved yet) are put away: a guest does not see them. When the same member signs in again they get all of it back. When another member signs in, what the one before left is cleared.
 - **Why not clear at once when a sign-in ends?** It mostly ends because time ran out, and the same person comes back. They would lose a payment form or an address in the middle of buying.
 - **Why not leave the lists in view?** On a shared phone the next person would see what somebody shopped for without signing in at all. Payment forms, a typed address and a started promotion open only for their member, so those stay where they are until somebody else signs in.
-- **A guest's choices stay the guest's.** What is chosen after a sign-in ended goes into the account that signs in next, as before.
+- **A guest's choices stay the guest's.** What is chosen after a sign-in ended goes into the account that signs in next, as before. That holds from the first press: the shop can be used before the server has said who is there, so the first change made then keeps a copy of the member's lists. If the sign-in turns out to have ended, that copy is put away and what came on top stays the guest's; if it is the same member, everything stays as it is.
+- **Considered and not chosen:** putting the lists away each time a page opens. A signed-in member would see them flicker away, and lose them from an open tab while the check fails.
 - **Tabs.** Shared lists carry one mark for the browser, and each tab one for its own forms, so every tab clears its own when it hears of the change.
 - **The mark names nobody:** a random number with a short sum over it and the member's id. No name, email or id is stored for this.
+- **"Add to bag" adds** (EA-191). It adds to what the bag holds now, on the server, and no longer sends a total worked out from an older page. Each press that was answered counts, and the button waits for its answer, so two quick presses are one. After a lost answer nothing is sent again by itself: the page reads the bag again and asks the member to look at the number first. A key for each press was not chosen: it needs a table, and the number is in view. The − and + in the bag still set the number that the member sees.
 - **Limits.** Put-away lists stay in the browser's storage until a member signs in, and can be found with browser tools. A person who signs in to a second account of their own without signing out starts there with empty lists.
+
+### M-151 addendum · 28 December 2026 · When the answer to "Pay now" is lost
+
+**Authority:** a fault found in the signed-in journey tests (EA-190). How it is repaired is the agent's choice and can be changed.
+
+- **Decision.** The page reads the member's own bag and orders again, up to four times in about 15 seconds. A new order with the same items, gone from the bag, is this one, and the page goes on as if the answer had come. If the bag still holds the items, it says so and the member may try again. If neither can be read or settled, it says that the order may be placed, links to Orders, and takes the pay button away.
+- **Why no second order can follow.** An order takes its items out of the bag in one step with the row locked, so a repeat finds nothing to order. The page then looks for the first order instead of only showing that refusal.
+- **Considered and not chosen:** a key sent with each checkout. It would need a column, and the bag already does its work.
+- **Limit.** The same items ordered on another device in the same moment look like this order.
 
 ### M-184 addendum · 28 December 2026 · What stands at purchasing when an answer is lost, and a number only a person can read
 

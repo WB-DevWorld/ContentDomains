@@ -110,3 +110,63 @@ test('a refresh in checkout keeps the typed address, and the next person on the 
   await page.waitForURL(url => url.pathname === '/');
   expect(await kept()).not.toContain('3 Neem Road');
 });
+
+// EA-187: a sign-in can end while no page is open. The next person can use the shop before the page has heard of it.
+test('what the next person picks while the page still asks who they are stays with them', async ({ page }) => {
+  const [ama, kofi] = [unique('Ama Before'), unique('Kofi Quick')];
+  await signIn(page, ama, '/shop/product/?id=sample-wrap');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'In Compare' })).toBeVisible();
+  await page.goto('about:blank');
+  await page.context().clearCookies();
+
+  let answer = () => {};
+  const held = new Promise<void>(done => { answer = done; });
+  await page.route('**/api/auth/me', async route => { await held; await route.continue(); });
+  await page.goto('/shop/product/?id=' + COMB);
+  await page.getByRole('button', { name: /^Add to bag/ }).first().click();
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  answer();
+  await expect(page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Bag, 1 item' }).first()).toBeVisible();
+  await page.goto('/shop/compare/');
+  await expect(page.getByRole('columnheader')).toHaveCount(2); // The first one names the rows.
+  await signIn(page, kofi, '/shop/bag/');
+  await expect(page.getByText(/you chose before signing in is in your bag/)).toBeVisible();
+  const { rows } = await db.query('SELECT product_id, quantity FROM shop_bag_items WHERE account_id=ANY($1)', [[await accountOf(ama), await accountOf(kofi)]]);
+  expect(rows).toEqual([{ product_id: COMB, quantity: 1 }]);
+});
+
+// EA-190, EA-191 and EA-192: the real shop here takes simulated payments, so nothing stands in but the cut connection.
+test('adding adds, pickup says what it costs, and an order whose answer was lost is found', async ({ page }) => {
+  const who = unique('Esi Buyer');
+  await signIn(page, who, '/shop/product/?id=' + COMB);
+  await expect(page.getByRole('link', { name: 'Bag, 0 items' }).first()).toBeVisible();
+  const account = await accountOf(who);
+  // Another device put three in the bag after this page was opened.
+  await db.query('INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,$2,3)', [account, COMB]);
+  await page.getByRole('button', { name: /^Add to bag/ }).first().click();
+  await expect(page.getByRole('link', { name: 'Bag, 4 items' }).first()).toBeVisible();
+
+  await page.goto('/shop/bag/?step=delivery');
+  await page.getByLabel('Receive your order').selectOption('pickup');
+  await expect(page.locator('dl', { hasText: 'Items (4)' })).toContainText('Total to pay');
+  await expect(page.getByText('Quoted after')).toHaveCount(0);
+  await expect(page.getByText(/By paying, you agree/).filter({ visible: true })).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing sticks out of the phone').toBeLessThanOrEqual(0);
+  await page.getByRole('checkbox', { name: /I’ll collect at/ }).check();
+
+  // Matlao places the order, but the phone hears neither that nor what the bag holds now.
+  let offline = true;
+  await page.route('**/api/shop/checkout', async route => { await route.fetch(); await route.abort('connectionreset'); });
+  await page.route('**/api/shop/bag', route => offline ? route.abort('internetdisconnected') : route.continue());
+  await page.getByRole('button', { name: 'Simulate payment' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Did your order go through?' })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByRole('link', { name: 'See your orders' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Simulate payment|Pay now|Place order/ })).toHaveCount(0);
+  offline = false;
+  await page.getByRole('button', { name: 'Check again' }).click();
+  await page.waitForURL(/\/shop\/orders\//);
+  await expect(page.getByText('Simulated payment recorded. No money moved.')).toBeVisible();
+  expect((await db.query('SELECT id FROM shop_orders WHERE account_id=$1', [account])).rows).toHaveLength(1);
+});
