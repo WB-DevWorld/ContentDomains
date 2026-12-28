@@ -1,0 +1,17 @@
+insert into attribute(code,data_type,dimension) values('capacity','number','charge'); insert into thing(label,level,kind_id) values('ev battery X','trade_item',k('ev battery'));
+insert into kind_attribute(kind_id,attribute_id,need,at_level,valid) values(k('ev battery'),a('carbon footprint'),'required','trade_item','[2020-01-01,infinity)');
+select ok('H14','without the footprint it is stopped',exists(select 1 from stops(n('ev battery X'),'EU') where message='missing: carbon footprint'));
+select told(n('ev battery X'),'carbon footprint','61',1); select ok('H14','with it, it is not',not exists(select 1 from stops(n('ev battery X'),'EU') where message like 'missing%'));
+insert into thing(label,level,parent_id,keep_until) values('ev battery X, no. 0001','piece',n('ev battery X'),'2042-01-01'); insert into identifier(scheme,value,thing_id) values('passport address','https://id.example/b/0001',n('ev battery X, no. 0001'));
+select told(n('ev battery X, no. 0001'),'state of health','100',1); select told(n('ev battery X, no. 0001'),'state of health','93',1); select told(n('ev battery X, no. 0001'),'test report','"report.pdf"',1);
+do $$ begin create role web; exception when duplicate_object then null; end $$; grant select on all tables in schema public to web; grant execute on all functions in schema public to web; grant usage on schema public to web;
+create temp table seen(who text, health text, report text, foot text, claims int); grant all on seen to web;
+set role web;
+insert into seen select 'public',known(t,'state of health')->>'v',known(t,'test report')->>'v',known(t,'carbon footprint')->>'v',(select count(*) from claim where thing_id=t) from (select thing_id t from identifier where value='https://id.example/b/0001') x;
+set app.audience='public,repairer,authority';
+insert into seen select 'authority',known(t,'state of health')->>'v',known(t,'test report')->>'v',known(t,'carbon footprint')->>'v',(select count(*) from claim where thing_id=t) from (select thing_id t from identifier where value='https://id.example/b/0001') x;
+reset role; reset app.audience;
+select ok('H14','the public sees the footprint and nothing else; the authority sees all',(select health is null and report is null and foot='61' and claims=0 from seen where who='public') and (select health='93' and report='report.pdf' and claims=3 from seen where who='authority'));
+select ok('H14','both health readings are kept',count(*)=2) from claim where thing_id=n('ev battery X, no. 0001') and attribute_id=a('state of health');
+insert into thing(label,level,keep_until) values('bare battery','piece','2042-01-01');
+select refused('H14','it cannot be removed before 2042',$q$delete from thing where label='bare battery'$q$,'must be kept until');

@@ -56,12 +56,15 @@ test('a complete production environment passes', () => {
 
 test('production refusals name the variable and never print its value', () => {
   const cases = [
+    [{ MATLAO_MEDIA_COPY_S3_BUCKET: 'matlao-production-copy' }, /Set all of MATLAO_MEDIA_COPY_S3_ENDPOINT/],
+    [{ MATLAO_MEDIA_COPY_S3_ENDPOINT: 'https://copy.example.test', MATLAO_MEDIA_COPY_S3_BUCKET: 'matlao-production-media', MATLAO_MEDIA_COPY_S3_ACCESS_KEY_ID: 'copy-key', MATLAO_MEDIA_COPY_S3_SECRET_ACCESS_KEY: 'copy-secret' }, /MATLAO_MEDIA_COPY_S3_BUCKET must be separate/],
     [{ MATLAO_BILLING_MODE: 'simulate' }, /simulate is refused/],
     [{ MATLAO_BILLING_MODE: 'live', MATLAO_BILLING_PROVIDER: 'paystack', PAYSTACK_SECRET_KEY: 'sk_test_abc123' }, /test keys are refused/],
     [{ MATLAO_BILLING_MODE: 'live', MATLAO_BILLING_PROVIDER: 'paystack', PAYSTACK_SECRET_KEY: 'sk_live_abc', PAYSTACK_PUBLIC_KEY: 'pk_test_abc' }, /test keys are refused/],
     [{ MATLAO_BILLING_PROVIDER: 'medusa' }, /MATLAO_PLANS_MEDUSA_URL is missing/],
     [{ MATLAO_BILLING_PROVIDER: 'medusa', MATLAO_PLANS_MEDUSA_URL: 'https://medusastaging.example.test', MATLAO_PLANS_SECRET: 's'.repeat(40) }, /MATLAO_PLANS_MEDUSA_URL points at staging/],
     [{ MATLAO_BILLING_PROVIDER: 'medusa', MATLAO_PLANS_MEDUSA_URL: 'https://medusa.example.test', MATLAO_PLANS_SECRET: 'too-short-secret' }, /MATLAO_PLANS_SECRET must be at least 32/],
+    [{ MATLAO_PURCHASING_URL: 'https://erp.example.test', MATLAO_PURCHASING_LOGIN: 'no-colon-here' }, /MATLAO_PURCHASING_LOGIN must be the key and the secret/],
     [{ APP_ORIGIN: 'https://staging.matlao.com' }, /APP_ORIGIN must be https:\/\/matlao.com/],
     [{ ACCESSLOBBY_ISSUER: 'https://staging-id.example.test' }, /ACCESSLOBBY_ISSUER points at staging/],
     [{ WOOCOMMERCE_URL: 'https://staging-headless.matlao.com' }, /WOOCOMMERCE_URL points at staging/],
@@ -183,7 +186,8 @@ test('production compose: isolated project, no host ports, limits, proxy only on
     else assert.deepEqual(nets, ['internal'], `${name} must stay on the project network`);
     assert.ok(s.deploy?.resources?.limits?.memory, `${name} has no memory limit`);
     if (limits[name]) assert.equal(Number(s.deploy.resources.limits.memory), limits[name], name);
-    if (name !== 'migrate') assert.equal(s.restart, 'unless-stopped', name);
+    // M-165: after Docker alone crashes, "unless-stopped" leaves containers down until a person starts them.
+    assert.equal(s.restart, name === 'migrate' ? 'no' : 'always', name);
     if (['postgres', 'api', 'web'].includes(name)) assert.ok(s.healthcheck, `${name} has no healthcheck`);
     assert.ok(!s.env_file, `${name} must not receive the whole env file`);
   }

@@ -8,16 +8,20 @@ import { RichView } from "@/features/studio/RichText";
 import { api, errorText } from "./api";
 import { narrationPlaybackProps } from "./audio-guard";
 import type { Post } from "./contracts";
-import { PublicNarration } from "./Feed";
+import { PublicNarration } from "./NarrationPlayer";
+import "./v10-feed.css";
+import "./v10-post-media.css";
+import "./v10-social.css";
 import { Discussion } from "./Discussion";
 import { PostSafety } from "./Safety";
-import { ModerationPanel } from "./Moderation";
-import { StaffArticlePanel } from "./StaffArticle";
 import { PostOfferings } from "./Offerings";
-import { PostPrivacy, VISIBILITY_LABEL } from "./CollectionPrivacy";
+import { lazyPart } from "./lazy-part";
+import { VISIBILITY_LABEL } from "./visibility";
+import { WhenNear } from "./WhenNear";
 import { postPhotoPath, selectedVisualIndex, tileImageUrl, visualMedia } from "./media-selection";
 import { collectionPath, postPath, profilePath, publicationMessage, safeMediaUrl } from "./mode";
 import { FollowControl, PostActions, postExploreTitle } from "./PostActions";
+import { AskForLook } from "./AskForLook";
 import { PostMedia } from "./PostMedia";
 import { primeResource, useResource } from "./resource";
 import { useView } from "./view-beacon";
@@ -27,11 +31,18 @@ import { JustPublished } from "./InviteFriends";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
 import { CuratedBadge } from "./Curated";
-import { PostShopSuggestions } from "./ShopRails";
 import "./v10-post-detail.css";
 import { PlanHint } from "./plan-hint";
 import { PostQuickQuestion } from "./QuickQuestion";
 import { styleCategories } from "./domains";
+
+// Staff tools load only for staff (M-175).
+const ModerationPanel = lazyPart(() => import("./Moderation").then(module => module.ModerationPanel), "The staff tools didn’t load.");
+const StaffArticlePanel = lazyPart(() => import("./StaffArticle").then(module => module.StaffArticlePanel), "The article tools didn’t load.");
+
+// The author's own control, and the shop's suggestion under the post (M-180).
+const PostPrivacy = lazyPart(() => import("./CollectionPrivacy").then(module => module.PostPrivacy), "The setting for who can see this didn’t load.");
+const PostShopSuggestions = lazyPart(() => import("./ShopRails").then(module => module.PostShopSuggestions));
 
 type PostTab = "comments" | "services";
 
@@ -52,7 +63,7 @@ function detailHeading(post: Post) {
 
 function publishedOn(value?: string) {
   if (!value) return "";
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" }).format(new Date(value));
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(value));
 }
 
 /** Comments and Services side by side with the post on wide screens, after v10. */
@@ -109,7 +120,7 @@ function RelatedPosts({ postId }: { postId: string }) {
     {related.data.groups.map(group => <section key={group.kind} aria-label={group.title}>
       <h2>{group.title}</h2>
       <div className="ld-related-grid">
-        {group.items.map(item => <Link key={item.id} href={postPath(item.id)}>
+        {group.items.map(item => <Link key={item.id} href={postPath(item)}>
           {relatedCover(item)}
           <strong>{detailHeading(item).title}</strong>
           <small>{item.author.displayName}{item.place ? " · " + item.place.name : ""}</small>
@@ -147,9 +158,10 @@ function PostStyle({ post, onSaved }: { post: Post; onSaved: () => void }) {
   </dd></div>;
 }
 
-export default function ConnectedPost() {
+export default function ConnectedPost({ postId }: { postId?: string }) {
   const search = useSearchParams();
-  const id = search.get("id");
+  // The readable address holds no id parameter; its page passes the id (M-175).
+  const id = postId ?? search.get("id");
   const key = search.get("key");
   const query = search.toString();
   const { session } = useSession();
@@ -158,6 +170,7 @@ export default function ConnectedPost() {
   const result = useResource<{ post: Post }>(id ? postPagePath(id, key) : null, scope, {
     onLoad: page => { for (const [path, data] of postPageParts(page, key)) primeResource(path, data); },
   });
+  const staff = session?.capabilities.editorialReview === true;
   const post = result.data?.post;
   const owner = Boolean(post && session?.account.id === post.accountId);
   // M-091: someone else's public post can be promoted only while its creator allows it, so ask first.
@@ -190,7 +203,7 @@ export default function ConnectedPost() {
   async function copy() {
     if (!post || post.status !== "published") return;
     const selected = photo;
-    const path = postPhotoPath(post.id, selected) + (key ? "&key=" + encodeURIComponent(key) : "");
+    const path = postPhotoPath(post, selected, key ?? undefined);
     try { await navigator.clipboard.writeText(new URL(path, location.origin).href); setCopied("Link copied."); }
     catch { setCopied("Copy the address from your browser to share this post."); }
   }
@@ -207,17 +220,18 @@ export default function ConnectedPost() {
       <div className={"ld-post-layout" + (post.status === "published" ? "" : " ld-single")}>
         <article className="ld-post" aria-labelledby="ld-post-title">
           <header className="ld-author">
-            <Link href={profilePath(post.author.id)} className="ld-author-link">
+            <Link href={profilePath(post.author)} className="ld-author-link">
               <span className="ct-avatar" aria-hidden="true">{initials(post.author.displayName)}</span>
               <span><strong><span className="ld-credit">Posted by </span>{post.author.displayName}</strong>{post.author.curated && <> <CuratedBadge /></>}<small>{place}</small></span>
             </Link>
             {post.status === "published" && !owner && <FollowControl accountId={post.author.id} name={post.author.displayName} following={Boolean(post.authorFollowed)} />}
           </header>
-          <PostMedia postId={post.id} items={post.media} authorName={post.author.displayName} caption={post.caption} index={photo} onIndex={setPhoto} />
+          <PostMedia items={post.media} authorName={post.author.displayName} caption={post.caption} index={photo} onIndex={setPhoto} />
           <PublicNarration post={post} />
           <div className="ld-post-body">
             {owner && post.status === "published" && <JustPublished postId={post.id} />}
             {post.status === "published" && <PostActions post={post} photoIndex={photo} linkKey={key ?? undefined} more={!owner && <PostSafety compact postId={post.id} linkKey={key ?? undefined} author={post.author} title={detailHeading(post).title} />} />}
+            <AskForLook post={post} linkKey={key ?? undefined} />
             <h1 id="ld-post-title" className="ld-title">{detailHeading(post).title}</h1>
             {detailHeading(post).rest && <p className="ld-caption ct-preserve-text">{detailHeading(post).rest}</p>}
             {Boolean(post.hashtags?.length) && <p className="ld-tags">{post.hashtags!.map(tag => <Link key={tag} href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>)}</p>}
@@ -246,14 +260,14 @@ export default function ConnectedPost() {
               {owner && post.status === "published" && <PostPrivacy postId={post.id} current={post.privacy ?? { visibility: "public" }} onChanged={result.reload} />}
               {owner && <DeletePost postId={post.id} />}
             </details>
-            <ModerationPanel kind="post" id={post.id} />
-            {!owner && <StaffArticlePanel postId={post.id} onChanged={result.reload} />}
+            {staff && <ModerationPanel kind="post" id={post.id} />}
+            {staff && !owner && <StaffArticlePanel postId={post.id} onChanged={result.reload} />}
           </div>
         </article>
         {post.status === "published" && <PostPanel post={post} linkKey={key ?? undefined} />}
       </div>
       {/* M-075: after comments and services, a platform suggestion only when products fit this post. */}
-      {post.status === "published" && <PostShopSuggestions post={post} />}
+      {post.status === "published" && <WhenNear><PostShopSuggestions post={post} /></WhenNear>}
       {post.status === "published" && <RelatedPosts postId={post.id} />}
     </> : null}
   </div>;

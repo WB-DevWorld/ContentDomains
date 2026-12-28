@@ -11,6 +11,8 @@ import { Alerts, alertWebhookUrl, cspReport, logEvent, requestContext } from './
 import { paystackStartupProblem } from './billing/paystack.js';
 import { medusaPlansStartupProblem } from './billing/medusa-plans.js';
 import { clientErrors, errorReporter } from './error-reporting.js';
+import { alertRelay } from './alerts/channels.js';
+import { startWatch } from './alerts/watch.js';
 import { Metrics, metricsHandler, metricsToken } from './metrics.js';
 
 if(!process.env.APP_ORIGIN) throw new Error('APP_ORIGIN is required');
@@ -51,7 +53,8 @@ if (cluster.isPrimary && processes > 1) {
   if(process.env.MATLAO_METRICS_TOKEN?.trim() && !metricsToken()) logEvent({level:'warn',event:'metrics_token_ignored',reason:'MATLAO_METRICS_TOKEN must be at least 24 characters'});
   if(process.env.MATLAO_ERROR_DSN?.trim() && !errorReporter().enabled) logEvent({level:'warn',event:'error_dsn_ignored',reason:'MATLAO_ERROR_DSN must be a GlitchTip DSN'});
   if(process.env.MATLAO_ALERT_WEBHOOK_URL?.trim() && !alertWebhookUrl()) logEvent({level:'warn',event:'alert_webhook_ignored',reason:'MATLAO_ALERT_WEBHOOK_URL must be an https address'});
-  const alerts=new Alerts();
+  // M-172: the same people hear of 5xx answers as of everything the watch finds.
+  const alerts=new Alerts({relay:alertRelay(app.get(DatabaseService))});
   // WooCommerce signs the exact bytes it sends, so its webhook keeps the raw body (M-052).
   app.use('/api/billing/woocommerce/webhook',raw({limit:'512kb',type:()=>true}));
   // Paystack signs the exact bytes too: HMAC-SHA512 with the secret key (M-119).
@@ -81,5 +84,6 @@ if (cluster.isPrimary && processes > 1) {
   // M-118: public media addresses point at the fixed R2 copy when that feature is configured.
   app.useGlobalInterceptors(new MediaEdgeInterceptor(database));
   app.enableShutdownHooks();
+  startWatch(database,'api',()=>logEvent({level:'warn',event:'watch_failed'}));
   await app.listen(Number(process.env.PORT || 3001),'0.0.0.0');
 }

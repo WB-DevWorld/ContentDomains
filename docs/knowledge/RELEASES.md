@@ -8,7 +8,7 @@ Every version members have been given. Staging takes each merge by itself and is
 | 19 December 2026, 14:06 | [`84a21e7`](https://github.com/WB-DevWorld/ContentDomains/commit/84a21e79) | The return page after a shop payment ([PR 202](https://github.com/WB-DevWorld/ContentDomains/pull/202)). Replaced on 24 December | 68 migrations |
 | 24 December 2026, 13:23 | [`27e41a1`](https://github.com/WB-DevWorld/ContentDomains/commit/27e41a1f) | Everything merged since then up to [PR 281](https://github.com/WB-DevWorld/ContentDomains/pull/281): among others new shop pages, delivery choices, bookings, Promote in three steps, surveys and the policies. Released with payments off, so no order can be paid. **Live now** | 98 migrations |
 
-**Checked after the release of 24 December:** the health address answers `27e41a1`; signed out, the main pages open and joining asks for an invitation code before the AccessLobby form (launch thread, 13:27). **Not checked yet:** a finished sign-in on matlao.com.
+**Checked after the release of 24 December:** the health address answers `27e41a1`; signed out, the main pages open and joining asks for an invitation code before the AccessLobby form (launch thread, 13:27). The owner signed in on matlao.com the same afternoon and it worked (15:46). **Not checked yet:** staying signed in there after 16 minutes with "Keep me signed in".
 
 **Not released yet.** What was merged after `27e41a1` is on staging only. The [launch status](https://github.com/WB-DevWorld/ContentDomains/issues/264) says what comes next.
 

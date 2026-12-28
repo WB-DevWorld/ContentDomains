@@ -8,7 +8,8 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 test("FLAIROC links go through /api/out/flairoc in a new tab, never straight to the stored address", () => {
   const shop = read("../src/features/connected/Shop.tsx");
   const rails = read("../src/features/connected/ShopRails.tsx");
-  assert.match(shop, /`\/api\/out\/flairoc\/\$\{encodeURIComponent\(id\)\}\?src=\$\{src\}&market=\$\{encodeURIComponent\(market\)\}`/);
+  const links = read("../src/features/connected/shop-catalog.ts");
+  assert.match(links, /`\/api\/out\/flairoc\/\$\{encodeURIComponent\(id\)\}\?src=\$\{src\}&market=\$\{encodeURIComponent\(market\)\}`/);
   for (const source of [shop, rails]) {
     assert.doesNotMatch(source, /href=\{p\.url\}/);
     assert.match(source, /href=\{flairocHref\(p\.id, "(shop|explore)", market\)\} target="_blank" rel="noopener noreferrer"/);

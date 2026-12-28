@@ -128,7 +128,8 @@ expiry and endpoint; never print credentials, the full response or its token.
 The console's Read and Write label is not a complete permission readback.
 
 The API uses PutObject, HeadObject, CopyObject, GetObject and DeleteObject; the
-worker uses GetObject, PutObject and DeleteObject. Neither path lists buckets.
+worker uses GetObject, PutObject and DeleteObject. Neither path lists buckets. The
+worker also keeps small files under removals/ (M-166); no lifecycle rule may delete them.
 These object paths need readFiles/writeFiles; permanent version deletion also
 needs deleteFiles. They do not need bucket-administration capabilities.
 Test those actual operations before adding permissions: listAllBucketNames is
@@ -164,12 +165,15 @@ policy explicitly. For disposable acceptance objects, record keys and returned
 version IDs and clean up only those exact test versions with an appropriate
 credential. A successful delete or subsequent 404 does not prove reclamation.
 Object versions and generated renditions incur provider storage even when the
-user quota charges a single original.
+user quota charges a single original. A deleted file stops counting at once
+(M-186), so what the provider holds and bills can be more than the sum of the
+members' meters until hidden versions are cleared. If the API stops between
+recording a deletion and clearing the store, those files are neither cleared nor queued.
 
 Completed uploads are copied to server-only original keys, decoded in a worker,
 and served through safe renditions. The browser cannot overwrite the original
 through its old upload URL. Failed/expired rows conservatively retain their
-quota until an operator verifies the associated objects are removed; there is
+quota until the member deletes them or an operator verifies the associated objects are removed; there is
 no invented automatic garbage collector or arbitrary data deletion.
 
 Qualification must include: real image/audio/video upload, expired URL, foreign
@@ -270,17 +274,20 @@ by the rollback; use the recorded recovery point only after a person has reviewe
 A commit whose release failed is listed in `failed-revisions` in the state folder and the
 timer does not try it again; one that keeps stopping before the switch (backup, restore
 check or build) is given up after three attempts (`deploy-attempts`). A commit with no CI
-checks at all shows `ci=none` in the status file and waits for the next merge; fix the cause, then retry by hand with `--sha`. After a
+checks at all shows `ci=none` in the status file and waits for the next merge. A `Verify and package` run started by hand does not count (M-172): only what the merge itself started does. To re-run it, open the merge's own run on GitHub and choose Re-run. After a
 successful release the script keeps the three newest build folders and Matlao image tags
 (`MATLAO_KEEP_RELEASES`, at least 2, always including the running and previous release).
-Blobs in the local registry are not garbage-collected; watch free disk space.
+Blobs in the local registry are not garbage-collected; watch free disk space, and see
+[Storage on the servers](STORAGE.md) before removing anything there or running Docker commands by hand (M-160).
 A release does not start with less than `MATLAO_MIN_FREE_MB` (4,000) free; the status file
 then says "waiting for disk space", and the timer tries again by itself once there is room.
 
 `matlao-backup.timer` runs [backup-nightly.sh](../scripts/backup-nightly.sh) at 02:30 UTC:
 dump, checksum, restore check and, once `MATLAO_BACKUP_COPY_CMD` is set, an off-host copy.
 Nothing is deleted until `MATLAO_BACKUP_KEEP_DAYS` (at least 7) is set (M-039). Until an
-off-host copy exists, backups live only on the staging host.
+off-host copy exists, backups live only on the staging host. Leave it unset on staging until
+rule 4 in [Storage on the servers](STORAGE.md) is met: it deletes by age alone, and would also remove the
+backup that belongs to a kept release.
 
 Install or update, as root on the staging host, from the reviewed checkout:
 
@@ -291,6 +298,15 @@ install -m 0644 ops/systemd/matlao-backup.* ops/systemd/matlao-staging-deploy.* 
 systemctl daemon-reload
 systemctl enable --now matlao-staging-deploy.timer matlao-backup.timer
 ```
+
+The two scripts were installed again on staging on 26 December 2026 at 13:48 UTC, from `eada998`. A
+release is now judged only by the workflow runs that its own merge started. Production still
+has its earlier scripts.
+
+A container that Docker restarts after a crash needs `restart: always`. A new value in a compose
+file reaches only containers that are created again; `docker update --restart always <name>` sets
+it at once, without a restart. The staging registry and tunnel are not in `ops/compose.yml`, so
+**set it again whenever one of them is recreated** (set on 26 December 2026).
 
 Production is never deployed by these units. It receives the same image digests
 through a manual, approved release: [scripts/deploy-production.sh](../scripts/deploy-production.sh)
@@ -330,6 +346,10 @@ that container on exit. It never restores over the application database.
 Record elapsed time, migration identity, row counts and an authorized sample
 read. Protect restored sessions/private records as carefully as production.
 
+A restored database is older than what members and staff removed since. Before it serves
+anyone, run node dist/removals.js, which removes the same things again
+([after any restore](knowledge/INCIDENT_AND_RECOVERY.md#after-any-restore-what-was-removed-stays-removed), M-166).
+
 A reasonable launch operating target is daily off-host DB backups with a
 measured restore time; it is not an evidence-backed recovery guarantee until
 the drill succeeds. Add more frequent point-in-time recovery when the traffic
@@ -350,8 +370,9 @@ If development pauses, retain the running accepted images, protected environment
 schema history, backup schedule, staff access, moderation/report queue, support
 contact, secret-rotation ownership and a documented way to export user data.
 Members can download their data, and delete a personal account, themselves in Settings
-(M-063). Deletion takes 30 days; organisation accounts are closed with staff. Some text stays after a deletion; see TD-53 in the
-[known issues](retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#privacy-and-safety).
+(M-063). Deletion takes 30 days; organisation accounts are closed with staff. The worker
+erases the text of deleted things every hour (M-177); how long the sign-in name and email stay is
+set in Admin › Limits, under Deleted accounts, and nothing brings erased text back.
 
 ## Watch
 
@@ -396,23 +417,61 @@ docker compose -p matlao logs --since 24h worker | grep '"event":"job_failed_per
 
 The worker's lines carry the same `revision`: Compose passes `APP_REVISION` to both.
 
-**Alerts.** Set `MATLAO_ALERT_WEBHOOK_URL` in the protected environment file to an https
-incoming-webhook address and recreate the API and worker. The API posts on 5xx answers;
-the worker posts on permanently failed jobs and when its loop crashes. Each alert is a
-short `{"text": …, "content": …}` JSON message (Slack, Mattermost and Discord accept it;
-an `ntfy` host gets plain text instead), never with personal data. At most one alert per
-kind (route and status, or job kind and category) every 10 minutes; later ones are
-counted and the count rides on the next alert. Delivery never holds a request and gives
-up after 3 seconds; a failed delivery logs `alert_failed`. An address that is not https
-is ignored and the API logs `alert_webhook_ignored` at start. The address is a secret:
-keep it out of the repository and chat. Unset means no alerts.
+**Alerts (M-172).** Since M-172 Matlao watches itself. Every minute the API and the worker each
+write that they run, and whichever comes first looks for faults:
 
-**Uptime monitor (owner action).** Nothing outside the server watches it yet. The owner
-needs to create an account with an external uptime monitor (a free plan such as
-UptimeRobot or Better Stack is enough) and check `https://<host>/api/health/ready` every
-few minutes, alerting on anything but 200. On staging the host sits behind Cloudflare
-Access, so the monitor needs an Access service token or a bypass for that one path. No
-monitor account has been created by the agents.
+| Fault | When it is told |
+| --- | --- |
+| The API or the worker has stopped | No word for 3 minutes. Either one tells about the other |
+| The worker's regular round has stopped | No full round for 20 minutes |
+| A release failed, was put back, or waits for disk space | At once |
+| A backup failed or did not run | At once; or nothing for 26 hours on staging, 8 hours in production |
+| The second copy of members' files failed or did not run | At once; or nothing for 26 hours |
+| Background work waits | A job has been ready for 20 minutes |
+| A regular payment check, or the hourly erasing of deleted text, fails | From the second time in a row |
+| A payment needs a person, or a shop order or Promote campaign waits for a refund | When one appears, and again when there are more |
+| A booking refund failed, or has waited an hour for the payment provider | The same |
+| An address or phone did not take the last message | Through the ones that work |
+
+Each fault is told once, again when it grows and once a day while it lasts, and once when it is
+over. Who is told is set in **Admin › Alerts**: up to five email addresses and a phone topic of
+the free app ntfy. "Send a test" there goes the whole way a real fault goes. A topic works like
+a password. Alerts never hold names, amounts or references. The page also shows what each part
+last said. The code is `apps/api/src/alerts/`; the tables are `ops_signals` and `ops_faults`.
+
+The release, backup and file copy scripts report through [scripts/signal.sh](../scripts/signal.sh),
+which writes one row in the database. Those scripts are installed on the server by hand, so
+**install them again once after M-172** (the commands are in the sections on
+[staging](#automatic-staging-deployment-and-nightly-backup-m-038) and in the
+[production runbook](PRODUCTION-RUNBOOK.md)). Until then these three say nothing.
+
+`MATLAO_ALERT_WEBHOOK_URL` in the protected environment file is one more channel: an https
+incoming-webhook address (Slack, Mattermost, Discord, or an `ntfy` host). It gets the same
+alerts. All channels also get, as before, at most one alert every 10 minutes for each kind of
+5xx answer and permanently failed job, and one when the worker's loop crashes; by email and
+phone at most 20 of these an hour. Delivery never holds a request and gives up after a few
+seconds. An address that is not https is ignored (`alert_webhook_ignored`). Keep it out of the
+repository and chat.
+
+**The check from outside.** Matlao cannot tell anyone when its whole server is down.
+`.github/workflows/outside-check.yml` runs [scripts/outside-check.mjs](../scripts/outside-check.mjs)
+every 30 minutes. It reads the home page, `/api/health/ready` and `/api/health/watch` of
+matlao.com and staging, and compares staging with the newest green commit of `main`. A fault it
+sees twice opens one issue, "Matlao needs attention: outside check", assigned to the owner, which
+GitHub mails; the issue closes by itself. With the repository secret `ALERT_PHONE_TOPIC` (an ntfy
+topic) it also rings the phone. **GitHub often starts scheduled runs late or not at all**: in the
+first 12 hours on `main` it ran once instead of about 24 times (26 December 2026). Do not count on
+it to hear about a dead server. GitHub also stops them after 60 days without activity in the repository. Every scheduled run also
+hangs on `main`'s newest commit, where the release scripts from before M-172 count checks; once the
+new ones are installed on both servers, change the schedule to five minutes. RECOMMENDED: let the
+owner's existing monitoring read `https://matlao.com/api/health/ready` every minute (TD-80); that
+waits for the owner's yes.
+
+`/api/health/watch` answers `ok`, `attention` or `not_watching`, and `unheard: true` when a fault
+has reached nobody for five minutes. `not_watching` also means that the rounds start but break. It says nothing about what is wrong.
+
+Measured on 25 December 2026 with the real containers: a worker that was stopped was noticed after
+171 seconds. The message leaves in the same round.
 
 ## Metrics, error tracking and site analytics (M-125)
 
@@ -450,27 +509,50 @@ a scrubbed message, the stack, route pattern, method, status, request id and rev
 At most one report a minute per error and place; a failed delivery logs
 `error_report_failed`. An unusable DSN is ignored and the API logs `error_dsn_ignored`. The app also posts uncaught browser errors to `POST /api/client-errors` (at most 5 a page load, each message once, none from extensions or other sites' scripts); the API passes them on as `source: web` with the page path pattern (ids replaced), at most 30 a minute from everyone, and answers 204 whether GlitchTip is set up or not.
 
-**Umami's containers.** `ops/compose.analytics.yml` runs Umami with its own Postgres as
-the Compose project `matlao-analytics`, joined to Matlao's internal network
-(`MATLAO_NETWORK`, default `matlao_internal`; production is `matlao-prod_internal`):
+**Site analytics (shared Umami, M-164).** Matlao counts page views in the one Umami that
+serves all of the owner's sites, at `https://visits.cetechbpa.com` (Monitoring-Stack, its
+`visits` part). Matlao runs no Umami of its own and has no Umami settings file. Its two
+websites already exist there; their ids are not secret:
 
-```sh
-sudo install -m 600 /dev/null /etc/matlao/analytics.env   # then fill it, see below
-docker compose -p matlao-analytics -f ops/compose.analytics.yml --env-file /etc/matlao/analytics.env up -d
-```
+| Environment | `UMAMI_WEBSITE_ID` in that server's Matlao env file |
+|---|---|
+| staging | `34a59d24-e1f9-4036-9557-3d8539690faa` |
+| production | `d7d17294-2875-4dec-a6a0-66923d1848d5` |
 
-`analytics.env` holds `UMAMI_IMAGE` (pinned by digest) and optionally `MATLAO_NETWORK`.
-Secrets go in the root-only file `/etc/matlao/umami.env` (`POSTGRES_PASSWORD`,
-`DATABASE_URL` for `umami-db:5432/umami` with that password, `APP_SECRET`). Umami's
-dashboard listens on 127.0.0.1:3300 only: open it through an SSH tunnel.
+Setting the id and recreating web turns counting on; unset means an empty loader and no
+counting. No website id may be set on any server before the tracker route fix (M-164
+addendum: `/stats/script.js` served by Matlao's own `stats-script` route, which forwards no
+visitor headers) is merged and released to that server, and before the privacy wording is in force. Do not set it before the privacy notice names the counting (section 3) and the
+owner has said when counting starts. Pages load `/stats-loader/`, which first defines a
+filter and then adds Umami's tracker from `/stats/script.js`, which the `stats-script` route
+fetches from `UMAMI_INTERNAL_ORIGIN` (by default the shared address, set in `ops/Dockerfile.web`)
+with no visitor headers and keeps for an hour (requests share one fetch; after a failure the next
+try waits a minute, and the empty fallback is sent with `no-store` so browsers do not keep it). A plain rewrite would pass the visitor's sign-in
+cookie to the shared Umami.
+Page views post to `/stats/api/send`. The `stats-send` route passes on only page views for
+this server's own website id, runs the same filter again (a visitor can skip the browser one),
+removes anything the visitor claims about their address or device, and sets the visitor's
+address itself: in the page view's `ip` field, which Umami reads before any header, and in
+`X-Visitor-Ip`, which the shared Umami is reported to read first (Monitoring-Stack PR 4; not
+checked from this repository). If the shared Umami takes the country from Cloudflare's headers
+instead, every visit would show the server's country: the two-network check below catches it.
+That address is `CF-Connecting-IP` when `AUTH_TRUST_CF_CONNECTING_IP=true` (only behind
+Cloudflare, as for the API), otherwise the last `X-Forwarded-For` hop, which the server's own
+proxy adds. So the security policy is unchanged, no cookie is set, search strings and
+#hashes are left out and Do Not Track is respected. The filter drops every page that can
+hold an order, a person or a private link (account, settings, orders, payment, wallet,
+bookings, staff pages, share links and others, listed in `site-stats.ts`) and any path with
+an id or code in it, never sends the page title (it can hold a member's name), replaces a maker's name with a pattern, and keeps only the site of a
+referrer. Umami keeps no cookie, gives a visitor a number that changes at least once a month (Umami's default is monthly; the shared server may rotate it daily, not confirmed), and keeps
+data 25 months.
 
-**Site analytics (Umami).** In Umami add the website (domain of this server) and copy its
-website id into the Matlao env file as `UMAMI_WEBSITE_ID`; recreate web. Pages then load
-`/stats-loader/`, which adds Umami's tracker from `/stats/script.js`; visits post to
-`/stats/api/send`. Both are rewrites to `matlao-umami:3000` on the private network, so
-the security policy is unchanged, the Umami dashboard has no public route, no cookie is
-set, search strings and #hashes are left out and Do Not Track is respected. Unset means
-an empty loader and no tracking.
+To check on staging: open a public page from two different networks (for example Wi-Fi and
+mobile data), and one `/profile/` page, then in the shared Umami the staging website shows two visitors
+with the right country, no page title or member name anywhere, and `docker ps` on the staging server shows no Umami container.
+
+Earlier servers may still run the `matlao-analytics` Compose project from before M-164
+(`docker compose -p matlao-analytics ls`); stop and remove it only with the owner's yes,
+because its database holds any visits counted there.
 
 Sources:
 [Docker network aliases](https://docs.docker.com/reference/compose-file/services/#aliases),

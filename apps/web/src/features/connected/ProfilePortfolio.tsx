@@ -7,9 +7,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import type { MediaItem, Post, ProfileCover, PublicProfile } from "./contracts";
 import { collectionPath, postPath, profilePath } from "./mode";
+import { AskPerson } from "./AskForLook";
 import { FollowControl, PostActions } from "./PostActions";
 import { useView } from "./view-beacon";
 import { useResource } from "./resource";
+import { profilePagePath } from "./page-paths";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
@@ -18,8 +20,8 @@ import "./v10-social.css";
 import "./v10-profile.css";
 import { CuratedBadge } from "./Curated";
 import { useDataSaver } from "./data-saver";
-import { OrganizationTypeBadge } from "./Organizations";
-import { ModerationPanel } from "./Moderation";
+import { OrganizationTypeBadge } from "./OrganizationBanner";
+import { ModerationPanel } from "./StaffModeration";
 import { ReportMember } from "./Discussion";
 import { ProfileOfferings } from "./Offerings";
 import { BlockAccount, setBlocked } from "./Safety";
@@ -70,7 +72,7 @@ export function CollectionPostGrid({ posts }: { posts: Post[] }) {
     {posts.map((post) => {
       const title = post.caption || post.collection?.name || "Post";
       return <article key={post.id} className="ct-work">
-        <Link className="ct-work-link" href={postPath(post.id)}>
+        <Link className="ct-work-link" href={postPath(post)}>
           <div className="ct-work-img"><WorkCover post={post} /></div>
           <h3>{title}</h3>
           {post.place?.name && <small>{post.place.name}</small>}
@@ -174,7 +176,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [moreBusy, setMoreBusy] = useState(false);
   const [moreError, setMoreError] = useState("");
-  const result = useResource<PublicProfile>("/api/accounts/" + encodeURIComponent(accountId) + "/profile", viewerScope(session));
+  const result = useResource<PublicProfile>(profilePagePath(accountId), viewerScope(session));
   useSocialRefresh(result.reload);
   const profile = result.data;
   useEffect(() => {
@@ -226,6 +228,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           {!own && <ProfileMenu id={profile.account.id} name={profile.account.displayName} onChoose={setChosen} />}</div>}
         </div>
         {!own && chosen && <ProfileAction action={chosen} id={profile.account.id} name={profile.account.displayName} onBlocked={() => setBlockedNow({ id: profile.account.id, name: profile.account.displayName })} />}
+        {!own && !session?.account.managed && profile.account.takesAsks && <AskPerson person={profile.account} />}
         {own && editing && profile.editable && <ProfileEditor profile={profile} onSaved={() => { setEditing(false); result.reload(); }} />}
         <p className="ct-portfolio-counts">
           <span><strong>{profile.followerCount}</strong> {profile.followerCount === 1 ? "follower" : "followers"}</span>
@@ -282,8 +285,9 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
   </div>;
 }
 
-export function ConnectedProfile() {
-  const id = useSearchParams().get("id");
+export function ConnectedProfile({ profileId }: { profileId?: string }) {
+  const asked = useSearchParams().get("id");
+  const id = profileId ?? asked;
   if (!id) return <div className="ct-page"><p>Open a profile from a post.</p></div>;
   return <div className="ct-page"><PortfolioView key={id} accountId={id} /></div>;
 }

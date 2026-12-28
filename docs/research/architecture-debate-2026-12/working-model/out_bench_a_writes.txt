@@ -1,0 +1,1 @@
+The first try stopped on a mistake in our own change_one function (wrong attribute copied). It was corrected in 2_build_a.sql and run again; the second try also lacked "and is_current", which forced a full scan, and was corrected and run once more. The undo runs come from the second try, the one-value runs from the last. Results are in out_bench_results.txt.

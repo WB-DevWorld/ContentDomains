@@ -81,6 +81,24 @@ export function createRequestSharing() {
 }
 
 /**
+ * A failed refresh keeps what is on screen (M-076). Not when that came inside the page (M-175)
+ * and the API now says plainly that it is not there or not for this visitor: a post removed
+ * since then must not come back with the browser's Back.
+ */
+export function keepsAfterFailure(cameWithPage: boolean, status: number | undefined) {
+  return !(cameWithPage && status !== undefined && [401, 403, 404, 410].includes(status));
+}
+
+/**
+ * Whether an answer kept from before the session was known must be asked again under the viewer's
+ * own scope: a failed one always, and one that came inside the page once the visitor turns out to
+ * be a member, because it is a signed-out visitor's answer (M-175).
+ */
+export function mustAskAgain(status: string, state: { error: string; cameWithPage?: boolean }) {
+  return status !== "loading" && Boolean(state.error || (state.cameWithPage && status === "authenticated"));
+}
+
+/**
  * Data a combined page answer already holds for a part of the page (M-111): the post page
  * gets the post, its comments, attachments and related posts in one request, then each part
  * finds its own data here instead of asking again. A primed answer is used once, only by the

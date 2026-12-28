@@ -1,0 +1,14 @@
+Time: 3.250 ms
+Time: 291.777 ms
+Time: 66190.161 ms (01:06.190)
+Time: 4552.070 ms (00:04.552)
+Time: 5.463 ms
+Time: 0.976 ms
+Time: 950.999 ms
+Time: 270.548 ms
+Time: 489.352 ms
+Time: 5736.309 ms (00:05.736)
+
+real	1m18.527s
+user	0m0.027s
+sys	0m0.007s

@@ -224,26 +224,28 @@ export const DRAFTS: { owner: string; caption: string; library: string[] }[] = [
 ];
 
 export type TestOffering = { key: string; owner: string; kind: 'product' | 'service'; name: string; description: string; media: string[]; areas?: string[];
+  /** Price in cedis, length in minutes and home visits, as the description says (M-173). */
+  price?: number; minutes?: number; home?: boolean;
   status?: 'active' | 'archived'; attachTo?: string[]; thirdPartyOn?: { post: string; status: 'active' | 'pending_review' }[] };
 
 export const OFFERINGS: TestOffering[] = [
-  { key: 'o-esi-knotless', owner: 'esi', kind: 'service', name: 'Knotless braids, mid-back', description: 'Feed-in knotless braids to mid-back. About six hours. Hair included in 1B, 2 or 4. Price from GHS 450.', media: ['Braider at a hair salon.jpg'], areas: ['Osu', 'Labone'], attachTo: ['p01'] },
+  { key: 'o-esi-knotless', owner: 'esi', kind: 'service', name: 'Knotless braids, mid-back', description: 'Feed-in knotless braids to mid-back. About six hours. Hair included in 1B, 2 or 4. Price from GHS 450. I also come to your home.', price: 450, minutes: 360, home: true, media: ['Braider at a hair salon.jpg'], areas: ['Osu', 'Labone'], attachTo: ['p01'] },
   { key: 'o-esi-touchup', owner: 'esi', kind: 'service', name: 'Cornrow touch-up', description: 'Redo the front cornrows only. One hour. No longer offered.', media: [], status: 'archived' },
-  { key: 'o-yaw-fade', owner: 'yaw', kind: 'service', name: 'Mid fade and line-up', description: 'Mid fade, line-up and hot towel. 45 minutes. GHS 80.', media: ['Mid-fade 01.jpg'], areas: ['Madina'], attachTo: ['p04'],
+  { key: 'o-yaw-fade', owner: 'yaw', kind: 'service', name: 'Mid fade and line-up', description: 'Mid fade, line-up and hot towel. 45 minutes. GHS 80.', price: 80, minutes: 45, media: ['Mid-fade 01.jpg'], areas: ['Madina'], attachTo: ['p04'],
     thirdPartyOn: [{ post: 'p33', status: 'pending_review' }] },
   { key: 'o-academy-course', owner: 'academy', kind: 'service', name: 'Six-month braiding course', description: 'Weekday classes in Adabraka. Certificate at the end. Next intake in February.', media: ['Girls in the hairdressing class.jpg'], areas: ['Adabraka'], attachTo: ['p07'] },
-  { key: 'o-shea-butter', owner: 'shea', kind: 'product', name: 'Unrefined shea butter, 500 g', description: 'Hand-made unrefined shea butter for hair and skin. GHS 60 a tub. Pickup in Tamale or sent by bus.', media: ['Shea Butter balls.jpg', 'Whipped Shea butter.jpg'], attachTo: ['p13'] },
-  { key: 'o-shea-whipped', owner: 'shea', kind: 'product', name: 'Whipped shea hair butter', description: 'Shea whipped with coconut oil. Softer for daily use. GHS 45 a jar.', media: ['Whipped Shea butter.jpg'], attachTo: ['p14'] },
-  { key: 'o-abena-fringe', owner: 'abena', kind: 'product', name: 'Afro fringe wig, black and wine', description: 'Two-colour afro fringe unit. Made to your head size in 7 days. GHS 900.', media: ['AFRO FRINGE WIG.jpg'], attachTo: ['p16'] },
+  { key: 'o-shea-butter', owner: 'shea', kind: 'product', name: 'Unrefined shea butter, 500 g', description: 'Hand-made unrefined shea butter for hair and skin. GHS 60 a tub. Pickup in Tamale or sent by bus.', price: 60, media: ['Shea Butter balls.jpg', 'Whipped Shea butter.jpg'], attachTo: ['p13'] },
+  { key: 'o-shea-whipped', owner: 'shea', kind: 'product', name: 'Whipped shea hair butter', description: 'Shea whipped with coconut oil. Softer for daily use. GHS 45 a jar.', price: 45, media: ['Whipped Shea butter.jpg'], attachTo: ['p14'] },
+  { key: 'o-abena-fringe', owner: 'abena', kind: 'product', name: 'Afro fringe wig, black and wine', description: 'Two-colour afro fringe unit. Made to your head size in 7 days. GHS 900.', price: 900, media: ['AFRO FRINGE WIG.jpg'], attachTo: ['p16'] },
   { key: 'o-abena-custom', owner: 'abena', kind: 'product', name: 'Custom wig unit (old listing)', description: 'Archived listing for testing archived products.', media: [], status: 'archived' },
-  { key: 'o-kwame-locs', owner: 'kwame', kind: 'service', name: 'Loc attachments and retwist', description: 'Human-hair loc attachments, then a retwist. One day. From GHS 700.', media: ['Loc attachments ending 2014-06-16 11-13.jpg'], areas: ['Kumasi'], attachTo: ['p19'],
+  { key: 'o-kwame-locs', owner: 'kwame', kind: 'service', name: 'Loc attachments and retwist', description: 'Human-hair loc attachments, then a retwist. One day. From GHS 700.', price: 700, media: ['Loc attachments ending 2014-06-16 11-13.jpg'], areas: ['Kumasi'], attachTo: ['p19'],
     thirdPartyOn: [{ post: 'p10', status: 'pending_review' }] },
-  { key: 'o-osu-cornrows', owner: 'osu', kind: 'service', name: 'Cornrows with beads', description: 'Straight-back or patterned cornrows with beads. Two hours. GHS 150.', media: ['Cornrow Hairstyling.jpg'], areas: ['Osu', 'Labone', 'Cantonments'], attachTo: ['p22'],
+  { key: 'o-osu-cornrows', owner: 'osu', kind: 'service', name: 'Cornrows with beads', description: 'Straight-back or patterned cornrows with beads. Two hours. GHS 150.', price: 150, minutes: 120, media: ['Cornrow Hairstyling.jpg'], areas: ['Osu', 'Labone', 'Cantonments'], attachTo: ['p22'],
     thirdPartyOn: [{ post: 'p27', status: 'active' }, { post: 'p21', status: 'active' }] },
-  { key: 'o-kojo-lowcut', owner: 'kojo', kind: 'service', name: 'Low cut and beard trim', description: 'Low cut, beard shape and hot towel. 40 minutes. GHS 70.', media: ['A Ghanain Barber 6.jpg'], areas: ['Accra New Town'], attachTo: ['p31'] },
+  { key: 'o-kojo-lowcut', owner: 'kojo', kind: 'service', name: 'Low cut and beard trim', description: 'Low cut, beard shape and hot towel. 40 minutes. GHS 70. I also come to your home.', price: 70, minutes: 40, home: true, media: ['A Ghanain Barber 6.jpg'], areas: ['Accra New Town'], attachTo: ['p31'] },
   { key: 'o-kojo-kids', owner: 'kojo', kind: 'service', name: 'Kids cut (old listing)', description: 'Archived kids cut listing.', media: [], status: 'archived' },
-  { key: 'o-yaa-combs', owner: 'yaa', kind: 'product', name: 'Hand-carved ebony comb set', description: 'Set of three ebony combs: pick, wide-tooth and tail. GHS 120.', media: ['African Ebony hand carved comb set.jpg'], attachTo: ['p38'] },
-  { key: 'o-yaa-wash', owner: 'yaa', kind: 'service', name: 'Wash and deep condition', description: 'Wash, steam deep condition and scalp massage. 90 minutes. GHS 180.', media: ['Cabelo-tettenhall.jpg'], areas: ['Labone', 'Osu'], attachTo: ['p39'] },
+  { key: 'o-yaa-combs', owner: 'yaa', kind: 'product', name: 'Hand-carved ebony comb set', description: 'Set of three ebony combs: pick, wide-tooth and tail. GHS 120.', price: 120, media: ['African Ebony hand carved comb set.jpg'], attachTo: ['p38'] },
+  { key: 'o-yaa-wash', owner: 'yaa', kind: 'service', name: 'Wash and deep condition', description: 'Wash, steam deep condition and scalp massage. 90 minutes. GHS 180.', price: 180, minutes: 90, media: ['Cabelo-tettenhall.jpg'], areas: ['Labone', 'Osu'], attachTo: ['p39'] },
   { key: 'o-quick-wigs', owner: 'quickdeals', kind: 'product', name: 'Wholesale wigs (any style)', description: 'Cheap wigs!!! Any style any colour. Message for prices. (Test listing for moderation.)', media: ['Hairs (7265606626).jpg'], attachTo: ['p40'] },
 ];
 

@@ -43,13 +43,15 @@ const shop = new ShopService(database as any, null, { env, fetcher: fetcher as a
 const sim = new ShopService(database as any, null, { env: { MATLAO_BILLING_MODE: 'simulate', APP_ORIGIN: 'https://staging.example.test' } });
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0036_shop.sql', '0077_shop_hides.sql', '0054_shop_quote_expiry.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0078_business_ladder.sql', '0119_shop_delivery_options_momo.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0010_account_profiles.sql', '0015_moderation.sql', '0017_managed_accounts.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0036_shop.sql', '0077_shop_hides.sql', '0054_shop_quote_expiry.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0078_business_ladder.sql', '0119_shop_delivery_options_momo.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
 });
 
 test('WooCommerce HTML becomes plain text with its paragraphs and no script', () => {
   assert.equal(plainText('<p>Line one &amp; more.</p><script>alert(1)</script><ul><li>Satin</li></ul>', 4000), 'Line one & more.\n• Satin');
+  assert.equal(plainText('<table><tr><td>Size</td><td>< 50 mm</td></tr><tr><td>Weight</td><td>2 kg</td></tr></table><p>Next</p>', 4000), 'Size: < 50 mm\nWeight: 2 kg\nNext');
+  assert.equal(plainText('<p>Soft wool.</p><img src="data:image/png;base64,' + 'A'.repeat(120_000) + '">', 4000), 'Soft wool.');
   assert.equal(plainText('<p>' + 'a'.repeat(50) + '</p>', 10), 'aaaaaaaaaa');
 });
 

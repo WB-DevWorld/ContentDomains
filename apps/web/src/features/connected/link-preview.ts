@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { lookAddress, personAddress } from "./readable-path.ts";
 
 /**
  * Link previews for shared posts and profiles (M-068). WhatsApp, and most other apps, read
@@ -28,11 +29,11 @@ const IMAGE_PATH = /^\/api\/media\/[0-9a-f-]{36}\/content\?size=(small|share)$/i
 const HOST = /^[a-z0-9.-]+(:\d{1,5})?$/i;
 
 export type PreviewImage = { url: string; width: number; height: number };
-export type SharePost = { id: string; caption: string; author: { id: string; displayName: string }; image: PreviewImage | null; listed?: boolean };
+export type SharePost = { id: string; caption: string; title?: string | null; place?: { name: string } | null; author: { id: string; displayName: string; kind?: string }; image: PreviewImage | null; listed?: boolean };
 export type ShareAccount = { id: string; displayName: string; handle: string | null; bio: string; image: PreviewImage | null; listed?: boolean };
 type HeaderReader = { get(name: string): string | null };
 type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
-export type PreviewDeps = { apiOrigin?: string; fetcher?: Fetcher; timeoutMs?: number };
+export type PreviewDeps = { apiOrigin?: string; fetcher?: Fetcher; timeoutMs?: number; /** Sent as they are; never a cookie. */ headers?: Record<string, string>; /** Longest answer to accept, in characters. */ limit?: number };
 
 /** Plain text on one line: no control characters, single spaces. */
 export function plainText(value: string) {
@@ -125,11 +126,13 @@ function specificMetadata(origin: string | null, input: { pageTitle: string; tit
 export function postMetadata(post: SharePost | null, origin: string | null, indexing = false): Metadata {
   if (!post) return genericMetadata(origin, "Community post");
   const name = plainText(post.author.displayName) || SITE;
-  const { heading, rest } = captionParts(post.caption);
+  const own = plainText(post.title ?? "");
+  // A creator's own title (M-105) heads the preview as it heads the page; the caption then follows it.
+  const { heading, rest } = own ? { heading: truncateText(own, HEADING_LIMIT), rest: plainText(post.caption) } : captionParts(post.caption);
   const title = heading || `${name} on ${SITE}`;
   const description = truncateText(rest || `A post by ${name} on ${SITE}.`);
   // The layout adds "| Matlao" to the tab title, so the tab never says Matlao twice.
-  return specificMetadata(origin, { pageTitle: heading || name, title, description, path: "/post/?id=" + encodeURIComponent(post.id), image: post.image, alt: title, type: "article", indexing: indexing && post.listed === true });
+  return specificMetadata(origin, { pageTitle: heading || name, title, description, path: lookAddress(post) ?? "/post/?id=" + encodeURIComponent(post.id), image: post.image, alt: title, type: "article", indexing: indexing && post.listed === true });
 }
 
 export function profileMetadata(account: ShareAccount | null, origin: string | null, indexing = false): Metadata {
@@ -137,7 +140,7 @@ export function profileMetadata(account: ShareAccount | null, origin: string | n
   const name = plainText(account.displayName) || SITE;
   const title = `${name} on ${SITE}`;
   const description = truncateText(account.bio || `See ${name}'s posts on ${SITE}.`);
-  return specificMetadata(origin, { pageTitle: name, title, description, path: "/profile/?id=" + encodeURIComponent(account.id), image: account.image, alt: name, type: "profile", indexing: indexing && account.listed === true });
+  return specificMetadata(origin, { pageTitle: name, title, description, path: personAddress(account) ?? "/profile/?id=" + encodeURIComponent(account.id), image: account.image, alt: name, type: "profile", indexing: indexing && account.listed === true });
 }
 
 function image(value: unknown): PreviewImage | null {
@@ -155,33 +158,38 @@ function apiBase(value: string | undefined) {
   } catch { return null; }
 }
 
-/** One anonymous share read: no cookies, a short timeout, and null on any failure. */
-async function readShare(path: string, deps: PreviewDeps): Promise<Record<string, unknown> | null> {
+/** One anonymous read: no cookies, a short timeout, and null on any failure. */
+export async function readPublic(path: string, deps: PreviewDeps): Promise<Record<string, unknown> | null> {
   const base = apiBase(deps.apiOrigin);
   if (!base) return null;
   try {
     const response = await (deps.fetcher ?? fetch)(base + path, {
       cache: "no-store", credentials: "omit", redirect: "error",
-      headers: { accept: "application/json" },
+      headers: { ...deps.headers, accept: "application/json" },
       signal: AbortSignal.timeout(deps.timeoutMs ?? PREVIEW_TIMEOUT_MS),
     });
     if (!response.ok) return null;
-    const body: unknown = await response.json();
+    const text = await response.text();
+    if (deps.limit && text.length > deps.limit) return null;
+    const body: unknown = JSON.parse(text);
     return body && typeof body === "object" ? body as Record<string, unknown> : null;
   } catch { return null; }
 }
 
 export async function fetchSharePost(id: unknown, deps: PreviewDeps = {}): Promise<SharePost | null> {
   if (typeof id !== "string" || !UUID.test(id)) return null;
-  const record = (await readShare("/api/share/posts/" + id.toLowerCase(), deps))?.post as Record<string, unknown> | undefined;
+  const record = (await readPublic("/api/share/posts/" + id.toLowerCase(), deps))?.post as Record<string, unknown> | undefined;
   const author = record?.author as Record<string, unknown> | undefined;
+  const place = record?.place as Record<string, unknown> | null | undefined;
   if (!record || record.id !== id.toLowerCase() || typeof record.caption !== "string" || typeof author?.displayName !== "string" || typeof author.id !== "string") return null;
-  return { id: record.id, caption: record.caption, author: { id: author.id, displayName: author.displayName }, image: image(record.image), listed: record.listed === true };
+  return { id: record.id, caption: record.caption, title: typeof record.title === "string" ? record.title : null,
+    place: typeof place?.name === "string" ? { name: place.name } : null,
+    author: { id: author.id, displayName: author.displayName, ...(typeof author.kind === "string" ? { kind: author.kind } : {}) }, image: image(record.image), listed: record.listed === true };
 }
 
 export async function fetchShareAccount(id: unknown, deps: PreviewDeps = {}): Promise<ShareAccount | null> {
   if (typeof id !== "string" || !UUID.test(id)) return null;
-  const record = (await readShare("/api/share/accounts/" + id.toLowerCase(), deps))?.account as Record<string, unknown> | undefined;
+  const record = (await readPublic("/api/share/accounts/" + id.toLowerCase(), deps))?.account as Record<string, unknown> | undefined;
   if (!record || record.id !== id.toLowerCase() || typeof record.displayName !== "string") return null;
   return {
     id: record.id, displayName: record.displayName,
@@ -197,7 +205,7 @@ const PRODUCT_ID = /^[A-Za-z0-9_-]{1,200}$/;
 /** A shop product (M-144) from the same public read its page makes; null when it is not offered. */
 export async function fetchShareProduct(id: unknown, deps: PreviewDeps = {}): Promise<ShareProduct | null> {
   if (typeof id !== "string" || !PRODUCT_ID.test(id)) return null;
-  const record = (await readShare("/api/shop/products/" + encodeURIComponent(id), deps))?.product as Record<string, unknown> | undefined;
+  const record = (await readPublic("/api/shop/products/" + encodeURIComponent(id), deps))?.product as Record<string, unknown> | undefined;
   if (!record || typeof record.id !== "string" || !PRODUCT_ID.test(record.id) || typeof record.title !== "string" || typeof record.price !== "number") return null;
   let picture: string | null = null;
   try { const url = new URL(String(record.image ?? "")); if (url.protocol === "https:" && !url.username && !url.password) picture = url.href; } catch { /* no usable photo */ }
@@ -229,7 +237,7 @@ export function inviteToken(value: unknown): string | null {
 export async function fetchInviter(token: unknown, deps: PreviewDeps = {}): Promise<string | null> {
   const value = inviteToken(token);
   if (!value) return null;
-  const name = (await readShare("/api/invites/from/" + value, deps))?.inviterName;
+  const name = (await readPublic("/api/invites/from/" + value, deps))?.inviterName;
   return typeof name === "string" && plainText(name) ? truncateText(name, 60) : null;
 }
 

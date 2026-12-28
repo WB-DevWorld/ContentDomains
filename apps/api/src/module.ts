@@ -17,6 +17,7 @@ import { CountriesModule } from './countries/countries.js';
 import { BookingModule } from './bookings/booking.module.js';
 import { IntelligenceModule } from './intelligence/intelligence.module.js';
 import { SurveyModule } from './surveys/surveys.module.js';
+import { AlertsModule } from './alerts/alerts.module.js';
 import { ContactModule } from './contact/contact.module.js';
-@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule,BillingModule,ShopModule,CommerceModule,PromotionModule,WalletModule,PushModule,AccountLinksModule,AnalyticsModule,CountriesModule,BookingModule,IntelligenceModule,SurveyModule,ContactModule]})
+@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule,BillingModule,ShopModule,CommerceModule,PromotionModule,WalletModule,PushModule,AccountLinksModule,AnalyticsModule,CountriesModule,BookingModule,IntelligenceModule,SurveyModule,ContactModule,AlertsModule]})
 export class AppModule {}

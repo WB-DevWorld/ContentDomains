@@ -1,5 +1,7 @@
-import AdminShop from "@/features/connected/AdminShop";
-export const metadata = { title: "Shop · Admin", robots: { index: false, follow: false } };
-export default function AdminShopPage() {
-  return <AdminShop />;
+import { Suspense } from "react";
+import AdminShopOrders from "@/features/connected/AdminShopOrders";
+import { AdminHub } from "@/features/connected/AdminHub";
+export const metadata = { title: "Orders · Shop · Admin", robots: { index: false, follow: false } };
+export default function AdminShopOrdersPage() {
+  return <AdminHub hub="shop" here="/admin/shop/"><Suspense><AdminShopOrders embedded /></Suspense></AdminHub>;
 }

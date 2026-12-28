@@ -45,9 +45,9 @@ export function slideIndex(current: number, step: number, total: number) {
   return (((current + step) % total) + total) % total;
 }
 
-export function postPhotoPath(id: string, index: number): string {
-  const path = postPath(id);
-  return index > 0 ? path + "&photo=" + String(index + 1) : path;
+export function postPhotoPath(post: Parameters<typeof postPath>[0], index: number, key?: string): string {
+  const path = postPath(post, key);
+  return index > 0 ? path + (path.includes("?") ? "&" : "?") + "photo=" + String(index + 1) : path;
 }
 
 /**

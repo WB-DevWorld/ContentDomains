@@ -302,6 +302,34 @@ test('EA-131: ERPNext descriptions arrive as HTML and are shown as words, never 
   assert.equal(show({ subtitle: 'Short line', description: '<p>Longer words.</p>' }).description, 'Short line');
 });
 
+test('EA-154: headings, lists and tables in a description still read as words', () => {
+  const store = { key: 'cetech', label: 'CETECH', mode: 'sell' as const };
+  const show = (description: string): any => productFromMedusa({ ...medusaProducts[0], subtitle: null, description } as any, store);
+  const wig = show(`<h2>About this wig</h2>
+<p>A <strong>soft</strong>, <em>light</em> wig for <a href="https://shop.example.test/a">daily wear</a>. Covers 20 cm<sup>2</sup>.</p>
+<h3>What you get</h3><ul><li><p>One wig</p></li><li>One net cap</li></ul>
+<table><caption>Sizes</caption><thead><tr><th>Size</th><th>Length</th><th>Weight</th></tr></thead>
+<tbody><tr><td>S</td><td>20 cm</td><td><p>100 g</p></td></tr><tr><td>M</td><td></td><td>120 g</td></tr></tbody></table>
+<table><tr><th>Colour</th><td>Black<br>Brown</td></tr><tr><td>Cap:</td><td>Lace</td></tr></table><blockquote>Keep dry</blockquote>`);
+  assert.equal(wig.details, ['About this wig', 'A soft, light wig for daily wear. Covers 20 cm².', 'What you get', '• One wig', '• One net cap',
+    'Sizes', 'Size · Length · Weight', 'S · 20 cm · 100 g', 'M · – · 120 g', 'Colour: Black, Brown', 'Cap: Lace', 'Keep dry'].join('\n'));
+  assert.equal(wig.description, 'A soft, light wig for daily wear. Covers 20 cm².', 'a card says what the product is, not "About this wig"');
+  assert.equal(show('<h2>Work gloves</h2>').description, 'Work gloves', 'a heading is better than nothing');
+  assert.equal(show('<table><tr><td>Length<td>2 m</table>').description, 'Length: 2 m', 'closing tags are optional in HTML');
+  assert.equal(show('<h2>Uses</h2><ul><li>Painting</li><li>Cleaning</li></ul>').description, 'Painting');
+  const words = (description: string) => show(description).details;
+  assert.equal(words('<p>1<sup>1/2</sup> inch, 10<sup>-3</sup> mm, H<sub>2</sub>O, the 5<sup>th</sup></p>'), '1 1/2 inch, 10⁻³ mm, H₂O, the 5th');
+  assert.equal(words('<p><strong>10</strong><sup><strong>3</strong></sup> pieces, 1<sup><strong>1/2</strong></sup> inch, 10<sup><em>-3</em></sup>, 10<sup class="a">3</sup>, 10<sup>+3</sup></p>'), '10³ pieces, 1 1/2 inch, 10⁻³, 10³, 10 +3');
+  assert.equal(words('<table><tr><th>Care</th><td><blockquote>Hand wash</blockquote>Never bleach</td><td>All year</td></tr></table>'), 'Care · Hand wash, Never bleach · All year');
+  assert.equal(words('<p>Wrap it in a <td> cell</p>'), 'Wrap it in a cell');
+  assert.equal(words('<table><tr><td>Colours</td><td><ul><li>Red</li><li>Blue</li></ul></td></tr><tr><td>Size</td><td><p>&nbsp;</p><strong>5<br></strong></td></tr></table>'), 'Colours: Red, Blue\nSize: 5');
+  assert.equal(words('<table><tr><td rowspan="2">S</td><td>20</td><td>1</td></tr><tr><td>30</td><td>2</td></tr></table><table><tr><td>Cap</td><td>Lace</td></tr></table>'), 'S · 20 · 1\n30 · 2\nCap: Lace');
+  assert.equal(words('<table><tr><td>Fit</td><td><p>&#160;</p><p>Loose</p></td></tr></table><p>10<sup>&ndash;3</sup> and 10<sup>.5</sup></p>'), 'Fit: Loose\n10⁻³ and 10 .5');
+  assert.equal(words('<p>Soft wool.</p><img src="data:image/png;base64,' + 'A'.repeat(30_000) + '">'), 'Soft wool.');
+  assert.equal(show('<h2>Gloves</h2><p>&#160;</p>').description, 'Gloves');
+  assert.equal(show('<table><tr><td><script>alert(1)</script>Safe</td><td><img src="x" onerror="alert(1)">words</td></tr></table>').details, 'Safe: words');
+});
+
 test('M-130: a product Medusa no longer sells here is refused without a charge, and the bag is kept', async () => {
   const shop = fresh();
   const buyer = actor('Yaw Boateng');
@@ -366,9 +394,52 @@ test('EA-056: a payment page that is not on Paystack is never handed out; the or
   assert.match(order.paymentUrl ?? order.goodsPaymentUrl ?? '', /^https:\/\/checkout\.paystack\.com\//);
 });
 
+test('EA-154: a connected store\'s description keeps its lines, and a long one ends after a whole word', async () => {
+  const { productFromWooStore } = await import('../dist/shop/stores.js');
+  const flairoc: any = { key: 'flairoc', kind: 'woocommerce', mode: 'redirect', label: 'FLAIROC', wooStoreUrl: 'https://flairoc.example.test' };
+  const show = (fields: object): any => productFromWooStore({ id: 7, name: 'Wig', permalink: 'https://flairoc.example.test/product/wig', prices: { price: '4815', currency_code: 'USD', currency_minor_unit: 2 }, is_purchasable: true, ...fields } as any, flairoc);
+  const wig = show({ short_description: '<p>A soft grey wig.</p>\n<p>Ships from the USA.</p>',
+    description: '<h2>Grey wig</h2>\n<p>Made for daily\nwear &amp;#8211; and light.</p>\n<h3>Specifications</h3><ul><li><strong>Density</strong>: 130%</li><li>Length: 30 inches</li></ul><table><tr><td>Weight</td><td>300 g</td></tr></table>' });
+  assert.equal(wig.description, 'A soft grey wig. Ships from the USA.');
+  assert.equal(wig.details, ['Grey wig', 'Made for daily wear \u2013 and light.', 'Specifications', '\u2022 Density: 130%', '\u2022 Length: 30 inches', 'Weight: 300 g'].join('\n'));
+  assert.equal(show({ description: '<h2>Grey wig</h2><p>Soft hair.</p>' }).description, 'Soft hair.', 'without a short text the first sentence of the long one is used');
+  assert.deepEqual([show({}).description, show({}).details], ['', '']);
+  const long = show({ short_description: `<p>${'technology '.repeat(40)}</p>`, description: `<p>${'technology '.repeat(600)}</p>` });
+  assert.ok(long.description.length <= 220 && long.description.endsWith('technology\u2026'));
+  assert.ok(long.details.length <= 4000 && long.details.length > 3900 && long.details.endsWith('technology\u2026'));
+  assert.equal(show({ short_description: '<ul><li>Density: 130%</li><li>Length: 30 inches</li></ul>' }).description, 'Density: 130% \u00b7 Length: 30 inches');
+  const only = show({ short_description: '<p><strong>Features:</strong></p><ul><li>Human hair</li></ul><p>Not suitable for heat.</p>' });
+  assert.deepEqual([only.description, only.details], ['Features: Human hair \u00b7 Not suitable for heat.', 'Features:\n\u2022 Human hair\nNot suitable for heat.'], 'a short text alone is also the long one');
+  const inches = show({ description: `<p>${'Length 30&#8243; lace '.repeat(300)}</p>` }).details;
+  assert.ok(inches.length > 3900 && /(Length|30\u2033|lace)\u2026$/.test(inches), inches.slice(-30));
+  const before = Date.now();
+  show({ description: '<!--'.repeat(25_000) });
+  assert.ok(Date.now() - before < 1000, 'tags without an end are read in one go');
+  // Text pasted from an editor carries more markup than words.
+  const heavy = show({ description: '<p data-start="1204" data-end="1310" class="whitespace-normal break-words"><span style="font-weight: 400;">Soft hair.</span></p>\n'.repeat(400) });
+  assert.ok(heavy.details.length > 3900, `only ${heavy.details.length} characters were read`);
+});
+
 test('M-145: doubly escaped WooCommerce names are decoded once into plain text', async () => {
   const { decodeEntities } = await import('../dist/shop/stores.js');
   assert.equal(decodeEntities('32 Inch &amp;#8211; Blonde'), '32 Inch \u2013 Blonde');
   assert.equal(decodeEntities('Hair &amp; Wigs &#x2019;s &ndash; x'), 'Hair & Wigs \u2019s \u2013 x');
   assert.equal(decodeEntities('bad &#0; &#1114112; &unknown;'), 'bad     &unknown;');
+});
+
+test('M-161: specifications are found by search and shown on the product page, and stay off the shelf', async () => {
+  const drill = medusaProducts[0] as any;
+  const before = drill.metadata;
+  drill.metadata = { ...before, cetech_specifications: [{ code: 'chuck', name: 'Chuck size', value: '13', unit: 'mm' }] };
+  try {
+    const shop = fresh();
+    const id = `med-cetech-${V1}`;
+    const chuck = [{ name: 'Chuck size', options: ['13 mm'], code: 'chuck' }];
+    assert.deepEqual((await shop.product(id)).product.attributes, chuck);
+    for (const query of [{}, { q: 'chuck' }, { q: '13 mm', stock: 'any' }]) {
+      const found: any = await shop.discover(query);
+      assert.deepEqual(found.products.find((p: any) => p.id === id)?.attributes, [], JSON.stringify(query));
+    }
+    assert.equal(((await shop.discover({ q: 'chuck' })) as any).products.length, 1);
+  } finally { drill.metadata = before; }
 });

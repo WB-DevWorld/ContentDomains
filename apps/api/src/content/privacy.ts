@@ -81,7 +81,8 @@ const SHARE_NOUN = { collection: 'a collection', post: 'a post', media: 'a file'
 export async function replaceShares(client: SqlClient, kind: keyof typeof SHARES, id: string, ids: string[], ownerId?: string) {
   const { table, column } = SHARES[kind];
   const before = new Set((await client.query<{ account_id: string }>(`SELECT account_id FROM ${table} WHERE ${column}=$1`, [id])).rows.map(row => row.account_id));
-  await client.query(`DELETE FROM ${table} WHERE ${column}=$1`, [id]);
+  // Only who is taken off: each of those is noted, so that a restored backup cannot let them back in (M-166).
+  await client.query(`DELETE FROM ${table} WHERE ${column}=$1 AND account_id<>ALL($2::uuid[])`, [id, ids]);
   if (ids.length) await client.query(`INSERT INTO ${table}(${column},account_id) SELECT $1,unnest($2::uuid[]) ON CONFLICT DO NOTHING`, [id, ids]);
   const added = [...new Set(ids)].filter(person => !before.has(person) && person !== ownerId);
   if (!ownerId || !added.length) return;

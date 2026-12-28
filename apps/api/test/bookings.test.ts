@@ -6,8 +6,12 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { BillingService } from '../dist/billing/billing.service.js';
+import { findFaults } from '../dist/alerts/watch.js';
 import { BookingService } from '../dist/bookings/booking.service.js';
+import { purgeDueAccounts } from '../dist/content/account-data.js';
 import { DEFAULT_BOOKING_SETTINGS, parseBookingSettings } from '../dist/bookings/booking-settings.js';
+import { effectiveCapacity, placesLeft } from '../dist/bookings/booking-capacity.js';
+import { instantOf } from '../dist/bookings/booking-schedule.js';
 import { bookingFeeFor, matlaoFee, owedSummary, parseFees, monthStart, splitCharge } from '../dist/bookings/booking-fees.js';
 
 // M-133: bookings with a seller-set fee and Matlao's new-client fee (owner, 21 Dec 2026).
@@ -104,8 +108,11 @@ async function setSettings(patch: Record<string, unknown>) {
   await sql.query(`INSERT INTO commercial_settings(key,value) VALUES('bookings',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, [JSON.stringify({ ...DEFAULT_BOOKING_SETTINGS, ...patch })]);
 }
 const later = (hours = 48) => new Date(clock + hours * HOUR).toISOString();
+// A seller's time belongs to one client at a time (M-167), so each test booking takes the next free hour.
+let slot = 0; let slotClock = clock;
+const freeTime = () => { if (slotClock !== clock) { slot = 0; slotClock = clock; } return later(48 + slot++); };
 const book = (svc: BookingService, who: typeof salon, offeringId: string, extra: Record<string, unknown> = {}) =>
-  svc.create(who, { offeringId, mode: 'salon', startsAt: later(), clientRequestId: randomUUID(), acceptRules: true, ...extra }) as Promise<any>;
+  svc.create(who, { offeringId, mode: 'salon', startsAt: freeTime(), clientRequestId: randomUUID(), acceptRules: true, ...extra }) as Promise<any>;
 const row = async (id: string) => (await sql.query('SELECT * FROM bookings WHERE id=$1', [id])).rows[0];
 
 before(async () => {
@@ -416,7 +423,8 @@ test('EA-053: the same booking request sent twice at once is one booking, never 
   clock = Date.parse('2027-03-02T10:00:00Z');
   const who = await payingClient('Double Tap');
   const requestId = randomUUID();
-  const send = () => live.create(who, { offeringId: twists, mode: 'salon', startsAt: later(), clientRequestId: requestId, acceptRules: true }) as Promise<any>;
+  const at = freeTime();
+  const send = () => live.create(who, { offeringId: twists, mode: 'salon', startsAt: at, clientRequestId: requestId, acceptRules: true }) as Promise<any>;
   const [a, b] = await Promise.all([send(), send()]);
   assert.equal(a.id, b.id);
   assert.equal((await sql.query('SELECT count(*)::int AS n FROM bookings WHERE client_account_id=$1', [who.accountId])).rows[0].n, 1);
@@ -430,7 +438,7 @@ test('EA-053: the same booking request sent twice at once is one booking, never 
     return inner.query(statement, params);
   } }); }) };
   const racer = new BookingService(blind as any, null, { env: psEnv, fetcher: fetcher as any, now });
-  const again: any = await racer.create(who, { offeringId: twists, mode: 'salon', startsAt: later(), clientRequestId: requestId, acceptRules: true });
+  const again: any = await racer.create(who, { offeringId: twists, mode: 'salon', startsAt: at, clientRequestId: requestId, acceptRules: true });
   assert.equal(again.id, a.id);
   assert.equal(hidden, 0);
 });
@@ -448,6 +456,23 @@ test('EA-052: a refund is sent to Paystack once, even when the seller, staff and
   const r = await row(id);
   assert.equal(r.refund_status, 'requested');
   assert.equal(r.refund_reference, String(refundOf(reference)[0].id));
+});
+
+test('M-172: a refund the provider never takes is told after an hour, although the worker keeps trying', async () => {
+  const { id } = await paidLive(await payingClient('Stuck Refund'));
+  const told = async () => (await findFaults(database as any)).some((fault) => fault.key === 'payments:refunds');
+  paystackDown = true;
+  try {
+    await live.act(salon, id, { action: 'decline', reason: 'Closed' });
+    assert.equal(await told(), false);
+    await sql.query("UPDATE bookings SET refund_waiting_since=refund_waiting_since-interval '61 minutes' WHERE id=$1", [id]);
+    await live.tick();
+    assert.equal((await row(id)).refund_status, 'due');
+    assert.equal(await told(), true, 'a retry must not start the hour again');
+  } finally { paystackDown = false; }
+  await live.tick();
+  assert.equal((await row(id)).refund_status, 'requested');
+  assert.equal(await told(), false);
 });
 
 test('EA-052: a refund whose answer was lost is found at Paystack before asking again', async () => {
@@ -591,4 +616,501 @@ test('refund.needs-attention: listed first for staff with a note to use Paystack
   const view: any = await live.adminView(staff);
   assert.equal(view.bookings[0].id, id);
   assert.match(view.bookings[0].refundNote, /Retry Refund/);
+});
+
+
+// ---------- M-167: one client per seller's time ----------
+async function timedSeller(name: string, durationMinutes: number | null) {
+  const seller = actor(name);
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [seller.accountId, name]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [seller.identityId, 'https://book.example.test', seller.identityId, seller.accountId, name, `${seller.accountId}@example.test`]);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [seller.identityId, seller.accountId]);
+  const service = await offering(seller, 'service', 'Timed braids', 40000);
+  await sql.query('UPDATE content_offerings SET duration_minutes=$2 WHERE id=$1', [service, durationMinutes]);
+  await sql.query("INSERT INTO offering_booking_fees(offering_id,enabled,salon_fee_bps,currency) VALUES($1,true,1000,'GHS')", [service]);
+  await sql.query(`INSERT INTO booking_payouts(account_id,business_name,settlement_kind,bank_code,bank_name,account_last4,subaccount_code,mode,link_key)
+    VALUES($1,$2,'mobile_money','MTN','MTN','4567',$3,'test',$4)`, [seller.accountId, name, 'ACCT_' + seller.accountId.slice(0, 8), randomUUID().replace(/-/g, '')]);
+  return { seller, service };
+}
+const MINUTE = 60_000;
+const start = (minutes = 0) => new Date(clock + 96 * HOUR + minutes * MINUTE).toISOString();
+const settle = (id: string) => Object.assign(txns.get('mtl-book-' + id), { status: 'success', paid_at: new Date(clock).toISOString() });
+
+test('a time is held by one client: overlapping bookings are refused, the hours before and after stay open', async () => {
+  clock = Date.parse('2027-05-01T10:00:00Z');
+  const { seller, service } = await timedSeller('Three hour salon', 180);
+  const first: any = await book(live, clients[0], service, { startsAt: start() });
+  // Held while the first client pays, and after.
+  await assert.rejects(book(live, clients[1], service, { startsAt: start() }), /already booked that time.*Nothing was charged/);
+  await assert.rejects(book(live, clients[0], service, { startsAt: start(30) }), /You already have a booking with this seller at that time/);
+  settle(first.id);
+  assert.deepEqual(await live.paystackReturn('mtl-book-' + first.id), { outcome: 'paid', bookingId: first.id });
+  for (const minutes of [-179, -30, 0, 60, 179]) await assert.rejects(book(live, clients[1], service, { startsAt: start(minutes) }), /already booked that time/, `${minutes} minutes`);
+  await sim.act(seller, first.id, { action: 'confirm' });
+  await assert.rejects(book(live, clients[1], service, { startsAt: start(10) }), /already booked that time/);
+  assert.equal((await book(live, clients[1], service, { startsAt: start(-180) }) as any).status, 'awaiting_payment', 'ends as the next one starts');
+  assert.equal((await book(live, clients[2], service, { startsAt: start(180) }) as any).status, 'awaiting_payment', 'starts as the last one ends');
+  // Another service of the same seller shares the seller's time; another seller does not.
+  const other = await offering(seller, 'service', 'Quick trim', 10000);
+  await sql.query("INSERT INTO offering_booking_fees(offering_id,enabled,salon_fee_bps,currency) VALUES($1,true,1000,'GHS')", [other]);
+  await assert.rejects(book(live, clients[3], other, { startsAt: start(60) }), /already booked that time/);
+  const elsewhere = await timedSeller('Another salon', null);
+  const free: any = await book(live, clients[3], elsewhere.service, { startsAt: start(60) });
+  assert.equal(new Date((await row(free.id)).ends_at).toISOString(), start(120), 'a service without a length holds one hour');
+  // A cancelled booking frees its time.
+  await sim.act(clients[0], first.id, { action: 'cancel' });
+  assert.equal((await book(live, clients[4], service, { startsAt: start() }) as any).status, 'awaiting_payment');
+});
+
+test('an unpaid hold ends with its payment window; a payment that arrives too late is refunded in full, never a second booking', async () => {
+  clock = Date.parse('2027-05-20T10:00:00Z');
+  const { seller, service } = await timedSeller('Late payment salon', 60);
+  const late: any = await book(live, clients[0], service, { startsAt: start() });
+  const alone: any = await book(live, clients[2], service, { startsAt: start(300) });
+  const at = start();
+  // Paid in time but reported a little late: the time is still held for a few minutes.
+  clock += 33 * MINUTE;
+  await assert.rejects(book(live, clients[1], service, { startsAt: at }), /already booked that time/);
+  // The worker does not give the time away early either.
+  await sim.tick();
+  assert.equal((await row(late.id)).status, 'awaiting_payment');
+  await assert.rejects(book(live, clients[1], service, { startsAt: at }), /already booked that time/);
+  clock += 3 * MINUTE;
+  const winner: any = await book(live, clients[1], service, { startsAt: at });
+  settle(late.id); settle(alone.id);
+  const refundsBefore = refunds.length;
+  // Paystack's return and its webhook arrive together: everyone hears the same, and one refund is sent.
+  const together = await Promise.all([1, 2, 3].map(() => live.paystackReturn('mtl-book-' + late.id)));
+  const result = together[0];
+  for (const answer of together) assert.deepEqual(answer, { outcome: 'time_taken', bookingId: late.id });
+  assert.match(live.returnUrl(result), /payment=taken/);
+  const r = await row(late.id);
+  assert.deepEqual([r.status, r.refund_status, r.payment_status], ['declined', 'requested', 'time_taken']);
+  assert.equal((await live.mine(clients[0]) as any).asClient.find((b: any) => b.id === late.id).statusLabel, 'Time already taken (fee refunded)');
+  assert.equal(refunds.length, refundsBefore + 1);
+  assert.match(refunds.at(-1).customer_note, /time was taken/);
+  assert.equal((await sim.mine(seller) as any).asSeller.length, 0, 'the seller does not see it');
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM booking_seller_ledger WHERE booking_id=$1', [late.id])).rows[0].n, 0, 'the seller owes nothing for it');
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM notifications WHERE event_key=$1', ['booking:new:' + late.id])).rows[0].n, 0, 'the seller is not told of a new booking');
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM notifications WHERE event_key=$1', ['booking:time_taken:' + late.id])).rows[0].n, 1);
+  // Seen again (page reload, repeated webhook): the same answer, no second refund.
+  assert.equal((await live.paystackReturn('mtl-book-' + late.id)).outcome, 'time_taken');
+  assert.equal(refunds.length, refundsBefore + 1);
+  settle(winner.id);
+  assert.equal((await live.paystackReturn('mtl-book-' + winner.id)).outcome, 'paid');
+  assert.equal((await row(winner.id)).status, 'requested');
+  // Late, but nobody took the time: still a booking, as before.
+  assert.equal((await live.paystackReturn('mtl-book-' + alone.id)).outcome, 'paid');
+  assert.equal((await row(alone.id)).status, 'requested');
+  assert.equal((await sim.mine(seller) as any).asSeller.filter((b: any) => b.status === 'requested').length, 2);
+});
+
+test('the database refuses two paid bookings for one time; an old pair can be confirmed once', async () => {
+  clock = Date.parse('2027-06-10T10:00:00Z');
+  const { seller, service } = await timedSeller('Rule salon', 60);
+  const insert = (who: typeof seller, status: string) => {
+    const id = randomUUID();
+    return sql.query(`INSERT INTO bookings(id,client_account_id,seller_account_id,offering_id,client_request_id,offering_snapshot,mode,starts_at,status,currency,fee_minor,basis_minor,fee_reason,new_client,simulated,paid_at,payment_expires_at)
+      VALUES($1,$2,$3,$4,$5,'{"name":"Timed braids","durationMinutes":90}'::jsonb,'salon',$6,$7,'GHS',4000,40000,'intro_free',true,true,now(),now())`,
+      [id, who.accountId, seller.accountId, service, randomUUID(), start(), status]).then(() => id);
+  };
+  const first = await insert(clients[0], 'requested');
+  assert.equal(new Date((await row(first)).ends_at).toISOString(), start(90), 'the end is filled in for an older release');
+  await assert.rejects(insert(clients[1], 'requested'), (error: any) => error.code === '23P01');
+  await assert.rejects(insert(clients[1], 'confirmed'), (error: any) => error.code === '23P01');
+  const waiting = await insert(clients[1], 'expired');
+  await assert.rejects(sql.query("UPDATE bookings SET status='requested' WHERE id=$1", [waiting]), (error: any) => error.code === '23P01');
+  // Two bookings paid before this rule existed.
+  await sql.query('ALTER TABLE bookings DISABLE TRIGGER bookings_time_free');
+  await sql.query("UPDATE bookings SET status='requested' WHERE id=$1", [waiting]);
+  await sql.query('ALTER TABLE bookings ENABLE TRIGGER bookings_time_free');
+  assert.equal((await sim.act(seller, first, { action: 'confirm' }) as any).status, 'confirmed');
+  await assert.rejects(sim.act(seller, waiting, { action: 'confirm' }), /already confirmed another booking at that time/);
+  const declined: any = await sim.act(seller, waiting, { action: 'decline', reason: 'Two people booked this time' });
+  assert.equal(declined.refundStatus, 'simulated');
+});
+
+/** Same database; `seen` gets every statement of a transaction, and `stop` may end one the way PostgreSQL ends a deadlock. */
+const watched = (seen: string[], stop: (statement: string) => boolean = () => false) => ({ ...sql, transaction: (fn: any) => pg.transaction((tx) => fn({
+  query: (statement: string, params: unknown[] = []) => {
+    seen.push(statement);
+    if (stop(statement)) throw Object.assign(new Error('deadlock detected'), { code: '40P01' });
+    return client(tx).query(statement, params);
+  },
+})) });
+
+test('a payment, a confirmation and an account deletion lock the payout row before any booking', async () => {
+  clock = Date.parse('2027-07-01T10:00:00Z');
+  const { seller, service } = await timedSeller('Closing salon', 60);
+  const payoutFirst = (seen: string[], what: string) => {
+    const payout = seen.findIndex((s) => /FROM booking_payouts .*FOR UPDATE/.test(s));
+    const booking = seen.findIndex((s) => /^UPDATE bookings /.test(s.trim()));
+    assert.ok(payout >= 0 && booking > payout, `${what}: payout row ${payout}, booking ${booking}`);
+  };
+  const paid: any = await book(live, clients[0], service, { startsAt: start() });
+  settle(paid.id);
+  let seen: string[] = [];
+  const watching = (statements: string[]) => new BookingService(watched(statements) as any, billing, { env: psEnv, fetcher: fetcher as any, now });
+  assert.equal((await watching(seen).paystackReturn('mtl-book-' + paid.id)).outcome, 'paid');
+  payoutFirst(seen, 'payment');
+  seen = [];
+  await watching(seen).act(seller, paid.id, { action: 'confirm' });
+  payoutFirst(seen, 'confirmation');
+  await sql.query("INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at) VALUES($1,$2,$3,now()-interval '15 days',now()-interval '1 day')", [randomUUID(), seller.accountId, seller.identityId]);
+  seen = [];
+  assert.equal((await purgeDueAccounts(watched(seen) as any)).length, 1);
+  payoutFirst(seen, 'deletion');
+  assert.equal((await row(paid.id)).status, 'cancelled_by_seller');
+});
+
+test('a payment that the database stopped is recorded on the next try, also after the seller is gone', async () => {
+  clock = Date.parse('2027-07-05T10:00:00Z');
+  const { seller, service } = await timedSeller('Leaving salon', 60);
+  let stops = 0;
+  const stopping = new BookingService(watched([], (s) => stops > 0 && /^UPDATE bookings /.test(s.trim()) && stops-- > 0) as any, billing, { env: psEnv, fetcher: fetcher as any, now });
+  const first: any = await book(live, clients[0], service, { startsAt: start() });
+  settle(first.id);
+  stops = 1;
+  assert.equal((await stopping.paystackReturn('mtl-book-' + first.id)).outcome, 'unavailable');
+  assert.equal(stops, 0);
+  assert.equal((await row(first.id)).paid_at, null, 'nothing half recorded');
+  // The worker asks again when the payment window ends.
+  clock = new Date((await row(first.id)).payment_expires_at).getTime() + MINUTE;
+  await stopping.tick();
+  assert.equal((await row(first.id)).status, 'requested');
+  assert.ok((await row(first.id)).paid_at);
+
+  // Stopped by the deletion of the seller's account: that booking is closed, so Paystack's next message records it.
+  const second: any = await book(live, clients[1], service, { startsAt: start(120) });
+  settle(second.id);
+  await sql.query("INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at) VALUES($1,$2,$3,now()-interval '15 days',now()-interval '1 day')", [randomUUID(), seller.accountId, seller.identityId]);
+  await purgeDueAccounts(database as any);
+  assert.equal((await row(second.id)).status, 'expired');
+  const message = { event: 'charge.success', data: { reference: 'mtl-book-' + second.id } };
+  const { transaction } = database;
+  database.transaction = async () => { throw Object.assign(new Error('deadlock detected'), { code: '40P01' }); };
+  await assert.rejects(signed(message), (error: any) => error.getStatus() === 503).finally(() => { database.transaction = transaction; });
+  assert.equal((await row(second.id)).paid_at, null);
+  await signed(message);
+  assert.ok((await row(second.id)).paid_at, 'the money is on record');
+  assert.equal((await notes(clients[1].accountId, 'Booking sent')).length > 0, true);
+  // Nobody can answer it any more: it is declined and paid back in time.
+  clock += (DEFAULT_BOOKING_SETTINGS.sellerAnswerHours + 1) * HOUR;
+  await live.tick();
+  const back = await row(second.id);
+  assert.equal(back.status, 'declined');
+  assert.equal(back.refund_status, 'requested');
+});
+
+// ---------- M-169: several clients at once ----------
+async function plan(seller: typeof salon, name: string) { await sql.query('UPDATE accounts SET plan=$2 WHERE id=$1', [seller.accountId, name]); }
+const capacity = (seller: typeof salon, service: string, teamSize: number, clientsAtOnce: number, peoplePerClient = 1) =>
+  live.setFees(seller, service, { salonPercent: 10, capacity: { teamSize, clientsAtOnce, peoplePerClient } });
+const pay = async (id: string) => { settle(id); return (await live.paystackReturn('mtl-book-' + id)).outcome; };
+
+test('capacity: the fullest moment counts, not every booking that touches the time', () => {
+  const held = [{ offeringId: 'a', startsAt: 0, endsAt: 30, people: 1 }, { offeringId: 'a', startsAt: 30, endsAt: 60, people: 1 }, { offeringId: 'b', startsAt: 60, endsAt: 90, people: 2 }];
+  const want = (startsAt: number, endsAt: number, offeringId = 'a') => ({ offeringId, startsAt, endsAt });
+  assert.equal(placesLeft(want(0, 60), { team: 2, clients: 2, people: 1 }, held), 1, 'two short bookings one after the other use one person');
+  assert.equal(placesLeft(want(0, 90), { team: 2, clients: 2, people: 1 }, held), 0, 'both people are busy later on');
+  assert.equal(placesLeft(want(0, 90), { team: 4, clients: 5, people: 2 }, held), 1);
+  assert.equal(placesLeft(want(0, 30), { team: 9, clients: 1, people: 1 }, held), 0, 'the service has its own limit');
+  assert.equal(placesLeft(want(0, 30, 'b'), { team: 9, clients: 1, people: 1 }, held), 1);
+  assert.deepEqual(effectiveCapacity('Plus', { team: 5, clients: 5, people: 1 }, DEFAULT_BOOKING_SETTINGS), { team: 1, clients: 1, people: 1 });
+  assert.deepEqual(effectiveCapacity('Pro', { team: 2, clients: 5, people: 3 }, DEFAULT_BOOKING_SETTINGS), { team: 2, clients: 5, people: 2 }, 'a smaller team still serves one client');
+});
+
+test('a salon with staff takes several clients at once, up to its limits, on Pro and above', async () => {
+  clock = Date.parse('2027-07-01T10:00:00Z');
+  const { seller, service } = await timedSeller('Big salon', 60);
+  await assert.rejects(capacity(seller, service, 3, 2), /part of Pro, Max, Ultra/);
+  await plan(seller, 'Plus');
+  await assert.rejects(capacity(seller, service, 3, 2), /part of Pro, Max, Ultra/);
+  await plan(seller, 'Pro');
+  for (const bad of [[0, 1, 1], [1.5, 1, 1], [51, 1, 1], [2, 1, 3]]) await assert.rejects(capacity(seller, service, bad[0], bad[1], bad[2]), /must be a whole number|more people than you have/);
+  await capacity(seller, service, 3, 2);
+  const view: any = await live.sellerView(seller);
+  assert.deepEqual([view.capacity.allowed, view.capacity.teamSize, view.services[0].clientsAtOnce, view.services[0].peoplePerClient], [true, 3, 2, 1]);
+  // Saving only the fee leaves the numbers alone.
+  await live.setFees(seller, service, { salonPercent: 12 });
+  assert.equal((await live.sellerView(seller) as any).services[0].clientsAtOnce, 2);
+
+  const a: any = await book(live, clients[0], service, { startsAt: start() });
+  const free: any = await live.availability(clients[1], service, start(30));
+  assert.deepEqual([free.time.open, free.time.placesLeft], [true, 1]);
+  const b: any = await book(live, clients[1], service, { startsAt: start(30) });
+  await assert.rejects(book(live, clients[2], service, { startsAt: start(45) }), /That time is fully booked.*Nothing was charged/);
+  const again: any = await live.availability(clients[0], service, start(30));
+  assert.deepEqual([again.time.open, again.time.yours, again.time.nextOpenAt], [false, true, null], 'a client who already holds the time is told so and not sent to a second booking');
+  assert.match(again.time.reason, /You already have a booking/);
+  const full: any = await live.availability(clients[2], service, start(45));
+  assert.deepEqual([full.time.open, full.time.reason, full.time.nextOpenAt], [false, 'That time is fully booked.', start(60)]);
+  await assert.rejects(book(live, clients[0], service, { startsAt: start(10) }), /You already have a booking/);
+  // One person is left, for another service that needs one.
+  const other = await offering(seller, 'service', 'Wash', 10000);
+  await live.setFees(seller, other, { salonPercent: 10, capacity: { teamSize: 3, clientsAtOnce: 3, peoplePerClient: 1 } });
+  const c: any = await book(live, clients[2], other, { startsAt: start(30) });
+  await assert.rejects(book(live, clients[3], other, { startsAt: start(30) }), /fully booked/, 'all three people are busy');
+  for (const booking of [a, b, c]) assert.equal(await pay(booking.id), 'paid');
+  for (const booking of [c, b, a]) assert.equal((await sim.act(seller, booking.id, { action: 'confirm' }) as any).status, 'confirmed');
+  // Stepping down: what is booked stays, new bookings are one at a time again, the numbers wait.
+  await plan(seller, 'Plus');
+  await assert.rejects(book(live, clients[3], other, { startsAt: start(30) }), /already booked that time/);
+  assert.equal((await live.sellerView(seller) as any).capacity.teamSize, 3);
+});
+
+test('numbers changed while a client pays: a held time is kept, a late payment meets the new numbers', async () => {
+  clock = Date.parse('2027-07-20T10:00:00Z');
+  const { seller, service } = await timedSeller('Changing salon', 60);
+  await plan(seller, 'Max');
+  await capacity(seller, service, 2, 2);
+  const [first, second]: any[] = [await book(live, clients[0], service, { startsAt: start() }), await book(live, clients[1], service, { startsAt: start() })];
+  await capacity(seller, service, 1, 1);
+  assert.equal(await pay(first.id), 'paid');
+  assert.equal(await pay(second.id), 'paid', 'paid in time');
+  for (const booking of [first, second]) assert.equal((await sim.act(seller, booking.id, { action: 'confirm' }) as any).status, 'confirmed');
+  // Booked under one client at a time, then the seller raises the numbers and more clients join.
+  const old: any = await book(live, clients[2], service, { startsAt: start(300) });
+  await capacity(seller, service, 3, 3);
+  const joined: any[] = [await book(live, clients[3], service, { startsAt: start(300) }), await book(live, clients[4], service, { startsAt: start(330) })];
+  for (const booking of [...joined, old]) assert.equal(await pay(booking.id), 'paid');
+  for (const booking of [...joined, old]) assert.equal((await sim.act(seller, booking.id, { action: 'confirm' }) as any).status, 'confirmed', 'the oldest is confirmed last');
+  // Late: the hold is over and the seller now takes one at a time.
+  const late: any = await book(live, clients[5], service, { startsAt: start(600) });
+  clock += 40 * MINUTE;
+  const at = new Date((await row(late.id)).starts_at).toISOString();
+  await capacity(seller, service, 1, 1);
+  await book(live, clients[6], service, { startsAt: at });
+  assert.equal(await pay(late.id), 'time_taken');
+});
+
+test('the database holds the accepted limits', async () => {
+  clock = Date.parse('2027-08-10T10:00:00Z');
+  const { seller, service } = await timedSeller('Trigger salon', 60);
+  const insert = (who: typeof seller, from: number, minutes: number, team: number, limit: number, people = 1) => sql.query(
+    `INSERT INTO bookings(id,client_account_id,seller_account_id,offering_id,client_request_id,offering_snapshot,mode,starts_at,ends_at,status,currency,fee_minor,basis_minor,fee_reason,new_client,simulated,paid_at,payment_expires_at,team_size,clients_at_once,people_needed)
+     VALUES($1,$2,$3,$4,$5,'{"name":"Timed braids"}'::jsonb,'salon',$6,$7,'requested','GHS',4000,40000,'intro_free',true,true,now(),now(),$8,$9,$10)`,
+    [randomUUID(), who.accountId, seller.accountId, service, randomUUID(), start(from), start(from + minutes), team, limit, people]);
+  const refused = (error: any) => error.code === '23P01';
+  await insert(clients[0], 0, 30, 2, 2);
+  await insert(clients[1], 30, 30, 2, 2);
+  await insert(clients[2], 0, 60, 2, 2);
+  await assert.rejects(insert(clients[3], 0, 60, 2, 2), refused);
+  await assert.rejects(insert(clients[3], 45, 60, 5, 2), refused, 'the service limit');
+  await assert.rejects(insert(clients[3], 45, 60, 3, 5, 2), refused, 'the people');
+  await insert(clients[3], 45, 60, 3, 3);
+});
+
+// ---------- M-170: opening hours and days off ----------
+const week = (open: Record<number, unknown>) => Array.from({ length: 7 }, (_, i) => open[i] ?? null);
+test('opening hours: weekday, closing time, break, time zone, days off and public holidays', async () => {
+  clock = Date.parse('2027-02-28T10:00:00Z'); // a Sunday
+  const { seller, service } = await timedSeller('Hours salon', 120);
+  const at = (day: string, time: string) => `2027-03-${day}T${time}:00.000Z`;
+  const day = { opens: '08:00', closes: '18:00', breakFrom: '13:00', breakTo: '14:00' };
+  const hours = { timeZone: 'Africa/Accra', finishByClose: true, closedOnHolidays: true, days: week({ 1: day, 2: day, 5: day, 6: { opens: '10:00', closes: '00:00' } }) };
+  await assert.rejects(live.setSchedule(seller, hours), /part of Plus, Pro, Max, Ultra/);
+  await assert.rejects(live.addDayOff(seller, { from: '2027-03-02' }), /part of Plus/);
+  assert.equal((await live.sellerView(seller) as any).schedule.set, false);
+  await plan(seller, 'Plus');
+  await assert.rejects(live.setSchedule(clients[0], hours), /cannot change|part of/);
+  await assert.rejects(live.setSchedule(seller, { ...hours, days: week({}) }), /at least one day/);
+  await assert.rejects(live.setSchedule(seller, { ...hours, days: week({ 1: { opens: '18:00', closes: '08:00' } }) }), /Monday: closing time must be after/);
+  await assert.rejects(live.setSchedule(seller, { ...hours, days: week({ 1: { ...day, breakTo: '19:00' } }) }), /break must be inside/);
+  await assert.rejects(live.setSchedule(seller, { ...hours, timeZone: 'Mars/Base' }), /time zone/);
+  const saved: any = await live.setSchedule(seller, hours);
+  assert.deepEqual([saved.schedule.days[0], saved.schedule.days[1], saved.schedule.days[6].closes], [null, day, '24:00']);
+  const refuse = (time: string, reason: RegExp) => assert.rejects(book(live, clients[0], service, { startsAt: time }), reason, time);
+  await refuse(at('03', '10:00'), /closed on Wednesdays.*Nothing was charged/);
+  await refuse(at('01', '07:59'), /open from 08:00 to 18:00/);
+  await refuse(at('01', '18:00'), /open from 08:00 to 18:00/);
+  await refuse(at('01', '13:30'), /break from 13:00 to 14:00/);
+  await refuse(at('01', '16:30'), /latest start for this service is 16:00/);
+  await refuse(at('06', '12:00'), /closed that day \(Independence Day\)/);
+  assert.equal((await live.availability(clients[0], service, at('01', '13:30')) as any).time.nextOpenAt, at('01', '14:00'));
+  assert.equal((await live.availability(clients[0], service, at('01', '17:00')) as any).time.nextOpenAt, at('02', '08:00'));
+  const through: any = await book(live, clients[0], service, { startsAt: at('01', '12:30') });
+  assert.equal(through.status, 'awaiting_payment', 'a booking may carry on through the break');
+  assert.equal(await pay(through.id), 'paid');
+  // A day off added over a booking keeps it and says so.
+  const off: any = await live.addDayOff(seller, { from: '2027-03-01', to: '2027-03-02', note: 'Private reason' });
+  await live.addDayOff(seller, { from: '2027-03-01', to: '2027-03-02' });
+  assert.deepEqual(off.schedule.daysOff.map((d: any) => [d.from, d.to, d.bookings]), [['2027-03-01', '2027-03-02', 1]]);
+  assert.equal((await live.sellerView(seller) as any).schedule.daysOff.length, 1, 'the same days once');
+  // A booking that runs past midnight is counted on the day it runs into.
+  const ends = (await row(through.id)).ends_at;
+  await sql.query("UPDATE bookings SET ends_at='2027-03-03T02:00:00Z' WHERE id=$1", [through.id]);
+  const next: any = await live.addDayOff(seller, { from: '2027-03-03' });
+  assert.equal(next.schedule.daysOff.find((d: any) => d.from === '2027-03-03').bookings, 1);
+  await live.removeDayOff(seller, next.schedule.daysOff.find((d: any) => d.from === '2027-03-03').id);
+  await sql.query('UPDATE bookings SET ends_at=$2 WHERE id=$1', [through.id, ends]);
+  await refuse(at('02', '09:00'), /The seller is off that day/);
+  const asked: any = await live.availability(clients[1], service, at('02', '09:00'));
+  assert.equal(asked.time.nextOpenAt, at('05', '08:00'));
+  assert.ok(!JSON.stringify(asked).includes('Private reason'), 'the note stays with the seller');
+  assert.equal((await live.availability(clients[1], service, undefined) as any).time, null);
+  // Ending after closing time, and hours in another time zone.
+  await live.setSchedule(seller, { ...hours, finishByClose: false, closedOnHolidays: false, timeZone: 'America/New_York' });
+  await refuse(at('05', '08:00'), /open from|closed on/);
+  assert.equal((await book(live, clients[1], service, { startsAt: at('05', '22:30') }) as any).status, 'awaiting_payment', '17:30 in New York');
+  // Stepping down keeps the hours in force; they can be removed, not changed.
+  await plan(seller, 'Basic');
+  await assert.rejects(live.setSchedule(seller, hours), /part of Plus/);
+  await refuse(at('09', '03:00'), /open from|closed on/);
+  await live.removeDayOff(seller, off.schedule.daysOff[0].id);
+  const removed: any = await live.removeSchedule(seller);
+  assert.deepEqual([removed.schedule.set, removed.schedule.daysOff.length], [false, 0]);
+  assert.equal((await book(live, clients[2], service, { startsAt: at('09', '03:00') }) as any).status, 'awaiting_payment');
+});
+
+test('clock changes: hours follow the seller’s own clock', () => {
+  assert.equal(new Date(instantOf('2027-03-13', 480, 'America/New_York')).toISOString(), '2027-03-13T13:00:00.000Z');
+  assert.equal(new Date(instantOf('2027-03-15', 480, 'America/New_York')).toISOString(), '2027-03-15T12:00:00.000Z');
+});
+
+test('settings: the plans and holidays are admin-set and checked', () => {
+  const base = { ...DEFAULT_BOOKING_SETTINGS } as Record<string, unknown>;
+  assert.throws(() => parseBookingSettings({ ...base, capacityFromPlan: 'Gold' }), /capacityFromPlan/);
+  assert.throws(() => parseBookingSettings({ ...base, publicHolidays: [{ date: '2027-02-30', name: 'No day' }] }), /public holiday/);
+  const { capacityFromPlan, maximumTeam, hoursFromPlan, publicHolidays, ...older } = base;
+  assert.deepEqual([capacityFromPlan, maximumTeam, hoursFromPlan], ['Pro', 50, 'Plus']);
+  assert.equal(parseBookingSettings(older).whatsappFromPlan, 'Max');
+  assert.deepEqual(parseBookingSettings(older).publicHolidays, publicHolidays, 'settings saved earlier keep working');
+});
+
+test('a mistyped day is refused with words, never a server error (M-170)', async () => {
+  const { isDay, parseHolidays } = await import('../dist/bookings/booking-schedule.js');
+  assert.equal(isDay('2027-02-28'), true);
+  for (const day of ['2027-13-40', '2027-02-30', '27-02-01', '', null]) assert.equal(isDay(day), false);
+  assert.throws(() => parseHolidays([{ date: '2027-13-40', name: 'No such day' }]), /needs a date such as/);
+});
+
+test('a long booking may not run into a day off or a closed holiday (M-170)', async () => {
+  const { closedReason } = await import('../dist/bookings/booking-schedule.js');
+  const schedule = { timeZone: 'Africa/Accra', days: null, finishByClose: false, closedOnHolidays: true, daysOff: [{ from: '2027-07-06', to: '2027-07-06' }] };
+  const from = (day: string, hours: number) => closedReason(Date.parse(day), Date.parse(day) + hours * 3_600_000, schedule as any, [{ date: '2027-07-10', name: 'Test day' }]);
+  assert.match(from('2027-07-05T23:30:00Z', 10)!, /run into a day the seller is off/);
+  assert.equal(from('2027-07-05T14:00:00Z', 10), null, 'ending at midnight is fine');
+  assert.match(from('2027-07-06T10:00:00Z', 1)!, /off that day/);
+  assert.match(from('2027-07-09T20:00:00Z', 6)!, /Test day/);
+});
+
+test('WhatsApp: only the client of a paid, standing booking gets the number, and only of a seller on Max or above (M-178)', async () => {
+  const { seller, service } = await timedSeller('Esi WhatsApp', 60);
+  const client = clients[7];
+  const number = '233241234567';
+  const booked = await sim.create(client, { offeringId: service, mode: 'salon', startsAt: start(), clientRequestId: randomUUID(), acceptRules: true }) as any;
+  const offered = async () => ((await sim.mine(client)) as any).asClient.find((b: any) => b.id === booked.id).whatsapp === true;
+  const refused = () => assert.rejects(sim.whatsapp(client, booked.id), (e: any) => e.getStatus() === 409);
+  await sql.query('UPDATE accounts SET whatsapp_number=$2 WHERE id=$1', [seller.accountId, number]);
+  await plan(seller, 'Max');
+  assert.equal(await offered(), false, 'not paid yet'); await refused();
+  await sim.simulatePayment(client, booked.id);
+  assert.equal(await offered(), true);
+  assert.deepEqual(await sim.whatsapp(client, booked.id), { url: `https://wa.me/${number}`, timeZone: 'Africa/Accra' });
+  await plan(seller, 'Ultra'); assert.equal(await offered(), true);
+  for (const lower of ['Free', 'Pro']) { await plan(seller, lower); assert.equal(await offered(), false, lower); await refused(); }
+  await plan(seller, 'Max');
+  await setSettings({ whatsappFromPlan: 'Ultra' }); assert.equal(await offered(), false, 'the admin setting decides'); await refused();
+  await setSettings({}); assert.equal(await offered(), true);
+  await assert.rejects(sim.whatsapp(clients[6], booked.id), (e: any) => e.getStatus() === 404, 'someone else');
+  await assert.rejects(sim.whatsapp(seller, booked.id), (e: any) => e.getStatus() === 404, 'the seller has no use for it');
+  assert.ok(!JSON.stringify([await sim.mine(client), await sim.mine(seller), await sim.options(service)]).includes(number), 'no list holds the number');
+  for (const pair of [[seller, client], [client, seller]]) {
+    await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', pair.map((a) => a.accountId));
+    assert.equal(await offered(), false); await refused();
+    await sql.query('DELETE FROM account_blocks');
+  }
+  await sql.query('UPDATE accounts SET deactivated_at=now() WHERE id=$1', [seller.accountId]);
+  assert.equal(await offered(), false, 'a deactivated seller'); await refused();
+  await sql.query('UPDATE accounts SET deactivated_at=NULL WHERE id=$1', [seller.accountId]);
+  await sql.query('UPDATE accounts SET whatsapp_number=NULL WHERE id=$1', [seller.accountId]);
+  assert.equal(await offered(), false); await refused();
+  await sql.query('UPDATE accounts SET whatsapp_number=$2 WHERE id=$1', [seller.accountId, number]);
+  await sim.act(client, booked.id, { action: 'cancel' });
+  assert.equal(await offered(), false, 'cancelled'); await refused();
+});
+
+// ---------- M-179: reminders before an appointment ----------
+const reminders = async (id: string) => (await sql.query("SELECT account_id,event_key,body FROM notifications WHERE event_key LIKE 'booking:reminder-%' AND event_key LIKE '%' || $1 ORDER BY event_key", [id])).rows;
+async function confirmed(seller: typeof salon, service: string, who: typeof salon, startsAt: string) {
+  const made: any = await book(live, who, service, { startsAt });
+  settle(made.id);
+  await live.paystackReturn('mtl-book-' + made.id);
+  await sim.act(seller, made.id, { action: 'confirm' });
+  // The database stamps real time; the tests run on their own clock.
+  await sql.query('UPDATE bookings SET updated_at=$2 WHERE id=$1', [made.id, new Date(clock).toISOString()]);
+  return made.id as string;
+}
+
+test('both sides of a confirmed booking are reminded two days and two hours before, once each', async () => {
+  clock = Date.parse('2027-06-07T08:00:00Z');
+  const { seller, service } = await timedSeller('Reminder salon', 60);
+  const at = '2027-06-11T14:30:00.000Z';
+  const id = await confirmed(seller, service, clients[0], at);
+  const unconfirmed: any = await book(live, clients[1], service, { startsAt: '2027-06-11T17:00:00.000Z' });
+  settle(unconfirmed.id);
+  await live.paystackReturn('mtl-book-' + unconfirmed.id);
+
+  clock = Date.parse(at) - 48 * HOUR - MINUTE;
+  await sim.tick();
+  assert.equal((await reminders(id)).length, 0, 'not before its time');
+  clock = Date.parse(at) - 47 * HOUR;
+  await Promise.all([sim.tick(), sim.tick()]);
+  await sim.tick();
+  const first = await reminders(id);
+  assert.deepEqual(first.map((n: any) => [n.account_id, n.event_key.split(':')[1]]), [[clients[0].accountId, 'reminder-first'], [seller.accountId, 'reminder-seller-first']]);
+  assert.match(first[0].body, /^Timed braids with Reminder salon, Friday 11 June at 14:30 \(salon visit\)\.$/);
+  assert.match(first[1].body, new RegExp(`^Timed braids for ${clients[0].displayName}, Friday 11 June at 14:30`));
+
+  clock = Date.parse(at) - 90 * MINUTE;
+  await sim.tick(); await sim.tick();
+  assert.equal((await reminders(id)).length, 4);
+  clock = Date.parse(at) + MINUTE;
+  await sim.tick();
+  assert.equal((await reminders(id)).length, 4, 'nothing after it began');
+  assert.equal((await reminders(unconfirmed.id)).length, 0, 'only confirmed bookings');
+});
+
+test('no reminder repeats a confirmation just given, follows a cancelled booking, or goes out when staff switch it off', async () => {
+  clock = Date.parse('2027-06-14T08:00:00Z');
+  const { seller, service } = await timedSeller('Late booker salon', 60);
+  const soon = await confirmed(seller, service, clients[0], new Date(clock + 20 * HOUR).toISOString());
+  await sim.tick();
+  assert.equal((await reminders(soon)).length, 0, 'booked inside the two days: the confirmation said it');
+  const cancelled = await confirmed(seller, service, clients[1], new Date(clock + 72 * HOUR).toISOString());
+  await sim.act(clients[1], cancelled, { action: 'cancel' });
+  const off = await confirmed(seller, service, clients[2], new Date(clock + 76 * HOUR).toISOString());
+  const before = (await sql.query("SELECT value FROM commercial_settings WHERE key='bookings'")).rows[0];
+  const save = (value: unknown) => sql.query("INSERT INTO commercial_settings(key,value) VALUES('bookings',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [JSON.stringify(value)]);
+  const current = { ...DEFAULT_BOOKING_SETTINGS, ...(before ? (typeof before.value === 'string' ? JSON.parse(before.value) : before.value) : {}) };
+  await save({ ...current, firstReminderHours: 0 });
+  clock += 18.5 * HOUR;
+  await sim.tick();
+  assert.equal((await reminders(soon)).length, 2, 'the two-hour reminder still helps');
+  clock += 20 * HOUR; // 33.5 and 37.5 hours before the other two
+  await sim.tick();
+  assert.equal((await reminders(off)).length, 0, 'the first reminder is switched off');
+  await save(current);
+  await sim.tick();
+  assert.equal((await reminders(off)).length, 2);
+  assert.equal((await reminders(cancelled)).length, 0);
+});
+
+test('a reminder names the time on the seller’s clock', async () => {
+  clock = Date.parse('2027-06-21T08:00:00Z');
+  const { seller, service } = await timedSeller('Lagos salon', 60);
+  await sql.query("INSERT INTO booking_schedules(account_id,time_zone,days) VALUES($1,'Africa/Lagos',$2::jsonb)", [seller.accountId, JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, { opens: 0, closes: 1440 }])))]);
+  const id = await confirmed(seller, service, clients[3], '2027-06-24T23:30:00.000Z');
+  clock = Date.parse('2027-06-23T08:00:00Z');
+  await sim.tick();
+  assert.match((await reminders(id))[0].body, /Friday 25 June at 00:30/);
+});
+
+test('reminder settings: older saved settings get the defaults, and the two must be in order', () => {
+  const { firstReminderHours: _f, lastReminderHours: _l, ...older } = DEFAULT_BOOKING_SETTINGS;
+  assert.deepEqual([parseBookingSettings(older).firstReminderHours, parseBookingSettings(older).lastReminderHours], [48, 2]);
+  assert.throws(() => parseBookingSettings({ ...DEFAULT_BOOKING_SETTINGS, firstReminderHours: 2 }), /earlier than the last/);
+  assert.equal(parseBookingSettings({ ...DEFAULT_BOOKING_SETTINGS, firstReminderHours: 0 }).firstReminderHours, 0);
+  assert.equal(parseBookingSettings({ ...DEFAULT_BOOKING_SETTINGS, lastReminderHours: 0 }).lastReminderHours, 0);
 });

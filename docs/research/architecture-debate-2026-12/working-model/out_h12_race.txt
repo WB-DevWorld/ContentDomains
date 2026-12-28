@@ -1,0 +1,23 @@
+number of transactions actually processed: 40/40
+number of failed transactions: 0 (0.000%)
+    what    |  outcome   | count 
+------------+------------+-------
+ last piece | NOT_ENOUGH |    39
+ last piece | bought     |     1
+(2 rows)
+
+TRUNCATE TABLE
+UPDATE 1
+number of transactions actually processed: 200/200
+number of failed transactions: 0 (0.000%)
+    what    |  outcome   | count 
+------------+------------+-------
+ 23 kettles | NOT_ENOUGH |   177
+ 23 kettles | bought     |    23
+(2 rows)
+
+ promised | quantity 
+----------+----------
+       24 |       24
+(1 row)
+

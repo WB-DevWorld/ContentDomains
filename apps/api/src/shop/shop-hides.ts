@@ -42,6 +42,14 @@ export function medusaIds(productId: string): { product: string | null; variant:
   return { product, variant };
 }
 
+/** The upstream teams' key: MATLAO_SHOP_HIDES_TOKEN as a bearer token. 401 when it is unset or wrong. */
+export function requirePartnerToken(authorization: string | undefined, env: NodeJS.ProcessEnv = process.env): void {
+  const expected = env.MATLAO_SHOP_HIDES_TOKEN?.trim() ?? '';
+  const given = typeof authorization === 'string' && authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+  const digest = (value: string) => createHash('sha256').update(value).digest();
+  if (expected.length < 24 || !given || !timingSafeEqual(digest(given), digest(expected))) throw new UnauthorizedException('A valid partner token is required.');
+}
+
 export class ShopHides {
   constructor(private readonly db: Pick<DatabaseService, 'query'>) {}
 
@@ -110,10 +118,7 @@ export class ShopHides {
    * answers 401 when the token is unset or wrong.
    */
   async partnerList(authorization: string | undefined, env: NodeJS.ProcessEnv = process.env) {
-    const expected = env.MATLAO_SHOP_HIDES_TOKEN?.trim() ?? '';
-    const given = typeof authorization === 'string' && authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
-    const digest = (value: string) => createHash('sha256').update(value).digest();
-    if (expected.length < 24 || !given || !timingSafeEqual(digest(given), digest(expected))) throw new UnauthorizedException('A valid partner token is required.');
+    requirePartnerToken(authorization, env);
     const hides = await this.active();
     return {
       hides: hides.map((h) => ({ id: h.id, kind: h.kind, store: h.store, target: h.target, label: h.label, reason: h.reason, createdAt: h.createdAt,

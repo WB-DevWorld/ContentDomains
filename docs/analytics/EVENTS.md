@@ -39,6 +39,10 @@ Plan and tool choices: [the data, analytics and ads stack doc](https://claude.ai
 
 Events that already have their own table are read from it, not copied: likes (`post_likes`), saves (`post_saves`), comments (`post_comments`), follows (`account_follows`), enquiries (`enquiries`), sign-ups and their source (`accounts`, `signup_sources`), product events (`commerce_events`), Promote impressions, clicks and spend (`promotion_*`), payments (`billing_invoices`, `shop_orders`, `wallet_entries`).
 
+## From search to visit (M-176)
+
+Admin › Search to visit reads the same records week by week. It adds no event. A **useful search** is a `search_performed` with results after which the same person has a `post_viewed` or `profile_viewed`, or starts a booking, within 30 minutes. Everything after that comes from `enquiries`, `enquiry_messages` and `bookings`. The rules are in `apps/api/src/analytics/search-to-visit.ts` and are shown at the foot of the page.
+
 ## Quick questions (M-134)
 
 Answers to Matlao's quick questions live in their own table, `survey_answers` (migration 0096), not in `analytics_events`: an answer is one per person and question, may be a skip, and carries the member's plan, account kind and country at the time. They use the same visitor hash, the same 63-month retention (the worker's hourly prune) and the same deletion and export rules as events. Routes and rules are in `docs/API-CONTRACT.md`, "Quick questions".

@@ -1,0 +1,11 @@
+insert into thing(label,level,kind_id) values('rice 5 kg','trade_item',k('rice')); insert into thing(label,level,parent_id) values('rice lot V','lot',n('rice 5 kg')),('rice lot T','lot',n('rice 5 kg'));
+insert into identifier(scheme,value,thing_id) values('gtin','5000000000005',n('rice 5 kg'));
+select told(n('rice lot V'),'origin','"Vietnam"',2); select told(n('rice lot T'),'origin','"Thailand"',3); select told(n('rice lot V'),'best before','"2027-06-01"',2); select told(n('rice lot T'),'best before','"2027-09-01"',3);
+insert into stock(thing_id,owner_id,place,quantity) values(n('rice lot V'),1,'GH',30),(n('rice lot T'),1,'GH',50); insert into offer(seller_id,thing_id,currency,ships_from) values(1,n('rice 5 kg'),'GHS','GH'); insert into price(offer_id,amount) values(off('Seller A','rice 5 kg'),90);
+select place_order(4,'GH',format('[{"offer":%s,"q":10}]',off('Seller A','rice 5 kg'))::jsonb);
+select ok('H5','one barcode, two origins',(select count(distinct known(t.id,'origin')->>'v') from identifier i join thing t on t.parent_id=i.thing_id where i.value='5000000000005')=2);
+insert into rule(topic,thing_id,effect,message,decided_by) values('recall',n('rice lot V'),'block','recalled',who('Law office'));
+select ok('H5','the recall finds the buyer of lot V, 10 bags',count(*)=1 and sum(c.quantity)=10) from commitment c join stock s on s.id=c.stock_id join order_line l on l.id=c.order_line_id where s.thing_id=n('rice lot V');
+select place_order(4,'GH',format('[{"offer":%s,"q":50}]',off('Seller A','rice 5 kg'))::jsonb);
+select ok('H5','the next 50 bags all come from lot T',promised=50) from stock where thing_id=n('rice lot T');
+select refused('H5','one more is refused although 20 recalled bags lie there',format($q$select place_order(4,'GH','[{"offer":%s,"q":1}]')$q$,off('Seller A','rice 5 kg')),'NOT_ENOUGH');

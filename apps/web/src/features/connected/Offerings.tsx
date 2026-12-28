@@ -3,57 +3,25 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
-import { ModerationPanel } from "./Moderation";
+import { ModerationPanel } from "./StaffModeration";
 import { ReportPost } from "./Discussion";
-import type { Attachment, MediaItem, Offering, Page, Place, Post, Thread } from "./contracts";
+import type { Attachment, Offering, Page, Place, Post, Thread } from "./contracts";
 import { postPath, profilePath, safeMediaUrl, signInPath } from "./mode";
 import { GuestCreate } from "./guest-prompt";
+import { lazyPart } from "./lazy-part";
 import { useResource } from "./resource";
-import { postAttachmentsPath } from "./page-paths";
-import { AccountRequired, useSession } from "./session";
-import { Empty, Loading, Problem } from "./Shell";
-import { PlacePicker } from "./Studio";
-import { ArchiveControl, OfferingReviews } from "./Reviews";
+import { postAttachmentsPath, profileOfferingsPath } from "./page-paths";
+import { useSession } from "./session";
+import { Loading, Problem } from "./Shell";
+import { OfferingReviews } from "./Reviews";
+import "./v10-studio.css";
 import "./v10-account.css";
 import { useFocusReturn } from "./focus-return";
-import { BookButton, BookingOptions, BookingPercentFields, bookingOptionsPath, percentText, type BookingOptionsView } from "./bookings-shared";
+import { BookButton, BookingOptions, offeringDuration } from "./bookings-shared";
 import "./v10-post-detail.css";
 
-export default function ConnectedOfferings() { return <AccountRequired><OwnOfferings /></AccountRequired>; }
-
-function OwnOfferings() {
-  const { session } = useSession();
-  const resource = useResource<Page<Offering>>("/api/offerings", session!.account.id);
-  const [adding, setAdding] = useState(false);
-  const [receipt, setReceipt] = useState("");
-  const [editing, setEditing] = useState("");
-  if (session!.account.managed) return <div className="ct-page ct-narrow"><div className="ct-empty"><h1>Curated accounts don’t sell products or services.</h1><p>They can post, comment, react and follow.</p></div></div>;
-  return <div className="ct-page ct-narrow"><header className="ct-heading ct-type-listing"><div><span className="ct-eyebrow">Your products and services</span><h1>What would you like to offer?</h1><p>Add a product or service, then attach it to one of your posts. People can send you an enquiry from there.</p></div></header>
-    {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
-    {session!.capabilities.publishing && <button className="ct-button" type="button" onClick={() => setAdding(value => !value)}>{adding ? "Close form" : "Add a product or service"}</button>}
-    {adding && <OfferingForm onSaved={offering => { setReceipt(offering.name + " was added to your account."); setAdding(false); resource.reload(); }} />}
-    <div className="ct-section-heading"><h2>What you offer</h2><button type="button" className="ct-text-button" onClick={resource.reload} disabled={resource.loading}>Refresh</button></div>
-    {resource.loading && !resource.data ? <Loading text="Opening your products and services…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !resource.data?.items.length ? <Empty title="Something worth sharing."><p>Add your first product or service. It isn’t posted to the feed or listed in the Matlao shop.</p></Empty> : <div className="ct-offering-list">{resource.data.items.map(offering => <div key={offering.id} className="ct-own-offering"><OfferingCard offering={offering} />{editing === offering.id ? <OfferingForm existing={offering} onCancel={() => setEditing("")} onSaved={saved => { setReceipt(saved.name + " was updated."); setEditing(""); resource.reload(); }} /> : <>{offering.status !== "removed" && session!.capabilities.publishing && <p className="ct-field-note"><button type="button" className="ct-text-button" onClick={() => { setEditing(offering.id); setReceipt(""); }}>Edit details and photos</button></p>}<ArchiveControl offering={offering} onChanged={resource.reload} /></>}</div>)}</div>}
-  </div>;
-}
-
-/** Turns the form's price and time into the API's fields (M-081), or explains what is wrong. */
-export function offeringTerms(price: string, hours: string, minutes: string): { priceMinor: number | null; priceCurrency?: string; durationMinutes: number | null } | string {
-  const cleanPrice = price.replace(/[,\s]/gu, "").replace(/^GH[S₵¢]?/iu, "");
-  let priceMinor: number | null = null;
-  if (cleanPrice) {
-    if (!/^\d{1,7}(\.\d{1,2})?$/u.test(cleanPrice)) return "Enter the price as a number, like 320 or 45.50.";
-    priceMinor = Math.round(Number(cleanPrice) * 100);
-    if (priceMinor > 100_000_000) return "Enter a price up to GHS 1,000,000.";
-  }
-  let durationMinutes: number | null = null;
-  if (hours.trim() || minutes.trim()) {
-    if (!/^\d{0,2}$/u.test(hours.trim()) || !/^\d{0,3}$/u.test(minutes.trim())) return "Enter the time in whole hours and minutes.";
-    durationMinutes = Number(hours.trim() || 0) * 60 + Number(minutes.trim() || 0);
-    if (durationMinutes < 5 || durationMinutes > 2880) return "Enter an approximate time from 5 minutes to 48 hours.";
-  }
-  return { priceMinor, ...(priceMinor === null ? {} : { priceCurrency: "GHS" }), durationMinutes };
-}
+// Visitors never add or attach anything, so that code loads only for the person whose post it is (M-180).
+const OwnAttachment = lazyPart(() => import("./OwnOfferings").then(module => module.OwnAttachment), "Attaching a product or service didn’t load.");
 
 /** "GH₵320" for a minor-unit amount, like v10's Services card. */
 export function offeringPrice(price: { minor: number; currency: string }) {
@@ -62,103 +30,16 @@ export function offeringPrice(price: { minor: number; currency: string }) {
   catch { return price.currency + " " + (price.minor / 100).toFixed(2).replace(/\.00$/u, ""); }
 }
 
-/** "4 hr", "3 hr 30 min" or "45 min", like v10. */
-export function offeringDuration(minutes: number) {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return [hours > 0 && hours + " hr", rest > 0 && rest + " min"].filter(Boolean).join(" ");
-}
+export { offeringDuration };
 
 /** v10's From / Approx. time facts; "Ask the provider" where the provider gave none. */
 export function OfferingFacts({ offering }: { offering: Offering }) {
-  if (!offering.price && !offering.durationMinutes) return null;
+  if (!offering.price && !offering.durationMinutes && !offering.homeVisits) return null;
   return <dl className="ld-facts">
     <div><dt>From</dt><dd>{offering.price ? offeringPrice(offering.price) : "Ask the provider"}</dd></div>
     {offering.kind === "service" && <div><dt>Approx. time</dt><dd>{offering.durationMinutes ? offeringDuration(offering.durationMinutes) : "Ask the provider"}</dd></div>}
+    {offering.homeVisits && <div><dt>Home visits</dt><dd>Comes to you</dd></div>}
   </dl>;
-}
-
-/** Adds an offering, or edits one (`existing`): kind and place stay as created. */
-function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offering): void; existing?: Offering; onCancel?(): void }) {
-  const { session } = useSession();
-  const library = useResource<Page<MediaItem>>("/api/media", session!.account.id);
-  const [kind, setKind] = useState<"product" | "service">(existing?.kind ?? "product");
-  const [name, setName] = useState(existing?.name ?? "");
-  const [description, setDescription] = useState(existing?.description ?? "");
-  const [price, setPrice] = useState(existing?.price ? String(existing.price.minor / 100) : "");
-  const [hours, setHours] = useState(existing?.durationMinutes ? String(Math.floor(existing.durationMinutes / 60)) : "");
-  const [minutes, setMinutes] = useState(existing?.durationMinutes ? String(existing.durationMinutes % 60) : "");
-  const [place, setPlace] = useState<Place | null>(existing?.place ?? null);
-  const [images, setImages] = useState<string[]>(existing?.media.filter(item => item.kind === "image").map(item => item.id) ?? []);
-  const [videoId, setVideoId] = useState(existing?.media.find(item => item.kind === "video")?.id ?? "");
-  const [permission, setPermission] = useState(Boolean(existing));
-  const [busy, setBusy] = useState(false);
-  const [issue, setIssue] = useState("");
-  const request = useRef<{ payload: string; id: string } | null>(null);
-  const videoAllowed = ["Pro", "Max", "Ultra"].includes(session!.account.plan);
-  const ready = (library.data?.items ?? []).filter(item => item.status === "ready");
-  // Services carry their booking fee as a share of the price (owner, 21 Dec 2026, M-133).
-  const isService = (existing?.kind ?? kind) === "service";
-  const booking = useResource<BookingOptionsView>(isService ? (existing ? bookingOptionsPath([existing.id]) : "/api/bookings/options") : null, "public");
-  const existingFees = existing ? booking.data?.services[existing.id] : undefined;
-  const [salonPercent, setSalonPercent] = useState("");
-  const [homePercent, setHomePercent] = useState("");
-  const [feesTouched, setFeesTouched] = useState(false);
-  useEffect(() => {
-    if (feesTouched || !existingFees) return;
-    setSalonPercent(percentText(existingFees.salonFeeBps)); setHomePercent(percentText(existingFees.homeFeeBps));
-  }, [existingFees, feesTouched]);
-  const priceMinor = (() => { const terms = offeringTerms(price, "", ""); return typeof terms === "string" ? null : terms.priceMinor; })();
-  async function saveBookingFees(offeringId: string, wanted: boolean, had: boolean) {
-    const path = "/api/bookings/services/" + encodeURIComponent(offeringId);
-    if (wanted) await api(path, { method: "PUT", csrfToken: session!.csrfToken, body: { salonPercent: salonPercent.trim() || null, homePercent: homePercent.trim() || null } });
-    else if (had) await api(path, { method: "DELETE", csrfToken: session!.csrfToken });
-  }
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    if (busy || !name.trim() || !description.trim() || !place || !images.length || !permission) return;
-    const terms = offeringTerms(price, kind === "service" ? hours : "", kind === "service" ? minutes : "");
-    if (typeof terms === "string") { setIssue(terms); return; }
-    if (isService && !(terms.priceMinor && terms.priceMinor > 0)) { setIssue("Add the price of this service. Bookings and fees are worked out from it."); return; }
-    const wantsBookings = Boolean(salonPercent.trim() || homePercent.trim());
-    const value = { kind, name: name.trim(), description: description.trim(), placeId: place.id, imageIds: images, ...terms, ...(kind === "service" ? { serviceAreaIds: [place.id] } : {}), ...(videoAllowed && videoId ? { videoId } : {}) };
-    const payload = JSON.stringify(value);
-    if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
-    setBusy(true); setIssue("");
-    try {
-      if (existing) {
-        const edited = await api<{ offering: Offering }>("/api/offerings/" + encodeURIComponent(existing.id), { method: "PATCH", csrfToken: session!.csrfToken, body: { version: existing.version, name: value.name, description: value.description, imageIds: value.imageIds, ...terms, ...(videoAllowed && videoId ? { videoId } : {}) } });
-        if (isService) await saveBookingFees(edited.offering.id, wantsBookings, Boolean(existingFees));
-        onSaved(edited.offering); return;
-      }
-      const result = await api<{ offering: Offering }>("/api/offerings", { method: "POST", csrfToken: session!.csrfToken, body: { ...value, clientRequestId: request.current.id } });
-      // A failed fee leaves the service saved; sending the form again reuses the same service.
-      if (isService) await saveBookingFees(result.offering.id, wantsBookings, false);
-      onSaved(result.offering);
-    } catch (error) { setIssue(errorText(error)); }
-    finally { setBusy(false); }
-  }
-  return <form className="ct-form-section ct-offering-form" onSubmit={event => void save(event)}><fieldset className="ct-form-fields" disabled={busy}>
-    {existing ? <p className="ct-field-note">{existing.kind === "service" ? "Service" : "Product"} in {existing.place.name}. To change the type or place, archive this one and add a new one.</p> : <label className="ct-field">What are you adding?<select value={kind} onChange={event => setKind(event.target.value as "product" | "service")}><option value="product">Product</option><option value="service">Service</option></select></label>}
-    <label className="ct-field">Name<input value={name} maxLength={160} onChange={event => setName(event.target.value)} required /></label><label className="ct-field">Description<textarea rows={5} value={description} maxLength={12000} onChange={event => setDescription(event.target.value)} required /></label>
-    <div className="ct-offering-terms">
-      <label className="ct-field">{isService ? <>Price, GHS</> : <>From price, GHS <span className="ct-optional">Optional</span></>}<input inputMode="decimal" value={price} onChange={event => setPrice(event.target.value)} placeholder="e.g. 320" required={isService} /></label>
-      {(existing?.kind ?? kind) === "service" && <fieldset className="ct-offering-duration"><legend>Approximate time <span className="ct-optional">Optional</span></legend><label>Hours<input inputMode="numeric" value={hours} onChange={event => setHours(event.target.value)} placeholder="0" /></label><label>Minutes<input inputMode="numeric" value={minutes} onChange={event => setMinutes(event.target.value)} placeholder="0" /></label></fieldset>}
-    </div>
-    <p className="ct-field-note">{isService ? "Shown on posts as “From GHS …” and “Approx. time”. A service needs a price; leave the time empty and people will see “Ask the provider”." : "Shown on posts as “From GHS …”. Leave it empty and people will see “Ask the provider”."}</p>
-    {isService && <fieldset className="ct-form-fields bk-offering-fees"><legend className="ct-small-heading">Booking fee <span className="ct-optional">Optional</span></legend>
-      <p className="ct-field-note">Let clients book this service by paying a share of the price upfront. Leave both empty to take enquiries only.</p>
-      {priceMinor && priceMinor > 0 && booking.data?.percentRange
-        ? <BookingPercentFields price={{ minor: priceMinor, currency: "GHS" }} salon={salonPercent} home={homePercent} onSalon={value => { setFeesTouched(true); setSalonPercent(value); }} onHome={value => { setFeesTouched(true); setHomePercent(value); }} range={booking.data.percentRange} homeMustExceedSalon={booking.data.percentRange.homeMustExceedSalon !== false} />
-        : booking.error ? <Problem message={booking.error} retry={booking.reload} /> : <p className="ct-field-note">Enter the price first.</p>}
-      <p className="ct-field-note">Clients can book once you’ve set where you get paid in <Link className="ct-text-link" href="/bookings/?tab=setup">Bookings</Link>.</p>
-    </fieldset>}
-    <h2 className="ct-small-heading">Choose at least one photo</h2><p className="ct-field-note">Use up to eight ready photos from <Link className="ct-text-link" href="/library/">your library</Link>. Photos added here become visible with it.</p>
-    {library.loading && !library.data ? <Loading text="Opening your photos…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <div className="ct-asset-choices">{ready.filter(item => item.kind === "image").map(item => <label className={"ct-asset-choice" + (images.includes(item.id) ? " selected" : "")} key={item.id}><input type="checkbox" checked={images.includes(item.id)} disabled={!images.includes(item.id) && images.length >= 8} onChange={event => setImages(previous => event.target.checked ? [...previous, item.id] : previous.filter(id => id !== item.id))} /><span>{item.fileName || "Photo"}</span></label>)}</div>}
-    {videoAllowed && <label className="ct-field">Video <span className="ct-optional">Optional</span><select value={videoId} onChange={event => setVideoId(event.target.value)}><option value="">No video</option>{ready.filter(item => item.kind === "video").map(item => <option key={item.id} value={item.id}>{item.fileName || "Video"}</option>)}</select></label>}
-    {!existing && <><h2 className="ct-small-heading">{kind === "service" ? "Where this service is available" : "Where this product is offered"}</h2><PlacePicker value={place} onChange={setPlace} /></>}
-    <label className="ct-check"><input type="checkbox" checked={permission} onChange={event => setPermission(event.target.checked)} required /><span>I have permission to publish these photos and any selected video with it.</span></label>{issue && <Problem message={issue} />}<button className="ct-button" type="submit" disabled={busy || !name.trim() || !description.trim() || !place || !images.length || !permission}>{existing ? (busy ? "Saving changes…" : "Save changes") : busy ? "Adding…" : "Add to my account"}</button>{onCancel && <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={onCancel}>Cancel</button>}
-  </fieldset></form>;
 }
 
 function areaKey(place: Place) { return place.id || place.name; }
@@ -253,37 +134,6 @@ function initialsOf(name: string) {
   return name.split(/\s+/u).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase();
 }
 
-function OwnAttachment({ postId, current, onChanged }: { postId: string; current?: Attachment; onChanged(): void }) {
-  const { session } = useSession();
-  const [open, setOpen] = useState(false);
-  const resource = useResource<Page<Offering>>(open ? "/api/offerings" : null, session!.account.id);
-  const [selected, setSelected] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [issue, setIssue] = useState("");
-  const [receipt, setReceipt] = useState("");
-  async function change(remove = false) {
-    if (busy || (!remove && !selected)) return;
-    setBusy(true); setIssue(""); setReceipt("");
-    try {
-      if (remove) await api("/api/posts/" + encodeURIComponent(postId) + "/attachment", { method: "DELETE", csrfToken: session!.csrfToken });
-      else await api("/api/posts/" + encodeURIComponent(postId) + "/attachment", { method: "POST", csrfToken: session!.csrfToken, body: { offeringId: selected } });
-      setReceipt(remove ? "Removed from this post. It stays in your products and services." : "Attached to this post."); onChanged(); setOpen(false);
-    } catch (error) { setIssue(errorText(error)); }
-    finally { setBusy(false); }
-  }
-  const eligible = (resource.data?.items ?? []).filter(item => item.status === "active" && (item.kind === "product" || item.kind === "service"));
-  return <div className="ct-monetize"><button className="ct-button ct-button-soft" type="button" onClick={() => setOpen(value => !value)}>{open ? "Close Monetize" : current ? "Manage attached product or service" : "Monetize"}</button>
-    {open && <div className="ct-monetize-panel"><h3>Attach a product or service</h3><p className="ct-field-note">On Free, your first few services can be attached; larger plans list more.</p>{resource.loading && !resource.data ? <Loading text="Opening your products and services…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : eligible.length ? <><label className="ct-field">Product or service<select value={selected} onChange={event => setSelected(event.target.value)}><option value="">Choose a product or service</option>{eligible.map(item => <option value={item.id} key={item.id}>{item.name} · {item.kind}</option>)}</select></label><button type="button" className="ct-button" disabled={busy || !selected} onClick={() => void change()}>{busy ? "Saving…" : "Attach to this post"}</button></> : <p className="ct-muted">Add a product or service first.</p>}<p><Link className="ct-text-link" href="/offerings/">Add or view your products & services ↗</Link></p>{current && <button type="button" className="ct-text-button" disabled={busy} onClick={() => void change(true)}>Remove current attachment</button>}</div>}
-    {issue && <Problem message={issue} />}{receipt && <p className="ct-success-text" role="status">{receipt}</p>}
-  </div>;
-}
-
-function OfferingCard({ offering, postId }: { offering: Offering; postId?: string }) {
-  const image = offering.media.find(item => item.kind === "image");
-  const source = safeMediaUrl(image?.url);
-  return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><OfferingFacts offering={offering} /><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><p className="ct-preserve-text">{offering.description}</p>{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<OfferingReviews offeringId={offering.id} sellerId={offering.accountId} /><ModerationPanel kind="offering" id={offering.id} /></div></article>;
-}
-
 /** v10's inline enquiry (EnquiryButton): "Enquire" opens a short message form in place, never a popup. */
 export function EnquiryButton({ offering, postId, returnTo }: { offering: Offering; postId?: string; returnTo?: string }) {
   const { session } = useSession();
@@ -334,7 +184,7 @@ export function EnquiryButton({ offering, postId, returnTo }: { offering: Offeri
 export function ProfileOfferings({ accountId, name, own }: { accountId: string; name: string; own: boolean }) {
   const { session, status } = useSession();
   const here = "/profile/?id=" + encodeURIComponent(accountId) + "#products";
-  const list = useResource<Page<Offering>>("/api/offerings?accountId=" + encodeURIComponent(accountId), session?.account.id ?? "guest");
+  const list = useResource<Page<Offering>>(profileOfferingsPath(accountId), session?.account.id ?? "guest");
   const items = (list.data?.items ?? []).filter(item => item.status === "active");
   if (!own && list.data && !items.length) return null;
   return <section className="ld-services ct-profile-offerings" id="products" aria-labelledby="profile-offerings-heading">

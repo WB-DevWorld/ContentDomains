@@ -1,0 +1,16 @@
+insert into thing(label,level,kind_id,base_unit) values('cement bag','trade_item',k('building'),'bag'),('cement pallet','trade_item',k('building'),'each'),('cement by the tonne','trade_item',k('building'),'t');
+update thing set step=0.05 where label='cement by the tonne';
+insert into content values(n('cement pallet'),n('cement bag'),40,'stacked'),(n('cement by the tonne'),n('cement bag'),20,'loose bags');
+select told(n('cement bag'),'net weight','50',1,'kg');
+insert into offer(seller_id,thing_id,currency,ships_from,for_group) values(who('Seller A'),n('cement bag'),'GHS','GH',null),(who('Seller A'),n('cement by the tonne'),'GHS','GH','builders'),(who('Seller A'),n('cement pallet'),'GHS','GH',null);
+create function off(s text, t text) returns bigint stable language sql as 'select id from offer where seller_id=who(s) and thing_id=n(t) and ended_on is null';
+insert into price(offer_id,min_quantity,amount) values(off('Seller A','cement bag'),0,100),(off('Seller A','cement bag'),40,95),(off('Seller A','cement by the tonne'),1,1850),(off('Seller A','cement by the tonne'),30,1800),(off('Seller A','cement pallet'),1,3750);
+insert into stock(thing_id,owner_id,place,quantity) values(n('cement bag'),who('Seller A'),'GH',700);
+insert into rule(topic,kind_id,transport,effect,condition,message,decided_by) values('trade',k('building'),'parcel','block','[{"attr":"net weight","op":"above","value":30}]','too heavy for a parcel',who('Law office'));
+select ok('H1','one bag 100, forty bags 95 each',price_of(off('Seller A','cement bag'),1)=100 and price_of(off('Seller A','cement bag'),40)=95);
+select place_order(who('Buyer'),'GH',jsonb_build_array(jsonb_build_object('offer',off('Seller A','cement by the tonne'),'q',30,'mode','lorry','transport','lorry')));
+select ok('H1','a 30 tonne lorry takes 600 bags from the same stock', promised=600, promised||' of 700 bags') from stock where thing_id=n('cement bag');
+select ok('H1','it is a lorry delivery, not a parcel',(select mode from delivery order by id desc limit 1)='lorry');
+select refused('H1','2.52 tonnes is refused',format($q$select place_order(4,'GH','[{"offer":%s,"q":2.52,"transport":"lorry"}]')$q$,off('Seller A','cement by the tonne')),'BAD_AMOUNT');
+select refused('H1','three pallets are refused when 100 bags are left',format($q$select place_order(4,'GH','[{"offer":%s,"q":3,"transport":"lorry"}]')$q$,off('Seller A','cement pallet')),'NOT_ENOUGH');
+select refused('H1','a pallet cannot go as a parcel',format($q$select place_order(4,'GH','[{"offer":%s,"q":1,"transport":"parcel"}]')$q$,off('Seller A','cement pallet')),'too heavy');

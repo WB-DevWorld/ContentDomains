@@ -63,6 +63,7 @@ The owner asked on 14 December 2026 that the API always be handled well. Members
 On 24 December 2026 the owner made one complete, current knowledge base a permanent rule of this project.
 - Every document can be reached from the [knowledge index](PROJECT_KNOWLEDGE_INDEX.md). Extend the page that already covers a subject before adding one.
 - Change the documents in the same pull request as the code; [Documentation maintenance](DOCUMENTATION_MAINTENANCE.md) says which. After changing an API address, a page, a setting or a migration run `node scripts/docs/generate-reference.mjs`.
+- Write a lesson down in the pull request that taught it. Before solving a problem, look at [what other teams learned](docs/retrospective/FROM_OTHER_TEAMS.md); tell them the same day when a lesson of ours can help them.
 - `node scripts/docs/check-docs.mjs` must pass: links, index, generated lists, settings template, and nothing private in this public repository.
 
 ## Task-specific reading

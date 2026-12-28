@@ -250,6 +250,7 @@
 .shp-choices input { width: 20px; height: 20px; margin: 0; accent-color: var(--color-accent); }
 .shp-choices label > span { display: grid; gap: var(--space-1); min-width: 0; }
 .shp-choices small { font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: 1.4; }
+small.shp-closed { font-weight: var(--weight-bold); }
 .shp-choice-head { display: flex; justify-content: space-between; gap: var(--space-3); }
 .shp-choice-head b { white-space: nowrap; }
 .shp-bag .ms-fields { grid-template-columns: minmax(0, 1fr); margin: 0 0 var(--space-5); }
@@ -280,6 +281,8 @@ body:has(.shp-checkout) .mn-install { display: none; }
 .shp-chosen > div { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .shp-chosen small { color: var(--color-text-secondary); font-size: var(--text-sm); }
 .ms-shop :is(.shp-chosen, .shp-receipt-name) button { flex: none; min-height: var(--target-min); }
+.ms-shop .ms-fields > .ct-check { display: flex; align-items: flex-start; gap: var(--space-3); grid-column: 1 / -1; min-height: var(--target-min); margin: 0; font-weight: var(--weight-regular); }
+.ms-fields > .ct-check input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; padding: 0; }
 .ms-shop .shp-field-issue { color: var(--color-danger); font-weight: var(--weight-bold); }
 @media (min-width: 761px) {
   .ms-shop .shp-bag form.shp-checkout { grid-template-columns: minmax(0, 1fr) minmax(270px, 340px); gap: var(--space-8); align-items: start; }
@@ -325,3 +328,45 @@ body:has(.shp-checkout) .mn-install { display: none; }
 .shp-momo-next { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* The clock is running: the install card waits until the payment is done. */
 body:has(.shp-momo) .mn-install { display: none; }
+
+/* M-161: what a shopper must know before buying. */
+.shp-was { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.shp-condition-live:empty { position: absolute; }
+.shp-condition { margin-top: var(--space-3); padding: var(--space-3); border-left: 3px solid var(--color-warning); border-radius: var(--radius-sm); background: var(--color-bg-subtle); overflow-wrap: anywhere; }
+.shp-condition p { margin: var(--space-1) 0 0; }
+.shp-facts-list h3 { margin: var(--space-5) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--color-border); font-size: var(--text-base); }
+.shp-facts-list h3 + .ms-specs { margin-top: var(--space-2); padding-top: 0; border-top: 0; }
+.shp-facts-list dd { overflow-wrap: anywhere; }
+
+/* Prices for several (M-183) and asking the shop to get something (M-182) */
+.ms-shop .shp-qty-prices { display: block; margin: var(--space-3) 0; }
+.ms-shop .shp-qty-prices h2 { margin: 0 0 var(--space-2); font-size: var(--text-md); }
+.shp-qty-prices dl { display: grid; margin: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }
+.shp-qty-prices dl > div { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); font-size: var(--text-md); }
+.shp-qty-prices dl > div + div { border-top: 1px solid var(--color-border); }
+.shp-qty-prices dl > div[data-now] { background: var(--color-bg-subtle); font-weight: var(--weight-bold); }
+.shp-qty-prices dd { margin: 0; }
+.shp-ask { margin: var(--space-2) 0; color: var(--color-text-secondary); font-size: var(--text-md); }
+:is(.shp-ask, .shp-qty-prices dl, .shp-request, .shp-requests) a:not(.ms-primary, .shp-quiet) { text-decoration: underline; text-underline-offset: 3px; }
+.shp-request-intro { max-width: 60ch; margin: 0 0 var(--space-4); color: var(--color-text-secondary); }
+.shp-request, .shp-requests, .shp-request-sent { max-width: 560px; }
+.shp-request .ct-field { margin: var(--space-4) 0; }
+.ms-shop .shp-request .ct-check { display: flex; align-items: center; min-height: var(--target-min); margin: 0; }
+.shp-request .ct-check input { margin: 0; }
+.shp-request > .ms-primary { min-height: var(--target-min); padding-inline: var(--space-8); }
+.shp-request-sent { display: grid; justify-items: start; gap: var(--space-2); }
+.ms-shop :is(.shp-request-sent, .shp-requests) h2 { margin: 0 0 var(--space-2); font-size: var(--text-xl); }
+.shp-requests { margin-top: var(--space-8); }
+.shp-requests ul { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.shp-requests li { padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-surface); overflow-wrap: anywhere; }
+.shp-requests li p { margin: 0 0 var(--space-1); }
+.shp-requests [data-status] { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.shp-requests [data-status="available"] { color: var(--color-success); font-weight: var(--weight-bold); }
+.shp-requests li button { min-height: var(--target-min); }
+
+/* M-181: manuals, documents and videos the shop's staff put with a product. */
+.shp-links h2 { margin: var(--space-5) 0 var(--space-2); }
+.shp-links ul { margin: 0; padding: 0; list-style: none; }
+.shp-links li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); padding: var(--space-1) 0; border-top: 1px solid var(--color-border); }
+.shp-links a { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; overflow-wrap: anywhere; min-width: 0; }
+.shp-links small { color: var(--color-text-secondary); font-size: var(--text-sm); }

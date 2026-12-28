@@ -10,7 +10,7 @@ These are gaps in evidence. The code may be right.
 
 | ID | What has not been shown | Why it matters | Evidence | When |
 | --- | --- | --- | --- | --- |
-| TD-01 | A signed-in order on the launch versions: bag, delivery, payment, stock, dispatch, refund | It is the launch. Earlier versions took test orders ([history](PROJECT_HISTORY.md#test-orders-that-did-work)) | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) | Now |
+| TD-01 | A signed-in order on the launch versions: bag, delivery, payment, stock, dispatch, refund | It is the launch. One order did on staging on 24 December: bus delivery, paid by card on Paystack's test page, read into ERPNext by hand. Next-day delivery, two of one item, Mobile Money, a refund and a plan are still to be tried | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) | Now |
 | TD-02 | A plan paid through Medusa | Plans cannot open that way before it passes | M-150 | Now |
 | TD-03 | Manual Mobile Money, including a rejected payment and a large screenshot through the web server | A size limit could refuse real proof | M-151 | Now |
 | TD-04 | Bookings, ads, surveys and data plans used by a signed-in person | They were tested by code only | EA-039, M-132 to M-135 | Before each is promoted |
@@ -23,18 +23,20 @@ These are gaps in evidence. The code may be right.
 
 | ID | Issue | Effect | Suggested fix | When |
 | --- | --- | --- | --- | --- |
-| TD-10 | No browser journey tests | Faults reach staging and wait for a person | Five journeys in CI and after each staging release | Now |
+| TD-10 | Five browser journeys run on every pull request (M-176), at phone width only. None runs on staging after a release, and none buys in the shop | A fault in the real sign-in, storage or payment service still waits for a person | The same journeys after each staging release, once TD-11 is solved; add wider screens and a shop order | Next |
 | TD-11 | No automation identity on staging | Signed-in checks wait for the owner | Ask AccessLobby for a staging-only one | Now |
-| TD-12 | GitHub does not enforce the merge rules: no ruleset, auto-merge off. The `Governance` and `Dependency auto-merge` workflows end in `startup_failure` every time: 23 of 23 and 12 of 12 in the latest 100 runs on 24 December | Owner approval and second review are not checked by any machine | The owner's two steps in [DELIVERY.md](../DELIVERY.md#switching-it-on), in that order | Now |
-| TD-13 | No alert when a release or backup fails, or when none has succeeded; no outside check that the site is up | Failures were found by chance ([PR 253](https://github.com/WB-DevWorld/ContentDomains/pull/253), [PR 270](https://github.com/WB-DevWorld/ContentDomains/pull/270)) | Alerts, plus "no success in N hours" | Now |
+| TD-13 | Alerts and an outside check are built (M-172), but nobody is named to hear them, and production's own copies of the scripts must be installed again (staging's were on 26 December) | Failures are still found by chance until then | Name the people in Admin › Alerts, send a test, install the scripts ([steps](../OPERATIONS.md#logs-request-ids-and-alerts)) | Now |
 | TD-14 | Staging builds from source; production uses finished images | Staging does not prove the exact production package | Release the same image to both | Later |
 | TD-15 | Migrations are not checked for long locks | A large table could block members | A check in CI, and a rehearsal on production-sized data | Later |
 | TD-16 | Staging's backups are kept only on that server | Loss of the server loses them. Production's are copied elsewhere | Copy off the server, or accept in writing that staging can be lost | Later |
 | TD-17 | The status page and decision log are about 630 KB, with 109 rows still "In review" | Slow starts, wrong statements, conflicts | [R-05](RECOMMENDATIONS.md#r-05) | After the release |
-| TD-70 | The database backup does not hold uploaded originals, and nothing else copies them | A lost bucket loses every original | Version history at the provider, or a second copy | Before opening sign-up |
-| TD-71 | GitHub's secret scanning, push protection and Dependabot alerts are off (read from the settings, 24 December) | A leaked key or a new weakness is noticed late | The owner turns them on ([steps](../SECURITY.md#repository-settings-owner-to-enable)) | Now |
+| TD-70 | The second copy of uploaded originals is built (M-172) but not switched on | A lost bucket loses every original | The owner chooses a second store; then its bucket and key go into the settings ([steps](../STORAGE.md#the-second-copy-of-members-files)) | Before opening sign-up |
 | TD-72 | The public code has no licence file | Nobody else may reuse it, which may not be what is meant | The owner decides; say it in the README | Later |
-| TD-73 | The incident and recovery plan has never been practised | The first time would be the real one | One practice rebuild ([plan](../knowledge/INCIDENT_AND_RECOVERY.md)) | Before opening sign-up |
+| TD-73 | Recovery is written and practised with made-up data (17 seconds, M-172), but not with a real backup on a real empty server | The first real time still holds surprises: server, images, DNS, sign-in | One practice with the owner's keys ([plan](../knowledge/INCIDENT_AND_RECOVERY.md)) | Before opening sign-up |
+| TD-75 | `DATABASE_POOL_MAX` is in the settings template and read by `apps/api/src/database.ts`, but no Compose file hands it to the containers (read in the code, 25 December; found with [lessons from Medusa and POII](FROM_OTHER_TEAMS.md)) | Setting it on a server does nothing; the default of 20 stays | Pass it on in `ops/compose.yml` (owner path), and let a check fail when a setting reaches no server | Before somebody relies on it |
+| TD-76 | The browser journeys of [PR 316](https://github.com/WB-DevWorld/ContentDomains/pull/316) run in Chromium only | A fault that only iPhones show would pass. DonLoft found two such faults | Run the same journeys in WebKit too, at least once a day | The journeys are on `main` since 25 December |
+| TD-77 | The API's tests are run with `--experimental-strip-types`, and `apps/api/tsconfig.json` leaves them out, so nothing checks their types (tried on 25 December: the type check does not pass with them included, mostly because the built files have no type descriptions) | A test can use a function wrongly and still pass | Produce the type descriptions, then check the tests in CI | Later |
+| TD-80 | The check from outside depends on GitHub's schedule, which ran it once in its first 12 hours instead of about 24 times (seen on 26 December) | When a whole server is down, nobody may be told for hours: Matlao's own alerts stop with it | Let a monitor on another server read `/api/health/ready` and `/api/health/watch` every minute. The owner's monitoring can do it; it needs the owner's yes | Now |
 
 ## Shop and money
 
@@ -46,7 +48,7 @@ These are gaps in evidence. The code may be right.
 | TD-26 | Same-day delivery can be chosen after closing time | A promise that cannot be kept | Medusa says when an option is closed (EA-093) | Now |
 | TD-27 | Hiding a product waits for every connected store | Slow staff action | Hide first, refresh afterwards | Later |
 | TD-28 | Cards do not renew by themselves. Extra seats can be bought but are switched off ([PR 282](https://github.com/WB-DevWorld/ContentDomains/pull/282)) | Members must act each month | Build after plans are proven | Later |
-| TD-74 | While payments are switched off (`MATLAO_BILLING_MODE` empty), a booking that was already paid can be marked expired, and the worker does not look at it again when payments come back. Only a repeated message from Paystack or the payer's return page can still recover it. Payments sellers owe Matlao have the same fault (`booking.service.ts`, read in the code, not tried) | Someone paid and has no booking | Treat "not connected" as "try later", with a test | Before bookings take real money |
+| TD-74 | While payments are switched off (`MATLAO_BILLING_MODE` empty), a booking that was already paid can be marked expired, and the worker does not look at it again when payments come back. A repeated message from Paystack, the payer's return page or a staff recheck through the API (`check_payment`, no button yet) can still recover it. Payments sellers owe Matlao have the same fault (`booking.service.ts`, read in the code, not tried) | Someone paid and has no booking | Treat "not connected" as "try later", with a test | Before bookings take real money |
 
 ## Product and content
 
@@ -74,7 +76,7 @@ These are gaps in evidence. The code may be right.
 | --- | --- | --- | --- | --- |
 | TD-50 | Git history still holds operational details removed from current files (M-141) | Public knowledge | Treat them as public; change what depends on them being secret | Now |
 | TD-51 | New tables must be added by hand to account deletion and download | Missed data | A test that lists every such table (L-16) | Now |
-| TD-53 | Deleting an account or a post leaves some text behind: article versions, the caption and article of deleted posts, the body of deleted comments, the details of archived offerings and a few old account numbers (M-152) | The privacy notice says so, but members expect it gone | Erase them, clean existing rows, then shorten the notice. Owner path | Now |
+| TD-53 | Built (M-177): the text of deleted accounts, posts, comments, collections and files is erased, also for earlier deletions. Left: names and emails inside `audit_events`, which the app may not change by design | Staff audit records can hold a name or email | A lawyer says how long audit records are needed | After legal advice |
 | TD-52 | No rule for how long original uploads are kept, and the storage clean-up for downgraded plans only records | Cost and privacy | The owner's rule, then a job with a dry run | Later |
 
 ## Conflicts found in the notes
@@ -85,12 +87,18 @@ These are gaps in evidence. The code may be right.
 | TD-61 | EA-028 says the browser security policy only reports. `apps/web/next.config.ts` enforces it (M-085, [PR 110](https://github.com/WB-DevWorld/ContentDomains/pull/110)) | Corrected in the audit with this folder |
 | TD-62 | The status page still pointed at [PR 1](https://github.com/WB-DevWorld/ContentDomains/pull/1) and 11 December as the current state | Corrected with this folder |
 | TD-64 | The parity report of 12 December ([Document 6](../design/06-V10-PARITY-RECHECK-2026-12-12.md)) was written before most of the later work merged and is still easy to quote | Read it as history. A fresh comparison on staging has not been recorded as complete |
-| TD-63 | [AGENTS.md](../../AGENTS.md) and [DELIVERY.md](../DELIVERY.md) say agents turn on auto-merge; the repository setting is off | Listed as TD-12. The rule itself is unchanged |
+| TD-63 | [AGENTS.md](../../AGENTS.md) and [DELIVERY.md](../DELIVERY.md) said agents turn on auto-merge while the repository setting was off | Settled on 26 December: the setting is on |
 
 ## Fixed
 
 | ID | Fixed by |
 | --- | --- |
+| TD-81, a started sign-in ended after 10 minutes, while AccessLobby's confirmation link works for 30 | In source on 26 December (M-188): 45 minutes for signing in and joining. Not yet tried on staging with a real email |
+| TD-82, "12,50" typed as a price was saved as GHS 1,250 | In source on 26 December (M-188): refused beside the field |
+| TD-12, GitHub did not enforce the merge rules | 26 December: the ruleset is on, seen with [PR 342](https://github.com/WB-DevWorld/ContentDomains/pull/342) ([delivery](../DELIVERY.md#switching-it-on)) |
+| TD-71, secret scanning, push protection and Dependabot alerts were off | 26 December: switched on with the same script |
+| TD-78, quick events on one pull request could cancel a merge check and hold back staging | M-172 follow-up, 25 December: no concurrency group; the checker reads again after it wrote |
+| TD-79, a failing hourly erase of deleted text was only in a log | M-172 follow-up, 25 December: told in Admin › Alerts from the second failure in a row |
 | TD-20, launch products showed code marks in their descriptions | [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277), 24 December. Not yet looked at on staging for this record |
 | TD-21, a plan could start from a test payment if modes were mixed | [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275), 24 December |
 | TD-23, the wallet kept the agreement tick when the amount changed | [PR 284](https://github.com/WB-DevWorld/ContentDomains/pull/284), 24 December |

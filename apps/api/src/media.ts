@@ -58,7 +58,7 @@ export function mediaCaching(publicPhoto:boolean){
 
 export interface Asset {
  id:string;account_id:string;kind:'image'|'video'|'audio';status:string;file_name:string;object_key:string;original_version_id?:string|null;upload_key:string;derivative_key:string|null;content_type:string;rendered_content_type:string|null;byte_length:string|number;duration_seconds:string|number|null;upload_expires_at:Date;
- visibility?:string;shared_with_account_id?:string|null;link_token?:string|null;privacy_from?:string;
+ visibility?:string;shared_with_account_id?:string|null;link_token?:string|null;privacy_from?:string;source?:string|null;
 }
 type OwnedAsset=Asset&{created_at:Date|string;has_processing_history:boolean;used_as_narration:boolean};
 const linkParam=linkKey;
@@ -117,6 +117,8 @@ export class MediaService {
   const result=await this.db.query<OwnedAsset>(`SELECT * FROM (SELECT m.*,EXISTS(SELECT 1 FROM jobs j WHERE j.kind='process-media' AND j.payload->>'assetId'=m.id::text) AS has_processing_history,
    EXISTS(SELECT 1 FROM posts p WHERE p.narration_asset_id=m.id AND p.status NOT IN('failed','removed','deleted')) AS used_as_narration,
    EXISTS(SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id WHERE pm.asset_id=m.id AND p.status NOT IN('failed','removed','deleted')) AS used_on_post
+   ,(EXISTS(SELECT 1 FROM offering_media om JOIN content_offerings o ON o.id=om.offering_id WHERE om.asset_id=m.id AND o.status='active')
+    OR EXISTS(SELECT 1 FROM accounts a WHERE a.portrait_asset_id=m.id)) AS used_elsewhere
    FROM media_assets m WHERE m.account_id=$1 AND m.status<>'deleted'
     AND ($4::text IS NULL OR m.kind=$4)
     AND ($5::text IS NULL OR lower(m.file_name) LIKE $5)) m
@@ -125,7 +127,7 @@ export class MediaService {
    ORDER BY ${filters.oldest?'m.created_at ASC,m.id ASC':'m.created_at DESC,m.id DESC'} LIMIT 201`,[actor.accountId,cursor?.createdAt??null,cursor?.id??null,filters.kind,filters.pattern,filters.use]);
   const page=result.rows.slice(0,200),last=page.at(-1);
   const people=await sharedPeople(this.db,'media',page.filter(a=>a.visibility==='person').map(a=>a.id));
-  return {nextCursor:result.rows.length>200&&last?encodeCursor(last.created_at,last.id):null,items:page.map(a=>({...assetDto(a),privacy:privacyView({visibility:a.visibility??'public',link_token:a.link_token,privacy_from:a.privacy_from},people.get(a.id)),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{usedOnPost:Boolean((a as OwnedAsset&{used_on_post?:boolean}).used_on_post)}),...(recoverable(a,a.has_processing_history)?{
+  return {nextCursor:result.rows.length>200&&last?encodeCursor(last.created_at,last.id):null,items:page.map(a=>({...assetDto(a),privacy:privacyView({visibility:a.visibility??'public',link_token:a.link_token,privacy_from:a.privacy_from},people.get(a.id)),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{usedOnPost:Boolean((a as OwnedAsset&{used_on_post?:boolean}).used_on_post)}),...((a as OwnedAsset&{used_elsewhere?:boolean}).used_elsewhere?{usedElsewhere:true}:{}),...(recoverable(a,a.has_processing_history)?{
    uploadRecovery:new Date(a.upload_expires_at).getTime()<=Date.now()?'expired':'pending',uploadExpiresAt:new Date(a.upload_expires_at).toISOString()
   }:{})}))};
  }
@@ -137,7 +139,7 @@ export class MediaService {
   const owner=await this.db.query<{plan:string;managed:boolean}>('SELECT plan,coalesce(managed,false) AS managed FROM accounts WHERE id=$1',[actor.accountId]);
   const plan=owner.rows[0]?.plan??'Free';
   const allowanceBytes=Math.min(ceiling,allowance((await loadSettings(this.db)).plans,plan,'storageGb')*1024**3);
-  const used=await this.db.query<{total:string}>('SELECT coalesce(sum(byte_length),0)::text AS total FROM media_assets WHERE account_id=$1',[actor.accountId]);
+  const used=await this.db.query<{total:string}>('SELECT coalesce(sum(byte_length),0)::text AS total FROM media_assets WHERE account_id=$1 AND status<>\'deleted\'',[actor.accountId]);
   return {plan,managed:owner.rows[0]?.managed===true,usedBytes:Number(used.rows[0]?.total??0),allowanceBytes:Number.isFinite(allowanceBytes)?allowanceBytes:null};
  }
  async begin(req:Request,body:unknown) {
@@ -159,12 +161,13 @@ export class MediaService {
      return {asset:a,reused:true};
     }
    }
+   // A deleted file gives its space back at once (EA-178): clearing the store is a separate step.
    // A failed or expired reservation may still retain an incoming object or a
    // server-copied original. Release capacity only after verified object cleanup
    // removes the retained record; changing its processing state is not deletion.
    // Per-account write limits (M-065): a resumed reservation above is never counted twice.
    await enforceWriteLimit(c,actor,'upload');
-   const used=await c.query<{total:string}>('SELECT coalesce(sum(byte_length),0)::text AS total FROM media_assets WHERE account_id=$1',[actor.accountId]);
+   const used=await c.query<{total:string}>('SELECT coalesce(sum(byte_length),0)::text AS total FROM media_assets WHERE account_id=$1 AND status<>\'deleted\'',[actor.accountId]);
    if(Number(used.rows[0].total)+input.byteLength>quota)throw new BadRequestException('This account has reached its storage allowance. Remove files you no longer need or choose a larger plan in Membership.');
    const r=await c.query<Asset>("INSERT INTO media_assets(id,account_id,kind,file_name,object_key,upload_key,content_type,byte_length,upload_expires_at,client_request_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '15 minutes',$9) RETURNING *",[id,actor.accountId,input.kind,input.fileName,key,uploadKey,input.contentType,input.byteLength,input.clientRequestId??null]);
    return {asset:r.rows[0],reused:false};
@@ -231,24 +234,48 @@ export class MediaService {
  }
  // The owner deletes a narration from the Library (M-015). A narration that still
  // belongs to a post stays until that post is deleted. The row is kept as a
- // tombstone for ownership and quota history; it is never played or reused again.
+ // tombstone for ownership history and no longer counts towards storage (EA-178); it is never played or reused again.
+ // M-186: a file added in the last day and never on a post, nor on a product,
+ // service or profile now, is a wrong upload being put
+ // right, so it needs only the sign-in. Every other file still needs a recent password (M-045).
+ private async isNewAndUnused(accountId:string,id:string) {
+  const r=await this.db.query(`SELECT 1 FROM media_assets m WHERE m.id=$1 AND m.account_id=$2 AND m.created_at>now()-interval '24 hours'
+   AND NOT EXISTS(SELECT 1 FROM posts p WHERE p.narration_asset_id=m.id)
+   AND NOT EXISTS(SELECT 1 FROM post_media pm WHERE pm.asset_id=m.id)
+   AND NOT EXISTS(SELECT 1 FROM offering_media om WHERE om.asset_id=m.id)
+   AND NOT EXISTS(SELECT 1 FROM accounts a WHERE a.portrait_asset_id=m.id)`,[id,accountId]);
+  return r.rows.length>0;
+ }
  async remove(req:Request,id:string) {
-  const actor=await this.auth.assertRecentPassword(req);uuid(id);
+  uuid(id);
+  const account=await this.auth.requireAccount(req);
+  const actor=await this.isNewAndUnused(account.accountId,id)?await this.auth.assertMutation(req):await this.auth.assertRecentPassword(req);
   const deleted=await this.db.transaction(async c=>{
+   // A file still being checked can go too (M-186). Ending its job takes the worker's lease away,
+   // so the worker removes the copies it made. Those copies are also
+   // queued for deletion after that lease would have ended, in case the worker stops first. Jobs are locked before files, as the worker does.
+   const ended=await c.query<{lease_token:string|null}>("UPDATE jobs SET status='completed',locked_until=NULL,updated_at=now() WHERE kind='process-media' AND payload->>'assetId'=$1::text AND status IN('pending','running','blocked') AND EXISTS(SELECT 1 FROM media_assets WHERE id=$1::uuid AND account_id=$2 AND status<>'deleted') RETURNING lease_token",[id,actor.accountId]);
    const r=await c.query<Asset>("SELECT * FROM media_assets WHERE id=$1 AND account_id=$2 AND status<>'deleted' FOR UPDATE",[id,actor.accountId]);
    const a=r.rows[0];if(!a)throw new NotFoundException();
    const noun=a.kind==='audio'?'recording':a.kind==='video'?'video':'photo';
-   if(!['ready','failed'].includes(a.status))throw new ConflictException(`Wait until this ${noun} finishes uploading and processing, then delete it.`);
+   if(!['uploaded','processing','ready','failed'].includes(a.status))throw new ConflictException(`This ${noun} has not finished uploading. Try again in a few minutes.`);
+   // Its check can have been queued between the two locks above.
+   const checking=await c.query("SELECT 1 FROM jobs WHERE kind='process-media' AND payload->>'assetId'=$1 AND status IN('pending','running','blocked') LIMIT 1",[id]);
+   if(checking.rows.length)throw new ConflictException(`This ${noun} has only just arrived. Try again in a moment.`);
    if(a.kind==='audio'){
     const inUse=await c.query("SELECT 1 FROM posts WHERE narration_asset_id=$1 AND status NOT IN('failed','removed','deleted') LIMIT 1",[id]);
     if(inUse.rows.length)throw new ConflictException({message:'This narration belongs to a post. Delete that post first, then delete the recording.',error:'narration_in_use'});
-    await c.query('UPDATE post_drafts SET narration_asset_id=NULL WHERE account_id=$2 AND narration_asset_id=$1',[id,actor.accountId]);
+    await c.query('UPDATE post_drafts SET narration_asset_id=NULL,details=details-\'transcript\' WHERE account_id=$2 AND narration_asset_id=$1',[id,actor.accountId]);
    }else{
     // M-042: a photo or video on a live, draft or in-review post stays until that post is deleted.
     const onPost=await c.query("SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id WHERE pm.asset_id=$1 AND p.status NOT IN('failed','removed','deleted') LIMIT 1",[id]);
     if(onPost.rows.length)throw new ConflictException({message:`This ${noun} is on a post. Delete that post first, then delete the ${noun}.`,error:'media_in_use'});
     await c.query('UPDATE post_drafts SET media_ids=array_remove(media_ids,$1::uuid) WHERE account_id=$2',[id,actor.accountId]);
    }
+   const copies=a.kind==='image'?['.webp','-sm.webp','-og.jpg']:a.kind==='video'?['.mp4','-poster.webp']:['.mp3'];
+   for(const {lease_token} of ended.rows)if(lease_token)await c.query("INSERT INTO storage_deletions(object_key,next_at) SELECT 'rendered/'||$1||'/'||$2||'/'||$3||suffix,now()+interval '15 minutes' FROM unnest($4::text[]) suffix",[a.account_id,a.id,lease_token,copies]);
+   // The address given for this upload still takes the file until it expires, so clear it again after that.
+   await c.query("INSERT INTO storage_deletions(object_key,next_at) SELECT upload_key,upload_expires_at+interval '1 minute' FROM media_assets WHERE id=$1 AND upload_expires_at>now()",[id]);
    await c.query("UPDATE media_assets SET status='deleted',deleted_at=now(),updated_at=now() WHERE id=$1",[id]);
    await c.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',[randomUUID(),actor.identityId,actor.accountId,'media.deleted_by_owner',id,JSON.stringify({kind:a.kind})]);
    return a;

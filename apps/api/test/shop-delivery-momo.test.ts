@@ -8,6 +8,8 @@ import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ShopService } from '../dist/shop/shop.service.js';
 import { deliveryOptions } from '../dist/shop/delivery-options.js';
 import { medusaLineAmounts } from '../dist/shop/medusa.js';
+import { closedDays, closedNotice, soonClosed, withoutClosed } from '../dist/shop/delivery-closed.js';
+import { arrivalWords, deliveryDay, deliveryTerms } from '../dist/shop/delivery-day.js';
 import { parseMomoProof } from '../dist/shop/momo.js';
 
 // M-151: Medusa's delivery choices in Matlao's bag, and "Pay with MoMo on your phone". The rule
@@ -27,7 +29,9 @@ const W = `variant_${'C'.padEnd(26, '0')}`; const OTHER = `med-cetech-${W}`;
 const second = { ...product, id: `prod_${'D'.padEnd(26, '0')}`, title: 'Satin scarf', variants: [{ ...product.variants[0], id: W }] };
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 
-let carts = 0; let named = true; let flat = true; let momoOn = true; let soldOut = false; let orderDown = false; let dayPrice = 80; let quoteCarts = 0; let unit = 1000; let lowerEmails = false; let odd = false; let bulk = 0; let split = false; let gone = ''; let lists = 0;
+let carts = 0; let named = true; let flat = true; let momoOn = true; let soldOut = false; let orderDown = false; let dayPrice = 80; let quoteCarts = 0; let unit = 1000; let lowerEmails = false; let odd = false; let bulk = 0; let split = false; let gone = ''; let lists = 0; let closed: any[] | null = null; let said = ''; let hours: Record<string, any> | null = null;
+// A limit Medusa puts on manual MoMo (its CM-045), and the call that answers with it.
+let momoRule: { at: 'session' | 'complete'; message: string } | null = null;
 const basket = new Map<string, any>(); const orders = new Map<string, any>(); const momos = new Map<string, any>(); const sent: any[] = [];
 const goodsOf = (cart: any) => cart.items.reduce((sum: number, i: any) => sum + lineOf(i), 0);
 /** Medusa's quantity price: from three of the same, each costs `bulk` less. */
@@ -57,15 +61,21 @@ const fetcher = async (url: string, init: any = {}) => {
   if (path === '/store/products') return Response.json({ products: [product, second], count: 2 });
   if (path === '/store/payment-providers') return Response.json({ payment_providers: [{ id: 'pp_paystack_paystack' }, ...(momoOn ? [{ id: 'pp_momo_momo' }] : [])] });
   if (path === '/store/carts') { const id = `cart_${++carts}`; basket.set(id, body); if (body.metadata.matlao_quote) quoteCarts++; return Response.json({ cart: { id, total: goodsOf(body), ...itemsOf(body) } }); }
-  if (path === '/store/shipping-options') return Response.json({ shipping_options: fees(goodsOf(basket.get(at.searchParams.get('cart_id')!))) });
+  if (path === '/store/shipping-options') {
+    // As Medusa does: metadata only when the request asks for it. The shop team puts the days on every choice's own terms.
+    const extra = (o: any) => hours?.[o.id] && at.searchParams.get('fields') === '+metadata' ? { ...o, metadata: { cetech_delivery: hours[o.id] } } : (closed && at.searchParams.get('fields') === '+metadata' ? { ...o, type: { ...o.type, description: `${o.type.description ?? ''}${said}` }, metadata: { cetech_delivery: { closed } } } : o);
+    return Response.json({ shipping_options: fees(goodsOf(basket.get(at.searchParams.get('cart_id')!))).map(extra) });
+  }
   const cart = /^\/store\/carts\/(cart_\d+)\/(.+)$/.exec(path);
   if (cart?.[2] === 'shipping-methods') { const b = basket.get(cart[1]); const goods = goodsOf(b); b.option = body.option_id; b.fee = fees(goods).find((o) => o.id === body.option_id)!.amount; return Response.json({ cart: { id: cart[1], total: goods + b.fee, shipping_total: b.fee, ...itemsOf(b) } }); }
   if (path === '/store/payment-collections') return Response.json({ payment_collection: { id: body.cart_id } });
   const session = /payment-collections\/(cart_\d+)\/payment-sessions$/.exec(path);
+  if (session && momoRule?.at === 'session' && body.provider_id === 'pp_momo_momo') return Response.json({ type: 'not_allowed', message: momoRule.message }, { status: 400 });
   if (session) { basket.get(session[1]).provider = body.provider_id; return Response.json({ payment_collection: { payment_sessions: [{ provider_id: body.provider_id, data: body.provider_id === 'pp_momo_momo' ? {} : { paystackTxAuthorizationUrl: 'https://checkout.paystack.com/x' } }] } }); }
   if (cart?.[2] === 'complete') {
     const b = basket.get(cart[1]);
     if (b.provider !== 'pp_momo_momo') return Response.json({ type: 'cart', error: { message: 'not paid' } });
+    if (momoRule?.at === 'complete') return Response.json({ type: 'not_allowed', message: momoRule.message }, { status: 400 });
     if (soldOut) return Response.json({ message: 'Some variant does not have the required inventory' }, { status: 400 });
     const id = `order_${cart[1]}`;
     orders.set(id, { id, email: lowerEmails ? b.email.toLowerCase() : b.email, display_id: carts, total: goodsOf(b) + b.fee, currency_code: 'ghs', status: 'pending', payment_status: 'authorized', fulfillment_status: 'not_fulfilled', payment_collections: [{ captured_amount: 0, refunded_amount: 0 }] });
@@ -119,7 +129,7 @@ before(async () => {
   for (const name of [...all, '0119_shop_delivery_options_momo.sql']) await pg.exec(await readFile(new URL(name, dir), 'utf8'));
   await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='limits'", [JSON.stringify(unlimitedWrites())]);
 });
-beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; unit = 1000; lowerEmails = false; odd = false; bulk = 0; split = false; gone = ''; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
+beforeEach(async () => { shop = make(); named = true; flat = true; momoOn = true; soldOut = false; orderDown = false; dayPrice = 80; unit = 1000; lowerEmails = false; odd = false; bulk = 0; split = false; gone = ''; momoRule = null; closed = null; said = ''; hours = null; await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'"); });
 
 test('the migration moves the pickup desk only where it was still the first example', async () => {
   const desk = async () => (await sql.query("SELECT value->>'pickupDesk' AS d FROM commercial_settings WHERE key='shop'")).rows[0].d;
@@ -188,6 +198,16 @@ test('M-158: line amounts are rounded to add up, and refused when they do not ma
   assert.equal(medusaLineAmounts({ id: 'c' }, want, 20), null);
 });
 
+test('M-181: an item with a title of its own for Matlao is named by it, though Medusa says its own', async () => {
+  (product as any).metadata = { company: 'cb', cetech_local_texts: [{ kind: 'country', country: 'GH', locale: 'en-GH', only_here: false, text: { title: 'Body wave hair' } }] };
+  try {
+    const who = await buyer(); gone = 'Not sold in this shop: "Body wave bundle". Remove it from your basket to continue.';
+    assert.equal((await shop.bag(who)).lines[0].title, 'Body wave hair');
+    assert.equal(JSON.stringify(await shop.product(ITEM, who)).includes('storeTitle'), false, 'members never get the other title');
+    await assert.rejects(shop.checkoutOptions(who, 'cetech'), /^ConflictException: Body wave hair is no longer sold here\./);
+  } finally { product.metadata = { company: 'cb' }; }
+});
+
 test('M-158: an item that left the shop is named, and the shop list is read again', async () => {
   const who = await buyer(); await shop.setQuantity(who, OTHER, { quantity: 1 }); gone = 'Not sold in this shop: "Body wave bundle". Remove it from your basket to continue.';
   const before = lists;
@@ -199,6 +219,124 @@ test('M-158: an item that left the shop is named, and the shop list is read agai
   await assert.rejects(shop.checkoutOptions(who, 'cetech'), /^ConflictException: Body wave bundle is no longer sold here\./, 'named once, whatever Medusa adds to the title');
   gone = 'Not sold in this shop'; await assert.rejects(shop.checkoutOptions(who, 'cetech'), /An item in your bag is no longer sold here/);
   gone = 'Something else'; await assert.rejects(shop.checkoutOptions(who, 'cetech'), (e: any) => e.getStatus() === 503);
+});
+
+test('days without delivery stand beside next-day and same-day only, and are said once', async () => {
+  const date = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  closed = [{ date, name: 'A holiday' }]; said = ` ${closedNotice([date])}`;
+  const { options } = await shop.checkoutOptions(await buyer(), 'cetech');
+  assert.deepEqual(options.map((o: any) => [o.code, o.notice]), [['delivery-same-day', closedNotice([date])], ['delivery-next-day', closedNotice([date])], ['delivery-station', ''], ['pickup', '']]);
+  assert.match(options[0].notice, /^No deliveries on \w+ \d+ \w+\.$/);
+  assert.equal(options[0].description, 'Order before 3:00 pm.');
+});
+
+test('the closed-days line: a week before, Ghana time, several days, and never a wrong date', () => {
+  const at = (iso: string) => new Date(iso); const soonNotice = (days: string[], now: Date) => closedNotice(soonClosed(days, now)); const day = ['2027-01-01'];
+  assert.equal(soonNotice(day, at('2026-12-24T23:59:59Z')), '');
+  assert.equal(soonNotice(day, at('2026-12-25T00:00:00Z')), 'No deliveries on Friday 1 January.');
+  assert.equal(soonNotice(day, at('2027-01-01T23:59:59Z')), 'No deliveries on Friday 1 January.');
+  assert.equal(soonNotice(day, at('2027-01-02T00:00:00Z')), '');
+  assert.equal(soonNotice(['2027-03-26', '2027-03-29'], at('2027-03-24T10:00:00Z')), 'No deliveries on Friday 26 March and Monday 29 March.');
+  assert.equal(soonNotice(['2026-12-25', '2026-12-26', '2027-01-01', '2027-01-07'], at('2026-12-25T10:00:00Z')), 'No deliveries on Friday 25 December, Saturday 26 December and Friday 1 January.');
+  const from = (list: unknown) => closedDays({ cetech_delivery: { closed: list } });
+  assert.deepEqual(from([{ date: '2027-03-29' }, { date: '2027-01-01', name: "New Year's Day" }, { date: '2027-01-01' }]), ['2027-01-01', '2027-03-29']);
+  assert.deepEqual(from([{ date: '2027-02-30' }, { date: '2027-13-01' }, { date: '1 January' }, { date: 20270101 }, null, 'x']), []);
+  for (const bad of [undefined, null, 'x', {}, { cetech_delivery: null }, { cetech_delivery: { closed: 'x' } }]) assert.deepEqual(closedDays(bad), []);
+});
+
+// The values Medusa sends (CETECH_Medusa issue 52, 25 December), with its list of closed days (CM-048).
+const SAME = { arrives: 'same_day', order_by: '15:00', counted_from: 'payment', free_before: '13:00', closed_weekdays: ['sunday'], closed: [], timezone: 'Africa/Accra' };
+const NEXT = { ...SAME, arrives: 'next_working_day', order_by: '17:00', free_before: null };
+const terms = (values: object) => deliveryTerms({ cetech_delivery: values });
+
+test('the day an order arrives, counted as ERPNext counts it', () => {
+  const says = (kind: 'same-day' | 'next-day', iso: string, closed: string[] = [], free = false) => arrivalWords(deliveryDay(kind, terms({ ...(kind === 'same-day' ? SAME : NEXT), closed: closed.map((date) => ({ date, name: 'A holiday' })) }), free, new Date(iso)), kind);
+  // Monday 28 December 2026, the opening day.
+  assert.equal(says('same-day', '2026-12-28T14:59:59Z'), 'Arrives today, Monday 28 December, if you pay before 3:00 pm.');
+  assert.equal(says('same-day', '2026-12-28T15:00:00Z'), 'Arrives tomorrow, Tuesday 29 December.');
+  assert.equal(says('same-day', '2026-12-28T12:59:59Z', [], true), 'Arrives today, Monday 28 December, if you pay before 1:00 pm.');
+  assert.equal(says('same-day', '2026-12-28T13:00:00Z', [], true), 'Arrives tomorrow, Tuesday 29 December.');
+  assert.equal(says('same-day', '2026-12-27T09:00:00Z'), 'Arrives tomorrow, Monday 28 December.', 'a Sunday');
+  assert.equal(says('next-day', '2026-12-28T17:00:00Z'), 'Arrives tomorrow, Tuesday 29 December, if you pay by 5:00 pm.');
+  assert.equal(says('next-day', '2026-12-28T17:00:01Z'), 'Arrives on Wednesday 30 December.');
+  // Saturday at any hour and Sunday by 5 pm: Monday. Sunday evening: Tuesday.
+  assert.equal(says('next-day', '2026-12-26T10:00:00Z'), 'Arrives on Monday 28 December.');
+  assert.equal(says('next-day', '2026-12-26T20:00:00Z'), 'Arrives on Monday 28 December.');
+  assert.equal(says('next-day', '2026-12-27T16:00:00Z'), 'Arrives tomorrow, Monday 28 December, if you pay by 5:00 pm.');
+  assert.equal(says('next-day', '2026-12-27T18:00:00Z'), 'Arrives on Tuesday 29 December.');
+  // The teams' shared test for 1 January (Delivery Engine issue 285).
+  const newYear = ['2027-01-01'];
+  assert.equal(says('next-day', '2026-12-30T18:00:00Z', newYear), 'Arrives on Saturday 2 January.');
+  assert.equal(says('next-day', '2026-12-31T10:00:00Z', newYear), 'Arrives on Saturday 2 January.');
+  assert.equal(says('same-day', '2027-01-01T09:00:00Z', newYear), 'Arrives tomorrow, Saturday 2 January.');
+  assert.equal(says('next-day', '2026-12-31T10:00:00Z'), 'Arrives tomorrow, Friday 1 January, if you pay by 5:00 pm.', 'open that day');
+});
+
+test('no day is named when the shop does not say its hours, or says them badly', () => {
+  for (const bad of [{}, { ...SAME, order_by: '3 pm' }, { ...SAME, order_by: '25:00' }, { ...SAME, free_before: 13 }, { ...SAME, counted_from: null }, { ...SAME, closed_weekdays: null }, { ...SAME, closed_weekdays: ['Sun'] }, { ...SAME, timezone: 'Mars/Base' }]) assert.equal(terms(bad), null);
+  for (const bad of [undefined, null, 'x', { cetech_delivery: null }, { cetech_delivery: 'x' }]) assert.equal(deliveryTerms(bad), null);
+  const all = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  assert.equal(deliveryDay('same-day', terms({ ...SAME, closed_weekdays: all }), false), null, 'never a day');
+  assert.equal(deliveryDay('station', terms(SAME), false), null); assert.equal(deliveryDay('pickup', terms(SAME), false), null);
+  // The shop's own clock counts: 23:30 in Accra is already the next day in Lagos.
+  assert.equal(deliveryDay('same-day', terms({ ...SAME, timezone: 'Africa/Lagos' }), false, new Date('2026-12-28T23:30:00Z'))!.date, '2026-12-29');
+});
+
+test('same-day is offered only while it can arrive today, and there is always a way to buy', () => {
+  const everyone = { delivery: true, station: true, pickup: true };
+  const option = (code: string, amount: number, values: object | null) => ({ id: code, name: code, amount, code, description: '', terms: values && terms(values) });
+  const same = option('cb-delivery-same-day', 80, SAME); const next = option('cb-delivery-next-day', 50, NEXT); const bus = option('cb-delivery-station', 30, null);
+  const kinds = (options: any[], iso: string) => deliveryOptions(options, 'cb', everyone, 'Desk', new Date(iso)).map((o) => o.kind);
+  assert.deepEqual(kinds([same, next, bus], '2026-12-28T14:00:00Z'), ['same-day', 'next-day', 'station']);
+  for (const late of ['2026-12-28T15:00:00Z', '2026-12-28T23:30:00Z', '2026-12-27T09:00:00Z']) assert.deepEqual(kinds([same, next, bus], late), ['next-day', 'station']);
+  assert.deepEqual(kinds([{ ...same, amount: 0 }, { ...next, amount: 0 }], '2026-12-28T14:00:00Z'), ['next-day'], 'free: from 1 pm');
+  assert.deepEqual(kinds([same, bus], '2026-12-28T20:00:00Z'), ['same-day', 'station'], 'no next-day: it stays, with its real day');
+  // Without a readable list of closed days nothing is promised, but same-day still leaves once its hour is over.
+  const { closed: _, ...unsaid } = SAME;
+  for (const values of [unsaid, ...[null, 'x', {}, [{ date: '01-01-2027' }], [{ date: '2027-01-01T00:00:00Z' }], ['2027-01-01'], [{ date: '2027-01-01' }, null]].map((list) => ({ ...SAME, closed: list }))]) {
+    const nextToo = { ...values, order_by: '17:00', free_before: null };
+    const at = (iso: string) => deliveryOptions([option('cb-delivery-same-day', 80, values), option('cb-delivery-next-day', 50, nextToo)], 'cb', everyone, 'Desk', new Date(iso)).map((o) => [o.kind, o.day, o.arrives]);
+    assert.deepEqual(at('2026-12-31T10:00:00Z'), [['same-day', null, ''], ['next-day', null, '']]);
+    assert.deepEqual(at('2026-12-31T20:00:00Z'), [['next-day', null, '']]);
+  }
+  assert.deepEqual(kinds([option('cb-delivery-same-day', 80, null), next], '2026-12-28T20:00:00Z'), ['same-day', 'next-day'], 'no hours known: as before');
+});
+
+test('the day the member saw is checked before paying, and an order is never refused for the hour', async () => {
+  // A zone where it is about noon now, so the test reads the same at every hour.
+  const ahead = new Date().getUTCHours() - 12; const timezone = `Etc/GMT${ahead < 0 ? '-' : '+'}${Math.abs(ahead)}`;
+  const open = { order_by: '23:00', counted_from: 'payment', closed_weekdays: [], closed: [], timezone }; const over = { ...open, order_by: '01:00' };
+  hours = { 'cb-delivery-same-day': open, 'cb-delivery-next-day': open };
+  const who = await buyer(); const { options } = await shop.checkoutOptions(who, 'cetech');
+  const today = options.find((o: any) => o.kind === 'same-day'); assert.match(today.arrives, /^Arrives today, /);
+  // The hour passes while the page is open: the new day is said, nothing is charged and the bag stays.
+  hours = { 'cb-delivery-same-day': over, 'cb-delivery-next-day': over };
+  const sameDay = { ...same, deliveryOption: 'delivery-same-day', deliveryPrice: 80, deliveryDay: today.day };
+  await assert.rejects(shop.checkout(who, sameDay), (e: any) => e.getStatus() === 409 && /^Same-day delivery can no longer arrive today\. Nothing was charged/.test(e.message));
+  await assert.rejects(shop.checkout(who, { ...sameDay, deliveryOption: 'delivery-next-day', deliveryPrice: 50, deliveryDay: today.day }), (e: any) => e.getStatus() === 409 && /^This delivery now arrives on \w+ \d+ \w+\. Nothing was charged/.test(e.message));
+  assert.equal((await shop.bag(who)).lines[0].quantity, 1);
+  const later = (await shop.checkoutOptions(who, 'cetech')).options;
+  assert.ok(!later.some((o: any) => o.kind === 'same-day')); const next = later.find((o: any) => o.kind === 'next-day'); assert.ok(next.day > today.day);
+  // The new day goes through, and so does a page that names no day.
+  assert.equal((await shop.checkout(who, { ...same, deliveryOption: 'delivery-next-day', deliveryPrice: 50, deliveryDay: next.day })).goodsPaymentUrl, 'https://checkout.paystack.com/x');
+  await sql.query("UPDATE shop_orders SET stage='collected' WHERE stage='awaiting-payment'");
+  assert.equal((await shop.checkout(await buyer(), { ...same, deliveryOption: 'delivery-next-day', deliveryPrice: 50 })).goodsPaymentUrl, 'https://checkout.paystack.com/x');
+});
+
+test('a closed day further than a week ahead stays in the shop’s words', () => {
+  const now = new Date('2026-12-28T10:00:00Z'); const closed = ['2027-01-01', '2027-03-26'];
+  const choice = (description: string) => { const [o] = deliveryOptions([{ id: 'so_1', name: 'Next day', amount: 50, code: 'cb-delivery-next-day', description, closed }], 'cb', { delivery: true, station: true, pickup: true }, 'Desk', now); return [o.notice, o.description]; };
+  const notice = 'No deliveries on Friday 1 January.';
+  for (const kept of ['Order by 5 pm. No deliveries on Friday 1 January and Friday 26 March.', 'Order by 5 pm. No deliveries on Friday 26 March.']) assert.deepEqual(choice(kept), [notice, kept]);
+  assert.deepEqual(choice(`Order by 5 pm. ${notice}`), [notice, 'Order by 5 pm.']);
+});
+
+test('only a sentence the notice already covers leaves the shop’s words', () => {
+  const said = (text: string, days = ['2027-01-01', '2027-01-04']) => withoutClosed(text, days);
+  assert.equal(said('Order by 5:00 pm. No deliveries on Friday 1 January. Free from GHS 10,000.'), 'Order by 5:00 pm. Free from GHS 10,000.');
+  assert.equal(said('No deliveries on Friday 1 January and Monday 4 January. We call first.'), 'We call first.');
+  assert.equal(said('Order by 5 pm. No deliveries on Friday, 1 January 2027.'), 'Order by 5 pm.');
+  for (const kept of ['No deliveries on Sundays.', 'No deliveries on Sundays and Friday 1 January.', 'No deliveries on Monday 11 January.']) assert.equal(said(kept), kept);
 });
 
 test('prices are read again when the bag changes, and drop to zero from GHS 10,000', async () => {
@@ -249,8 +387,8 @@ test('the bus station choice takes any town and an Accra station; other deliveri
   await assert.rejects(shop.checkout(who, { ...same, area: 'Tamale' }), /don’t deliver to Tamale/);
   await assert.rejects(shop.checkout(who, { ...station, address: '' }), /bus station/);
   await assert.rejects(shop.checkout(who, { ...station, phone: '1' }), /the station can call/);
-  const order = await shop.checkout(who, station);
-  assert.deepEqual([order.area, order.address, order.quote], ['Tamale', 'Neoplan, Circle', 30]);
+  const order = await shop.checkout(who, { ...station, whatsapp: '020 765 4321' });
+  assert.deepEqual([order.area, order.address, order.quote, order.phone, order.whatsapp], ['Tamale', 'Neoplan, Circle', 30, '+233241234567', '233207654321']);
   const cart = basket.get(`cart_${carts}`);
   assert.equal(cart.shipping_address.address_1, 'Bus station: Neoplan, Circle'); assert.equal(cart.shipping_address.city, 'Tamale');
 });
@@ -336,6 +474,18 @@ test('refused by staff, or cancelled on the order itself: closed with the reason
   assert.equal((await shop.bag(a.who)).lines.length, 0, 'a payment was claimed, so the bag is left alone');
   const b = await momoOrder(); await shop.sendMomoProof(b.who, b.id, proof); b.o.status = 'canceled';
   await old(b.id); await shop.tick(); assert.equal((await row(b.id)).stage, 'cancelled');
+});
+
+test('a limit on MoMo in Medusa is told in its own words, the bag stays, and Paystack still works', async () => {
+  const pieces = 'An order paid by Mobile Money can have at most 10 pieces of one product. Lower the number, or choose another way to pay.';
+  const unpaid = 'You already have a Mobile Money order that is waiting for its payment or for our check. Finish that one first, or choose another way to pay.';
+  for (const rule of [{ at: 'session', message: pieces }, { at: 'complete', message: unpaid }] as const) {
+    const who = await buyer(2); const placed = orders.size; momoRule = rule;
+    await assert.rejects(shop.checkout(who, { ...same, payment: 'momo' }), (e: any) => e.getStatus() === 409 && e.message === `${rule.message} Nothing was charged and your items are back in your bag.`);
+    assert.equal(orders.size, placed); assert.equal((await shop.bag(who)).lines[0].quantity, 2);
+    const paid = await shop.checkout(who, same); assert.equal(paid.payment, 'paystack'); assert.equal(paid.goodsPaymentUrl, 'https://checkout.paystack.com/x');
+    momoRule = null;
+  }
 });
 
 test('one unpaid MoMo order at a time; not offered means nothing is placed', async () => {
@@ -470,4 +620,50 @@ test('the bag and the delivery step agree on what can be bought, even when the s
   const { lines } = await shop.bag(who);
   assert.equal(lines[0].available, true, 'the bag asks for the list of the last minute');
   assert.equal((await shop.checkoutOptions(who, 'cetech')).options.length, 4);
+});
+
+test('a delivery can carry a WhatsApp number; it is kept in the account only when asked, and never over a saved one (M-178)', async () => {
+  const saved = async (a: any) => (await sql.query('SELECT whatsapp_number AS n FROM accounts WHERE id=$1', [a.accountId])).rows[0].n;
+  const who = await buyer();
+  const order = await shop.checkout(who, { ...same, deliveryPrice: 80, whatsapp: '020 765 4321' });
+  assert.equal(order.whatsapp, '233207654321');
+  assert.equal(await saved(who), null, 'not kept without a yes');
+  // Once the account is gone and the order finished, its number goes too.
+  await sql.query("UPDATE shop_orders SET stage='dispatched' WHERE id=$1", [order.id]);
+  const gone = (await sql.query("INSERT INTO account_deletions(id,account_id,requested_by,due_at,completed_at) VALUES($1,$2,$3,now()+interval '1 day',now()) RETURNING id", [randomUUID(), who.accountId, who.identityId])).rows[0].id;
+  await shop.clearDeletedContacts();
+  assert.equal((await row(order.id)).contact_whatsapp, null);
+  await sql.query('DELETE FROM account_deletions WHERE id=$1', [gone]);
+  await shop.setQuantity(who, ITEM, { quantity: 1 });
+  await shop.checkout(who, { ...same, deliveryPrice: 80, whatsapp: '020 765 4321', saveWhatsapp: true });
+  assert.equal(await saved(who), '233207654321');
+  await shop.setQuantity(who, ITEM, { quantity: 1 });
+  const other = await shop.checkout(who, { ...same, deliveryPrice: 80, whatsapp: '+44 7700 900123', saveWhatsapp: true });
+  assert.deepEqual([other.whatsapp, await saved(who)], ['447700900123', '233207654321']);
+  // A pickup's one number is a WhatsApp number; an empty one blocks nothing; a wrong one is refused before any order.
+  const collects = await buyer();
+  assert.equal((await shop.checkout(collects, pickup)).whatsapp, null);
+  await shop.setQuantity(collects, ITEM, { quantity: 1 });
+  await shop.checkout(collects, { ...pickup, phone: '024 123 4567', saveWhatsapp: true });
+  assert.equal(await saved(collects), '233241234567');
+  await shop.setQuantity(collects, ITEM, { quantity: 1 });
+  await assert.rejects(shop.checkout(collects, { ...same, deliveryPrice: 80, whatsapp: '12' }), /WhatsApp number/);
+});
+
+test('one thing that can only be collected makes the order a pickup, and ask-first is never sold unasked (M-184)', async () => {
+  const wish = async (word?: string) => { (product.metadata as any).cetech_delivery_wish = word; shop = make(); };
+  try {
+    const who = await buyer(); await shop.setQuantity(who, OTHER, { quantity: 1 });
+    await wish('pick_up_only');
+    const offer = await shop.checkoutOptions(who, 'cetech');
+    assert.deepEqual([offer.options.map((o: any) => o.code), offer.pickupOnly], [['pickup'], ['Body wave bundle']]);
+    await assert.rejects(shop.checkout(who, same), /can only be collected\. Choose pickup/);
+    await wish('ask_first');
+    await assert.rejects(shop.setQuantity(who, ITEM, { quantity: 2 }), /Ask the shop about Body wave bundle first/);
+    await assert.rejects(shop.checkout(who, pickup), /Ask the shop/); await assert.rejects(shop.checkoutOptions(who, 'cetech'), /can’t be bought/);
+    const line = (await shop.bag(who)).lines.find((l: any) => l.productId === ITEM);
+    assert.deepEqual([line.available, line.askFirst], [false, true]);
+    await wish('pick_up_only');
+    assert.equal((await shop.checkout(who, pickup)).method, 'pickup');
+  } finally { await wish(undefined); }
 });

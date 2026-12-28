@@ -14,7 +14,8 @@
     "dev:web": "pnpm --filter matlao-social-pwa dev",
     "dev:api": "pnpm --filter @matlao/api dev",
     "db:migrate": "pnpm --filter @matlao/api migrate",
-    "worker": "pnpm --filter @matlao/api worker"
+    "worker": "pnpm --filter @matlao/api worker",
+    "test:journeys": "pnpm --filter @matlao/journeys test:journeys"
   }
 }
 

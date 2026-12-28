@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { lookAddress, personAddress } from "../src/features/connected/readable-path.ts";
 import { PUBLIC_PAGES, indexingOn, robotsText, sitemapCounts, sitemapEntries, sitemapFiles, sitemapIndexXml, sitemapResponse, sitemapXml } from "../src/features/connected/site-map.ts";
 import { postMetadata, productMetadata, profileMetadata } from "../src/features/connected/link-preview.ts";
 
@@ -26,13 +27,13 @@ test("nothing is offered to search engines until indexing is turned on (M-146)",
 });
 
 test("the files cover every post and profile", async () => {
-  const deps = answers({ "/api/share/sitemap": { pageSize: 5000, posts: 5001, profiles: 3 }, "/api/share/sitemap/posts?page=1": { items: [{ id, updatedAt: "2026-12-22T10:00:00.000Z" }, { id: "../x" }] },
+  const deps = answers({ "/api/share/sitemap": { pageSize: 5000, posts: 5001, profiles: 3 }, "/api/share/sitemap/posts?page=1": { items: [{ id, updatedAt: "2026-12-22T10:00:00.000Z", title: "Knotless braids #osu", place: "Osu" }, { id: "../x" }] },
     "/api/share/sitemap/posts?page=9": { items: [] }, "/api/shop": { products: [{ id: "med-a_1" }, { id: "bad id" }] } });
   const files = sitemapFiles(await sitemapCounts(deps));
   assert.deepEqual(files, ["pages.xml", "products.xml", "posts-1.xml", "posts-2.xml", "profiles-1.xml"]);
   assert.match(sitemapIndexXml(origin, files), /<loc>https:\/\/matlao\.example\/sitemaps\/posts-2\.xml<\/loc>/);
   const posts = (await sitemapEntries("posts-1.xml", deps))!;
-  assert.deepEqual(posts, [{ path: "/post/?id=" + id, updatedAt: "2026-12-22T10:00:00.000Z" }]);
+  assert.deepEqual(posts, [{ path: lookAddress({ id, title: "Knotless braids", place: { name: "Osu" } }), updatedAt: "2026-12-22T10:00:00.000Z" }]);
   assert.match(sitemapXml(origin, posts), /<lastmod>2026-12-22T10:00:00\.000Z<\/lastmod>/);
   assert.deepEqual(await sitemapEntries("products.xml", deps), [{ path: "/shop/product/?id=med-a_1" }]);
   assert.equal(await sitemapEntries("posts-9.xml", deps), null);
@@ -52,7 +53,7 @@ test("listed pages exist and may be indexed; public posts, profiles and products
   const post = { id, caption: "Braids", author: { id, displayName: "Ama" }, image: null, listed: true };
   const account = { id, displayName: "Ama", handle: null, bio: "", image: null, listed: true };
   const product = { id: "a", title: "Wig", description: "", price: 1, currency: "GHS", variable: false, stock: 1, image: "https://x.example/a.jpg" };
-  for (const [make, address] of [[(on?: boolean) => postMetadata(post, origin, on), "/post/?id=" + id], [(on?: boolean) => profileMetadata(account, origin, on), "/profile/?id=" + id], [(on?: boolean) => productMetadata(product, origin, on), "/shop/product/?id=a"]] as const) {
+  for (const [make, address] of [[(on?: boolean) => postMetadata(post, origin, on), lookAddress(post)!], [(on?: boolean) => profileMetadata(account, origin, on), personAddress(account)!], [(on?: boolean) => productMetadata(product, origin, on), "/shop/product/?id=a"]] as const) {
     assert.deepEqual(make().robots, { index: false, follow: false });
     assert.equal(make().alternates, undefined);
     assert.deepEqual(make(true).robots, { index: true, follow: true });

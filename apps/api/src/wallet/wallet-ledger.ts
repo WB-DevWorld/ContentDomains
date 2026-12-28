@@ -16,6 +16,8 @@ export type WalletSettings = {
   presetsMinor: number[];
   payPlans: boolean;
   payPromotions: boolean;
+  /** M-177: a member may give up the credit left to delete the account. Off until legal advice says yes. */
+  giveUpToDelete: boolean;
 };
 
 export const DEFAULT_WALLET_SETTINGS: WalletSettings = {
@@ -27,6 +29,7 @@ export const DEFAULT_WALLET_SETTINGS: WalletSettings = {
   presetsMinor: [2000, 5000, 10000, 20000],
   payPlans: true,
   payPromotions: true,
+  giveUpToDelete: false,
 };
 
 export type WalletEntryKind = 'top_up' | 'plan' | 'promotion' | 'campaign_credit' | 'adjustment' | 'forfeit' | 'store_fee' | 'store_fee_refund' | 'extra_seats';
@@ -54,7 +57,7 @@ export function parseWalletSettings(value: unknown): WalletSettings {
   }
   return {
     enabled: body.enabled as boolean, currency, minimumTopUpMinor, maximumTopUpMinor, maximumBalanceMinor,
-    presetsMinor: Array.from(new Set(presets as number[])).sort((a, b) => a - b), payPlans: body.payPlans as boolean, payPromotions: body.payPromotions as boolean,
+    presetsMinor: Array.from(new Set(presets as number[])).sort((a, b) => a - b), payPlans: body.payPlans as boolean, payPromotions: body.payPromotions as boolean, giveUpToDelete: body.giveUpToDelete === true,
   };
 }
 

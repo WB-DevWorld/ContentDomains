@@ -1,8 +1,11 @@
 import type { Fetcher } from '../billing/woocommerce.js';
 import { isPaystackCheckoutUrl } from '../billing/paystack.js';
+import { closedDays } from './delivery-closed.js';
+import { deliveryTerms, type DeliveryTerms } from './delivery-day.js';
+import { localWords, productLinks, productPictures, versionPicture } from './medusa-content.js';
 import type { MedusaMomo } from './momo.js';
-import { firstParagraph, medusaText } from './plain-text.js';
-import type { Product, ProductAttribute, ProductVariation } from './shop.service.js';
+import { firstParagraph, fullText, medusaText } from './plain-text.js';
+import type { PriceStep, Product, ProductAttribute, ProductVariation } from './shop.service.js';
 
 // CETECH's Medusa commerce core as the Matlao shop's catalogue, cart and payment authority
 // (M-117). Matlao talks to Medusa's Store API only, with the Matlao channel's publishable
@@ -40,8 +43,9 @@ export function medusaVariantId(productId: string): string | null {
 
 type MedusaVariant = {
   id: string; title?: string | null; sku?: string | null; manage_inventory?: boolean; allow_backorder?: boolean; inventory_quantity?: number | null;
-  calculated_price?: { calculated_amount?: number | null; currency_code?: string } | null; options?: { value?: string; option_id?: string; option?: { title?: string } | null }[] | null;
+  calculated_price?: { calculated_amount?: number | null; original_amount?: number | null; currency_code?: string; calculated_price?: { id?: string | null; price_list_id?: string | null; price_list_type?: string | null } | null } | null; options?: { value?: string; option_id?: string; option?: { title?: string } | null }[] | null;
   thumbnail?: string | null; metadata?: Record<string, unknown> | null;
+  prices?: { id?: string | null; amount?: number | string | null; currency_code?: string | null; min_quantity?: number | string | null; max_quantity?: number | string | null; price_list_id?: string | null; rules_count?: number | null }[] | null;
 };
 export type MedusaProduct = {
   id: string; title: string; subtitle?: string | null; description?: string | null; handle?: string; status?: string; thumbnail?: string | null; created_at?: string;
@@ -50,16 +54,139 @@ export type MedusaProduct = {
 };
 
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
-const httpsUrl = (value: unknown) => (typeof value === 'string' && /^https:\/\//.test(value) ? value : null);
 /** Stock Medusa may sell: its own count when it manages stock, otherwise 99, as for WooCommerce. */
 function variantStock(v: MedusaVariant) {
   if (v.manage_inventory === false || v.allow_backorder === true) return 99;
   return typeof v.inventory_quantity === 'number' && Number.isFinite(v.inventory_quantity) ? Math.max(0, Math.floor(v.inventory_quantity)) : 0;
 }
-function variantPrice(v: MedusaVariant) {
+function variantPrice(v: Pick<MedusaVariant, 'calculated_price'>) {
   const amount = Number(v.calculated_price?.calculated_amount);
   return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : null;
 }
+
+/** M-161: the price before a sale, only while Medusa itself says that a sale price list set today's price. */
+function variantWas(v: MedusaVariant) {
+  const price = variantPrice(v);
+  const before = Math.round(Number(v.calculated_price?.original_amount) * 100) / 100;
+  return v.calculated_price?.calculated_price?.price_list_type === 'sale' && price !== null && Number.isFinite(before) && before > price ? before : null;
+}
+// ERPNext's words for one whole piece: the price needs no unit then.
+const ONE_PIECE = /^(nos?\.?|units?|each|ea|pieces?|pcs?|items?)$/i;
+/** M-161: what one of a variant is, when it is not simply one piece: "yard", "pair" or "pack of 6". */
+function variantUnit(v: MedusaVariant) {
+  const pack = Number(v.metadata?.cetech_units_in_pack);
+  if (Number.isSafeInteger(pack) && pack > 1) return `pack of ${pack}`;
+  const unit = text(v.metadata?.cetech_unit, 40);
+  return unit && !ONE_PIECE.test(unit) ? unit.toLowerCase() : null;
+}
+const MAX_STEPS = 12;
+/**
+ * M-183: what one costs when several are bought. Only prices for everybody count: Medusa also sends
+ * those of a price list or a customer group. Where no step covers a number, Medusa charges the price
+ * of one, and during a sale the lower of the two; the steps say the same. Empty when nothing changes
+ * with the number, and when Medusa may charge something else: today's price comes from another row or
+ * an overriding list, a list or a rule has steps of its own (Medusa does not say for whom), or a step
+ * costs more than one alone.
+ */
+export function quantitySteps(v: Pick<MedusaVariant, 'prices' | 'calculated_price'>, currency: string): PriceStep[] {
+  const today = variantPrice(v);
+  const whole = (value: unknown) => (value === null || value === undefined ? null : Number(value));
+  const applied = v.calculated_price?.calculated_price;
+  const sent = (v.prices ?? []).filter((p) => p?.currency_code?.toLowerCase() === currency.toLowerCase());
+  const counted = (p: (typeof sent)[number]) => whole(p.min_quantity) !== null || whole(p.max_quantity) !== null;
+  if (applied?.price_list_type === 'override' || sent.some((p) => (p.price_list_id || p.rules_count) && counted(p))) return [];
+  // M-184: behind a sale, a price for some people only cannot be told from everybody's.
+  if (sale(v) && sent.some((p) => !p.price_list_id && p.rules_count)) return [];
+  const rows = sent.filter((p) => !p.price_list_id && !p.rules_count)
+    .map((p) => ({ id: p.id, from: whole(p.min_quantity) ?? 1, to: whole(p.max_quantity), price: Math.round(Number(p.amount) * 100) / 100, plain: whole(p.min_quantity) === null && whole(p.max_quantity) === null }));
+  if (today === null || rows.some((r) => !(r.price > 0) || !Number.isSafeInteger(r.from) || r.from < 1 || (r.to !== null && (!Number.isSafeInteger(r.to) || r.to < r.from)))) return [];
+  const one = rows.find((r) => r.plain);
+  const first = rows.find((r) => r.from === 1);
+  if (!sale(v) && applied?.id && first?.id && !rows.some((r) => r.from === 1 && r.id === applied.id)) return [];
+  const limited = rows.filter((r) => !r.plain).sort((a, b) => a.from - b.from);
+  // Behind a step without an end, one that ends falls back to it and not to the price of one.
+  if (!limited.length || limited.some((r, i) => r.to === null && limited.slice(i + 1).some((later) => later.to !== null)) || limited.some((r) => first && r.price > first.price)
+    // Of two steps without an end Medusa charges the cheaper one, so a dearer one behind it never counts.
+    || limited.some((r, i) => r.to === null && limited.slice(i + 1).some((later) => later.price > r.price)) || limited.some((r, i) => i > 0 && r.from <= (limited[i - 1]!.to ?? limited[i - 1]!.from))) return [];
+  const steps: PriceStep[] = [];
+  const put = (from: number, to: number | null, price: number) => {
+    const paid = sale(v) ? Math.min(price, today) : price;
+    const last = steps[steps.length - 1];
+    if (last && last.price === paid) last.to = to; else steps.push({ from, to, price: paid });
+  };
+  let next = 1;
+  for (const [i, row] of limited.entries()) {
+    if (row.from > next) { if (!one) return []; put(next, row.from - 1, one.price); }
+    const following = limited[i + 1]?.from;
+    const to = row.to ?? (following ? following - 1 : null);
+    put(row.from, to, row.price);
+    if (to === null) { next = 0; break; }
+    next = to + 1;
+  }
+  if (next) { if (!one) return []; put(next, null, one.price); }
+  // A list's price that is dearer than today's still undercuts a step above it.
+  if (!sale(v) && sent.some((p) => p.price_list_id && !(Number(p.amount) >= Math.max(...steps.map((s) => s.price))))) return [];
+  return steps.length > 1 && steps.length <= MAX_STEPS && steps[0]!.price === today ? steps : [];
+}
+const sale = (v: Pick<MedusaVariant, 'calculated_price'>) => v.calculated_price?.calculated_price?.price_list_type === 'sale';
+/** M-161: the price before a sale, the unit and the prices for several, each only when there is one to show. */
+function variantPricing(v: MedusaVariant, currency: string) {
+  const was = variantWas(v); const unit = variantUnit(v); const steps = quantitySteps(v, currency);
+  // Sent in single pieces; a pack is counted here as one.
+  const pieces = Number(v.metadata?.cetech_wholesale_from ?? NaN); const pack = Number(v.metadata?.cetech_units_in_pack ?? 1);
+  const wholesale = Number.isSafeInteger(pieces) && pieces > 1 ? Math.max(2, Math.ceil(pieces / (Number.isSafeInteger(pack) && pack > 1 ? pack : 1))) : NaN;
+  return { ...(wholesale <= 100_000 ? { wholesaleFrom: wholesale } : {}), ...(was ? { was } : {}), ...(unit ? { unit } : {}), ...(steps.length ? { steps } : {}) };
+}
+
+/**
+ * M-184: metadata.cetech_delivery_wish, one word for the whole store or an object by sales channel
+ * id. A channel the object does not name has no wish, and so has a word Matlao does not know.
+ */
+export function deliveryWish(metadata: Record<string, unknown> | null | undefined, channel?: string): { pickupOnly?: true; askFirst?: true } {
+  const sent = metadata?.cetech_delivery_wish;
+  const byChannel = record(sent);
+  const word = byChannel ? (channel && Object.hasOwn(byChannel, channel) ? byChannel[channel] : null) : sent;
+  if (word === 'ask_first') return { askFirst: true };
+  // Collected only, at a shop that does not hand it over: nobody can receive it without asking.
+  if (word === 'pick_up_only' || word === 'not_delivered') return metadata?.no_pickup === true ? { askFirst: true } : { pickupOnly: true };
+  return {};
+}
+
+const MAX_SPECIFICATIONS = 80;
+/**
+ * M-161: metadata.cetech_specifications as the Commerce Bridge sends it: [{code, name, value, unit,
+ * group, group_order}] in the PIM's order. A row that cannot be read is left out, never guessed.
+ * On a variant only what differs from its product is sent, and "value": null means that the
+ * product's detail does not apply to that version: it is kept here with no options. So is a
+ * variant's row that cannot be read, because the product's value is then not known to hold.
+ */
+export function specifications(metadata: Record<string, unknown> | null | undefined, forVariant = false): ProductAttribute[] {
+  const sent = metadata?.cetech_specifications;
+  if (!Array.isArray(sent)) return [];
+  const rows: { order: number; row: ProductAttribute }[] = [];
+  const seen = new Set<string>();
+  for (const item of sent.slice(0, 300)) {
+    const entry = record(item);
+    const code = text(entry?.code, 80); const name = text(entry?.name, 80);
+    if (!entry || !code || (!name && !forVariant) || seen.has(code)) continue;
+    const { value } = entry;
+    const words = !name && !CONDITION_CODES.includes(code) ? '' : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? medusaText(value, 1000).replace(/\s+/g, ' ').trim() : '';
+    if (!words && !forVariant) continue;
+    if (rows.length >= MAX_SPECIFICATIONS && !CONDITION_CODES.includes(code)) continue;
+    const unit = text(entry.unit, 30); const group = text(entry.group, 60);
+    const order = typeof entry.group_order === 'number' && Number.isFinite(entry.group_order) ? entry.group_order : Infinity;
+    seen.add(code);
+    rows.push({ order, row: { name: name || code, options: words ? [unit ? words + (/^[%°"′″]/.test(unit) ? '' : ' ') + unit : words] : [], code, ...(group ? { group } : {}) } });
+  }
+  // Array.prototype.sort is stable, so the PIM's order stands inside a group.
+  return rows.sort((a, b) => (a.order === b.order ? 0 : a.order - b.order)).map(({ row }) => row);
+}
+/** The PIM's codes for goods that are not new or have a fault. */
+const CONDITION_CODES = ['condition', 'condition_grade', 'known_faults'];
+/** Whether a fact is a warning: a condition other than new, or a fault that is known. */
+export const isWarning = ({ code, options: [words] }: ProductAttribute): boolean => Boolean(words) && (code === 'condition' ? !/^(brand )?new$/i.test(words!) : code === 'known_faults' && !/^(none( found| known)?|no( known)? faults?( found)?)\.?$/i.test(words!));
+// Medusa's own stand-in for a product without choices ("Default option", "Default option value").
+const NO_CHOICE = /^default(\s+(option|title))?(\s+value)?$/i;
 
 /** The company a product belongs to, set by the Commerce Bridge, and how members see it. */
 export function productCompany(product: Pick<MedusaProduct, 'metadata'>): { code: string; name: string } | null {
@@ -99,6 +226,13 @@ export function productOwner(product: Pick<MedusaProduct, 'metadata'>, company: 
   return { code, name: text(product.metadata?.owner_name, 80) || code.toUpperCase() };
 }
 
+/** M-161: a product's facts as they hold for one version: its own win, and those without a value do not apply to it. */
+export function withOwnFacts(facts: ProductAttribute[], own: ProductAttribute[]): ProductAttribute[] {
+  const mine = new Map(own.map((fact) => [fact.code, fact]));
+  const kept = facts.map((fact) => (fact.code && mine.get(fact.code)) || fact);
+  return [...kept, ...own.filter((fact) => !facts.some((f) => f.code === fact.code))].filter((fact) => fact.options.length);
+}
+
 /**
  * A Medusa product as an official product. One variant: a simple product whose id names
  * the variant. Several: a variable product whose variations are Medusa's variants with a
@@ -120,12 +254,16 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
   // Nobody is named in dollars: list only what this shop's own seller sells, as in cedis (M-130).
   if (dollars && !chosen.named && prefer && company.code !== prefer) return null;
   const variants = offered.filter((o) => o.company!.code === company.code && (!dollars || o.named === chosen.named)).map((o) => o.v).slice(0, 300);
-  const images = [...(product.images ?? []).map((i) => httpsUrl(i?.url)), httpsUrl(product.thumbnail)].filter((u, i, all): u is string => Boolean(u) && all.indexOf(u) === i).slice(0, 12);
+  // M-181: what the PIM's staff chose for this shop. Cedis are Ghana's prices; in dollars the country is not known.
+  const local = localWords(product.metadata, currency === 'GHS' ? 'GH' : null, channel);
+  const storeTitle = text(product.title, 200);
+  const title = text(local.title, 200) || storeTitle;
+  const images = productPictures(product, title, channel);
   const categories = (product.categories ?? []).map((c) => text(c?.name, 80)).filter(Boolean).slice(0, 10);
   const base = {
-    title: text(product.title, 200), description: firstParagraph(product.subtitle || product.description, 220), category: categories[0] ?? 'Shop', currency,
-    image: images[0] ?? null, pickup: product.metadata?.no_pickup !== true, sample: false,
-    images: images.map((src) => ({ src, alt: text(product.title, 200) })), details: medusaText(product.description, 4000), attributes: [] as ProductAttribute[], categories,
+    title, ...(title === storeTitle ? {} : { storeTitle }), description: firstParagraph(local.short_description || product.subtitle || local.long_description || product.description, 220), category: categories[0] ?? 'Shop', currency,
+    image: images[0]?.src ?? null, pickup: product.metadata?.no_pickup !== true, sample: false, ...deliveryWish(product.metadata, channel),
+    images, details: fullText(local.long_description || product.description), ...productLinks(product.metadata, channel), attributes: specifications(product.metadata), categories,
     createdAt: product.created_at && Number.isFinite(Date.parse(product.created_at)) ? new Date(product.created_at).toISOString() : null,
     ...(dollars && !chosen.named ? {} : { company: company.code, companyName: company.name }), ...(dollars ? { canBuy: false as const } : {}), owner: productOwner(product, company),
     store: { key: store.key, label: store.label, mode: store.mode },
@@ -134,26 +272,40 @@ export function productFromMedusa(product: MedusaProduct, store: { key: string; 
   if (store.mode === 'redirect' && !base.outUrl) return null;
   const prefix = `med-${store.key}-`;
   if (!base.title) return null;
-  if (variants.length === 1 && !(product.options ?? []).some((o) => (o.values ?? []).length > 1)) {
-    const v = variants[0];
-    return { ...base, id: `${prefix}${v.id}`, price: variantPrice(v)!, stock: variantStock(v), sku: text(v.sku, 60) || null };
-  }
   const optionTitles = new Map((product.options ?? []).map((o) => [o.id, text(o.title, 60)]));
-  const variations: ProductVariation[] = variants.map((v) => {
-    const attributes: Record<string, string> = {};
-    for (const chosen of v.options ?? []) {
+  const choicesOf = (v: MedusaVariant) => {
+    const choices: Record<string, string> = {};
+    for (const chosen of Array.isArray(v.options) ? v.options : []) {
+      if (!chosen) continue;
       const name = text(chosen.option?.title, 60) || optionTitles.get(chosen.option_id ?? '') || '';
       const value = text(chosen.value, 80);
-      if (name && value) attributes[name] = value;
+      if (name && value) choices[name] = value;
     }
+    return choices;
+  };
+  // A condition always applies. Where a version's own cannot be read, a warning on the product stands
+  // for it, and "New" or "None found" does not.
+  const ownFacts = (v: MedusaVariant) => specifications(v.metadata, true).filter((f) => f.options.length || !base.attributes.some((a) => a.code === f.code && isWarning(a)));
+  if (variants.length === 1 && !(product.options ?? []).some((o) => (o.values ?? []).length > 1)) {
+    const v = variants[0];
+    // M-161: the only version's own size or colour is a fact about the product, so it is said, not asked.
+    const own = ownFacts(v);
+    const stated = Object.entries(choicesOf(v)).filter(([name, value]) => !NO_CHOICE.test(name) && !NO_CHOICE.test(value) && !base.attributes.some((a) => a.name.toLowerCase() === name.toLowerCase()))
+      .map(([name, value]) => ({ name, options: [value] }));
+    return { ...base, id: `${prefix}${v.id}`, attributes: [...stated, ...withOwnFacts(base.attributes, own)], price: variantPrice(v)!, stock: variantStock(v), sku: text(v.sku, 60) || null, ...variantPricing(v, currency) };
+  }
+  const variations: ProductVariation[] = variants.map((v) => {
+    const attributes = choicesOf(v);
+    const facts = ownFacts(v);
     if (!Object.keys(attributes).length && v.title) attributes.Option = text(v.title, 80);
-    return { id: `${prefix}${product.id}-${v.id}`, attributes, price: variantPrice(v)!, stock: variantStock(v), image: httpsUrl(v.thumbnail), sku: text(v.sku, 60) || null };
+    return { id: `${prefix}${product.id}-${v.id}`, attributes, price: variantPrice(v)!, stock: variantStock(v), image: versionPicture(v, product, channel), sku: text(v.sku, 60) || null, ...variantPricing(v, currency), ...(facts.length ? { facts } : {}) };
   });
   const names = [...new Set(variations.flatMap((v) => Object.keys(v.attributes)))].slice(0, 8);
-  const variationAttributes = names.map((name) => ({ name, options: [...new Set(variations.map((v) => v.attributes[name]).filter(Boolean))].slice(0, 40) }));
+  // Every value can be chosen (M-161): a shorter list hid versions that the "From" price still counted.
+  const variationAttributes = names.map((name) => ({ name, options: [...new Set(variations.map((v) => v.attributes[name]).filter(Boolean))] }));
   const inStock = variations.filter((v) => v.stock > 0);
   return {
-    ...base, id: `${prefix}${product.id}`, sku: null, attributes: variationAttributes,
+    ...base, id: `${prefix}${product.id}`, sku: null, attributes: [...variationAttributes, ...base.attributes],
     price: Math.min(...(inStock.length ? inStock : variations).map((v) => v.price)),
     stock: variations.reduce((sum, v) => sum + v.stock, 0),
     variable: true, variationAttributes, variations,
@@ -168,8 +320,10 @@ export type MedusaOrder = { id: string; display_id?: number; total?: number; cur
 export type MedusaPlacedOrder = MedusaOrder & {
   email?: string | null; status?: string; payment_status?: string; fulfillment_status?: string;
   payment_collections?: { captured_amount?: number | null; refunded_amount?: number | null }[] | null;
+  fulfillments?: { canceled_at?: string | null; metadata?: Record<string, unknown> | null }[] | null;
 };
-export type MedusaOrderState = { paid: boolean; cancelled: boolean; refunded: boolean; capturedMinor: number; refundedMinor: number; fulfilment: 'none' | 'packed' | 'shipped' | 'delivered' };
+const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().startsWith(value);
+export type MedusaOrderState = { paid: boolean; cancelled: boolean; refunded: boolean; capturedMinor: number; refundedMinor: number; fulfilment: 'none' | 'packed' | 'shipped' | 'delivered'; /** M-184: the last day a pickup order is kept, YYYY-MM-DD. */ collectBy: string | null };
 
 /**
  * What a placed order says about money and goods. A part-packed, -shipped or -delivered order still
@@ -186,6 +340,8 @@ export function medusaOrderState(order: MedusaPlacedOrder): MedusaOrderState {
     refunded: order.payment_status === 'refunded' || (refundedMinor > 0 && refundedMinor >= capturedMinor),
     capturedMinor, refundedMinor,
     fulfilment: f === 'delivered' ? 'delivered' : f === 'shipped' ? 'shipped' : f === 'fulfilled' ? 'packed' : 'none',
+    // Goods made ready in parts: the order is kept until the latest of their days.
+    collectBy: (order.fulfillments ?? []).filter((f) => f && !f.canceled_at).map((f) => f.metadata?.cetech_collect_by).filter(isDay).sort().at(-1) ?? null,
   };
 }
 /**
@@ -214,7 +370,7 @@ export function medusaLineAmounts(cart: MedusaCart, wanted: { variantId: string;
 }
 
 /** description (M-151) carries the timing and what happens next, in the shop's own words. */
-export type ShippingOption = { id: string; name: string; amount: number; code: string; description: string };
+export type ShippingOption = { id: string; name: string; amount: number; code: string; description: string; /** Days without this delivery, YYYY-MM-DD. */ closed?: string[]; /** The hours and weekdays its promised day is counted with. */ terms?: DeliveryTerms | null };
 /** Shop orders the bridge can read back: cart, then order once paid. */
 export class MedusaError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -222,6 +378,12 @@ export class MedusaError extends Error {
 
 /** M-130: Medusa refuses a basket holding a product that has left the Matlao shop. */
 export const notSoldHere = (error: unknown): error is MedusaError => error instanceof MedusaError && error.status < 500 && /not sold in this shop/i.test(error.message);
+
+/** M-187: Medusa could not place an order because its goods are sold out. It says so before it asks Paystack about the payment. */
+export const goodsGone = (message: string | null): boolean => /required inventory|not enough stock/i.test(message ?? '');
+
+/** M-151, CETECH_Medusa CM-045: Medusa refuses manual MoMo for this basket or this member, in words written for the customer. */
+export const momoRefusal = (error: unknown): string | null => error instanceof MedusaError && error.status === 400 && /mobile money/i.test(error.message) ? error.message : null;
 
 /** A small Store API client. Every call carries the publishable key; nothing uses an admin key. */
 export class MedusaClient {
@@ -260,7 +422,7 @@ export class MedusaClient {
 
   /** Published products of the Matlao channel with region prices and sellable stock, at most `cap`. */
   async listProducts(regionId: string, cap = 1000): Promise<MedusaProduct[]> {
-    const fields = encodeURIComponent('*variants.calculated_price,+variants.inventory_quantity,*variants.options,*options,*options.values,*images,*categories,+metadata');
+    const fields = encodeURIComponent('*variants.calculated_price,*variants.prices,+variants.inventory_quantity,*variants.options,*options,*options.values,*images,*categories,+metadata');
     const products: MedusaProduct[] = [];
     for (let offset = 0; offset < cap; offset += 100) {
       const page = await this.call<{ products: MedusaProduct[]; count: number }>(`/store/products?region_id=${encodeURIComponent(regionId)}&limit=100&offset=${offset}&fields=${fields}`);
@@ -279,9 +441,10 @@ export class MedusaClient {
     return cart;
   }
 
+  /** Medusa lists an option's metadata, which holds its closed days and hours, only when asked. */
   async shippingOptions(cartId: string): Promise<ShippingOption[]> {
-    const { shipping_options } = await this.call<{ shipping_options: { id: string; name: string; amount?: number; calculated_price?: { calculated_amount?: number }; type?: { code?: string; description?: string | null } }[] }>(`/store/shipping-options?cart_id=${encodeURIComponent(cartId)}`);
-    return shipping_options.map((o) => ({ id: o.id, name: o.name, amount: Number(o.amount ?? o.calculated_price?.calculated_amount ?? NaN), code: o.type?.code ?? '', description: text(o.type?.description, 600) }));
+    const { shipping_options } = await this.call<{ shipping_options: { id: string; name: string; amount?: number; calculated_price?: { calculated_amount?: number }; type?: { code?: string; description?: string | null }; metadata?: unknown }[] }>(`/store/shipping-options?cart_id=${encodeURIComponent(cartId)}&fields=%2Bmetadata`);
+    return shipping_options.map((o) => ({ id: o.id, name: o.name, amount: Number(o.amount ?? o.calculated_price?.calculated_amount ?? NaN), code: o.type?.code ?? '', description: text(o.type?.description, 600), closed: closedDays(o.metadata), terms: deliveryTerms(o.metadata) }));
   }
 
   /** M-151: the ids of the payment methods Medusa offers in a region. Manual MoMo appears only once the shop has set its account. */
@@ -322,7 +485,7 @@ export class MedusaClient {
 
   /** M-143: a placed order by its id, with its payment and fulfilment state. */
   async order(orderId: string): Promise<MedusaPlacedOrder> {
-    const { order } = await this.call<{ order: MedusaPlacedOrder }>(`/store/orders/${encodeURIComponent(orderId)}`);
+    const { order } = await this.call<{ order: MedusaPlacedOrder }>(`/store/orders/${encodeURIComponent(orderId)}?fields=${encodeURIComponent('*fulfillments')}`);
     if (order?.id !== orderId) throw new MedusaError('Medusa answered with another order.', 502);
     return order;
   }
@@ -332,14 +495,14 @@ export class MedusaClient {
    * `refused` means Medusa would not place the order for another reason than an unconfirmed
    * payment, such as stock so it says nothing about whether the member paid. `busy` is no answer at all: ask again later.
    */
-  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null; refused?: boolean; busy?: boolean }> {
+  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null; refused?: boolean; busy?: boolean; momoRefusal?: string }> {
     try {
       const result = await this.call<{ type: 'order' | 'cart'; order?: MedusaOrder; error?: { message?: string } }>(`/store/carts/${encodeURIComponent(cartId)}/complete`, { method: 'POST', body: {} });
       return result.type === 'order' && result.order ? { order: result.order, error: null } : { order: null, error: text(result.error?.message, 300) || 'Payment not confirmed yet.' };
     } catch (error) {
       // Medusa's usual answer for a payment page that was left: not paid, which is no refusal (M-158).
       if (error instanceof MedusaError && error.status === 400 && /was not authorized with the provider/i.test(error.message)) return { order: null, error: 'Payment not confirmed yet.' };
-      if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message, ...([401, 409, 429].includes(error.status) ? { busy: true } : { refused: true }) };
+      if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message, ...([401, 409, 429].includes(error.status) ? { busy: true } : { refused: true, momoRefusal: momoRefusal(error) ?? undefined }) };
       throw error;
     }
   }

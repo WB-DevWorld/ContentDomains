@@ -18,7 +18,7 @@ test("feed cards and the post page offer Report or block, never on the viewer's 
 });
 
 test("blocked accounts, report receipts and comment deletion use the member's own endpoints", () => {
-  const safety = read("features/connected/Safety.tsx");
+  const safety = read("features/connected/SafetyLists.tsx");
   assert.match(safety, /"\/api\/me\/blocks"/);
   assert.match(safety, /"\/api\/me\/reports"/);
   assert.match(read("features/connected/Account.tsx"), /<BlockedAccounts \/>/);

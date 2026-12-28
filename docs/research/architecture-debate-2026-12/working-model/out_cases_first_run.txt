@@ -1,0 +1,100 @@
+-- h00_setup
+-- h01
+-- h02
+-- h03
+-- h04
+-- h05
+-- h06
+-- h07
+-- h08
+-- h09
+-- h10
+Time: 76.465 ms
+Time: 175.492 ms
+psql:h10.sql:12: ERROR:  column reference "id" is ambiguous
+LINE 1: insert into thing(id,label,level,kind_id) select id,'new '||...
+                                                         ^
+Time: 0.896 ms
+-- h11
+-- h12
+-- h13
+-- h14
+-- h15
+-- h16
+ hard_case | result |                                          what                                           |                                                                                                   saw                                                                                                    
+-----------+--------+-----------------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ H1        | pass   | one bag 100, forty bags 95 each                                                         | 
+ H1        | pass   | a 30 tonne lorry takes 600 bags from the same stock                                     | 600 of 700 bags
+ H1        | pass   | it is a lorry delivery, not a parcel                                                    | 
+ H1        | pass   | 2.52 tonnes is refused                                                                  | BAD_AMOUNT: sold in steps of 0.05
+ H1        | pass   | three pallets are refused when 100 bags are left                                        | NOT_ENOUGH: 20 of cement bag short
+ H1        | pass   | a pallet cannot go as a parcel                                                          | NOT_ALLOWED: block: too heavy for a parcel
+ H2        | pass   | 26.5 yards in all, but the longest cut is 12                                            | total 26.5, longest cut 12
+ H2        | pass   | 14 yards in one piece is refused                                                        | NOT_ENOUGH: 14 of blue cloth short (one piece needed)
+ H2        | pass   | 4.75 yards comes from one roll, the shortest that fits                                  | roll 3
+ H2        | pass   | a buyer who picked the shade of roll 2 gets roll 2                                      | 
+ H2        | FAIL   | 0.3 yard is refused, cloth is cut by the quarter                                        | NO_PRICE
+ H2        | pass   | the 0.25 yard end of roll 3 is still counted as stock (a remnant needs a person)        | 0.25 yard left
+ H3        | pass   | one page: new and used, each with its own price, photo and faults                       | new maker.jpg 6000 / used own1.jpg 2500
+ H3        | pass   | 21 new ones are refused: the used one is not counted as new                             | NOT_ENOUGH: 1 of generator G short
+ H3        | pass   | the used one cannot be sold twice                                                       | NOT_ENOUGH: 1 of generator G, used no. 1 short
+ H3        | pass   | a returned piece is the same piece with a new fault; the old order shows the old words  | 
+ H4        | pass   | one power bank, four answers by packing                                                 | block: lithium battery on its own | warn: lithium battery packed with equipment: label and limits | block: lithium battery on its own, in a bag | block: nobody has said how the battery is packed | yes
+ H4        | pass   | by road none of them is stopped                                                         | 
+ H5        | pass   | one barcode, two origins                                                                | 
+ H5        | pass   | the recall finds the buyer of lot V, 10 bags                                            | 
+ H5        | pass   | the next 50 bags all come from lot T                                                    | 
+ H5        | pass   | one more is refused although 20 recalled bags lie there                                 | NOT_ENOUGH: 1 of rice 5 kg short
+ H6        | pass   | 720 combinations from 3 stored versions and 46 choices                                  | 
+ H6        | pass   | price by rule: 6000 + 300 + 120                                                         | 
+ H6        | pass   | sold without any stock, and nothing was stored but the order line                       | 
+ H6        | pass   | the made sofa is one piece: own fabric, weight from its size                            | 
+ H6        | pass   | a forbidden pair is refused                                                             | BAD_CHOICE: legs 6 does not go with {"fabric": "fabric 40"}
+ H6        | pass   | a missing choice is refused                                                             | BAD_CHOICE: choose legs
+ H6        | pass   | a fabric that ran out stops all its combinations with one change                        | BAD_CHOICE: cannot choose fabric fabric 7
+ H7        | pass   | 1 kg and 1000 g do not disagree                                                         | 
+ H7        | pass   | 900 g for the same barcode is flagged                                                   | 
+ H7        | pass   | UNTIL a person looks, the new claim silently wins (same trust, newer)                   | shown now: 900 g
+ H7        | pass   | the barcode now honestly gives two packs, and a till must ask which                     | 
+ H7        | pass   | price per kilo shows the rise: 18.00 to 20.00                                           | 
+ H7        | pass   | the old order still says 1 kg                                                           | 
+ H8        | pass   | free, prescription, forbidden, undecided                                                | free | needs prescription: prescription only | block: forbidden; block: nobody has decided for this place | block: nobody has decided for this place
+ H8        | pass   | the seller may not decide                                                               | Seller A may not decide about medicine law in GB
+ H8        | pass   | a UK order without a prescription is refused                                            | NOT_ALLOWED: needs prescription: prescription only
+ H8        | FAIL   | a seller cannot open a country by writing the claim                                     | US is now: free
+ H9        | pass   | one page, two offers, one product record                                                | 
+ H9        | pass   | one basket, two parcels, two currencies                                                 | 
+ H9        | pass   | duty only on the one from abroad                                                        | GHS 1086.75 / USD 66.13
+ H11       | pass   | the AI did not cover the 100 supplier values                                            | 
+ H11       | pass   | exactly 40 taken back; 4,860 AI values still shown; no history lost                     | 
+ H11       | pass   | nobody can quietly change the log                                                       | claim is add-only
+ H12       | pass   | an answer past its end is refused, and the reply carries the new price                  | QUOTE_EXPIRED: price is now 230
+ H12       | pass   | a buyer with a limit of 200 is not charged 230                                          | PRICE_ROSE: price is now 230
+ H12       | pass   | inside its time the old price is honoured, and the machine is recorded beside the buyer | 
+ H12       | pass   | a good quote does not promise the goods: the last piece is gone                         | NOT_ENOUGH: 1 of kettle short
+ H13       | pass   | part and time in one order, one visit                                                   | 
+ H13       | pass   | an overlapping visit is refused                                                         | NO_TIME_LEFT
+ H13       | pass   | and the refused order did not keep the spare part                                       | 
+ H13       | pass   | the next slot is free                                                                   | 
+ H14       | pass   | without the footprint it is stopped                                                     | 
+ H14       | pass   | with it, it is not                                                                      | 
+ H14       | pass   | the public sees the footprint and nothing else; the authority sees all                  | 
+ H14       | pass   | both health readings are kept                                                           | 
+ H14       | pass   | it cannot be removed before 2042                                                        | must be kept until 2042-01-01
+ H15       | pass   | the copy has both products with their ids and words                                     | 
+ H15       | pass   | the other seller's page still works: weight stays, photo goes                           | 
+ H15       | pass   | every id still resolves, and the old order still shows the photo it was sold with       | 
+ H15       | pass   | an offer of a bought business leads to the new owner without changing any id            | 
+ H16       | pass   | name in the new script, with its direction                                              | 
+ H16       | pass   | no Arabic name yet: English is used, and says so                                        | 
+ H16       | pass   | a tax on top of a tax: 100 becomes 120.75                                               | 
+ H16       | pass   | a new unit works at once: 50 kg is 1.34 mann                                            | 
+ H16       | pass   | no column was added                                                                     | 
+ H16       | FAIL   | search finds the Arabic word without its article (needs a language-aware search)        | plain text search does not
+(68 rows)
+
+ passed | failed 
+--------+--------
+     65 |      3
+(1 row)
+

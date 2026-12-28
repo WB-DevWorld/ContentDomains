@@ -20,7 +20,7 @@ import { canSeeAdmin } from "./admin-sections";
 import { menuGroups, sheetGroups, type MenuGroup, type MenuViewer } from "./menu-groups";
 import { CuratedSessionBanner } from "./Curated";
 import { setDataSaver, useDataSaver } from "./data-saver";
-import { OrganizationSessionBanner } from "./Organizations";
+import { OrganizationSessionBanner } from "./OrganizationBanner";
 import { TwoStepReminder } from "./TwoStepReminder";
 import InstallOffer, { InstallMenuItem } from "./InstallOffer";
 import { SignupConsent } from "./legal-links";
@@ -67,7 +67,7 @@ function MenuSections({ groups, pathname, prefix }: { groups: MenuGroup[]; pathn
 
 /** Phone navigation (M-093): the main destinations scroll sideways under a More button that stays put
  *  and opens every other destination in place above the bar. */
-function BottomBar({ items, isActive, pathname, viewer }: { items: Destination[]; isActive: (item: Destination) => boolean; pathname: string; viewer: MenuViewer }) {
+function BottomBar({ items, isActive, pathname, viewer, staff }: { items: Destination[]; isActive: (item: Destination) => boolean; pathname: string; viewer: MenuViewer; staff: boolean }) {
   const [open, setOpen] = useState(false);
   const bar = useRef<HTMLElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -91,6 +91,7 @@ function BottomBar({ items, isActive, pathname, viewer }: { items: Destination[]
       <MenuSections groups={sheetGroups(viewer, items.map(item => item.href))} pathname={pathname} prefix="ct-more-" />
       <div className="mn-group"><div className="mn-group-links">
         {viewer && <Link href="/account/" aria-current={pathname.startsWith("/account") ? "page" : undefined}><Icon name="filter" size={19} />Account and settings</Link>}
+        {staff && <Link href="/admin/" aria-current={isAdminPath(pathname) ? "page" : undefined}><Icon name="info" size={19} />Admin</Link>}
         <Link href="/help/" aria-current={pathname.startsWith("/help") ? "page" : undefined}><Icon name="info" size={19} />Help and contact</Link>
       </div></div>
     </div>}
@@ -144,8 +145,8 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   const [signOutIssue, setSignOutIssue] = useState("");
   function isActive(item: Destination) {
     const path = pathname.replace(/\/$/, "");
-    if (item.href === "/") return path === "" || path.startsWith("/post");
-    if (item.href === "/explore/") return /^\/(?:explore|domains|collection|collections|profile)(?:\/|$)/.test(path);
+    if (item.href === "/") return path === "" || path.startsWith("/post") || path.startsWith("/looks/");
+    if (item.href === "/explore/") return /^\/(?:explore|domains|collection|collections|profile)(?:\/|$)|^\/people\/./.test(path);
     // The bag, orders and product pages are part of the shop (M-144).
     if (item.href === "/shop/") return /^\/shop(?:\/|$)/.test(path);
     return path === item.href.slice(0, -1);
@@ -266,7 +267,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     <InstallOffer />
     <PendingActionPrompt />
     <main className="mn-main" id="content" tabIndex={-1}><AdminFrame><PasswordCheckNotice /><SignInExpiredNotice />{children}</AdminFrame></main>
-    <BottomBar items={mobileItems} isActive={isActive} pathname={pathname} viewer={viewer} />
+    <BottomBar items={mobileItems} isActive={isActive} pathname={pathname} viewer={viewer} staff={canSeeAdmin(session)} />
   </div>;
 }
 

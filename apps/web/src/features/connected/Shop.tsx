@@ -1,18 +1,21 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SignupConsent } from "./legal-links";
 import { signInPath, signupPath } from "./mode";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
+import { useFirstPart } from "./first-data";
+import { SHOP_PATH } from "./page-paths";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
+import { type Product, type External, type Catalog, type Line, type Order, type Bag, stageText, money, useMarket, writeMarket, permitted, externalFor, revealToast, flairocHref } from "./shop-catalog";
 import { useStillHere, useViewerKey } from "./use-viewer-key";
 import { useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { useProductImpressions } from "./product-impressions";
-import { DEFAULT_FILTERS, filtersFromSearch, productPath, shopQuery, type ShopFilters, type ShopOption, type ShopVariation } from "./shop-helpers";
+import { DEFAULT_FILTERS, filtersFromSearch, productPath, shopQuery, type ShopFilters } from "./shop-helpers";
 import "./v10-shop.css";
 import { QuickQuestion } from "./QuickQuestion";
 import { soldByLine } from "./shop-journey";
@@ -25,157 +28,16 @@ import { useShopSaves } from "./ShopSaves";
 import { OrderHelp, PayingMeans, ReturnsPromise } from "./ShopPromise";
 import { isSavedMessage } from "./shop-saves";
 import { canReview, checkedMessage, orderSteps } from "./shop-journey";
+import { WHATSAPP_PATH, type OwnWhatsapp } from "./WhatsappNumber";
 import { CheckoutSteps, DeliveryChoices, DeliveryChosen, DeliveryFields, PaymentChoices, ReceiptName, type PayWith } from "./ShopCheckout";
-import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
+import { dayWords, requestPath } from "./shop-requests";
+import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, withSavedWhatsapp, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
 import { MOMO_REVIEW, afterPayment } from "./shop-momo";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
 // stock come from WooCommerce through the API; the bag and orders live on the server.
 // On staging (M-056) the API serves v10's sample shelf and simulated payment steps,
 // labelled as such; production only ever opens real WooCommerce checkout pages.
-export type Product = {
-  id: string; title: string; description: string; category: string; price: number; currency: string; stock: number; image: string | null; pickup: boolean; sample: boolean;
-  /** M-075 detail fields; optional so an older API answer still renders. */
-  images?: { src: string; alt: string }[]; details?: string; sku?: string | null; attributes?: { name: string; options: string[] }[]; categories?: string[]; createdAt?: string | null;
-  /** M-077: a variable product; price is then its lowest buyable price, shown as "From". */
-  variable?: boolean; variationAttributes?: ShopOption[]; variations?: ShopVariation[];
-  /**
-   * M-117: the connected store it comes from and, for a Medusa store, the ERPNext company
-   * whose goods these are. In redirect mode it is bought on the store's own site.
-   */
-  store?: { key: string; label: string; mode: "sell" | "redirect" }; company?: string; companyName?: string;
-  /** M-157: who sells it, sent while the shop names sellers; and false when nobody sells it in the currency shown. */
-  seller?: { code: string; name: string }; canBuy?: false;
-};
-/**
- * Who sells a product, for the card label; empty for Matlao's own shop. M-124: the connected
- * store, never the company that supplied it, because the store's seller company sells every
- * order (ERPNext ADR-0011). companyName stays as a fallback for an older API answer.
- * M-157: while the shop names sellers, the seller company itself; nobody when nobody sells it in this currency.
- */
-export const sellerName = (product: Pick<Product, "store" | "companyName" | "seller" | "canBuy">) => product.canBuy === false ? product.seller?.name ?? "" : product.seller?.name ?? product.store?.label ?? product.companyName ?? "";
-/** M-117: "Buy on …" goes through Matlao's counted redirect to the product's stored page. */
-export function storeHref(id: string, src: "shop" | "feed" | "explore" | "post") {
-  return `/api/out/store/${encodeURIComponent(id)}?src=${src}`;
-}
-export type External = { id: string; category: string; title: string; url: string };
-export type Catalog = {
-  settings: { officialEnabled: boolean; officialCountries: string[]; deliveryCountries: string[]; pickupEnabled: boolean; pickupDesk: string; externalEnabled: boolean; externalCountries: string[]; externalCategories: string[]; externalProducts: External[]; domains: string[]; countries: Record<string, string>;
-    /** M-087: delivery quote validity in hours, and the feed group's spacing in posts (0 = off). */
-    quoteValidityHours?: number; feedGroupEvery?: number;
-    /** M-143: the areas a connected store delivers to; empty means pickup only. */
-    deliveryAreas?: string[];
-    /** M-157: shoppers may see the shop in US dollars, and products name their seller. */
-    dollarsEnabled?: boolean };
-  products: Product[]; source: "woocommerce" | "stores" | "sample" | "none"; reason: string | null; payments: { simulated: boolean; mode: string };
-  /** M-075: every category on offer, unfiltered, so the chips stay put while filtering. */
-  categories?: string[];
-};
-type Line = { productId: string; title: string; quantity: number; unitPrice: number; available: boolean; stock: number; pickup: boolean; options?: string; pageId?: string | null; seller?: { group: string; label: string };
-  /** M-157: the price's currency, and the seller by name while the shop names sellers. */
-  currency?: string; soldBy?: string };
-type Stage = "awaiting-payment" | "awaiting-quote" | "quote-ready" | "delivery-due" | "quote-expired" | "ready-to-dispatch" | "dispatched" | "pickup" | "collected" | "refund-pending" | "refunded" | "cancelled" | "needs-review";
-export type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; country: string; area: string; lines: { productId?: string; title: string; quantity: number; unitPrice: number; amount?: number; options?: string; soldBy?: string }[]; goods: number; currency: string; simulated: boolean; goodsPaymentUrl: string | null; goodsPaidAt?: string | null; momoExpiresAt?: string | null; quote: number | null; quoteExpiresAt?: string | null; deliveryPaymentUrl: string | null; deliveryPaidAt: string | null; refund: number | null; note: string | null; createdAt: string;
-  /** M-117: a connected Medusa store prices delivery before payment; goods and delivery are paid together. */
-  backend?: "woocommerce" | "medusa"; amountDue?: number;
-  /** M-124: Medusa's order number once the order is placed; the number on the shop's own records. */
-  orderNumber?: string | null;
-  /** M-143: the courier's phone number and address, and what the shop has confirmed since payment. */
-  phone?: string | null; address?: string | null; readyAt?: string | null; deliveredAt?: string | null; refunded?: number;
-  /** M-143: closed unpaid, but a late payment is still being looked for. */
-  checkingPayment?: boolean;
-  /** M-151: the delivery choice, how it is paid, and when the MoMo proof was sent. */
-  deliveryOption?: { code: string; name: string } | null; payment?: "paystack" | "momo" | null; momoSubmittedAt?: string | null };
-export type Bag = { lines: Line[]; total: number; orders: Order[] };
-
-const stages: Record<Stage, string> = {
-  "awaiting-payment": "Waiting for payment",
-  "awaiting-quote": "Waiting for delivery quote",
-  "quote-ready": "Delivery quote ready",
-  "delivery-due": "Delivery payment due",
-  "quote-expired": "Delivery quote expired",
-  "ready-to-dispatch": "Paid · being prepared for delivery",
-  dispatched: "Dispatched",
-  // Paid is not the same as ready: the shop still has to pack the order (owner, 18 Dec).
-  pickup: "Paid · being prepared for pickup",
-  collected: "Collected",
-  "refund-pending": "Cancelled · refund pending",
-  refunded: "Cancelled · refunded",
-  cancelled: "Cancelled",
-  "needs-review": "Being checked by the shop",
-};
-/** M-143: a stage in words, with what the shop has confirmed: ready to collect, or delivered. */
-export function stageText(order: Pick<Order, "stage" | "readyAt" | "deliveredAt" | "payment" | "momoSubmittedAt">) {
-  if (order.stage === "awaiting-payment" && order.payment === "momo") return order.momoSubmittedAt ? "MoMo payment being checked" : "Waiting for your MoMo payment";
-  if (order.stage === "pickup" && order.readyAt) return "Ready to collect";
-  if (order.stage === "dispatched" && order.deliveredAt) return "Delivered";
-  return stages[order.stage];
-}
-/** Whole amounts stay short; cents always show both digits ("GHS 1,250.50"). A connected store may price in another currency (FLAIROC: USD, M-145). */
-export const money = (total: number, currency = "GHS") => (/^[A-Z]{3}$/.test(currency) ? currency : "GHS") + " " + total.toLocaleString("en-GH", { minimumFractionDigits: Number.isInteger(total) ? 0 : 2, maximumFractionDigits: 2 });
-/** A card's price: "From GHS 650" for a variable product (M-077), the price otherwise, in the product's own currency. */
-export const productPrice = (product: Pick<Product, "price" | "variable"> & { currency?: string }) => (product.variable ? "From " : "") + money(product.price, product.currency);
-
-// The shopping country is a browsing preference on this device, as in v10.
-const MARKET_KEY = "matlao:shopping-country";
-const MARKET_EVENT = "matlao:shopping-country";
-function subscribe(refresh: () => void) { window.addEventListener(MARKET_EVENT, refresh); window.addEventListener("storage", refresh); return () => { window.removeEventListener(MARKET_EVENT, refresh); window.removeEventListener("storage", refresh); }; }
-export function useMarket() { return useSyncExternalStore(subscribe, () => { try { return localStorage.getItem(MARKET_KEY) || "GH"; } catch { return "GH"; } }, () => "GH"); }
-function writeMarket(country: string) { try { localStorage.setItem(MARKET_KEY, country); } catch { /* preference only */ } window.dispatchEvent(new Event(MARKET_EVENT)); }
-
-export function useCatalog() { return useResource<Catalog>("/api/shop", "shop"); }
-export function permitted(catalog: Catalog | null | undefined, market: string, domain = "Hair") {
-  if (!catalog || !catalog.settings.officialEnabled || !catalog.settings.officialCountries.includes(market) || !catalog.settings.domains.includes(domain)) return [];
-  return catalog.products;
-}
-export function externalFor(catalog: Catalog | null | undefined, market: string, domain = "Hair") {
-  if (!catalog) return [];
-  const s = catalog.settings;
-  if (!s.externalEnabled || !s.externalCountries.includes(market) || !s.domains.includes(domain)) return [];
-  return s.externalProducts.filter(p => s.externalCategories.includes(p.category));
-}
-
-/** M-073: FLAIROC links go through Matlao's counted redirect to the exact stored address. */
-/** Brings a bag confirmation into view above the fixed install bar and bottom navigation. */
-export function revealToast(element: HTMLElement | null) {
-  if (!element || typeof element.scrollIntoView !== "function") return;
-  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const behavior: ScrollBehavior = reduce ? "auto" : "smooth";
-  element.scrollIntoView({ block: "nearest", behavior });
-  // The install card and the phone tab bar are fixed over the bottom of the page, so "nearest"
-  // alone can leave the confirmation under them. Measure what covers the bottom and scroll clear.
-  requestAnimationFrame(() => {
-    const box = element.getBoundingClientRect();
-    const overlap = bottomCover(box) - (window.innerHeight - box.bottom) + 12;
-    if (overlap > 0) scrollParent(element).scrollBy({ top: overlap, behavior });
-  });
-}
-
-/** Height of the fixed or sticky bars (install card, phone tab bar) covering the bottom of the screen. */
-export function bottomCover(target: DOMRect) {
-  let top = window.innerHeight;
-  for (const bar of Array.from(document.querySelectorAll<HTMLElement>(".mn-install, .mn-mobile-nav"))) {
-    const position = getComputedStyle(bar).position;
-    if (position !== "fixed" && position !== "sticky") continue;
-    const rect = bar.getBoundingClientRect();
-    if (!rect.height || rect.top < window.innerHeight / 2 || rect.right < target.left || rect.left > target.right) continue;
-    top = Math.min(top, rect.top);
-  }
-  return Math.max(0, window.innerHeight - top);
-}
-
-function scrollParent(element: HTMLElement): Element | Window {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    const overflow = getComputedStyle(node).overflowY;
-    if ((overflow === "auto" || overflow === "scroll") && node.scrollHeight > node.clientHeight) return node;
-  }
-  return window;
-}
-
-export function flairocHref(id: string, src: "shop" | "feed" | "explore" | "post", market: string) {
-  return `/api/out/flairoc/${encodeURIComponent(id)}?src=${src}&market=${encodeURIComponent(market)}`;
-}
-
 function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; act(order: Order, action: string): void; busy: boolean; offerCheck?: boolean }) {
   const stage = order.stage;
   const [confirmDecline, setConfirmDecline] = useState(false);
@@ -200,9 +62,10 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
       <Link className="ms-primary ms-pay" href={"/shop/pay/?order=" + order.id}>{order.momoSubmittedAt ? "See your payment" : `Pay ${sum(order.amountDue ?? order.goods)} with MoMo`}</Link>
     </>}
     {stage === "awaiting-payment" && order.backend === "medusa" && order.payment !== "momo" && <>
-      {order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl}>Pay {sum(order.amountDue ?? order.goods)} on Paystack</a>}
-      <p className="ms-fine">Goods and delivery are paid together. Your order is placed once Paystack confirms the payment, and this page updates by itself.</p>
-      {offerCheck && <p className="ms-fine">Paid but still shown as unpaid? <button type="button" disabled={busy} onClick={() => act(order, "check-payment")}>Check again</button></p>}
+      {order.checkingPayment && <p>The shop couldn’t place this order: something in it may have just sold out. Please don’t pay for it now. If you already paid, the shop will send your order or refund you in full. <Link href="/help/contact/">Contact Matlao</Link></p>}
+      {!order.checkingPayment && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl}>Pay {sum(order.amountDue ?? order.goods)} on Paystack</a>}
+      {!order.checkingPayment && <p className="ms-fine">Goods and delivery are paid together. Your order is placed once Paystack confirms the payment, and this page updates by itself.</p>}
+      {!order.checkingPayment && offerCheck && <p className="ms-fine">Paid but still shown as unpaid? <button type="button" disabled={busy} onClick={() => act(order, "check-payment")}>Check again</button></p>}
 
     </>}
     {stage === "awaiting-payment" && order.backend !== "medusa" && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl} target="_blank" rel="noopener">Pay {sum(order.goods)} on checkout</a>}
@@ -224,7 +87,7 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
     {stage === "refund-pending" && order.simulated && <button type="button" disabled={busy} onClick={() => act(order, "confirm-refund")}>Simulate refund confirmation</button>}
     {stage === "refund-pending" && !order.simulated && <p>The shop refunds the full amount to how you paid. You’ll get a notification when it’s done.</p>}
     {stage === "pickup" && (order.readyAt
-      ? <p>Collect it at {order.area}. Bring the order number.</p>
+      ? <p>Collect it at {order.area}. Bring the order number.{order.collectBy && <> The shop keeps it until <strong>{dayWords(order.collectBy)}</strong>.</>}</p>
       : <p className="ms-fine">The shop is preparing it. Please don’t travel yet: we’ll tell you when it’s ready to collect at {order.area}.</p>)}
     {stage === "cancelled" && order.checkingPayment && <p className="ms-fine">This order closed without a confirmed payment. If you did pay, please don’t pay again: we’re still checking. If nothing changes, <Link href="/help/contact/">contact Matlao</Link> with this order number.</p>}
     {stage === "cancelled" && order.payment === "momo" && <p>{afterPayment(order)} <Link href="/help/contact/">Contact us</Link></p>}
@@ -260,7 +123,9 @@ function ShopFor({ view }: { view: ShopView }) {
   const [typed, setTyped] = useState("");
   const [refine, setRefine] = useState<Refine>(NO_REFINE);
   // The address is read once before the first request, so a filtered link asks only once.
-  const [ready, setReady] = useState(false);
+  // M-175: the plain shelf came with the page, so it shows at once.
+  const sent = useFirstPart(SHOP_PATH) !== null;
+  const [ready, setReady] = useState(sent && view === "shelf");
   const [limit, setLimit] = useState(SHELF_STEP);
   const [now, setNow] = useState(0);
   // M-157: only the shelf is seen in another currency. The bag is bought, and paid, in cedis.
@@ -287,7 +152,7 @@ function ShopFor({ view }: { view: ShopView }) {
   const [area, setArea] = useState("");
   // M-151: a connected store's delivery choice and details. Until the member changes them they come from the last order.
   const [picked, setPicked] = useState("");
-  const [typedDetails, setTypedDetails] = useState<DeliveryDetails | null>(null);
+  const [typedDetails, setTypedDetails] = useState<Partial<DeliveryDetails>>({});
   const [payWith, setPayWith] = useState<PayWith>("paystack");
   const [accept, setAccept] = useState(false);
   const [step, setStep] = useState<CheckoutStep>("bag");
@@ -304,7 +169,9 @@ function ShopFor({ view }: { view: ShopView }) {
   const [seller, setSeller] = useState("");
   // M-143: start from the member's last order, so a repeat order needs no retyping.
   const last = useMemo(() => detailsFrom(bag?.orders ?? []), [bag]);
-  const details = typedDetails ?? last.details;
+  // M-178: the number saved in the account, read once checkout is past the bag.
+  const ownWhatsapp = useResource<OwnWhatsapp>(view === "bag" && session && step !== "bag" ? WHATSAPP_PATH : null, viewerScope(session));
+  const details = { ...withSavedWhatsapp(last.details, ownWhatsapp.data?.number), ...typedDetails };
   // Real payments are confirmed by the provider, so check open orders every 20 seconds while the
   // page is in view, and at once on coming back to it (often from the payment tab).
   const waitingOrder = bag?.orders.some(o => !o.simulated && ["awaiting-payment", "delivery-due", "needs-review", "refund-pending"].includes(o.stage)) ?? false;
@@ -528,7 +395,7 @@ function ShopFor({ view }: { view: ShopView }) {
       bagResource.reload();
       return next;
     }, next => action === "accept-quote" && !order.simulated ? "Quote accepted. Choose Pay delivery on your order."
-      : action === "check-payment" ? (next.stage === "awaiting-payment" ? "Paystack hasn’t confirmed this payment yet. If you’ve paid, it shows here within a minute." : checkedMessage([next.stage])) : "");
+      : action === "check-payment" ? (next.checkingPayment ? "The shop couldn’t place this order. Please don’t pay for it now." : next.stage === "awaiting-payment" ? "Paystack hasn’t confirmed this payment yet. If you’ve paid, it shows here within a minute." : checkedMessage([next.stage])) : "");
   }
   // M-117: an order waiting for Paystack is checked by itself, so members never have to
   // press "I've paid". Paystack may send the member back here (with ?reference=…) or to
@@ -553,6 +420,8 @@ function ShopFor({ view }: { view: ShopView }) {
       void Promise.all(waiting.map(o => api<Order>(`/api/shop/orders/${encodeURIComponent(o.id)}/steps`, { method: "POST", csrfToken, body: { action: "check-payment" } }).catch(() => null)))
         .then(results => {
           if (results.some(r => r && r.stage !== "awaiting-payment")) { setStatus(checkedMessage(results.flatMap(r => r ? [r.stage] : []))); bagResource.reload(); }
+          // M-187: sold out meanwhile, or back in stock: the card changes at once.
+          else if (results.some((r, i) => r && Boolean(r.checkingPayment) !== Boolean(waiting[i]!.checkingPayment))) bagResource.reload();
           // Paystack can take a little while to confirm: look again a few times, then stop.
           else if (retries.current < 6) { retries.current++; retry = window.setTimeout(check, 20_000); }
           // After about two minutes of automatic checks, offer a manual check as a fallback.
@@ -591,7 +460,7 @@ function ShopFor({ view }: { view: ShopView }) {
 
   const everything = pool.length + external.length;
   const simple = !filtered && everything < FEW_PRODUCTS;
-  const waitingToPay = bag?.orders.filter(o => (o.stage === "awaiting-payment" && !o.momoSubmittedAt) || o.stage === "delivery-due").length ?? 0;
+  const waitingToPay = bag?.orders.filter(o => (o.stage === "awaiting-payment" && !o.momoSubmittedAt && !o.checkingPayment) || o.stage === "delivery-due").length ?? 0;
   const countrySelect = <label className="shp-country">Shopping in
     <select value={market} onChange={event => { writeMarket(event.target.value); change({ category: "All" }); setRefine(NO_REFINE); setAccept(false); }}>
       {Object.entries(countries).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -620,7 +489,7 @@ function ShopFor({ view }: { view: ShopView }) {
         {products.slice(0, limit).map((p, index) => <ShopCard key={p.id} product={p} inBag={inBagOf(p.id)} busy={busy} onAdd={product => void addOne(product)} impression={impression(p.id)} eager={index < 4} now={now} saves={saves} />)}
       </div>
       </section>}
-    {filtered && marketOpen && !products.length && !catalog.loading && filters.source !== "flairoc" && <div className="shp-empty" role="status"><h2>Nothing matches{filters.q ? ` “${filters.q}”` : " these filters"}</h2><p>Try fewer filters or another word{filters.q ? ", or see looks that members shared" : ""}.</p><button type="button" className="ms-primary" onClick={clearFilters}>Show everything</button>{filters.q && <Link href={"/explore/?q=" + encodeURIComponent(filters.q)}>See looks for “{filters.q}”</Link>}</div>}
+    {filtered && marketOpen && !products.length && !catalog.loading && filters.source !== "flairoc" && <div className="shp-empty" role="status"><h2>Nothing matches{filters.q ? ` “${filters.q}”` : " these filters"}</h2><p>Try fewer filters or another word{filters.q ? ", or see looks that members shared" : ""}.</p><button type="button" className="ms-primary" onClick={clearFilters}>Show everything</button>{filters.q && <Link href={requestPath({ title: filters.q })}>Ask the shop to get “{filters.q}”</Link>}{filters.q && <Link href={"/explore/?q=" + encodeURIComponent(filters.q)}>See looks for “{filters.q}”</Link>}</div>}
     {hasExternal && <section className="ms-external">
       <div className="ms-heading"><h2>From FLAIROC</h2><small>External shop · {settings?.externalCategories.join(", ")}</small></div>
       <div className="shp-partners">{external.slice(0, limit).map(p => <a key={p.id} href={flairocHref(p.id, "shop", market)} target="_blank" rel="noopener noreferrer">
@@ -652,13 +521,13 @@ function ShopFor({ view }: { view: ShopView }) {
               <span className="shp-line">
                 <ShopPhoto src={catalogItem(data?.products ?? [], l.productId)?.variation?.image ?? catalogItem(data?.products ?? [], l.productId)?.product.image ?? null} category={catalogItem(data?.products ?? [], l.productId)?.product.category ?? "Shop"} size={72} />
                 <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{[linePrice(offer, l).each === null ? "" : `${money(linePrice(offer, l).each!, l.currency)} each`, l.soldBy ? `Sold by ${l.soldBy}` : sellers.length > 1 && l.seller ? l.seller.label : ""].filter(Boolean).join(" · ")}</small>
-                  {!l.available && <small className="shp-line-issue">{l.stock > 0 ? `Only ${l.stock} left` : l.unitPrice > 0 ? "Out of stock" : "No longer offered"}</small>}
+                  {!l.available && <small className="shp-line-issue">{l.askFirst ? <Link href={requestPath({ productId: l.productId, quantity: l.quantity })}>Ask the shop about this first</Link> : l.stock > 0 ? `Only ${l.stock} left` : l.unitPrice > 0 ? "Out of stock" : "No longer offered"}</small>}
                   <button type="button" className="ms-linkish" disabled={busy} aria-label={`Remove ${l.title}${l.options ? ", " + l.options : ""}`} onClick={() => removeLine(l)}>Remove</button></span>
               </span>
               <div className="ms-stepper">
-                <button type="button" disabled={busy} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => l.quantity === 1 ? removeLine(l) : void setQuantity(l.productId, l.quantity - 1)}>−</button>
+                <button type="button" disabled={busy || (l.askFirst && l.quantity > 1)} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => l.quantity === 1 ? removeLine(l) : void setQuantity(l.productId, l.quantity - 1)}>−</button>
                 <span>{l.quantity}</span>
-                <button type="button" disabled={busy || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
+                <button type="button" disabled={busy || l.askFirst || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
               </div>
               <strong>{money(linePrice(offer, l).amount, l.currency)}</strong>
             </li>)}</ul>
@@ -690,9 +559,9 @@ function ShopFor({ view }: { view: ShopView }) {
             </> : at === "delivery" ? <>
               <DeliveryChoices currency={payIn} options={offer} value={choice?.code ?? ""} onChange={code => { setPicked(code); setTried(false); }} busy={offerRead.loading} error={offerRead.error} retry={offerRead.reload} />
               {tried && missing?.field === "choice" && <p role="alert" className="shp-field-issue">{missing.text}</p>}
-              {choice && <DeliveryFields choice={choice} details={details} change={next => setTypedDetails({ ...details, ...next })} areas={areas} missing={tried ? missing : null} />}
+              {choice && <DeliveryFields choice={choice} details={details} change={next => setTypedDetails(typed => ({ ...typed, ...next }))} areas={areas} missing={tried ? missing : null} askToKeep={ownWhatsapp.data?.number === null} />}
             </> : !choice ? offerRead.error ? <Problem message={offerRead.error} retry={offerRead.reload} /> : <Loading text="Reading delivery prices…" /> : <>
-              <DeliveryChosen choice={choice} details={details} change={() => go("delivery")} />
+              <DeliveryChosen choice={choice} details={details} byMomo={byMomo} change={() => go("delivery")} />
               {offer?.momo && <PaymentChoices value={payWith} onChange={setPayWith} />}
               {!simulated && <ReceiptName billing={billing} disabled={busy || leaving} tried={tried} />}
             </>}

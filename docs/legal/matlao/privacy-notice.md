@@ -7,7 +7,7 @@
 | Address | No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana |
 | Contact | support@matlao.com, WhatsApp +233 59 602 1590 (messages only, no calls), or [Contact Matlao](/help/contact/) |
 | Data-protection contact | privacy@matlao.com |
-| Version | 1.0 |
+| Version | 1.1 |
 | In force from | 26 December 2026 |
 
 ## 1. About this notice
@@ -25,7 +25,7 @@ When you sign in, AccessLobby tells Matlao:
 - whether your sign-in is still active, so we can sign you out when it ends;
 - the organisations you belong to, if you choose to act for one.
 
-Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is needed for the app to work. If you arrive by a member's link, an invite or a tagged campaign link, a second cookie, `matlao_src`, remembers that link for up to 30 days (see section 11). Two more cookies only help you sign in and out safely: one lasts up to 10 minutes while you sign in, and one lasts about 30 days after you sign out, so that the next sign-in asks for your password. We do not use advertising cookies or third-party trackers.
+Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is needed for the app to work. If you arrive by a member's link, an invite or a tagged campaign link, a second cookie, `matlao_src`, remembers that link for up to 30 days (see section 11). Two more cookies only help you sign in and out safely: one lasts up to 45 minutes while you sign in, and one lasts about 30 days after you sign out, so that the next sign-in asks for your password. We do not use advertising cookies or third-party trackers.
 
 ## 3. What we collect and why
 
@@ -47,11 +47,12 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 | Notifications and your notification choices | To tell you about activity. If you turn on phone or computer notifications, we keep the address your browser gives us for them. |
 | Membership, invoices and payments | To run paid plans when billing is on (see section 6). |
 | Shop orders: what you bought, the price, your phone number and, for a delivery, your area and address | To process orders, delivery, pickup, returns and refunds (see section 7). |
+| Your WhatsApp number, if you add one | For the shop about your order, and for clients who paid to book you. Never on your posts or profile. Remove it any time. |
 | Posts and profiles you view, and your searches: the words, the place and the topic | To count views, show members how their posts do, and learn what people look for. While you are signed in, these are linked to your account. While you are signed out, they are linked only to a code that changes every day. For promotions and adverts, the code is made from your network address and browser and does not change every day. |
 | Shop products, promotions and adverts shown to you, and what you tap | To count views and taps for reports and for the people who pay for them, who see only totals. |
 | Shop products you save, and the alerts you ask for | To keep them for you, and to tell you when an item is back or its price drops. |
 | Answers to our short questions in the app | To improve Matlao. |
-| Page visits | We count visits to Matlao's public pages with Umami, a statistics tool on a server our company runs. For each page view it records the page (without anything after `?` or `#`), the country and city worked out from your network address, your kind of device, browser and system, your language and the site you came from. It sets no cookie and does not keep your network address. To count visitors it gives you a number made from your network address and browser that changes every month, so a visit one month cannot be linked to one the next. Pages about your account, orders, payments, wallet, bookings and private links are never counted, and nothing is counted if your browser asks sites not to track you. |
+| Page visits | We count visits to Matlao's public pages with Umami, a statistics tool on a server our company runs. For each page view it records the page (without anything after `?` or `#`), the country and city worked out from your network address, your kind of device, browser and system, your language and the site you came from. It sets no cookie and does not keep your network address. To count visitors it gives you a number made from your network address and browser that changes at least once a month, so visits in different periods cannot be linked to each other. Pages about your account, orders, payments, wallet, bookings and private links are never counted, and nothing is counted if your browser asks sites not to track you. |
 | Technical records | Your IP address, browser details and times of requests, to run the service, stop abuse and fix problems. For each sign-in we keep a short device name, such as “Chrome on Android”, so you can see and end your sign-ins. Staff actions are recorded so changes can be checked later. |
 | Install counts | We count how often the "install Matlao" offer is shown and used. The network address is turned into a code that is kept in memory only and never stored. |
 
@@ -129,15 +130,15 @@ Our providers may store or process your data outside Ghana, for example in the U
 
 | Data | How long |
 | --- | --- |
-| Your account and content | On Matlao until you delete it, or until your account is deleted. Some copies stay with us after that; see “Copies we still hold” below. |
-| After you ask to delete your account | Everything stays for 30 days so you can change your mind. Then your posts, photos, videos, recordings, comments, reviews, collections, saves, likes, follows, notifications and profile are removed. |
-| Copies we still hold | When you delete a post, comment, product or service, or your account, nobody sees it on Matlao any more. We still hold saved versions of articles, the caption and article of a post and the text of a comment that you deleted yourself, the names of your collections, and the details of products and services you listed. You can ask us to erase them. |
-| Kept after deletion | Your sign-in record: your AccessLobby ID, name and email address, so that you can sign in again and past records can be checked. Enquiry messages (shown as "Deleted account"), how you joined, who you blocked, reports, moderation records, billing records, shop orders you paid for and staff audit records, because other people or the law rely on them. Bookings, Ads sponsorships and issued invoices keep their amounts and dates under "Deleted account", without your notes, payout details or email address; open bookings are cancelled and the other person is told. We keep them for as long as they are needed for that, and money records for as long as tax and accounting law requires. |
+| Your account and content | On Matlao until you delete it, or until your account is deleted. When you delete a post, comment, collection or file, nobody sees it on Matlao any more, and its text is erased within about 30 days. If someone reported it, we keep the text until the report is decided and the time to ask for another review has passed. |
+| After you ask to delete your account | Everything stays for 30 days so you can change your mind. Then your posts, photos, videos, recordings, comments, reviews, collections, saves, likes, follows, notifications and profile and the text in them are removed, with the names and details of products and services you listed and what notifications to other people said about you. |
+| Products and services you archived | Nobody else sees them, and you can put them back. Their names and details are erased when your account is deleted. |
+| Kept after deletion | Your sign-in record: your name and email address for 90 days after your account is deleted, so that questions and past records can be checked, and after that only your AccessLobby ID, so that you can sign in again and start a new profile. Enquiry messages (shown as "Deleted account"), how you joined, who you blocked, reports, moderation records, billing records, shop orders you paid for and staff audit records, because other people or the law rely on them. Bookings, Ads sponsorships and issued invoices keep their amounts and dates under "Deleted account", without your notes, payout details or email address. A paid Data & Intelligence invoice keeps the name and address it was issued to, and a booking in dispute keeps what you wrote about the dispute. The reason you gave for cancelling a booking stays with it for the other person. Audit records can hold a name you used before and, from an early version of Matlao, the name of a collection you deleted or what you wrote about a booking. Open bookings are cancelled and the other person is told. We keep them for as long as they are needed for that, and money records for as long as tax and accounting law requires. |
 | Views, searches, answers to short questions and what you tap | Views of posts and profiles, searches and answers for 5 years and 3 months, or until your account is deleted. Records of the shop products, promotions, adverts and featured members shown to you, and what you tapped, are kept longer, for counts and payments. After you delete your account they no longer show your name, but some keep your old account number. |
 | Delivery address and phone number of a shop order | Matlao removes its copy when your account is deleted, or when an order that is still open then is finished. |
 | The shop’s own records | Consolidated Businesses keeps its record of your order, with your name, contact details, address and any MoMo proof, for as long as it needs it for the order, returns, refunds and tax records. Deleting your Matlao account does not delete that record. Write to us if you want to ask about it. |
 | Page visit counts (Umami, section 3) | 25 months. |
-| Your email on the waitlist | Until you ask us to remove it. |
+| Your email on the waitlist | Until you ask us to remove it, or 90 days after your account is deleted. |
 | Messages you send through Contact Matlao | Until 24 months after we answer or close them, or until your account is deleted. A visitor's email address is kept with the message for the same time. |
 | Backups | Deleted data can stay in our backups for a time, until newer backups replace them. |
 | Server logs | A short time. New entries replace the oldest ones. |

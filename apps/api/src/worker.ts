@@ -9,6 +9,8 @@ import { medusaPlansStartupProblem } from './billing/medusa-plans.js';
 import { IntelligenceService } from './intelligence/intelligence.service.js';
 import { ShopService } from './shop/shop.service.js';
 import { ShopSaves } from './shop/saves.js';
+import { ProductRequests } from './shop/product-requests.js';
+import { Purchasing } from './shop/purchasing.js';
 import { PromotionService } from './promotions/promotion.service.js';
 import { BookingService } from './bookings/booking.service.js';
 import { AdsService } from './promotions/ads.service.js';
@@ -27,6 +29,7 @@ import {DeleteObjectCommand,GetObjectCommand,PutObjectCommand} from '@aws-sdk/cl
 import {DatabaseModule,DatabaseService,type SqlClient} from './database.js';
 import {storageClient,storageConfigured,type Asset} from './media.js';
 import {checkStoredLength,inspectProbe} from './media-policy.js';
+import {type AiMark,aiMarkFor,markRendition} from './ai-mark.js';
 import {enrich,writeArticle,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult,ProviderLimitError} from './enrichment/enrichment.js';
 import './enrichment/providers.js';
 import {loadImageGenerator,type ImageGenerator} from './enrichment/images.js';
@@ -36,14 +39,18 @@ import {IMAGE_PRICES} from './enrichment/images.js';
 import { aiEnvironment, settingsKey } from './ai-secrets.js';
 import {dailyPriceCheck} from './enrichment/price-update.js';
 import {purgeDueAccounts} from './content/account-data.js';
+import {eraseOldText} from './content/erase-text.js';
 import {stagePlacesImport,type Fetcher} from './places/places-import.js';
 import {queueWeeklyPlacesImport} from './places/places-admin.service.js';
 import {deleteStoredObjects,retryStorageDeletions} from './storage-deletions.js';
+import {RemovalKeeper,removalStore} from './removals.js';
 import {backfillPlacements,edgeConfig,r2PlacementStore,recordEdgeState,runPlacementChecks} from './media-edge.js';
 import {nextUtcDay,pruneWriteLimits,reserveAiArticle} from './content/write-limits.js';
 import {pruneAnalytics} from './analytics/analytics-events.js';
 import {pruneSurveyAnswers} from './surveys/surveys.js';
 import {pruneContactMessages,sendDueContactAnswers} from './contact/contact.js';
+import {alertRelay} from './alerts/channels.js';
+import {reported,signal,startWatch} from './alerts/watch.js';
 import {Alerts,type LogWriter,logEvent,revision,scrub} from './observability.js';
 import {type ErrorReporter,errorReporter} from './error-reporting.js';
 
@@ -109,6 +116,9 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   else args.push('-vn','-c:a','libmp3lame','-b:a','96k');
   args.push('-y',output);
   await exec('ffmpeg',args,{timeout:150000,maxBuffer:128*1024});
+  // Every size of a photo made with AI keeps that one word of its metadata (M-162).
+  const mark=asset.kind==='image'?aiMarkFor(asset.source,bytes):null;
+  await markRendition(output,mark);
   // In-app recordings (MediaRecorder WebM) carry no duration; measure the rendered copy and check the limits on it.
   if(asset.kind!=='image'&&info.durationSeconds===null)info.durationSeconds=inspectProbe(asset.kind,await probeFile(output)).durationSeconds;
   // Each lease gets an immutable rendition key. An old worker cannot overwrite
@@ -118,10 +128,10 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   // Photos also get a small rendition for Data Saver and feed tiles.
   // Clips get a still of their first frame in the same small slot, for Explore tiles and video posters.
   // A failure here never stops the clip being ready.
-  const small=asset.kind==='image'?await renderSmall(dir,output,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3)
+  const small=asset.kind==='image'?await renderSmall(dir,output,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3,mark)
    :asset.kind==='video'?await renderPoster(dir,output,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-poster.webp',s3).catch(()=>null):null;
   // And a JPEG copy of the small one for link previews (M-085). A failure here never stops the photo being ready.
-  const share=small&&asset.kind==='image'?await renderShare(dir,join(dir,'small.webp'),'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-og.jpg',s3).catch(()=>null):null;
+  const share=small&&asset.kind==='image'?await renderShare(dir,join(dir,'small.webp'),'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-og.jpg',s3,mark).catch(()=>null):null;
   // Voice notes get a measured waveform. A failure here never stops the file being ready.
   const waveform=asset.kind==='audio'?await measureWaveform(dir,output).catch(()=>null):null;
   try {
@@ -204,7 +214,7 @@ export async function makeWaveform(db:WorkerDatabase,job:Job){
  try{
   const input=join(dir,'input.mp3');await writeFile(input,await readRendition(asset));
   const waveform=await measureWaveform(dir,input);
-  if(waveform)await withJobLease(db,job,client=>client.query('UPDATE media_assets SET waveform=$2,updated_at=now() WHERE id=$1 AND waveform IS NULL',[asset.id,waveform]));
+  if(waveform)await withJobLease(db,job,client=>client.query('UPDATE media_assets SET waveform=$2,updated_at=now() WHERE id=$1 AND waveform IS NULL AND text_erased_at IS NULL',[asset.id,waveform]));
  }finally{await rm(dir,{recursive:true,force:true});}
 }
 /** Queue waveforms for up to 50 older voice notes per sweep. */
@@ -222,9 +232,10 @@ export const SMALL_WIDTH=720;
 export function smallRenditionArgs(input:string,output:string){
  return ['-nostdin','-v','error','-protocol_whitelist','file,pipe','-i',input,'-map_metadata','-1','-threads','2','-frames:v','1','-vf',`scale='min(${SMALL_WIDTH},iw)':-2`,'-c:v','libwebp','-quality','72','-y',output];
 }
-async function renderSmall(dir:string,input:string,key:string,s3:ReturnType<typeof storageClient>){
+async function renderSmall(dir:string,input:string,key:string,s3:ReturnType<typeof storageClient>,mark:AiMark|null){
  const output=join(dir,'small.webp');
  await exec('ffmpeg',smallRenditionArgs(input,output),{timeout:60000,maxBuffer:128*1024});
+ await markRendition(output,mark);
  const probe=await exec('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=width,height','-of','json',output],{timeout:15000,maxBuffer:1024*1024});
  const stream=(JSON.parse(probe.stdout).streams??[])[0]??{};
  await s3.send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:await readFile(output),ContentType:'image/webp',CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});
@@ -252,9 +263,10 @@ async function renderPoster(dir:string,input:string,key:string,s3:ReturnType<typ
 export function shareRenditionArgs(input:string,output:string){
  return ['-nostdin','-v','error','-protocol_whitelist','file,pipe','-i',input,'-map_metadata','-1','-threads','2','-frames:v','1','-pix_fmt','yuvj420p','-c:v','mjpeg','-q:v','4','-y',output];
 }
-async function renderShare(dir:string,input:string,key:string,s3:ReturnType<typeof storageClient>){
+async function renderShare(dir:string,input:string,key:string,s3:ReturnType<typeof storageClient>,mark:AiMark|null){
  const output=join(dir,'share.jpg');
  await exec('ffmpeg',shareRenditionArgs(input,output),{timeout:60000,maxBuffer:128*1024});
+ await markRendition(output,mark);
  await s3.send(new PutObjectCommand({Bucket:process.env.B2_BUCKET,Key:key,Body:await readFile(output),ContentType:'image/jpeg',CacheControl:'private, no-store'}),{abortSignal:AbortSignal.timeout(45000)});
  return key;
 }
@@ -270,7 +282,7 @@ export async function makeShareRendition(db:WorkerDatabase,job:Job){
   const result=await s3.send(new GetObjectCommand({Bucket:process.env.B2_BUCKET,Key:asset.small_key}),{abortSignal:AbortSignal.timeout(45000)});
   const bytes=await result.Body?.transformToByteArray();if(!bytes)throw new Error('Rendition unavailable.');
   const input=join(dir,'small.webp');await writeFile(input,bytes);
-  const key=await renderShare(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-og.jpg',s3);
+  const key=await renderShare(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-og.jpg',s3,aiMarkFor(asset.source,bytes));
   await withJobLease(db,job,client=>client.query('UPDATE media_assets SET share_key=$2,updated_at=now() WHERE id=$1 AND share_key IS NULL',[asset.id,key]));
  }finally{await rm(dir,{recursive:true,force:true});}
 }
@@ -296,7 +308,7 @@ export async function makeSmallRendition(db:WorkerDatabase,job:Job){
   const bytes=await result.Body?.transformToByteArray();if(!bytes)throw new Error('Rendition unavailable.');
   const input=join(dir,asset.kind==='video'?'input.mp4':'input.webp');await writeFile(input,bytes);
   const small=asset.kind==='video'?await renderPoster(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-poster.webp',s3)
-   :await renderSmall(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3);
+   :await renderSmall(dir,input,'rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'-sm.webp',s3,aiMarkFor(asset.source,bytes));
   await withJobLease(db,job,client=>client.query('UPDATE media_assets SET small_key=$2,small_width=$3,small_height=$4,updated_at=now() WHERE id=$1 AND small_key IS NULL',[asset.id,small.key,small.width,small.height]));
  }finally{await rm(dir,{recursive:true,force:true});}
 }
@@ -381,7 +393,7 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
 export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:PublishOptions={}) {
  const postId=job.payload.postId;
  const r=await db.query<any>('SELECT p.*,a.managed FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$1',[postId]);
- const post=r.rows[0];if(!post||post.article_status!=='writing')return;
+ const post=r.rows[0];if(!post||post.status==='deleted'||post.article_status!=='writing')return;
  const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
  const settings:ArticleSettings=storedArticleSettings(stored.rows[0]?.value);
  let enrichment:Enrichment|null;
@@ -428,7 +440,7 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
   result={kind:'review',transcript:null,message:'Automatic article writing was paused. The Matlao team will add the article.',usage:{inputTokens:0,outputTokens:0}};
  }
  await withJobLease(db,job,async client=>{
-  const current=await client.query<{article_status:string|null;article:string|null;creator_locked_at:Date|null;version:number}>('SELECT article_status,article,creator_locked_at,version FROM posts WHERE id=$1 FOR UPDATE',[postId]);
+  const current=await client.query<{article_status:string|null;article:string|null;creator_locked_at:Date|null;version:number;status:string}>('SELECT article_status,article,creator_locked_at,version,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
   const live=current.rows[0];
   if(!live||live.article_status!=='writing')return;
   // The cost ledger shown in admin settings. Estimates only; the provider bill is authoritative.
@@ -440,6 +452,8 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[postId,result.kind==='publish'?'published':'review',labels.transcribeProvider,labels.transcribeModel,labels.writerProvider,labels.writerModel,
     usage.audioSeconds,usage.inputTokens,usage.outputTokens,articleCost(settings,labels.writerModel,usage)]);
   }
+  // Deleted while the writer worked: its text is erased and must not come back (M-177).
+  if(live.status==='deleted')return;
   // The creator's own transcript, when given in Studio (M-105), is the one shown with the recording.
  const transcript=unnarrated?null:result.transcript;
   // Someone wrote the article by hand while the writer worked: keep theirs.
@@ -470,7 +484,7 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
  const r=await db.query<any>(`SELECT p.*,c.name AS collection_name,pl.name AS place_name,pl.parent_name FROM posts p
   JOIN collections c ON c.id=p.collection_id JOIN places pl ON pl.id=p.place_id WHERE p.id=$1`,[postId]);
  const post=r.rows[0];
- if(!post||post.article_regeneration!=='pending')return;
+ if(!post||post.status==='deleted'||post.article_regeneration!=='pending')return;
  const finish=(state:'done'|'failed',message:string|null)=>withJobLease(db,job,client=>client.query('UPDATE posts SET article_regeneration=$2,article_regeneration_message=$3,updated_at=now() WHERE id=$1',[postId,state,message]));
  // Account managers keep editing rights on managed-account posts after their own lock (M-020).
  const managerRequest=async()=>Boolean(job.payload.requestedBy)&&(await db.query("SELECT 1 FROM accounts a JOIN staff_roles r ON r.identity_id=$2 AND r.role='account_manager' WHERE a.id=$1 AND a.managed",[post.account_id,job.payload.requestedBy])).rows.length>0;
@@ -489,7 +503,7 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
   placeName:[post.place_name,post.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',keywords,
   mediaDescriptions:(await db.query<{description:string}>("SELECT description FROM post_media WHERE post_id=$1 AND description<>'' ORDER BY position",[postId])).rows.map(item=>item.description),hashtags:post.hashtags??[]});
  await withJobLease(db,job,async client=>{
-  const current=await client.query<{version:number;creator_locked_at:Date|null;article_regeneration:string|null}>('SELECT version,creator_locked_at,article_regeneration FROM posts WHERE id=$1 FOR UPDATE',[postId]);
+  const current=await client.query<{version:number;creator_locked_at:Date|null;article_regeneration:string|null;status:string}>('SELECT version,creator_locked_at,article_regeneration,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
   const live=current.rows[0];
   if(!live||live.article_regeneration!=='pending')return;
   if(live.creator_locked_at&&!exempt&&!(await managerRequest())){await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1",[postId,'The creator approved or edited this article first.']);return;}
@@ -497,6 +511,7 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
   if(labels)await client.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)
    VALUES($1,$2,'none','none',$3,$4,0,$5,$6,$7)`,[postId,result.kind==='publish'?'published':'review',labels.writerProvider,labels.writerModel,result.usage.inputTokens,result.usage.outputTokens,
    articleCost(settings,labels.writerModel,{audioSeconds:0,...result.usage})]);
+  if(live.status==='deleted')return;
   if(result.kind!=='publish'){
    await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2,updated_at=now() WHERE id=$1",[postId,'The writer could not ground a new 300-word article from this material. The current article is unchanged.']);
    return;
@@ -512,7 +527,7 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
 /** Minutes to wait before trying a paused job again: 5, 10, 20, then every 30. */
 export function limitBackoffMinutes(pauses:number){return Math.min(30,5*2**Math.max(0,pauses));}
 
-/** Optional alerts for permanent failures and crashes (M-067); off unless MATLAO_ALERT_WEBHOOK_URL is set. */
+/** Alerts for permanent failures and crashes (M-067): the server's webhook when set, and the people named in Admin › Alerts (M-172). */
 let workerAlerts:Alerts|undefined;
 function defaultAlerts(){return workerAlerts??=new Alerts();}
 export type JobObserver={log?:LogWriter;alerts?:Alerts;reporter?:ErrorReporter};
@@ -665,17 +680,40 @@ async function runWorker() {
   if(medusaPlans) process.stderr.write(JSON.stringify({time:new Date().toISOString(),level:'error',event:'medusa_plans_refused',reason:medusaPlans})+'\n');
   const shop=new ShopService(db,billing);
   const shopSaves=new ShopSaves(db,shop);
+  const productRequests=new ProductRequests(db,shop);
+  const purchasing=new Purchasing(db,productRequests);
   const promotions=new PromotionService(db,billing,null);
   const bookings=new BookingService(db,null);
   const ads=new AdsService(db);
   const wallet=new WalletService(db,billing);
   const intelligence=new IntelligenceService(db);
   const mail=smtpSender();
+ workerAlerts=new Alerts({relay:alertRelay(db)});
+ const stopWatch=startWatch(db,'worker',()=>logEvent({level:'warn',event:'watch_failed'}));
  await reportArticleServices(db).catch(()=>process.stderr.write('Article service status could not be recorded.\n'));
  const stop=()=>{stopping=true;};
  process.on('SIGTERM',stop);process.on('SIGINT',stop);
  const requestedPoll=Number(process.env.WORKER_POLL_MS||2000);
  const poll=Number.isSafeInteger(requestedPoll)?Math.max(250,Math.min(10000,requestedPoll)):2000;
+ // M-166: removals are copied outside the database, and a database put back from an older backup
+ // removes them again. It is tried once before the jobs start; if the storage is down the worker
+ // goes on, but deletes no account until it has worked: an old copy does not know who cancelled.
+ const removals=storageConfigured()?new RemovalKeeper(db,removalStore(storageClient(),process.env.B2_BUCKET!,process.env.APP_ORIGIN),result=>{
+  logEvent({level:result.failed?'error':'warn',event:'removals_applied_again',...result,revision:revision()});
+  void defaultAlerts().send('removals:applied',`Matlao worker: this database is older than the record of removals, so it looks like a restored backup. Removed again: ${result.applied}. Not possible: ${result.failed}. Revision ${revision()}.`);
+ }):null;
+ let removalFailures=0;
+ const keepRemovals=async():Promise<boolean>=>{
+  if(!removals)return true;
+  try{await removals.tick();removalFailures=0;return true;}
+  catch(error){
+   logEvent({level:'error',event:'removals_not_kept',message:scrub(error instanceof Error?error.message:'',200),revision:revision()});
+   // A short storage outage is normal. Ten minutes is not.
+   if(++removalFailures>=10)void defaultAlerts().send('removals:failed',`Matlao worker: removals could not be copied outside the database for ${removalFailures} tries. Account deletions wait. Revision ${revision()}.`);
+   return false;
+  }
+ };
+ await keepRemovals();
  // M-116: jobs run in lanes, so a slow AI article never holds up photos and recordings,
  // and each lane can work on several jobs at once. Sweeps and pushes stay on this loop.
  const laneRuns=workerLanes().flatMap(lane=>Array.from({length:lane.size},()=>(async()=>{
@@ -711,7 +749,8 @@ async function runWorker() {
   // Accounts whose 30 days to change their mind have passed (M-063). Files go after commit.
   // Per-account write limit counts whose window has passed (M-065).
   await pruneWriteLimits(db).catch(()=>process.stderr.write('Write limit counts could not be pruned.\n'));
-  await purgeDueAccounts(db).then(async done=>{if(!storageConfigured())return;const s3=storageClient();for(const {keys} of done)await deleteStoredObjects(db,s3,keys);}).catch(()=>process.stderr.write('Account deletions could not be completed.\n'));
+  // First the record of removals (M-166); a deletion waits while that cannot be read.
+  if(await keepRemovals())await purgeDueAccounts(db).then(async done=>{if(!storageConfigured())return;const s3=storageClient();for(const {keys} of done)await deleteStoredObjects(db,s3,keys);}).catch(()=>process.stderr.write('Account deletions could not be completed.\n'));
   // Stored files whose delete failed earlier (M-071).
   if(storageConfigured())await retryStorageDeletions(db,storageClient()).catch(()=>process.stderr.write('Stored file deletes could not be retried.\n'));
   // Weekly place import from GeoNames and CountryStateCity, staged for staff (M-092).
@@ -725,10 +764,25 @@ async function runWorker() {
   // Daily published-price check, only when an admin turned it on (M-032).
   await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));
   // Renewal reminders, grace, move to Free and waiting WooCommerce orders (M-052).
-  if(Date.now()>=nextBilling){await billing.runCycle().catch(()=>process.stderr.write('Billing cycle failed.\n'));await shop.tick().catch(()=>process.stderr.write('Shop payment check failed.\n'));await shopSaves.tick().catch(()=>process.stderr.write('Saved product notices failed.\n'));await promotions.tick().catch(()=>process.stderr.write('Promotion cycle failed.\n'));await ads.tick().catch(()=>process.stderr.write('Ads cycle failed.\n'));await wallet.tick().catch(()=>process.stderr.write('Wallet top-up check failed.\n'));await intelligence.tick().catch(()=>process.stderr.write('Data & Intelligence cycle failed.\n'));await bookings.tick().catch(()=>process.stderr.write('Booking check failed.\n'));nextBilling=Date.now()+300000;}
+  // A check that keeps failing is told to staff (M-172).
+  if(Date.now()>=nextBilling){
+   for(const [name,work,note] of [
+    ['money:plans',()=>billing.runCycle(),'Billing cycle failed.'],['money:shop',()=>shop.tick(),'Shop payment check failed.'],
+    ['money:promote',()=>promotions.tick(),'Promotion cycle failed.'],['money:ads',()=>ads.tick(),'Ads cycle failed.'],
+    ['money:wallet',()=>wallet.tick(),'Wallet top-up check failed.'],['money:data-plans',()=>intelligence.tick(),'Data & Intelligence cycle failed.'],
+    ['money:bookings',()=>bookings.tick(),'Booking check failed.'],
+   ] as [string,()=>Promise<unknown>,string][])await reported(db,name,work,()=>process.stderr.write(note+'\n'));
+   await shopSaves.tick().catch(()=>process.stderr.write('Saved product notices failed.\n'));
+   await productRequests.tick().catch(()=>process.stderr.write('Product request notices failed.\n'));
+   // After the notices, so purchasing hears of an arrival only once its people were told (M-184).
+   await reported(db,'shop:purchasing',()=>purchasing.tick(),()=>process.stderr.write('Purchasing lines failed.\n'));
+   nextBilling=Date.now()+300000;
+  }
   // Finished jobs older than 30 days, hourly and in small batches. Media processing history
   // stays: upload recovery reads it (M-071).
-  if(Date.now()>=nextJobPrune){await db.query("DELETE FROM jobs WHERE id IN (SELECT id FROM jobs WHERE status='completed' AND kind<>'process-media' AND updated_at<now()-interval '30 days' LIMIT 5000)").catch(()=>process.stderr.write('Old jobs could not be pruned.\n'));await pruneAnalytics(db).catch(()=>process.stderr.write('Old analytics events could not be pruned.\n'));await pruneSurveyAnswers(db).catch(()=>process.stderr.write('Old quick-question answers could not be pruned.\n'));await pruneContactMessages(db).catch(()=>process.stderr.write('Old contact messages could not be pruned.\n'));nextJobPrune=Date.now()+3600000;}
+  if(Date.now()>=nextJobPrune){await db.query("DELETE FROM jobs WHERE id IN (SELECT id FROM jobs WHERE status='completed' AND kind<>'process-media' AND updated_at<now()-interval '30 days' LIMIT 5000)").catch(()=>process.stderr.write('Old jobs could not be pruned.\n'));await pruneAnalytics(db).catch(()=>process.stderr.write('Old analytics events could not be pruned.\n'));await pruneSurveyAnswers(db).catch(()=>process.stderr.write('Old quick-question answers could not be pruned.\n'));await reported(db,'erase-text',()=>eraseOldText(db),()=>process.stderr.write('Deleted text could not be erased.\n'));await pruneContactMessages(db).catch(()=>process.stderr.write('Old contact messages could not be pruned.\n'));nextJobPrune=Date.now()+3600000;}
+  // M-172: the heartbeat above runs on its own, so this says that the round itself still turns.
+  await signal(db,'worker-loop','ok',{expectMinutes:20});
   nextSweep=Date.now()+60000;
  }
  // Notifications on phones and computers (M-061): every 15 seconds.
@@ -739,7 +793,7 @@ async function runWorker() {
  await new Promise(resolve=>setTimeout(resolve,Math.min(poll,1000)));
  }
  await Promise.all([...laneRuns,edgeRun]);
- }finally{stopping=true;await Promise.allSettled([...laneRuns,edgeRun]);process.off('SIGTERM',stop);process.off('SIGINT',stop);await app.close();}
+ }finally{stopping=true;stopWatch();await Promise.allSettled([...laneRuns,edgeRun]);process.off('SIGTERM',stop);process.off('SIGINT',stop);await app.close();}
 }
 /** Logs and alerts when the worker loop itself stops on an error, then lets it exit (Compose restarts it). */
 export async function reportWorkerCrash(error:unknown,observe:JobObserver={}){

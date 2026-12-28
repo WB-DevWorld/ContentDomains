@@ -33,7 +33,7 @@ export function PersonCard({ person, label }: { person: PublicPerson; label?: Re
   const { session } = useSession();
   const own = session?.account.id === person.id;
   const posts = person.publishedCount ?? 0;
-  const href = profilePath(person.id);
+  const href = profilePath(person);
   return <article className="cc-card cc-person">
     <Link className="cc-cover" href={href} tabIndex={-1} aria-hidden="true">
       <Mosaic covers={person.covers ?? []} label={person.displayName} fallback={initials(person.displayName)} />
@@ -64,7 +64,7 @@ export function CollectionCard({ collection }: { collection: CollectionSummary }
     </Link>
     <div className="cc-text">
       <h2><Link href={href}>{collection.name}</Link></h2>
-      <p>By <Link href={profilePath(collection.owner.id)}>{collection.owner.displayName}</Link></p>
+      <p>By <Link href={profilePath(collection.owner)}>{collection.owner.displayName}</Link></p>
     </div>
   </article>;
 }

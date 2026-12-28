@@ -1,19 +1,18 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
-import { ConnectedProfile } from "@/features/connected/Destinations";
-import { fetchShareAccount, firstParam, previewOrigin, profileMetadata } from "@/features/connected/link-preview";
-import { indexingOn } from "@/features/connected/site-map";
+import { firstParam } from "@/features/connected/link-preview";
+import { ProfilePage } from "@/features/connected/ProfilePage";
+import { forwardProfile, profilePageMetadata, type Query } from "@/features/connected/public-pages";
 
-type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+type Props = { searchParams: Promise<Query> };
 
-/** Link previews (M-068): visible public profiles only; anything else gets the generic Matlao preview. */
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
-  const [params, requestHeaders] = await Promise.all([searchParams, headers()]);
-  const account = await fetchShareAccount(firstParam(params.id), { apiOrigin: process.env.INTERNAL_API_ORIGIN });
-  return profileMetadata(account, previewOrigin(process.env, requestHeaders), indexingOn());
+  return profilePageMetadata(firstParam((await searchParams).id));
 }
 
-export default function Page() {
-  return <Suspense fallback={<p>Opening the profile…</p>}><ConnectedProfile /></Suspense>;
+// The first address of a profile. A public one forwards to /people/ (M-175); without an id this is the member's own.
+export default async function Page({ searchParams }: Props) {
+  const query = await searchParams;
+  const id = firstParam(query.id);
+  await forwardProfile(id, query);
+  return <ProfilePage id={id} />;
 }

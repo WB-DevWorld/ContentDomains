@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { timeLabel } from "../studio/narration";
 import { narrationPlaybackProps } from "./audio-guard";
+import type { Post } from "./contracts";
+import { safeMediaUrl } from "./mode";
 import "./post-voice.css";
 
 export type SpokenClip = {
@@ -253,4 +255,11 @@ export function NarrationPlayer({
 export function waveformBarPx(level: number) {
   const value = Number.isFinite(level) ? Math.min(100, Math.max(0, level)) : 0;
   return Math.round(3 + value * 0.17);
+}
+
+/** A post's explanation, only when it is public and has the transcript everyone may read (M-018). */
+export function PublicNarration({ post }: { post: Post }) {
+  const source = post.narrationVisibility === "public" ? safeMediaUrl(post.narration?.url) : undefined;
+  if (!source || !post.narration?.transcript) return null;
+  return <NarrationPlayer audio={source} seconds={post.narration.durationSeconds ?? 0} transcript={post.narration.transcript} subject={post.caption || "this post"} waveform={post.narration.waveform?.length ? post.narration.waveform : undefined} includeTranscript />;
 }

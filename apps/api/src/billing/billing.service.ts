@@ -10,6 +10,7 @@ import {
 } from './plan-settings.js';
 import { monthlyUse } from './monthly-use.js';
 import { buyExtraSeats, extraSeatsTick, sale } from './extra-seats.js';
+import { loadBookingSettings } from '../bookings/booking-settings.js';
 import { planFeatures } from './plan-features.js';
 import { loadWalletSettings, walletDebit } from '../wallet/wallet-ledger.js';
 import { memberPricing, shownAmount, visitorPricing, type Pricing } from './pricing.js';
@@ -160,7 +161,8 @@ export class BillingService {
   private async features() {
     const rows = (await this.db.query<{ key: string; value: unknown }>("SELECT key, value FROM commercial_settings WHERE key IN ('featured','insights')").catch(() => ({ rows: [] as { key: string; value: unknown }[] }))).rows;
     const setting = (key: string) => rows.find(row => row.key === key)?.value;
-    return planFeatures(setting('featured'), setting('insights'));
+    const bookings = await loadBookingSettings(this.db).then((loaded) => loaded.settings, () => undefined);
+    return planFeatures(setting('featured'), setting('insights'), bookings);
   }
 
   private catalogView(settings: LoadedSettings, pricing: Pricing) {

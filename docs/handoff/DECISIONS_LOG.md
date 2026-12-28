@@ -1979,3 +1979,545 @@ The owner asked for everything that does not need them to be finished. These are
 - **The architecture page was written again from the code.** The page of 9 December moved to `docs/archive/` unchanged apart from a line at its top and its links. A heading that this log links to was kept on the new page.
 - **Standards are read as "in place", "partly" or "missing", with evidence.** The project claims no certificate and no compliance.
 - **Releases are a short list named by commit.** Version numbers and a long changelog were rejected: members always have the newest version, and the merged pull requests already hold the detail.
+
+## M-160 · 24 December 2026 · Storage is managed as a lasting capability, and starts by only reading
+
+**Authority:** the owner, 24 December 2026, asked for a permanent storage lifecycle capability instead of a cleanup: an audit first, then a proposal, then stages that begin with read-only discovery and dry-run reports. The owner named eight things that tests must show before any cleanup mechanism exists, and said reliability and people's data are never traded for a lower number. How it is built is the agent's choice and open to change.
+
+- **Stage 1 is a program that cannot delete** ([docs/STORAGE.md](../STORAGE.md)). It allows six read-only Docker commands and writes only its own report.
+- **Unknown means protected.** Volumes, settings copies, build cache and other teams' items are never candidates. Backups are not either, until a copy off the server is proven.
+- **"Unused" is not "unneeded".** A release waiting to go live has no container. Anything newer than the running release, or named by a way back, stays.
+- **A plan is checked again by identity just before it could be used,** lasts 24 hours, and is refused if it was edited or made elsewhere.
+- **The program that deletes comes later and must pass the same eight points itself.** Passing them with a program that only reads is not proof for one that deletes.
+- Alternatives left out: Docker's own "remove everything unused" command (it cannot tell a way back from waste), and a central service (two servers do not need one).
+
+### M-160 addendum · 24 December 2026 · One storage plan for all teams; Matlao's own report is withdrawn
+
+**Authority:** the owner asked on 24 December 2026 that all teams review each other's findings, disagree openly and reach one documented agreement. The nine teams agreed at 21:17 UTC ([text](https://github.com/WB-DevWorld/AccessLobby/issues/367#issuecomment-8046621645)). The volume rule, the removal log, the second disk for every team and AccessLobby's care of the shared staging server are the owner's own decisions.
+
+- **Superseded:** stage 1 above, Matlao's own report. Six teams had built one for the same server, and Tool Tracker's cannot remove anything. The code left the branch before it was merged or installed. [docs/STORAGE.md](../STORAGE.md) says where to read it.
+- **Kept:** unknown means protected, stop the growth before removing anything, and no cleaner until a week of reports shows the need.
+- **Changed by the discussion:** the free-space limit is 10 GB, not a percentage. Backups are kept per day, not by number. A way back is an image together with a backup.
+- **Added after the outage of 20:01 UTC:** a list of commands nobody runs on a shared server, and the order for starting containers again.
+- **Left open on purpose, for 5 January 2027:** whether any cleaner is needed, whether Docker's images move to the second disk, and when Docker is updated.
+
+## M-161 · 24 December 2026 · What a product page needs, and what Matlao may be sent
+
+**Authority:** the owner asked for the research and for agreement between the teams, and on 24 December 2026 asked to start the catch-up on Matlao's side, build it and merge it. The data rules are agreed in writing by the ERPNext, PIM and Bridge team, the Medusa team, the storefront team and Matlao ([CETECH-ERPNext issue 157](https://github.com/WB-DevWorld/CETECH-ERPNext/issues/157), [Complicated-Storefront issue 124](https://github.com/WB-DevWorld/Complicated-Storefront/issues/124)). The Delivery Engine team has not answered yet, so its points are open.
+
+- **Agreed: one list.** The PIM's kinds of product and its details are the only list. Matlao reads them by `code` and keeps none of its own.
+- **Agreed: a version carries only what differs.** Its value wins over the product's for the same `code`. `"value": null` means that the detail does not apply to it. An empty list means that nothing differs.
+- **Agreed: a product reaches a shop only if the shop can sell its sort honestly.** Medusa refuses it otherwise.
+- **Proposed, waiting for the owner: which goods Matlao takes.** The suggestion is new goods sold by the piece, and nothing used, sold by length or weight, a service, a download or with a lowest age until its page is ready. This is a business choice.
+- **Built first: reading what Medusa sends.** Specifications, each version's own facts, the choice of a product with one version, every value of a choice instead of the first 40, the unit, and the price before a sale. No price, stock, order or payment rule changed, and no migration.
+- **Specifications stay out of lists.** They would make the shelf grow with every fact staff enter. Search still finds them. A condition other than new and a known fault are the exception, because a card can sell in one tap.
+- **An earlier price is shown only when Medusa itself says that a sale price list set today's price.** Matlao never works one out.
+- **Left for later:** keeping condition and faults on the order as sold, and clear words for each refusal, because they touch order code while practice orders run.
+
+## M-162 · 24 December 2026 · Photos keep the mark "made with AI", and nothing else of their metadata
+
+**Authority:** the owner asked on 24 December 2026 that Matlao's part of [DonLoft issue 122](https://github.com/WB-DevWorld/DonLoft/issues/122) be done. Its proposal PF7 asks every app that makes picture sizes to keep this mark; [Google asks shops for it](https://support.google.com/merchants/answer/6324350?hl=en). How Matlao does it is the agent's choice and open to change.
+
+- **What was wrong (VERIFIED with the code's own ffmpeg calls).** All three photo sizes lost IPTC's `DigitalSourceType`. Pages say "Made with AI", but a saved or shared copy of the file did not.
+- **Every size of a photo now carries that one value** when the uploaded file says so, in its XMP or in its Content Credentials (C2PA), or when Matlao recorded that the photo was made with AI.
+- **Nothing else survives, as before.** The value is written from a fixed list of four words, never copied as text, so a place, camera or name cannot come along. A camera photo gains nothing.
+- **Content Credentials themselves cannot survive a new size:** they are signed for the original file. Only what they say about AI is kept, as the plain IPTC value. The POII and DonLoft teams asked for this on issue 122.
+- **A picture format the code cannot read stays as it was,** and the photo still becomes ready. A full disk still stops the attempt, as it does for every size.
+- **Not covered:** photos prepared before this change; a mark that exists only in a PNG's compressed XMP; video; a large photo that Data Saver makes smaller on the phone, because the browser removes the mark before the upload (`photo-shrink.ts`, read in the code); and a photo whose recorded source staff change after its sizes were made.
+- **A wrong mark is possible in narrow cases:** a picture partly made with AI can be marked as fully made with AI when it lists such a part first, and a camera picture whose own metadata lists an AI picture as one of its parts is marked too.
+- Left out: a new library for this (the format is small and tested), and showing "Made with AI" on a page because of a member's file. That would change what members see and is a separate choice.
+
+**DonLoft issue 122, Matlao's answers** ([comment](https://github.com/WB-DevWorld/DonLoft/issues/122#issuecomment-8043128212)): the Commerce Bridge's picture store alone publishes product pictures and PDFs for shops, and no Matlao page depends on DonLoft. By the evening of 24 December every team had answered, and DonLoft's page (its pull request 123) records the result. It is agreement between the teams, not the owner's approval. Reading the picture store's sizes, documents and videos in Matlao's shop is work for after the opening and is not built.
+
+## M-163 · 24 December 2026 · Matlao's part in the long-term product information target (proposed)
+
+**Authority:** the owner asked all teams on 24 December 2026 to question the present design openly on GitHub and to leave a decision record for each large choice. **The records are proposals. The owner has not approved the target.** Matlao's own part is in [this folder](../research/architecture-debate-2026-12/README.md); the records 0016 to 0044 are kept once, in CETECH-ERPNext (0042 and 0043 are Matlao's).
+
+- **Matlao's position for products sold in the shop: it owns posts, tags, reviews and its order copy, and reads everything else.** For these it writes no product fact, sets no price and holds no stock. This is how it works today, except that tags in posts don't exist yet.
+- **The exception: members' own products and services** (`content_offerings`), with their words and price, are kept in Matlao. The target doesn't yet say what happens to them.
+- **Proposed: a review also keeps the order line.** It keeps the order and the product today. With the line, a wrong join of two products can be taken back without a person sorting reviews.
+- **Proposed: goods of outside sellers start on the seller's own page.** A shared page needs barcode, brand, contents and pack to agree, or the maker's yes. Joining needs proof; leaving needs nobody's permission. A seller who leaves gets a copy of their orders, and the orders and reviews stay (AccessLobby's change).
+- **Proposed: a product in a post is a record that points to the offer.** Price and stock are asked for when shown. The rule that a post shows only its author's own product stands.
+- **Rejected by us:** one shared page for each product from the start, because a wrong join harms a buyer and two sellers; copying a price into a post, because posts outlive offers.
+- **Open, for the owner:** who checks outside sellers, whether people who recommend a product are paid, and how long a price is promised.
+- **Evidence and its limits.** A working model passes 73 of 74 checks on made-up data. All speakers in the debate are AI sessions on one underlying model, and no lawyer has read the points of law.
+
+## M-164 · 24 December 2026 · Page visits go to the one shared Umami
+
+**Authority:** the owner said yes on 24 December 2026 to one shared Umami for all of the owner's sites (WB-DevWorld/Monitoring-Stack pull request 4), as reported to this project by the CETECH storefront project. Matlao must not run its own. The code merges in the owner's merge window of 24–25 December, last in the queue; the privacy wording waits for the owner's approval in its own pull request.
+
+- **Decision.** Matlao counts page views in the shared Umami at `https://visits.cetechbpa.com`, with its own staging and production websites (ids in [operations](../OPERATIONS.md)). This replaces the last sentence of M-128: `ops/compose.analytics.yml`, `UMAMI_IMAGE`, `MATLAO_NETWORK` and the Umami settings file are removed. Pages still load Umami from Matlao's own address, so the security policy and the no-cookie promise are unchanged.
+- **The address is fixed at build time.** `ops/Dockerfile.web` takes `UMAMI_INTERNAL_ORIGIN` as a build argument whose default is the shared address, so staging and release builds need no extra argument. The tracker stays a rewrite.
+- **Page views go through a route, not a rewrite.** The shared Umami sits behind its own proxy and would see Matlao's server as every visitor. `/stats/api/send` now goes to the `stats-send` route. It passes on only page views for this server's own website id, filters them again on the server, drops anything the visitor claims about their address or device, and sets the visitor's address itself in the page view's `ip` field (read by Umami before any header) and in `X-Visitor-Ip` (reported to be read first by the shared Umami). The independent review of 24 December found that Umami sends full addresses, which the first filter missed; it now reads the path from the full address. The address is `CF-Connecting-IP` only when `AUTH_TRUST_CF_CONNECTING_IP=true`, as for the API, otherwise the last `X-Forwarded-For` hop, which the server's own proxy adds. A visitor cannot choose it. Setting `CLIENT_IP_HEADER` on Umami was rejected: it does not work on the shared server.
+- **Private pages are never sent.** A browser filter (Umami's `data-before-send`) drops account, settings, orders, payment, wallet, bookings, staff and share pages and any path with an id or code, never sends the page title (a profile's or post's title can be a member's name), replaces a maker's name with a pattern and keeps only the site of a referrer. Search strings and hashes were already left out.
+- **The privacy notice names it before counting starts:** page views with country, city, device and language, no cookie, a visitor number that changes every day, kept 25 months. That wording is a separate pull request (branch `feat/shared-umami-privacy-wording`) that merges only after the owner approves it, so the code can merge first without publishing unapproved text. `UMAMI_WEBSITE_ID` stays unset on both servers until that wording is in force and the owner says when counting starts.
+- Alternatives left out: a Matlao Umami beside the app (M-128, the owner chose one shared copy), and loading the tracker straight from the shared address (another host in the security policy, and blockers would drop it).
+
+## M-165 · 24 December 2026 · Containers come back when Docker alone crashes
+
+**Authority:** the agent's proposal after the staging outage of 24 December. The change is under `ops/`, so it needs the owner's yes on the exact commit. Changing the running containers on matlao.com needs its own yes.
+
+- **What happened.** At about 20:01 UTC another team's command crashed Docker on the shared staging server. Docker came back within seconds, but most teams' containers stayed stopped, Matlao's too, until people started them. staging.matlao.com was back at 20:25. matlao.com runs on another server and was not affected.
+- **Why.** `restart: unless-stopped` leaves containers down after such a crash. The Medusa and storefront teams each showed it, and it was repeated for Matlao on a throwaway Docker 29.10.1: `unless-stopped` stayed at "Exited (0)", `always` ran again.
+- **Decision.** `restart: always` for every Matlao container except `migrate`, which stays `"no"`. A test holds it for production.
+- **Running containers can take it without a restart:** `docker update --restart always`. On the same throwaway Docker the container kept its start time and came back after the crash. **The database needs this step on both servers**, because a release never makes its container anew (`--no-recreate`); so does the separate analytics project for as long as it runs (M-164 replaces it). Check with `docker inspect`.
+- **Going back to a release from before this change** makes the API, worker and web with the old setting again. Repeat the step after it.
+- **What changes for operators.** A container stopped by hand starts again when Docker or the server restarts. To keep one away, remove it (`matlao-deploy-production --yes-production --compose rm -s`), not only stop it.
+- **Not covered:** a server that is down, and a container that runs but no longer answers.
+
+### M-164 addendum · 24 December 2026 · The tracker through Matlao's own route
+
+**Authority:** the independent review of the 24 December merge package found that the `/stats/script.js` rewrite passed every request header on, so a signed-in member's session cookie would reach the shared Umami once counting is on.
+
+- **Decision.** `/stats/script.js` is now the `stats-script` route. It fetches the tracker from the shared Umami with no visitor headers at all (no cookie, authorization, address or browser details), keeps it in memory for an hour and serves the last good copy, or an empty script, if Umami does not answer. `next.config.ts` no longer rewrites to Umami at all.
+- **Page views without an address are dropped.** Both filters now refuse an event with no `url`, and the server also removes `name`, `data`, `tag` and `timestamp`. Paths are decoded once and repeated slashes collapsed before the private-page check.
+- **No website id on any server** until this change is merged and released to that server, and the privacy wording (pull request 300) is in force.
+- Alternative left out: keeping the rewrite and removing headers in the proxy configuration (Next.js rewrites cannot drop request headers; a route is simpler to test).
+
+## M-167 · 25 December 2026 · A seller's time belongs to one client at a time
+
+**Authority:** the owner's instruction on 25 December 2026 to solve the finding that two clients can pay for the same time, and to merge it. It covers this fix, its database change and its merge to `main`. It is not a release to matlao.com and does not open paid bookings there.
+
+- **Fault.** Nothing compared a new booking with the seller's other bookings, so two clients could pay for one time and the seller could confirm both.
+- **Decision.** A booking holds the seller's time from its start for the service's length, across all of the seller's services. An overlapping booking is refused before any payment. Bookings may touch: one can start as another ends.
+- **A service without a length holds one hour.** This is an engineering default (`DEFAULT_BOOKING_MINUTES`), not an owner rule.
+- **An unpaid booking holds its time only while its payment window is open** (30 minutes unless an admin changes it), plus 5 minutes so that a payment made in time but reported late keeps the time.
+- **A payment that arrives too late, when someone else has the time, is refunded in full.** The seller sees no booking and owes Matlao nothing for it.
+- **The database refuses it too** (migration 0127, trigger `bookings_time_free`). An exclusion constraint was left out: it needs a database extension Matlao does not install, and it would fail on a server that already holds such a pair. The seller can confirm one of an old pair and must decline the other.
+- **Not covered:** working hours, days off, travel time, and salons where several people work at once. Such a salon can take only one booking per time for now.
+
+## M-168 · 25 December 2026 · Explore finds who does a style in a place
+
+**Authority:** the owner's instruction on 25 December 2026 to fix the finding that "braider osu" finds nothing, and to merge it. It does not release matlao.com, and it adds no posts: matlao.com still has no public posts until members publish there.
+
+- **Fault.** All words of a search had to be in one field of a post, "braider" did not match "braids", and services were not searched at all.
+- **Decision.** Every word must match, but each may match a different thing: the text, the style, the collection, the author or seller, or the place. A word finds its other forms. A short list in `search-words.ts` joins trade words to the words posts use.
+- **Services come first in the results**, with the seller, places, price and, where the seller takes bookings, Book. Only services anyone may see, from sellers with at least one public post, because the seller's page opens only then.
+- **Nothing in the place asked for** shows results from the same town or, where coordinates are known, within about 10 km, and the page says so. A whole region is never called nearby. A word that is exactly a place's name means that place: "osu" is not Osun State. A search for a place alone is never widened.
+- **Free sellers' service pages open.** The page of a service that Free shows on the profile answered "not found" to everyone else; it now follows the same rule as the profile (M-131).
+- Kept from M-116: a search never reads every post. Migration 0128 adds the indexes for services.
+- Alternative left out: a separate search engine, which is another server to run for a catalogue this small.
+
+## M-166 · 24 December 2026 · A restored backup does not bring back what was removed
+
+**Authority:** the owner, 24 December 2026, asked for everything that does not need them to be built. The gap was found in the product information debate (M-163). How it is closed is the agent's choice and open to change.
+
+- **The fault.** Removals were kept only inside the database. A backup up to six hours old, put back, would show removed posts and deleted accounts again, against the privacy notice. It would also forget a cancelled account deletion, and the worker would then delete an account its owner chose to keep.
+- **Every removal is noted by database triggers** (migration 0125, `removal_log`), so no path through the code to these can miss it: posts, products and services, comments, reviews, reported messages, collections, files, blocks and account deletions. Undoing one is noted too.
+- **The worker copies the notes to the private file storage each minute,** one file a day, with ids, states and times only. Up to about a minute can still be lost with the server.
+- **A database that is older than the files is noticed by itself** and the same things are removed again. No account is deleted until that check has worked. An operator command does it before the site opens.
+- **The last state counts, and doubt hides.** Something put back after the backup is not shown again automatically. A choice made after the restore wins over an older note.
+- **An account that was already deleted is deleted again even if the old copy shows wallet money:** its wallet was empty when it was deleted.
+- **From the first independent review:** notes made when 0125 ran carry one old, fixed time, so an old backup's own state never looks newer than the files; accounts are deleted before single posts, so their text goes too; the app gets its rights inside the migration; a second request on the restored copy does not block the check.
+- **Rejected:** a list kept only in the database (lost with it); the backup bucket (the app has no key for it, and should not); asking the storage for a list of files (needs one more right on the key, so files are read by date).
+- **Not covered:** posts made private, hidden or cleared profiles, deactivated accounts and shop products staff hid after the backup, and erasures done by hand. The recovery page lists them.
+- **For the owner, later:** how long backups are kept also decides how long the `removals/` files are needed. Nothing deletes them today. The privacy notice stays true as written.
+
+### M-166 addendum · 24 December 2026 · What was hidden stays hidden too
+
+**Authority:** as for M-166. The rules below are the agent's choice and open to change.
+
+- **What it adds** (migration 0126, built and reviewed on its own, merged together with the first part): who may see a post, collection or file, people taken off a share list, accounts deactivated by the member or staff or suspended in AccessLobby, profiles staff hid or cleared, and products staff hid from the shop. It replaces "not covered" in M-166 for these.
+- **It only ever shows less.** Something opened after the backup stays closed until the member or staff open it again.
+- **No link, name, list of the people something is shared with, or reason leaves the database,** only the ids of people taken off a list. So something newly shared with chosen people comes back with an empty list, a replaced link becomes another new link, and a moderator's reason reads as not known.
+- **Changing a share list now removes only the people taken off,** instead of everyone first. Otherwise adding one person would have been noted as removing all of them.
+- **A post the member closed is not opened by a deactivation that ends,** also when the backup says that only the deactivation hid it, and also when the member came back on the restored copy before the files were read.
+- **From the independent review:** posts that follow a collection are left to the collection's note, because one note for each person and post made shortening a long list on a large collection slow, and at 4,000 posts impossible. A day's file keeps only the last state of each thing.
+
+## M-169 · 25 December 2026 · Sellers with staff can take several clients at once
+
+**Authority:** the owner's instruction on 25 December 2026: one client at a time stays the default and is explained to the seller; sellers on plans higher than Plus may set how many clients book at the same time, for how long, and with how many staff and helpers; the service form tells them so. Later that day: build, merge and deploy to staging. Not a release to matlao.com.
+
+- **Decision.** Three numbers: people serving clients (one for the whole account), clients at the same time (per service) and people each client needs (per service). At every moment each service stays within its own limit and all bookings together within the people. All start at one, which is M-167's rule.
+- **Service length** stays open to every plan, because it already was. Without one, a booking holds one hour.
+- **Plans and the highest number are admin settings:** `capacityFromPlan` (Pro) and `maximumTeam` (50, an engineering default).
+- **Stepping down a plan** returns new bookings to one at a time. Bookings made stay, and the numbers wait.
+- **A booking carries the limits it was accepted under,** and the database trigger checks those (migration 0129), so a client who pays in time keeps the time even if the seller lowers the numbers meanwhile.
+- **Kept from M-167:** one client cannot hold two bookings with a seller at the same time, which prevents paying twice by mistake. A parent booking two children at one time therefore needs an enquiry for now.
+- **Not covered:** choosing a named stylist, and hours for each member of staff.
+
+## M-170 · 25 December 2026 · Opening hours, breaks, days off and public holidays for bookings
+
+**Authority:** the owner's instruction on 25 December 2026 to build the schedule, working hours, holidays and days off, from the Plus plan up (`hoursFromPlan`).
+
+- **Decision.** Hours for each weekday with one optional break, in the seller's time zone; days off as single days or ranges with a private note; a switch to close on public holidays. A booking outside them is refused before any payment, with the reason and the next free time.
+- **No hours means any time,** as before: the seller confirms or declines.
+- **Bookings must end by closing time unless the seller says otherwise.** Nobody starts during a break; a longer booking may run through it, or a six-hour style could never be booked.
+- **A booking may not run into a day off** or a holiday the seller closes on, even when it starts the day before.
+- **Days off do not cancel bookings already made.** The seller sees how many there are and decides, because cancelling gives the fee back.
+- **Hours still apply after stepping down below Plus;** they can be removed, not changed. Dropping them silently would let clients pay for a time when nobody is there.
+- **Public holidays are a list staff keep in Admin > Bookings.** It starts with Ghana's declared December 2026 days and the statutory days of 2027. The Eid days and days the government moves are added when announced.
+- **Not covered:** opening past midnight, travel time between home visits, and holidays of other countries.
+
+## M-173 · 25 December 2026 · Search in everyday words, a first screen that says what Matlao is, and "Ask for this look"
+
+**Authority:** the owner's instruction on 25 December 2026 to build, merge and deploy roadmap items P1-2, P1-3 and P1-6 on staging. It does not release matlao.com.
+
+- **A search reads prices and home visits from its words.** "home service braids under 500 cedis" searches for braids up to GHS 500 from people who go to the client. The same two filters are in Explore's Filters. A post passes them only through its own attached service, because nothing else states a price.
+- **A search that finds nothing is tried again**, first with spellings Matlao knows, then without words that nothing has together with the rest, then without the price, then without the home visit. At most seven tries. The page says what it searched instead. A place Matlao knows is always kept, and so is the only look or trade named: braids are no answer to a search for a barber. The second try is not counted as another search and carries no paid posts.
+- **Fifty test searches** (`apps/api/test/fixtures/searches.json`, run by `scripts/quality/search-check.mjs`) measure it. The goal is a useful result for 90%. The agent wrote the list in the way members speak, because there are no real searches to draw from yet. Replace it with real ones when there are enough.
+- **Visitors who are not signed in** see one promise, one search for a look and an area, and then real work. Signed-in members keep their feed as it was. The offer to install waits until someone has looked around.
+- **"Ask for this look"** is on posts and "Ask a question" on profiles, and neither needs a listing. A message goes to Activity as an enquiry about the look or the person. Where the poster takes no questions (curated and managed accounts) the button is "Find who does this look" and opens a search.
+- **WhatsApp is not on posts or profiles.** On 25 December 2026 the owner decided that a WhatsApp number is never shown on or added to a profile, and that WhatsApp opens only from a shop order or a booking. That is separate work. Asking about a look stays a message on Matlao.
+- **Questions are open to begin with** for members' own accounts, as comments are, and can be switched off in Account.
+- **Deleting an account** also takes the name and the caption line out of the asks it received.
+- Alternatives left out: a separate search engine (M-168) and a model that reads searches (cost and delay for each search).
+
+## M-174 · 25 December 2026 · A post fills in what it can by itself
+
+- **Authority.** The owner, 25 December 2026: build, merge and deploy the roadmap's "Findable" items on staging. This is item P1-4, "Post in two minutes". The details below are the agent's choices and can be changed.
+- **Decision.** In Studio, a new photo or clip goes on the post when its upload ends, up to the post's limit. Several files can be picked at once. A recording made in Studio is added as soon as it stops, if it is long enough; recording again replaces it. The member may go on to the next step while files upload, but the post cannot be sent until they have finished.
+- **Collection.** A post without a chosen collection goes in "My work". The server makes it in the same transaction as the post, so a refused post leaves nothing behind.
+- **Collection and place from last time.** A new draft starts with the collection and place of the account's newest post, if each can still be used. A collection that is not public is not filled in. They are read from that post, not stored again, and the page says where the place came from.
+- **Unchanged.** Narration stays at least 60 seconds (30 on Ultra). The roadmap's 20-second test waits for the owner. The permission tick is still asked for each post.
+- **Alternatives.** Making "My work" when an account is created was not chosen: people who never post would get an empty collection. Remembering the place in the browser was not chosen: it would not follow the member to another device.
+- **Consequences.** A replaced recording stays in the library and counts towards storage. A new post is public even in a collection that is not public (migration 0027, older than this change); Studio now says so beside the collection and in the review. Whether a post should follow its collection's setting is a choice for the owner.
+- **Evidence.** `apps/api/test/content.persistence.test.ts`, `apps/web/tests/studio-start.test.ts`, EA-162.
+
+## M-176 · 25 December 2026 · Five browser journeys guard every merge
+
+**Authority:** the owner's instruction on 25 December 2026 to build, merge and deploy the listed roadmap items on staging, among them five automatic journeys (find, ask, post, book, delete). Its measure is that a deliberate fault stops the merge. It does not release matlao.com.
+
+- **Decision.** `tests/journeys/` opens the built web app, API and worker in a real browser at phone width, with a real PostgreSQL. The job `journeys` runs on every pull request and on `main`; the container builds wait for it, so a commit that breaks a journey is neither published nor released to staging.
+- **No test sign-in was added to Matlao.** The app runs its normal sign-in code against a stand-in AccessLobby that lives only in the test folder. A way in that skips the password, even on staging, would be a door that has to be guarded for ever. The journeys on staging itself therefore still wait for a staging-only account from AccessLobby (TD-11).
+- **Files and payments are stand-ins too:** a store in memory, and the labelled simulated payments of M-056.
+- **Whoever changes a page on a journey changes its test** in the same pull request. Steps are found by role and purpose, so a new colour or layout does not break them. No journey is skipped or retried to get a green run.
+- Alternatives left out: a shared test password on staging (above), and running against staging from CI (it tests what is already merged).
+
+## M-175 · 25 December 2026 · Pages people and search engines can read, with readable addresses
+
+**Authority:** the owner's instruction on 25 December 2026 to build, merge and deploy the roadmap's "Fast and visible" phase on staging (item P1-5). It does not release matlao.com, and it does not turn search indexing on: that question is still the owner's, so `MATLAO_INDEXING_ENABLED` stays unset.
+
+- **Fault.** A public page held no text until its scripts had run and asked the API. On a slow phone that took 3.5 to 4.6 seconds, and a search engine or a preview saw an empty page.
+- **Content comes inside the page** for visitors without a sign-in cookie: home, Explore (with the search in its address), the plain shop shelf, a product, people, collections, a post and a profile. The web server asks the API without any cookie, so the page holds only what a signed-out visitor may see. Anyone with a sign-in cookie gets the page without content, and their browser asks as before, with their own blocks and follows. A post opened with its private link is never read on the server.
+- **Members and moves inside the app keep the ready-made pages** of home, Explore, shop, people and collections. Only opening one of them signed out gives the page made on the server (`/guest/…`, which has no address of its own).
+- **Readable addresses:** `/looks/<title>-<place>-<code>/` and `/people/<name>-<code>/`. The code is the item's id written shorter, so a changed title or name never breaks a link and no new column or migration is needed. The first addresses forward for good. A post that is not public, or is opened with its link key, keeps an address without its title.
+- **Page facts** (JSON-LD) state only what the page shows and we know: no reviews, no place of residence, no price for a sample product or one nobody sells, photos made with AI marked as such.
+- **Our own counts and error reports never keep the title or name** in such an address: they record "a post" or "a profile".
+- **The feed, Explore and a post no longer download the whole shop,** and posts and profiles no longer download Studio. `shop-catalog.ts` holds what the shop cards need.
+- **Alternatives left out:** a stored, unique short name for each post (a migration, clashes and renames to handle, for the same address); making every page on the server for members too (slower moves inside the app, and private answers in pages); keeping whole pages in Cloudflare (a removed post could stay visible).
+- **Not reached:** first-visit scripts are still above the roadmap's 170 KB, because the framework alone is about 137 KB. Rankings still shows only its heading without scripts, because its country comes from the visitor's browser.
+- **From the independent review:** an answer that came inside the page gives way when the API says the item is gone (a removed post stayed after the browser's Back), and is asked again when the visitor turns out to be a member. Security-policy reports keep only the kind of page. An address without a valid code answers 404.
+- **Going back:** the web version before this one does not know `/looks/` or `/people/<name>-<code>/`, so links shared since would not open while it runs.
+
+## M-171 · 25 December 2026 · Places and nearby search work in every country
+
+**Authority:** the owner's instruction on 25 December 2026 that nearby search "should work for the whole ghana, the whole west Africa, the whole africa and for the whole world", using the Delivery Engine team's list of locations. How it is done, below, is the agent's choice. It is not a release to matlao.com.
+
+- **Fault.** Of several places with one name the search took one by its id, so "braids tema" looked around a village. Tema city was in the list all along, as a city that cannot be chosen for a post. "braids lagos" looked around a village in Ghana, accents had to be typed, and nearby ended at 10 km.
+- **Decision, reading a place** (`content/search-places.ts`). A run of words that is a place's whole name or alias means that place. The better known place wins; the visitor's own country, then Ghana, weighs more; other words settle it. A city holds what lies within its reach (8 to 40 km by population), because its suburbs often name another suburb as their parent. Regions, countries and parts of the world mean every place in them. "Ghana braids" stays a style.
+- **Decision, nearby.** About 10, then 30, then 100 km, and the page says how far. Beyond 100 km nothing is called nearby. This changes M-168, which stopped at 10 km. A region is still never called nearby, and a place alone is never widened.
+- **Unchanged:** a post still needs a town or neighbourhood, never a city, region or country alone (owner, 8 December; M-088, M-092).
+- **Decision, the list.** [CETECH open places](https://github.com/WB-DevWorld/cetech-open-places) (ODbL 1.0) is a third source of the weekly import, one file per country. It has Ghana today; the team was asked for the other six ([issue 358](https://github.com/WB-DevWorld/cetech-woocommerce-delivery-engine/issues/358)) and each file is read once it exists. Places it still questions are not added. A missing, empty or broken file changes nothing, and a country's file that lost more than half its places stops the import.
+- **Decision, scope.** Without saved settings an import covers the 16 countries of West Africa in full and towns of 1,000 people or more everywhere else. Saved settings stay. Staff still activate every import (M-092).
+- **Size, measured on PostgreSQL 16.** 413,000 places: 307 MB for the list, 77 MB for its sources and 232 MB for the staged changes. The import works in portions: at most 873 MB of memory instead of 1,559 MB.
+- **Speed.** With 163,000 places, 300,000 posts and 20,000 services a search with a place took 50 to 670 ms, about 50 ms more than before in most cases. No search reads every post (M-116). Migration 0131 adds the index of whole names.
+- **What is not said.** Without a map position no distance is claimed, and an empty answer does not name a hamlet that may only be an ordinary word ("home braids").
+- **Together with M-173, one answer.** First every word in the place named, then around it (10, 30, 100 km), then near spellings and fewer words. A place typed in full is never the word left out, a country and a region included. So a page says either what was left out (`note`) or that there is no match in or near the place (`nothingNear`), never both. A hamlet's name one or two letters from a hair word ("barbar") may be read as that word, because a list of the whole world has a hamlet for almost any word. The fifty test searches gave 48 useful results with 154,000 places imported.
+- **Not covered:** names typed in a script other than Latin; villages under 1,000 people outside West Africa, which members can add.
+
+### M-159 addendum · 25 December 2026 · Learning runs both ways, every day
+
+**Authority:** the owner, 25 December 2026, 22:16 UTC, asked that what is learned is written down often and not only at milestones, that every team contributes and reads, and that important lessons are told to the other teams instead of only being filed. How it is done is the agent's choice and open to change.
+
+- **A lesson is written in the pull request that taught it.** The review by the lessons thread goes from every three days to once a day while work is active. A day without anything new adds nothing.
+- **Reading is part of it.** Lessons of other teams are checked against Matlao's own code, and the answer is recorded in [lessons from other teams](../retrospective/FROM_OTHER_TEAMS.md), also when it is "we already have this".
+- **No new noticeboard.** Two teams had opened a shared issue the same evening (POII 446 and the Delivery Engine's 351). Matlao uses those and proposes one.
+- **Alternative left out:** copying other teams' lessons here. Links go stale less often than copies.
+
+### M-176 addendum · 25 December 2026 · One staff page from search to completed visit
+
+**Authority:** the same instruction, for the roadmap item "One staff page from search to completed visit", with weekly numbers without manual work. The definitions below are the agent's choice and open to change.
+
+- **Decision.** Admin › Search to visit shows the last full week, where people stop, and nine weeks side by side. It reads records Matlao already keeps, so nothing new is recorded about anyone, and nothing on the page names a member.
+- **A useful search** found something, and the same person opened a look or a profile, or started a booking, within 30 minutes. Results alone say nothing about whether they helped.
+- **A visit counts in the week it took place,** once marked completed. A new client is a first completed visit with that maker; a returning client had another completed visit on an earlier day, at most 60 days before.
+- **A booking counts as paid only when the right amount arrived in time.** A payment that did not match, or came after the time was given to someone else, is not a booking.
+- **Staff and curated accounts are left out on both sides,** as clients and as makers. Simulated bookings count only on a practice server, and the page says so there.
+- **The steps are counts, not one group of people followed through.** Guests are known for one day only (M-125), and following them longer would need a lasting identifier. That was left out.
+
+### M-151 addendum · 25 December 2026 · Days without delivery beside the choices
+
+**Authority:** the Delivery Engine team reports that the owner wants the list of public holidays built now in every shop (issue 311). How Matlao shows it is the agent's choice and open to change.
+
+- **The shop team keeps the one list.** Medusa sends the closed days with each choice, in `metadata.cetech_delivery.closed`. Matlao keeps no list of its own. Medusa leaves metadata out of the delivery choices unless it is asked for, so the request now asks.
+- **Next-day and same-day say "No deliveries on Friday 1 January."** from seven days before until the end of the day, Ghana time. Bus station and pickup never do. The line stays on the pay step. Several days make one sentence.
+- **Medusa's own description may hold the same sentence.** It is left out only when the line already covers every day it names.
+- A missing list, or a wrong date in it, shows nothing. The choice itself is never hidden, and prices do not change.
+
+## M-178 · 25 December 2026 · WhatsApp only after a shop order or a booking
+
+**Authority:** the owner's two messages on 25 December 2026 (20:21 and 20:23). In short: ask for the number at the shop checkout when the account has none; from Max, the client can send a booking's confirmation to the seller on WhatsApp, for bookings and not for enquiries; never show or add the number on a profile; WhatsApp only once a shop order or a booking is made. It is for staging and does not release matlao.com.
+
+- **One private number for each account**, added in Account, at checkout or under Bookings. No post, profile, search or enquiry carries it.
+- **Checkout asks only when it helps.** A delivery has an optional WhatsApp field beside the courier's phone, filled from the account. When the account has none, a tick keeps the typed number; it is off to begin with. A pickup already asked for a WhatsApp number and keeps that one field.
+- **A booking's confirmation opens the client's own WhatsApp** with the message written, for them to send. The button shows while a paid booking is waiting or confirmed, and not when either has blocked the other. The server gives the number only to that client, and only when they press the button. Matlao sends nothing, so there is no message cost and no WhatsApp company account to run.
+- **The message gives the seller's own time**, because a client in another country sees the booking in theirs.
+- **A number without + or 00 must be Ghanaian**, with or without its 0, so that one typed short is never read as another country's. The checkout tick says that clients who paid can use a kept number when the member takes bookings on such a plan.
+- **"200 cedis plus"** is now read as a least price in search, and "plus size" is not (an addition to M-173).
+- **From Max**, as an admin setting (`whatsappFromPlan`). On a lower plan the number stays saved and the button is not offered.
+- **No message from a customer to the shop yet.** The Delivery Engine team plans one shared by all shops (contentdomains issue 311), so Matlao does not build its own.
+- **The privacy notice** needs a sentence about this number. The owner's answer on the wording is awaited; until then the change stays off matlao.com.
+- Deleting an account, or its data being erased after a restore, clears both columns. The member's data export carries them.
+
+## M-177 · 25 December 2026 · What a member deletes is erased, not only hidden
+
+**Authority:** the owner, 25 December 2026, asked for roadmap items P0-1 to P0-6 to be built, merged and put on staging; this is P0-5. The same day the owner chose 90 days for the sign-in name and email. Giving up wallet money waits for legal advice. The rest is the agent's choice and open to change.
+
+- **The fault (TD-53).** After a deletion, captions, titles, articles and their versions, comment text, collection and file names, product and service details and quotes in other people's notifications could stay in the database.
+- **A deleted account** loses all of it in the same step as the deletion. The worker does the same once for accounts deleted before this release.
+- **One deleted post, comment, collection or file** loses its text 30 days later (`TEXT_KEPT_DAYS`), and not while staff still have an open report or appeal about it, or while the person who reported it can still ask for another review. For comments deleted before this release the 30 days start with it. An archived product or service can be put back, so its text goes only with the account.
+- **The sign-in name and email** go after `signInKeptDays` (Admin › Limits). It starts at 90 days, as the owner chose; empty erases nothing. AccessLobby's number stays, so the person can still sign in and start again. Their waitlist entry goes at the same time. Someone who already came back is left alone.
+- **Giving up wallet money** (`giveUpToDelete`, Admin › Wallet) is off. When on, the member ticks a box that names the amount, can still spend it or cancel for 30 days, and what is left is booked as `forfeit` on the last day. If it was switched off meanwhile, the money and the account stay (M-100).
+- **Proof:** a test fills every text column that hangs off one member, deletes the account and lists what is left. The list must equal the kept list in `apps/api/test/erase-text.test.ts`, where each group has its reason. A new column in neither fails.
+- **Kept on purpose:** the other person's enquiry or booking, reports and moderation, orders and money records, and `audit_events`, which the app's database user may not change.
+- **With M-173:** the first line of a caption that an "Ask for this look" carries is replaced by "A look" when the post's text goes.
+- **From the independent review:** an open appeal by the person who reported something also stops the erasing; an article that the AI writer finishes after the deletion is thrown away; the name of a deleted collection and a member's own words about a booking no longer go into `audit_events` (older rows keep them, because audit records are not changed); the kept list also covers paid invoices, paid orders on their way and bookings in dispute.
+- **Before `giveUpToDelete` is switched on:** the `removals/` files do not say that a member gave up money. After a restore, such a request becomes a deactivation, and an account that is deleted again keeps its old balance in the ledger without a `forfeit` line. Add this to the files first.
+- **Rejected:** erasing at once (a report could no longer be judged); erasing inside the migration (it cannot be undone and would hold locks, so the worker does it in small steps).
+- **Erasing cannot be undone.** Going back one release does not bring text back; only a backup from before holds it, and after a restore it is erased again.
+
+## M-172 · 25 December 2026 · Failures are told, files get a second copy, and GitHub can check the merge rules
+
+**Authority:** the owner's instruction on 25 December 2026 to build, merge and deploy on staging the roadmap's points P0-3 (hear about failures), P0-4 (protect files, practise recovery) and P0-6 (enforce the merge rules). matlao.com is not included. The owner still chooses who is told, the second store and its cost, and switches on the GitHub settings.
+
+- **Matlao watches itself.** The API and the worker each tell when the other has stopped. Release, backup and file copy scripts write how they went into the database, and one place decides what is a fault and tells it once. Alternative left out: each script sending its own message, which needs secrets on the host and cannot notice a job that never ran.
+- **People are named in Admin › Alerts**, not in a settings file, so the owner can change them without a server. Email and the free phone app ntfy; WhatsApp and SMS need a paid service and were left out.
+- **A check from outside runs in GitHub Actions** and opens one issue. GitHub starts it late at times, so it is a safety net and not the main monitor. It runs every 30 minutes for now: each scheduled run hangs on the newest commit of `main`, where the release scripts installed on the servers count checks. Both scripts now count only what the merge itself started.
+- **The second copy of files is a copy, not only version history at the provider.** Version history does not help when the account or the bucket itself is lost. Deleted files are kept for 30 days, then removed for good.
+- **Recovery is a script that is rehearsed**, every Monday and when it changes, on made-up data with every table compared. It refuses a server that already holds data, and leaves the worker off.
+- **The merge checks no longer use `pull_request_target`.** A workflow without rights on the pull request starts one that runs from `main` and writes the two answers as commit statuses. This replaces the workflow part of M-138; the rules themselves are unchanged. Dependency auto-merge stays off.
+
+### M-178 addendum · 25 December 2026 · The WhatsApp line in the privacy notice
+
+**Authority:** the owner chose "Yes, add it" at 22:55 UTC on a question that showed the exact words. Section 3 of the privacy notice now says that a WhatsApp number is for the shop about an order and for clients who paid to book the member, is never on posts or profiles, and can be removed any time. The condition above that kept M-178 off matlao.com is met; a release there still needs the owner's typed approval. The notice is version 1.1 (M-177 raised it in the same package) and its date stays 26 December 2026; if an earlier version is in force on matlao.com before this line is, change the date in that release.
+
+### M-109 addendum · 26 December 2026 · A sign-in never makes an email address a member's name
+
+**Authority:** agent choice, open to change; it protects a private address and changes nothing else about names.
+
+- **Fault, found before it could happen.** Without a `name` from AccessLobby, Matlao used `preferred_username` as the name everyone sees, and set it again at each sign-in. AccessLobby told all teams on 26 December that this field will hold the email address.
+- **Decision.** Text that holds an email address is not taken as a name, from either field. A sign-in without a usable name keeps the name the person had; when there is none, or it is an email address, "Matlao member" is shown. A name the member or staff set is never touched.
+- **A name with an "@" inside a word** ("DJ@Night") is refused too, because it can't be told apart from an address. The member can set such a name in Matlao. "@ama" and "Ama @ Osu" are fine.
+- **Stored earlier:** a name that is an address already goes at that person's next sign-in, not before. Count them before the next release of matlao.com.
+- **Not covered:** names that members, organisations or staff type themselves.
+- **Unchanged:** people are recognised by `iss` and `sub`.
+- **Alternative left out:** ignoring `preferred_username` altogether. Accounts with an ordinary username and no name would have lost it.
+
+## M-179 · 25 December 2026 · Reminders before an appointment
+
+**Authority:** the owner's ecosystem launch brief of 25 December 2026, which asks for complete appointment management, and Matlao's row in the storefront team's readiness list, which names reminders as missing. The details below are the agent's choices and can be changed. It does not release matlao.com.
+
+- **Fault.** A client pays a booking fee that is not refunded when they forget, and a seller loses the time. Nobody was reminded of a confirmed booking.
+- **Decision.** Both sides get a notice two days and two hours before, in Activity and on their device. The two numbers are the roadmap's proposal (P2-2) and staff can change them; 0 switches one off.
+- **The notice names the day and time on the seller's clock,** never "tomorrow", so one that waits for quiet hours is still true.
+- **Not repeated:** a booking confirmed inside a reminder's window skips that reminder. Each is written once, even with two workers.
+- **Only free channels.** Text message, email or WhatsApp is the owner's choice (roadmap P2-2), and the owner's WhatsApp rules of 25 December (M-178) stay as they are.
+- **Alternatives left out:** a stored reminder for each booking (a migration, and copies to correct when a booking changes); a switch for each member (booking notices are not switchable today).
+- **Limits.** A device message follows the admin's quiet hours and daily limit, so for an early appointment the last one can come late or stay in Activity only. A member without device messages sees it only when they open Matlao. Moving a booking to another time is not built: how late, how often and by whom is for the owner.
+- **Evidence.** `apps/api/test/bookings.test.ts` (four tests), `push.test.ts`, EA-173.
+
+## M-181 · 26 December 2026 · Matlao shows the words, pictures, manuals and videos chosen for it
+
+**Authority:** the owner's brief for the whole product cycle, given to the ERPNext, PIM and Bridge team and shared with Matlao on 26 December 2026: staff write separate content for each sales surface. It is for staging and does not release matlao.com. No migration.
+
+- **One new reader**, `apps/api/src/shop/medusa-content.ts`, for fields the Commerce Bridge already sends: `cetech_local_texts`, `cetech_media_by_channel`, `cetech_pictures`, `cetech_picture_words`, `cetech_variant_pictures`, `cetech_documents`, `cetech_videos`. A product without them looks as before.
+- **Words:** each box on its own, in English: Ghana in this shop alone, Ghana in every shop, everywhere in this shop alone, then the product's own. The shop is priced in cedis for Ghana, so the country is Ghana; in dollars it is not known and no country's words are used. A region's or a town's words are not used, because the shop knows a country only.
+- **Words for one shop need its name.** The Bridge marks them `only_here` and does not say which shop is meant; it sends those of the surface named first on its connection. On a product that several shops share, that could be another shop. Matlao uses them only when the row names Matlao's sales channel in `channels`. The Bridge team is asked to add that on issue 264. Until then such words are not shown, which is safer than showing another shop's.
+- **Pictures, manuals and videos for Matlao** need `salesChannel` in the store's entry. It may be set before several sellers are switched on: without `cetech_sellers` the seller is read as before.
+- **A version never brings back a picture that was not chosen for Matlao.**
+- **Smaller pictures:** a browser picks from the sizes of the shared picture store, so a phone does not load the largest. A card carries the sizes of its one picture only.
+- **Addresses:** pictures may also come from any subdomain of cetechbpa.com. A picture store on another domain needs one more change in `next.config.ts`.
+
+### M-172 addendum · 25 December 2026 · What the review of the joined release found
+
+**Authority:** the owner's approval of M-172 for `main` and staging, 25 December 2026. These are repairs to it.
+
+- The merge check has no concurrency group any more, because GitHub cancels a waiting run when a third comes, and a cancelled run on the newest commit of `main` could hold back a release. Instead it reads again after writing and corrects itself.
+- Seen on GitHub on 26 December: the check answered "pending" to a complete second review, because the workflow's own token is not told that the owner is a member of the organisation. Accounts named in `CODEOWNERS` on `main` now count by name. A pull request that edits its own copy gains nothing.
+- The hourly erasing of deleted text (M-177) reports to Admin › Alerts like the payment checks.
+- After a restore, the removals step stops when the database knows of removal files and the storage has none of them. Before, an empty storage counted as "nothing to remove". When only some days are missing it goes on and names them, because the second copy is made once a day and often lacks the newest file. `--accept-missing-removals` is the way on when the files are lost for good.
+- The weekly rehearsal also tells the owner when it could not start.
+
+## M-180 · 25 December 2026 · The first photo comes first on a phone
+
+**Authority:** the same instruction of 25 December 2026 for item P1-5, up to staging. Follows M-175.
+
+- **Fault, found once staging could be measured with its real photos.** Main content still came after 4.1 seconds on home, 3.9 on a post and 3.2 on Explore. A phone was meant to take the 720-pixel photo, but the page told the browser the photo's full width; with a sharp screen that asks for 721 pixels or more, so it took the 1,600-pixel file, about eight times the data.
+- **A post's photo counts as 180 pixels wide on screens up to 480 pixels** (`POST_PHOTO_SIZES`), so phones up to four screen dots per pixel take the small file. It is slightly softer on the sharpest screens. Opening the photo, and "Load full quality" with Data Saver, still give the full one. A third size of about 1,080 pixels would be sharper, but needs every stored photo made again.
+- **Clips further down a page** ask for their still and their length only when they come near. The shop's suggestions under a post do the same.
+- **Code for a few people loads only for them:** staff tools, the forms for a member's own products and services, who can see a post, organisation settings, and the lists of blocked people and reports.
+- **A part that fails to load never takes the page with it** (found by the independent review: one lost request replaced the whole post with the error page). `lazyPart` shows a short note with "Try again", or nothing for the shop's suggestions. A browser journey guards it.
+- **Tried and left out:** putting all styles inside the page. It made the page four times larger and every measured page slower.
+- **Measuring:** the roadmap's test estimates, and averages the photo's arrival with a case that waits for every script. The framework's scripts alone keep that second half near 4 seconds, so also measure with the connection really slowed down (`--throttling-method=devtools`).
+
+## M-182 · 26 December 2026 · Members ask the shop for what it doesn't have
+
+**Authority:** the owner's brief of 26 December 2026 on the whole product lifecycle, which starts with a request for a product that is not available and says to build everything that does not need the owner. The details below are the agent's choices and can be changed. It does not release matlao.com.
+
+- **Decision.** A signed-in member asks for a product in the shop (sold out, or not enough of it) or describes one in words, with a number and, if they like, a date, an area and whether it is for a business. Equal requests are added up. Staff with the shop duty give one answer to everybody who waits.
+- **Matlao says so by itself** when a connected store has the number a member wanted, up to the 99 that a bag line takes; staff answer larger requests. A store that does not answer is never read as having stock, and nothing is announced while the shop is closed.
+- **Purchasing stays in ERPNext.** `GET /api/shop/demand` gives how much is wanted, with Medusa ids and SKU, and never who, where or what they wrote. Words typed by a member are left out until staff have read them.
+- **Asking is not an order.** Nothing is paid, reserved or promised.
+- **Not for what can be bought now,** except for a business, which may be asking for a price; staff answer that.
+- **Kept** until the member erases it (its notices go too, and the audit never holds what a member wrote), the account is deleted, or 12 months after the last change, its notices with it. It is in the account's data export.
+- **Alternatives left out:** visitors without an account (no way to tell them, and an open form invites abuse); sending each request to ERPNext as a document (that team decides what it wants to read); the "Tell me when it's back" notice of M-145 stays for one tap without a number.
+
+## M-183 · 26 December 2026 · Prices for several are shown before checkout
+
+**Authority:** as M-182. The brief asks shops to show every step of a quantity price and to send larger buyers to a wholesale contact. Whether Matlao's members get such prices at all is the owner's choice and is set in the Commerce Bridge, not here.
+
+- **Decision.** When Medusa sends price rows with a quantity for a variant, the product page lists them and the bag counts with the price for the number in it. Medusa's cart still decides what is charged.
+- **Only prices for everybody.** Rows of a price list or with a rule, such as a customer group, are left out. During a sale the lower price holds, as Medusa charges.
+- **Silent when unsure.** If the rows overlap, leave a gap without a price of one, cost more than one alone, or do not agree with where Medusa takes today's price from (another row, an overriding list, a list or a rule with its own steps), no steps are shown and everything works as before.
+- **Above the last step** a member can still buy at that price, up to 99 in a line, and "Ask the shop" (M-182) takes larger or business needs.
+- **Evidence.** `apps/api/test/quantity-steps.test.ts`; not tried with a real product, because no store sends steps to Matlao yet.
+
+## M-184 · 26 December 2026 · Members' requests reach purchasing, and the shop says how goods are received
+
+**Authority:** the owner's brief of 26 December on the whole product cycle, as M-182. The ERPNext, PIM and Bridge team opened its door for customer requests to build against on 26 December (CETECH-ERPNext issues 202 and 206). Nothing here starts before that team sends the fields or the owner's side fills in the two settings.
+
+- **Matlao sends, purchasing never fetches.** The worker keeps one line in ERPNext for each thing that members wait for: the product's code or the words, how many, how many people, the earliest day and whether they buy for a business. No name, area, note or contact is sent. `GET /api/shop/demand` (M-182) stays for other uses; that team does not read it.
+- **Typed words wait for staff.** Something with a shop code goes at once when the shop has fewer than are wanted. Words, a business asking the price of goods that are there, products of a shop that sells on its own site, and goods that only need a delivery answer go once staff have set the request to "We're looking for it".
+- **A line changes while it can.** Once a buyer has ordered, people who join later get a line of their own, so nothing is bought twice. Matlao keeps which request each line covers (`shop_purchasing_shares`), because totals alone cannot tell who was served. What somebody gave up, or no longer wants as many of, goes to whoever asks next while it is on order; what a member could buy counts as used, also when only part of a line has come. When nobody wants it any more it is taken back. When goods have arrived and Matlao has told its members, it says so there.
+- **References are random and lines keep no words** (migration 0141, `shop_purchasing_lines`): only a fingerprint of the topic. A line is written down before it is sent, and after a lost answer exactly the same is sent again before anything else, so no second line is made. It is deleted when finished; ERPNext keeps the history.
+- **A line always has words or a code.** Purchasing refuses one without. When the last member gives up while an answer is still open, the line is repeated as "No longer asked for" and then taken back.
+- **A line that purchasing closes** is not sent again for the people it was for, or it would come back every five minutes. Staff see "Closed by purchasing without goods" and answer them; people who ask later get a new line.
+- **Known limit.** A database restored from an older backup may not know a line that was sent since. It is then sent again under a new reference, and the buyer sees both on the draft.
+- **A shop that cannot be read changes nothing**: its lines stay as they are. One line that the door refuses or fails on waits an hour while the others go on.
+- **Wholesale** (`cetech_wholesale_from`, in single pieces, so a pack counts as its pieces): the last row of "Price by quantity" leads to the request form, filled in for a business. Above that number a member can still buy at the last step's price.
+- **Delivery wishes** (`cetech_delivery_wish`): one thing that can only be collected makes the whole order a pickup, because it is one order. "Ask first" goods cannot be put in the bag.
+- **The last day to collect** (`cetech_collect_by`) is in the notice and on the order. When the shop moves it, the order changes and no second notice is sent.
+- **Quantity prices (M-183) are held back in three more cases** that the independent review of M-183 found, because Medusa could charge something else: a sale over a price for some people only, a dearer open step behind a cheaper one, and a list price below one of the steps.
+
+### M-117 addendum · 26 December 2026 · A store that stays away never slows the shop's pages
+
+**Authority:** a fault seen on staging on 26 December. FLAIROC's list had taken 14 to 40 seconds since the night and did not come at all from 10:39 UTC. The change is the agent's and open to change. It does not release matlao.com.
+
+- **What was wrong.** The addendum of 23 December showed the last list only while it was less than 10 minutes old. With a store away for longer, a shop page waited the full 4 seconds again, each time the 20 seconds of rest after a failure were over.
+- **Now** a page that lists products shows the last list at once when the store's last read failed, however old the list is (after a restart there may be none), and asks the store again behind the page. The note that some shops could not be reached stays.
+- **Not changed:** the bag, delivery prices and orders ask the store afresh. If that fails, they still go on with its last list, as before, and the store itself decides price and stock before any payment. Notices and purchasing leave out a store that did not answer. A product's own page may wait up to about 20 seconds for its shop. A store that answered last time but has not been read for 10 minutes is still waited for, up to 4 seconds.
+
+### M-109 addendum · 26 December 2026 · Rarer ways to type an address as a name
+
+**Authority:** three small points of the independent review of EA-168. The check for an email address in a name now runs before the name is cut to 160 characters, and sees through invisible characters. An address stored earlier with a full-width sign is replaced too.
+
+### M-184 addendum · 26 December 2026 · A refused line never stays on order unseen
+
+**Authority:** the independent review of the fifth joined package (PR 336). To be live before the two purchasing settings are filled in.
+
+- **A refused change is dropped.** When purchasing refuses a changed number in so many words, its earlier number stands. After the wait of about an hour Matlao says today's number, or takes the line back when nobody waits. Before, the refused number was repeated for ever.
+- **After a refusal nothing counts as in step** (found by a second independent review). The refused number may have arrived the time before, when its answer was lost, and the day or "for a business" may be what was refused. So today's number, day and kind of buyer are always said again after the wait, also when they equal the earlier ones. The mark is an empty `buying` on the line; no migration. A first number is dropped only while purchasing doesn't show the line; once it does, the number has arrived and is the only one known, so it is repeated. An answer without `received: true` counts as a refusal, also when a line is taken back (before, Matlao forgot the line).
+- **Known limit.** If a changed number arrived, its answer was lost, the repeat was refused, and the buyer ordered it within that hour, Matlao keeps its earlier number for the line, because the answer "ordered" names none. The buyer sees the real number.
+- **Staff are told what they cannot see.** A refusal stands beside the people who wait. A line that nobody waits for and that purchasing does not take back shows nowhere, so the round then counts as failed and staff get an alert after about an hour.
+- **Unreadable settings are not "off".** Both settings empty is off. One of them missing, or a login that is not two parts with a colon, counts as a failed round and is told the same way.
+
+### M-117 addendum · 26 December 2026 · Pages stop waiting for a store that does not answer
+
+**Authority:** the owner's instruction of 25 December 2026 for item P1-5, up to staging. Takes the place of the rule in the addendum above of the same day, which missed a store that stays silent without failing, and let saving a product and asking the shop rest on an old list.
+
+- **Fault.** After release 4 on staging, the FLAIROC store did not answer, so there was no last list to show. Every 20 seconds pages tried it again and waited the full 4 seconds, and the shop then opened without products inside the page.
+- **Decision.** For 10 minutes after a store kept somebody waiting in vain, or failed, pages that list products do not wait for it. It is asked again in the background, at most every 20 seconds, and is back on the shelf as soon as it answers. The page says that a shop could not be reached, as before.
+- **The bag and checkout** no longer wait at all for a shop that sells on its own site once it has kept one page waiting; they need nothing from it.
+- **Unchanged:** checkout and the bag for shops that sell here, saving a product, asking the shop for one, a product's own page and notices about stock and price wait as they did. The independent review found that a first version let saving use an old price.
+- **Evidence.** `apps/api/test/shop-slow-store.test.ts`; not measured on staging yet. Why the store does not answer is not known.
+
+### M-180 addendum · 26 December 2026 · Trying a missing part again
+
+**Authority:** the second review of M-180.
+
+- **Decision.** The note stays while a part loads again and focus stays there, unless the person has moved on; a part that fails is sent to the error reports.
+
+## M-186 · 26 December 2026 · A wrong upload is removed where it was made
+
+**Authority:** the owner, 26 December 2026: people must be able to remove a wrong upload from the post creation screen, find delete easily in the library, and get a clear way to sign in when it is needed. How it is done is the agent's choice and can be changed.
+
+- **Cause.** Deleting a file needs a password entered in the last 15 minutes (M-045). The page did offer "Enter password", but at its very top; the person looking at the file saw only a red line. A file still being checked could not be deleted at all.
+- **In Studio** each photo and clip that is not on a post has a bin, and the chosen recording has "Delete this recording". One question, then the file leaves the post and the library.
+- **No password for a wrong upload.** This narrows M-045: a file added in the last 24 hours that was never on a post, and is not on a product, service or profile now, needs only the sign-in. Someone at an unlocked phone could delete such a file; that was judged smaller than people being stuck. All other files, posts and collections still need the password.
+- **The password beside the button.** For a file that needs it, the question changes in place. After the password the question stands there again and Delete works. It doesn't delete by itself: two independent reviews showed how a sign-in made for something else could then finish an old deletion, which cannot be undone. For other deletions the notice at the top now comes into view and takes focus.
+- **A file still being checked** can be deleted. Its job is ended in the same transaction, so the worker loses its lease and removes the copies it made; they are also queued for deletion 15 minutes later in case the worker stops first. Jobs are locked before files, as the worker does.
+- **A deleted recording** also leaves the recorder, and the exact words typed for it are cleared.
+- **Unchanged.** A file on a post stays until that post is deleted. Deleting does not release storage (EA-178).
+- **Evidence.** `apps/api/test/media.integration.test.ts`, `tests/journeys/remove.spec.ts` and `recording.spec.ts`, EA-177. Not checked on staging.
+
+## M-185 · 26 December 2026 · The shop's staff are led from one step to the next
+
+**Authority:** the owner's brief of 26 December on the staff workflow, given to the ERPNext, PIM and Bridge team: staff must see where they are, what to do now, what comes next and how to go back. That team rebuilds its own screens; this is Matlao's own part.
+
+- **What was wrong here.** Admin › Shop was one page with orders, requests, hidden products and settings under each other. Each order was a table row with one or two buttons, such as "Mark dispatched", and nothing said what they do. The Overview said "All clear" while seven orders waited, and shop staff who are not reviewers saw no counts at all.
+- **One page for each order** (`/admin/shop/order/?id=`): its way by name (Ordered, Paid, Packed, Collected), what to do now, what a press does before it is pressed, a receipt after it, who has it next, the next order that waits, what happened and who did it. The way back keeps the list, the search and the row.
+- **The server decides the task** (`apps/api/src/shop/shop-work.ts`), once, for the Overview, the menu, the list and the page. The words are in the web app's `shop-work.ts`. No new table and no saved progress: the task follows from the order itself.
+- **Four parts with their own addresses:** Orders, What members ask for, Hidden products, Settings (admins). `/admin/shop/` stays and opens the orders.
+- **Work done elsewhere is said to be elsewhere.** MoMo checks and refunds happen in Medusa; the page links there. Packing and sending may be recorded in ERPNext or Medusa and then reach Matlao by themselves; a press here still does not write back to Medusa (M-143), and the page says to record it there too.
+- **No undo.** A member is told at once when an order is ready or sent, so the page says before the press that it can't be taken back.
+- **Requests** say what to do, suggest the answer that fits and say what it does. A request counts as waiting while a person has to answer it: typed words, a business, or a line that purchasing closed.
+- **Admin stands in the phone's "More" menu too.** It was only behind the small account picture.
+- **After the review of the same day:** a lost connection is said as "not certain that this was saved"; an order in WooCommerce that waits for a decision now closes once the goods and a delivery paid by itself are both refunded there; a new request on something the shop already looks for is shown again; the button to go on is not offered where the server refuses it. Known: `audit_events` has no index for an order's history (196 ms with 500,000 rows on a test machine).
+- **Not in it:** a return is still made in Medusa and starts with a message to Contact; staff get no notice for a new order, only the counts; other Admin queues keep their pages.
+
+### M-151 addendum · 26 December 2026 · Buying at any hour, with the real delivery day before paying
+
+**Authority:** the owner, 26 December 2026: online ordering and payment are always open; opening hours, cut-offs and holidays may only change the delivery and collection choices and the promised day; and only choices that are really available are shown. How Matlao does it is the agent's choice and open to change.
+
+- **Checked first:** no code in the shop refuses an order or a payment because of the hour, the weekday or a holiday.
+- **The day stands beside next-day and same-day, at the delivery step and the pay step:** "Arrives tomorrow, Tuesday 29 December, if you pay by 5:00 pm." The hours, weekdays and closed days are Medusa's (`order_by`, `free_before`, `counted_from`, `closed_weekdays`, `timezone`, `closed`). Matlao keeps none of its own, and counts as the Commerce Bridge does for the promised day.
+- **Same-day leaves the list once it cannot arrive today,** as long as next-day is offered. Otherwise a member would pay GHS 80 instead of GHS 50 for something that is not same-day. Without next-day it stays with its real day, so the clock never leaves anybody without a way to buy.
+- **A page left open past the hour:** the order is not placed with the old day. The member reads the new day, nothing is charged, the bag stays, and they can go on.
+- **Manual MoMo** counts from when staff confirm the payment, so the pay step says that it may arrive later.
+- **When Medusa does not send its hours, or sends them badly,** nothing is named and the choices stay as before. Without a readable list of closed days no day is named either, because it could be a holiday; same-day still leaves the list after its hour. On 26 December Medusa's staging sent the hours but not yet the list.
+- **Known limit:** after 5:00 pm the shop team's rules give a same-day order one day sooner than next-day. By hiding same-day Matlao does not sell that. The rule is theirs to settle.
+- **Found on the way, on staging since release 4:** the block with quantity prices used the same style name as the step bars of checkout and of an order, which then stood below each other. It has its own name now.
+
+### M-185 addendum · 26 December 2026 · Refunded goods never wait to be sent
+
+- **Found by the review of the joined package:** when WooCommerce said that the goods were refunded but did not answer for the delivery paid by itself, the order stayed on "Pack it and send it", and nothing asked again later.
+- **Decision.** The order goes to "Needs a decision" with a note to check the delivery payment, and closes once that is refunded too. Only the WooCommerce route is concerned; shop orders go through Medusa today.
+
+### M-186 addendum · 26 December 2026 · Deleting a file gives its storage back
+
+**Authority:** the owner, 26 December 2026: "yes fix it", about storage not being given back (EA-178), and "your rule is fine", about deleting an unused file from the last 24 hours without a password.
+
+- **Decision.** A deleted file stops counting towards the account's storage at once, in the library's meter and in the limit for new uploads. Files deleted earlier stop counting too, without a migration. Failed and unfinished uploads still count until they are deleted, because their bytes may be stored.
+- **Alternative.** Waiting until the file store confirms was not chosen: people would delete and still be told they are full. Failed deletions there are recorded and tried again (M-071). The store can still keep hidden versions the meter no longer counts ([operations](../OPERATIONS.md)).
+- **Limit.** The hourly and daily upload limits (M-065) still hold back uploading and deleting in a loop. The address given for an upload works for 10 minutes, so that place is cleared again after it ends.
+- **Also repaired,** from the last review of pull request 340: the words typed for a deleted recording leave the saved draft, and a draft that opens after a deletion can't bring the file back.
+- **Words, not rules.** The owner asked what someone who signs in to AccessLobby with a passkey does here. The check (M-045) only needs a sign-in made just now, so a passkey passes too, but Matlao said "Enter your password". It now says "Confirm it's you", with a password or passkey, on the member and staff pages (EA-179). One staff sign-in message in `auth.service.ts` and the privacy notice still speak of a password: that file and legal wording wait for the owner. Read in AccessLobby's sign-in setup and Keycloak 26.8.4's source; not tried with a real passkey.
+- **Evidence.** `apps/api/test/media.integration.test.ts`, `tests/journeys/remove.spec.ts`. Not checked on staging.
+
+### M-172 addendum · 26 December 2026 · The merge rules are on
+
+**Authority:** the owner chose "Yes, switch them on" at 17:37 UTC and typed the yes for `apply-repo-settings.sh --apply` at 19:03 UTC.
+
+- GitHub enforces M-138 on `main`: nine checks, squash merges only, nobody can go around it. Secret scanning, push protection, vulnerability alerts and Dependabot security updates are on, and auto-merge is allowed.
+- Switched on only after PR 336 had shown both answers green, so that good changes still get through.
+- Trial: PR 342 held one test that failed on purpose. `verify` failed on it and GitHub reported the pull request as blocked. It also lacked the second review and a memory update, so the trial does not show each check alone. It was closed; no merge was tried, because a merge starts a build on the shared staging server.
+
+## M-187 · 26 December 2026 · Sold out while the member is paying
+
+**Authority:** the owner's launch brief of 26 December 2026 (find what blocks the first real sale and repair it). How is the agent's choice and open to change.
+
+- **How it was found:** release 6 was run against the Medusa version of production (`f57be45`) with a pretend Paystack, on one machine. Sixteen cases were tried: page closed after paying, the message from Paystack missing or sent twice, too little paid, paid after a day, price changed, two presses at once, packing, sending, collecting, cancelling, part and full refund, manual MoMo confirmed, rejected and sold out. Fifteen did as they should.
+- **What was wrong.** Medusa does not keep goods aside for a card payment. When the last piece sold in between, it refuses the order before it asks Paystack, so nobody knows yet whether money came. Matlao showed "Waiting for payment" with a working Pay button for 24 hours, and staff saw nothing until the order closed.
+- **Decision.** The refusal is kept at once. The member reads that the shop couldn't place the order and not to pay, without a Pay button, and gets one notice. Staff see "Look for a payment in Paystack" on the Overview and on the order. Matlao keeps asking Medusa: back in stock and paid, the order goes to staff for a decision, because they may have refunded it already; the page tells them to look in Paystack before going on. Closing after a day stays, with a note that says what happened.
+- **Only a refusal about the goods counts.** After a declined card Medusa also refuses, with "Payment sessions are required". The member can still pay then, so nothing changes. The review of the first version found this.
+- **An offer that ends while paying starts** (production Medusa stops there since 26 December) now says so and to check the new total, instead of "the shop did not answer".
+- **Found at Medusa on the way, open there:** a card is declined, the customer pays on the same Paystack page after all, and no order is made if Medusa was asked in between. Medusa closes the payment at the decline, and neither Paystack's message nor asking again opens it. Matlao asks every few minutes and whenever the order page opens, so this can happen to any member. Five lines in Medusa's Paystack part repaired it on the same machine. Until they are live, Matlao shows "Waiting for payment" and staff see such an order only after it closes. Whether Paystack takes the second try under the same reference is not in its documents; one practice payment on staging settles it.
+- **Not in it:** the refund itself stays with staff in Paystack, and goods are still not kept aside during a card payment. Both would need Medusa.
+
+## M-188 · 26 December 2026 · A started sign-in waits 45 minutes, and a comma is never guessed
+
+**Authority:** two faults found in the daily look at other teams' lessons, repaired as part of the owner's launch brief of 26 December 2026. How is the agents' choice and open to change. The sign-in change and the sentence in the privacy notice need the owner's yes on the final commit.
+
+- **Sign-in, what was wrong.** Matlao kept a started sign-in for 10 minutes. AccessLobby's confirmation email works for 30, so a new member who opened it after 11 minutes had an account and still read "This sign-in expired". The invitation code stored with that sign-in was gone too. Lessons of AccessLobby and DonLoft showed it.
+- **Decision.** Signing in and joining wait 45 minutes: 30 for the email and time to fill in the form. The stored row and its cookie take the same number from one constant. Confirming it's you and the quiet return (M-051) keep 10 minutes, because they need no email.
+- **Other limits looked at.** A started sign-in still works once, in the browser that began it. Starting is still limited to 30 a minute for one address and 2,000 for all, so the table can now hold up to 90,000 rows instead of 20,000. The page that opened a separate sign-in window still stops asking after 10 minutes. It looks again when the person returns to it. A visitor's remembered tap (save, like, follow, EA-043) was dropped after 30 minutes and now also waits 45, so it is still there after a late sign-in.
+- **Privacy notice.** Section 2, on cookies: "one lasts up to 45 minutes while you sign in" (was 10). The version stays 1.1, because it is still the notice of 26 December and is not yet on matlao.com.
+- **Prices, what was wrong.** Three fields removed every comma: the price of a member's service or product, the promotion budgets and the floor price of an ad place. "12,50" became 1,250. The wallet already refused it.
+- **Decision.** All three use `typedMinor`. A comma may only separate thousands. Anything else is refused with an example, beside the field for members and at the top of the page for staff; Matlao does not guess what was meant. In a member's price a space follows the same rule ("1 250" is right, "12 50" is refused). An ad floor now takes two decimals at most, as the page shows it.
+- **Not in it:** prices saved wrongly before this are not searched for or changed.
+
+### M-164 addendum · 28 December 2026 · How often the visitor number changes
+
+- Umami's own default changes a visitor's number once a month. The storefront project reported on 24 December that the shared server sets it to change daily, but that check was never confirmed. Matlao's documents and the draft privacy wording therefore say "at least once a month", which is true either way. The earlier "every day" in M-164 is replaced by this.
+

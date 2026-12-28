@@ -30,7 +30,7 @@ const REASONS = {
   session_ended: {
     title: "Your sign-in ended.",
     body: "AccessLobby ended this sign-in before Matlao could open. Nothing was changed on your account.",
-    steps: ["Sign in again with your password."],
+    steps: ["Sign in again."],
   },
   refused: {
     title: "We couldn’t sign you in to Matlao.",

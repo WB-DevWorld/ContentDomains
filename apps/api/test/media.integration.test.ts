@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { S3Client } from '@aws-sdk/client-s3';
-import { NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { HttpException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { DEFAULT_PLAN_SETTINGS } from '../dist/billing/plan-settings.js';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { MediaService } from '../dist/media.js';
@@ -56,7 +56,10 @@ test('media custody, private source authorization, retained quotas and worker fe
     },
     requireFreshAccount: async (req: any) => { freshReads++; return auth.requireAccount(req); },
     assertMutation: async (req: any) => auth.requireAccount(req),
-    assertRecentPassword: async (req: any) => auth.requireAccount(req),
+    assertRecentPassword: async (req: any) => {
+      if (req.passwordOld) throw new HttpException({ message: 'Password', error: 'reauth_required' }, 403);
+      return auth.requireAccount(req);
+    },
   };
   const media = new MediaService(database as any, auth as any);
   const req = (accountId?: string) => ({ accountId, headers: {} } as any);
@@ -233,6 +236,68 @@ test('media custody, private source authorization, retained quotas and worker fe
     } finally {
       storage.restore();
     }
+  });
+
+  await t.test('a wrong upload goes with the sign-in alone; an older or used file still needs the password (M-186)', async () => {
+    const owner = await account(), stranger = await account();
+    const storage = storageFixture();
+    const needsPassword = (error: any) => error.getStatus() === 403 && error.getResponse().error === 'reauth_required';
+    const old = (id: string) => ({ ...req(id), passwordOld: true });
+    try {
+      const fresh = await asset(owner);
+      await assert.rejects(media.remove(old(stranger), fresh), needsPassword);
+      assert.deepEqual(await media.remove(old(owner), fresh), { deleted: true });
+      const aged = await asset(owner);
+      await db.query("UPDATE media_assets SET created_at=now()-interval '25 hours' WHERE id=$1", [aged]);
+      const portrait = await asset(owner);
+      await db.query('UPDATE accounts SET portrait_asset_id=$2 WHERE id=$1', [owner, portrait]);
+      const photo = await asset(owner), narration = await asset(owner, { kind: 'audio' });
+      const was = await post(owner, narration, [photo], 'published', 'public');
+      await db.query("UPDATE posts SET status='deleted' WHERE id=$1", [was.id]);
+      assert.deepEqual((await media.list(req(owner))).items.filter((item: any) => item.usedElsewhere).map((item: any) => item.id), [portrait]);
+      for (const id of [aged, portrait, photo, narration]) {
+        await assert.rejects(media.remove(old(owner), id), needsPassword);
+        assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [id])).rows[0].status, 'ready');
+      }
+      assert.deepEqual(await media.remove(req(owner), aged), { deleted: true });
+    } finally { storage.restore(); }
+  });
+  await t.test('a deleted file gives its storage back at once, and leaves nothing in the draft (EA-178)', async () => {
+    const owner = await account();
+    const storage = storageFixture();
+    const upload = (byteLength: number) => media.begin(req(owner), { kind: 'image', fileName: 'next.png', contentType: 'image/png', byteLength });
+    try {
+      const photo = await asset(owner, { bytes: 60 }), narration = await asset(owner, { kind: 'audio', bytes: 40 });
+      await db.query(`INSERT INTO post_drafts(account_id,generation,version,narration_asset_id,media_ids,details) VALUES($1,$2,1,$3,$4,'{"transcript":"Its words","title":"Kept"}')`, [owner, randomUUID(), narration, [photo]]);
+      assert.equal((await media.usage(req(owner))).usedBytes, 100);
+      await assert.rejects(upload(1), /storage allowance/);
+      await media.remove(req(owner), narration);
+      assert.equal((await media.usage(req(owner))).usedBytes, 60);
+      await assert.rejects(upload(41), /storage allowance/);
+      assert.ok((await upload(40)).id);
+      const draft = (await db.query('SELECT narration_asset_id,media_ids,details FROM post_drafts WHERE account_id=$1', [owner])).rows[0];
+      assert.deepEqual(draft, { narration_asset_id: null, media_ids: [photo], details: { title: 'Kept' } });
+      // A late upload to the address that was given out is cleared after the address ends.
+      assert.equal((await db.query('SELECT count(*)::int AS n FROM storage_deletions d JOIN media_assets m ON m.upload_key=d.object_key WHERE d.object_key=$1 AND d.next_at>m.upload_expires_at', ['incoming/' + owner + '/' + narration])).rows[0].n, 1);
+    } finally { storage.restore(); }
+  });
+  await t.test('a file can be deleted while it is still being checked, and the worker loses its lease (M-186)', async () => {
+    const owner = await account(), stranger = await account();
+    const storage = storageFixture();
+    try {
+      const photo = await asset(owner, { status: 'processing' });
+      const running = await job('process-media', { assetId: photo });
+      await assert.rejects(media.remove(req(stranger), photo), NotFoundException);
+      assert.equal((await db.query('SELECT status FROM jobs WHERE id=$1', [running.id])).rows[0].status, 'running');
+      assert.deepEqual(await media.remove(req(owner), photo), { deleted: true });
+      await assert.rejects(withJobLease(database as any, running as any, async () => assert.fail('the lease must be gone')), LostJobLease);
+      assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [photo])).rows[0].status, 'deleted');
+      // The copies that worker may have made are removed later even if it stops now.
+      assert.deepEqual((await db.query('SELECT object_key FROM storage_deletions WHERE object_key LIKE $1 ORDER BY 1', ['%' + running.lease_token + '%'])).rows.map((row: any) => row.object_key),
+        ['-og.jpg', '-sm.webp', '.webp'].map(end => `rendered/${owner}/${photo}/${running.lease_token}${end}`));
+      const waiting = await asset(owner, { status: 'pending' });
+      await assert.rejects(media.remove(req(owner), waiting), /not finished uploading/);
+    } finally { storage.restore(); }
   });
 
   await t.test('failed and expired reservations remain charged while their objects may be retained', async () => {
@@ -451,6 +516,48 @@ test('media custody, private source authorization, retained quotas and worker fe
       assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='small-rendition' AND payload->>'assetId'=$1", [upload])).rows[0].n, 1);
       await makeSmallRendition(database as any, await job('small-rendition', { assetId: upload }));
       assert.equal((await db.query('SELECT small_width FROM media_assets WHERE id=$1', [upload])).rows[0].small_width, SMALL_WIDTH);
+    } finally { mock.mock.restore(); }
+  });
+
+  await t.test('every size of a photo keeps the "made with AI" mark and nothing else of its metadata (M-162)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'matlao-test-'));
+    const plain = join(dir, 'plain.jpg');
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x7a4b3a:s=1800x1200', '-frames:v', '1', '-pix_fmt', 'yuvj420p', '-c:v', 'mjpeg', '-y', plain]);
+    const jpeg = await readFile(plain);
+    const xmp = (type: string) => Buffer.from(`http://ns.adobe.com/xap/1.0/\0<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" xmlns:dc="http://purl.org/dc/elements/1.1/" dc:creator="PRIVATE-NAME" Iptc4xmpExt:City="PRIVATE-PLACE" Iptc4xmpExt:DigitalSourceType="http://cv.iptc.org/newscodes/digitalsourcetype/${type}"/></rdf:RDF></x:xmpmeta>`, 'latin1');
+    const withXmp = (type: string) => { const data = xmp(type), head = Buffer.from([0xff, 0xe1, 0, 0]); head.writeUInt16BE(data.length + 2, 2); return Buffer.concat([jpeg.subarray(0, 2), head, data, jpeg.subarray(2)]); };
+    const MARK = 'digitalsourcetype/trainedAlgorithmicMedia';
+    let source: Buffer = jpeg;
+    const put = new Map<string, Buffer>();
+    const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => {
+      const name = command.constructor.name, input = command.input;
+      if (name === 'GetObjectCommand') { const bytes = input.Key.startsWith('originals/') ? source : put.get(input.Key)!; return { Body: { transformToByteArray: async () => new Uint8Array(bytes) } }; }
+      if (name === 'PutObjectCommand') { put.set(input.Key, Buffer.from(input.Body)); return {}; }
+      return {};
+    });
+    const process = async (bytes: Buffer, origin: string) => {
+      source = bytes; put.clear();
+      const owner = await account(), upload = await asset(owner, { status: 'uploaded', bytes: bytes.byteLength });
+      await db.query('UPDATE media_assets SET derivative_key=NULL,source=$2 WHERE id=$1', [upload, origin]);
+      await processMedia(database as any, await job('process-media', { assetId: upload }));
+      assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [upload])).rows[0].status, 'ready');
+      assert.equal(put.size, 3, 'large, small and link-preview copies');
+      return { upload, copies: [...put.values()].map(copy => copy.toString('latin1')) };
+    };
+    try {
+      const marked = await process(withXmp('trainedAlgorithmicMedia'), 'upload');
+      for (const copy of marked.copies) { assert.ok(copy.includes(MARK)); assert.ok(!copy.includes('PRIVATE')); }
+      // A photo Matlao made itself says so although the provider's file does not.
+      for (const copy of (await process(jpeg, 'ai_generated')).copies) assert.ok(copy.includes(MARK));
+      // A camera photo gains nothing and loses everything, as before.
+      for (const copy of (await process(withXmp('digitalCapture'), 'upload')).copies) { assert.ok(!copy.includes('digitalsourcetype')); assert.ok(!copy.includes('PRIVATE')); }
+      // Copies made later from a marked size keep the mark too.
+      const later = await process(withXmp('trainedAlgorithmicMedia'), 'upload');
+      await db.query('UPDATE media_assets SET share_key=NULL,small_key=NULL WHERE id=$1', [later.upload]);
+      await makeSmallRendition(database as any, await job('small-rendition', { assetId: later.upload }));
+      await makeShareRendition(database as any, await job('share-rendition', { assetId: later.upload }));
+      const keys: any = (await db.query('SELECT small_key,share_key FROM media_assets WHERE id=$1', [later.upload])).rows[0];
+      for (const key of [keys.small_key, keys.share_key]) assert.ok(put.get(key)!.toString('latin1').includes(MARK));
     } finally { mock.mock.restore(); }
   });
 

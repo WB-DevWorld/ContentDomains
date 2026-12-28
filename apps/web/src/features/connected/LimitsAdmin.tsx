@@ -25,7 +25,44 @@ function Limits() {
   return <div className="ct-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Limits</h1><p>How often one account may do each thing. Over a limit, members see “You’re doing that a lot. Please try again in a few minutes.” and never the numbers. Staff accounts are exempt. Windows are fixed: each minute, each hour and each day (UTC).</p></div></header>
     {page.loading && !page.data ? <Loading text="Opening limits…" /> : page.error ? <Problem message={page.error} retry={page.reload} /> : page.data && <LimitsForm data={page.data} canEdit={session?.capabilities.platformSettings === true} onSaved={page.reload} />}
+    <DeletedAccounts canEdit={session?.capabilities.platformSettings === true} />
   </div>;
+}
+
+// Deleted accounts (M-177): how long the sign-in name and email stay after an account is deleted.
+type DeletionPage = { settings: { signInKeptDays: number | null }; stillNamed: number };
+
+function DeletedAccounts({ canEdit }: { canEdit: boolean }) {
+  const { session } = useSession();
+  const page = useResource<DeletionPage>("/api/admin/deletion-settings", session?.user.id ?? "public");
+  return <section aria-labelledby="deleted-accounts">
+    <h2 id="deleted-accounts">Deleted accounts</h2>
+    {page.loading && !page.data ? <Loading text="Opening deleted accounts…" /> : page.error ? <Problem message={page.error} retry={page.reload} /> : page.data && <DeletedAccountsForm data={page.data} canEdit={canEdit} onSaved={page.reload} />}
+  </section>;
+}
+
+function DeletedAccountsForm({ data, canEdit, onSaved }: { data: DeletionPage; canEdit: boolean; onSaved: () => void }) {
+  const { session } = useSession();
+  const saved = data.settings.signInKeptDays;
+  const [days, setDays] = useState<number | null>(saved);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [done, setDone] = useState("");
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!session || busy || days === saved) return;
+    setBusy(true); setIssue(""); setDone("");
+    try { await api("/api/admin/deletion-settings", { method: "PUT", csrfToken: session.csrfToken, body: { signInKeptDays: days } }); setDone("Saved."); onSaved(); }
+    catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <form onSubmit={event => void save(event)} className="ct-featured-settings">
+    <div className="ct-admin-toolbar"><label className="ct-field">Keep the sign-in name and email for (days)<input type="number" min={1} max={3650} inputMode="numeric" placeholder="Not set" value={days ?? ""} disabled={!canEdit || busy} onChange={event => setDays(parseLimitInput(event.target.value))} /></label></div>
+    <p className="ct-admin-meta">Counted from the day the account is deleted. After that Matlao keeps only the AccessLobby number, so the person can still sign in and start again. Erasing can’t be undone. The privacy notice says 90 days: change it too if you change this. An empty box erases nothing. {data.stillNamed.toLocaleString()} deleted {data.stillNamed === 1 ? "account still has" : "accounts still have"} a name or email.</p>
+    {canEdit && <button className="ct-button" type="submit" disabled={busy || days === saved}>{busy ? "Saving…" : "Save"}</button>}
+    {done && <p role="status">{done}</p>}
+    {issue && <p role="alert">{issue}</p>}
+  </form>;
 }
 
 function LimitsForm({ data, canEdit, onSaved }: { data: Page; canEdit: boolean; onSaved: () => void }) {
@@ -70,7 +107,7 @@ function LimitsForm({ data, canEdit, onSaved }: { data: Page; canEdit: boolean; 
       <label className="ct-field">New account for (hours)<input type="number" min={0} max={720} value={draft.newAccountHours} disabled={!canEdit} onChange={event => setDraft(current => ({ ...current, newAccountHours: Number(event.target.value) }))} /></label>
       <label className="ct-field">AI articles per account per day<input type="number" min={1} max={1000} placeholder="No limit" value={draft.aiArticlesPerDay ?? ""} disabled={!canEdit} onChange={event => setDraft(current => ({ ...current, aiArticlesPerDay: parseLimitInput(event.target.value) }))} /></label>
     </div>
-    <p className="ct-admin-meta">An empty box means no limit for that window. New accounts never get more than established ones: the lower number applies. Over the AI article limit, the post still goes live and its article is written the next day (UTC); staff-requested articles and curated accounts are not limited. The monthly AI budget is set in <Link href="/admin/settings/ai/">AI and costs</Link>. “Accounts today” counts accounts that did each thing today (UTC), where a daily limit is set. {canEdit ? "Saving asks for your password again if you haven’t entered it recently, and is recorded under your name." : "Only admins can change these."}</p>
+    <p className="ct-admin-meta">An empty box means no limit for that window. New accounts never get more than established ones: the lower number applies. Over the AI article limit, the post still goes live and its article is written the next day (UTC); staff-requested articles and curated accounts are not limited. The monthly AI budget is set in <Link href="/admin/settings/ai/">AI and costs</Link>. “Accounts today” counts accounts that did each thing today (UTC), where a daily limit is set. {canEdit ? "Saving asks you to confirm it’s you if you haven’t done so recently, and is recorded under your name." : "Only admins can change these."}</p>
     {canEdit && <button className="ct-button" type="submit" disabled={busy || !dirty}>{busy ? "Saving…" : "Save limits"}</button>}
     {canEdit && dirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setDraft(data.settings)}>Undo changes</button>}
     {canEdit && <button className="ct-button ct-button-soft" type="button" onClick={() => setDraft(data.defaults)}>Use the defaults</button>}

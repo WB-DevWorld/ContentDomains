@@ -1,9 +1,9 @@
 "use client";
 import { useState } from "react";
 import { BillingNameField, type useBillingName } from "./BillingName";
-import { money } from "./Shop";
+import { money } from "./shop-catalog";
 import { Problem } from "./Shell";
-import { CHECKOUT_STEPS, placeLine, type CheckoutOptions, type CheckoutStep, type DeliveryChoice, type DeliveryDetails, type MissingPart } from "./shop-delivery";
+import { CHECKOUT_STEPS, inWords, placeLine, type CheckoutOptions, type CheckoutStep, type DeliveryChoice, type DeliveryDetails, type MissingPart } from "./shop-delivery";
 
 /** Where the member is in checkout. Finished steps can be opened again; the ones ahead cannot be skipped to. */
 export function CheckoutSteps({ at, go }: { at: CheckoutStep; go: (step: CheckoutStep) => void }) {
@@ -16,12 +16,13 @@ export function CheckoutSteps({ at, go }: { at: CheckoutStep; go: (step: Checkou
 }
 
 /** What was settled on the delivery step, with the way back to it. */
-export function DeliveryChosen({ choice, details, change }: { choice: DeliveryChoice; details: DeliveryDetails; change: () => void }) {
+export function DeliveryChosen({ choice, details, byMomo, change }: { choice: DeliveryChoice; details: DeliveryDetails; /** Staff check this payment, and the day counts from then. */ byMomo: boolean; change: () => void }) {
   const station = choice.kind === "station", pickup = choice.kind === "pickup";
   const place = pickup ? details.phone.trim() ? `WhatsApp ${details.phone}` : ""
     : placeLine({ method: "delivery", area: station ? details.town : details.area, address: station ? details.station : details.address, phone: details.phone, deliveryOption: station ? { code: "delivery-station", name: choice.title } : null });
+  const whatsapp = pickup ? "" : details.whatsapp?.trim();
   return <section className="shp-chosen" aria-label="Delivery">
-    <div><strong>{choice.title}</strong>{place && <span>{place}</span>}{choice.description && <small>{choice.description}</small>}</div>
+    <div><strong>{choice.title}</strong>{place && <span>{place}</span>}{whatsapp && <span>WhatsApp {whatsapp}</span>}{choice.arrives && <span>{choice.arrives}{byMomo && " The shop has to check a MoMo payment first, so it may arrive later."}</span>}{choice.notice && <small className="shp-closed">{choice.notice}</small>}{choice.description && <small>{choice.description}</small>}</div>
     <button type="button" className="ms-linkish" onClick={change} aria-label="Change delivery">Change</button>
   </section>;
 }
@@ -34,14 +35,15 @@ export function DeliveryChoices({ currency, options, value, onChange, busy, erro
       : !options.options.length ? <p role="status">Delivery and pickup aren’t offered for these items right now. Your bag is kept.</p>
       : options.options.map(option => <label key={option.code}>
         <input type="radio" name="delivery-choice" value={option.code} checked={value === option.code} onChange={() => onChange(option.code)} />
-        <span><span className="shp-choice-head"><strong>{option.title}</strong><b>{option.price ? money(option.price, currency) : "Free"}</b></span>{value === option.code && option.description && <small>{option.description}</small>}</span>
+        <span><span className="shp-choice-head"><strong>{option.title}</strong><b>{option.price ? money(option.price, currency) : "Free"}</b></span>{option.arrives && <small className="shp-arrives">{option.arrives}</small>}{option.notice && <small className="shp-closed">{option.notice}</small>}{value === option.code && option.description && <small>{option.description}</small>}</span>
       </label>)}
+    {Boolean(options?.pickupOnly?.length) && <p className="ms-fine">{inWords(options!.pickupOnly!)} can only be collected, so this whole order is a pickup. For delivery of the rest, order it separately.</p>}
     {options && busy && <p role="status" className="ms-fine">Updating prices…</p>}
   </fieldset>;
 }
 
 /** Only what the chosen way needs. */
-export function DeliveryFields({ choice, details, change, areas, missing }: { choice: DeliveryChoice; details: DeliveryDetails; change: (next: Partial<DeliveryDetails>) => void; areas: string[]; /** Set once the member has tried to go on. */ missing: MissingPart | null }) {
+export function DeliveryFields({ choice, details, change, areas, missing, askToKeep }: { /** The account has no WhatsApp number yet (M-178). */ askToKeep: boolean; choice: DeliveryChoice; details: DeliveryDetails; change: (next: Partial<DeliveryDetails>) => void; areas: string[]; /** Set once the member has tried to go on. */ missing: MissingPart | null }) {
   const pickup = choice.kind === "pickup"; const station = choice.kind === "station";
   const wrong = (field: MissingPart["field"]) => missing?.field === field;
   /** The help under a field, or what to put right in its place. */
@@ -75,6 +77,13 @@ export function DeliveryFields({ choice, details, change, areas, missing }: { ch
       <input required={!pickup} type="tel" inputMode="tel" {...marks("phone", true)} autoComplete="tel" value={details.phone} maxLength={20} placeholder="024 123 4567" onChange={event => change({ phone: event.target.value })} />
       {hint("phone", pickup ? "The shop confirms your pickup there. We tell you here too." : station ? "The station calls you when the goods are with them." : "Only the shop and its courier use it, for this order.")}
     </label>
+    {!pickup && <label>WhatsApp number (optional)
+      <input type="tel" inputMode="tel" {...marks("whatsapp", true)} autoComplete="tel" value={details.whatsapp ?? ""} maxLength={40} placeholder="024 123 4567" onChange={event => change({ whatsapp: event.target.value })} />
+      {hint("whatsapp", "The shop can write to you there about this order.")}
+    </label>}
+    {askToKeep && (pickup ? details.phone : details.whatsapp ?? "").trim() !== "" && <label className="ct-check">
+      <input type="checkbox" checked={details.keepWhatsapp ?? false} onChange={event => change({ keepWhatsapp: event.target.checked })} /><span>Keep this number in my account. It is never on my posts or profile. If I take bookings on a plan that includes it, clients who paid to book me can use it too.</span>
+    </label>}
   </div>;
 }
 

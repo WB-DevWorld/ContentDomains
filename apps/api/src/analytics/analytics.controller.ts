@@ -5,12 +5,13 @@ import { installSourceKey } from '../content/install.controller.js';
 import { clientAddress, trustCloudflareClientIp } from '../content/client-address.js';
 import { AnalyticsEvents, type Visitor } from './analytics-events.js';
 import { InsightsService } from './insights.js';
+import { SearchToVisitService } from './search-to-visit.js';
 
 // Analytics (M-125): the browser view beacon, a member's own insights and the admin
 // insights page. Routes sit under the global /api prefix.
 @Controller()
 export class AnalyticsController {
-  constructor(private readonly events: AnalyticsEvents, private readonly insights: InsightsService, private readonly auth: AuthService) {}
+  constructor(private readonly events: AnalyticsEvents, private readonly insights: InsightsService, private readonly path: SearchToVisitService, private readonly auth: AuthService) {}
 
   /** The signed-in account when there is one; guests and any sign-in problem count as a guest. */
   static async visitor(auth: AuthService, events: AnalyticsEvents, request: Request): Promise<Visitor> {
@@ -45,5 +46,10 @@ export class AnalyticsController {
   @Get('admin/insights')
   async admin(@Req() request: Request, @Query('days') days?: string) {
     return this.insights.admin(await this.auth.requireFreshAccount(request), days);
+  }
+
+  @Get('admin/search-to-visit')
+  async searchToVisit(@Req() request: Request) {
+    return this.path.report(await this.auth.requireFreshAccount(request));
   }
 }

@@ -42,7 +42,7 @@ A short guide to the choices that shape Matlao: what was chosen, what else was p
 | --- | --- | --- | --- |
 | Staging releases the newest passing `main` by itself, after a backup | Releases by hand | **Keep, and add alerts** | M-038, M-039 |
 | Production only on the owner's typed approval of one commit | Automatic production releases | **Keep** through the pilot | M-139 |
-| Agents merge after checks and a second review, except money, sign-in, migrations and delivery | The owner approves everything, or nothing | **Right idea, not fully switched on.** The GitHub rules that enforce it are not applied, and auto-merge is off | M-138, [delivery](../DELIVERY.md) |
+| Agents merge after checks and a second review, except money, sign-in, migrations and delivery | The owner approves everything, or nothing | **Right idea, enforced by GitHub since 26 December 2026** | M-138, [delivery](../DELIVERY.md) |
 | Production on an existing shared server, as a separate project | A new server | **Fine for a pilot.** It ties Matlao's maintenance to other apps, as the launch showed | M-121 |
 | Matlao's own event record, with small tools around it | A large analytics stack | **Keep.** Start with questions somebody will act on | M-125, M-128 |
 

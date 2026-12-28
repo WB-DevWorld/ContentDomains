@@ -59,6 +59,15 @@ export function withoutSponsored<T extends { id: string }>(items: T[], sponsored
   return ids.size ? items.filter(item => !ids.has(item.id)) : items;
 }
 
+/**
+ * What Explore shows. A paid result never stands alone (M-132), so when every match is a paid one,
+ * the same posts are ordinary results: nobody is told that nothing was found, and nobody pays.
+ */
+export function exploreResults<S extends { post: { id: string } }>(items: S["post"][], slots: S[]): { organic: S["post"][]; sponsored: S[] } {
+  const organic = withoutSponsored(items, slots.map(slot => slot.post.id));
+  return organic.length || !slots.length ? { organic, sponsored: slots } : { organic: slots.map(slot => slot.post), sponsored: [] };
+}
+
 /** Whether a slot was at least `percent` visible in a foreground, non-prerendered tab. */
 export function viewable(ratio: number, percent: number, hidden: boolean, prerendering = false): boolean {
   return !hidden && !prerendering && ratio * 100 >= percent;

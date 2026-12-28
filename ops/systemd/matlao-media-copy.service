@@ -1,0 +1,14 @@
+[Unit]
+Description=Second copy of Matlao members' files (staging)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Environment=MATLAO_DEPLOY_CONF=/etc/matlao/deploy.conf
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+ExecStart=/usr/local/sbin/matlao-media-copy
+StandardOutput=append:/var/log/matlao-media-copy.log
+StandardError=append:/var/log/matlao-media-copy.log

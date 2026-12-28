@@ -4,19 +4,23 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
+import { shopProductPath } from "./page-paths";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { useStillHere, useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
-import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product } from "./Shop";
+import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product, type ShopLink } from "./shop-catalog";
 import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, type Choice } from "./shop-helpers";
 import ProductReviews from "./ProductReviews";
 import { CompareProduct, isCompareMessage } from "./ShopCompare";
 import LengthGuide from "./LengthGuide";
 import ShopGallery from "./ShopGallery";
 import ShopLooks from "./ShopLooks";
+import { conditionOf, factGroups, factsFor, perUnit } from "./shop-facts";
+import { priceAt, shownSteps, stepWords } from "./shop-steps";
+import { requestPath } from "./shop-requests";
 import { chooseCurrency, useShopCurrency, withCurrency } from "./shop-currency";
-import { RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopToast, useGuestBag, useGuestBagMove } from "./ShopParts";
+import { RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopToast, WasPrice, useGuestBag, useGuestBagMove } from "./ShopParts";
 import { BackInStock, SaveProduct, useShopSaves } from "./ShopSaves";
 import { isSavedMessage } from "./shop-saves";
 import { ReturnsPromise } from "./ShopPromise";
@@ -48,7 +52,7 @@ function ProductFor() {
   const stillHere = useStillHere();
   const market = useMarket();
   const currency = useShopCurrency();
-  const detail = useResource<Detail>(id ? withCurrency("/api/shop/products/" + encodeURIComponent(id), currency) : null, "shop");
+  const detail = useResource<Detail>(id ? withCurrency(shopProductPath(id), currency) : null, "shop");
   const bagResource = useResource<Bag>(session ? "/api/shop/bag" : null, viewerScope(session));
   const [bag, setBag] = useState<Bag | null>(null);
   useEffect(() => { setBag(bagResource.data ?? null); }, [bagResource.data]);
@@ -104,7 +108,11 @@ function ProductFor() {
   const inBag = itemId ? bagged(itemId) : 0;
   const room = itemId && !reason ? addable(itemStock, inBag) : 0;
   const sku = chosen?.sku ?? product.sku;
-  const specAttributes = (product.attributes ?? []).filter(a => !attributes.some(v => v.name === a.name));
+  const specAttributes = (product.attributes ?? []).filter(a => !a.code && !attributes.some(v => v.name === a.name));
+  // M-161: what the shop knows about it, as it holds for the chosen version.
+  const facts = factsFor(product, chosen);
+  const condition = conditionOf(facts);
+  const groups = factGroups(facts, condition !== null);
   const amount = Math.max(1, Math.min(quantity, room || 1));
   const countryName = settings.countries[market] ?? market;
   const redirect = product.store?.mode === "redirect";
@@ -112,6 +120,13 @@ function ProductFor() {
   const delivery = deliverySentence([product], settings);
   const lengths = attributes.find(a => a.options.filter(option => lengthInches(option) !== null).length > 1);
   const tag = lookTag(product);
+  // M-183: prices for several, of the chosen version or of a product without versions.
+  const priced = product.variable ? chosen : product;
+  const steps = product.canBuy === false || redirect ? [] : priced?.steps ?? [];
+  const wholesaleFrom = product.canBuy === false || redirect || !sellsHere ? undefined : priced?.wholesaleFrom;
+  const eachNow = priced ? priceAt(priced, inBag + amount) : 0;
+  // M-182: what the shop does not have enough of can be asked for.
+  const soldOut = product.stock <= 0 || Boolean(chosen && chosen.stock <= 0);
 
   async function put(key: string, next: number, message: string, thenBag = false) {
     if (busy) return;
@@ -155,7 +170,12 @@ function ProductFor() {
       <section className="ms-product-info" aria-labelledby="ms-product-title">
         <small>{product.seller ? "Sold by " : ""}{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
         <h1 id="ms-product-title">{product.title}</h1>
-        <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong></p>
+        <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong>{perUnit(product, chosen)}<WasPrice product={product} chosen={chosen} /></p>
+        {(steps.length > 0 || wholesaleFrom) && <section className="shp-qty-prices" aria-labelledby="shp-steps-title"><h2 id="shp-steps-title">Price by quantity</h2>
+          <dl>{shownSteps(steps, wholesaleFrom).map(step => <div key={step.from} data-now={inBag + amount >= step.from && (step.to === null || inBag + amount <= step.to) || undefined}><dt>{stepWords(step)}</dt><dd>{money(step.price, product.currency)} each</dd></div>)}
+            {wholesaleFrom && <div><dt>{wholesaleFrom.toLocaleString("en-GB")} or more</dt><dd><Link href={requestPath({ productId: itemId ?? product.id, quantity: wholesaleFrom, business: true })}>Ask for a wholesale price</Link></dd></div>}</dl>
+        </section>}
+        <div className="shp-condition-live" aria-live="polite">{condition && <div className="shp-condition"><strong>{condition.label}{condition.grade && <> · {condition.grade}</>}</strong>{condition.faults && <p>Faults and repairs: {condition.faults}</p>}</div>}</div>
         {settings.dollarsEnabled && <><ShopCurrencyChoice />{!detail.loading && currency !== product.currency && !redirect && <p className="ms-fine" role="status">No dollar price for this yet, so it’s shown in cedis.</p>}</>}
         {product.description && <p>{product.description}</p>}
         {product.variable && attributes.length > 0 && <div className="ms-options">
@@ -184,6 +204,9 @@ function ProductFor() {
             <BackInStock product={product} saves={saves} /></>
           : !sellsHere
             ? <p className="ms-stock" role="status">The official shop doesn’t sell in {countryName}. Change your shopping country on the <Link href="/shop/">shop page</Link>.</p>
+            : product.askFirst
+            ? <><p className="ms-stock">Ask the shop before you buy this. It says how you can get it.</p>
+              <div className="ms-buy-row" ref={buyRow}><Link className="ms-primary" href={requestPath({ productId: itemId ?? product.id })}>Ask the shop</Link></div></>
             : <>
               {reason
                 ? <p className={"ms-stock ms-stock-choose" + (/out of stock/.test(reason) ? " ms-stock-out" : "")} role="status">{reason}</p>
@@ -197,19 +220,26 @@ function ProductFor() {
                 <button type="button" disabled={busy || room <= 0} onClick={() => void add(false)}>{!reason && itemId && room <= 0 ? "All in your bag" : "Add to bag"}</button>
                 <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(true)}>Buy now</button>
               </div>
+              {steps.length > 0 && !reason && room > 0 && <p className="ms-fine" aria-live="polite">{money(eachNow, product.currency)} each for {inBag + amount}{inBag ? ", counting those in your bag" : ""}: {money(Math.round(eachNow * (inBag + amount) * 100) / 100, product.currency)} together.</p>}
             </>}
+        {!redirect && sellsHere && product.canBuy !== false && (!product.askFirst || product.stock <= 0) && <p className="shp-ask">{soldOut ? "Need it soon, or a certain number?" : "Need more than the shop has, or buying for a business?"} <Link href={requestPath({ productId: itemId ?? product.id })}>Ask the shop</Link></p>}
         <section className="ms-receive" aria-label="Paying, pickup and delivery">
           <h2>Getting your order</h2>
-          {redirect ? <p>{product.store?.label} sells, delivers and supports this product on its own site.</p> : <>
+          {redirect ? <p>{product.store?.label} sells, delivers and supports this product on its own site.</p> : product.askFirst ? <p>The shop tells you how you can get this, and what that costs, when you ask.</p> : <>
             {delivery && <p><strong>{delivery.split(". ")[0]}.</strong> {pricedBeforePayment(product) ? delivery.split(". ").slice(1).join(". ") : "You pay for the goods first; the shop then quotes delivery, which you pay separately. Nothing is dispatched until both are paid, and declining the quote cancels the order with a full goods refund."}</p>}
-            {pickup ? <p><strong>Pickup</strong> at {settings.pickupDesk}, once the shop says your order is ready.</p> : <p><strong>Pickup</strong> is not offered for this item.</p>}
+            {pickup ? <p><strong>{product.pickupOnly ? "Pickup only" : "Pickup"}</strong> at {settings.pickupDesk}, once the shop says your order is ready.</p> : <p><strong>Pickup</strong> is not offered for this item.</p>}
             {!payments.simulated && pricedBeforePayment(product) && <p><strong>Pay by card or Mobile Money</strong> on Paystack’s secure page.</p>}
           </>}
           {!redirect && <p><ReturnsPromise /></p>}
           <p>Question about this item, or something wrong with an order? <Link href="/help/contact/">Contact Matlao</Link></p>
         </section>
         <div className="shp-keep"><SaveProduct product={product} saves={saves} word /><CompareProduct product={product} say={setStatus} /><button type="button" className="ms-share" onClick={() => void share()}>Share</button></div>
-        {product.details && product.details !== product.description && <section className="ms-details"><h2>Details</h2>{product.details.split("\n").filter(line => line.trim() && line.trim() !== product.description.trim()).map((line, index) => <p key={index}>{line}</p>)}</section>}
+        {product.details && product.details !== product.description && <section className="ms-details"><h2>Details</h2>{product.details.split("\n").filter((line, index) => line.trim() && !(index === 0 && line.trim() === product.description.trim())).map((line, index) => <p key={index}>{line}</p>)}</section>}
+        {groups.length > 0 && <section className="shp-facts-list" aria-labelledby="shp-facts-title"><h2 id="shp-facts-title">Specifications</h2>
+          {groups.map(group => <div key={group.name}>{group.name && <h3>{group.name}</h3>}<dl className="ms-specs">{group.facts.map(fact => <div key={fact.code}><dt>{fact.name}</dt><dd>{fact.options.join(", ")}</dd></div>)}</dl></div>)}
+        </section>}
+        {product.documents?.length ? <ProductLinks title="Manuals and documents" links={product.documents} /> : null}
+        {product.videos?.length ? <ProductLinks title="Videos" links={product.videos} /> : null}
         {(specAttributes.length > 0 || sku || Boolean(product.categories?.length)) && <dl className="ms-specs">
           {specAttributes.map(a => <div key={a.name}><dt>{a.name}</dt><dd>{a.options.join(", ")}</dd></div>)}
           {Boolean(product.categories?.length) && <div><dt>Category</dt><dd>{product.categories!.map((c, i) => <span key={c}>{i > 0 && ", "}<Link href={"/shop/?category=" + encodeURIComponent(c)}>{c}</Link></span>)}</dd></div>}
@@ -224,13 +254,18 @@ function ProductFor() {
       <div className="ms-products shp-products">{related.map(p => <ShopCard key={p.id} product={p} inBag={bagged(p.id)} busy={busy} now={now} saves={saves} onAdd={item => void put(item.id, bagged(item.id) + 1, `${item.title} is in your bag.`)} />)}</div>
     </section>}
     <RecentlyViewed except={product.id} />
-    {!redirect && product.canBuy !== false && product.stock > 0 && sellsHere && <BuyBar watch={buyRow}>
-      <span><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong><small>{chosen ? attributes.map(a => chosen.attributes[a.name]).join(", ") : product.title}</small></span>
+    {!redirect && product.canBuy !== false && !product.askFirst && product.stock > 0 && sellsHere && <BuyBar watch={buyRow}>
+      <span><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}{perUnit(product, chosen)}</strong><small>{chosen ? attributes.map(a => chosen.attributes[a.name]).join(", ") : product.title}</small></span>
       {reason ? <button type="button" className="ms-primary" onClick={() => { const first = document.querySelector<HTMLElement>(".ms-options input:checked, .ms-options input:not(:disabled)"); first?.focus({ preventScroll: true }); document.querySelector(".ms-options")?.scrollIntoView({ block: "center", behavior: "instant" }); }}>Choose options</button>
         : <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(false)}>{room <= 0 ? "All in your bag" : "Add to bag"}</button>}
     </BuyBar>}
     <ShopToast message={status} onClose={() => setStatus("")}>{isCompareMessage(status) ? <Link href="/shop/compare/">Compare</Link> : isSavedMessage(status) ? <Link href="/shop/saved/">See saved</Link> : status.includes("in your bag") || status.includes("to your bag") ? <Link href="/shop/bag/">View bag</Link> : null}</ShopToast>
   </div>;
+}
+
+/** M-181: files and videos the shop's staff put with the product. They open on their own page, so this one stays. */
+function ProductLinks({ title, links }: { title: string; links: ShopLink[] }) {
+  return <section className="shp-links"><h2>{title}</h2><ul>{links.map(link => <li key={link.url}><a href={link.url} target="_blank" rel="noopener noreferrer">{link.title} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a>{link.kind && <small>{link.kind}</small>}</li>)}</ul></section>;
 }
 
 /** On phones, the price and the button stay within reach once the main button has scrolled away (M-144). */

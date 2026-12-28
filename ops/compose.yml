@@ -1,7 +1,8 @@
 name: matlao
 x-app: &app
   image: ${MATLAO_API_IMAGE:?Set immutable API image digest}
-  restart: unless-stopped
+  # M-165: not unless-stopped. When Docker alone crashes, that leaves the containers down.
+  restart: always
   init: true
   security_opt: [no-new-privileges:true]
   networks: [internal]
@@ -28,7 +29,7 @@ x-runtime-env: &runtime-env
 services:
   postgres:
     image: ${POSTGRES_IMAGE:-postgres:17-bookworm}
-    restart: unless-stopped
+    restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-matlao_admin}
       POSTGRES_DB: ${POSTGRES_DB:-matlao}
@@ -85,9 +86,14 @@ services:
       ACCESSLOBBY_ACCOUNT_URL: ${ACCESSLOBBY_ACCOUNT_URL:-}
       # Optional alerts on 5xx answers (M-067, docs/OPERATIONS.md#logs-request-ids-and-alerts).
       MATLAO_ALERT_WEBHOOK_URL: ${MATLAO_ALERT_WEBHOOK_URL:-}
+      # Alerts by email to the people named in Admin > Alerts (M-172). The API needs the mail settings
+      # too: when the worker has stopped, the API is the one that tells.
+      MATLAO_SMTP_URL: ${MATLAO_SMTP_URL:-}
+      MATLAO_MAIL_FROM: ${MATLAO_MAIL_FROM:-}
+      FORWARDEMAIL_API_TOKEN: ${FORWARDEMAIL_API_TOKEN:-}
       # Optional Prometheus metrics at /api/metrics, bearer token of 24+ characters (M-125).
       MATLAO_METRICS_TOKEN: ${MATLAO_METRICS_TOKEN:-}
-      # Optional GlitchTip error reports (M-125, ops/compose.analytics.yml).
+      # Optional error reports to the shared GlitchTip (M-125, M-128).
       MATLAO_ERROR_DSN: ${MATLAO_ERROR_DSN:-}
       AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY:-}
       # Seals AI keys that admins save in Matlao (M-046). API and worker need the same value.
@@ -203,6 +209,9 @@ services:
       MATLAO_SHOP_STORES: ${MATLAO_SHOP_STORES:-}
       MATLAO_SHOP_LEGACY_WOO: ${MATLAO_SHOP_LEGACY_WOO:-}
       MATLAO_SHOP_LEGACY_WOO_LABEL: ${MATLAO_SHOP_LEGACY_WOO_LABEL:-}
+      # M-184: what members ask the shop for, sent to purchasing in ERPNext. Both empty turns it off.
+      MATLAO_PURCHASING_URL: ${MATLAO_PURCHASING_URL:-}
+      MATLAO_PURCHASING_LOGIN: ${MATLAO_PURCHASING_LOGIN:-}
       MATLAO_ORGANIZATIONS: ${MATLAO_ORGANIZATIONS:-false}
       MATLAO_IMAGE_MODEL: ${MATLAO_IMAGE_MODEL:-}
       MATLAO_TRANSCRIBE_PROVIDER: ${MATLAO_TRANSCRIBE_PROVIDER:-}
@@ -224,15 +233,17 @@ services:
         limits: {cpus: "2", memory: 1536M}
   web:
     image: ${MATLAO_WEB_IMAGE:?Set immutable web image digest}
-    restart: unless-stopped
+    restart: always
     init: true
     environment:
       NODE_ENV: production
       NEXT_PUBLIC_MATLAO_MODE: connected
       # The matching rewrite is baked into Dockerfile.web at build time.
       INTERNAL_API_ORIGIN: http://matlao-api:3001
-      # Optional Umami site analytics (M-125): the website id from this server's Umami. Unset = off.
+      # Optional site analytics in the shared Umami (M-125, M-164): this server's website id there.
+      # Unset = off. Behind Cloudflare, the visitor's address is read as the API reads it.
       UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
+      AUTH_TRUST_CF_CONNECTING_IP: ${AUTH_TRUST_CF_CONNECTING_IP:-false}
     depends_on:
       api: {condition: service_healthy}
     networks: [internal, dokploy-network]

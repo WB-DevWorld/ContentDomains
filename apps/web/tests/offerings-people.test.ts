@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { existsSync, readFileSync } from "node:fs";
+import { offeringTerms, PRICE_UNCLEAR } from "../src/features/connected/offering-terms.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
 
 test("owners edit an offering's details and photos; kind and place stay as created", () => {
-  const offerings = read("features/connected/Offerings.tsx");
+  const offerings = read("features/connected/OwnOfferings.tsx");
   assert.match(offerings, /method: "PATCH"/);
   assert.match(offerings, /version: existing\.version/);
   assert.match(offerings, /\{!existing && <><h2 className="ct-small-heading">/);
@@ -32,7 +33,7 @@ test("one People page at /people/: Explore, Collections, Account, your own profi
 test("offering price and time read like v10's Services card, and profiles show a member's offerings (M-081)", async () => {
   const offerings = read("features/connected/Offerings.tsx");
   const profile = read("features/connected/ProfilePortfolio.tsx");
-  assert.match(offerings, /"\/api\/offerings\?accountId=" \+ encodeURIComponent\(accountId\)/);
+  assert.match(offerings, /profileOfferingsPath\(accountId\)/);
   assert.match(profile, /<ProfileOfferings accountId=\{profile\.account\.id\}/);
   assert.match(profile, /href="\/people\/">[^]*?People<\//);
   assert.match(profile, /href="\/listings\/">[^]*Your products and services/);
@@ -72,11 +73,11 @@ test("header shows Feed, Explore, Shop and Rankings; phones get a scrolling bar 
   assert.ok(read("features/connected/connected.css").includes(".ct-bottom-more {\n    position: relative; z-index: 2;"));
   const feed = read("features/connected/Feed.tsx");
   assert.ok(!feed.includes("openHref"));
-  assert.ok(feed.includes("if (openFromCard(event.target, event.currentTarget)) router.push(postPhotoPath(post.id, photo));"));
+  assert.ok(feed.includes("if (openFromCard(event.target, event.currentTarget)) router.push(postPhotoPath(post, photo));"));
   assert.ok(feed.includes(".sf-media, .sf-movie"));
   assert.ok(feed.includes("Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10"));
   assert.ok(!feed.includes("touch-action"));
-  assert.ok(feed.includes('<Link className="ct-caption-open" href={postPhotoPath(post.id, photo)}>{post.title ? post.title + (post.caption ? " · " + post.caption : "") : post.caption}</Link>'));
+  assert.ok(feed.includes('<Link className="ct-caption-open" href={postPhotoPath(post, photo)}>{post.title ? post.title + (post.caption ? " · " + post.caption : "") : post.caption}</Link>'));
   assert.ok(read("features/connected/ProfilePortfolio.tsx").includes('<Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>'));
   assert.ok(read("features/connected/People.tsx").includes('href="/rankings/">Rankings</Link>'));
 });
@@ -109,7 +110,7 @@ test("Explore video tiles show the server's first-frame still, or the clip's own
   assert.ok(explore.includes('<img className="ct-ex-poster" src={poster}'));
   assert.ok(explore.includes('<video className="ct-ex-poster" src={videoSource + "#t=0.1"} muted playsInline preload="metadata" aria-hidden="true" tabIndex={-1} />'));
   assert.ok(explore.includes("readyVideo && !poster && !lowData"));
-  assert.ok(read("features/connected/PostMedia.tsx").includes("poster={safeMediaUrl(item.posterUrl) || undefined}"));
+  assert.ok(read("features/connected/PostMedia.tsx").includes("poster={near ? safeMediaUrl(item.posterUrl) || undefined : undefined}"));
 });
 
 test("the phone Featured row stays one scrolling row, after the v10 port in the cascade", () => {
@@ -123,4 +124,20 @@ test("the phone Featured row stays one scrolling row, after the v10 port in the 
 test("on phones the own profile's invite box takes the full row, so /me/ never scrolls sideways", () => {
   const profile = read("features/connected/v10-profile.css");
   assert.ok(profile.includes(".ct-portfolio-head .ct-invite-nudge { grid-column: 1 / -1;"));
+});
+
+test("a price typed with a comma or a space is read right or refused, never a hundred times too high (M-188)", () => {
+  const minor = (price: string) => { const terms = offeringTerms(price, "", ""); return typeof terms === "string" ? terms : terms.priceMinor; };
+  for (const [typed, expected] of [["320", 32000], ["45.50", 4550], ["45.", 4500], ["1,250", 125000], ["1,250.50", 125050], ["1 250", 125000], ["12 500.50", 1250050], [" 320 ", 32000], ["GHS 1,250", 125000], ["GH₵320", 32000], ["GH¢ 12.50", 1250], ["", null], ["1,000,000", 100000000]] as const) assert.equal(minor(typed), expected, typed);
+  for (const typed of ["12,50", "1,5", "12 50", "1 5", "GHS 12 50", "1 250,50", "12,500,5", "1.250,00", "1,25", "abc", "-5", "12.505"]) assert.equal(minor(typed), PRICE_UNCLEAR, typed);
+  assert.equal(minor("1,000,001"), "Enter a price up to GHS 1,000,000.");
+  assert.deepEqual(offeringTerms("12.50", "1", "30"), { priceMinor: 1250, priceCurrency: "GHS", durationMinutes: 90 });
+});
+
+test("no form takes commas out of an amount by itself (M-188)", () => {
+  for (const file of ["offering-terms.ts", "OwnOfferings.tsx", "AdminPromotions.tsx", "AdminAds.tsx", "Wallet.tsx", "promote-shared.tsx", "SponsorSpots.tsx", "AdminWallet.tsx"]) {
+    // Preparing a stored amount for a field ("1,000.00" to "1000.00") is fine: the server wrote it.
+    const source = read("features/connected/" + file).replace('formatMinor("", s.maximumBudgetMinor).trim().replace(/,/g, "")', "");
+    assert.doesNotMatch(source, /replace(All)?\((\/\[?,|",")/, file);
+  }
 });

@@ -1,0 +1,285 @@
+import { createHash, randomBytes } from 'node:crypto';
+import type { DatabaseService, SqlClient } from '../database.js';
+import type { Fetcher } from '../billing/woocommerce.js';
+import type { Demand, ProductRequests, Wish } from './product-requests.js';
+
+// M-184: what members ask the shop for (M-182), sent to purchasing in ERPNext through the Commerce
+// Bridge's door for customer requests (its docs/CUSTOMER_REQUESTS.md). Equal wishes go as one line:
+// the product, how many and how many people, never who. Matlao tells its members itself. The door
+// calls nobody, so Matlao asks where its lines stand. Off until both settings are filled in.
+
+const METHOD = '/api/method/cetech_commerce_bridge.customer_requests.';
+const MOST = 100_000;
+const AT_ONCE = 100;
+/** Shorter than the hour of failed rounds that staff are not told about, so that one passing refusal stays quiet. */
+const RETRY_MS = 3_300_000;
+/** One round never holds the worker for longer than about this. */
+const ROUND_MS = 45_000;
+/** The goods are there. */
+const HERE = ['in_stock', 'arrived'];
+/** Nothing more will come of it. */
+const OVER = ['told', 'closed'];
+/** So many lines in a row that the door stumbles over mean that it is the door. */
+const STUMBLES = 3;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+type Row = { ref: string; topic_hash: string; sku: string | null; quantity: number; customers: number; pending_quantity: number | null; pending_customers: number | null; needed_by: string | null;
+  /** Null while it is not certain which numbers purchasing has: then today's are always said again. */ buying: string | null;
+  settled: boolean; status: string; expected_by: string | null; retry_at: Date | string | null };
+type Share = { ref: string; request_id: string; quantity: number; status: string };
+/** What a line covers: for people who wait (by request), and for people whose account is closed for now. */
+type Held = { waiting: Map<string, number>; away: number };
+type Numbers = { quantity: number; customers: number; neededBy: string | null; buying: string };
+type Done = { sent: number; finished: number; refused: number; stumbled: number };
+export type PurchasingState = { status: string; expectedBy: string | null; refused: boolean };
+/** The door refused this one line, whatever it does with others. */
+class Refused extends Error {}
+/** The door failed on this one line; the next may do better. */
+class Stumbled extends Refused {}
+/** The door cannot be used at all just now: closed, a wrong login or no answer. */
+export class PurchasingDown extends Error { override name = 'PurchasingDown'; }
+
+/** Something that will not come right by itself. Its name is what the alert says. */
+function trouble(name: 'PurchasingSettingsUnreadable' | 'LineNobodyWantsNotTakenBack', message: string) {
+  const error = new Error(message); error.name = name; return error;
+}
+
+export const topicHash = (topic: string) => createHash('sha256').update(topic).digest('hex');
+const COLUMNS = 'ref,topic_hash,sku,quantity,customers,pending_quantity,pending_customers,needed_by::text AS needed_by,buying,settled,status,expected_by::text AS expected_by,retry_at';
+
+/** The door's address and login, or null while it is not set. Plain http only on this machine, outside production. */
+export function purchasingDoor(env: NodeJS.ProcessEnv = process.env): { url: string; login: string } | null {
+  const login = env.MATLAO_PURCHASING_LOGIN?.trim() ?? '';
+  let url: URL;
+  try { url = new URL(env.MATLAO_PURCHASING_URL?.trim() ?? ''); } catch { return null; }
+  const local = env.NODE_ENV !== 'production' && ['localhost', '127.0.0.1'].includes(url.hostname);
+  if ((url.protocol !== 'https:' && !local) || url.username || url.password || !/^[A-Za-z0-9]{8,64}:[A-Za-z0-9]{8,64}$/.test(login)) return null;
+  return { url: url.origin + url.pathname.replace(/\/+$/, ''), login };
+}
+
+export class Purchasing {
+  constructor(private readonly db: DatabaseService, private readonly requests: Pick<ProductRequests, 'wanted'>, private readonly fetcher: Fetcher = fetch as Fetcher,
+    private readonly env: NodeJS.ProcessEnv = process.env, private readonly now: () => number = Date.now) {}
+
+  /** Worker: brings purchasing's lines in step with what members wait for. Throws when the door cannot be used. */
+  async tick(): Promise<Done> {
+    const done: Done = { sent: 0, finished: 0, refused: 0, stumbled: 0 };
+    if (!purchasingDoor(this.env)) {
+      // Empty is off. Filled in but unreadable must not look the same.
+      if (this.env.MATLAO_PURCHASING_URL?.trim() || this.env.MATLAO_PURCHASING_LOGIN?.trim()) throw trouble('PurchasingSettingsUnreadable', 'MATLAO_PURCHASING_URL or MATLAO_PURCHASING_LOGIN is missing or cannot be read.');
+      return done;
+    }
+    const until = this.now() + ROUND_MS;
+    await this.readStatuses();
+    await this.useUp();
+    const rows = await this.db.query<Row>(`SELECT ${COLUMNS} FROM shop_purchasing_lines ORDER BY created_at,ref`);
+    const shares = await this.db.query<Share>('SELECT s.ref,s.request_id,s.quantity,r.status FROM shop_purchasing_shares s JOIN shop_requests r ON r.id=s.request_id');
+    const topics = new Map((await this.requests.wanted()).map((demand) => [topicHash(demand.key), demand]));
+    const lines = new Map<string, Row[]>();
+    for (const row of rows.rows) lines.set(row.topic_hash, [...(lines.get(row.topic_hash) ?? []), row]);
+    const waiting = new Set([...topics.values()].flatMap((topic) => topic.wishes.map((wish) => wish.id)));
+    const held = new Map<string, Held>(rows.rows.map((row) => [row.ref, { waiting: new Map(), away: 0 }]));
+    for (const share of shares.rows) {
+      const line = held.get(share.ref);
+      if (waiting.has(share.request_id)) line?.waiting.set(share.request_id, Number(share.quantity));
+      // Refused by staff: what was on order for them is free again. Anyone else may come back.
+      else if (line && share.status !== 'declined') line.away += Number(share.quantity);
+    }
+    for (const hash of new Set([...lines.keys(), ...topics.keys()])) {
+      if (this.now() > until) break;
+      await this.settle(hash, topics.get(hash) ?? null, lines.get(hash) ?? [], held, done);
+    }
+    // Staff see a refusal beside the people who wait. A line without them shows nowhere, so its failing is told.
+    const unseen = await this.db.query<{ ref: string; topic_hash: string }>('SELECT ref,topic_hash FROM shop_purchasing_lines WHERE retry_at IS NOT NULL');
+    if (unseen.rows.some((row) => !topics.has(row.topic_hash))) throw trouble('LineNobodyWantsNotTakenBack', 'Purchasing refuses to take back a line that nobody waits for.');
+    return done;
+  }
+
+  /** Where each topic's newest line stands, for staff. */
+  async states(topics: string[]): Promise<Map<string, PurchasingState>> {
+    const names = new Map(topics.map((topic) => [topicHash(topic), topic]));
+    const rows = names.size ? await this.db.query<Row>(`SELECT DISTINCT ON (topic_hash) ${COLUMNS} FROM shop_purchasing_lines WHERE topic_hash=ANY($1::text[]) ORDER BY topic_hash,created_at DESC,ref`, [[...names.keys()]]) : { rows: [] };
+    return new Map(rows.rows.map((row) => [names.get(row.topic_hash)!, { status: row.status, expectedBy: row.expected_by, refused: row.retry_at !== null }]));
+  }
+
+  /** Members who could buy it have used up their part of what was ordered, so nobody else is given it. */
+  private async useUp() {
+    await this.db.query(`WITH served AS (DELETE FROM shop_purchasing_shares s USING shop_requests r, shop_purchasing_lines l
+        WHERE r.id=s.request_id AND l.ref=s.ref AND l.settled AND r.status='available' RETURNING s.ref,s.quantity)
+      UPDATE shop_purchasing_lines l SET quantity=greatest(0,l.quantity-u.quantity),updated_at=now() FROM (SELECT ref,sum(quantity)::int AS quantity FROM served GROUP BY ref) u WHERE l.ref=u.ref`);
+  }
+
+  private async readStatuses() {
+    const rows = await this.db.query<Row>(`SELECT ${COLUMNS} FROM shop_purchasing_lines WHERE status NOT IN ('told','closed') ORDER BY created_at,ref`);
+    for (let at = 0; at < rows.rows.length; at += AT_ONCE) {
+      const part = rows.rows.slice(at, at + AT_ONCE);
+      const answer = await this.call('GET', 'statuses', { request_ids: JSON.stringify(part.map((row) => row.ref)) });
+      for (const row of part) {
+        const found = answer[row.ref] as { status?: unknown; expected_by?: unknown } | undefined;
+        // Left out: purchasing does not have it, because it never arrived or because somebody deleted it.
+        if (!found && row.quantity === 0 && !row.settled) continue;
+        const status = found ? found.status : 'unknown';
+        if (typeof status !== 'string' || !/^[a-z_]{1,30}$/.test(status)) continue;
+        const expected = typeof found?.expected_by === 'string' && DAY.test(found.expected_by) ? found.expected_by : null;
+        if (status === row.status && expected === row.expected_by) continue;
+        await this.db.query('UPDATE shop_purchasing_lines SET status=$2,expected_by=$3::date,settled=settled OR $4,updated_at=now() WHERE ref=$1', [row.ref, status, expected, OVER.includes(status)]);
+      }
+    }
+  }
+
+  private async settle(hash: string, topic: Demand | null, rows: Row[], held: Map<string, Held>, done: Done) {
+    const wishes = topic?.wishes ?? [];
+    const open = rows.find((row) => !row.settled);
+    // An answer that was lost: exactly the same is said again, so both sides know what stands.
+    if (open && open.pending_quantity !== null && wishes.length) {
+      await this.each(open, done, () => this.send(open, topic!.title, done));
+      // What it covers now is read afresh in the next round.
+      return;
+    }
+    const covered = (id: string) => rows.filter((row) => row.settled).reduce((total, row) => total + (held.get(row.ref)!.waiting.get(id) ?? 0), 0);
+    const coming = rows.filter((line) => line.settled && !HERE.includes(line.status) && !OVER.includes(line.status) && line.status !== 'unknown');
+    // Nobody holds more of what is on the way than they still want.
+    for (const wish of wishes) for (const row of coming) {
+      const shares = held.get(row.ref)!.waiting;
+      const share = shares.get(wish.id) ?? 0; const less = Math.min(share, covered(wish.id) - wish.quantity);
+      if (less <= 0) continue;
+      if (share === less) shares.delete(wish.id); else shares.set(wish.id, share - less);
+      await this.db.query(share === less ? 'DELETE FROM shop_purchasing_shares WHERE ref=$1 AND request_id=$2' : 'UPDATE shop_purchasing_shares SET quantity=$3 WHERE ref=$1 AND request_id=$2', [row.ref, wish.id, ...(share === less ? [] : [share - less])]);
+    }
+    // What somebody gave up while it is still on the way goes to whoever waits without cover.
+    for (const row of coming) {
+      const { waiting: shares, away } = held.get(row.ref)!;
+      let spare = row.quantity - away - [...shares.values()].reduce((total, quantity) => total + quantity, 0);
+      for (const wish of wishes) {
+        const share = Math.min(spare, wish.quantity - covered(wish.id));
+        if (share <= 0 || !wish.fresh) continue;
+        spare -= share;
+        shares.set(wish.id, (shares.get(wish.id) ?? 0) + share);
+        await this.db.query('INSERT INTO shop_purchasing_shares(ref,request_id,quantity) SELECT $1,id,$3 FROM shop_requests WHERE id=$2 ON CONFLICT (ref,request_id) DO UPDATE SET quantity=$3', [row.ref, wish.id, shares.get(wish.id)]);
+      }
+    }
+    // Everybody a line was for has been told or has given up.
+    for (const row of rows.filter((line) => line.settled && !held.get(line.ref)!.waiting.size)) await this.each(row, done, () => this.finish(row, done));
+
+    const needs = wishes.filter((wish) => wish.fresh || (open && held.get(open.ref)!.waiting.has(wish.id))).map((wish) => ({ wish, quantity: wish.quantity - covered(wish.id) })).filter((need) => need.quantity > 0);
+    if (!needs.length) {
+      // A changed number whose answer was lost is cleared up before the line is taken back.
+      if (open) await this.each(open, done, () => (open.pending_quantity !== null && open.quantity > 0 ? this.send(open, topic?.title ?? '', done) : this.finish(open, done)));
+      return;
+    }
+    const wanted: Numbers = { quantity: Math.min(MOST, needs.reduce((total, need) => total + need.quantity, 0)), customers: needs.length,
+      neededBy: needs.map(({ wish }) => wish.neededBy).filter((day) => day !== null).sort()[0] ?? null, buying: buying(needs.map((need) => need.wish)) };
+    const known = held.get(open?.ref ?? '')?.waiting;
+    const shared = needs.every((need) => known?.get(need.wish.id) === need.quantity) && known?.size === needs.length;
+    if (open && shared && open.quantity === wanted.quantity && open.customers === wanted.customers && open.needed_by === wanted.neededBy && open.buying === wanted.buying) {
+      if (open.retry_at) await this.db.query('UPDATE shop_purchasing_lines SET retry_at=NULL WHERE ref=$1', [open.ref]);
+      return;
+    }
+    if (open && !this.due(open)) return;
+    // Written down before it is sent, so a send whose answer is lost is repeated under the same reference.
+    const line = await this.db.transaction(async (client) => {
+      const ref = open?.ref ?? `m_${randomBytes(10).toString('hex')}`;
+      if (!open && !(await client.query('INSERT INTO shop_purchasing_lines(ref,topic_hash,sku) VALUES($1,$2,$3) ON CONFLICT (topic_hash) WHERE NOT settled DO NOTHING RETURNING ref', [ref, hash, topic!.sku])).rows[0]) return null;
+      await client.query('UPDATE shop_purchasing_shares SET pending=0 WHERE ref=$1', [ref]);
+      for (const need of needs) await client.query('INSERT INTO shop_purchasing_shares(ref,request_id,pending) SELECT $1,id,$3 FROM shop_requests WHERE id=$2 ON CONFLICT (ref,request_id) DO UPDATE SET pending=$3', [ref, need.wish.id, need.quantity]);
+      return (await client.query<Row>(`UPDATE shop_purchasing_lines SET pending_quantity=$2,pending_customers=$3,needed_by=$4::date,buying=$5,updated_at=now() WHERE ref=$1 RETURNING ${COLUMNS}`,
+        [ref, wanted.quantity, wanted.customers, wanted.neededBy, wanted.buying])).rows[0] ?? null;
+    });
+    if (line) await this.each(line, done, () => this.send(line, topic!.title, done));
+  }
+
+  /** Says what is written down as pending, and records which of its numbers purchasing now has. */
+  private async send(row: Row, title: string, done: Done) {
+    let answer: Record<string, unknown>;
+    try { answer = await this.call('POST', 'receive', { request_id: row.ref, ...(row.sku ? { sku: row.sku, missing: 'sold_out' } : { asked_for: title.slice(0, 1000) || NOT_WANTED, missing: 'unknown' }),
+      quantity: row.pending_quantity, customers: row.pending_customers, needed_by: row.needed_by ?? '', buying_as: row.buying!.split(',') });
+      if (answer.received !== true) throw new Refused('not received');
+    } catch (error) {
+      // Refused in so many words: these numbers are not repeated. They may still have arrived the time before, when
+      // the answer was lost, so nothing counts as in step until purchasing has taken today's numbers or the line back.
+      // A first number that purchasing shows it has did arrive, so it stays written down and is repeated: it is the only one known.
+      const arrived = row.quantity === 0 && !['new', 'unknown'].includes(row.status);
+      if (error instanceof Refused && !(error instanceof Stumbled) && !arrived) await this.db.transaction(async (client: SqlClient) => {
+        await client.query('UPDATE shop_purchasing_shares SET pending=NULL WHERE ref=$1', [row.ref]);
+        await client.query('UPDATE shop_purchasing_lines SET pending_quantity=NULL,pending_customers=NULL,buying=NULL WHERE ref=$1', [row.ref]);
+      });
+      throw error;
+    }
+    const settled = answer.changed === false;
+    // Ordered or finished: it keeps the numbers it had, and a new line asks for the rest. Without
+    // earlier numbers the pending ones arrived the first time and only their answer was lost.
+    const accepted = !settled || row.quantity === 0;
+    await this.db.transaction(async (client: SqlClient) => {
+      if (accepted) await client.query('UPDATE shop_purchasing_shares SET quantity=pending WHERE ref=$1 AND pending IS NOT NULL', [row.ref]);
+      await client.query('DELETE FROM shop_purchasing_shares WHERE ref=$1 AND quantity=0', [row.ref]);
+      await client.query('UPDATE shop_purchasing_shares SET pending=NULL WHERE ref=$1', [row.ref]);
+      await client.query(`UPDATE shop_purchasing_lines SET ${accepted ? 'quantity=pending_quantity,customers=pending_customers,' : ''}pending_quantity=NULL,pending_customers=NULL,settled=$2,
+        status=CASE WHEN status IN ('new','unknown') THEN 'waiting' ELSE status END,retry_at=NULL,updated_at=now() WHERE ref=$1`, [row.ref, settled]);
+    });
+    if (accepted) done.sent += 1;
+  }
+
+  /** Nobody waits for this line any more: they were told, or no longer want it. */
+  private async finish(row: Row, done: Done) {
+    if (HERE.includes(row.status)) {
+      if ((await this.call('POST', 'told', { request_id: row.ref })).status !== 'told') throw new Refused('not told');
+    } else if (!OVER.includes(row.status)) {
+      if (row.settled) {
+        // Goods that are ordered still come. Said once they are here, so that they are free to sell.
+        if (row.status !== 'unknown') return;
+      } else {
+        let answer: Record<string, unknown>;
+        try { answer = await this.call('POST', 'receive', { request_id: row.ref, quantity: 0 }); } catch (error) {
+          // Purchasing does not have it: the first send did not arrive, or somebody deleted it there.
+          if (!(error instanceof Refused) || error instanceof Stumbled || !['new', 'unknown'].includes(row.status)) throw error;
+          answer = { received: true, changed: true };
+        }
+        if (answer.received !== true) throw new Refused('not received');
+        if (answer.changed === false && answer.why !== 'finished') {
+          await this.db.query('DELETE FROM shop_purchasing_shares WHERE ref=$1 AND quantity=0', [row.ref]);
+          await this.db.query('UPDATE shop_purchasing_lines SET settled=true,quantity=CASE WHEN quantity=0 THEN coalesce(pending_quantity,0) ELSE quantity END,pending_quantity=NULL,pending_customers=NULL,retry_at=NULL,updated_at=now() WHERE ref=$1', [row.ref]);
+          return;
+        }
+      }
+    }
+    await this.db.query('DELETE FROM shop_purchasing_lines WHERE ref=$1', [row.ref]);
+    done.finished += 1;
+  }
+
+  private due(row: Row) { return !row.retry_at || new Date(row.retry_at).getTime() <= this.now(); }
+
+  /** One refused line waits an hour and never stops the others. */
+  private async each(row: Row, done: Done, work: () => Promise<void>) {
+    if (!this.due(row)) return;
+    try { await work(); done.stumbled = 0; } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      done.refused += 1;
+      await this.db.query('UPDATE shop_purchasing_lines SET retry_at=$2,updated_at=now() WHERE ref=$1', [row.ref, new Date(this.now() + RETRY_MS).toISOString()]);
+      done.stumbled = error instanceof Stumbled ? done.stumbled + 1 : 0;
+      if (done.stumbled >= STUMBLES) throw new PurchasingDown('answered 500 to several lines in a row');
+    }
+  }
+
+  private async call(method: 'GET' | 'POST', name: string, values: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const door = purchasingDoor(this.env);
+    if (!door) throw new PurchasingDown('not set');
+    const query = method === 'GET' ? '?' + new URLSearchParams(values as Record<string, string>).toString() : '';
+    let response: Awaited<ReturnType<Fetcher>>;
+    let body: unknown;
+    try {
+      response = await this.fetcher(door.url + METHOD + name + query, { method, redirect: 'error', signal: AbortSignal.timeout(15_000),
+        headers: { Accept: 'application/json', Authorization: `token ${door.login}`, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) }, ...(method === 'POST' ? { body: JSON.stringify(values) } : {}) });
+      body = await response.json().catch(() => null);
+    } catch { throw new PurchasingDown('no answer'); }
+    if (response.status === 417 || response.status === 404) throw new Refused(String(response.status));
+    if (response.status === 500 && method === 'POST') throw new Stumbled('500');
+    const message = (body as { message?: unknown } | null)?.message;
+    if (!response.ok || !message || typeof message !== 'object') throw new PurchasingDown(`answered ${response.status}`);
+    return message as Record<string, unknown>;
+  }
+}
+
+/** Purchasing refuses a line without words. Said for a line it already has, just before the line is taken back. */
+const NOT_WANTED = 'No longer asked for';
+
+const buying = (wishes: Wish[]) => [...(wishes.some((wish) => !wish.business) ? ['retail'] : []), ...(wishes.some((wish) => wish.business) ? ['business'] : [])].join(',');

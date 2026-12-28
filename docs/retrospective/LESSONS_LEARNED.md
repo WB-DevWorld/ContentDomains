@@ -2,7 +2,7 @@
 
 Each lesson comes from something that happened in Matlao. Part of the [retrospective](README.md). Ease-of-use lessons are in the [cross-app record](../quality/CROSS-APP-LEARNING.md) and are not repeated. Numbers from XL-009 up arrived there with [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276) on 24 December.
 
-- [Main lessons](#main-lessons), L-01 to L-34. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
+- [Main lessons](#main-lessons), L-01 to L-42. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
 - [Lessons thread by thread](#lessons-thread-by-thread), one row for each of the project's 59 threads.
 
 Numbers are never reused. New lessons are added at the end of the main list.
@@ -224,6 +224,102 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **Old pages do not say that they are old.**
 - *What happened:* on 24 December the production runbook still said that none of it had been run, six days after matlao.com opened. The operations page still called data download and account deletion unfinished, which had been built.
 - *Do this:* change the page in the same pull request as the work. Put a dated line at the top of a page that is no longer kept, with a link to the one that replaced it.
+
+### L-35
+
+**A restored backup also undoes decisions.**
+- *What happened:* a backup up to six hours old would have shown removed posts and deleted accounts again, and would have forgotten that a member cancelled a deletion. A practice restore can look perfect and still do this. It came up in a discussion about product data, not in a test. Now each removal is also written outside the database, and an older database gets the removals applied again (M-166, [PR 301](https://github.com/WB-DevWorld/ContentDomains/pull/301)).
+- *Do this:* list everything that people may end, withdraw or delete. For each, ask what a restore does to it, and keep that record where the lost database cannot take it along. DonLoft and AccessLobby found the same on their own ([lessons from other teams](FROM_OTHER_TEAMS.md)).
+
+### L-36
+
+**Ask what two people can do at the same moment, not only what one person can do.**
+- *What happened:* bookings passed all their tests, and two clients could pay for the same seller at the same time. Each booking was correct; nothing compared it with the others. An audit of the whole journey found it, before real money was switched on (M-167, [PR 307](https://github.com/WB-DevWorld/ContentDomains/pull/307)).
+- *Do this:* for everything there is only one of (a time, the last item, a name), write a test with two people and one of it. Let the database refuse the second. Decide what happens to a payment that arrives late.
+
+### L-37
+
+**Write fifty real questions before you improve a search.**
+- *What happened:* "braider osu" found nothing, because all words had to stand in one field and a place was not known as a place. After the first repair "braider spintex" was read as a search near Braidu, a town in Nigeria, and that was seen only on staging. A fixed list of fifty searches, written the way people speak, now measures every change. On staging 47 of 50 gave a useful result on 25 December (M-168, M-173, [PR 307](https://github.com/WB-DevWorld/ContentDomains/pull/307), [PR 310](https://github.com/WB-DevWorld/ContentDomains/pull/310), [PR 322](https://github.com/WB-DevWorld/ContentDomains/pull/322)).
+- *Do this:* keep the list in the repository and run it on each change. Say who wrote it: ours was written by an agent, because there are no real searches yet. Include towns, prices, misspellings and a search that should find nothing.
+
+### L-38
+
+**Work that strips data must know what it may not strip.**
+- *What happened:* making smaller sizes of a photo removed all hidden data, which protects a member's location. It also removed the mark that says "made with AI", so a saved copy no longer said so. Another team asked, and a test with the real tool showed it (M-162, [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299)).
+- *Do this:* when something is cleaned, resized or converted, write down what must go **and** what must stay, and test both on the finished file.
+
+### L-39
+
+**Passing requests on to another company's service passes on more than you see.**
+- *What happened:* to count visits, pages asked our own address, which handed the request to the shared counter. That hand-over would have sent the visitor's cookies too. A review found it. The script now comes through a small route of our own that sends none of the visitor's headers (M-164, [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), [PR 306](https://github.com/WB-DevWorld/ContentDomains/pull/306), [PR 309](https://github.com/WB-DevWorld/ContentDomains/pull/309)).
+- *Do this:* before forwarding a request, look at what arrives on the other side. Name what may pass; do not list what may not.
+
+### L-40
+
+**On a shared server, know what brings you back, and which "read-only" commands are not harmless.**
+- *What happened:* on 24 December one command that only lists builds crashed Docker on the shared staging server. Docker returned in seconds. The apps of most teams stayed down, ours for about 24 minutes, because the setting `unless-stopped` does not start containers again after such a crash. No data loss is known. `restart: always` does bring them back (M-165, [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), [storage rules](../STORAGE.md)).
+- *Do this:* on a throwaway machine, kill only Docker and see what returns. Keep one short list of commands that nobody runs on a shared server.
+
+### L-41
+
+**Before you build for a shared problem, ask who else is building it.**
+- *What happened:* when the shared disk was running out of space, six teams each wrote a storage report on the same day. Five were not needed. Matlao withdrew its own, which was finished and tested, and nine teams agreed on one plan in writing (M-160, [the agreement](https://github.com/WB-DevWorld/AccessLobby/issues/367#issuecomment-8046621645)).
+- *Do this:* open one shared issue first, name one owner for the tool, and give the others the review. Agreement between AI sessions is not the owner's yes.
+
+### L-42
+
+**When each merge is also a release, join finished work into one tested package.**
+- *What happened:* every merge to `main` releases staging, and pull requests that all add to the same two notes files conflict one after another. Seven pull requests and one new change went in together as [PR 299](https://github.com/WB-DevWorld/ContentDomains/pull/299), and three pull requests as [PR 322](https://github.com/WB-DevWorld/ContentDomains/pull/322): one check, one review of the joining, one release.
+- *Do this:* let one person or thread join them. Say in the package which commit each part came from, what was joined by hand, and review that part again. The better cure is a separate file for each entry, as AccessLobby does.
+
+### L-43
+
+**Put the time limits of one journey side by side, also those of other systems.**
+- *What happened:* a started sign-in was kept here for 10 minutes. The confirmation email that a new member gets from AccessLobby works for 30. Whoever opened it after 11 minutes had made an account and then read "This sign-in expired". Each number looked fine alone. AccessLobby and DonLoft found it first, and reading their lessons showed it here. It is 45 minutes now, with a test that comes back after 31 and after 46 (M-188).
+- *Do this:* walk each journey with a clock and write every limit on one list. Put the two that depend on each other in one test.
+
+### L-44
+
+**Read a typed number the way people write it, or ask.**
+- *What happened:* the price field for services removed every comma, so "12,50" became GHS 1,250. The wallet's field already refused that. The rule existed and was not used everywhere. A lesson of the ERPNext team made us try it. All three fields use the one reader now (M-188).
+- *Do this:* use one reader for every typed amount. Try "12,50", "1,250", "1.250,00" and an empty box in each field.
+
+### L-45
+
+**A partner has three states: it answers, it fails, or it stays silent.**
+- *What happened:* one connected shop stopped answering. The first repair handled a failure and showed the last list. A store that stays silent never fails, so every 20 seconds pages waited four seconds again. It took a second repair on the same day (M-117 addenda, [PR 336](https://github.com/WB-DevWorld/ContentDomains/pull/336)).
+- *Do this:* test each partner with a stand-in that accepts the call and never answers. A refused connection fails at once and hides this fault. Wait for the slow one behind the page, not in front of the person.
+
+### L-46
+
+**Run the partner's real program on your own machine and go through the bad cases.**
+- *What happened:* before the first real sale, the shop was run against the production version of Medusa with a pretend Paystack. Sixteen cases were tried and fifteen were right. In the sixteenth the last piece was sold while somebody was paying: the member kept a working Pay button for a day and staff saw nothing. The same work showed that a card that is declined and then accepted can end without an order ([Medusa issue 98](https://github.com/WB-DevWorld/CETECH_Medusa/issues/98), M-187, [PR 337](https://github.com/WB-DevWorld/ContentDomains/pull/337)).
+- *Do this:* write the list of bad cases first: page closed, message missing or sent twice, too little paid, sold out, declined and then paid. A stand-in of your own only knows what you already thought of.
+
+### L-47
+
+**Prove a new guard twice: it stops the bad change and lets the good one through.**
+- *What happened:* the merge check was tested with made-up data and was right. On GitHub it answered "pending" to a complete review, because the workflow's own key is not told who belongs to the organisation. Switched on that day, it would have blocked everybody. It was repaired, seen green on a real pull request, and only then switched on; a trial with a failing test was then reported as blocked (M-172 addenda, [PR 342](https://github.com/WB-DevWorld/ContentDomains/pull/342)). The check from outside had a similar surprise: planned every 30 minutes, GitHub ran it once in 12 hours (TD-80).
+- *Do this:* watch the guard answer on real cases before it is required. For anything on a schedule, count how often it really ran.
+
+### L-48
+
+**A confirmation belongs to the question that was asked.**
+- *What happened:* deleting a file asked for the password, and after signing in the deletion finished by itself. Two reviews showed that a sign-in made for something else could then finish an old deletion, which cannot be undone. Now the person comes back to the question and presses Delete again (M-186, [PR 340](https://github.com/WB-DevWorld/ContentDomains/pull/340)).
+- *Do this:* never let a sign-in, a refresh or the Back button carry out something that cannot be undone. Bring the question back instead.
+
+### L-49
+
+**Look at which picture a phone really loads.**
+- *What happened:* small photos had been made for phones, and phones loaded the large ones, about eight times the data. The page named a width that came out one pixel above the small size. Only measuring staging with its real photos showed it (M-180, [PR 334](https://github.com/WB-DevWorld/ContentDomains/pull/334)).
+- *Do this:* open the page as a phone with a sharp screen and read the names of the files it fetched. Test the rule with two, three and four screen dots per pixel.
+
+### L-50
+
+**When a server is shared, a merge is a turn on it.**
+- *What happened:* each merge to `main` builds on the server that nine teams share. On 26 December one thread merged its own finished change while another team had the turn. Nothing broke. It used the last build of the evening, and the release that was waiting had to be joined, reviewed and approved again ([PR 340](https://github.com/WB-DevWorld/ContentDomains/pull/340), [shared rules](https://github.com/WB-DevWorld/AccessLobby/issues/367)).
+- *Do this:* let one thread give the word for every merge, and say so in each thread's first instructions. A rule that only the release thread knows is not a rule.
 
 ## Lessons thread by thread
 

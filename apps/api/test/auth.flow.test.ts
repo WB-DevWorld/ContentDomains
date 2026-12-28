@@ -240,6 +240,33 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.equal(session.absolute_expires_at, null);
     assert.ok(new Date(session.expires_at).getTime() <= receiptExpiry * 1000);
   });
+  await t.test('joining and signing in wait 45 minutes, a password check 10 (M-188)', async () => {
+    const wait = async (signup: boolean, reauth: boolean) => {
+      const started = await service.start(anonymous, '/feed', signup, reauth);
+      const state = new URL(started.url).searchParams.get('state')!;
+      const row = (await db.query<{ intent: string; seconds: number }>(
+        'SELECT intent,round(extract(epoch FROM expires_at-created_at))::int AS seconds FROM auth_oidc_states WHERE state_hash=$1', [hash(state)])).rows[0]!;
+      // The cookie and the stored row are one limit.
+      assert.equal(Number(/Max-Age=(\d+)/.exec(started.setCookie)![1]), row.seconds);
+      return row;
+    };
+    assert.deepEqual(await wait(true, false), { intent: 'signup', seconds: 2700 });
+    assert.deepEqual(await wait(false, false), { intent: 'login', seconds: 2700 });
+    assert.deepEqual(await wait(false, true), { intent: 'reauth', seconds: 600 });
+    // As if the person came back after so many minutes.
+    const after = async (minutes: number, signup: boolean, reauth = false) => {
+      const flow = await begin(signup, reauth);
+      await db.query("UPDATE auth_oidc_states SET expires_at=expires_at-make_interval(mins => $2) WHERE state_hash=$1", [hash(flow.query.state), minutes]);
+      return service.callback(flow.req, flow.query);
+    };
+    for (const signup of [true, false]) {
+      assert.equal((await after(31, signup)).location, origin + '/feed?view=following');
+      await assert.rejects(() => after(46, signup), status(400));
+    }
+    await assert.rejects(() => after(11, false, true), status(400));
+    // Every test here comes from one address, which may start 30 sign-ins a minute: give these back.
+    await db.query('DELETE FROM auth_login_limits');
+  });
   await t.test('mutations enforce both Origin and CSRF and use the database plan', async () => {
     const me = await service.me(first.req);
     await assert.rejects(() => service.assertMutation({ headers: {
@@ -893,6 +920,40 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       await login();
       assert.deepEqual(await stored(), { email: 'new@example.test', display_name: 'Ama K. Mensah' });
       assert.equal(await personal(), 'Ama the Baker');
+      // An email address is never shown as somebody's name (AccessLobby's usernames become email addresses).
+      const own = async () => (await db.query<{ own: string; shown: string }>(
+        'SELECT i.display_name AS own, a.display_name AS shown FROM identities i JOIN accounts a ON a.id=i.account_id WHERE i.subject=$1', [subject])).rows[0]!;
+      subject = 'person-without-name'; personId = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+      idClaims = { email: 'nameless@example.test', name: undefined, preferred_username: 'nameless@example.test' };
+      await login();
+      assert.deepEqual(await own(), { own: 'Matlao member', shown: 'Matlao member' });
+      idClaims = { email: 'nameless@example.test', name: 'nameless@example.test', preferred_username: 'kofi_b' };
+      await login();
+      assert.deepEqual(await own(), { own: 'kofi_b', shown: 'kofi_b' });
+      // Not with a control character or a full-width sign in it either; spaces around an "@" are fine.
+      for (const [name, shown] of [['kofi\t@example.test', 'kofi_b'], ['kofi\uff20example.test', 'kofi_b'], ['kofi@\ufeffexample.test', 'kofi_b'], ['kofi\u200b@\u200bexample.test', 'kofi_b'], ['k'.repeat(159) + '@example.test', 'kofi_b'], ['\u0007', 'kofi_b'], ['Kofi @ Osu', 'Kofi @ Osu'], ['kofi_b', 'kofi_b']]) {
+        idClaims = { email: 'nameless@example.test', name, preferred_username: 'kofi_b' };
+        await login();
+        assert.deepEqual(await own(), { own: shown, shown });
+      }
+      // A later sign-in without a name keeps the one they had; an address stored earlier goes.
+      idClaims = { email: 'nameless@example.test', name: undefined, preferred_username: 'nameless@example.test' };
+      await login();
+      assert.deepEqual(await own(), { own: 'kofi_b', shown: 'kofi_b' });
+      await db.query("UPDATE accounts SET display_name='nameless@example.test' WHERE id=(SELECT account_id FROM identities WHERE subject=$1)", [subject]);
+      await db.query("UPDATE identities SET display_name='nameless@example.test' WHERE subject=$1", [subject]);
+      await login();
+      assert.deepEqual(await own(), { own: 'Matlao member', shown: 'Matlao member' });
+      // The same for an address stored earlier with a full-width sign.
+      await db.query("UPDATE identities SET display_name='nameless\uff20example.test' WHERE subject=$1", [subject]);
+      await login();
+      assert.equal((await own()).own, 'Matlao member');
+      // A name the member set stays, whatever the sign-in brings; a confirmed new address is still taken.
+      await db.query("UPDATE accounts SET display_name='Kofi the Barber', display_name_source='member' WHERE id=(SELECT account_id FROM identities WHERE subject=$1)", [subject]);
+      idClaims = { email: 'moved@example.test', name: undefined, preferred_username: 'moved@example.test' };
+      await login();
+      assert.deepEqual(await own(), { own: 'Matlao member', shown: 'Kofi the Barber' });
+      assert.equal((await stored()).email, 'moved@example.test');
       // A new person still needs a confirmed address before Matlao creates an account.
       subject = 'person-unconfirmed'; personId = '7e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b';
       idClaims = { email: 'fresh@example.test', email_verified: false };

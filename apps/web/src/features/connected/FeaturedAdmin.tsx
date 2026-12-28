@@ -1,4 +1,5 @@
 "use client";
+import { idFromAddress } from "./readable-path";
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api, errorText } from "./api";
@@ -19,6 +20,8 @@ type Page = { limit: number; settings: FeaturedSettings; items: Feature[] };
 
 /** Accepts a post link or a bare post ID. */
 export function postIdFrom(value: string) {
+  const readable = /\/looks\/([^/?#]+)/.exec(value)?.[1];
+  if (readable) return idFromAddress(readable) ?? "";
   return value.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0]?.toLowerCase() ?? "";
 }
 
@@ -132,7 +135,7 @@ function SettingsForm({ initial, onSaved }: { initial: FeaturedSettings; onSaved
         <label className="ct-field">Members in the rail<input type="number" min={1} max={20} value={draft.railSize} onChange={event => setNumber("railSize", event.target.value)} /></label>
         <label className="ct-field">Counted views per viewer a day<input type="number" min={1} max={20} value={draft.appearancesPerViewerPerDay} onChange={event => setNumber("appearancesPerViewerPerDay", event.target.value)} /></label>
       </div>
-      <p className="ct-admin-meta">Saving asks for your password again if you haven’t entered it recently. Months and days are counted in UTC.</p>
+      <p className="ct-admin-meta">Saving asks you to confirm it’s you if you haven’t done so recently. Months and days are counted in UTC.</p>
       <button className="ct-button" type="submit" disabled={busy || !dirty}>{busy ? "Saving…" : "Save allowances"}</button>
       {dirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setDraft(initial)}>Undo changes</button>}
       {done && <p role="status">{done}</p>}

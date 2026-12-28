@@ -1,10 +1,11 @@
 // The bag's delivery choices and what each one needs (M-151), apart from React so tests import them.
 import { isGhanaPhone } from "./shop-helpers.ts";
+import { looksLikeWhatsapp } from "./whatsapp.ts";
 
 export type DeliveryKind = "same-day" | "next-day" | "station" | "delivery" | "pickup";
-export type DeliveryChoice = { code: string; kind: DeliveryKind; method: "delivery" | "pickup"; title: string; description: string; price: number };
+export type DeliveryChoice = { code: string; kind: DeliveryKind; method: "delivery" | "pickup"; title: string; description: string; price: number; /** Coming days without this delivery, in a sentence. */ notice?: string; /** The day it arrives if paid for now, and that in a sentence. */ day?: string | null; arrives?: string };
 /** goods is what the shop charges for the items; null when it did not say. */
-export type CheckoutOptions = { options: DeliveryChoice[]; momo: boolean; goods?: number | null; lines?: { productId: string; quantity: number; amount: number }[] | null };
+export type CheckoutOptions = { options: DeliveryChoice[]; momo: boolean; goods?: number | null; lines?: { productId: string; quantity: number; amount: number }[] | null; /** M-184: what can only be collected, which makes the order a pickup. */ pickupOnly?: string[] };
 
 /**
  * M-158: what a bag line costs. The shop's own amount wins over the number times the listed price,
@@ -16,8 +17,11 @@ export function linePrice(offer: CheckoutOptions | null, line: { productId: stri
   const minor = Math.round(priced.amount * 100);
   return { amount: priced.amount, each: minor % line.quantity === 0 ? minor / line.quantity / 100 : null };
 }
-export type DeliveryDetails = { area: string; address: string; town: string; station: string; phone: string };
+export type DeliveryDetails = { area: string; address: string; town: string; station: string; phone: string; /** M-178: besides the courier's or station's number; a pickup's phone already is one. */ whatsapp?: string; keepWhatsapp?: boolean };
 export const NO_DETAILS: DeliveryDetails = { area: "", address: "", town: "", station: "", phone: "" };
+
+/** "A", "A and B", "A, B and C". */
+export const inWords = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join("");
 
 /**
  * M-158: what to say when something in the bag has left the shop: the shop refused it, or priced the
@@ -27,7 +31,7 @@ export function soldNoLonger(read: { data: CheckoutOptions | null; error: string
   if (/no longer sold here/.test(read.error)) return read.error;
   const priced = read.data?.lines;
   const names = priced ? lines.filter(line => !priced.some(l => l.productId === line.productId)).map(line => line.title) : [];
-  return names.length ? `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} no longer sold here. You can still buy the rest of your bag.` : "";
+  return names.length ? `${inWords(names)} ${names.length > 1 ? "are" : "is"} no longer sold here. You can still buy the rest of your bag.` : "";
 }
 
 /**
@@ -40,12 +44,12 @@ export function checkoutOptionsPath(seller: string, lines: { productId: string; 
   return `/api/shop/checkout-options?seller=${encodeURIComponent(seller)}&bag=${lines.length}-${hash.toString(36)}`;
 }
 
-export type MissingPart = { field: "choice" | keyof DeliveryDetails; text: string };
+export type MissingPart = { field: "choice" | Exclude<keyof DeliveryDetails, "keepWhatsapp">; text: string };
 /** The first thing still missing: which field, and what to do about it. Null when delivery is settled. */
 export function missingPart(choice: DeliveryChoice | undefined, details: DeliveryDetails, areas: string[]): MissingPart | null {
   if (!choice) return { field: "choice", text: "Choose how to receive your order." };
   const phoned = isGhanaPhone(details.phone);
-  const phone = (text: string): MissingPart | null => phoned ? null : { field: "phone", text };
+  const phone = (text: string): MissingPart | null => !phoned ? { field: "phone", text } : choice.kind !== "pickup" && details.whatsapp?.trim() && !looksLikeWhatsapp(details.whatsapp) ? { field: "whatsapp", text: "Check the WhatsApp number, or leave it empty." } : null;
   if (choice.kind === "pickup") return details.phone.trim() ? phone("Check the WhatsApp number, or leave it empty.") : null;
   if (choice.kind === "station") {
     if (details.town.trim().length < 2) return { field: "town", text: "Enter the town the goods are going to." };
@@ -84,10 +88,12 @@ export function openStep(asked: CheckoutStep, settled: boolean): CheckoutStep {
 
 /** What checkout sends for a choice: only the details that choice uses. */
 export function deliveryBody(choice: DeliveryChoice, details: DeliveryDetails, total?: number) {
-  const base = { method: choice.method, country: "GH", deliveryOption: choice.code, deliveryPrice: choice.price, ...(total === undefined ? {} : { total }), accept: true };
-  if (choice.kind === "pickup") return { ...base, area: "", ...(details.phone.trim() ? { phone: details.phone } : {}) };
-  if (choice.kind === "station") return { ...base, area: details.town.trim(), address: details.station.trim(), phone: details.phone };
-  return { ...base, area: details.area, address: details.address.trim(), phone: details.phone };
+  const base = { method: choice.method, country: "GH", deliveryOption: choice.code, deliveryPrice: choice.price, ...(choice.day ? { deliveryDay: choice.day } : {}), ...(total === undefined ? {} : { total }), accept: true };
+  const keep = details.keepWhatsapp ? { saveWhatsapp: true } : {};
+  const whatsapp = details.whatsapp?.trim() ? { whatsapp: details.whatsapp.trim(), ...keep } : {};
+  if (choice.kind === "pickup") return { ...base, area: "", ...(details.phone.trim() ? { phone: details.phone, ...keep } : {}) };
+  if (choice.kind === "station") return { ...base, area: details.town.trim(), address: details.station.trim(), phone: details.phone, ...whatsapp };
+  return { ...base, area: details.area, address: details.address.trim(), phone: details.phone, ...whatsapp };
 }
 
 /**
@@ -99,12 +105,13 @@ export function payNow(order: { payment?: string | null; backend?: string; stage
   return typeof order.amountDue === "number" && Math.abs(order.amountDue - agreed) < 0.005 ? order.goodsPaymentUrl : null;
 }
 
-type Placed = { method: "pickup" | "delivery"; area: string; address?: string | null; phone?: string | null; deliveryOption?: { code: string; name: string } | null };
+type Placed = { method: "pickup" | "delivery"; area: string; address?: string | null; phone?: string | null; whatsapp?: string | null; deliveryOption?: { code: string; name: string } | null };
 /** Start from the last order, so a repeat order needs no retyping. */
 export function detailsFrom(orders: Placed[]): { choice: string; details: DeliveryDetails } {
   const details = { ...NO_DETAILS };
   for (const order of orders) {
     details.phone ||= order.phone ?? "";
+    if (order.whatsapp) details.whatsapp ||= "+" + order.whatsapp;
     if (order.method !== "delivery" || !order.address) continue;
     if (order.deliveryOption?.code === "delivery-station") { if (!details.town) { details.town = order.area; details.station = order.address; } }
     else if (!details.area) { details.area = order.area; details.address = order.address; }
@@ -112,9 +119,15 @@ export function detailsFrom(orders: Placed[]): { choice: string; details: Delive
   return { choice: orders.find(order => order.deliveryOption)?.deliveryOption?.code ?? "", details };
 }
 
+/** M-178: the member's saved WhatsApp number fills in the courier's number too, when no order gave one. The account's number is newer than an old order's. */
+export function withSavedWhatsapp(details: DeliveryDetails, saved: string | null | undefined): DeliveryDetails {
+  if (!saved) return details;
+  return { ...details, whatsapp: "+" + saved, phone: details.phone || (isGhanaPhone("+" + saved) ? "+" + saved : "") };
+}
+
 /** Where an order goes and who gets a call, on its card. */
 export function placeLine(order: Placed): string {
   const station = order.deliveryOption?.code === "delivery-station";
   const place = [order.address && (station ? `${order.address} station` : order.address), order.area].filter(Boolean).join(station ? " to " : ", ");
-  return place + (order.phone ? ` · ${order.method === "pickup" ? "WhatsApp" : station ? "The station calls" : "Courier calls"} ${order.phone}` : "");
+  return place + (order.phone ? ` · ${order.method === "pickup" ? "WhatsApp" : station ? "The station calls" : "Courier calls"} ${order.phone}` : "") + (order.whatsapp ? ` · WhatsApp +${order.whatsapp}` : "");
 }

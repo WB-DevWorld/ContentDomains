@@ -1,5 +1,5 @@
 // Words and small rules for the shop's pages (M-144), apart from React so tests import them.
-type PromiseProduct = { store?: { mode: "sell" | "redirect" }; pickup?: boolean };
+type PromiseProduct = { store?: { mode: "sell" | "redirect" }; pickup?: boolean; pickupOnly?: true };
 type PromiseSettings = { deliveryCountries: string[]; pickupEnabled: boolean; pickupDesk: string; countries: Record<string, string>; deliveryAreas?: string[] };
 
 /** A connected store prices delivery before payment (M-117); the original shop quotes it afterwards. */
@@ -10,7 +10,7 @@ export const pricedBeforePayment = (product: PromiseProduct) => product.store?.m
  * true today: nothing about dates, returns or packing time, which the shop has not promised.
  */
 export function deliverySentence(products: PromiseProduct[], settings: PromiseSettings): string {
-  const here = products.filter(product => product.store?.mode !== "redirect");
+  const here = products.filter(product => product.store?.mode !== "redirect" && !product.pickupOnly);
   if (!here.length || !settings.deliveryCountries.length) return "";
   if (settings.deliveryAreas && !settings.deliveryAreas.length && here.every(pricedBeforePayment)) return "";
   const where = settings.deliveryCountries.map(code => settings.countries[code] ?? code).join(", ");

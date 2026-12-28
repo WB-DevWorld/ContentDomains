@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { Component, type ReactNode } from "react";
-import { externalFor, flairocHref, permitted, productPrice, useCatalog, useMarket } from "./Shop";
+import { externalFor, flairocHref, permitted, productPrice, useCatalog, useMarket } from "./shop-catalog";
 import { feedShopGroup, postShopSuggestions, productPath } from "./shop-helpers";
 import { useProductImpressions } from "./product-impressions";
 import "./v10-shop.css";

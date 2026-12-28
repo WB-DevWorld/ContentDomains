@@ -20,7 +20,7 @@ export type AdminPage = {
   /** Other paths that belong to this entry: the tabs of a combined page (AdminHub.tsx). */
   also?: string[];
   /** Which attention count (from /api/admin/summary) belongs on this page's link. */
-  count?: "review" | "moderation";
+  count?: "review" | "moderation" | "shop";
 };
 export type AdminGroup = { id: string; label: string; pages: AdminPage[] };
 
@@ -49,6 +49,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "Plan changes, curated accounts, renames and cleared handles waiting for an admin." },
     { href: "/admin/insights/", label: "Insights", show: admin,
       text: "Members, activity, searches and where new members came from, against the period before." },
+    { href: "/admin/search-to-visit/", label: "Search to visit", show: admin,
+      text: "Each week from a search to a completed visit: where people stop, and whether makers answer and clients return." },
     { href: "/admin/questions/", label: "Questions", show: admin,
       text: "Quick questions members and visitors answer: the question bank, where each shows, on/off switches and the answers so far." },
     { href: "/admin/invites/", label: "Invites", show: admin,
@@ -61,8 +63,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   { id: "money", label: "Money", pages: [
     { href: "/admin/plans/", label: "Plans", show: admin,
       text: "Plan prices, allowances and renewal rules. Changes apply to new payments." },
-    { href: "/admin/shop/", label: "Shop", show: duty("shop.orders"),
-      text: "Orders that need a step and hidden products. Admins also set where the shop sells, delivery and store fees." },
+    { href: "/admin/shop/", label: "Shop", count: "shop", show: duty("shop.orders"),
+      text: "What to do with each order, what members ask for and hidden products. Admins also set where the shop sells, delivery and store fees." },
     { href: "/admin/wallet/", label: "Wallet", show: duty("wallet.view"),
       text: "Member credit for plans and promotions: balances and what Matlao owes as service." },
     { href: "/admin/bookings/", label: "Bookings", show: duty("bookings.view"),
@@ -97,6 +99,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   { id: "system", label: "AI and system", pages: [
     { href: "/admin/settings/ai/", also: ["/admin/settings/articles/", "/admin/settings/keys/"], label: "AI", show: admin,
       text: "AI features and the monthly budget, the automatic article writer, and providers’ keys." },
+    { href: "/admin/alerts/", label: "Alerts", show: admin,
+      text: "What is wrong with Matlao now, who is told when something fails, and a test alert." },
     { href: "/admin/test-data/", label: "Test data", show: admin,
       text: "Load or remove sample accounts, posts and activity on staging." },
   ] },

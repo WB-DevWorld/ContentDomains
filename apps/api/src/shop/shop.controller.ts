@@ -83,6 +83,13 @@ export class ShopController {
   @Get('admin/shop')
   async adminView(@Req() request: Request) { return this.shop.adminView(await this.auth.requireFreshAccount(request)); }
 
+  /** M-185: the list of orders and one order, each with what to do next. */
+  @Get('admin/shop/orders')
+  async adminOrders(@Req() request: Request, @Query('show') show?: string, @Query('find') find?: string) { return this.shop.adminOrders(await this.auth.requireFreshAccount(request), { show, find }); }
+
+  @Get('admin/shop/orders/:id')
+  async adminOrder(@Req() request: Request, @Param('id') id: string, @Query('show') show?: string) { return this.shop.adminOrder(await this.auth.requireFreshAccount(request), id, show); }
+
   /** M-130: shop hides. Staff list, add and lift them; upstream teams read the active list with a partner token. */
   @Get('admin/shop/hides')
   async adminHides(@Req() request: Request, @Query('all') all?: string) { return this.shop.adminHides(await this.auth.requireFreshAccount(request), all === '1'); }

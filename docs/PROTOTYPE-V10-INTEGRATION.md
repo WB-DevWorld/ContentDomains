@@ -127,7 +127,8 @@ Use the latest staging record for the journeys actually exercised.
 The source routes include /, /studio/, /library/, /activity/, /me/, /post/?id=,
 /explore/, /saved/, /community/, /collections/, /collection/?id=, /profile/?id=,
 /domains/ and /shop/. The mode.ts helpers build post, profile and collection
-links. Catalogue /look/... and /maker/... routes stay unavailable. Connected
+links. Since M-175 a public post opens at /looks/... and a public profile at /people/...; the first
+addresses forward there, as do /look/<id>/ and /maker/<id>/. Connected
 Shop is the empty shelf, not the prototype checkout. Explore, Saved, Community,
 profiles and collections read server state. The connected profile uses the
 portfolio composition: portrait or initials, name, a saved handle when one

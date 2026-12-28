@@ -13,7 +13,7 @@ import {
   safeReturnTo, seal, sessionCookieName, signedOutCookieName, SIGNED_OUT_SECONDS, unseal,
 } from './auth.crypto.js';
 import {
-  AccessLobbyClient, passwordOnly, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type SharedOrganizations, type VerifiedLogin,
+  AccessLobbyClient, NO_NAME, passwordOnly, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type SharedOrganizations, type VerifiedLogin,
 } from './accesslobby.client.js';
 import { accessLobbyPage } from '../account-links.js';
 import { holdSuspended, liftSuspension, lockPerson } from './suspension.js';
@@ -127,6 +127,13 @@ const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS ac
   'JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id ' +
   'WHERE s.token_hash=$1 AND (NOT a.managed OR EXISTS(SELECT 1 FROM staff_roles r WHERE r.identity_id=s.identity_id AND r.role=\'account_manager\'))';
 
+/**
+ * How long a started sign-in waits for the person to come back (M-188). Signing in or joining may
+ * include opening AccessLobby's confirmation email, whose link works for 30 minutes, after filling
+ * in the form. A password check and a quiet return need no email.
+ */
+const SIGN_IN_WAIT_SECONDS = 45 * 60;
+const CHECK_WAIT_SECONDS = 10 * 60;
 // A person's sign-ins ($1) that still work or could quietly come back; mirrors quietReturnPossible.
 const OPEN_SIGN_IN = 'identity_id=$1 AND revoked_at IS NULL AND COALESCE(absolute_expires_at,LEAST(expires_at,receipt_expires_at))>now()';
 
@@ -211,21 +218,23 @@ export class AuthService {
     const nonce = randomToken();
     const verifier = randomToken(48);
     let url: string;
+    const intent = signup ? 'signup' : reauth ? 'reauth' : silent ? 'silent' : 'login';
+    const waitSeconds = intent === 'signup' || intent === 'login' ? SIGN_IN_WAIT_SECONDS : CHECK_WAIT_SECONDS;
     const askPassword = !signup && !!cookieValue(req.headers.cookie, signedOutCookieName(config.secureCookies));
     try { url = await client.authorizationUrl(state, nonce, verifier, signup, reauth && !signup, askPassword, silent && !askPassword); }
     catch (e) { this.convertProviderError(e); }
     await this.db.query(
       'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at,invite_code) ' +
-      'VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval \'10 minutes\',$9)',
+      'VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+make_interval(secs => $10),$9)',
       [hash(state), hash(binding), nonce, seal(verifier, config.encryptionKey, 'oidc-verifier'),
-        safeReturnTo(returnTo), signup ? 'signup' : reauth ? 'reauth' : silent ? 'silent' : 'login', config.issuer, config.clientId,
-        inviteCode(invite)]);
+        safeReturnTo(returnTo), intent, config.issuer, config.clientId,
+        inviteCode(invite), waitSeconds]);
     // Only expired short-lived flow/budget records, never identities or sessions.
     await this.db.query('DELETE FROM auth_oidc_states WHERE expires_at < now()');
     await this.db.query('DELETE FROM auth_login_limits WHERE expires_at < now()');
     await this.db.query('DELETE FROM auth_sessions WHERE id IN (' +
       'SELECT id FROM auth_sessions WHERE expires_at < now()-interval \'24 hours\' ORDER BY expires_at LIMIT 1000)');
-    return { url: url!, setCookie: cookie(flowCookieName(state), binding, config.secureCookies, 600, '/api/auth') };
+    return { url: url!, setCookie: cookie(flowCookieName(state), binding, config.secureCookies, waitSeconds, '/api/auth') };
   }
 
   async callback(req: AuthRequest, query: Record<string, unknown>): Promise<{ location: string; cookies: string[] }> {
@@ -304,16 +313,18 @@ export class AuthService {
           identityId = existing.id;
           accountId = existing.account_id;
           if (!await liftSuspension(tx, accountId, startedAt)) throw new SignInRefused('AccessLobby did not admit this sign-in', 'suspended');
+          // A sign-in without a name keeps the name the person had, unless that is an email address.
+          const takesName = login!.displayName === NO_NAME ? "normalize(display_name, NFKC) ~ '[^[:space:]@]@[^[:space:]@]'" : 'true';
           // Keep AccessLobby's name and email current (invoices go to the stored address).
           // Only a confirmed address replaces the stored one, and the row is written only
           // when something changed, so a normal sign-in costs no extra write.
           await tx.query(
-            'UPDATE identities SET display_name=$2, email=CASE WHEN $4 THEN $3 ELSE email END ' +
-            'WHERE id=$1 AND (display_name IS DISTINCT FROM $2 OR ($4 AND email IS DISTINCT FROM $3))',
+            `UPDATE identities SET display_name=CASE WHEN ${takesName} THEN $2 ELSE display_name END, email=CASE WHEN $4 THEN $3 ELSE email END ` +
+            `WHERE id=$1 AND ((${takesName} AND display_name IS DISTINCT FROM $2) OR ($4 AND email IS DISTINCT FROM $3))`,
             [identityId, login!.displayName, login!.email ?? null, login!.emailVerified]);
           // The personal Matlao name follows AccessLobby until the member or staff set one (M-109).
           await tx.query(
-            "UPDATE accounts SET display_name=$2 WHERE id=$1 AND kind='personal' AND display_name_source='accesslobby' AND display_name IS DISTINCT FROM $2",
+            `UPDATE accounts SET display_name=$2 WHERE id=$1 AND kind='personal' AND display_name_source='accesslobby' AND display_name IS DISTINCT FROM $2 AND ${takesName}`,
             [accountId, login!.displayName]);
           // M-129: an account from before countries learns its network country once; the
           // member's own choice is never overwritten. No write when nothing is missing.

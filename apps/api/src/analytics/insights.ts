@@ -97,7 +97,7 @@ export function windows(days: number, now = new Date()) {
 }
 
 /** Staff (the personal account of an identity with any staff role) or curated (managed) accounts. */
-const EXCLUDED = (column: string) => `(EXISTS (SELECT 1 FROM accounts xa WHERE xa.id=${column} AND xa.managed) OR EXISTS (SELECT 1 FROM identities xi JOIN staff_roles xs ON xs.identity_id=xi.id WHERE xi.account_id=${column}))`;
+export const EXCLUDED = (column: string) => `(EXISTS (SELECT 1 FROM accounts xa WHERE xa.id=${column} AND xa.managed) OR EXISTS (SELECT 1 FROM identities xi JOIN staff_roles xs ON xs.identity_id=xi.id WHERE xi.account_id=${column}))`;
 
 type Pair = { now: number; before: number };
 const n = (value: unknown) => Number(value ?? 0);
@@ -305,7 +305,7 @@ export class InsightsService {
   }
 }
 
-async function requireAdmin(client: Pick<SqlClient, 'query'>, account: ActingAccount) {
+export async function requireAdmin(client: Pick<SqlClient, 'query'>, account: ActingAccount) {
   const role = await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
   if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
 }

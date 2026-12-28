@@ -11,6 +11,7 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/activity` | Page | [code](../../apps/web/src/app/activity/page.tsx) |
 | `/admin` | Page | [code](../../apps/web/src/app/admin/page.tsx) |
 | `/admin/ads` | Page | [code](../../apps/web/src/app/admin/ads/page.tsx) |
+| `/admin/alerts` | Page | [code](../../apps/web/src/app/admin/alerts/page.tsx) |
 | `/admin/articles` | Page | [code](../../apps/web/src/app/admin/articles/page.tsx) |
 | `/admin/bookings` | Page | [code](../../apps/web/src/app/admin/bookings/page.tsx) |
 | `/admin/contact` | Page | [code](../../apps/web/src/app/admin/contact/page.tsx) |
@@ -30,10 +31,15 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/admin/requests` | Page | [code](../../apps/web/src/app/admin/requests/page.tsx) |
 | `/admin/research` | Page | [code](../../apps/web/src/app/admin/research/page.tsx) |
 | `/admin/revenue` | Page | [code](../../apps/web/src/app/admin/revenue/page.tsx) |
+| `/admin/search-to-visit` | Page | [code](../../apps/web/src/app/admin/search-to-visit/page.tsx) |
 | `/admin/settings/ai` | Page | [code](../../apps/web/src/app/admin/settings/ai/page.tsx) |
 | `/admin/settings/articles` | Page | [code](../../apps/web/src/app/admin/settings/articles/page.tsx) |
 | `/admin/settings/keys` | Page | [code](../../apps/web/src/app/admin/settings/keys/page.tsx) |
 | `/admin/shop` | Page | [code](../../apps/web/src/app/admin/shop/page.tsx) |
+| `/admin/shop/hidden` | Page | [code](../../apps/web/src/app/admin/shop/hidden/page.tsx) |
+| `/admin/shop/order` | Page | [code](../../apps/web/src/app/admin/shop/order/page.tsx) |
+| `/admin/shop/requests` | Page | [code](../../apps/web/src/app/admin/shop/requests/page.tsx) |
+| `/admin/shop/settings` | Page | [code](../../apps/web/src/app/admin/shop/settings/page.tsx) |
 | `/admin/test-data` | Page | [code](../../apps/web/src/app/admin/test-data/page.tsx) |
 | `/admin/users` | Page | [code](../../apps/web/src/app/admin/users/page.tsx) |
 | `/admin/wallet` | Page | [code](../../apps/web/src/app/admin/wallet/page.tsx) |
@@ -45,6 +51,11 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/curated-accounts` | Page | [code](../../apps/web/src/app/curated-accounts/page.tsx) |
 | `/domains` | Page | [code](../../apps/web/src/app/domains/page.tsx) |
 | `/explore` | Page | [code](../../apps/web/src/app/explore/page.tsx) |
+| `/guest/collections` | Page | [code](../../apps/web/src/app/guest/collections/page.tsx) |
+| `/guest/explore` | Page | [code](../../apps/web/src/app/guest/explore/page.tsx) |
+| `/guest/home` | Page | [code](../../apps/web/src/app/guest/home/page.tsx) |
+| `/guest/people` | Page | [code](../../apps/web/src/app/guest/people/page.tsx) |
+| `/guest/shop` | Page | [code](../../apps/web/src/app/guest/shop/page.tsx) |
 | `/help` | Page | [code](../../apps/web/src/app/help/page.tsx) |
 | `/help/contact` | Page | [code](../../apps/web/src/app/help/contact/page.tsx) |
 | `/help/rankings` | Page | [code](../../apps/web/src/app/help/rankings/page.tsx) |
@@ -56,11 +67,13 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/library` | Page | [code](../../apps/web/src/app/library/page.tsx) |
 | `/listings` | Page | [code](../../apps/web/src/app/listings/page.tsx) |
 | `/look/[slug]` | Page | [code](../../apps/web/src/app/look/[slug]/page.tsx) |
+| `/looks/[slug]` | Page | [code](../../apps/web/src/app/looks/[slug]/page.tsx) |
 | `/maker/[slug]` | Page | [code](../../apps/web/src/app/maker/[slug]/page.tsx) |
 | `/me` | Page | [code](../../apps/web/src/app/me/page.tsx) |
 | `/moderation` | Page | [code](../../apps/web/src/app/moderation/page.tsx) |
 | `/offerings` | Page | [code](../../apps/web/src/app/offerings/page.tsx) |
 | `/people` | Page | [code](../../apps/web/src/app/people/page.tsx) |
+| `/people/[slug]` | Page | [code](../../apps/web/src/app/people/[slug]/page.tsx) |
 | `/plans` | Page | [code](../../apps/web/src/app/plans/page.tsx) |
 | `/post` | Page | [code](../../apps/web/src/app/post/page.tsx) |
 | `/privacy` | Page | [code](../../apps/web/src/app/privacy/page.tsx) |
@@ -86,6 +99,7 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/shop/pay` | Page | [code](../../apps/web/src/app/shop/pay/page.tsx) |
 | `/shop/product` | Page | [code](../../apps/web/src/app/shop/product/page.tsx) |
 | `/shop/protection` | Page | [code](../../apps/web/src/app/shop/protection/page.tsx) |
+| `/shop/request` | Page | [code](../../apps/web/src/app/shop/request/page.tsx) |
 | `/shop/return` | Page | [code](../../apps/web/src/app/shop/return/page.tsx) |
 | `/shop/returns` | Page | [code](../../apps/web/src/app/shop/returns/page.tsx) |
 | `/shop/returns/hair` | Page | [code](../../apps/web/src/app/shop/returns/hair/page.tsx) |
@@ -95,6 +109,8 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/sitemap.xml` | Answer | [code](../../apps/web/src/app/sitemap.xml/route.ts) |
 | `/sitemaps/[file]` | Answer | [code](../../apps/web/src/app/sitemaps/[file]/route.ts) |
 | `/stats-loader` | Answer | [code](../../apps/web/src/app/stats-loader/route.ts) |
+| `/stats-script` | Answer | [code](../../apps/web/src/app/stats-script/route.ts) |
+| `/stats-send` | Answer | [code](../../apps/web/src/app/stats-send/route.ts) |
 | `/studio` | Page | [code](../../apps/web/src/app/studio/page.tsx) |
 | `/terms` | Page | [code](../../apps/web/src/app/terms/page.tsx) |
 | `/trust/fraud` | Page | [code](../../apps/web/src/app/trust/fraud/page.tsx) |

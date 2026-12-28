@@ -15,7 +15,9 @@ STAFF_SESSION_LIFETIME_SECONDS is redirected (303) into that password check inst
 being signed in, and a staff session ends (401) once that time passes.
 DELETE /posts/:id, /collections/:id and /media/:id, and PUT /admin/users/:id/plan and
 /admin/managed-accounts/:id/plan need a password entry within REAUTH_MAX_AGE_SECONDS;
-otherwise they return 403 {error:"reauth_required"} and change nothing.
+otherwise they return 403 {error:"reauth_required"} and change nothing. One exception (M-186):
+DELETE /media/:id of a file added in the last 24 hours that was never on a post, and is not on a
+product, service or profile now, needs only the sign-in.
 GET /auth/me returns 401 for anonymous requests, or:
 
 ```json
@@ -90,7 +92,8 @@ qualification, original absolute deadline, one-use credential claims and fallbac
 ## Library
 
 - GET /media?cursor= -> {items: MediaItem[], nextCursor}, own account only,
-  newest first in pages of 200. nextCursor is null on the last page.
+  newest first in pages of 200. nextCursor is null on the last page. usedElsewhere is
+  true for a profile picture or a file on an active product or service (M-186).
 - POST /media/uploads with {kind,fileName,contentType,byteLength,clientRequestId?}
   -> {id,uploadUrl,headers,expiresInSeconds}.
   New clients retain a stable UUID before sending. Repeating that account-scoped
@@ -114,12 +117,13 @@ qualification, original absolute deadline, one-use credential claims and fallbac
   link key of a rendition that has a fixed public copy is a 302 to that copy
   (`https://<MATLAO_MEDIA_PUBLIC_BASE_URL>/rendered/...`, cached a year,
   immutable). Private, shared, link-only and staff-review reads are unchanged.
-- DELETE /media/:id -> {deleted:true}. Owner only, audio only, once the
-  recording is ready or failed. A narration whose post is processing, in review
+- DELETE /media/:id -> {deleted:true}. Owner only, for a photo, video or
+  recording that has arrived, also while it is still being checked (M-186: the
+  check is stopped). An upload that has not arrived returns 409. A narration whose post is processing, in review
   or published returns 409 narration_in_use: delete the post first. The asset is
-  kept as a deleted record for ownership and quota history, its stored files are
-  removed, and it never plays, lists or attaches again. Its storage charge is
-  not yet released.
+  kept as a deleted record for ownership history, its stored files are
+  removed, and it never plays, lists or attaches again. It stops counting towards
+  the account's storage at once (EA-178).
 - Narration playback is offered without a download control and the signed
   rendition is served inline. A browser can still capture what it plays.
 - Staff review adds reviewPostId to the media URL. It still requires a current
@@ -165,6 +169,13 @@ POST /posts body:
   "rightsConfirmed":true
 }
 ```
+
+collectionId may be null or left out (M-174): the post then goes in the account's own
+"My work" collection, which is made with the post if it does not exist yet.
+
+GET /studio/draft returns {draft,start}. start holds {collectionId,place} from the
+account's newest post, each null when there is none or it can no longer be used; a collection that is not public is left out. A new
+post in Studio begins with them; nothing is stored until the member changes something.
 
 Response {post} begins processing. Retrying the same request body with the same
 clientRequestId returns the existing post; a different body conflicts.
@@ -314,6 +325,26 @@ GET /search?q=&area=&domain=&style= lists published posts. An omitted domain is
 Hair. domain=all includes every published domain. Text matches captions,
 public articles, public narration transcripts, collection names, place names
 and display names. It does not search private context or private transcripts.
+Every word must match, each in its own way (M-168): "braider osu" finds a braiding post placed in
+Osu. A word also finds its other forms (braider, braids, braiding), its style category and a few
+trade words (hairdresser, loctician, barber). A word that is exactly a place's name means that place ("osu" is not Osun State); words such as "near me in" are ignored. The first page
+adds `services`: up to 12 active services anyone may see, as offerings, whose name, description, seller
+or places match, for Hair and all domains and without a style filter. `people` also names the sellers and authors
+of what was found. A place is read by any of its names in full, with or without accents, in any country (M-171). A city
+also means the places within its reach; a region ("ashanti"), a country ("ghana") and a part of the world
+("west africa") mean every place in them. Of namesakes, the better known one is meant, and the visitor's own country
+(then Ghana) weighs more; other words settle it ("madina accra").
+When nothing matches in the place that was named, results come from around it: the same town or about 10 km, then 30, then 100 km,
+measured from the edge of a city. `nearby: { place, withinKm? }` names the place that had nothing; `withinKm` is left out for
+the first step. When there is nothing there either, `nothingNear: { place, withinKm? }` says what was looked at, without
+`withinKm` for a region, country, part of the world or a place without a map position. Only places with a public post or an active service are looked at.
+`maxPrice` (cedis) and `home=1` (M-173) keep the services, and the posts with an attached service, that
+cost that much or less or come to the client. Both are also read from the words ("home service braids
+under 500 cedis"); `filters: { maxPrice, homeVisits }` names what is in force. A search that finds nothing
+is tried again, at most seven times: with near spellings, with fewer words, then without the price, then
+without the home visit. `note: { corrected?, leftOut? }` says what was searched instead. A place Matlao
+knows and the only look or trade named are never left out, and neither is a filter that was chosen.
+When a second try finds something the answer has `note` and no `nothingNear`; when none does, `nothingNear` and no `note`.
 area matches a place name or its parent exactly. Blocked accounts, unpublished
 posts and posts that are still processing, failed or removed are left out.
 Continuation uses the published time and post id. The first page also returns
@@ -387,12 +418,20 @@ links) and promotionCampaigns the member paid for (post, targeting, budget, stat
 delivery totals, refund outcome). Commerce events are counts only and not exported.
 It also carries (EA-054) bookings {asClient (with the member's own note), asSeller (paid
 bookings, the seller's side only, no client note or identity), payout (business name, kind,
-bank, last four digits; no booking-link key), owedToMatlao (ledger), owedPayments},
+bank, last four digits; no booking-link key), team, clientsAtOnce, hours, daysOff, owedToMatlao (ledger), owedPayments},
 adSponsorships the member paid for, and intelligence {subscription, invoices (as issued,
-no payment links)}.
-GET /me/deletion returns {deletion:{requestedAt,dueAt}|null}. POST /me/deletion with
+no payment links)}. M-178 adds the member's own `whatsappNumber` and each shop order's `contactWhatsapp`.
+GET /me/whatsapp and PUT /me/whatsapp {number|null} (M-178) read and save the signed-in account's private
+WhatsApp number; a number written the Ghana way (024…) is kept as 233…. A number
+without + or 00 must be Ghanaian (400 otherwise). A viewer of an organisation gets 403, and a download
+without the number; the contact details of one shop order are seen by everyone in the organisation, as its phone is. No other answer about a
+post, a profile or a member carries it.
+GET /me/deletion returns {deletion:{requestedAt,dueAt,givesUpCredit}|null, canGiveUpCredit, …}. POST /me/deletion with
 {confirm:"DELETE"} needs a recent password (403 reauth_required otherwise) and
 schedules deletion 30 days ahead, personal accounts only; repeating keeps the date.
+While the wallet holds money it answers 409, unless `canGiveUpCredit` is true (M-177, off by
+default, Admin › Wallet) and the body adds {giveUpCredit:true}: then what is left is given
+up on the day the account is deleted, and can be spent until then.
 DELETE /me/deletion cancels (409 when nothing is scheduled).
 GET /account/links returns {signInSecurityUrl|null,verifyEmailUrl|null}, both from
 ACCESSLOBBY_ACCOUNT_URL (M-149: other AccessLobby pages use its origin).
@@ -430,7 +469,8 @@ since, the account was deleted, or a post's files or collection are gone. Servic
 "changed" while a later decision on the same content waits for an answer or can still be asked about (`later` in the list).
 GET /admin/summary (staff only, M-101) returns counts of work waiting for a staff
 decision, never content: {review:{posts,reports,places,articles,services,appeals,total},
-moderation:{total}}. Moderation counts items flagged or with a pending member report.
+moderation:{total}, shop:{orders:{person,momo,refund,quote,send,prepare},requests,total}}. M-185: shop is null
+without shop.orders; staff with only shop.orders get review and moderation as null. Moderation counts items flagged or with a pending member report.
 DELETE /comments/:id lets the author delete their own comment (404 for anyone
 else; 409 once Matlao removed it; repeating is harmless). The comment keeps its
 place with status "deleted" and message null, so replies stay; its open
@@ -489,6 +529,12 @@ POST /enquiries:
 {clientRequestId,offeringId,postId?,message} -> {enquiry}.
 When postId is supplied the offering must actually be an eligible active
 attachment on that post. The recipient is derived from the offering.
+Without offeringId the enquiry is about a look (postId) or a person (accountId) (M-173). The recipient
+must take questions, and offering in the answer then only names the look or "General question".
+
+A post's author and a profile's account carry `takesAsks: true` when they take questions.
+GET and PUT /me/asks {open} hold the member's own choice. Managed accounts take no messages.
+A service offering has `homeVisits`, true when the seller goes to the client.
 
 GET /enquiries -> {items}; GET /enquiries/:id -> {enquiry:{...,messages}}.
 POST /enquiries/:id/replies uses {clientRequestId,message}, not /messages.
@@ -510,6 +556,14 @@ Staff capability is an operator-assigned identity grant, independent of plan.
 - POST /admin/reports/:id/resolve records a staff disposition and note.
 - POST /admin/place-requests/:id/approve requires confirmedFine:true and evidence;
   it may merge an existing approved locality or create a reviewed fine locality.
+- GET /admin/alerts (admin role only, M-172) -> {faults:[{key,message,since,toldAt,overAt}],
+  parts:[{name,label,state:"ok"|"failed",detail,heardAt,okAt}],
+  channels:{emails,phoneTopic},emailReady,webhook}. Faults that are over stay for 30 days.
+- PUT /admin/alerts/channels with {emails:[at most 5],phoneTopic:string|null}: a recent
+  password, an audit entry with the number of people only. A topic has 20 to 64 letters,
+  digits, - or _.
+- POST /admin/alerts/test -> 202 {started:true}. The next check tells it as a real fault.
+- GET /health/watch (public) -> {status:"ok"|"attention"|"not_watching",unheard:boolean}.
 - GET /admin/settings/articles (admin role only) -> {settings,version,saved,
   updatedAt,pricesCheckedOn,transcription,typicalArticle,options,worker,health,
   lastThirtyDays}. health counts article jobs by kind and status (waiting,
@@ -695,7 +749,7 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   public or member projection. Migration 0023_media_sources.sql.
 - Photo sizes and Data Saver (M-031). Each ready photo has a 1600-pixel-wide
   WebP (quality 82) and a 720-pixel-wide WebP (quality 72), both stripped of
-  metadata; the original's width and height stay in width/height. Post media
+  metadata except IPTC's "made with AI" value (M-162); the original's width and height stay in width/height. Post media
   carry smallUrl, smallWidth and smallHeight when the small rendition exists.
   GET /media/:id/content?size=small serves it under the same authorization as
   the normal rendition, falling back to the normal one. Album covers use it.
@@ -1018,20 +1072,29 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 | `GET /api/shop/saves` | Signed in | M-145: saved products, newest first, at most 200: `{ids, products, saves:[{productId,notifyStock,notifyPrice,savedAt}], reachable, max}`. Sold-out products stay (stock 0); hidden or no longer offered ones leave the list. M-146: when only a product's own store does not answer, its id stays in `ids` and `saves` and is listed in `unreachableIds`. While the shop cannot be read (`reachable:false`), `ids` keeps every saved id except products staff hid, and `products` is empty. |
 | `PUT /api/shop/saves/:productId` `{notifyStock?, notifyPrice?}` | Signed in, CSRF | M-145: saves a product, or changes its notices; omitted notices keep their value (off for a new save). Answers like `GET`. 400 bad id or non-boolean notice, 404 not offered, 409 over 200, 503 when the product's store does not answer (M-146). The worker sends at most one notice a day per saved product: "Back in stock" when a sold-out product returns, "Price dropped" when an in-stock price falls in the same currency. |
 | `DELETE /api/shop/saves/:productId` | Signed in, CSRF | M-145: removes a saved product. Answers like `GET`. |
+| `GET /api/shop/requests` | Signed in | M-182: the member's own requests, newest first, at most 50: `{requests:[{id, productId, title, details, quantity, forBusiness, area, neededBy, status, answer, askedAt, updatedAt}]}`; `status` is `open`, `sourcing`, `available` or `declined`. |
+| `POST /api/shop/requests` `{productId? or title, quantity, forBusiness?, area?, neededBy?, details?}` | Signed in, CSRF | M-182: asks the shop for something. Asking again for the same product or words changes the waiting request. 400 wrong number (1 to 100,000), date or words; 404 product not in the shop; 409 when the shop has that many, up to 99, and it is not for a business, or when 20 requests wait; 503 when the product's shop does not answer. |
+| `DELETE /api/shop/requests/:id` | Signed in, CSRF | M-182: erases one of the member's own requests. Answers like `GET`. |
+| `GET`, `POST /api/admin/shop/requests` `{key, status, answer?}` | Staff with `shop.orders` | M-182: waiting requests added up by topic, with who asked; `POST` gives everybody who waits for a topic one answer (`sourcing`, `available`, `declined`, which needs a reason) and answers `{told}`. M-184: each topic has `purchasing`: `{status, expectedBy, refused}` or null, where its newest line stands in ERPNext. |
+| `GET /api/shop/demand` | `Authorization: Bearer <MATLAO_SHOP_HIDES_TOKEN>` | M-182: for the purchasing team: `{demand:[{key, productId, medusa:{product,variant}, sku, title, people, quantity, businessPeople, businessQuantity, neededBy, status, firstAskedAt, lastAskedAt}]}`. No names, areas or notes. Something typed in words is listed only once staff set it to `sourcing`. 401 without a valid token or when the token is unset. |
 | `GET /api/shop/products/:id/reviews` | Anyone | M-146: `{productId, summary:{count,average}, items:[{id,reviewer,mine,rating,body,createdAt,editedAt}], mayReview}`, the viewer's own first, then newest, at most 100. An option's id gives its product's reviews. People who blocked each other do not see each other's; the summary is the same for everyone. A deactivated account's review is left out of both until it is back. |
 | `PUT /api/shop/products/:id/review` `{rating, body}` | Signed in, CSRF | M-146: writes or changes the account's one review (1 to 5, up to 3,000 characters). Answers like `GET`. 403 unless the account received the product, 409 once staff moderated the review. |
 | `DELETE /api/shop/products/:id/review` | Signed in, CSRF | M-146: takes the account's own review back. Answers like `GET`. 409 while staff look at it or once they moderated it. |
 | `GET /api/shop/compare?ids=a,b` | Anyone | M-146: up to 4 products in the order given, sold out or not (404 while the official shop is closed): `{products, reviews:{id:{count,average}}, missing, incomplete}`. |
 | `POST /api/shop/checkout` `{method, market, country, area, accept, bagSnapshot}` | Signed in, CSRF | Rechecks the bag and makes the order: a WooCommerce goods order with `goodsPaymentUrl`, or on simulated staging an order already paid. M-077: a variation line is sent to WooCommerce with `product_id`, `variation_id` and `quantity`, and stored with its `options`. |
-| `GET /api/shop/checkout-options?seller=` | Signed in | M-151: `{options:[{code,kind,method,title,description,price}], momo, goods, lines}` (`goods` is what Medusa charges for the items, or null; M-158: `lines` is `[{productId, quantity, amount}]`, what it charges for each line, or null) for one seller's part of the bag, from Medusa. `kind` is `same-day`, `next-day`, `station`, `delivery` or `pickup`. The web app adds a `bag` value that changes with the bag; the server ignores it. M-158: 409 names an item that has left the shop. Lines of a Medusa order carry `amount`, what the whole line cost. |
+| `GET /api/shop/checkout-options?seller=` | Signed in | M-151: `{options:[{code,kind,method,title,description,price,notice,day,arrives}], momo, goods, lines}` (`notice` names coming days without next-day or same-day delivery, or is empty; `day` is the date the choice arrives if it is paid for now and `arrives` says it in a sentence, null and empty when Medusa does not send the hours and its list of closed days; same-day is left out once it cannot arrive today and next-day is offered; `goods` is what Medusa charges for the items, or null; M-158: `lines` is `[{productId, quantity, amount}]`, what it charges for each line, or null) for one seller's part of the bag, from Medusa. `kind` is `same-day`, `next-day`, `station`, `delivery` or `pickup`. The web app adds a `bag` value that changes with the bag; the server ignores it. M-158: 409 names an item that has left the shop. Lines of a Medusa order carry `amount`, what the whole line cost. |
 | `GET /api/shop/orders/:id/momo` | Order owner | M-151: the MoMo payment as Medusa states it: status, `message`, account, amount, time left and whether more time can be added. Never cached. |
 | `POST /api/shop/orders/:id/momo/extend` | Order owner, CSRF | M-151: asks Medusa for the one extension. Answers like `GET`. |
 | `POST /api/shop/orders/:id/momo/proof` | Order owner, CSRF | M-151: the transaction ID and a PNG, JPEG or WebP screenshot, both required, passed to Medusa and not stored. JSON up to 2 MB on this path only. Answers like `GET`. |
 | `POST /api/shop/orders/:id/steps` `{action}` | Order owner, CSRF | `accept-quote` (makes the WooCommerce delivery order; 409 once the quote has expired), `decline-quote`, `switch-pickup` (409 when an item carries `no-pickup`), and after expiry `request-quote` (M-087); on simulated orders also `issue-quote`, `pay-delivery`, `confirm-refund`. Orders carry `quoteExpiresAt` and may be in stage `quote-expired` (M-087). |
 | `GET /api/admin/shop` · `PUT /api/admin/shop/settings` | Admin (settings: recent password) | Settings, catalogue source and orders; saves settings, audited `admin.shop_changed`. |
+| `GET /api/admin/shop/orders?show=&find=` | Staff with `shop.orders` | M-185: orders with their `task` (`person`, `momo`, `refund`, `quote`, `send`, `prepare` or null) and `counts` of each and of `waiting`. Without `show`: everything that has a task, longest waiting first. `show` is a task, `waiting` or `all`; `find` looks for an order number, the start of a reference or a name in all orders. At most 100. |
+| `GET /api/admin/shop/orders/:id?show=` | Staff with `shop.orders` | M-185: `{order, history: [{at, action, to, by, self}], next, medusa: {order, momo} or null}`. `next` is the next order with a task, of the kind in `show` first. |
 | `POST /api/admin/shop/orders/:id/steps` `{action, amount?}` | Admin, CSRF | `issue-quote` with an amount (also from `quote-expired`; valid for `quoteValidityHours`), `dispatch`, `collected`, and `confirm-refund` for simulated orders. |
 
-M-151: for a connected Medusa store, `POST /api/shop/checkout` also takes `deliveryOption` (a `code` from `checkout-options`), `deliveryPrice` and `total` (the prices the member saw) and `payment` (`momo`, or Paystack when absent). 409 with the bag kept when the choice is gone, its price moved, or another MoMo order is still unpaid. Orders add `deliveryOption` `{code,name}`, `payment`, `momoExpiresAt` and `momoSubmittedAt`.
+M-151: for a connected Medusa store, `POST /api/shop/checkout` also takes `deliveryOption` (a `code` from `checkout-options`), `deliveryPrice` and `total` (the prices the member saw), `deliveryDay` (the day the member saw) and `payment` (`momo`, or Paystack when absent). 409 with the bag kept when the choice is gone, its price or its day moved, or another MoMo order is still unpaid. The same 409 carries Medusa's own sentence when it refuses manual MoMo for this basket or person (CETECH_Medusa CM-045: at most 10 pieces of one product, one unpaid MoMo order for each email or phone); the member can pay the same bag with Paystack. Orders add `deliveryOption` `{code,name}`, `payment`, `momoExpiresAt` and `momoSubmittedAt`.
+
+M-178: for a connected Medusa store, `POST /api/shop/checkout` takes an optional `whatsapp` for a delivery (a pickup's `phone` already is one; 400 when it is not a number) and `saveWhatsapp: true` to keep it in the account. Orders add `whatsapp` for the member and staff.
 
 M-087: shop settings also carry `quoteValidityHours` (1–720, default 72) and `feedGroupEvery` (0 = off, or 4–50; default 12). A settings save without them keeps the stored values. See [order lifecycle](commerce/ORDER-LIFECYCLE.md).
 
@@ -1046,10 +1109,15 @@ The shop reads any number of connected stores at once, set in `MATLAO_SHOP_STORE
 - Bag lines carry `seller` `{group, label}`: group `woo` or the store key (M-124; it was `<store>:<company>` under M-117), label the store's label; an item no longer offered gets `<store>:unknown`. A redirect product cannot be put in the bag (400 "Buy this on <label>.").
 - `POST /api/shop/checkout` takes optional `seller` (a group). One checkout covers one store; the bag keeps other stores' items. With several stores and none chosen: 409. M-124: every item of one Medusa store goes in one cart, one Paystack payment and one Medusa order, whatever company supplied it; the order's `company` is the store's seller company and lines carry no company. A Medusa checkout prices goods and delivery together before payment (the shipping option coded `<seller>-delivery` or `<seller>-pickup`), returns an order with `backend: "medusa"`, `amountDue` and `goodsPaymentUrl` (Paystack); 503 "Nothing was charged…" when Medusa cannot be reached.
 - `POST /api/shop/orders/:id/steps` `{action: "check-payment"}` asks Medusa to finish a paid order; a Medusa order allows only `check-payment` (member) and `dispatch`/`collected` (admin). Unpaid Medusa orders are checked by the worker and cancelled after 24 hours; a paid total that differs from what the member saw goes to `needs-review`.
-- M-143: a delivery checkout from a Medusa store also needs `phone` (Ghana number, stored as `+233XXXXXXXXX`) and `address` (5 to 200 characters), and `area` must be one of `settings.deliveryAreas`; otherwise 400 and nothing is created. Orders carry `phone`, `address`, `readyAt`, `deliveredAt`, `refunded` (confirmed so far; `refund` stays the amount due or finally refunded) and `checkingPayment` (closed, but a late payment is still looked for). Admin orders add `paymentRefusal`. `POST /api/admin/shop/orders/:id/steps` adds `ready` (a paid pickup order is ready to collect) and `resume` (a Medusa order in `needs-review` goes on; 409 unless Medusa still shows it paid and not refunded). Admin settings take an optional `deliveryAreas` list (up to 200; absent keeps the stored one).
+- M-143: a delivery checkout from a Medusa store also needs `phone` (Ghana number, stored as `+233XXXXXXXXX`) and `address` (5 to 200 characters), and `area` must be one of `settings.deliveryAreas`; otherwise 400 and nothing is created. Orders carry `phone`, `address`, `readyAt`, `deliveredAt`, `refunded` (confirmed so far; `refund` stays the amount due or finally refunded) and `checkingPayment` (closed, but a late payment is still looked for; since M-187 also on an `awaiting-payment` order that Medusa refuses to place, which must not be offered for payment). Admin orders add `paymentRefusal`. `POST /api/admin/shop/orders/:id/steps` adds `ready` (a paid pickup order is ready to collect) and `resume` (a Medusa order in `needs-review` goes on; 409 unless Medusa still shows it paid and not refunded). Admin settings take an optional `deliveryAreas` list (up to 200; absent keeps the stored one).
 - Owner and source (M-124 addendum): Medusa products carry `owner {code, name}` from `metadata.owner`/`owner_name`, else the selling company. Order lines carry `owner`, `ownerName` and `source` (store key, `woo` for the original store); each Medusa cart line is sent with `metadata {matlao_source, owner, owner_name}`. One checkout covers every owner in a store.
 - Orders carry `orderNumber` (M-124, migration 0073): Medusa's `display_id` once the order is placed, else null. It is the "Store order number" on ERPNext's documents, so members and staff quote the same number.
 - `GET /api/admin/shop` adds `stores {list, problems}`.
+- Product facts from a connected Medusa store (M-161). `GET /api/shop/products/:id` and `GET /api/shop/compare` give each specification in `attributes` with the PIM's `code` and, when it has one, its `group`; `options` holds the value with its unit. A variation carries only what differs in `facts`: the same `code` wins over the product's, and empty `options` mean that the detail does not apply to it. `variationAttributes` lists every value on sale. `was` (the price before a sale, only while Medusa names a sale price list) and `unit` ("yard", "pack of 6"; absent for one piece) stand on the product, or on each variation when there are choices. Lists (`GET /api/shop`, `related`, saved products) leave coded specifications out, except a condition other than new and known faults; search still looks through them.
+- Prices for several (M-183). A Medusa product, or each variation when there are choices, may carry `steps: [{from, to, price}]`: what one costs when `from` to `to` are bought (`to: null` means any more). They come from the variant's own price rows with a minimum or maximum quantity; rows of a price list or with a rule are left out. Absent when there are none or when Medusa may charge something else (an overriding list, a list or a rule with its own steps, a price of one from another row). `unitPrice` in the bag and in an order is the price for that line's quantity; Medusa's own cart total is still what is charged.
+- Wholesale, delivery wishes and the last day to collect (M-184). A product or variation may carry `wholesaleFrom` (`metadata.cetech_wholesale_from`): from this number the shop gives a wholesale price on asking. A product may carry `pickupOnly: true` or `askFirst: true`, from `metadata.cetech_delivery_wish`: one word, or an object by sales channel id read with the store's `salesChannel`; `pick_up_only` and `not_delivered` mean collected only, `ask_first` means that the shop is asked before it can be bought, and any other word changes nothing. One `pickupOnly` item makes the whole order a pickup: checkout options then list pickup only and name the items in `pickupOnly`, and a delivery checkout answers 409. An `askFirst` item answers 409 when it is put in the bag or checked out, and a bag line of one has `askFirst: true`. An order has `collectBy` (YYYY-MM-DD or null), the latest `cetech_collect_by` of its fulfilments that were not cancelled.
+- Requests to purchasing (M-184). The worker sends what members wait for (M-182) to the Commerce Bridge's door for customer requests, every five minutes, when `MATLAO_PURCHASING_URL` and `MATLAO_PURCHASING_LOGIN` are set: `receive`, `statuses` and `told` under `/api/method/cetech_commerce_bridge.customer_requests.`. One line for each thing, with how many and how many people, never who. The contract is the Bridge's `docs/CUSTOMER_REQUESTS.md`.
+- Content chosen for Matlao in the PIM (M-181). `title`, `description`, `details` and `images` of a connected Medusa product are those chosen for Matlao when there are any. An entry of `images` may have `sizes` (`src`, `width`, smallest first), in lists only the first one. `GET /api/shop/products/:id` and `GET /api/shop/compare` add `documents` and `videos`, each `{title, url, kind?}`, when the product has any.
 - Currency and seller (M-157). Shop settings carry `dollarsEnabled` (default false; a save without it keeps the stored value). While it is true, `GET /api/shop` and `GET /api/shop/products/:id` take `currency=USD`: Medusa products with a price in its dollar region, in `currency: "USD"`, with `canBuy: false` because nothing is sold in dollars yet, and no company unless `cetech_sellers` names the dollar seller; a product without a dollar price answers in cedis. Linked stores (`redirect`) that are not Medusa appear on the dollar shelf only with products they price in dollars. Products sold here then carry `seller {code, name}`, and bag and order lines `soldBy`. While it is false the parameter is ignored. Bag lines always carry `currency`. Matlao uses the `ghs` region that includes Ghana, else the first `ghs` region.
 - Shop hides (M-130, migration 0077). Matlao can hide, never add. `GET /api/admin/shop` adds `hides` (active) and marks hidden products `hidden: true`. `GET /api/admin/shop/hides[?all=1]` (admin) lists hides `{id, kind: "product"|"owner", store, target, label, reason, createdAt, liftedAt, liftReason}`. `POST /api/admin/shop/hides` `{kind, target, reason (3–500), store (owner only)}` (admin): 404 when the product or owner is not in the catalogue, 409 when already hidden. `POST /api/admin/shop/hides/:id/lift` `{reason?}` (admin). Hidden products leave the catalogue, product pages, search, the bag and checkout at once. `GET /api/shop/hides` with `Authorization: Bearer <MATLAO_SHOP_HIDES_TOKEN>` gives upstream teams the active hides with `medusa {product, variant}` or `owner`, no staff names; 401 without a valid token or when the token is unset.
 - A sell-mode Medusa store lists only products whose `metadata.company` equals its `seller` (M-130, Medusa CM-025; with `salesChannel` set, the seller `cetech_sellers` names), and each cart line's metadata carries `seller`. When Medusa refuses a cart item as "Not sold in this shop" (CETECH_Medusa CM-026), checkout answers 409, nothing is charged, the items go back in the bag and the unpaid order is cancelled.
@@ -1083,6 +1151,7 @@ A store with terms pays from its owner's Matlao wallet, in advance. Rates are `{
 | `GET /api/admin/insights/tiers` | Admin (recent sign-in) | Each plan's Insights (`tiers`: plan, periods, parts with labels), `custom` (changed from the defaults), `updatedAt`, the allowed `periods` and `parts`, and the `defaults`. |
 | `PUT /api/admin/insights/tiers` | Admin (password re-check) | Body `{tiers: {<plan>: {periods, parts}}}` for all six plans, or `{reset: true}`. 400 with a reason when a plan would have less than the plan below it, a period is not 7/28/90/365/1918, or a plan with periods lacks `totals`. Audited as `admin.insight_tiers` with before and after. |
 | `GET /api/admin/insights?days=7\|28\|90\|365` | Admin (recent sign-in) | Members, new members, active members, posts, enquiries, follows, views, searches and searches with no results (each `{now, before}`), `byDay`, `sources` (sign-up source with how many have paid since), `topSearches`, `emptySearches`, `topPlaces` (only words or places searched by at least 3 people), `notes`. Staff and curated accounts are left out of member counts. |
+| `GET /api/admin/search-to-visit` | Admin (recent sign-in) | Eight full weeks (Monday to Sunday, UTC) and the one in progress, oldest first. `weeks[]`: `from`, `to`, `inProgress`, `searches`, `usefulSearches`, `looksOpened`, `enquiries`, `lookEnquiries`, `enquiriesDue` (at least a day old), `answeredInADay`, `bookingsPaid`, `visits`, `makersWithNewClient`, `returningClients`. `comeback`: of the `clients` whose first visit was more than 60 `days` ago, how many `cameBack` within 60. `practice` is true where simulated bookings are counted. `notes` says how each is counted. Staff and curated accounts are left out on both sides. |
 
 ## Quick questions (M-134)
 
@@ -1171,6 +1240,12 @@ account in fixed UTC windows in `write_limit_counts`; the worker prunes passed w
   accounts }] }`.
 - PUT /admin/limits/settings (admin, recent password, CSRF): the settings object. Audited
   as `admin.limits_settings` with before and after.
+- GET /admin/deletion-settings (moderator or admin): `{ settings: { signInKeptDays },
+  stillNamed }` (M-177). `signInKeptDays` is how long the sign-in name and email stay after an
+  account is deleted (90 by default); null erases nothing. `stillNamed` counts deleted accounts that still
+  have one.
+- PUT /admin/deletion-settings (admin, recent password, CSRF): `{ signInKeptDays }`, 1 to
+  3,650 or null. Audited as `admin.deletion_settings` with before and after.
 
 ## Content domains (M-110)
 
@@ -1188,16 +1263,16 @@ account in fixed UTC windows in `write_limit_counts`; the worker prunes passed w
 Anonymous reads for the web server's Open Graph tags. They never read the session
 or a link key and answer only what a signed-out guest may already see.
 
-- `GET /api/share/posts/:id` → `{ post: { id, caption, author: { id, displayName },
-  image: { url, width, height } | null } }` for a published post whose visibility is
+- `GET /api/share/posts/:id` → `{ post: { id, caption, title, place: { name } | null,
+  author: { id, displayName, kind }, image: { url, width, height } | null } }` for a published post whose visibility is
   `public`. Link-only, private, chosen-people, unpublished, hidden, removed and deleted
   posts are 404; a malformed id is 400.
 - `GET /api/share/accounts/:id` → `{ account: { id, displayName, handle, bio, image } }`
   for a profile Matlao has not hidden that has at least one published public post. `bio`
   is the plan-limited public bio. Otherwise 404.
 - `GET /api/share/sitemap` → `{ pageSize: 5000, posts, profiles }` and
-  `GET /api/share/sitemap/:kind?page=N` (`posts` or `profiles`) → `{ items: [{ id, updatedAt? }] }`
-  (M-146): public posts and visible profiles, without flagged ones or those of hidden profiles.
+  `GET /api/share/sitemap/:kind?page=N` (`posts` or `profiles`) → `{ items: [{ id, updatedAt?, title?, place?, displayName? }] }`
+  (M-146, M-175: `title` is the post's own title or the first line of its caption; the web server makes the readable address from it): public posts and visible profiles, without flagged ones or those of hidden profiles.
   `listed` in the two reads above says whether the item is in it.
   The web server turns them into `/sitemap.xml` and `/sitemaps/*.xml`, which answer 404 until
   the image is built with `MATLAO_INDEXING_ENABLED=true`.
@@ -1255,6 +1330,12 @@ Any member with an active service can take bookings. Money goes to the seller's 
 - `PUT /api/bookings/payout` (owner, recent password): `{ settlementKind: 'bank'|'mobile_money', bankCode, accountNumber, businessName }` creates the Paystack subaccount (a labelled test record on simulated staging).
 - `PUT /api/bookings/services/:offeringId` `{ salonPercent?, homePercent? }` (percent of the service price, such as 20 or 12.5; within the admin range; a set percentage means that visit is offered; home must be higher when both). The service needs a price above zero (409 otherwise). · `DELETE` turns bookings off. A service itself cannot be created or edited without a price (`POST`/`PATCH /api/offerings`, 400).
 - `POST /api/bookings` `{ offeringId, mode: 'salon'|'home', startsAt, note?, linkKey?, acceptRules: true, clientRequestId }`: returns the booking with `feeBps` and `paymentUrl` (Paystack) or, on staging, `actions: ['simulate', …]`. Idempotent per `clientRequestId`. 409 when the seller's bookings are paused for unpaid debt. Matlao's fee (`matlaoDueMinor` on seller rows) is worked out from the service price; the split's `transaction_charge` (`matlaoFeeMinor`) takes it from the booking fee as far as it goes (leaving `paystackChargeRoomBps` for Paystack when the seller bears its charge) plus earlier debt (`debtRecoveredMinor`); the rest is added to what the seller owes.
+- One client per seller's time by default (M-167). A booking holds the service's length from `startsAt` (one hour when the service has none), across all of the seller's services. An overlapping `POST /api/bookings` answers 409 and charges nothing. An unpaid booking holds its time only while its payment window is open, plus 5 minutes for a payment reported late. A payment that arrives later, when someone else has the time, is recorded as `declined` and refunded in full (`payment=taken`); it never becomes a second booking.
+- Several clients at once (M-169, plans from `capacityFromPlan`, Pro to start). `PUT /api/bookings/services/:offeringId` also takes `capacity: { teamSize, clientsAtOnce, peoplePerClient }` (1 to `maximumTeam`; 403 on a lower plan; left out, the saved numbers stay). `teamSize` is one number for the whole account. At every moment a service has at most `clientsAtOnce` bookings and all of the seller's bookings need at most `teamSize` people. On a lower plan the saved numbers wait and one client at a time counts. `GET /api/bookings/seller` adds `capacity { allowed, plans, maximum, teamSize, defaultMinutes }`, and `durationMinutes`, `clientsAtOnce` and `peoplePerClient` to each service.
+- Opening hours and days off (M-170, plans from `hoursFromPlan`, Plus to start). `PUT /api/bookings/schedule` `{ timeZone, finishByClose, closedOnHolidays, days }`: seven days, Sunday first, each `null` (closed) or `{ opens, closes, breakFrom, breakTo }` as "08:00". `DELETE` removes the hours. `POST /api/bookings/days-off` `{ from, to?, note? }` and `DELETE /api/bookings/days-off/:id`. Each answers with the same view as `GET /api/bookings/seller`, whose `schedule` holds the hours, `daysOff[]` (with the number of bookings already on them) and the coming public `holidays[]`. Existing bookings stay. Hours saved on a higher plan still hold after a step down and can then only be removed. `POST /api/bookings` outside them answers 409 with the reason and charges nothing.
+- `GET /api/bookings/availability?offeringId=&startsAt=` (signed in): `{ hours: { timeZone, days, closed[] }, time: { open, placesLeft, yours, reason, endsAt, nextOpenAt } }`; `yours` means the caller already holds that time, and then no other time is offered; `time` is `null` without `startsAt`. `nextOpenAt` looks up to 31 days ahead. It never says who booked or why the seller is off.
+- Reminders (M-179). Both sides of a `confirmed` booking get a `booking` notice `firstReminderHours` (48) and again `lastReminderHours` (2) before `startsAt`, in Activity and as a device message. The worker writes each once (`booking:reminder-first|last:<id>` to the client, `booking:reminder-seller-first|last:<id>` to the seller). A booking confirmed inside a reminder's window skips it. Staff set both numbers in Admin › Bookings; 0 switches one off, and the first must come before the last. No text message, email or WhatsApp is sent.
 - `POST /api/bookings/:id/simulate` (staging only) · `POST /api/bookings/:id/steps` `{ action, reason? }`: seller `confirm`, `decline` (reason, refund), `cancel` (reason, refund), `complete`, `client_no_show`; client `cancel` (fee kept), `report_no_show` (reason, goes to staff).
-- `GET /api/bookings/paystack/callback?reference=` verifies with Paystack and redirects to `/bookings/?payment=paid|pending|review`. Paystack webhooks for bookings arrive on `/api/billing/paystack/webhook`.
+- Confirmation on WhatsApp (M-178, plans from `whatsappFromPlan`, Max to start). `POST /api/bookings/:id/whatsapp` (the client, CSRF): `{ url: "https://wa.me/…", timeZone }` (the seller's, for the time in the message) for a paid booking still waiting or confirmed, when neither has blocked the other, the seller's plan includes it and the seller has saved a number; refused otherwise, and for anyone else. `GET /api/bookings/me` marks such a booking `whatsapp: true` and never carries the number. `GET /api/bookings/seller` adds `whatsapp { allowed, plans }`. Matlao sends nothing itself.
+- `GET /api/bookings/paystack/callback?reference=` verifies with Paystack and redirects to `/bookings/?payment=paid|taken|pending|review`. Paystack webhooks for bookings arrive on `/api/billing/paystack/webhook`.
 - Staff: `GET /api/admin/bookings`, `PUT /api/admin/bookings/settings` (admin, recent password; key `bookings`), `POST /api/admin/bookings/:id/steps` `{ action: 'seller_no_show'|'client_kept'|'check_payment'|'retry_refund'|'mark_refunded', note }`, `POST /api/admin/bookings/sellers/:sellerId/owed` (admin, recent password) `{ amountMinor, note }` changes what a seller owes (positive adds, negative reduces). `GET /api/admin/bookings` adds `owing[]`.

@@ -42,7 +42,8 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Decisions and their reasons | [Decision log](docs/handoff/DECISIONS_LOG.md) | Current, only added to |
 | Launch status | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264), [pointer](docs/status/LAUNCH_STATUS.md) | Current |
 | Goals and acceptance scenarios | [Project handoff](docs/handoff/PROJECT_HANDOFF.md) | Goals current, release notes a record of 11 December |
-| History and retrospective | [Retrospective](docs/retrospective/README.md) | Renewed every three days |
+| History and retrospective | [Retrospective](docs/retrospective/README.md) | Read once a day for anything new while work is active |
+| Learning between teams | [Lessons from other teams](docs/retrospective/FROM_OTHER_TEAMS.md) | Read once a day while work is active |
 
 ### How it is built
 
@@ -69,6 +70,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Promote, ads and wallet | [Promotions](docs/commerce/PROMOTIONS.md), [wallet](docs/commerce/WALLET.md) |
 | Revenue and figures | [Revenue reporting](docs/commerce/REVENUE-REPORTING.md), [event dictionary](docs/analytics/EVENTS.md) |
 | Older shop work | [Commerce audit](docs/commerce/COMMERCE-AUDIT.md), [research](docs/commerce/RESEARCH-2026-12.md), [WordPress security](docs/commerce/HEADLESS-WORDPRESS-SECURITY.md), [tracking plugin](integrations/woocommerce/matlao-tracking/README.md) |
+| Product information in the long term | [Debate of 24 December](docs/research/architecture-debate-2026-12/README.md): proposals, not approved |
 | Ideas to test and reuse | [Experiments](docs/commerce/EXPERIMENTS.md), [peer reuse](docs/commerce/PEER-REUSE.md) |
 
 ### Running it
@@ -76,6 +78,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Subject | Document |
 | --- | --- |
 | Servers, storage, backups, monitoring, staff rights | [Operations](docs/OPERATIONS.md) |
+| What is kept or may be removed on the servers, commands nobody runs there, and what to do after a Docker crash | [Storage on the servers](docs/STORAGE.md) |
 | Incidents, leaked keys, rebuilding | [When something goes wrong](docs/knowledge/INCIDENT_AND_RECOVERY.md) |
 | Versions given to members | [Releases](docs/knowledge/RELEASES.md) |
 | Production install, backup, restore, rollback | [Production runbook](docs/PRODUCTION-RUNBOOK.md) |
@@ -102,7 +105,7 @@ Kept because they are evidence. They describe their own date.
 | Project status, roadmap, backlog | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264), [implementation status](docs/handoff/IMPLEMENTATION_STATUS.md), [recommendations](docs/retrospective/RECOMMENDATIONS.md) |
 | Key and architectural decisions | [Decision log](docs/handoff/DECISIONS_LOG.md), [reviewed](docs/retrospective/TECHNICAL_DECISIONS.md) |
 | Development guide, coding standards, contributing | [Contributing](CONTRIBUTING.md) |
-| Testing strategy | [Contributing](CONTRIBUTING.md#tests) |
+| Testing strategy | [Contributing](CONTRIBUTING.md#tests), [browser journeys](tests/journeys/README.md) |
 | Build, deployment, CI/CD | [Delivery](docs/DELIVERY.md), [operations](docs/OPERATIONS.md) |
 | Dependency management | [Delivery](docs/DELIVERY.md#dependency-updates) |
 | Troubleshooting | [Operating guide](docs/handoff/OPERATING_GUIDE.md#diagnose-by-symptom), [traps](docs/retrospective/AI_AGENT_GUIDE.md#traps) |

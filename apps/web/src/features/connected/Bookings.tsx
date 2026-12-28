@@ -1,4 +1,6 @@
 "use client";
+import { WhatsappNumberForm } from "./WhatsappNumber";
+import { bookingMessage, whatsappLink } from "./whatsapp";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -8,6 +10,8 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { BookingPercentFields, bookingMoney, bookingPercent, percentText } from "./bookings-shared";
+import { CapacityFields, DaysOffCard, HoursCard } from "./BookingSchedule";
+import { capacityBody, type CapacityInfo, type ScheduleInfo, planList } from "./booking-words";
 import "./v10-promote.css";
 import { QuickQuestion } from "./QuickQuestion";
 import "./bookings.css";
@@ -20,14 +24,16 @@ type Booking = {
   id: string; role: "client" | "seller"; service: { name: string; price?: { minor: number; currency: string } | null }; mode: "salon" | "home"; startsAt: string; note: string;
   status: string; statusLabel: string; currency: string; feeMinor: number; simulated: boolean; refundStatus: string; cancelReason: string | null; actions: string[];
   paymentUrl?: string | null; sellerName?: string; clientName?: string; matlaoFeeMinor?: number; matlaoDueMinor?: number; debtRecoveredMinor?: number; feeBps?: number | null; feeReason?: string; sellerGetsMinor?: number;
+  /** M-178: the seller takes confirmations on WhatsApp for this booking. */ whatsapp?: boolean;
 };
 type Mine = { rules: string[]; asClient: Booking[]; asSeller: Booking[] };
-type Service = { offeringId: string; name: string; price: { minor: number; currency: string } | null; bookingEnabled: boolean; salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null };
+type Service = { offeringId: string; name: string; price: { minor: number; currency: string } | null; bookingEnabled: boolean; salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null; durationMinutes: number | null; clientsAtOnce: number; peoplePerClient: number };
 type Seller = {
-  enabled: boolean; currency: string; canManage: boolean;
+  enabled: boolean; currency: string; canManage: boolean; canEdit: boolean;
   payout: { businessName: string; settlementKind: "bank" | "mobile_money"; bankName: string | null; bankCode: string; accountLast4: string; simulated: boolean; linkPath: string } | null;
   payoutSetup: { available: boolean; simulated: boolean; reason: string | null };
   fees: { minimumMinor: number; maximumMinor: number; minimumBps: number; maximumBps: number; homeMustExceedSalon: boolean };
+  capacity: CapacityInfo; schedule: ScheduleInfo; whatsapp: { allowed: boolean; plans: string[] };
   owed: Owed;
   matlaoFee: { introFree: number; monthlyFree: number; rateBps: number; thresholdMinor: number; upperRateBps: number; minimumMinor: number; maximumMinor: number; introLeft: number; monthlyLeft: number };
   services: Service[];
@@ -50,7 +56,7 @@ const REASON_LABEL: Record<string, string> = {
   returning: "returning client, no Matlao fee", seller_link: "came through your link, no Matlao fee", intro_free: "one of your first free new clients", monthly_free: "free new client this month", charged: "new client from Matlao",
 };
 const NEEDS_REASON = new Set(["decline", "report_no_show"]);
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string, timeZone?: string) => new Date(iso).toLocaleString("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export default function Bookings() {
   return <AccountRequired><BookingsContent /></AccountRequired>;
@@ -72,6 +78,7 @@ function BookingsContent() {
   return <div className="ct-page mb-page bk-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Activity</span><h1>Bookings</h1><p>Book services with a prepaid booking fee, and take bookings for your own services.</p></div></header>
     {payment === "paid" && <p className="mb-notice" role="status">Payment received. The seller will confirm your booking soon.</p>}
+    {payment === "taken" && <p className="mb-test" role="status">That time was booked again before your payment arrived. Your whole booking fee is being refunded. You can book another time.</p>}
     {payment === "pending" && <p className="mb-test" role="status">We haven’t seen your payment yet. If you paid, it will show here within a few minutes.</p>}
     {payment === "review" && <p className="mb-test" role="status">Matlao staff are checking this payment. Nothing more is needed from you.</p>}
     {params.get("owed") === "paid" && <p className="mb-notice" role="status">Thank you. Your payment to Matlao is received.</p>}
@@ -110,6 +117,15 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
+  async function confirmOnWhatsapp() {
+    if (!session || busy) return;
+    setBusy(true); setIssue("");
+    try {
+      const { url, timeZone } = await api<{ url: string; timeZone: string }>(`/api/bookings/${encodeURIComponent(b.id)}/whatsapp`, { method: "POST", csrfToken: session.csrfToken });
+      window.location.assign(whatsappLink(url, bookingMessage({ ...b, paid: bookingMoney(b.currency, b.feeMinor) }, when(b.startsAt, timeZone), window.location.origin + "/bookings/?tab=seller")));
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
   const other = b.role === "client" ? b.sellerName : b.clientName;
   return <article className="mb-card bk-card">
     <div className="bk-card-head"><div><strong>{b.service.name}</strong><small>{b.mode === "home" ? "Home service" : "Salon visit"} · {when(b.startsAt)} · {b.role === "client" ? "with" : "for"} {other}</small></div><span className={"bk-status bk-" + b.status}>{b.statusLabel}</span></div>
@@ -121,8 +137,10 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
     {b.note && <p className="ct-preserve-text bk-note">{b.note}</p>}
     {b.cancelReason && <p className="ct-muted">Reason: {b.cancelReason}</p>}
     {asking && <label className="ct-field">{asking === "report_no_show" ? "What happened?" : "Tell the client why"}<input autoFocus maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>}
-    {(b.actions.length > 0 || b.paymentUrl) && <div className="mb-actions">
+    {b.whatsapp && <p className="ct-muted">You can also tell {other} on WhatsApp. They will see your number.</p>}
+    {(b.actions.length > 0 || b.paymentUrl || b.whatsapp) && <div className="mb-actions">
       {b.paymentUrl && <a className="ct-button" href={b.paymentUrl}>Pay booking fee</a>}
+      {b.whatsapp && <button type="button" className="ct-button" disabled={busy} onClick={() => void confirmOnWhatsapp()}>Send confirmation on WhatsApp</button>}
       {b.actions.map(a => <button key={a} type="button" className={"ct-button" + (["confirm", "complete", "simulate"].includes(a) ? "" : " ct-button-soft")} disabled={busy} onClick={() => void step(a)}>{asking === a ? `Send: ${ACTION_LABEL[a]}` : ACTION_LABEL[a] ?? a}</button>)}
     </div>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
@@ -175,6 +193,7 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
   const f = view.matlaoFee;
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const [copied, setCopied] = useState(false);
+  const longest = view.services.filter(s => s.bookingEnabled).map(s => ({ name: s.name, minutes: s.durationMinutes ?? view.capacity.defaultMinutes })).sort((a, b) => b.minutes - a.minutes)[0] ?? null;
   return <>
     {!view.enabled && <p className="mb-test" role="note">Bookings are paused by Matlao.</p>}
     <OwedCard owed={view.owed} canPay={view.canManage} onChanged={onChanged} />
@@ -183,6 +202,7 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
         <li>For each service you choose a booking fee as a share of its price, for example 20%. Clients see the amount before they book and pay it by card or Mobile Money, straight to your account through Paystack. It comes off the price, so they pay you the rest at the appointment.</li>
         <li>The fee is not refundable if the client cancels or doesn’t come. If you decline, cancel or don’t show, the client gets it back.</li>
         <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the service price on the first booking with each new client{f.upperRateBps !== f.rateBps ? ` (${f.upperRateBps / 100}% on the part above ${bookingMoney(view.currency, f.thresholdMinor)})` : ""}, at least {bookingMoney(view.currency, f.minimumMinor)}{f.maximumMinor > 0 ? ` and at most ${bookingMoney(view.currency, f.maximumMinor)}` : ""}. It is taken from that booking fee. If the booking fee is smaller, the rest is added to what you owe Matlao and taken from your next bookings.</li>
+        <li>A booking holds your time for as long as the service takes. One client can book at a time{view.capacity.allowed ? ", unless you set below that you can take more" : ""}. A second client is refused before paying, and a payment that arrives after the time has gone is refunded in full.</li>
         <li>Returning clients, and clients who book through your own link, never cost you a Matlao fee.</li>
       </ul>
       <p className="bk-allowance"><strong>{f.introLeft}</strong> of {f.introFree} first free new clients left · <strong>{f.monthlyLeft}</strong> of {f.monthlyFree} free this month</p>
@@ -200,7 +220,16 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
         : session && <PayoutForm onSaved={() => { setEditingPayout(false); onChanged(); }} onCancel={view.payout ? () => setEditingPayout(false) : undefined} simulated={view.payoutSetup.simulated} />}
     </section>
 
-    <section className="mb-card"><h2>Booking fees</h2>
+    <section className="mb-card al-settings"><h2>Booking confirmations on WhatsApp</h2>
+      {view.whatsapp.allowed ? <><p>A client who has paid your booking fee can send you the booking on WhatsApp. Only they get your number, and it is never on your posts or profile.</p>
+        {view.canEdit ? <WhatsappNumberForm /> : <p className="ct-muted">Only an owner or editor can set the number.</p>}</>
+        : <p>With {planList(view.whatsapp.plans)}, a client who has paid your booking fee can send you the booking on WhatsApp. <Link className="ct-text-link" href="/plans/">See plans</Link></p>}
+    </section>
+
+    <HoursCard info={view.schedule} canEdit={view.canEdit} longest={longest} onChanged={onChanged} />
+    <DaysOffCard info={view.schedule} canEdit={view.canEdit} onChanged={onChanged} />
+
+    <section className="mb-card"><h2>Booking fees and clients at once</h2>
       {!view.services.length ? <p className="ct-muted">Add a service first. <Link className="ct-text-link" href="/listings/">Add a service</Link></p>
         : <ul className="bk-services">{view.services.map(s => <li key={s.offeringId}><FeeEditor service={s} view={view} onSaved={onChanged} /></li>)}</ul>}
       {!view.payout && view.services.length > 0 && <p className="ct-muted">Clients can book once you’ve set where you get paid.</p>}
@@ -238,7 +267,7 @@ function PayoutForm({ onSaved, onCancel, simulated }: { onSaved(): void; onCance
       <label className="ct-field">{kind === "bank" ? "Account number" : "Mobile Money number"}<input required inputMode="numeric" value={number} onChange={e => setNumber(e.target.value)} /></label>
       <label className="ct-field">Name on the account<input required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></label>
     </div>
-    <small className="ap-hint">Paystack pays booking fees into this account. Matlao keeps only the last four digits. You may be asked for your password again.</small>
+    <small className="ap-hint">Paystack pays booking fees into this account. Matlao keeps only the last four digits. You may be asked to confirm it’s you first.</small>
     <div className="mb-actions"><button type="submit" className="ct-button" disabled={busy}>{busy ? "Saving…" : "Save payout account"}</button>{onCancel && <button type="button" className="ct-button ct-button-soft" onClick={onCancel}>Cancel</button>}</div>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
   </form>;
@@ -248,6 +277,9 @@ function FeeEditor({ service, view, onSaved }: { service: Service; view: Seller;
   const { session } = useSession();
   const [salon, setSalon] = useState(percentText(service.salonFeeBps));
   const [home, setHome] = useState(percentText(service.homeFeeBps));
+  const [capacity, setCapacity] = useState({ teamSize: String(view.capacity.teamSize), clientsAtOnce: String(service.clientsAtOnce), peoplePerClient: String(service.peoplePerClient) });
+  // The number of people is one for the whole account: another service's form may have changed it.
+  useEffect(() => { setCapacity(now => ({ ...now, teamSize: String(view.capacity.teamSize) })); }, [view.capacity.teamSize]);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [saved, setSaved] = useState("");
@@ -255,7 +287,7 @@ function FeeEditor({ service, view, onSaved }: { service: Service; view: Seller;
     if (!session) return;
     setBusy(true); setIssue(""); setSaved("");
     try {
-      await api("/api/bookings/services/" + encodeURIComponent(service.offeringId), remove ? { method: "DELETE", csrfToken: session.csrfToken } : { method: "PUT", csrfToken: session.csrfToken, body: { salonPercent: salon.trim() || null, homePercent: home.trim() || null } });
+      await api("/api/bookings/services/" + encodeURIComponent(service.offeringId), remove ? { method: "DELETE", csrfToken: session.csrfToken } : { method: "PUT", csrfToken: session.csrfToken, body: { salonPercent: salon.trim() || null, homePercent: home.trim() || null, ...(view.capacity.allowed ? { capacity: capacityBody(capacity) } : {}) } });
       setSaved(remove ? "Bookings off for this service." : "Saved."); onSaved();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
@@ -264,7 +296,8 @@ function FeeEditor({ service, view, onSaved }: { service: Service; view: Seller;
     <div><strong>{service.name}</strong><small>{service.bookingEnabled ? "Taking bookings" : "Not taking bookings"}{service.price ? ` · price ${bookingMoney(service.price.currency, service.price.minor)}` : ""}</small></div>
     {!service.price ? <p className="mb-notice" role="status">Add a price to this service first. Services without a price can’t be booked.</p> : <>
       <BookingPercentFields price={service.price} salon={salon} home={home} onSalon={setSalon} onHome={setHome} range={{ minimumBps: view.fees.minimumBps, maximumBps: view.fees.maximumBps, minimumMinor: view.fees.minimumMinor }} homeMustExceedSalon={view.fees.homeMustExceedSalon} />
-      <div className="mb-actions"><button type="submit" className="ct-button" disabled={busy}>{service.bookingEnabled ? "Save booking fee" : "Take bookings"}</button>{service.bookingEnabled && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void run(true)}>Stop bookings</button>}</div>
+      <CapacityFields info={view.capacity} draft={capacity} onChange={setCapacity} minutes={service.durationMinutes} />
+      <div className="mb-actions"><button type="submit" className="ct-button" disabled={busy}>{service.bookingEnabled ? "Save" : "Take bookings"}</button>{service.bookingEnabled && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void run(true)}>Stop bookings</button>}</div>
     </>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}{saved && <p className="mb-notice" role="status">{saved}</p>}
   </form>;

@@ -1,3 +1,7 @@
+import { lookAddress, personAddress, type NamedPost } from "./readable-path.ts";
+
+type LinkedPost = NamedPost & { status: string; visibility?: string };
+
 export function safeReturnTo(value: string | null | undefined): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\r\n]/.test(value)) return "/";
   try {
@@ -65,11 +69,22 @@ export function keyQuery(key?: string) {
 }
 
 /** `key` opens a post shared by link only; keep it wherever a visitor returns to the post. */
-export function postPath(id: string, key?: string) {
+export function postPath(post: string | LinkedPost, key?: string) {
+  // M-175: a public post has a readable address. One opened with its private link, or not public, keeps its id only.
+  if (typeof post !== "string" && !key && !post.visibility && post.status === "published") {
+    const readable = lookAddress(post);
+    if (readable) return readable;
+  }
+  const id = typeof post === "string" ? post : post.id;
   return "/post/?id=" + encodeURIComponent(id) + (key ? "&key=" + encodeURIComponent(key) : "");
 }
 
-export function profilePath(id: string) {
+export function profilePath(person: string | { id: string; displayName: string }) {
+  if (typeof person !== "string") {
+    const readable = personAddress(person);
+    if (readable) return readable;
+  }
+  const id = typeof person === "string" ? person : person.id;
   return "/profile/?id=" + encodeURIComponent(id);
 }
 

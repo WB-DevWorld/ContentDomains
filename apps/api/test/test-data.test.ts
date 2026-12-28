@@ -33,7 +33,8 @@ function service(origin = 'https://staging.matlao.com') {
 }
 
 async function counts() {
-  const tables = (await sql.query("SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('audit_events','jobs','commerce_events') ORDER BY tablename")).rows.map((r: any) => r.tablename);
+  // Histories that stay on purpose. The removal record must outlive the samples: a missing row reads as a restored backup (M-166).
+  const tables = (await sql.query("SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('audit_events','jobs','commerce_events','removal_log') ORDER BY tablename")).rows.map((r: any) => r.tablename);
   const out: Record<string, number> = {};
   for (const t of tables) out[t] = Number((await sql.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n);
   return out;

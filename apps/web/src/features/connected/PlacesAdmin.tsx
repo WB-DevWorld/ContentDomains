@@ -7,7 +7,7 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Loading, Problem } from "./Shell";
 
-// Admin > Places (M-092): the weekly import from GeoNames and CountryStateCity. Each import
+// Admin > Places (M-092): the weekly import from GeoNames, CountryStateCity and CETECH open places (M-171). Each import
 // waits here until an admin activates or discards it; the last activated one can be rolled back.
 type Run = { id: string; status: string; countries: string[]; counts: { add?: number; update?: number; retire?: number; candidates?: number }; error: string | null; createdAt: string; finishedAt: string | null; decidedAt: string | null; canRollBack: boolean };
 type Page = {
@@ -31,7 +31,7 @@ function Places() {
   const page = useResource<Page>(allowed ? "/api/admin/places" : null, session?.user.id ?? "public");
   if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
   return <div className="ct-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Places</h1><p>Matlao keeps its own list of towns, villages and neighbourhoods. Each week the server downloads GeoNames and CountryStateCity, compares them with the list and waits here for you. Nothing changes until you activate an import. Places your team corrected are never changed by an import.</p></div></header>
+    <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Places</h1><p>Matlao keeps its own list of towns, villages and neighbourhoods. Each week the server downloads GeoNames, CountryStateCity and, where it has the country, the CETECH open places list, compares them with the list and waits here for you. Nothing changes until you activate an import. Places your team corrected are never changed by an import.</p></div></header>
     {page.loading && !page.data ? <Loading text="Opening places…" /> : page.error ? <Problem message={page.error} retry={page.reload} /> : page.data && <PlacesBody data={page.data} reload={page.reload} />}
   </div>;
 }
@@ -86,13 +86,13 @@ function PlacesBody({ data, reload }: { data: Page; reload: () => void }) {
     </form>
     {done && <p className="ct-info" role="status">{done}</p>}
     {issue && <Problem message={issue} />}
-    <p className="ct-field-note">Place data: <a className="ct-text-link" href="https://www.geonames.org/" rel="noreferrer">GeoNames</a> (CC BY 4.0) and <a className="ct-text-link" href="https://github.com/dr5hn/countries-states-cities-database" rel="noreferrer">Countries States Cities Database</a> (ODbL 1.0).</p>
+    <p className="ct-field-note">Place data: <a className="ct-text-link" href="https://www.geonames.org/" rel="noreferrer">GeoNames</a> (CC BY 4.0) and <a className="ct-text-link" href="https://github.com/dr5hn/countries-states-cities-database" rel="noreferrer">Countries States Cities Database</a> (ODbL 1.0), and <a className="ct-text-link" href="https://github.com/WB-DevWorld/cetech-open-places" rel="noreferrer">CETECH open places</a> (ODbL 1.0, © OpenStreetMap contributors).</p>
   </>;
 }
 
 type DuplicatePlace = { id: string; name: string; parentName: string | null; regionName: string | null; source: string | null; latitude: number | null; longitude: number | null; posts: number };
-const IMPORTED = new Set(["geonames", "countrystatecity"]);
-const SOURCE: Record<string, string> = { "matlao-catalogue": "Matlao list", staff_review: "Added by staff", member_request: "Added by a member", "matlao-test-data": "Test data", geonames: "GeoNames", countrystatecity: "CountryStateCity" };
+const IMPORTED = new Set(["geonames", "countrystatecity", "cetech-open-places"]);
+const SOURCE: Record<string, string> = { "matlao-catalogue": "Matlao list", staff_review: "Added by staff", member_request: "Added by a member", "matlao-test-data": "Test data", geonames: "GeoNames", countrystatecity: "CountryStateCity", "cetech-open-places": "CETECH open places" };
 
 /**
  * Possible duplicates (M-102): same name, close together or under the same town. Staff keep one;

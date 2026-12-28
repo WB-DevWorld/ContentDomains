@@ -3,6 +3,8 @@
 // sent (never the query string or page content); at most MAX_PER_PAGE a page load, each
 // message once, and nothing from browser extensions or other sites' scripts.
 
+import { pageOfPath } from "../connected/readable-path.ts";
+
 export const MAX_PER_PAGE = 5;
 type Send = (body: string) => void;
 
@@ -26,7 +28,7 @@ export class ErrorReports {
     this.seen.add(key);
     this.sent += 1;
     const stack = error instanceof Error && typeof error.stack === "string" ? error.stack.slice(0, 4000) : "";
-    this.send(JSON.stringify({ type, message: message.slice(0, 300), stack, page: location.pathname }));
+    this.send(JSON.stringify({ type, message: message.slice(0, 300), stack, page: pageOfPath(location.pathname) }));
     return true;
   }
 }

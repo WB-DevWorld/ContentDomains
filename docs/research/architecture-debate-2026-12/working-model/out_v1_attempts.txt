@@ -1,0 +1,20 @@
+ hard_case | result |                                       what                                       |                                               saw                                                
+-----------+--------+----------------------------------------------------------------------------------+--------------------------------------------------------------------------------------------------
+ H1        | HELD   | 40 bags cost the pallet price and a tonne is 20 bags                             | quantity price and contents are data
+ H2        | BROKE  | an order for 4 yards must be refused because no single roll has 4                | stock says 4.5 yards; nothing in the model says one cut comes from one roll
+ H3        | HELD   | one page finds the new offer and the used piece                                  | offer may point at a piece
+ H4        | BROKE  | the rule can look at how a part is packed and for which transport                | how it is packed is stored, but a rule has no transport to speak about
+ H5        | BROKE  | one lot can be stopped and the other sold                                        | rules hang on kinds only; one lot cannot be stopped
+ H6        | BROKE  | a sofa can be sold without storing 720 versions                                  | an offer needs a stored thing, so all 720 must exist first
+ H7        | BROKE  | both packs keep the barcode while both are on the shelf                          | conflicting key value violates exclusion constraint "identifier_scheme_value_valid_excl"
+ H8        | BROKE  | a rule cannot be added by somebody with no right to decide                       | the rule was accepted and nobody is recorded as having decided it
+ H9        | BROKE  | one basket holds a line in cedis and a line in dollars                           | currency was on the order, so one basket could hold one currency only; no delivery groups either
+ H10       | BROKE  | an unmatched line and a supplier's own word for a category can be kept           | the claims can be undone, but there is nowhere to keep unmatched lines or what a word means
+ H11       | BROKE  | 40 of 5,000 values can be taken back and the rest kept, without deleting history | 5,000 values are found by run, but taking back means deleting them
+ H12       | BROKE  | an answer given to a machine carries an expiry that the order checks             | no promise exists between looking and ordering
+ H13       | BROKE  | 10:00-12:00 and 11:00-13:00 cannot both be booked                                | stock is a number; time is not
+ H14       | BROKE  | a value can be for authorities only                                              | one document per thing shows everything to everyone who may read the row
+ H15       | BROKE  | we know what may stay when the business leaves                                   | ownership of the record is stored, the right to keep their words and photos is not
+ H16       | BROKE  | a tax charged on top of another tax, and a right-to-left language, are data      | no order of taxes, no writing direction
+(16 rows)
+

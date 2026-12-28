@@ -22,7 +22,7 @@ type SessionContext = SessionState & {
   reauthenticationUrl: string;
 };
 /** The token's first part belongs to the sign-in; the rest names the account it acts for. */
-const signInPart = (token: string | null | undefined) => token?.split(".")[0] ?? null;
+export const signInPart = (token: string | null | undefined) => token?.split(".")[0] ?? null;
 const completionPath = "/auth-complete/";
 const Context = createContext<SessionContext>({
   ...initialSessionState, refresh() {}, reauthenticate() {}, passwordCheck: "idle", dismissPasswordCheck() {}, reauthenticating: false,
@@ -186,15 +186,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 /** Shown when the server asks for the password again before a sensitive action (M-045). */
 export function PasswordCheckNotice() {
   const { passwordCheck, reauthenticate, reauthenticating, reauthenticationError, reauthenticationUrl, dismissPasswordCheck } = useSession();
+  // The button that needs the password is often far down the page, so bring the question into view.
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const show = () => {
+      notice.current?.scrollIntoView({ block: "center" });
+      notice.current?.focus({ preventScroll: true });
+    };
+    if (passwordCheck === "needed") show();
+    // Asked again while the notice still stands: it has not changed, but the person is elsewhere.
+    window.addEventListener("matlao:password-check", show);
+    return () => window.removeEventListener("matlao:password-check", show);
+  }, [passwordCheck]);
   if (passwordCheck === "idle") return null;
   if (passwordCheck === "done") return <div className="ct-password-check" role="status">
-    <p><strong>Password confirmed.</strong> Try the action again. Nothing was changed before you confirmed.</p>
+    <p><strong>Thanks, that’s confirmed.</strong> Try the action again. Nothing was changed before you confirmed.</p>
     <button className="ct-text-button" type="button" onClick={dismissPasswordCheck}>Dismiss</button>
   </div>;
-  return <div className="ct-password-check" role="alert">
-    <p><strong>Enter your password to continue.</strong> For your safety, Matlao asks again before deleting things, changing plans or staff work. Nothing was changed.</p>
+  return <div className="ct-password-check" role="alert" ref={notice} tabIndex={-1}>
+    <p><strong>Confirm it’s you to continue.</strong> Use your AccessLobby password or passkey. Matlao asks before deleting things, changing plans or staff work. Nothing was changed.</p>
     <div className="ct-actions">
-      <button className="ct-button" type="button" onClick={() => reauthenticate({ password: true })}>{reauthenticating ? "Open the password window" : "Enter password"}</button>
+      <button className="ct-button" type="button" onClick={() => reauthenticate({ password: true })}>{reauthenticating ? "Open the sign-in window" : "Confirm it’s you"}</button>
       <button className="ct-text-button" type="button" onClick={dismissPasswordCheck}>Not now</button>
     </div>
     {reauthenticating && <p>Finish in the other window, then return to this tab.</p>}

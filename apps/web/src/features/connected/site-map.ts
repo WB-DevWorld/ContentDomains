@@ -4,6 +4,7 @@
  * indexing on (launch checklist 4.8), so staging never offers itself to Google.
  */
 import { PREVIEW_TIMEOUT_MS } from "./link-preview.ts";
+import { lookAddress, personAddress } from "./readable-path.ts";
 
 export const indexingOn = (env: Record<string, string | undefined> = process.env) => env.MATLAO_INDEXING_ENABLED === "true";
 /** Pages with public content of their own. Legal pages join once a lawyer has approved them. */
@@ -57,10 +58,11 @@ export async function sitemapEntries(file: string, deps: SitemapDeps = {}): Prom
   }
   const match = /^(posts|profiles)-([1-9]\d{0,3})\.xml$/.exec(file);
   if (!match) return null;
-  const items = (await read(`/api/share/sitemap/${match[1]}?page=${match[2]}`, deps)).items as { id: string; updatedAt?: string }[];
+  const items = (await read(`/api/share/sitemap/${match[1]}?page=${match[2]}`, deps)).items as { id: string; updatedAt?: string; title?: string; place?: string; displayName?: string }[];
   if (!items.length) return null;
-  const page = match[1] === "posts" ? "/post/?id=" : "/profile/?id=";
-  return items.filter(item => UUID.test(item.id)).map(item => ({ path: page + item.id, updatedAt: item.updatedAt }));
+  // The address each page gives as its own (M-175), so nothing listed here forwards.
+  const path = (item: (typeof items)[number]) => match[1] === "posts" ? lookAddress({ id: item.id, title: item.title, place: { name: item.place } }) : personAddress(item);
+  return items.flatMap(item => { const own = UUID.test(item.id) && path(item); return own ? [{ path: own, updatedAt: item.updatedAt }] : []; });
 }
 
 /** Answers a site map address: 404 while indexing is off, 503 when the API does not answer. */

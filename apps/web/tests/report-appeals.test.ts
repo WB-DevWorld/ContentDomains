@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
 
 test("a reviewed report receipt offers one request for another review and then shows its outcome (M-083)", () => {
-  const safety = read("features/connected/Safety.tsx");
+  const safety = read("features/connected/SafetyLists.tsx");
   assert.match(safety, /\{receipt\.appeal \? <AppealOutcome appeal=\{receipt\.appeal\} \/> : receipt\.canAppeal && <AppealForm/);
   const appeals = read("features/connected/ReportAppeals.tsx");
   assert.ok(appeals.includes("Why should this be reviewed again?"));
