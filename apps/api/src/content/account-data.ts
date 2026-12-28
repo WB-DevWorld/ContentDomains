@@ -145,6 +145,10 @@ export class AccountDataService {
         matlao_fee_minor::float8 AS "matlaoFeeMinor",matlao_due_minor::float8 AS "matlaoDueMinor",fee_reason AS "feeReason",simulated,paid_at AS "paidAt",
         refund_status AS "refundStatus",cancel_reason AS "cancelReason",created_at AS "createdAt"
       FROM bookings WHERE seller_account_id=$1 AND paid_at IS NOT NULL AND payment_status<>'time_taken' ORDER BY created_at`);
+    // M-200: times suggested for those bookings, by either side.
+    const bookingMoves = await q(`SELECT m.booking_id AS "bookingId",CASE WHEN (m.asked_by='client')=(b.client_account_id=$1) THEN 'you' ELSE 'the other side' END AS "suggestedBy",
+        m.from_starts_at AS "from",m.starts_at AS "to",m.status,m.created_at AS "suggestedAt",m.answered_at AS "answeredAt"
+      FROM booking_moves m JOIN bookings b ON b.id=m.booking_id WHERE b.client_account_id=$1 OR b.seller_account_id=$1 ORDER BY m.created_at`);
     const [bookingPayout] = await q(`SELECT business_name AS "businessName",settlement_kind AS "settlementKind",bank_name AS "bankName",account_last4 AS "accountLast4",
         mode,created_at AS "createdAt",updated_at AS "updatedAt" FROM booking_payouts WHERE account_id=$1`);
     const [bookingTeam] = await q(`SELECT people,updated_at AS "updatedAt" FROM booking_teams WHERE account_id=$1`);
@@ -209,7 +213,7 @@ export class AccountDataService {
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, contentDecisions, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
       signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, productRequests, reviews, signIns,
-      bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, payout: bookingPayout ?? null, team: bookingTeam ?? null, clientsAtOnce: bookingCapacity, hours: bookingHours ?? null, daysOff: bookingDaysOff, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
+      bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, timeChanges: bookingMoves, payout: bookingPayout ?? null, team: bookingTeam ?? null, clientsAtOnce: bookingCapacity, hours: bookingHours ?? null, daysOff: bookingDaysOff, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
       draft: draft ?? null, membership: { subscription: subscription ?? null, invoices: planInvoices, extraSeats, pilotOffer: pilotOffer ?? null }, walletTopUps, promotionPayments, storeCharges,
       bag, conversations, servicesOnPosts, sharedWith, placesSuggested, notificationSettings: notificationSettings?.value ?? null, devicesNotified, featured, inviteLinkKey: inviteLink?.key ?? null,
       adSponsorships, intelligence: { subscription: intelSubscription ?? null, invoices: intelInvoices },

@@ -67,6 +67,10 @@ async function publishedPost(owner: typeof brand, caption: string, style: string
   await sql.query("UPDATE posts SET status='published',published_at=now(),style_category=$2 WHERE id=$1", [post.id, style]);
   return post.id as string;
 }
+/** Books as the page does: sees the price, then sends that quote's stamp back (M-211). */
+async function buy(who: typeof brand, request: Record<string, unknown>): Promise<any> {
+  return ads.book(who, { ...request, agreed: (await ads.quote(who, request) as any).agreed });
+}
 async function balance(who: { accountId: string }) {
   return Number((await sql.query('SELECT coalesce(sum(amount_minor),0)::text AS b FROM wallet_entries WHERE account_id=$1', [who.accountId])).rows[0].b);
 }
@@ -172,7 +176,7 @@ test('guaranteed co-sponsors: priced from traffic, paid from the wallet, reviewe
   assert.equal(quote.forecastViews, 40);
   assert.equal(quote.priceMinor, Math.max(1500, 2 * Math.ceil((20 * quote.days[0].rateMicros) / 10000)), 'never below the minimum budget');
   const before = await balance(brand);
-  const booked: any = await ads.book(brand, request);
+  const booked: any = await buy(brand, request);
   assert.equal(booked.status, 'in_review');
   assert.equal(await balance(brand), before - quote.priceMinor);
   // Nothing shows before staff approve it.
@@ -204,17 +208,17 @@ test('capacity: three co-sponsors at most, exclusivity costs about double, share
   const co: any = await ads.quote(brand, { ...base, mode: 'co' });
   assert.equal(exclusive.days[0].rateMicros, dayRate(37500, [200]));
   assert.ok(exclusive.days[0].rateMicros > co.days[0].rateMicros * 3);
-  for (const who of [brand, brand2, brand3]) await ads.book(who, { ...base, mode: 'co' });
+  for (const who of [brand, brand2, brand3]) await buy(who, { ...base, mode: 'co' });
   const full: any = await ads.quote(brand4, { ...base, mode: 'co' });
   assert.match(full.problems[0], /already has 3 sponsors/);
-  await assert.rejects(ads.book(brand4, { ...base, mode: 'co' }), /not available/);
+  await assert.rejects(buy(brand4, { ...base, mode: 'co' }), /not available/);
   assert.match((await ads.quote(brand4, { ...base, mode: 'exclusive' })).problems[0], /share it/);
   assert.match((await ads.quote(brand4, { ...base, mode: 'sov', sharePercent: 30 })).problems[0], /co-sponsors/);
   // Sell-through: once two of three places are sold, the day costs more.
   const day2 = plus(6);
   const fresh: any = await ads.quote(brand, { spotKey: 'category:braids', days: [day2], country: 'GH', mode: 'co' });
-  await ads.book(brand, { spotKey: 'category:braids', days: [day2], country: 'GH', mode: 'co' });
-  await ads.book(brand2, { spotKey: 'category:braids', days: [day2], country: 'GH', mode: 'co' });
+  await buy(brand, { spotKey: 'category:braids', days: [day2], country: 'GH', mode: 'co' });
+  await buy(brand2, { spotKey: 'category:braids', days: [day2], country: 'GH', mode: 'co' });
   const later: any = await ads.quote(brand3, { spotKey: 'category:braids', days: [day2], country: 'GH', mode: 'co' });
   assert.equal(later.days[0].soldPercent, 67);
   assert.ok(later.days[0].rateMicros > fresh.days[0].rateMicros);
@@ -229,7 +233,7 @@ test('targeting: the Women tab only on Rankings, interests by page or by what me
   await assert.rejects(ads.quote(brand, { spotKey: 'hub:hair', days: [plus(8)], country: 'GH', tab: 'female' }), /Only the Rankings page/);
   await assert.rejects(ads.quote(brand, { spotKey: 'hub:hair', days: [plus(8)], country: 'GH', interests: ['Painting'] }), /interests/);
   const day = plus(8);
-  const booked: any = await ads.book(brand2, { spotKey: 'rankings', days: [day], country: 'GH', tab: 'female', mode: 'exclusive', interests: ['Locs'], hours: [9, 10, 11] });
+  const booked: any = await buy(brand2, { spotKey: 'rankings', days: [day], country: 'GH', tab: 'female', mode: 'exclusive', interests: ['Locs'], hours: [9, 10, 11] });
   await ads.staffAct(staff, booked.id, { action: 'approve' });
   const start = clock;
   clock = Date.parse(day + 'T10:30:00Z');
@@ -248,7 +252,7 @@ test('targeting: the Women tab only on Rankings, interests by page or by what me
 
 test('bidding: only where staff switch it on; winners pay just above the next bid; unspent budget returns', async () => {
   const day = plus(12);
-  const bid = (who: any, perThousand: string) => ads.book(who, { spotKey: 'category:wigs', days: [day], country: 'GH', pricing: 'best_effort', bidPerThousand: perThousand, budget: '20' });
+  const bid = (who: any, perThousand: string) => buy(who, { spotKey: 'category:wigs', days: [day], country: 'GH', pricing: 'best_effort', bidPerThousand: perThousand, budget: '20' });
   await assert.rejects(bid(brand, '60'), /Bidding is not open/);
   await ads.saveSpot(staff, 'category:wigs', { label: 'Wigs', maxSponsors: 1, floorMicros: 37500, biddingEnabled: true, active: true, fallbackDailyViews: 200 });
   await assert.rejects(bid(brand, '30'), /lowest bid/);
@@ -272,7 +276,7 @@ test('bidding: only where staff switch it on; winners pay just above the next bi
 
 test('a guaranteed run that falls short is extended at no cost, then finishes', async () => {
   const day = plus(15);
-  const booked: any = await ads.book(brand4, { spotKey: 'category:natural', days: [day], country: 'GH', mode: 'co' });
+  const booked: any = await buy(brand4, { spotKey: 'category:natural', days: [day], country: 'GH', mode: 'co' });
   await ads.staffAct(staff, booked.id, { action: 'approve' });
   const start = clock;
   clock = Date.parse(day + 'T00:00:00Z') + DAY + 3600_000;
@@ -284,7 +288,7 @@ test('a guaranteed run that falls short is extended at no cost, then finishes', 
 });
 
 test('declining credits the full payment; staff and money stay apart from Rankings order', async () => {
-  const booked: any = await ads.book(brand, { spotKey: 'category:cuts', days: [plus(20)], country: 'GH', mode: 'co' });
+  const booked: any = await buy(brand, { spotKey: 'category:cuts', days: [plus(20)], country: 'GH', mode: 'co' });
   const before = await balance(brand);
   await assert.rejects(ads.staffAct(staff, booked.id, { action: 'decline' }), /reason/);
   await ads.staffAct(staff, booked.id, { action: 'decline', reason: 'Product claims need an FDA number' });
@@ -322,4 +326,48 @@ test('Promote: interest and hour targeting, a weekly cap, and people lists for o
   clock = Date.parse(today() + 'T14:00:00Z'); // same day, afternoon
   assert.equal((await ask(visitor(30), 'people', 'Braids')).length, 0, 'outside the chosen hours');
   clock = start;
+});
+
+test('M-211: a sponsorship is booked only at the price and views that were shown', async () => {
+  await topUp(brand, 5_000_000); await topUp(brand2, 5_000_000);
+  const request = { spotKey: 'category:colour', days: [plus(20)], country: 'GH', mode: 'co' };
+  const before = await balance(brand);
+  const refused = (code: string, text: RegExp) => (error: any) => error.getStatus() === 409 && error.getResponse().error === code && text.test(error.getResponse().message);
+  await assert.rejects(ads.book(brand, request), refused('sponsor_quote_changed', /Refresh this page/));
+  const shown: any = await ads.quote(brand, request);
+  // Staff raise the floor price while the buyer reads.
+  await sql.query("UPDATE ad_spots SET floor_micros=floor_micros*20 WHERE key='category:colour'");
+  await assert.rejects(ads.book(brand, { ...request, agreed: shown.agreed }), refused('sponsor_quote_changed', /Nothing was charged/));
+  const again: any = await ads.quote(brand, request);
+  assert.ok(again.priceMinor > shown.priceMinor);
+  // The stamp belongs to these exact choices and to this buyer.
+  await assert.rejects(ads.book(brand, { ...request, headline: 'Something else', agreed: again.agreed }), refused('sponsor_quote_changed', /changed since/));
+  await assert.rejects(ads.book(brand2, { ...request, agreed: again.agreed }), refused('sponsor_quote_changed', /changed since/));
+  clock += 16 * 60_000;
+  await assert.rejects(ads.book(brand, { ...request, agreed: again.agreed }), refused('sponsor_quote_changed', /a while ago/));
+  assert.equal(await balance(brand), before, 'nothing was charged');
+  const booked: any = await buy(brand, request);
+  assert.equal(booked.priceMinor, again.priceMinor);
+  assert.equal(await balance(brand), before - again.priceMinor);
+});
+
+test('M-211: a repeated booking request pays once and answers with the first booking', async () => {
+  const request = { spotKey: 'category:wigs', days: [plus(21)], country: 'GH', mode: 'co' };
+  const before = await balance(brand);
+  const { agreed, priceMinor }: any = await ads.quote(brand, request);
+  const [one, two] = await Promise.all([ads.book(brand, { ...request, agreed }), ads.book(brand, { ...request, agreed })]) as any[];
+  assert.equal(one.id, agreed.id);
+  assert.equal(two.id, agreed.id);
+  // An answer lost for longer than a quote lasts, with prices changed since: still the first booking.
+  clock += 40 * 60_000;
+  await sql.query("UPDATE ad_spots SET floor_micros=floor_micros*2 WHERE key='category:wigs'");
+  assert.equal((await ads.book(brand, { ...request, agreed }) as any).id, agreed.id);
+  assert.equal(await balance(brand), before - priceMinor, 'paid once');
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM wallet_entries WHERE reference_id=$1", [agreed.id])).rows[0].n, 1);
+  // Somebody else's id, or the same id for other choices, finds nothing.
+  await assert.rejects(ads.book(brand2, { ...request, agreed }), /changed since/);
+  await assert.rejects(ads.book(brand, { ...request, agreed: { ...agreed, digest: 'x' } }), /changed since/);
+  await ads.cancel(brand, agreed.id);
+  await assert.rejects(ads.book(brand, { ...request, agreed }), /You cancelled this booking/);
+  assert.equal(await balance(brand), before);
 });

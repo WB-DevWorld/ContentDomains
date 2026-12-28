@@ -68,6 +68,18 @@ export class BookingController {
   @HttpCode(200)
   async act(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.bookings.act(await this.auth.assertMutation(request), id, body); }
 
+  /** Moving a paid booking (M-200): is another time free, suggest it, and accept, decline or withdraw a suggestion. */
+  @Get('bookings/:id/move')
+  async moveCheck(@Req() request: Request, @Param('id') id: string, @Query('startsAt') startsAt: unknown) { return this.bookings.moveCheck(await this.auth.requireAccount(request), id, startsAt); }
+
+  @Post('bookings/:id/move')
+  @HttpCode(200)
+  async suggestMove(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.bookings.suggestMove(await this.auth.assertMutation(request), id, body); }
+
+  @Post('bookings/:id/move/:moveId')
+  @HttpCode(200)
+  async answerMove(@Req() request: Request, @Param('id') id: string, @Param('moveId') moveId: string, @Body() body: unknown) { return this.bookings.answerMove(await this.auth.assertMutation(request), id, moveId, body); }
+
   /** M-178: the client of a paid booking gets the seller's WhatsApp chat. */
   @Post('bookings/:id/whatsapp')
   @HttpCode(200)

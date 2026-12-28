@@ -49,3 +49,31 @@ export function dayText(day: string) {
   return new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 export const daysText = (from: string, to: string) => from === to ? dayText(from) : `${dayText(from)} to ${dayText(to)}`;
+
+const two = (n: number) => String(n).padStart(2, "0");
+/** A moment as the device's own date and time fields write it: "2027-01-15" and "10:00". */
+export const localDay = (at: Date) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+export const localClock = (at: Date) => `${two(at.getHours())}:${two(at.getMinutes())}`;
+/** The instant of a date and a time field on the device's clock, or "" while either is missing. */
+export function instantText(date: string, time: string) {
+  const at = date && time ? new Date(`${date}T${time}`) : null;
+  return at && !Number.isNaN(at.getTime()) ? at.toISOString() : "";
+}
+
+/** M-200: a suggested new time, as the booking's card has it. */
+export type BookingMoveInfo = { id: string; mine: boolean; startsAt: string; expiresAt: string; /** Set while the seller has not confirmed the booked time. */ confirmBy: string | null };
+/** What the card says about a waiting suggestion. */
+export function moveText(move: BookingMoveInfo, other: string, booked: string, when: (iso: string) => string, role: "client" | "seller") {
+  if (move.confirmBy) {
+    const refund = role === "client" ? "you get the whole fee back" : "the client gets the whole fee back";
+    const confirm = role === "client" ? `The seller still has to confirm the booked time, ${booked}` : `You still have to confirm the booked time, ${booked}`;
+    return move.mine
+      ? { title: `You suggested ${when(move.startsAt)}`, body: `${other} can accept until ${when(move.expiresAt)}. The new time isn’t held. ${confirm}, by ${when(move.confirmBy)} if the new one isn’t accepted, or ${refund}.` }
+      : { title: `${other} suggests ${when(move.startsAt)}`, body: role === "client"
+        ? `Accept by ${when(move.expiresAt)} and the booking is confirmed for that time. If you keep ${booked}, the seller still has to confirm it by ${when(move.confirmBy)}, or ${refund}.`
+        : `Accept by ${when(move.expiresAt)}, or confirm the booked time, ${booked}, by ${when(move.confirmBy)}. Otherwise the booking is declined and ${refund}.` };
+  }
+  return move.mine
+    ? { title: `You suggested ${when(move.startsAt)}`, body: `${other} can accept until ${when(move.expiresAt)}. Until then your booking stays on ${booked}. The new time isn’t held for you.` }
+    : { title: `${other} suggests ${when(move.startsAt)}`, body: `Your booking stays on ${booked} unless you accept by ${when(move.expiresAt)}. The booking fee stays the same.` };
+}

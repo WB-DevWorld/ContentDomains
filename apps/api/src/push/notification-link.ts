@@ -17,7 +17,7 @@ const RULES: [RegExp, (match: RegExpExecArray) => NotificationLink][] = [
   [/^shop:request:/, () => to('/shop/request/', 'Open your requests')],
   [/^shop-store:/, () => to('/wallet/', 'Open your wallet')],
   [/^shop:/, () => to('/shop/orders/', 'Open your orders')],
-  [/^booking:(?:new|owed_paid|cancelled_by_client|disputed|decided-seller|reminder-seller-(?:first|last)):/, () => to('/bookings/?tab=seller', 'Open bookings from clients')],
+  [/^booking:(?:new|owed_paid|cancelled_by_client|disputed|decided-seller|move-seller|reminder-seller-(?:first|last)):/, () => to('/bookings/?tab=seller', 'Open bookings from clients')],
   [/^booking:/, () => to('/bookings/', 'Open your bookings')],
   [/^(?:wallet|account-deactivated-wallet):/, () => to('/wallet/', 'Open your wallet')],
   [/^promotion:/, () => to('/promote/results/', 'Open your promotions')],

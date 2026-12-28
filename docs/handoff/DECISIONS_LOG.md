@@ -2632,3 +2632,31 @@ The owner asked for everything that does not need them to be finished. These are
 - **While it runs.** A migration waits 5 seconds for a table in use. Then it undoes itself, lets everyone pass and tries again, 12 times at most. Before, everybody who needed the table queued behind it for as long as the backup or report lasted. If the table never comes free, the release goes back by itself.
 - **Libraries.** The updates of pull request 278 are taken, except pglite: 0.6 is PostgreSQL 19 and the servers run 17, so tests could pass on something the servers refuse. Dependabot no longer offers it.
 - **Considered and not chosen:** building indexes without holding the table (`CONCURRENTLY`). It cannot run inside the one transaction that lets a failed migration undo itself. Worth it once a table holds millions of rows.
+
+## M-211 · 28 December 2026 · A payment is never written off unseen, and a sponsorship costs what was shown
+
+**Authority:** the owner's launch mandate of 28 December 2026 (repair the known faults before the launch). How is the agent's choice and open to change. Owner paths (bookings, promotions, billing): needs the owner's yes on the final commit. No migration; 0161 stays free.
+
+- **Bookings while payments are off (TD-74, EA-243).** The worker closed every booking whose time to pay was over, also when it had no way to ask Paystack. It now leaves out the rows it cannot check: payments switched off or simulated, or a live booking on test keys. A test booking on live keys closes, because no real money can be in it. They are chosen in the query, so many waiting rows never hold up the ones that can be checked. When payments are back, a paid one goes to the seller and an unpaid one closes. The same holds for what sellers pay Matlao.
+- **What waiting means.** A waiting booking holds no time: others can book it, and a payment for a taken time is refunded in full (M-167). The page no longer offers to pay after the time to pay is over. Cancelling an unpaid booking now asks Paystack first, too; while there is no answer it stays. The independent review of the first version found that a cancel just after payments came back still hid a payment.
+- **Left as it is:** a booking paid more than 24 hours before payments came back, or whose visit has begun by then, is declined and refunded in the same round, because the seller's time to answer counts from the payment. The client loses the visit but no money.
+- **Sponsorships (TD-22, EA-078).** The price carries the stamp of M-190 (`agreed`): id, time and checksum of the choices, the views and the price. Booking works the price out again under the locks and refuses any difference with 409 and no charge. The id is the booking's id, so pressing twice, or sending again after a lost answer, finds the first booking, before the age of the stamp is looked at. `agreed-change.ts` now takes its words from the caller; plans say what they said.
+- **The page asks less.** It read the price and the list again before each booking; now it sends one request, and reads the price again only after a refusal.
+- **No-show (EA-244).** A seller who pressed "Mark done" or "Client didn't come" first closed the client's way to report. The report now stays open for `noShowReportHours` after the booking or its closing, whichever is later. It works once: a decided report is not opened again.
+- **Considered and not chosen:** a separate request key column (the id does it without a migration), and honouring an old price for 15 minutes (the places may be sold meanwhile).
+- **Not in it:** a request key for several promoted posts paid together, and deleting an account, which still closes its unpaid bookings and payments to Matlao without asking Paystack (TD-83).
+
+## M-200 · 28 December 2026 · A booking moves when both sides agree
+
+**Authority:** the owner's launch mandate of 28 December 2026 (build what the January launch needs); moving a booking was on the approved roadmap's list. How is the agent's choice and open to change. Owner path (bookings, migration 0151): needs the owner's yes on the final commit.
+
+- **One side suggests, the other accepts.** Nothing moves before that, and the booked time stays valid. Letting a client move by themselves would let them escape the no-refund rule; letting a seller do it would move a paid appointment without the client.
+- **The fee, Matlao's fee and the payment do not change.** The length stays the one that was booked.
+- **A suggested time is not held.** Holding two times for one fee would block a seller's day. It is checked when suggested and again when accepted, under the same seller lock as a new booking (M-167), and the database trigger checks it once more.
+- **Hours bind the client, not the seller.** A seller may offer or accept a time outside their own hours or on a day off; the page tells them.
+- **Agreeing confirms.** A booking the seller had not answered yet is confirmed by an accepted move. A seller who keeps the booked time instead confirms it. A seller who suggests a time gets one more answer time (24 + 24 hours after the payment, however often they suggest), and the client answers early enough to leave half of it for confirming. Until the seller confirms, every text says so and by when, never that the booked time is settled.
+- **Limits are settings:** three suggestions a side, 24 hours to answer (`movesPerSide`, `moveAnswerHours`); 0 suggestions switches it off.
+- **No words are stored,** only times and who asked, so there is nothing to moderate or erase. Both are in the account export. Staff see on a reported booking that it was moved and from when.
+- **Cancelling asks first.** A client is told which fee they lose and is offered another time.
+- **Tried on PostgreSQL:** eight clients asking for one free hour while others book it, cancel, confirm, the worker runs and the seller's account is deleted: one booking at the hour each time, no overlap, no deadlock.
+- **Not in it:** changing the service or the place, and email or text messages about a suggestion.
