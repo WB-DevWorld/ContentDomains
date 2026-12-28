@@ -54,6 +54,13 @@ test('a complete production environment passes', () => {
   assert.equal(r.code, 0, r.out);
 });
 
+test('three servers: the way to the main database is accepted, and its images must be pinned (M-217)', () => {
+  const env = { ...validEnv(), MATLAO_CLUSTER_POSTGRES_IMAGE: 'ghcr.io/wb-devworld/matlao-postgres' + digest('4') };
+  for (const k of ['DATABASE_URL', 'MIGRATION_DATABASE_URL']) env[k] = env[k].replace('@postgres:', '@database:') + '?sslmode=no-verify';
+  assert.equal(checkEnv(env).code, 0, checkEnv(env).out);
+  assert.match(checkEnv({ ...env, CADDY_IMAGE: 'caddy:2-alpine' }).out, /CADDY_IMAGE must be pinned/);
+});
+
 test('production refusals name the variable and never print its value', () => {
   const cases = [
     [{ MATLAO_MEDIA_COPY_S3_BUCKET: 'matlao-production-copy' }, /Set all of MATLAO_MEDIA_COPY_S3_ENDPOINT/],

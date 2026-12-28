@@ -2550,3 +2550,16 @@ The owner asked for everything that does not need them to be finished. These are
 - **Found by the independent review of the first version and repaired:** starting by card and then confirming the same review from the wallet said "active" though nothing was paid. A repeated confirmation from another source of money is now refused and shown afresh, and only the answer "paid" says a plan started.
 - **Considered and not chosen:** storing previews in a table (a migration and cleaning up, for no more safety) and a second confirmation tick (one more step, and it protects nobody).
 - **Not in it:** automatic card renewal (still not built), refunds for unused days when cancelling (the plan stays until the paid date), and buying extra team seats, which does not change the plan.
+
+## M-217 · 28 December 2026 · Three equal servers for matlao.com, prepared and not live
+
+**Authority:** the owner asked on 28 December 2026 how matlao.com should run on two to four OVHcloud d2-8 servers of its own, without Medusa and ERPNext, and to prepare what needs no approval. **Not approved yet:** buying servers, moving matlao.com. The choices below are the agent's proposal until the owner answers.
+
+- **Three, not two or four.** A database can only take over by itself when two of three agree. With two servers a person must decide, or a database run by OVHcloud must be bought, which costs more. A fourth would add room that is not needed yet. Each server runs all of Matlao, so any one can be lost, and they are the same to set up and repair.
+- **Compose and our own scripts, no Kubernetes and no Dokploy.** The release script, backups and checks that exist go on working through one more Compose file. The database is run by Patroni with etcd, as CETECH Medusa and AccessLobby already do.
+- **A save counts only when a second server has it.** It costs a moment for each save and means that a lost server loses no confirmed order or payment.
+- **One worker works at a time.** Several timed payment checks were never proved with two. The other two wait and take over. No application code changes.
+- **Two kinds of backup.** Every change goes encrypted to another region, so a chosen minute of the last seven days can be made again beside the live database. The six-hour backup stays, because it does not depend on the same tools.
+- **Releases go one server after another.** So a migration may only add. One that removes or renames needs two releases or a short stop.
+- **`DATABASE_POOL_MAX` now reaches the containers** (TD-75). Left empty, nothing changes on staging or the present server.
+- **Evidence and limits.** Rehearsed on three pretend servers with made-up data; the times and what is untested are in [Three servers](../PRODUCTION-CLUSTER.md). Nothing was tried at OVHcloud.

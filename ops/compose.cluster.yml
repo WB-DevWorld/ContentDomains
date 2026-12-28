@@ -1,0 +1,152 @@
+# matlao.com on three equal servers (M-217). Always used together with compose.yml, the same two
+# files on every server:
+#
+#   docker compose -p matlao-prod --env-file /etc/matlao/production.env \
+#     -f ops/compose.yml -f ops/compose.cluster.yml <command>
+#
+# scripts/cluster.sh runs these commands for you; see docs/PRODUCTION-CLUSTER.md. It takes the place
+# of compose.production.yml, which stays the live one until the owner approves the move. Only
+# NODE_NAME and NODE_IP differ between the servers. Rehearsal on one machine: ops/cluster/rehearse.sh.
+#
+# - Ports are opened only on NODE_IP, the server's private address. Docker opens ports around the
+#   server's own firewall, so OVHcloud's security group must also keep the public side closed.
+# - Matlao talks to `database`, which passes it on to whichever server holds the main database now.
+# - Never `down -v`: the volumes are the database and the vote.
+name: matlao-prod
+x-common: &common
+  restart: always
+  networks: [internal]
+  security_opt: [no-new-privileges:true]
+  logging: &logging
+    driver: json-file
+    options: {max-size: "20m", max-file: "5"}
+x-nodes: &nodes
+  NODE_NAME: ${NODE_NAME:?node1, node2 or node3}
+  NODE_IP: ${NODE_IP:?this server's private address}
+  NODE1_IP: ${NODE1_IP:?}
+  NODE2_IP: ${NODE2_IP:?}
+  NODE3_IP: ${NODE3_IP:?}
+  PRIVATE_NET: ${PRIVATE_NET:?for example 10.78.0.0/24}
+services:
+  # The vote. Two of the three must agree before another database takes over.
+  etcd:
+    <<: *common
+    # From Quay: Google's registry refused servers in SBG5 (CETECH Medusa, 23 December 2026).
+    image: ${ETCD_IMAGE:?pin quay.io/coreos/etcd:v3.6.6 to its digest}
+    command:
+      - etcd
+      - --name=${NODE_NAME}
+      - --data-dir=/etcd-data
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://${NODE_IP}:2380
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://${NODE_IP}:2379
+      - --initial-cluster=node1=http://${NODE1_IP}:2380,node2=http://${NODE2_IP}:2380,node3=http://${NODE3_IP}:2380
+      - --initial-cluster-token=matlao
+      - --initial-cluster-state=${ETCD_STATE:-new}
+      - --auto-compaction-retention=1h
+      # Shared (d2) servers can stall for a moment: wait 2.5 s before calling a new vote.
+      - --heartbeat-interval=250
+      - --election-timeout=2500
+    volumes: [etcd:/etcd-data]
+    ports: ["${NODE_IP}:2379:2379", "${NODE_IP}:2380:2380"]
+    deploy: {resources: {limits: {memory: 256M}}}
+
+  # PostgreSQL run by Patroni. The service keeps the name `postgres`, so that scripts/backup.sh and
+  # scripts/signal.sh work here as they do on one server.
+  postgres:
+    image: ${MATLAO_CLUSTER_POSTGRES_IMAGE:?pin ghcr.io/wb-devworld/matlao-postgres to its digest}
+    restart: always
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+    entrypoint: !override ["/opt/matlao/start.sh"]
+    command: !override []
+    environment:
+      <<: *nodes
+      CLUSTER_PASSWORD: ${CLUSTER_PASSWORD:?openssl rand -hex 32}
+      # Every change also goes to storage in another region (archive.sh). Empty prefix: off.
+      ARCHIVE_S3_PREFIX: ${ARCHIVE_S3_PREFIX:-}
+      ARCHIVE_S3_ENDPOINT: ${ARCHIVE_S3_ENDPOINT:-}
+      ARCHIVE_S3_REGION: ${ARCHIVE_S3_REGION:-}
+      ARCHIVE_S3_KEY_ID: ${ARCHIVE_S3_KEY_ID:-}
+      ARCHIVE_S3_SECRET: ${ARCHIVE_S3_SECRET:-}
+      ARCHIVE_ENCRYPTION_KEY: ${ARCHIVE_ENCRYPTION_KEY:-}
+      ARCHIVE_CHECK_SECONDS: ${ARCHIVE_CHECK_SECONDS:-600}
+    volumes: !override [postgres_data:/data]
+    ports: ["${NODE_IP}:5432:5432", "${NODE_IP}:8008:8008"]
+    shm_size: 256m
+    # Time to hand over to a copy and stop cleanly.
+    stop_grace_period: 60s
+    healthcheck:
+      start_period: 120s
+    deploy: {resources: {limits: {cpus: "2", memory: 2G}}}
+
+  # The way to the main database, for this server only.
+  database:
+    <<: *common
+    image: ${HAPROXY_IMAGE:?pin haproxy:3.2-alpine to its digest}
+    environment: *nodes
+    volumes: ["./cluster/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8404/"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 180s
+      start_interval: 1s
+    deploy: {resources: {limits: {memory: 128M}}}
+
+  migrate:
+    logging: *logging
+    depends_on:
+      database: {condition: service_healthy}
+    deploy: {resources: {limits: {cpus: "1", memory: 512M}}}
+  api:
+    logging: *logging
+    environment:
+      API_PROCESSES: ${API_PROCESSES:-2}
+      MATLAO_SIGNUP_MODE: ${MATLAO_SIGNUP_MODE:-invite}
+    deploy: {resources: {limits: {cpus: "2", memory: 1G}}}
+  # On every server, but only one of the three works at a time (one-at-a-time.mjs).
+  worker:
+    logging: *logging
+    volumes: ["./cluster/one-at-a-time.mjs:/app/ops/one-at-a-time.mjs:ro"]
+    command: ["sh", "-ec", "node /app/ops/check-database-roles.mjs --startup && exec node /app/ops/one-at-a-time.mjs node dist/worker.js"]
+    deploy: {resources: {limits: {cpus: "2", memory: 1536M}}}
+  web:
+    logging: *logging
+    networks: !override [internal]
+    deploy: {resources: {limits: {cpus: "1", memory: 512M}}}
+
+  # https for matlao.com, behind Cloudflare and the load balancer.
+  caddy:
+    <<: *common
+    image: ${CADDY_IMAGE:?pin caddy:2-alpine to its digest}
+    environment:
+      <<: *nodes
+      MATLAO_PUBLIC_HOST: ${MATLAO_PUBLIC_HOST:-matlao.com}
+      MATLAO_WWW_HOST: ${MATLAO_WWW_HOST:-www.matlao.com}
+      CLOUDFLARE_NETS: ${CLOUDFLARE_NETS:-103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 104.16.0.0/13 104.24.0.0/14 108.162.192.0/18 131.0.72.0/22 141.101.64.0/18 162.158.0.0/15 172.64.0.0/13 173.245.48.0/20 188.114.96.0/20 190.93.240.0/20 197.234.240.0/22 198.41.128.0/17 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32}
+    volumes:
+      - ./cluster/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${MATLAO_CLUSTER_DIR:-/etc/matlao/cluster}/tls:/tls:ro
+    ports: ["${NODE_IP}:8443:8443"]
+    deploy: {resources: {limits: {memory: 128M}}}
+
+  # Tells the load balancer whether this server may get visitors.
+  health:
+    <<: *common
+    image: ${MATLAO_API_IMAGE:?}
+    init: true
+    command: ["node", "/ops/health.mjs"]
+    environment: *nodes
+    volumes:
+      - ./cluster/health.mjs:/ops/health.mjs:ro
+      - ${MATLAO_CLUSTER_DIR:-/etc/matlao/cluster}/state:/state:ro
+    ports: ["${NODE_IP}:8081:8081"]
+    deploy: {resources: {limits: {memory: 128M}}}
+volumes:
+  etcd:
+    name: matlao-cluster-etcd
+  postgres_data:
+    name: matlao-cluster-postgres-data

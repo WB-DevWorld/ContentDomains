@@ -66,7 +66,7 @@ function checkProduction(){
  if(settingsKey&&settingsKey===env.AUTH_ENCRYPTION_KEY)problems.push('MATLAO_SETTINGS_ENCRYPTION_KEY and AUTH_ENCRYPTION_KEY must be different keys');
  if(set('PROMOTION_TOKEN_SECRET')&&env.PROMOTION_TOKEN_SECRET.length<32)problems.push('PROMOTION_TOKEN_SECRET must be at least 32 characters');
  if(set('APP_REVISION')&&!/^[0-9a-f]{40}$/.test(env.APP_REVISION))problems.push('APP_REVISION must be the full 40-character source SHA');
- for(const k of ['MATLAO_API_IMAGE','MATLAO_WEB_IMAGE','POSTGRES_IMAGE'])if(set(k)&&!/@sha256:[0-9a-f]{64}$/.test(env[k]))problems.push(k+' must be pinned to an image digest (@sha256:...)');
+ for(const k of ['MATLAO_API_IMAGE','MATLAO_WEB_IMAGE','POSTGRES_IMAGE','MATLAO_CLUSTER_POSTGRES_IMAGE','ETCD_IMAGE','HAPROXY_IMAGE','CADDY_IMAGE'])if(set(k)&&!/@sha256:[0-9a-f]{64}$/.test(env[k]))problems.push(k+' must be pinned to an image digest (@sha256:...)');
  if(set('POSTGRES_IMAGE')&&!/^(docker\.io\/)?(library\/)?postgres:17/.test(env.POSTGRES_IMAGE))problems.push('POSTGRES_IMAGE must be a postgres:17 image');
  // Sign-up: invite-only pilot (M-066, M-121). The production compose default is invite.
  if(env.MATLAO_SIGNUP_MODE&&env.MATLAO_SIGNUP_MODE!=='invite'&&!(env.MATLAO_SIGNUP_MODE==='open'&&process.argv.includes('--allow-open-signup')))problems.push('MATLAO_SIGNUP_MODE must be invite (or empty) for the pilot');
