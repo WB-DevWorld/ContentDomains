@@ -72,6 +72,8 @@ export async function eraseAccountText(client: Query, id: string) {
   await client.query("DELETE FROM notifications WHERE kind='share' AND split_part(event_key,':',3)=ANY($1::text[])", [[...posts, ...collections, ...files]]);
   await client.query(`DELETE FROM notifications WHERE (kind='enquiry' AND split_part(event_key,':',2) IN (SELECT id::text FROM enquiries WHERE sender_account_id=$1))
     OR (kind='enquiry_reply' AND split_part(event_key,':',2) IN (SELECT id::text FROM enquiry_messages WHERE account_id=$1))`, [id]);
+  // M-201: the two questions after a visit name the seller.
+  await client.query("DELETE FROM notifications WHERE event_key IN (SELECT q.name||b.id FROM bookings b CROSS JOIN (VALUES ('booking:review:'),('booking:lasted:')) q(name) WHERE b.seller_account_id=$1)", [id]);
   await client.query('UPDATE account_deletions SET text_erased_at=now() WHERE account_id=$1 AND cancelled_at IS NULL', [id]);
 }
 

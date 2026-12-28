@@ -1,5 +1,21 @@
 // Pure words and sums for booking capacity (M-169) and opening hours (M-170), without React so that tests can load them.
 
+/** M-201: how a client said the result held up, and after how many days. */
+export type Lasted = { value: string; label: string; days: number };
+
+/** 15 → "2 weeks", 6 → "6 days". */
+export function afterText(days: number) {
+  if (days < 7) return days === 1 ? "1 day" : `${days} days`;
+  const weeks = Math.floor(days / 7);
+  return weeks === 1 ? "1 week" : `${weeks} weeks`;
+}
+
+/** Whether a booking card offers "Review this visit". The server decides again when the page opens. */
+export function visitIsOver(b: { role: string; status: string; startsAt: string; service: { durationMinutes?: number | null } }, now: number) {
+  if (b.role !== "client") return false;
+  return b.status === "completed" || (b.status === "confirmed" && Date.parse(b.startsAt) + (b.service.durationMinutes ?? 60) * 60_000 <= now);
+}
+
 export type CapacityInfo = { allowed: boolean; plans: string[]; maximum: number; teamSize: number; defaultMinutes: number };
 export type CapacityDraft = { teamSize: string; clientsAtOnce: string; peoplePerClient: string };
 export type DayView = { opens: string; closes: string; breakFrom: string | null; breakTo: string | null };

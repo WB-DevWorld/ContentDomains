@@ -217,6 +217,7 @@ test('every notice leads to the page it is about (M-146)', () => {
   for (const step of ['disputed', 'decided-seller', 'move-seller', 'reminder-seller-first', 'reminder-seller-last']) assert.equal(href('booking', `booking:${step}:${id}`), '/bookings/?tab=seller');
   assert.equal(href('content_moderated', `offering:${id}:moderation:2`), '/offerings/');
   assert.equal(href('booking', `booking:refunded:${id}`), '/bookings/');
+  for (const step of ['review', 'lasted']) assert.equal(href('booking', `booking:${step}:${id}`), `/bookings/review/?id=${id}`);
   assert.equal(href('billing', `wallet:topup:${id}`), '/wallet/');
   assert.equal(href('billing', `intel:paid:${id}`), `/intelligence/invoice/?id=${id}`);
   assert.equal(href('billing', `billing:lapsed:${id}:2026-12-22`), '/plans/');

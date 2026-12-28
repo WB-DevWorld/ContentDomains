@@ -218,6 +218,8 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/bookings/:id/move` | Signed in | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | POST | `/api/bookings/:id/move` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | POST | `/api/bookings/:id/move/:moveId` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| GET | `/api/bookings/:id/review` | Signed in | [visit-review.controller.ts](../../apps/api/src/bookings/visit-review.controller.ts) |
+| PUT | `/api/bookings/:id/review` | Signed in, allowed to change | [visit-review.controller.ts](../../apps/api/src/bookings/visit-review.controller.ts) |
 | POST | `/api/bookings/:id/simulate` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | POST | `/api/bookings/:id/steps` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | POST | `/api/bookings/:id/whatsapp` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |

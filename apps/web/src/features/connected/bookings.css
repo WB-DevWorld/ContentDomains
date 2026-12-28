@@ -55,3 +55,7 @@ section > .bk-off, section > .bk-hours-list { margin-bottom: 12px; }
 .bk-move p, .bk-cancel p { margin: 0; }
 .bk-cancel { display: grid; gap: 10px; }
 @media (max-width: 480px) { .bk-week > li { grid-template-columns: minmax(0, 1fr); } }
+/* A client's review of a visit (M-201). */
+.bk-rate { min-width: 0; min-height: 44px; align-items: center; }
+.bk-modes + .bk-modes { margin-top: 12px; }
+.bk-review-link { justify-self: start; min-height: 24px; }

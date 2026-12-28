@@ -13,6 +13,8 @@ import { ProductRequests } from './shop/product-requests.js';
 import { Purchasing } from './shop/purchasing.js';
 import { PromotionService } from './promotions/promotion.service.js';
 import { BookingService } from './bookings/booking.service.js';
+import { VisitReviews } from './bookings/visit-reviews.js';
+import { ContentReviewService } from './content/content.reviews.js';
 import { AdsService } from './promotions/ads.service.js';
 import { WalletService } from './wallet/wallet.service.js';
 import { deliverPushes } from './push/push-delivery.js';
@@ -701,6 +703,7 @@ async function runWorker() {
   const purchasing=new Purchasing(db,productRequests);
   const promotions=new PromotionService(db,billing,null);
   const bookings=new BookingService(db,null);
+  const visitReviews=new VisitReviews(db,new ContentReviewService(db));
   const ads=new AdsService(db);
   const wallet=new WalletService(db,billing);
   const intelligence=new IntelligenceService(db);
@@ -791,6 +794,8 @@ async function runWorker() {
     // Daily exchange rates for prices in other currencies, and a word when one is too old (M-214).
     ['money:rates',()=>dailyRateCheck(db),'Exchange rate check failed.'],
    ] as [string,()=>Promise<unknown>,string][])await reported(db,name,work,()=>process.stderr.write(note+'\n'));
+   // After the bookings, so a visit just reported or refunded is not asked about (M-201).
+   await visitReviews.tick().catch(()=>process.stderr.write('Questions after a visit failed.\n'));
    await shopSaves.tick().catch(()=>process.stderr.write('Saved product notices failed.\n'));
    await productRequests.tick().catch(()=>process.stderr.write('Product request notices failed.\n'));
    // After the notices, so purchasing hears of an arrival only once its people were told (M-184).

@@ -22,7 +22,7 @@ export function monday(now: Date): Date {
   return new Date(day - ((now.getUTCDay() + 6) % 7) * DAY_MS);
 }
 
-const COUNTS = ['searches', 'usefulSearches', 'looksOpened', 'enquiries', 'lookEnquiries', 'enquiriesDue', 'answeredInADay', 'bookingsPaid', 'visits', 'makersWithNewClient', 'returningClients'] as const;
+const COUNTS = ['searches', 'usefulSearches', 'looksOpened', 'enquiries', 'lookEnquiries', 'enquiriesDue', 'answeredInADay', 'bookingsPaid', 'visits', 'visitsReviewed', 'makersWithNewClient', 'returningClients'] as const;
 type Count = typeof COUNTS[number];
 export type PathWeek = { from: string; to: string; inProgress: boolean } & Record<Count, number>;
 const dateOf = (at: number) => new Date(at).toISOString().slice(0, 10);
@@ -72,6 +72,7 @@ export class SearchToVisitService {
         GROUP BY 1`),
       // Earlier visits are compared by day, so two services on one afternoon are not a return.
       rows(`SELECT ${week('b.starts_at')} AS week, count(*) AS "visits",
+          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM offering_reviews r WHERE r.offering_id = b.offering_id AND r.reviewer_account_id = b.client_account_id AND r.basis = 'visit')) AS "visitsReviewed",
           count(DISTINCT b.seller_account_id) FILTER (WHERE NOT EXISTS (SELECT 1 FROM bookings p
             WHERE p.seller_account_id = b.seller_account_id AND p.client_account_id = b.client_account_id AND p.status = 'completed' AND ${real('p')} AND p.starts_at < b.starts_at)) AS "makersWithNewClient",
           count(DISTINCT b.client_account_id) FILTER (WHERE EXISTS (SELECT 1 FROM bookings p
@@ -111,6 +112,7 @@ export class SearchToVisitService {
         'When someone deletes their account, their searches and views, and the views of their looks, leave these numbers too.',
         'Answered within a day: the maker replied in Matlao within 24 hours. Enquiries less than a day old are not counted yet. Replies outside Matlao cannot be seen.',
         'A visit counts in the week it took place, once the maker or Matlao marked it completed, so last week can still grow.',
+        'A visit has a review when that client has reviewed that service as a client (M-201). A second visit for the same service counts with the review already there.',
         'A new client is one who completed a first visit with that maker. A returning client had another completed visit, on an earlier day, at most 60 days before, with any maker.',
         'A maker shared their page when they pressed Share or Copy link on their own profile. Whether the link was then sent cannot be seen.',
         'Weeks start on Monday. Times are UTC, which is Accra time.',

@@ -2808,3 +2808,18 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Explore and Saved load the first two photos at once,** the first row on a phone. The second one waited for the page's styles: the main picture came after 2.6 s instead of 3.4 s on a slow phone.
 - **Tried and not kept:** asking the ten small questions about a list at the same time. It gave no gain and one visitor could take half of the database connections.
 - **Not done:** the rare tag filter in the feed (0.9 s at this size) and sign-in read twice per request (owner path). A second API process (`API_PROCESSES=2`) is a server setting for the owner to decide after the server is measured.
+
+## M-201 · 28 December 2026 · Clients say how a visit went, and two weeks later how it lasted
+
+**Authority:** the owner's launch mandate of 28 December 2026, roadmap item P2-4 ("results after a visit", measure: 30% of visits leave a result). How is the agent's choice and open to change. Owner path (migration 0152): needs the owner's yes on the final commit.
+
+- **What was wrong.** Only somebody who had sent an enquiry could review a service. A client who booked and paid could not, and nobody was ever asked.
+- **What counts as a visit.** The booking was paid, nothing was refunded, and it is either marked done, or still confirmed when its time has passed. So a seller cannot stop a review by leaving a booking open. Cancelled, refunded, missed and reported bookings do not count.
+- **A new basis, "Booked through Matlao".** It stands beside "Enquired with the seller". An older enquiry review becomes a booked one when the client saves it after a visit. One review for one person and service stays the rule.
+- **Two questions.** The first comes 3 hours after the end, the second 14 days after. Staff change or switch off both in Admin › Bookings. A question more than 7 days late is not sent, so switching this on asks nobody about old visits. One client hears each question about one seller at most once in 30 days. Not asked: people who reported the visit, blocked pairs, closed accounts, removed services, and reviews already given or taken down.
+- **How it lasted is a choice of three** (lasted well, a while, did not last), without new words to moderate or erase. The days are counted from the visit, not typed. It does not mark the review as edited.
+- **One page for both,** `/bookings/review/`, opened by the notices and from the booking card. The rating and words given before stand ready to change.
+- **Measure.** Admin › Search to visit counts "Visits with a review".
+- **A deleted account** is not asked, asked about or reviewed, and questions that name a deleted seller are erased with the account.
+- **Known limits.** A seller can still prevent a review by marking the client as missed; the client is told to contact Matlao, but cannot contest it on the page. A review given before stays when the visit is later marked missed, by the seller or by staff who refund it, and the client can then no longer change it on that page; staff can remove it. A seller who blocks a client prevents a new review, as before. Two accounts of one person can make a paid booking and review it; the booking fee is the only brake. Questions go to Activity and as a device message, not by email or WhatsApp.
+- **Considered and not chosen:** photos of the result (moderation and consent for faces), a reward for a review (it buys praise), and a separate review for every visit (repeat clients would fill a profile).
