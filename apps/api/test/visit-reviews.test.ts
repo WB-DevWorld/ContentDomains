@@ -242,6 +242,8 @@ test('a deleted or switched-off account is not asked, asked about or reviewed, a
   for (const id of [seen, never, closed]) {
     assert.equal((await visits.view(client, id)).state, 'unavailable');
     await assert.rejects(visits.write(client, id, say(5, 'Good.')), /any more/);
+    const { offering_id } = (await sql.query('SELECT offering_id FROM bookings WHERE id=$1', [id])).rows[0] as any;
+    await assert.rejects(reviews.writeReview(client, offering_id, say(5, 'Good.'), clock), /not found/, 'nor from an old page');
   }
   await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [stays.accountId, client.accountId]);
   assert.equal((await visits.view(client, kept)).state, 'unavailable', 'blocked');

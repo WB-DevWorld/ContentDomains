@@ -8,7 +8,7 @@ import { ContentValidationError, objectInput, textInput, uuidInput } from './con
 import { allowance, loadSettings } from '../billing/plan-settings.js';
 import { enforceWriteLimit } from './write-limits.js';
 import { loadBookingSettings } from '../bookings/booking-settings.js';
-import { latestVisit } from '../bookings/visits.js';
+import { latestVisit, stillHere } from '../bookings/visits.js';
 
 // Reviews of products and services (M-025). A review needs a real dealing with the
 // seller: a paid visit (M-201) or an enquiry; a shop purchase once checkout exists. Reviews are tied to
@@ -54,7 +54,7 @@ export class ContentReviewService {
     const offeringId = uuidInput(offeringValue, 'Offering');
     const input = parseReviewInput(value);
     return this.db.transaction(async (client) => {
-      const offering = (await client.query<{ account_id: string; status: string }>('SELECT account_id,status FROM content_offerings WHERE id=$1', [offeringId])).rows[0];
+      const offering = (await client.query<{ account_id: string; status: string }>(`SELECT o.account_id,o.status FROM content_offerings o JOIN accounts s ON s.id=o.account_id WHERE o.id=$1 AND ${stillHere('s')}`, [offeringId])).rows[0];
       if (!offering || !['active', 'archived'].includes(offering.status)) throw new NotFoundException('Offering not found.');
       if (offering.account_id === account.accountId) throw new ForbiddenException('You cannot review your own product or service.');
       if ((await client.query(`SELECT ${BLOCKED} AS blocked`, [account.accountId, offering.account_id])).rows[0]?.blocked) throw new NotFoundException('Offering not found.');

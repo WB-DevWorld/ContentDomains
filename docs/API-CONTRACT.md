@@ -507,7 +507,8 @@ post owner on Pro+.
 
 ## Product and service reviews (M-026)
 
-- GET /offerings/:id/reviews -> {summary:{count,average},items,mayReview}.
+- GET /offerings/:id/reviews -> {summary:{count,average},items,mayReview,reviewBasis}.
+  reviewBasis is how the viewer may review: visit, enquiry or null.
   Works for listed and archived offerings. Items hide reviewers the viewer has
   blocked or been blocked by.
 - POST /offerings/:id/reviews with {rating:1-5,body}. Only an account that sent
