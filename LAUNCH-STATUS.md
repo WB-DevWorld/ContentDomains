@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 28 Dec 2026, 20:32 Ghana time (UTC)
+**Last updated:** 28 Dec 2026, 20:43 Ghana time (UTC)
 **Other teams' repositories last read:** 27 Dec 2026, 01:55
 **Overall: not ready yet.** The owner said on 28 December: no fixed date, Matlao and its shop open as soon as they are ready. On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -179,7 +179,8 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
-- **28 Dec, 20:32.** Release 9 is being joined: a lost database connection no longer ends the whole program (366), the launch tracker's documents (365), and Medusa's word on the last minute to order. The set-up for matlao.com's own servers (364) is being rebuilt and comes later. Release 8 waits for our turn, Tuesday from 01:00 UTC
+- **28 Dec, 20:43.** Release 9 is joined and tested; it waits for release 8
+- **28 Dec, 20:32.** Release 9 is being joined: lost connections and failed restores handled more safely (366), the launch tracker's documents (365), and Medusa's word on the last minute to order. The set-up for matlao.com's own servers (364) is being rebuilt and comes later. Release 8 waits for our turn, Tuesday from 01:00 UTC
 - **28 Dec, 19:32.** Release 8 (363) has every approval and required check and waits for our turn, Tuesday from 01:00 UTC. Both sites were healthy at 17:32
 - **28 Dec, 18:36.** The owner said yes to release 8 (363, `8475e9d`) at 18:23. It is merged in our turn on the shared server, Tuesday from 01:00 UTC. Built for the release after it: Medusa says whether the last minute to order still counts, and our promised day follows it
 - **28 Dec, 17:33.** Medusa's January release runs on staging and on its production servers (its team's report). Our next release already reads its new open delivery days and says its three payment refusals in words. Release 8 (363) has every required check; the extra Safari run failed once at one press that could not be repeated. It waits for the owner's yes and our turn, Tuesday from 01:00 UTC
