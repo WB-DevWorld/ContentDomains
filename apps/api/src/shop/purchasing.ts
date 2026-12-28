@@ -181,8 +181,8 @@ export class Purchasing {
     await client.query('DELETE FROM shop_purchasing_shares WHERE ref=ANY($1::text[]) AND request_id=ANY($2::uuid[])', [refs, ids]);
     // Its number stands for goods that came, so what is asked for now gets a line of its own.
     await client.query('UPDATE shop_purchasing_lines SET settled=true WHERE ref=ANY($1::text[])', [refs]);
-    // Purchasing hears of it whatever the shop's list says by now: the product may be gone from it, or be a large order.
-    await client.query("UPDATE shop_requests SET status='sourcing' WHERE id=ANY($1::uuid[]) AND status='open'", [ids]);
+    // Purchasing hears of these people's requests, and of nobody else's, whatever the shop's list says by now.
+    await client.query("UPDATE shop_requests SET ask_again=true WHERE id=ANY($1::uuid[])", [ids]);
     return true;
   }
 

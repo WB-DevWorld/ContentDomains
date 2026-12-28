@@ -670,6 +670,15 @@ test('asking again always reaches purchasing, whatever the shop says of the prod
   }
 });
 
+test('asking again orders for the people it names and nobody else, and a question stays unread', async () => {
+  await want(ama, 5, { forBusiness: true }); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();
+  catalogue[0].stock = 2; await want(kofi, 2, { forBusiness: true }); await purchasing.tick();
+  assert.equal((await seen()).stuck, 5); await again(5); for (let i = 0; i < 3; i++) await purchasing.tick();
+  assert.deepEqual([...book.values()].filter((l) => l.status === 'on_order').map((l) => l.quantity), [5], 'the price for 2 is still a question');
+  assert.equal(await needs(), true, 'nobody has answered them yet');
+  assert.deepEqual((await requests.mine(ama)).requests.map((r: any) => r.status), ['open']);
+});
+
 test('the number that staff see is what people still lack, and serving one keeps the others in view', async () => {
   await want(ama, 5); const his = await want(kofi, 4); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();
   await want(ama, 2); assert.equal((await seen()).stuck, 6);

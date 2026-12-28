@@ -55,7 +55,7 @@ export function AdminShopRequests({ session }: { session: Session }) {
     try {
       const { quantity } = await api<{ quantity: number }>("/api/admin/shop/requests/again", { method: "POST", csrfToken: session.csrfToken, body: { key: topic.key, quantity: topic.purchasing?.stuck } });
       setReceipt(`${topic.title}: Matlao asks purchasing for ${quantity.toLocaleString("en-GB")} again within a few minutes.`); setRepeating(null); setFocus({ at: "result" }); result.reload(); recount();
-    } catch (error) { setIssue(errorText(error)); setFocus({ at: "field" }); result.reload(); }
+    } catch (error) { setReceipt(errorText(error)); setRepeating(null); setFocus({ at: "result" }); result.reload(); }
     finally { setBusy(false); }
   }
 
@@ -95,7 +95,6 @@ export function AdminShopRequests({ session }: { session: Session }) {
             : repeating === topic.key
             ? <div className="ct-admin-plan-form">
               <p className="as-effect" data-focus="field" tabIndex={-1}>Purchasing is asked for {(topic.purchasing?.stuck ?? 0).toLocaleString("en-GB")} more. If the first ones are still here, they are bought twice.</p>
-              {issue && <p className="ct-error-text" role="alert">{issue}</p>}
               <button className="ct-button" type="button" disabled={busy} onClick={() => void again(topic)}>{busy ? "Asking…" : "They were sold, ask again"}</button>
               <button className="ct-button ct-button-soft" type="button" onClick={() => { setRepeating(null); setIssue(""); setFocus({ at: "again", key: topic.key }); }}>Cancel</button></div>
             : open === topic.key

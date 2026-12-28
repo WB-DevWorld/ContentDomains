@@ -27,7 +27,7 @@ type Answer = (typeof ANSWERS)[number];
 type Status = Answer | 'open';
 type Row = {
   id: string; account_id: string; topic: string; product_id: string | null; title: string; details: string | null; quantity: number; for_business: boolean;
-  area: string | null; needed_by: Date | string | null; status: Status; answer: string | null; created_at: Date | string; updated_at: Date | string;
+  area: string | null; needed_by: Date | string | null; status: Status; answer: string | null; ask_again: boolean; created_at: Date | string; updated_at: Date | string;
 };
 type Item = { title: string; stock: number; sku: string | null; options: string; /** Bought on another shop's own site, whose codes purchasing does not know. */ elsewhere: boolean; askFirst: boolean };
 
@@ -202,7 +202,7 @@ export class ProductRequests {
   /**
    * M-184: everything people wait for, and which of it purchasing may hear of. Something with the
    * shop's own code goes at once when the shop has fewer than wanted; anything else, such as words, a
-   * price question or goods that only need a delivery answer, once staff have set it to "sourcing".
+   * price question or goods that only need a delivery answer, once staff have set it to "sourcing", or have asked again for that person.
    */
   async wanted(): Promise<Demand[]> {
     const rows = await this.db.query<Row>(`SELECT * FROM shop_requests WHERE status IN ${WAITING} AND ${STANDING} ORDER BY created_at,id`);
@@ -219,7 +219,7 @@ export class ProductRequests {
       const demand = demands.get(row.topic) ?? { key: row.topic, title: row.title, sku, wishes: [] };
       const until = day(row.needed_by);
       demand.wishes.push({ id: row.id, quantity: Number(row.quantity), business: row.for_business, neededBy: until && until >= today ? until : null,
-        fresh: !unread && (sourcing.has(row.topic) || (sku !== null && !item!.askFirst && Number(row.quantity) > item!.stock)) });
+        fresh: !unread && (row.ask_again || sourcing.has(row.topic) || (sku !== null && !item!.askFirst && Number(row.quantity) > item!.stock)) });
       demands.set(row.topic, demand);
     }
     return [...demands.values()];
