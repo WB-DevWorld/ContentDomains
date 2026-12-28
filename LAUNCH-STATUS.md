@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 28 Dec 2026, 06:05 Ghana time (UTC)
+**Last updated:** 28 Dec 2026, 09:05 Ghana time (UTC)
 **Other teams' repositories last read:** 27 Dec 2026, 01:55
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -50,7 +50,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| **Release 7** ([346](https://github.com/WB-DevWorld/ContentDomains/pull/346), commit `29977e5`): known robots are not counted or charged | Tested, reviewed and approved by the owner on 27 December. Merged after the quiet hours on the shared staging server, not before Monday 28 December, 12:00 UTC |
+| **Release 7** ([346](https://github.com/WB-DevWorld/ContentDomains/pull/346), commit `c88c0a6`): robots not counted or charged (345), every plan change shown and confirmed first (348), old links forward (347), signing out from the Account page clears the device | Tested and independently reviewed; GitHub's checks are running. The owner approved 345 on 27 December and 348 on 28 December, and is asked for a yes to this joined commit. Merged after the quiet hours on the shared staging server, 28 December, 16:00 UTC at the earliest |
 | matlao.com | Runs `d4d79da` since 27 December, 20:32 UTC, approved by the owner in typed words. Shop and payments closed |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
 
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **28 Dec, 09:05.** **Release 7 now holds what were releases 7 and 8,** so that the shared staging server builds once: pull requests 345, 347 and 348 and a sign-out repair, commit `c88c0a6`. The independent review passed. The owner approved 348 this morning and is asked for a yes to the joined commit
 - **28 Dec, 06:05.** Quiet night, both sites healthy on `d4d79da`. Release 7 follows after 16:00 UTC
 - **28 Dec, 01:34.** Release 8 is ready: on the joined code all 874 API tests, 417 web tests and 13 browser journeys pass. It is pushed for GitHub's checks and a review once release 7 is merged, after 16:00 UTC
 - **28 Dec, 00:35.** **The quiet hours on the shared staging server now end at 16:00 UTC,** because the WooCommerce shops open at 15:00. Release 7 (346) follows then. Release 8 now also holds pull request 348, which shows every plan change before it happens; the joined code passes all 874 API and 417 web tests. 348 waits for the owner's yes
