@@ -1825,6 +1825,19 @@ test('M-211: a payment Matlao learned of late gives the seller their whole time 
   const move = (await sql.query('SELECT id FROM booking_moves WHERE booking_id=$1', [moved])).rows[0].id;
   await (live as any).moves.answer(seller, moved, move, 'seller', 'accept', DEFAULT_BOOKING_SETTINGS);
   assert.deepEqual([(await row(moved)).status, (await row(moved)).refund_share_waived], ['confirmed', false]);
+  // Keeping the booked time confirms it as well, and the page counts the time to answer from when Matlao learned of the payment.
+  const kept = await paidUnseen(3, 20);
+  clock += 5 * HOUR; await live.tick();
+  assert.equal((await row(kept)).refund_share_waived, true);
+  const far2 = await paidUnseen(4, 240);
+  clock += 5 * HOUR; await live.tick();
+  const learned = clock;
+  const asked: any = await live.suggestMove(clients[4], far2, { startsAt: later(260) });
+  assert.equal(asked.move.confirmBy, new Date(learned + 24 * HOUR).toISOString());
+  await sql.query("INSERT INTO booking_moves(id,booking_id,asked_by,from_starts_at,starts_at,ends_at,expires_at) VALUES($1,$2,'client',$3,$4,$5,$6)", [randomUUID(), kept, (await row(kept)).starts_at, later(120), later(121), later(5)]);
+  const keep = (await sql.query('SELECT id FROM booking_moves WHERE booking_id=$1', [kept])).rows[0].id;
+  await (live as any).moves.answer(seller, kept, keep, 'seller', 'decline', DEFAULT_BOOKING_SETTINGS);
+  assert.deepEqual([(await row(kept)).status, (await row(kept)).refund_share_waived], ['confirmed', false]);
   // Paid in time for a visit within the day: an ordinary booking, and declining it costs the share.
   const soon = await paidUnseen(1, 5);
   assert.equal((await live.paystackReturn('mtl-book-' + soon)).outcome, 'paid');
