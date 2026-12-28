@@ -193,6 +193,21 @@ test('the backup never puts its keys on a command line', () => {
   assert.match(script, /--env-file "\$store_env"/);
 });
 
+test('the backup downloads its upload tool again when a download fails, and gives up in words', () => {
+  const script = readFileSync(join(root, 'scripts/backup-nightly.sh'), 'utf8');
+  const part = script.slice(script.indexOf('  rclone_image='), script.indexOf('  rclone() {'));
+  const run = (failures) => {
+    const dir = mkdtempSync(join(tmpdir(), 'matlao-pull-'));
+    program(join(dir, 'docker'), `#!/usr/bin/env bash\n[ "$1" = image ] && exit 1\necho x >> '${dir}/pulls'; [ "$(wc -l < '${dir}/pulls')" -gt ${failures} ]\n`);
+    program(join(dir, 'sleep'), '#!/usr/bin/env bash\nexit 0\n');
+    const r = spawnSync('bash', ['-c', `set -euo pipefail\nlog() { echo "$1"; }\n${part}\necho goes on`], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}` } });
+    return [r.status, r.stdout.trim(), readFileSync(join(dir, 'pulls'), 'utf8').trim().split('\n').length];
+  };
+  assert.deepEqual(run(0), [0, 'goes on', 1]);
+  assert.deepEqual(run(3), [0, 'goes on', 4]);
+  assert.deepEqual(run(9), [1, 'The upload tool could not be downloaded in four tries.', 4]);
+});
+
 test('the recovery practice refuses a server that is in use, before it asks for any key', () => {
   const dir = mkdtempSync(join(tmpdir(), 'matlao-practice-'));
   program(join(dir, 'docker'), `#!/usr/bin/env bash\n[ "$1 $2" = "ps -aq" ] && echo abc; exit 0\n`);

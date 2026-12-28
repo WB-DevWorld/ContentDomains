@@ -77,9 +77,17 @@ if [ "${MATLAO_BACKUP_OFFSITE:-}" = s3 ]; then
     "ENDPOINT=$(envval MATLAO_BACKUP_S3_ENDPOINT)" "REGION=$(envval MATLAO_BACKUP_S3_REGION)" \
     "ACCESS_KEY_ID=$(envval MATLAO_BACKUP_S3_ACCESS_KEY_ID)" "SECRET_ACCESS_KEY=$(envval MATLAO_BACKUP_S3_SECRET_ACCESS_KEY)" \
     NO_CHECK_BUCKET=true > "$store_env"
+  # The server's nightly clean-up may have removed the image, so it is often downloaded here. One failed
+  # download must not cost the night's copy.
+  rclone_image="${MATLAO_RCLONE_IMAGE:-rclone/rclone:1.69}"
+  for wait in 20 60 180 0; do
+    if docker image inspect "$rclone_image" >/dev/null 2>&1 || docker pull -q "$rclone_image" >/dev/null </dev/null; then break; fi
+    [ "$wait" != 0 ] || { log "The upload tool could not be downloaded in four tries."; exit 1; }
+    sleep "$wait"
+  done
   rclone() {
     docker run --rm --network bridge --memory 256m --env-file "$store_env" \
-      -v "$MATLAO_BACKUP_DIR:/data" "${MATLAO_RCLONE_IMAGE:-rclone/rclone:1.69}" "$@"
+      -v "$MATLAO_BACKUP_DIR:/data" "$rclone_image" "$@"
   }
   bucket="$(envval MATLAO_BACKUP_S3_BUCKET)"; prefix="$(envval MATLAO_BACKUP_S3_PREFIX)"; prefix="${prefix:-matlao-production}"
   [ -n "$bucket" ] || { log "MATLAO_BACKUP_S3_BUCKET is empty."; exit 1; }
