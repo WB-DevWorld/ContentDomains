@@ -90,20 +90,26 @@ const EVENTS: Record<string, string> = { "issue-quote": "Delivery price sent", "
 /** Who did it is said for staff; the member is named, and the rest came from the shop's own system. */
 export const eventWords = (event: OrderEvent, member: string) => (event.action && EVENTS[event.action] || STAGE[event.to ?? ""] || "Changed") + ", " + (event.self ? "by itself" : event.by ?? member);
 
-export type Topic = { productId: string | null; status: "open" | "sourcing"; businessPeople: number; needsAnswer: boolean; purchasing?: { reference: string; status: string; expectedBy: string | null; refused: boolean; unsure: boolean } | null };
+export type Topic = { productId: string | null; status: "open" | "sourcing"; businessPeople: number; quantity: number; needsAnswer: boolean;
+  /** The line at purchasing that needs somebody most. missing: how many of what is wanted it closed or deleted. */
+  purchasing?: { reference: string; status: string; expectedBy: string | null; refused: boolean; unsure: boolean; missing: number } | null };
 export type Answer = "sourcing" | "available" | "declined";
 /** What to do about something members ask for, and the answer that then fits. */
 export function requestWork(topic: Topic): { now: string; answer: Answer } {
-  const at = topic.purchasing?.status;
+  const at = topic.purchasing?.status; const missing = topic.purchasing?.missing ?? 0;
   if (topic.purchasing?.unsure) return { now: "It is ordered, but Matlao can’t tell how many. Look it up in ERPNext and type the number here. Until then nothing more is ordered.", answer: "available" };
+  // Everybody who waits gets the same answer, so a part that does not come is not told as "we can't get it".
+  if (missing > 0 && missing < topic.quantity) return { now: `Purchasing ${at === "unknown" ? "no longer has" : "closed"} ${missing.toLocaleString("en-GB")} of the ${topic.quantity.toLocaleString("en-GB")} wanted, without goods. Ask them why. Your answer goes to everybody who waits, also for the rest.`, answer: "sourcing" };
   if (at === "unknown") return { now: "Somebody deleted this at purchasing. Ask them why. If it won’t come, tell people the shop can’t get it.", answer: "declined" };
   if (at === "closed") return { now: "Purchasing closed this without goods. Tell them the shop can’t get it.", answer: "declined" };
-  if (topic.needsAnswer && (at === "arrived" || at === "in_stock")) return { now: "The goods are here. Tell them once it can be bought in the shop.", answer: "available" };
-  if (topic.needsAnswer) return { now: topic.businessPeople > 0 && topic.productId ? "A business asks about a price or a larger number. Read it and answer." : "Read it and answer.", answer: "sourcing" };
   if (topic.purchasing?.refused) return { now: "Matlao asks again every hour. If this stays, ask purchasing why, or tell people the shop can’t get it.", answer: "sourcing" };
+  if (topic.needsAnswer && (at === "arrived" || at === "in_stock" || at === "told")) return { now: "The goods are here. Tell them once it can be bought in the shop.", answer: "available" };
+  if (topic.needsAnswer) return { now: topic.businessPeople > 0 && topic.productId ? "A business asks about a price or a larger number. Read it and answer." : "Read it and answer.", answer: "sourcing" };
   if (topic.status === "sourcing") return { now: topic.purchasing ? "Nothing to do until the goods come." : "You are looking for it. Answer again when it can be bought, or when you can’t get it.", answer: "available" };
   return { now: "Nothing to do. Matlao tells them by itself when enough is in stock.", answer: "sourcing" };
 }
+/** A mistyped number cannot be taken back, so one that is not what people wait for is asked about once more. */
+export const numberDoubt = (typed: number, wanted: number) => typed === wanted ? null : `You typed ${typed.toLocaleString("en-GB")}, and people wait for ${wanted.toLocaleString("en-GB")}. That can be right, but it can’t be changed afterwards. Does ERPNext show ${typed.toLocaleString("en-GB")}?`;
 export const ANSWER_EFFECT: Record<Answer, string> = {
   sourcing: "They are told that the shop is looking for it, and purchasing can order it. They keep waiting.",
   available: "They are told that they can buy it now, and stop waiting.",

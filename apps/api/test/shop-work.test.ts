@@ -105,16 +105,19 @@ test('a request counts while it needs an answer from a person', async () => {
   await ask('w:brush', null); await ask('w:gel', null, { status: 'sourcing' }); await ask('w:oil', null, { status: 'sourcing' });
   await ask('w:wax', null, { status: 'sourcing' }); await ask('w:wax', null, { who: kofi.accountId });
   await ask('p:comb', 'comb'); await ask('p:net', 'net', { business: true }); await ask('p:cap', 'cap'); await ask('p:pin', 'pin');
-  const line = (topic: string, status: string, ref: string, age = 0) => sql.query("INSERT INTO shop_purchasing_lines(ref,topic_hash,quantity,customers,status,settled,created_at) VALUES($1,$2,1,1,$3,true,now()-($4::int*interval '1 day'))", ['m_' + ref.repeat(20), createHash('sha256').update(topic).digest('hex'), status, age]);
+  const line = async (topic: string, status: string, ref: string, age = 0) => { await sql.query("INSERT INTO shop_purchasing_lines(ref,topic_hash,quantity,customers,status,settled,created_at) VALUES($1,$2,1,1,$3,true,now()-($4::int*interval '1 day'))", ['m_' + ref.repeat(20), createHash('sha256').update(topic).digest('hex'), status, age]);
+    await sql.query('INSERT INTO shop_purchasing_shares(ref,request_id,quantity) SELECT $1,id,1 FROM shop_requests WHERE topic=$2', ['m_' + ref.repeat(20), topic]); };
   await line('w:oil', 'arrived', 'a'); await line('p:cap', 'closed', 'b'); await line('p:pin', 'closed', 'c', 2); await line('p:pin', 'on_order', 'd');
   const topics = (await requests.demand(seller)).topics as any[];
-  assert.deepEqual(topics.filter((t) => t.needsAnswer).map((t) => t.key).sort(), ['p:cap', 'p:net', 'w:brush', 'w:oil', 'w:wax'], 'a new request on something already looked for is read too');
-  assert.equal((await overview.attentionSummary(seller)).shop.requests, 5);
-  // Deleted at purchasing, and ordered in a number that nobody can tell: both need a person.
-  for (const change of ["status='unknown'", 'customers=0']) {
+  assert.deepEqual(topics.filter((t) => t.needsAnswer).map((t) => t.key).sort(), ['p:cap', 'p:net', 'p:pin', 'w:brush', 'w:oil', 'w:wax'], 'a new request on something already looked for is read too, and a closed line behind a newer one');
+  assert.equal((await overview.attentionSummary(seller)).shop.requests, 6);
+  await sql.query('DELETE FROM shop_purchasing_shares WHERE ref=$1', ['m_' + 'c'.repeat(20)]);
+  assert.equal((await requests.demand(seller)).topics.find((t) => t.key === 'p:pin')!.needsAnswer, false, 'closed, but nobody waits for it any more');
+  // Deleted at purchasing, and ordered in a number that nobody can tell: both need a person, and so does a refusal.
+  for (const change of ["status='unknown'", 'customers=0', 'retry_at=now()']) {
     await sql.query(`UPDATE shop_purchasing_lines SET ${change} WHERE ref=$1`, ['m_' + 'd'.repeat(20)]);
     assert.equal((await requests.demand(seller)).topics.find((t) => t.key === 'p:pin')!.needsAnswer, true, change);
-    await sql.query("UPDATE shop_purchasing_lines SET status='on_order',customers=1 WHERE ref=$1", ['m_' + 'd'.repeat(20)]);
+    await sql.query("UPDATE shop_purchasing_lines SET status='on_order',customers=1,retry_at=NULL WHERE ref=$1", ['m_' + 'd'.repeat(20)]);
   }
   await sql.query('UPDATE accounts SET deactivated_at=now() WHERE id=$1', [ama.accountId]);
   assert.equal((await overview.attentionSummary(seller)).shop.requests, 1, 'only the member who is still here');
