@@ -43,7 +43,7 @@ jobs:
   tell:
     name: Open an issue when it fails
     needs: look
-    if: always() && needs.look.outputs.result == 'failure'
+    if: always() && (needs.look.result == 'failure' || needs.look.outputs.result == 'failure')
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:

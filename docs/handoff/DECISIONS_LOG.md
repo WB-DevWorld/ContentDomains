@@ -2570,7 +2570,7 @@ The owner asked for everything that does not need them to be finished. These are
 
 - **Decision.** A workflow of its own signs a buyer and a seller in through AccessLobby's real form, opens the pages each needs and signs out. It fails on a page error, a server error, a problem message, a sideways scroll, or a sign-in that does not come back.
 - **Ordinary members, no staff right,** and it writes nothing: staging keeps no test rubbish, and a leaked password opens nothing of worth.
-- **Passwords** live in a GitHub environment that only `main` may use, so no pull request can read them. No trace, picture or page is kept, and an error in the sign-in form is replaced by one that does not repeat what was typed.
+- **Passwords** live in a GitHub environment that only `main` may use, so no pull request can read them. No trace, picture or page is kept, and an error in the sign-in form is replaced by one that does not repeat what was typed. The same goes for the question whether somebody is signed in: Playwright's error would print the sign-in cookie (found by the independent review).
 - **Off until it is set up.** The repository variable `STAGING_JOURNEYS` starts it. Without that guard GitHub would make the environment by itself, unprotected.
-- **It tells, it does not stop.** The release scripts count every finished run on `main`'s newest commit. So a failure of this check, or of the weekly Safari run, opens one issue and leaves the run green.
+- **It tells, it does not stop.** Release scripts from before M-172 count every finished run on `main`'s newest commit, and production may still have one. So a failure of this check, or of the weekly Safari run, opens one issue and the check itself leaves the run green.
 - **Not chosen:** a sign-in without a password for tests (M-176), and running the full journeys on staging, which write to the database directly.

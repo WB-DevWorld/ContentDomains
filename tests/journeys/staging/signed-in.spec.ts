@@ -34,7 +34,8 @@ for (const { who, pages } of PEOPLE) test(`the ${who} signs in on staging, opens
   context.on('response', answer => { if (answer.status() >= 500) faults.push(`${at}: ${answer.status()} ${new URL(answer.url()).pathname}`); });
 
   await signIn(page, who);
-  const me = () => context.request.get('/api/auth/me').then(answer => answer.status());
+  // 0 when no answer came. Playwright's own error would print the request with its sign-in cookie.
+  const me = () => context.request.get('/api/auth/me').then(answer => answer.status(), () => 0);
   expect(await me(), 'Matlao knows who signed in').toBe(200);
 
   for (at of pages) await test.step(at, async () => {

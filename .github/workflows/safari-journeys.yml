@@ -74,7 +74,7 @@ jobs:
   tell:
     name: Open an issue when it fails
     needs: safari
-    if: always() && github.event_name != 'pull_request' && needs.safari.outputs.result == 'failure'
+    if: always() && github.event_name != 'pull_request' && (needs.safari.result == 'failure' || needs.safari.outputs.result == 'failure')
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
