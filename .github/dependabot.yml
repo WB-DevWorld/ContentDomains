@@ -12,6 +12,11 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # The database the tests run in. 0.3 is PostgreSQL 17, as on the servers; 0.6 is PostgreSQL 19.
+      # Raise it only together with the servers.
+      - dependency-name: "@electric-sql/pglite"
+        versions: [">=0.4.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}
