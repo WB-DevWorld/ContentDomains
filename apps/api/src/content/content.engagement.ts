@@ -7,7 +7,7 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { ContentService } from './content.service.js';
 import type { ActingAccount } from './content.service.js';
-import { ContentValidationError, encodeCursor, FOLLOW_GRACE_HOURS, INCOMING_FOLLOW_MESSAGE, INCOMING_FOLLOW_MINIMUM, objectInput, parseCursor, parseLimit, textInput, uuidInput } from './content.policy.js';
+import { ContentValidationError, encodeCursor, FOLLOW_GRACE_HOURS, INCOMING_FOLLOW_MESSAGE, INCOMING_FOLLOW_MINIMUM, OTHER_AREAS_ONLY, objectInput, parseCursor, parseLimit, textInput, uuidInput } from './content.policy.js';
 import { requireDifferentServiceAreas } from './content.attachment-policy.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
 import { enforceWriteLimit } from './write-limits.js';
@@ -543,7 +543,7 @@ export class ContentEngagementService {
            AND kind='third_party_service' AND status IN ('active','pending_review') AND post_id<>$2`, [account.accountId, postId],
         );
         if (Number(used.rows[0]?.count ?? 0) >= quota) throw new ForbiddenException('Your active service attachment allowance is full.');
-        if (plan === 'Plus' || plan === 'Pro') await requireDifferentServiceAreas(client, offeringId, post.place_id);
+        if (OTHER_AREAS_ONLY.has(plan)) await requireDifferentServiceAreas(client, offeringId, post.place_id);
         // M-037: an eligible plan attaches straight away. A report sends the
         // attachment, the post and the reasons to staff, who can remove it.
       }
@@ -595,7 +595,7 @@ export class ContentEngagementService {
     );
     const items = [];
     for (const row of result.rows) {
-      if (row.kind !== 'own' && ['Plus', 'Pro'].includes(row.provider_plan)) {
+      if (row.kind !== 'own' && OTHER_AREAS_ONLY.has(row.provider_plan)) {
         try { await requireDifferentServiceAreas(this.db, row.offering_id, row.place_id); }
         catch (error) { if (error instanceof ContentValidationError) continue; throw error; }
       }

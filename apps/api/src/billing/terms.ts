@@ -55,6 +55,8 @@ export type Quote = {
   amount: number;
   periodStart: number;
   periodEnd: number;
+  /** Set when only part of a period is charged: the full price or difference, the time left and the whole period (M-190). */
+  share?: { whole: number; left: number; period: number };
   /** The term once this payment is applied. */
   next: Term;
 };
@@ -78,6 +80,7 @@ export function renewalQuote(term: Term, now: number, settings: PlanSettings): Q
     kind, plan: base.plan, interval: base.interval,
     amount: round(price(settings, base.plan, base.interval) * fraction),
     periodStart: whole ? starts : now, periodEnd: ends,
+    ...(whole ? {} : { share: { whole: price(settings, base.plan, base.interval), left: ends - now, period: ends - starts } }),
     next: { ...base, paidPeriods: nextPeriod, scheduledPlan: null, scheduledInterval: null },
   };
 }
@@ -86,6 +89,10 @@ export type ChangeOutcome =
   | { action: 'pay'; quote: Quote }
   | { action: 'schedule'; term: Term; message: string }
   | { action: 'none'; message: string };
+
+/** In the last minutes of a period the part left rounds to nothing, which no payment service can take. */
+const payable = (quote: Quote): ChangeOutcome => quote.amount > 0 ? { action: 'pay', quote }
+  : { action: 'none', message: `This period is about to end. Wait a few minutes, then choose ${quote.plan} again.` };
 
 /**
  * What choosing a plan and interval means for this member now. Upgrades in the same
@@ -109,7 +116,7 @@ export function changeOutcome(term: Term | null, plan: Plan, interval: Interval,
     // The period has ended (grace or lapsed). Free cancels; anything else renews on the anchor.
     if (plan === 'Free') return term.scheduledPlan === 'Free' ? { action: 'none', message: 'Free is already scheduled.' } : { action: 'schedule', term: { ...term, scheduledPlan: 'Free', scheduledInterval: null }, message: 'Your membership will not renew.' };
     const target: Term = plan === term.plan && interval === term.interval ? { ...term, scheduledPlan: null, scheduledInterval: null } : { ...term, scheduledPlan: plan, scheduledInterval: interval };
-    return { action: 'pay', quote: renewalQuote(target, now, settings) };
+    return payable(renewalQuote(target, now, settings));
   }
   if (plan === 'Free') {
     if (term.scheduledPlan === 'Free') return { action: 'none', message: 'Free is already scheduled for the end of this period.' };
@@ -123,8 +130,9 @@ export function changeOutcome(term: Term | null, plan: Plan, interval: Interval,
   if (planRank(plan) > planRank(term.plan) && interval === term.interval) {
     const previousDue = dueAt(term, term.paidPeriods - 1);
     const remaining = (due - now) / (due - previousDue);
-    const amount = Math.max(0, round((price(settings, plan, interval) - price(settings, term.plan, interval)) * remaining));
-    return { action: 'pay', quote: { kind: 'upgrade', plan, interval, amount, periodStart: now, periodEnd: due, next: { ...term, plan, scheduledPlan: null, scheduledInterval: null } } };
+    const difference = price(settings, plan, interval) - price(settings, term.plan, interval);
+    const amount = Math.max(0, round(difference * remaining));
+    return payable({ kind: 'upgrade', plan, interval, amount, periodStart: now, periodEnd: due, share: { whole: Math.max(0, round(difference)), left: due - now, period: due - previousDue }, next: { ...term, plan, scheduledPlan: null, scheduledInterval: null } });
   }
   if (term.scheduledPlan === plan && term.scheduledInterval === interval) return { action: 'none', message: 'This change is already scheduled.' };
   return { action: 'schedule', term: { ...term, scheduledPlan: plan, scheduledInterval: interval }, message: `${plan} (${interval}) begins when this period ends.` };

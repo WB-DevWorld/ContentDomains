@@ -30,6 +30,8 @@ Matlao still decides who is on which plan, what it costs, when it ends and when 
 
 If Medusa's message is lost, the worker still finds it: closed invoices are asked about until 30 days after they were made, and paid ones while their period runs, at most every six hours each.
 
+**The member confirms first (M-190).** `choose` needs the stamp of the review the member saw. Its id is the invoice's id, so a repeated request returns the first payment. Every change, also a scheduled one or a move to Free, closes a waiting payment after asking Medusa about it.
+
 **Renewals** are paid by the member after the usual reminders. Each is a new invoice and a new order. No card is charged automatically.
 
 **Refunds** are made in Medusa Admin, on the order whose number Admin › Plans shows. Once staff have resolved a payment that had arrived, later refunds of the same order are not reported again, so finish the refund before resolving. After an outage, a payment that staff settled by hand can come back once as "Paid after staff closed it", with their note: check what was done before refunding it, because the plan may already have been given. A `refused` payment has no Medusa order, so refund it in Paystack.

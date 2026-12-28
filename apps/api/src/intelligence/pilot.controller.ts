@@ -13,7 +13,7 @@ export class PilotController {
 
   @Post('billing/pilot/claim')
   @HttpCode(200)
-  async claim(@Req() request: Request) { return this.pilot.claim(await this.auth.assertMutation(request)); }
+  async claim(@Req() request: Request, @Body() body: unknown) { return this.pilot.claim(await this.auth.assertMutation(request), body, true); }
 
   @Get('admin/pilot')
   async adminView(@Req() request: Request) { return this.pilot.adminView(await this.auth.requireFreshAccount(request)); }

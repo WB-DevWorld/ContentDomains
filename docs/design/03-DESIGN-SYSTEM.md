@@ -170,6 +170,7 @@ Class prefixes in use: `mn-` masthead/navigation, `sf-` feed and stream, `shp-` 
 | Choice row `.prm-option` | Radio, bold choice, one short line | | Selected, focus | Up to four. The whole row is the target. |
 | Post tile `.prm-posts` | Square photo, title | Link, or checkbox for several | Hover, checked, no photo | 2 across on phones, 3 on tablets, 4 on desktops. |
 | Status `.prm-status`, `.prm-card` | Photo, title, one word of status, what happens next, numbers, one action | | Not paid yet, Being checked, Running, Finished, Not approved | Plain words, never the server's status name. |
+| Review before a change `.mb-review` (M-190) | Question as title, when it happens, now and new side by side, gains, losses, what happens to what you have, costs, two buttons always in view | Starting, upgrade, smaller plan, billing period, renewal, cancelling, keeping | Loading, refused and shown again, busy (Escape waits), payment still to do, done | For changes to a plan. Gains may be folded, losses never. The confirm button names the act; the other keeps things as they are. |
 | Voice player `.mv-*` | Play, label, duration, track or waveform, Transcript | Over-media, inline | Playing, paused, error with retry | User-started; transcript always available for public narration. |
 
 ## 12. Component states (every interactive component)

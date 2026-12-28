@@ -10,7 +10,7 @@ This covers **plans only**. The shop already pays through CETECH's Medusa Paysta
 
 | Step | Who | What happens |
 | --- | --- | --- |
-| Choose | Member, `/plans/` | Same quotes as before (`GET /api/plans`, `POST /api/billing/quote`). |
+| Choose | Member, `/plans/` | Same quotes as before (`GET /api/plans`, `POST /api/billing/quote`). The member confirms a review of the change, and `choose` accepts it only as it was shown (M-190). |
 | Invoice | Matlao API | `POST /api/billing/choose` makes one invoice (`provider='paystack'`) and one row in `paystack_transactions` (migration 0072) with reference `mtl-plan-<invoice id>`. It then calls `POST https://api.paystack.co/transaction/initialize` with the amount in pesewas, `currency: GHS`, the member's sign-in email, the reference, `channels: ["card","mobile_money"]`, `callback_url` and metadata (invoice, account, environment, plan, interval). The answer's `authorization_url` is returned as `paymentUrl`. |
 | Pay | Member, Paystack | Card or Mobile Money on Paystack's own page. Matlao never sees card details. |
 | Return | Paystack → Matlao | Paystack sends the browser to `/api/billing/paystack/callback?reference=…`. Matlao calls `GET /transaction/verify/:reference` and, if the payment is verified, applies it. It then sends the member to `/plans/?payment=paid` (or `pending` / `review`). |
@@ -53,7 +53,7 @@ Admin › Plans › Payments shows the following. It never shows the keys themse
 ## Test mode end to end (staging)
 
 1. Set the test keys and webhook as above. In Admin › Plans, confirm *Paystack: Ready* and turn checkout on.
-2. As a member with an email on the sign-in, choose Basic monthly on `/plans/` and choose **Open checkout**. Paystack's test page opens.
+2. As a member with an email on the sign-in, choose Basic monthly on `/plans/`, confirm the review and choose **Open checkout**. Paystack's test page opens.
 3. Pay with Paystack's test card or test Mobile Money number (listed in Paystack's "Test payments" docs). After you are sent back, `/plans/` should say "Payment received" and show Basic. The invoice is `paid` with method "Paystack (card)" or "Paystack (Mobile Money)".
 4. In the Paystack dashboard, open the transaction's webhook log. The delivery should have answered 200. Resend it from the dashboard. Nothing changes. The API answers `duplicate`, and `billing_events` keeps one row for that delivery.
 5. Start another payment and close Paystack's page without paying. `/plans/?payment=pending` shows "not had confirmation". The plan is unchanged.
