@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { ApiError } from "../src/features/connected/api.ts";
-import { changeValue, confirmLabel, declineLabel, failure, openLabel, partText, priceText, reviewTitle, whenText, type PlanReview } from "../src/features/connected/plan-review.ts";
+import { changeValue, confirmLabel, declineLabel, failure, lookFailure, openLabel, partText, priceText, reviewTitle, whenText, type PlanReview } from "../src/features/connected/plan-review.ts";
 
 const read = (file: string) => readFileSync(new URL("../src/features/connected/" + file, import.meta.url), "utf8");
 const cedis = (amount: number) => ({ amount, shown: amount });
@@ -48,6 +48,7 @@ test("the part-period price, foreign prices and empty limits are said in full", 
 test("only a lost answer may repeat the same confirmation; a refusal shows the change afresh", () => {
   assert.deepEqual([failure(new ApiError("x", 0)).again, failure(new ApiError("Your payment is being prepared.", 409, "plan_payment_preparing")).again], [true, true]);
   for (const status of [400, 401, 403, 409, 429, 500, 502, 503, 504]) assert.equal(failure(new ApiError("x", status)).again, false, String(status));
+  assert.doesNotMatch(lookFailure(new ApiError("x", 0)), /went through|charged/, "looking sends nothing");
   assert.match(failure(new ApiError("x", 401)).text, /session has expired and your plan was not changed/);
   assert.equal(failure(new ApiError("general", 503, undefined, { message: "The payment service did not answer. Nothing was charged." })).text, "The payment service did not answer. Nothing was charged.");
   assert.equal(failure(new ApiError("general", 500, undefined, { message: "secret detail" })).text, "general");

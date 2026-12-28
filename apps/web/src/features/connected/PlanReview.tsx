@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Icon from "@/components/Icon";
-import { ALLOWANCE_LABEL, changeValue, confirmLabel, declineLabel, failure, partText, planDate, planMoney, priceText, reviewTitle, whenText, type Agreed, type PlanChange, type PlanReview, type PlanSide, type Reviewed } from "./plan-review";
+import { ALLOWANCE_LABEL, changeValue, confirmLabel, declineLabel, failure, lookFailure, partText, planDate, planMoney, priceText, reviewTitle, whenText, type Agreed, type PlanChange, type PlanReview, type PlanSide, type Reviewed } from "./plan-review";
 
 // Shown before every plan change (M-190): what you get, what you give up, what it costs and
 // when. The server makes the review and accepts the change only as it was shown here.
@@ -46,7 +46,7 @@ export default function PlanReviewDialog({ initial, load, send, onClose, wallet,
     try {
       const fresh = await load();
       if ("review" in fresh) setCurrent(fresh); else { setIssue(""); setResult({ kind: "none", message: fresh.message }); }
-    } catch (error) { setIssue(failure(error).text); }
+    } catch (error) { setIssue(lookFailure(error)); }
   }
   useEffect(() => {
     const element = dialog.current;

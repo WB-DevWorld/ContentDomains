@@ -98,6 +98,11 @@ export function changeValue(change: PlanChange, value: number | boolean) {
   return value === 0 ? "None" : change.kind === "money" ? planMoney("GHS", value) : value.toLocaleString();
 }
 
+/** The review itself could not be fetched. Nothing was sent, so there is nothing to be unsure about. */
+export function lookFailure(error: unknown) {
+  return error instanceof ApiError && error.status === 0 ? "We could not reach Matlao, so we cannot show this change. Check your connection and try again." : failure(error).text;
+}
+
 /** After a failure: what to say, and whether pressing again safely repeats the same confirmation. */
 export function failure(error: unknown): { text: string; again: boolean } {
   if (error instanceof ApiError) {

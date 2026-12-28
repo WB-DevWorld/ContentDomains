@@ -4,7 +4,7 @@ import { DatabaseService, type SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { readAgreed, requireSame, stamp } from '../billing/agreed-change.js';
 import { lossEffects, loadPlanParts, planReview, type PlanParts, type PlanReview } from '../billing/plan-review.js';
-import { PAID_PLANS, isPlan, loadSettings, type LoadedSettings, type Plan } from '../billing/plan-settings.js';
+import { PAID_PLANS, isPlan, loadSettings, planRank, type LoadedSettings, type Plan } from '../billing/plan-settings.js';
 import { memberPricing, type Pricing } from '../billing/pricing.js';
 import { paidThrough, type Term } from '../billing/terms.js';
 
@@ -73,8 +73,8 @@ export class PilotService {
     if (!settings.enabled) return 'The pilot offer is not running.';
     if (settings.endsOn && this.now() > closesAt(settings.endsOn)) return 'The pilot offer has closed.';
     const [acc, owner, sub, claimed, claims, waiting] = await Promise.all([
-      client.query<{ kind: string; managed: boolean; services: number }>(
-        "SELECT a.kind,a.managed,(SELECT count(*)::int FROM content_offerings o WHERE o.account_id=a.id AND o.kind='service') AS services FROM accounts a WHERE a.id=$1", [account.accountId]),
+      client.query<{ kind: string; managed: boolean; plan: Plan; services: number }>(
+        "SELECT a.kind,a.managed,a.plan,(SELECT count(*)::int FROM content_offerings o WHERE o.account_id=a.id AND o.kind='service') AS services FROM accounts a WHERE a.id=$1", [account.accountId]),
       client.query("SELECT 1 FROM account_memberships WHERE identity_id=$1 AND account_id=$2 AND role='owner'", [account.identityId, account.accountId]),
       client.query<{ status: string }>('SELECT status FROM account_subscriptions WHERE account_id=$1', [account.accountId]),
       client.query('SELECT 1 FROM business_pilot_claims WHERE account_id=$1', [account.accountId]),
@@ -89,6 +89,8 @@ export class PilotService {
     if (!owner.rows.length) return 'Only the account owner can claim the pilot offer.';
     const business = row.kind === 'organization' || (settings.who === 'organisations_and_sellers' && Number(row.services) > 0);
     if (!business) return settings.who === 'organisations' ? 'The pilot offer is for business accounts. Switch to your business account to claim it.' : 'The pilot offer is for businesses. Switch to your business account, or list a service first.';
+    // A plan staff gave is never swapped for a smaller one (M-190).
+    if (planRank(row.plan) > planRank(settings.plan)) return `You already have ${row.plan}, which includes more than ${settings.plan}.`;
     // Claiming would change the membership under it, and money paid on the open page would then buy nothing (M-190).
     if (waiting.rows.length) return 'You have a plan payment waiting. Pay it or cancel it first.';
     if (sub.rows[0] && ['active', 'grace'].includes(sub.rows[0].status)) return 'The pilot offer is for businesses without a paid plan. Your current plan already runs.';

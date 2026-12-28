@@ -150,7 +150,7 @@ function MembershipContent() {
     // Stay on this choice afterwards: the button must never turn into an offer to buy another one.
     setSelection(plan); setChosenInterval(interval);
     setIssue(""); setNotice("");
-    if (quote?.action === "pay" && !data?.checkout.simulated) await billing.save();
+    if (quote?.action !== "schedule" && !data?.checkout.simulated && billing.valid) await billing.save();
     const result = await api<{ action: string; message?: string; paymentUrl?: string | null; simulated?: boolean }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval, agreed } });
     view.reload();
     if (result.action !== "pay") { refresh(); return { kind: result.action === "none" ? "none" : "done", message: result.message ?? "Saved." }; }

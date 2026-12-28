@@ -359,6 +359,7 @@ test('the pilot month shows the same review: free now, the price after, and one 
   assert.match((await pilot.mine(salon) as any).reason, /payment waiting/);
   await assert.rejects(pilot.claim(salon), /payment waiting/);
   await billing.cancelInvoice(salon, open.invoice);
+  await assert.rejects(pilot.claim(await member('Given Max', 'Max', 'organization')), /already have Max/);
   const seen: any = await pilot.mine(salon);
   assert.equal(seen.canClaim, true);
   assert.equal(seen.review.payNow.amount, 0);
