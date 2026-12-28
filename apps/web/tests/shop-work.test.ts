@@ -73,7 +73,7 @@ test("a request says what to do about it and suggests the answer that fits", () 
   const topic = (more: object) => ({ productId: null, status: "open" as const, businessPeople: 0, quantity: 5, needsAnswer: true, purchasing: null, ...more });
   const line = (status: string) => ({ reference: "m_1", status, expectedBy: null, refused: false, unsure: false, missing: 0, stuck: 0 });
   assert.match(requestWork(topic({ purchasing: { ...line("arrived"), stuck: 5 } })).now, /^5 came more than a day ago.*sold to others, ask for them again/);
-  assert.match(requestWork(topic({ purchasing: { ...line("on_order"), refused: true, stuck: 5 } })).now, /^5 came/, "also behind a line that is refused");
+  assert.match(requestWork(topic({ purchasing: { ...line("on_order"), refused: true, stuck: 5 } })).now, /can be bought in the shop now, tell them/, "also behind a line that is refused");
   assert.equal(requestWork(topic({})).answer, "sourcing");
   assert.equal(requestWork(topic({ status: "sourcing", purchasing: line("arrived") })).answer, "available");
   assert.equal(requestWork(topic({ purchasing: line("closed") })).answer, "declined");
@@ -84,6 +84,7 @@ test("a request says what to do about it and suggests the answer that fits", () 
   // The answer goes to everybody, so a part that does not come is never answered with "we can't get it" by default.
   const part = requestWork(topic({ purchasing: { ...line("closed"), missing: 2 } })); assert.match(part.now, /closed 2 of the 5 wanted/); assert.equal(part.answer, "sourcing");
   assert.match(requestWork(topic({ purchasing: { ...line("unknown"), missing: 2 } })).now, /no longer has 2 of the 5/);
+  assert.match(requestWork(topic({ purchasing: { ...line("closed"), missing: 2, stuck: 3 } })).now, /closed 2 of the 5.*Another 3 came/);
   assert.equal(requestWork(topic({ purchasing: { ...line("closed"), missing: 5 } })).answer, "declined");
   assert.equal(numberDoubt(5, 5), null); assert.match(numberDoubt(50, 5)!, /You typed 50, and people wait for 5\./);
   assert.match(requestWork(topic({ productId: "x", needsAnswer: false })).now, /Nothing to do/);

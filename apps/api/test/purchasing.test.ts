@@ -636,7 +636,7 @@ const again = (quantity: unknown, who = staff) => requests.again(who, { key: 'p:
 const needs = async () => ((await requests.demand(staff)).topics as any[])[0]?.needsAnswer;
 
 test('goods that came and were sold to others are named to staff after a day, and asked for again once', async () => {
-  await want(ama, 3); await want(kofi, 2); await purchasing.tick();
+  await want(ama, 3); await want(kofi, 2); await purchasing.tick(); await daysLater(); // Ordered long ago, here since today.
   only().status = 'arrived'; await purchasing.tick(); await purchasing.tick();
   assert.deepEqual([(await seen()).stuck, await needs()], [0, false], 'they may be on their way into the shop');
   await assert.rejects(again(5), { status: 409 });
@@ -657,6 +657,25 @@ test('only what came is asked for again, beside what is still on its way', async
   assert.equal((await seen()).stuck, 3, 'behind the newer line too');
   await again(3); for (let i = 0; i < 4; i++) await purchasing.tick();
   assert.equal([...book.values()].filter((l) => l.status === 'on_order').reduce((sum, l) => sum + l.quantity, 0), 7);
+});
+
+test('asking again always reaches purchasing, whatever the shop says of the product by now', async () => {
+  const cases: [string, number, () => void][] = [['gone', 5, () => { catalogue = []; }], ['without a code', 5, () => { catalogue[0].sku = null; }], ['a large order', 150, () => { catalogue[0].stock = 160; }], ['a question first', 5, () => { catalogue[0].askFirst = true; }]];
+  for (const [name, quantity, change] of cases) {
+    await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); catalogue = [{ ...base, id: P, title: 'Comb', stock: 0, sku: 'CB-1' }];
+    await want(ama, quantity); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater(); change();
+    await again(quantity); for (let i = 0; i < 3; i++) await purchasing.tick();
+    assert.deepEqual([...book.values()].filter((l) => l.status === 'on_order').map((l) => l.quantity), [quantity], name);
+    assert.equal((await seen()).status, 'on_order', name);
+  }
+});
+
+test('the number that staff see is what people still lack, and serving one keeps the others in view', async () => {
+  await want(ama, 5); const his = await want(kofi, 4); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();
+  await want(ama, 2); assert.equal((await seen()).stuck, 6);
+  await served(his); await purchasing.tick(); assert.deepEqual([(await seen()).stuck, await needs()], [2, true], 'without another day of silence');
+  await again(2); await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([...book.values()].filter((l) => l.status === 'on_order').map((l) => l.quantity), [2]);
 });
 
 test('somebody served meanwhile is not asked for again', async () => {

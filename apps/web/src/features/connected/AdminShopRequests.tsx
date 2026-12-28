@@ -55,7 +55,7 @@ export function AdminShopRequests({ session }: { session: Session }) {
     try {
       const { quantity } = await api<{ quantity: number }>("/api/admin/shop/requests/again", { method: "POST", csrfToken: session.csrfToken, body: { key: topic.key, quantity: topic.purchasing?.stuck } });
       setReceipt(`${topic.title}: Matlao asks purchasing for ${quantity.toLocaleString("en-GB")} again within a few minutes.`); setRepeating(null); setFocus({ at: "result" }); result.reload(); recount();
-    } catch (error) { setIssue(errorText(error)); }
+    } catch (error) { setIssue(errorText(error)); setFocus({ at: "field" }); result.reload(); }
     finally { setBusy(false); }
   }
 

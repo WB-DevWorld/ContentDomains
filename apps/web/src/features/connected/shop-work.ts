@@ -100,14 +100,13 @@ export type Topic = { productId: string | null; status: "open" | "sourcing"; bus
 export type Answer = "sourcing" | "available" | "declined";
 /** What to do about something members ask for, and the answer that then fits. */
 export function requestWork(topic: Topic): { now: string; answer: Answer } {
-  const at = topic.purchasing?.status; const missing = topic.purchasing?.missing ?? 0;
+  const at = topic.purchasing?.status; const missing = topic.purchasing?.missing ?? 0; const stuck = topic.purchasing?.stuck ?? 0;
   if (topic.purchasing?.unsure) return { now: "It is ordered, but Matlao can’t tell how many. Look it up in ERPNext and type the number here. Until then nothing more is ordered.", answer: "available" };
   // Everybody who waits gets the same answer, so a part that does not come is not told as "we can't get it".
-  if (missing > 0 && missing < topic.quantity) return { now: `Purchasing ${at === "unknown" ? "no longer has" : "closed"} ${missing.toLocaleString("en-GB")} of the ${topic.quantity.toLocaleString("en-GB")} wanted, without goods. Ask them why. Your answer goes to everybody who waits, also for the rest.`, answer: "sourcing" };
+  if (missing > 0 && missing < topic.quantity) return { now: `Purchasing ${at === "unknown" ? "no longer has" : "closed"} ${missing.toLocaleString("en-GB")} of the ${topic.quantity.toLocaleString("en-GB")} wanted, without goods. Ask them why. Your answer goes to everybody who waits, also for the rest.${stuck > 0 ? ` Another ${stuck.toLocaleString("en-GB")} came more than a day ago: ask again for those only if they were sold to others.` : ""}`, answer: "sourcing" };
   if (at === "unknown") return { now: "Somebody deleted this at purchasing. Ask them why. If it won’t come, tell people the shop can’t get it.", answer: "declined" };
   if (at === "closed") return { now: "Purchasing closed this without goods. Tell them the shop can’t get it.", answer: "declined" };
-  const stuck = topic.purchasing?.stuck ?? 0;
-  if (stuck > 0) return { now: `${stuck.toLocaleString("en-GB")} came more than a day ago, and people still wait. If they are only not in the shop yet, put them there. If they were sold to others, ask for them again.`, answer: "available" };
+  if (stuck > 0) return { now: `${stuck.toLocaleString("en-GB")} came more than a day ago, and people still wait. If they can be bought in the shop now, tell them. If they are not in the shop yet, put them there. If they were sold to others, ask for them again.`, answer: "available" };
   if (topic.purchasing?.refused) return { now: "Matlao asks again every hour. If this stays, ask purchasing why, or tell people the shop can’t get it.", answer: "sourcing" };
   if (topic.needsAnswer && (at === "arrived" || at === "in_stock" || at === "told")) return { now: "The goods are here. Tell them once it can be bought in the shop.", answer: "available" };
   if (topic.needsAnswer) return { now: topic.businessPeople > 0 && topic.productId ? "A business asks about a price or a larger number. Read it and answer." : "Read it and answer.", answer: "sourcing" };
