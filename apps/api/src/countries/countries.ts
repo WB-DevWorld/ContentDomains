@@ -9,7 +9,7 @@ import {
   COUNTRY_CODES, countryName, currencyFor, isCountryCode, isTimeZone, loadCountrySettings, parseCountrySettings,
   signupRule, staleRates, type CountrySettings,
 } from './country-settings.js';
-import { RATE_SOURCE_NAME, runRateCheck, storedRateCheck } from './exchange-rates.js';
+import { RATE_SOURCE_NAME, runRateCheck, storedRateCheck, waitingRates } from './exchange-rates.js';
 
 type Acting = { identityId: string; accountId: string };
 
@@ -78,7 +78,7 @@ export class CountriesService {
       membersWithoutCountry: unknown.rows[0]?.members ?? 0,
       updatedAt: updated?.updated_at ?? null,
       staleRates: staleRates(settings),
-      rateCheck: await storedRateCheck(this.db),
+      rateCheck: await storedRateCheck(this.db).then((check) => check && { ...check, held: waitingRates(settings, check) }),
       rateSource: RATE_SOURCE_NAME,
     };
   }
@@ -88,11 +88,23 @@ export class CountriesService {
     return this.db.transaction(async (client) => {
       await requireAdmin(client, account);
       const before = (await client.query<{ value: unknown }>("SELECT value FROM commercial_settings WHERE key='countries' FOR UPDATE")).rows[0]?.value ?? null;
-      // Rate dates are the server's (M-214): an unchanged rate keeps its date, a changed one is dated now.
+      // Rate dates are the server's (M-214). A rate the page sends as it loaded it was not touched
+      // by staff: the server's current rate and date stay, so a page opened before a daily update
+      // never puts back an older rate. A rate staff typed, or confirmed as still right, is dated now.
       const current = await loadCountrySettings(client);
+      const body = value as Record<string, unknown>;
+      const loaded = body.loadedRates && typeof body.loadedRates === 'object' ? body.loadedRates as Record<string, unknown> : null;
+      const renew = new Set(Array.isArray(body.renewRates) ? body.renewRates.map(String) : []);
       const now = new Date().toISOString();
-      next.rateSetAt = Object.fromEntries(Object.entries(next.rates).map(([code, rate]) =>
-        [code, current.rates[code] === rate && current.rateSetAt[code] ? current.rateSetAt[code]! : now]));
+      const rates: Record<string, number> = {};
+      const rateSetAt: Record<string, string> = {};
+      for (const [code, rate] of Object.entries(next.rates)) {
+        const untouched = !renew.has(code) && (loaded ? loaded[code] === rate : current.rates[code] === rate);
+        if (untouched && current.rates[code]) { rates[code] = current.rates[code]!; rateSetAt[code] = current.rateSetAt[code] ?? now; }
+        else { rates[code] = rate; rateSetAt[code] = now; }
+      }
+      next.rates = rates;
+      next.rateSetAt = rateSetAt;
       await client.query(
         `INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('countries',$1::jsonb,$2,now())
          ON CONFLICT (key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by, updated_at=now()`,
@@ -166,9 +178,9 @@ export class CountriesController {
   @Put('admin/countries')
   async saveAdmin(@Req() request: Request, @Body() body: unknown) { return this.countries.saveAdmin(await this.auth.assertRecentPassword(request), body); }
 
-  /** Reads the day's rates now (M-214). Applies them only when daily updates are on; else it only shows them. */
+  /** Reads the day's rates now (M-214). Applies them only when daily updates are on, so it asks for a recent password like saving. */
   @Post('admin/countries/rates/check')
-  async checkRates(@Req() request: Request) { return this.countries.checkRates(await this.auth.assertMutation(request)); }
+  async checkRates(@Req() request: Request) { return this.countries.checkRates(await this.auth.assertRecentPassword(request)); }
 }
 
 @Module({ imports: [AuthModule], controllers: [CountriesController], providers: [CountriesService] })

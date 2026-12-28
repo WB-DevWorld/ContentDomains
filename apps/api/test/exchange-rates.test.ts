@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { DEFAULT_COUNTRY_SETTINGS, loadCountrySettings, parseCountrySettings, rateIsFresh, staleRates } from '../dist/countries/country-settings.js';
-import { dailyRateCheck, proposeRates, readRates, runRateCheck, storedRateCheck } from '../dist/countries/exchange-rates.js';
+import { dailyRateCheck, proposeRates, readRates, runRateCheck, storedRateCheck, waitingRates } from '../dist/countries/exchange-rates.js';
 import { CountriesService } from '../dist/countries/countries.js';
 import { DEFAULT_PLAN_SETTINGS } from '../dist/billing/plan-settings.js';
 import { pricingFor } from '../dist/billing/pricing.js';
@@ -72,6 +72,7 @@ test('the source table becomes cedis for one unit of each listed currency', asyn
 test('margin is added and a big move waits for staff', () => {
   const settings = { ...DEFAULT_COUNTRY_SETTINGS, rates: { USD: 15 } };
   assert.deepEqual(proposeRates(settings, { USD: 15.5 }), { proposed: { USD: 15.81 }, applied: ['USD'], held: [] });
+  assert.equal(proposeRates({ ...settings, rates: {} }, { NGN: 0.0075 }).proposed.NGN, 0.00765, 'six decimals for small units');
   const jump = proposeRates(settings, { USD: 20 });
   assert.deepEqual(jump.applied, []);
   assert.deepEqual(jump.held, [{ code: 'USD', from: 15, to: 20.4 }]);
@@ -148,4 +149,32 @@ test('saving Admin › Countries dates a changed rate and keeps an unchanged one
   const view = await service.admin(admin as any, false);
   assert.ok(Array.isArray(view.staleRates));
   assert.equal(view.rateSource, 'Rates By Exchange Rate API');
+});
+
+test('review fixes: a page opened before a daily update does not put back the older rate; staff can renew an old rate', async () => {
+  await setCountries({ currencies: ['GHS', 'USD'], defaultCurrency: 'USD', rates: { USD: 15.81 }, rateSetAt: { USD: '2027-01-05T06:00:00.000Z' }, rateUpdates: 'daily' });
+  // The page loaded USD 15 before the worker applied 15.81; staff only change the margin.
+  const saved = await service.saveAdmin(admin as any, { currencies: ['GHS', 'USD'], defaultCurrency: 'USD', rates: { USD: 15 }, loadedRates: { USD: 15 }, rateUpdates: 'daily', rateMarginPercent: 3 });
+  assert.equal(saved.rates.USD, 15.81);
+  assert.equal(saved.rateSetAt.USD, '2027-01-05T06:00:00.000Z');
+  assert.equal(saved.rateMarginPercent, 3);
+  const renewed = await service.saveAdmin(admin as any, { currencies: ['GHS', 'USD'], defaultCurrency: 'USD', rates: { USD: 15.81 }, loadedRates: { USD: 15.81 }, renewRates: ['USD'] });
+  assert.ok(Date.now() - Date.parse(renewed.rateSetAt.USD!) < 60_000);
+});
+
+test('review fixes: an accepted held move stops waiting; a source away for two days is told', async () => {
+  const day = new Date(Date.UTC(2027, 0, 5, 6));
+  const settings = { ...DEFAULT_COUNTRY_SETTINGS, rateUpdates: 'daily' as const, rates: { USD: 15 }, rateSetAt: { USD: '2027-01-04T00:00:00.000Z' } };
+  const check = { checkedAt: day.toISOString(), sourceUpdatedAt: null, proposed: { USD: 20.4 }, applied: [], held: [{ code: 'USD', from: 15, to: 20.4 }], automatic: true };
+  assert.equal(waitingRates(settings, check).length, 1);
+  assert.equal(waitingRates({ ...settings, rates: { USD: 20.4 }, rateSetAt: { USD: new Date(day.getTime() + 60_000).toISOString() } }, check).length, 0);
+
+  await setCountries({ currencies: ['GHS', 'USD'], defaultCurrency: 'USD', rates: { USD: 15 }, rateSetAt: { USD: day.toISOString() }, rateUpdates: 'daily' });
+  await runRateCheck(database as any, { request: source(15.2).request, now: day });
+  const down = (async () => { throw new TypeError('fetch failed'); }) as unknown as typeof fetch;
+  const later = (hours: number) => new Date(day.getTime() + hours * 3_600_000);
+  await assert.rejects(dailyRateCheck(database as any, down, later(25)));
+  await dailyRateCheck(database as any, down, later(25.5)).catch((error) => assert.fail(`told too early: ${error.name}`));
+  await assert.rejects(dailyRateCheck(database as any, down, later(73.5)), /did not answer/, 'tried again each hour');
+  await assert.rejects(dailyRateCheck(database as any, down, later(73.7)), (error: Error) => /could not be read for more than 2 days/.test(error.name));
 });

@@ -29,14 +29,19 @@ export type RateCheck = {
   held: HeldRate[];
   automatic: boolean;
   error?: string;
+  /** When the current run of failed reads began. */
+  failingSince?: string | null;
 };
+/** Days without a working read before staff hear that the source is away. */
+const SOURCE_AWAY_DAYS = 2;
 
 /** A problem the watch tells staff about; its name is the sentence (alerts/watch.ts shows error.name). */
 export class RateProblem extends Error {
   constructor(sentence: string) { super(sentence); this.name = sentence; }
 }
 
-const rounded = (value: number) => Math.round(value * 10_000) / 10_000;
+/** Six decimals, as staff may type: small units such as the naira need them. */
+const rounded = (value: number) => Math.round(value * 1_000_000) / 1_000_000;
 
 /** Cedis for one unit of each listed non-GHS currency, from the source's USD table. */
 export async function readRates(currencies: string[], request: typeof fetch = fetch): Promise<{ updatedAt: string | null; cedisPer: Record<string, number> }> {
@@ -106,7 +111,9 @@ export async function runRateCheck(db: Database, options: { force?: boolean; act
   let read: Awaited<ReturnType<typeof readRates>>;
   try { read = await readRates(foreign, options.request); }
   catch (error) {
-    await saveCheck(db, { checkedAt: now.toISOString(), sourceUpdatedAt: null, proposed: {}, applied: [], held: [], automatic, error: error instanceof Error ? error.message : 'Error' }, options.actor ?? null);
+    const previous = await storedRateCheck(db);
+    const failingSince = previous?.error && previous.failingSince ? previous.failingSince : now.toISOString();
+    await saveCheck(db, { checkedAt: now.toISOString(), sourceUpdatedAt: null, proposed: {}, applied: [], held: [], automatic, error: error instanceof Error ? error.message : 'Error', failingSince }, options.actor ?? null);
     throw error;
   }
   return db.transaction(async (client) => {
@@ -139,5 +146,17 @@ export async function dailyRateCheck(db: Database, request?: typeof fetch, now =
   const stale = staleRates(settings, now.getTime());
   if (stale.length) throw new RateProblem(`the ${stale.join(', ')} rate is older than ${settings.rateMaxAgeDays} days, so those members see cedi prices; set it in Admin › Countries`);
   const last = await storedRateCheck(db);
-  if (last?.automatic && last.held.length) throw new RateProblem(`the ${last.held.map((item) => item.code).join(', ')} rate moved more than ${settings.rateHoldPercent}% and waits in Admin › Countries`);
+  if (!last || settings.rateUpdates !== 'daily') return;
+  // A held move counts only while staff have not set that rate since.
+  const waiting = waitingRates(settings, last);
+  if (waiting.length) throw new RateProblem(`the ${waiting.map((item) => item.code).join(', ')} rate moved more than ${settings.rateHoldPercent}% and waits in Admin › Countries`);
+  if (last.error && now.getTime() - Date.parse(last.failingSince ?? last.checkedAt) > SOURCE_AWAY_DAYS * DAY) {
+    throw new RateProblem(`the daily rates could not be read for more than ${SOURCE_AWAY_DAYS} days (${last.error})`);
+  }
+}
+
+/** Held moves that still wait: the rate is still the one the move was held from. */
+export function waitingRates(settings: CountrySettings, check: RateCheck | null): HeldRate[] {
+  if (!check) return [];
+  return check.held.filter((item) => settings.rates[item.code] === item.from && Date.parse(settings.rateSetAt[item.code] ?? '') <= Date.parse(check.checkedAt));
 }
