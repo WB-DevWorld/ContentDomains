@@ -16,7 +16,9 @@ export type WaitlistSettings = { autoInvite: boolean; minHours: number; maxHours
 export const WAITLIST_DEFAULTS: WaitlistSettings = { autoInvite: true, minHours: 2, maxHours: 72, minUnit: 'hour', maxUnit: 'hour' };
 const MAX_HOURS = 8760;
 const isUnit = (value: unknown): value is DelayUnit => typeof value === 'string' && Object.hasOwn(DELAY_UNIT_HOURS, value);
-const MAX_ATTEMPTS = 5;
+export const MAX_ATTEMPTS = 5;
+/** True for an entry whose email is on its way to the provider right now, or whose sender died less than its waiting time ago. */
+export const SENDING = '(send_attempts>0 AND last_error IS NULL AND invite_due_at>now())';
 const BATCH = 50;
 
 type Queryable = { query: SqlClient['query'] };
@@ -87,39 +89,63 @@ export async function sendDueWaitlistInvites(db: Db, options: { send: MailSender
     `SELECT id FROM waitlist_entries WHERE invite_sent_at IS NULL AND invite_due_at <= now() AND send_attempts < $1
       ORDER BY invite_due_at LIMIT $2`, [MAX_ATTEMPTS, BATCH])).rows;
   let sent = 0;
-  for (const { id } of due) {
-    // Claim the entry and make (or reuse) its code; the claim pushes the time on, so a crash mid-send cannot loop.
-    const claim = await db.transaction(async (client) => {
-      const entry = (await client.query<{ email: string; invite_code_id: string | null; send_attempts: number }>(
-        `SELECT email,invite_code_id,send_attempts FROM waitlist_entries
-          WHERE id=$1 AND invite_sent_at IS NULL AND invite_due_at <= now() FOR UPDATE SKIP LOCKED`, [id])).rows[0];
-      if (!entry) return null;
-      const member = await client.query("SELECT 1 FROM identities WHERE lower(email)=lower($1) LIMIT 1", [entry.email]);
-      if (member.rows.length) {
-        await client.query("UPDATE waitlist_entries SET invite_sent_at=now(), last_error='Already a member; no email sent.' WHERE id=$1", [id]);
-        return null;
-      }
-      let code: string;
-      if (entry.invite_code_id) {
-        code = (await client.query<{ code: string }>('SELECT code FROM invite_codes WHERE id=$1', [entry.invite_code_id])).rows[0]!.code;
-      } else {
-        const made = await insertCode(client, null);
-        await client.query('UPDATE waitlist_entries SET invite_code_id=$2 WHERE id=$1', [id, made.id]);
-        code = made.code;
-      }
-      const attempt = entry.send_attempts + 1;
-      await client.query(`UPDATE waitlist_entries SET send_attempts=$2, invite_due_at=now() + make_interval(mins => $2 * 15) WHERE id=$1`, [id, attempt]);
-      return { email: entry.email, code };
-    });
-    if (!claim) continue;
-    try {
-      await options.send({ to: claim.email, ...waitlistInviteMail(options.origin, claim.code) });
-      await db.query('UPDATE waitlist_entries SET invite_sent_at=now(), last_error=NULL WHERE id=$1', [id]);
-      sent++;
-    } catch (error) {
-      const reason = (error instanceof Error ? error.message : 'Send failed').replace(/\s+/g, ' ').slice(0, 200);
-      await db.query('UPDATE waitlist_entries SET last_error=$2 WHERE id=$1', [id, reason]);
-    }
-  }
+  for (const { id } of due) if ((await deliverInvite(db, id, { send: options.send, origin: options.origin })).sent) sent++;
   return sent;
+}
+
+/**
+ * Sends one due invite and says what happened. `sent` means the email provider took the message,
+ * not that it arrived. While it is being sent an entry has a try counted, no error and a time ahead
+ * (SENDING); a second sender leaves it alone until that time.
+ */
+export async function deliverInvite(db: Db, id: string, options: { send: MailSender; origin: string }): Promise<{ sent: boolean; issue: string | null }> {
+  // Claim the entry and make (or reuse) its code; the claim pushes the time on, so a crash mid-send cannot loop.
+  const claim = await db.transaction(async (client): Promise<{ email: string; code: string } | { issue: string; code?: undefined }> => {
+    const entry = (await client.query<{ email: string; invite_code_id: string | null; send_attempts: number }>(
+      `SELECT email,invite_code_id,send_attempts FROM waitlist_entries
+        WHERE id=$1 AND invite_sent_at IS NULL AND invite_due_at <= now() FOR UPDATE SKIP LOCKED`, [id])).rows[0];
+    if (!entry) return { issue: 'This invite is already being sent. Reload this page in a few minutes.' };
+    const done = async (issue: string) => {
+      await client.query('UPDATE waitlist_entries SET invite_sent_at=now(), last_error=$2 WHERE id=$1', [id, issue]);
+      return { issue };
+    };
+    const member = await client.query("SELECT 1 FROM identities WHERE lower(email)=lower($1) LIMIT 1", [entry.email]);
+    if (member.rows.length) return done('Already a member; no email sent.');
+    let code: string;
+    if (entry.invite_code_id) {
+      const made = (await client.query<{ code: string; used_at: Date | null }>('SELECT code,used_at FROM invite_codes WHERE id=$1', [entry.invite_code_id])).rows[0]!;
+      // Staff gave this person their code by hand and they joined with another address.
+      if (made.used_at) return done('Their code was already used; no email sent.');
+      code = made.code;
+    } else {
+      const made = await insertCode(client, null);
+      await client.query('UPDATE waitlist_entries SET invite_code_id=$2 WHERE id=$1', [id, made.id]);
+      code = made.code;
+    }
+    const attempt = entry.send_attempts + 1;
+    await client.query(`UPDATE waitlist_entries SET send_attempts=$2, last_error=NULL, invite_due_at=now() + make_interval(mins => $2 * 15) WHERE id=$1`, [id, attempt]);
+    return { email: entry.email, code };
+  });
+  if (claim.code === undefined) return { sent: false, issue: claim.issue };
+  try {
+    await options.send({ to: claim.email, ...waitlistInviteMail(options.origin, claim.code) });
+  } catch (error) {
+    const issue = sendIssue(error);
+    await db.query('UPDATE waitlist_entries SET last_error=$2 WHERE id=$1 AND invite_sent_at IS NULL', [id, issue]);
+    return { sent: false, issue };
+  }
+  await db.query('UPDATE waitlist_entries SET invite_sent_at=now(), last_error=NULL WHERE id=$1', [id]);
+  return { sent: true, issue: null };
+}
+
+/** The provider's own reason, short enough to store and show to an admin. */
+export function sendIssue(error: unknown): string {
+  return (error instanceof Error ? error.message : 'Send failed').replace(/\s+/g, ' ').slice(0, 200);
+}
+
+/** The waitlist email as people get it, marked as a test and with a code that cannot exist (codes have no 0 or 1). */
+export function waitlistTestMail(origin: string): { subject: string; text: string; html: string } {
+  const mail = waitlistInviteMail(origin, '0000000000');
+  const note = 'This is a test from Admin › Invites. It shows the waitlist email as people get it. The code below does not work.';
+  return { subject: 'Test: ' + mail.subject, text: note + '\n\n' + mail.text, html: `<p><strong>${escapeHtml(note)}</strong></p>\n` + mail.html };
 }

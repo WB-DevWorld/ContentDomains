@@ -56,7 +56,7 @@ export function invitesLeftText(left: number | null) {
 }
 
 /** Copy, with a select-it-yourself fallback where the clipboard is blocked. */
-function useCopy() {
+export function useCopy() {
   const [copied, setCopied] = useState("");
   const [manual, setManual] = useState("");
   async function copy(text: string, id = text) {

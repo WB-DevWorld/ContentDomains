@@ -67,6 +67,8 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/admin/intelligence/reports/:id/publish` | Signed in, password just entered | [reports.controller.ts](../../apps/api/src/intelligence/reports.controller.ts) |
 | POST | `/api/admin/intelligence/reports/:id/withdraw` | Signed in, password just entered | [reports.controller.ts](../../apps/api/src/intelligence/reports.controller.ts) |
 | PUT | `/api/admin/intelligence/settings` | Signed in, password just entered | [intelligence.controller.ts](../../apps/api/src/intelligence/intelligence.controller.ts) |
+| GET | `/api/admin/invite-codes` | Signed in | [invites.ts](../../apps/api/src/auth/invites.ts) |
+| POST | `/api/admin/invite-codes` | Signed in, allowed to change | [invites.ts](../../apps/api/src/auth/invites.ts) |
 | GET | `/api/admin/invite-settings` | Signed in | [invites.ts](../../apps/api/src/auth/invites.ts) |
 | PUT | `/api/admin/invite-settings` | Signed in, password just entered | [invites.ts](../../apps/api/src/auth/invites.ts) |
 | GET | `/api/admin/keywords` | Signed in, checked with AccessLobby now | [research.controller.ts](../../apps/api/src/admin/research.controller.ts) |
@@ -172,6 +174,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/admin/waitlist` | Signed in | [invites.ts](../../apps/api/src/auth/invites.ts) |
 | POST | `/api/admin/waitlist/:id/invite` | Signed in, allowed to change | [invites.ts](../../apps/api/src/auth/invites.ts) |
 | POST | `/api/admin/waitlist/:id/send-now` | Signed in, allowed to change | [invites.ts](../../apps/api/src/auth/invites.ts) |
+| POST | `/api/admin/waitlist/test-email` | Signed in, allowed to change | [invites.ts](../../apps/api/src/auth/invites.ts) |
 | GET | `/api/admin/wallet` | Signed in, checked with AccessLobby now | [wallet.controller.ts](../../apps/api/src/wallet/wallet.controller.ts) |
 | POST | `/api/admin/wallet/adjustments` | Signed in, password just entered | [wallet.controller.ts](../../apps/api/src/wallet/wallet.controller.ts) |
 | PUT | `/api/admin/wallet/settings` | Signed in, password just entered | [wallet.controller.ts](../../apps/api/src/wallet/wallet.controller.ts) |

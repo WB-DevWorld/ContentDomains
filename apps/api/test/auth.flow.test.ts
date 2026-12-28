@@ -6,12 +6,13 @@ import { once } from 'node:events';
 import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID as newId } from 'node:crypto';
 import { randomBytes } from 'node:crypto';
+import { ForbiddenException } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { InvitesService } from '../dist/auth/invites.js';
+import { InvitesController, InvitesService } from '../dist/auth/invites.js';
 import { ReferralsService } from '../dist/auth/referrals.js';
 import { parseSourceCookie } from '../dist/auth/signup-source.js';
-import { sendDueWaitlistInvites, waitlistInviteMail } from '../dist/auth/waitlist.js';
+import { deliverInvite, sendDueWaitlistInvites, waitlistInviteMail } from '../dist/auth/waitlist.js';
 import { AuthService } from '../dist/auth/auth.service.js';
 import { AccessLobbyClient, ProviderRejected, ProviderUnavailable } from '../dist/auth/accesslobby.client.js';
 import { readAuthConfig } from '../dist/auth/auth.config.js';
@@ -840,7 +841,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     const entries = (await invites.waitlist(memberCtx.identityId)).entries;
     const laterEntry = entries.find((e: any) => e.email === 'later@example.com')!;
     assert.ok(laterEntry.dueAt && !laterEntry.sentAt);
-    await invites.sendNow(memberCtx, laterEntry.id);
+    await db.query('UPDATE waitlist_entries SET invite_due_at=now() WHERE id=$1', [laterEntry.id]);
     await db.query("INSERT INTO waitlist_entries(id,email,invite_due_at) VALUES($1,'same@example.test',now())", [newId()]);
     await invites.saveSettings(memberCtx, { inviteOnly: false, perMonth: 3, waitlist: { autoInvite: false, minHours: 3, maxHours: 4 } });
     assert.equal(await sendDueWaitlistInvites(database as any, { send, origin: 'https://matlao.test' }), 0, 'switch off holds due invites');
@@ -854,20 +855,103 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.ok(outbox[0]!.text.includes('https://matlao.test/join/?code=' + sentCode.code));
     assert.equal(await sendDueWaitlistInvites(database as any, { send, origin: 'https://matlao.test' }), 0, 'sent once only');
     assert.match((await db.query<{ last_error: string }>("SELECT last_error FROM waitlist_entries WHERE email='same@example.test'")).rows[0]!.last_error, /Already a member/);
+    invites.origin = 'https://matlao.test';
+    invites.mail = send;
     await assert.rejects(invites.sendNow(memberCtx, laterEntry.id), status(400));
     // A failed send keeps the code, records why and tries again later.
     const failing = (await invites.waitlist(memberCtx.identityId)).entries.find((e: any) => e.email === 'new@example.com')!;
-    await invites.sendNow(memberCtx, failing.id);
-    assert.equal(await sendDueWaitlistInvites(database as any, { send: async () => { throw new Error('Mailbox unavailable'); }, origin: 'https://matlao.test' }), 0);
+    invites.mail = null;
+    await assert.rejects(invites.sendNow(memberCtx, failing.id), status(409), 'no mail settings: nothing is promised');
+    assert.ok((await hoursAhead('new@example.com')) >= 2, 'and nothing was changed');
+    invites.mail = async () => { throw new Error('Mailbox unavailable'); };
+    assert.deepEqual(await invites.sendNow(memberCtx, failing.id), { sent: false, issue: 'Mailbox unavailable' });
     const failed = (await db.query<{ last_error: string; send_attempts: number; due: boolean }>(
       "SELECT last_error,send_attempts,invite_due_at>now() AS due FROM waitlist_entries WHERE email='new@example.com'")).rows[0]!;
     assert.deepEqual({ ...failed }, { last_error: 'Mailbox unavailable', send_attempts: 1, due: true });
+    // M-212: a try that keeps failing is shown as stopped, and Send now works with the automatic switch off and says so at once.
+    await db.query("UPDATE waitlist_entries SET send_attempts=5 WHERE email='new@example.com'");
+    const stopped = async () => (await invites.waitlist(memberCtx.identityId)).entries.find((e: any) => e.email === 'new@example.com')!;
+    assert.equal((await stopped()).stopped, true);
+    await db.query("UPDATE commercial_settings SET value=jsonb_set(value,'{autoInvite}','false') WHERE key='waitlist'");
+    invites.mail = send;
+    const beforeNow = outbox.length;
+    assert.deepEqual(await invites.sendNow(memberCtx, failing.id), { sent: true, issue: null });
+    assert.deepEqual([outbox.length - beforeNow, outbox.at(-1)!.to, (await stopped()).stopped], [1, 'new@example.com', false]);
+    // The same holds for a retry: the earlier error is cleared while the new try is on its way.
+    await db.query("INSERT INTO waitlist_entries(id,email,invite_due_at,send_attempts,last_error) VALUES($1,'retry@example.com',now(),1,'Mailbox unavailable')", [newId()]);
+    const retry = (await invites.waitlist(memberCtx.identityId)).entries.find((e: any) => e.email === 'retry@example.com')!;
+    let refusedDuring = false;
+    await deliverInvite(database as any, retry.id, { origin: 'https://matlao.test', send: async () => { refusedDuring = await invites.sendNow(memberCtx, retry.id).then(() => false, status(409)); } });
+    assert.equal(refusedDuring, true);
+    // Two senders never both email a person: while one try is on its way, Send now is refused and nothing says "stopped".
+    await db.query("INSERT INTO waitlist_entries(id,email,invite_due_at) VALUES($1,'slow@example.com',now())", [newId()]);
+    const slow = async () => (await invites.waitlist(memberCtx.identityId)).entries.find((e: any) => e.email === 'slow@example.com')!;
+    let release!: () => void;
+    let started!: () => void;
+    const onItsWay = new Promise<void>((resolve) => { started = resolve; });
+    const slowId = (await slow()).id;
+    const first = deliverInvite(database as any, slowId, { origin: 'https://matlao.test', send: async (m) => { started(); await new Promise<void>((resolve) => { release = resolve; }); outbox.push(m); } });
+    await onItsWay;
+    const during = outbox.length;
+    await db.query('UPDATE waitlist_entries SET send_attempts=5 WHERE id=$1', [slowId]);
+    assert.equal((await slow()).stopped, false, 'the fifth try is still running');
+    await assert.rejects(invites.sendNow(memberCtx, slowId), status(409));
+    release();
+    assert.deepEqual(await first, { sent: true, issue: null });
+    assert.deepEqual([outbox.length - during, !!(await slow()).sentAt, (await slow()).issue], [1, true, null]);
+    // Somebody who joined with another address, using a code staff gave by hand, gets no email with a dead code.
+    await invites.joinWaitlist({ email: 'by-hand@example.com' });
+    const byHand = (await invites.waitlist(memberCtx.identityId)).entries.find((e: any) => e.email === 'by-hand@example.com')!;
+    const given = await invites.inviteFromWaitlist(memberCtx.identityId, byHand.id);
+    await db.query('UPDATE invite_codes SET used_by=$2,used_at=now() WHERE code=$1', [given.code, memberCtx.identityId]);
+    assert.deepEqual(await invites.sendNow(memberCtx, byHand.id), { sent: false, issue: 'Their code was already used; no email sent.' });
+    assert.equal(outbox.at(-1)!.to, 'slow@example.com', 'nothing was sent after the slow one');
+    // The test goes to the admin's own address, is marked, and its code cannot be a real one.
+    const tested = await invites.sendTest(memberCtx.identityId);
+    assert.deepEqual([tested.sent, outbox.at(-1)!.to, outbox.at(-1)!.subject], [true, tested.to, 'Test: Your Matlao invite is here']);
+    assert.match(outbox.at(-1)!.text, /The code below does not work/);
+    invites.mail = async () => { throw new Error('Mailbox unavailable'); };
+    assert.deepEqual(await invites.sendTest(memberCtx.identityId), { sent: false, to: tested.to, issue: 'Mailbox unavailable' });
+    // Staff codes: one person each, nobody's allowance, and the list shows who joined.
+    const allowance = (await invites.mine(memberCtx.identityId, gated.signupSettings())).codes.length;
+    for (const count of [0, 21, 1.5, '2', undefined]) await assert.rejects(invites.makeStaffCodes(memberCtx, { count }), status(400));
+    const staffMade = (await invites.makeStaffCodes(memberCtx, { count: 2 })).codes;
+    assert.equal((await invites.mine(memberCtx.identityId, gated.signupSettings())).codes.length, allowance);
+    await invites.saveSettings(memberCtx, { inviteOnly: true, perMonth: 3 });
+    subject = 'person-invited-by-staff';
+    personId = 'c3d4e5f6-7a8b-4c9d-8e0f-2a3b4c5d6e7f';
+    await join(staffMade[0]);
+    const listed = (await invites.staffCodes(memberCtx.identityId)).codes;
+    assert.deepEqual(listed.map((c: any) => [c.code, !!c.usedAt, !!c.member, c.posted]), [[staffMade[1], false, false, false], [staffMade[0], true, true, false]]);
+    const staffList = await invites.staffCodes(memberCtx.identityId);
+    assert.deepEqual([staffList.made, staffList.joined, staffList.posted], [2, 1, 0]);
+    // A first post is counted, and an account deleted later leaves no name or link.
+    const joinedId = listed[1]!.member!.accountId;
+    const [collection, look] = [newId(), newId()];
+    await db.query("INSERT INTO collections(id,account_id,name) VALUES($1,$2,'Braids')", [collection, joinedId]);
+    await db.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,title,caption,style_category,status,published_at)
+      VALUES($1,$2,$4,'x',$3,(SELECT id FROM places LIMIT 1),'Look','Neat','Braids','published',now())`, [look, joinedId, collection, look]);
+    assert.equal((await invites.staffCodes(memberCtx.identityId)).posted, 1);
+    await db.query("INSERT INTO account_deletions(id,account_id,due_at,completed_at) VALUES($1,$2,now()+interval '1 day',now())", [newId(), joinedId]);
+    assert.deepEqual((await invites.staffCodes(memberCtx.identityId)).codes.filter((c: any) => c.usedAt).map((c: any) => [c.member, c.deleted]), [[null, true]]);
+    await db.query('DELETE FROM account_deletions WHERE account_id=$1', [joinedId]);
+    // The routes that change something refuse a request that did not come from the page.
+    const guarded = new InvitesController({ sendTest: assert.fail, makeStaffCodes: assert.fail, sendNow: assert.fail } as any, { assertMutation: async () => { throw new ForbiddenException('CSRF'); } } as any, {} as any);
+    await assert.rejects(guarded.test({} as any), status(403));
+    await assert.rejects(guarded.makeStaffCodes({} as any, { count: 1 }), status(403));
+    await assert.rejects(guarded.sendNow({} as any, failing.id), status(403));
+    subject = 'person-late';
+    personId = 'd4e5f6a7-8b9c-4d0e-9f1a-3b4c5d6e7f80';
+    await assert.rejects(join(staffMade[0]), (e: Error) => e.constructor.name === 'InviteNeeded', 'one person each');
+    for (let i = 0; i < 4; i++) await invites.makeStaffCodes(memberCtx, { count: 20 });
+    await assert.rejects(invites.makeStaffCodes(memberCtx, { count: 20 }), status(409), 'at most 100 wait unused');
     assert.equal(waitlistInviteMail('https://x.test', 'ABCDEFGHJK').html.includes('<script'), false);
     assert.equal((await db.query("SELECT count(*)::int AS n FROM audit_events WHERE action='admin.waitlist_settings'")).rows[0]!.n, 5);
     await db.query("DELETE FROM commercial_settings WHERE key='waitlist'");
     await db.query("DELETE FROM commercial_settings WHERE key='invites'");
     await db.query("DELETE FROM staff_roles WHERE identity_id=$1 AND role='admin'", [memberCtx.identityId]);
     await assert.rejects(invites.settings(memberCtx.identityId, await open.currentSignupSettings()), status(403));
+    for (const refused of [() => invites.staffCodes(memberCtx.identityId), () => invites.makeStaffCodes(memberCtx, { count: 1 }), () => invites.sendTest(memberCtx.identityId), () => invites.sendNow(memberCtx, failing.id)]) await assert.rejects(refused(), status(403));
   });
   await t.test('session length: members up to 30 days, staff and password checks at most one hour', () => {
     const base = { ...process.env };
