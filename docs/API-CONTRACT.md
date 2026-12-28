@@ -473,7 +473,7 @@ pending requests, oldest first; POST /admin/content-reviews/:id/decide with
 audited. "changed" returns the content to its state before the decision (a post that was
 still processing goes to staff review). putBack is false when it changed or was deleted
 since, the account was deleted, or a post's files or collection are gone. Services stay off a post that is put back.
-403 for a request about the staff member's own content or an account they belong to (`yours` in the list); 409 for
+403 for a request about the staff member's own content, a review of their service or an account they belong to (`yours` in the list); 409 for
 "changed" while a later decision on the same content waits for an answer or can still be asked about (`later` in the list).
 GET /admin/summary (staff only, M-101) returns counts of work waiting for a staff
 decision, never content: {review:{posts,reports,places,articles,services,appeals,total},

@@ -14,6 +14,7 @@ import { PromotionService } from '../dist/promotions/promotion.service.js';
 import { ShopService } from '../dist/shop/shop.service.js';
 import { UsersService } from '../dist/admin/users.service.js';
 import { AdminService } from '../dist/admin/admin.service.js';
+import { ContentReviewsService } from '../dist/admin/content-reviews.js';
 import { WalletService } from '../dist/wallet/wallet.service.js';
 
 // M-146: finance, campaigns and shop staff do their own work without being admins.
@@ -137,6 +138,13 @@ test('nobody on staff lifts a decision about themselves, and only an admin decid
   await assert.rejects(service.removePost(moderator as any, mine, { version: 1, reason: 'Test' }), /another staff member/);
   await sql.query("INSERT INTO offering_reviews(id,offering_id,seller_account_id,reviewer_account_id,basis,rating,body) VALUES($1,$2,$3,$4,'purchase',1,'Late')", [review, offering, moderator.accountId, nobody.accountId]);
   await assert.rejects(service.moderate(moderator as any, 'review', review, { action: 'hide', reason: 'spam', version: 1 }), /another staff member/);
+  // Nor when its writer asks for another look at it.
+  await service.moderate(admin as any, 'review', review, { action: 'hide', reason: 'spam', version: 1 });
+  const looks = new ContentReviewsService(db);
+  const asked = (await looks.ask(nobody as any, (await looks.decisions(nobody as any)).items.find((item: any) => item.kind === 'review')!.id, { reason: 'It is true.' })).review.id;
+  assert.equal((await looks.queue(moderator as any)).items.find((item: any) => item.id === asked)!.yours, true);
+  await assert.rejects(looks.decide(moderator as any, asked, { outcome: 'kept', note: 'No' }), /another staff member/);
+  await looks.decide(admin as any, asked, { outcome: 'changed', note: 'Yes' });
   await service.resolveReport(admin as any, report, { resolution: 'dismissed', note: 'Fine' });
   await sql.query("INSERT INTO report_appeals(id,source,report_id,account_id,reason) VALUES($1,'content',$2,$3,'Look again')", [appeal, report, finance.accountId]);
   await assert.rejects(service.decideReportAppeal(moderator as any, appeal, { outcome: 'kept', note: 'Fine' }), /another staff member/);

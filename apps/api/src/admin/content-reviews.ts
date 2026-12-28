@@ -34,9 +34,11 @@ const LATER = `EXISTS(SELECT 1 FROM moderation_actions n WHERE n.target_kind=m.t
   AND n.action IN ('hide','return_to_draft','delete') AND n.created_at>m.created_at AND n.new_status=${STATUS}
   AND NOT (m.target_kind='profile' AND 'delete' IN (m.action,n.action))
   AND coalesce((SELECT u.status='pending' FROM moderation_reviews u WHERE u.action_id=n.id), n.created_at>now()-interval '${REVIEW_DAYS} days'))`;
-/** The account is the staff member's own, or one they belong to, whichever account they are using now. */
-const YOURS = `(EXISTS(SELECT 1 FROM identities s WHERE s.id=$1 AND s.account_id=r.account_id)
-  OR EXISTS(SELECT 1 FROM account_memberships s WHERE s.identity_id=$1 AND s.account_id=r.account_id))`;
+/** Whom a request is about: the one who asks, and for a review of a service also its seller (M-193). */
+const ABOUT = `(r.account_id,(SELECT v.seller_account_id FROM moderation_actions d JOIN offering_reviews v ON v.id=d.target_id WHERE d.id=r.action_id AND d.target_kind='review'))`;
+/** One of these is the staff member's own account, or one they belong to, whichever account they are using now. */
+const YOURS = `(EXISTS(SELECT 1 FROM identities s WHERE s.id=$1 AND s.account_id IN ${ABOUT})
+  OR EXISTS(SELECT 1 FROM account_memberships s WHERE s.identity_id=$1 AND s.account_id IN ${ABOUT}))`;
 /** What the content is called in a list: its own words, which only its owner and staff see. */
 const LABEL = `left(CASE m.target_kind
   WHEN 'post' THEN (SELECT caption FROM posts WHERE id=m.target_id)
