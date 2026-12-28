@@ -25,8 +25,10 @@ type Line = { sku?: string; asked_for?: string; quantity: number; customers: num
 let book: Map<string, Line>;
 let calls: { name: string; body: any; headers: any }[];
 let down: string[] = []; let poison = '';
-let mode: 'ok' | 'closed' | 'silent' | 'lost' | 'refuse' | 'stumble' | 'silent-send' | 'odd';
+let mode: 'ok' | 'closed' | 'silent' | 'lost' | 'refuse' | 'stumble' | 'silent-send' | 'odd' | 'no-told';
 let limit = Infinity;
+/** Whether an exact repeat after the order is also answered "ordered". The other side has not said, so both are tried. */
+let strict = false;
 const door = async (address: string, init: any) => {
   const url = new URL(address); const name = url.pathname.split('.').at(-1)!;
   const body = init.body ? JSON.parse(init.body) : Object.fromEntries(url.searchParams);
@@ -36,7 +38,7 @@ const door = async (address: string, init: any) => {
   if (mode === 'closed') return say(403);
   if (name === 'statuses') return say(200, Object.fromEntries((JSON.parse(body.request_ids) as string[]).filter((id) => book.has(id)).map((id) => [id, { status: book.get(id)!.status, ...(book.get(id)!.status === 'on_order' ? { expected_by: '2027-01-31' } : {}) }])));
   const line = book.get(body.request_id);
-  if (name === 'told') { if (!line) return say(404); if (!['in_stock', 'arrived', 'told'].includes(line.status)) return say(417); line.status = 'told'; return say(200, { status: 'told' }); }
+  if (name === 'told') { if (!line) return say(404); if (mode === 'no-told') return say(417); if (!['in_stock', 'arrived', 'told'].includes(line.status)) return say(417); line.status = 'told'; return say(200, { status: 'told' }); }
   if ((poison && body.sku === poison) || mode === 'stumble') return say(500);
   if (mode === 'silent-send') throw new TypeError('fetch failed');
   if (mode === 'odd') return say(200, {});
@@ -48,6 +50,7 @@ const door = async (address: string, init: any) => {
     return say(200, { received: true, reference: 'ASK-1' });
   }
   if (['told', 'closed'].includes(line.status)) return say(200, { received: true, changed: false, why: 'finished' });
+  if (strict && line.frozen) return say(200, { received: true, changed: false, why: 'ordered' });
   if (['quantity', 'customers', 'needed_by', 'buying_as'].every((field) => String((line as any)[field]) === String(body[field]))) return say(200, { received: true, reference: 'ASK-1' });
   if (line.frozen || ['in_stock', 'arrived'].includes(line.status)) return say(200, { received: true, changed: false, why: 'ordered' });
   if (body.quantity === 0) line.status = 'closed'; else Object.assign(line, body);
@@ -70,7 +73,7 @@ before(async () => {
 });
 beforeEach(async () => {
   await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines');
-  catalogue = [{ ...base, id: 'sample-comb', title: 'Comb', stock: 0, sku: 'CB-1' }]; book = new Map(); calls = []; mode = 'ok'; down = []; poison = ''; limit = Infinity;
+  catalogue = [{ ...base, id: 'sample-comb', title: 'Comb', stock: 0, sku: 'CB-1' }]; book = new Map(); calls = []; mode = 'ok'; down = []; poison = ''; limit = Infinity; strict = false;
 });
 const P = 'sample-comb';
 const want = (who: any, quantity: number, more = {}) => requests.ask(who, { productId: P, quantity, ...more });
@@ -100,7 +103,7 @@ test('equal wishes go as one line without a name, a place or a note, and only ch
   await purchasing.tick();
   assert.deepEqual([only().quantity, only().customers], [6, 3]);
   const [topic] = (await requests.demand(staff)).topics as any[];
-  assert.deepEqual(topic.purchasing, { status: 'on_order', expectedBy: '2027-01-31', refused: false });
+  assert.deepEqual(topic.purchasing, { reference: [...book.keys()][0], status: 'on_order', expectedBy: '2027-01-31', refused: false, unsure: false });
 });
 
 test('words wait until staff look for it, and the line keeps no words', async () => {
@@ -366,7 +369,7 @@ test('after a refusal purchasing always hears today\'s numbers, because an earli
 test('a first number that arrived is still known after its answer was lost and its repeat refused', async () => {
   const arrives = async (quantity: number) => {
     const mine = await want(ama, quantity); mode = 'lost'; await assert.rejects(purchasing.tick());
-    mode = 'refuse'; assert.equal((await purchasing.tick()).refused, 1); mode = 'ok';
+    mode = 'refuse'; assert.equal((await purchasing.tick()).refused, 0, 'the list of statuses shows that it arrived, so nothing is repeated'); mode = 'ok';
     Object.assign(only(), { frozen: true, status: 'on_order' });
     return mine;
   };
@@ -425,4 +428,133 @@ test('whatever is refused or lost on the way, purchasing ends with what members 
     assert.deepEqual(live.map((l) => [l.quantity, l.customers, l.needed_by, l.buying_as]), now.customers ? [[now.quantity, now.customers, now.needed_by, [...(now.retail ? ['retail'] : []), ...(now.business ? ['business'] : [])]]] : [], `run ${run}: ${story.join('; ')}`);
     calls = []; await purchasing.tick(); assert.ok(calls.every((c) => c.name === 'statuses'), 'nothing left to say');
   }
+});
+
+const seen = async () => ((await requests.demand(staff)).topics as any[])[0]?.purchasing;
+const ordered = (quantity: unknown, who = staff) => requests.ordered(who, { key: 'p:' + P, quantity });
+/** Two are asked for, a change to fifty arrives and its answer is lost, and the repeat is refused. */
+const doubt = async () => {
+  const mine = await want(ama, 2); await purchasing.tick();
+  await want(ama, 50); mode = 'lost'; await assert.rejects(purchasing.tick());
+  mode = 'refuse'; await purchasing.tick(); mode = 'ok';
+  assert.equal(only().quantity, 50); return mine;
+};
+
+test('a first number that arrived and is refused from then on is not repeated, and a lower one is sent', async () => {
+  await want(ama, 50); mode = 'lost'; await assert.rejects(purchasing.tick()); mode = 'ok'; limit = 10;
+  for (let round = 0; round < 3; round += 1) { hour(); await purchasing.tick(); }
+  assert.deepEqual([(await seen()).refused, (await lines())[0].quantity], [false, 50], 'it is known to stand');
+  await want(ama, 7); await purchasing.tick();
+  assert.equal(only().quantity, 7);
+});
+
+test('a first number whose answer was lost, deleted there and then given up, raises no alert', async () => {
+  const mine = await want(ama, 5); mode = 'lost'; await assert.rejects(purchasing.tick());
+  mode = 'refuse'; await purchasing.tick(); mode = 'ok';
+  book.clear(); await purchasing.tick();
+  assert.equal((await seen()).status, 'unknown'); assert.equal((await requests.demand(staff)).topics[0]!.needsAnswer, true, 'staff have to say something');
+  await requests.withdraw(ama, mine.request.id); await purchasing.tick(); hour(); await purchasing.tick();
+  assert.deepEqual([book.size, (await lines()).length], [0, 0]);
+});
+
+test('an alert about a line that is not taken back ends as soon as somebody closes or deletes it there', async () => {
+  for (const by of ['closed', 'deleted'] as const) {
+    const mine = await want(ama, 2); await purchasing.tick(); await requests.withdraw(ama, mine.request.id);
+    mode = 'refuse'; await assert.rejects(purchasing.tick(), { name: 'LineNobodyWantsNotTakenBack' });
+    if (by === 'closed') only().status = 'closed'; else book.clear();
+    await purchasing.tick(); assert.equal((await lines()).length, 0, by); mode = 'ok'; book.clear();
+  }
+  // Refused once as arrived, and then on order again: nothing is left to say until the goods come.
+  const mine = await want(ama, 2); await purchasing.tick(); only().frozen = true; await requests.withdraw(ama, mine.request.id); await purchasing.tick();
+  only().status = 'arrived'; mode = 'no-told'; await assert.rejects(purchasing.tick(), { name: 'LineNobodyWantsNotTakenBack' }); mode = 'ok';
+  only().status = 'on_order'; hour(); await purchasing.tick(); assert.equal((await lines())[0].retry_at, null);
+});
+
+test('when only purchasing knows how many are ordered, nothing more is bought until staff say the number', async () => {
+  await doubt(); only().frozen = true;
+  hour(); await want(ama, 60); await purchasing.tick(); await purchasing.tick(); await purchasing.tick();
+  assert.equal(book.size, 1, 'not 58 more on top of 50');
+  const state = await seen(); assert.deepEqual([state.unsure, book.has(state.reference)], [true, true]);
+  assert.equal((await requests.demand(staff)).topics[0]!.needsAnswer, true);
+  for (const wrong of [0, -1, 1.5, '50', null, 100_001]) await assert.rejects(ordered(wrong), { status: 400 });
+  await assert.rejects(ordered(50, ama), { status: 403 });
+  await ordered(50); assert.equal((await seen()).unsure, false);
+  await assert.rejects(ordered(50), { status: 409 }, 'said once');
+  await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([...book.values()].map((l) => l.quantity), [50, 10]);
+  const audit = (await sql.query("SELECT metadata FROM audit_events WHERE action='shop.request_ordered'")).rows as any[];
+  assert.deepEqual(audit.map((row) => row.metadata), [{ quantity: 50 }]);
+});
+
+test('a repeat that is answered "ordered" says nothing about the number, so staff are asked', async () => {
+  strict = true;
+  await want(ama, 2); await purchasing.tick(); await want(ama, 5); mode = 'lost'; await assert.rejects(purchasing.tick()); mode = 'ok';
+  only().frozen = true; await purchasing.tick(); assert.equal((await seen()).unsure, true);
+  await want(kofi, 4); await purchasing.tick(); assert.equal(book.size, 1);
+  await ordered(5); await purchasing.tick(); assert.deepEqual([...book.values()].map((l) => l.quantity), [5, 4]);
+});
+
+test('an unknown number needs nobody once nobody waits, and a smaller number than thought is made up', async () => {
+  const mine = await doubt(); only().frozen = true; hour(); await want(ama, 60); await purchasing.tick();
+  await requests.withdraw(ama, mine.request.id); await purchasing.tick(); await purchasing.tick();
+  assert.equal((await lines()).length, 1, 'kept until the goods come, without an alert');
+  await want(kofi, 3); await purchasing.tick(); assert.deepEqual([(await seen()).unsure, book.size], [true, 1]);
+  await ordered(1); await purchasing.tick(); assert.deepEqual([...book.values()].map((l) => l.quantity), [50, 2]);
+  book.clear(); await purchasing.tick(); assert.equal((await seen()).unsure, false, 'deleted there: the number no longer matters');
+});
+
+test('a line that Matlao took back itself is never read as closed by purchasing', async () => {
+  // Kofi's part finds room in what Ama gave up, so his own line is taken back, and that answer is lost.
+  await want(ama, 5); await purchasing.tick(); only().frozen = true;
+  await want(kofi, 3); await purchasing.tick(); await purchasing.tick(); assert.equal(book.size, 2);
+  await want(ama, 2); mode = 'lost'; await assert.rejects(purchasing.tick()); mode = 'ok';
+  assert.equal([...book.values()][1]!.status, 'closed');
+  await want(ama, 5); await want(kofi, 6); await purchasing.tick(); await purchasing.tick();
+  assert.equal([...book.values()].filter((l) => l.status !== 'closed').reduce((sum, l) => sum + l.quantity, 0), 11);
+});
+
+test('refused for ever, deleted, closed, ordered or given up: no wrong number goes unseen and every alert ends', async () => {
+  const runs = Number(process.env.PURCHASING_RUNS ?? 60); const from = Number(process.env.PURCHASING_SEED ?? 1);
+  const start = clock; let asked = 0; let gone = 0; let limited = 0;
+  for (let run = from; run < from + runs; run++) {
+    let seed = run * 7919 + 13; const random = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+    clock = start; limit = Infinity; strict = random(2) === 1; let ended = false;
+    await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); const story: string[] = [strict ? 'strict' : 'loose'];
+    // What Matlao believes for certain is what stands there; anything else is shown to staff.
+    const honest = async () => {
+      for (const row of await lines()) {
+        const there = book.get(row.ref);
+        if (row.pending_quantity !== null || !there || ['closed', 'told'].includes(there.status)) continue;
+        if (row.customers > 0) assert.equal(row.quantity, there.quantity, `run ${run}: ${story.join('; ')}`);
+      }
+    };
+    const answerStaff = async () => { const state = await seen(); if (!state?.unsure) return; asked += 1; story.push('staff say ' + book.get(state.reference)!.quantity); await ordered(book.get(state.reference)!.quantity); };
+    for (let step = 0; step < 14; step++) {
+      const who = [ama, kofi, esi][random(3)]!;
+      const { rows: [mine] } = await sql.query("SELECT id FROM shop_requests WHERE account_id=$1 AND status='open'", [who.accountId]) as any;
+      if (mine && !random(3)) { await requests.withdraw(who, mine.id); story.push(`${who.displayName} gone`); }
+      else { const n = 1 + random(9); await want(who, n); story.push(`${who.displayName} ${n}`); }
+      if (!random(5)) { limit = random(2) ? 1 + random(8) : Infinity; limited += 1; story.push('limit ' + limit); }
+      const live = [...book].filter(([, l]) => l.status === 'on_order'); const one = live[random(live.length || 1)];
+      if (one) { const does = random(9); if (does < 2) { one[1].frozen = true; story.push('ordered'); } else if (does === 2) { book.delete(one[0]); ended = true; gone += 1; story.push('deleted'); } else if (does === 3) { one[1].status = 'closed'; ended = true; story.push('closed'); } }
+      mode = (['ok', 'ok', 'lost', 'lost', 'refuse', 'silent-send', 'odd', 'stumble'] as const)[random(8)]!; story.push(mode); await purchasing.tick().catch(() => undefined);
+      await honest(); if (!random(4)) await answerStaff();
+      if (random(2)) hour();
+    }
+    mode = 'ok'; limit = Infinity;
+    for (let i = 0; i < 6; i++) { hour(); await purchasing.tick(); await honest(); await answerStaff(); }
+    const words = `run ${run}: ${story.join('; ')}`;
+    const needed = ((await sql.query("SELECT coalesce(sum(quantity),0)::int AS n FROM shop_requests WHERE status='open'")).rows[0] as any).n;
+    const live = [...book.values()].filter((l) => l.status === 'on_order'); const total = (some: Line[]) => some.reduce((sum, l) => sum + l.quantity, 0);
+    const known = new Set((await lines()).map((row) => row.ref));
+    for (const [ref, line] of book) if (line.status === 'on_order') assert.ok(known.has(ref), 'on order and forgotten, ' + words);
+    if (!ended) assert.equal(total(live), Math.max(needed, total(live.filter((l) => l.frozen))), words);
+    else assert.ok(total(live) <= Math.max(needed, total(live.filter((l) => l.frozen))), words);
+    // Everybody gives up: what is not ordered is taken back, and nothing raises an alert.
+    await sql.query('DELETE FROM shop_requests'); await purchasing.tick(); await purchasing.tick();
+    assert.ok([...book.values()].every((l) => l.frozen || l.status === 'closed'), 'left on order, ' + words);
+    for (const line of book.values()) if (line.status === 'on_order') line.status = 'arrived';
+    await purchasing.tick(); assert.equal((await lines()).length, 0, words);
+  }
+  clock = start; assert.ok(asked && gone && limited, 'the runs reach all of it');
 });

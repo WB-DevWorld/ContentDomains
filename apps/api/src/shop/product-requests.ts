@@ -157,6 +157,18 @@ export class ProductRequests {
     return { told };
   }
 
+  /** POST /api/admin/shop/requests/ordered: how many of it are ordered, as staff read it in ERPNext, where Matlao cannot tell (M-184). */
+  async ordered(account: ActingAccount, value: unknown) {
+    await requireDuty(this.db, account.identityId, 'shop.orders');
+    const { key, quantity } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    if (typeof key !== 'string') throw new BadRequestException('Choose a request.');
+    if (typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) throw new BadRequestException(`Type the number that ERPNext shows, from 1 to ${MAX_QUANTITY.toLocaleString('en-GB')}.`);
+    if (!(await new Purchasing(this.db, this).ordered(key, quantity))) throw new ConflictException('This number is no longer needed. Open the page again to see where it stands.');
+    await this.db.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+      [randomUUID(), account.identityId, account.accountId, 'shop.request_ordered', account.accountId, JSON.stringify({ quantity })]);
+    return { quantity };
+  }
+
   /**
    * GET /api/shop/demand for the purchasing team: how much is wanted, never by whom. Something
    * typed by a member is left out until staff have read it and set it to "sourcing".

@@ -70,10 +70,13 @@ test("history names staff, the member, or the shop's own system", () => {
 
 test("a request says what to do about it and suggests the answer that fits", () => {
   const topic = (more: object) => ({ productId: null, status: "open" as const, businessPeople: 0, needsAnswer: true, purchasing: null, ...more });
-  const line = (status: string) => ({ status, expectedBy: null, refused: false });
+  const line = (status: string) => ({ reference: "m_1", status, expectedBy: null, refused: false, unsure: false });
   assert.equal(requestWork(topic({})).answer, "sourcing");
   assert.equal(requestWork(topic({ status: "sourcing", purchasing: line("arrived") })).answer, "available");
   assert.equal(requestWork(topic({ purchasing: line("closed") })).answer, "declined");
+  assert.match(requestWork(topic({ purchasing: line("unknown") })).now, /deleted/);
+  assert.match(requestWork(topic({ purchasing: { ...line("arrived"), unsure: true } })).now, /type the number here/);
+  assert.match(requestWork(topic({ status: "sourcing", needsAnswer: false, purchasing: { ...line("on_order"), refused: true } })).now, /ask purchasing why/, "a refusal is never “nothing to do”");
   assert.match(requestWork(topic({ productId: "x", needsAnswer: false })).now, /Nothing to do/);
   assert.equal(Object.keys(ANSWER_EFFECT).length, 3);
 });

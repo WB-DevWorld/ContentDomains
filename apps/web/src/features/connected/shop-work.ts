@@ -90,14 +90,17 @@ const EVENTS: Record<string, string> = { "issue-quote": "Delivery price sent", "
 /** Who did it is said for staff; the member is named, and the rest came from the shop's own system. */
 export const eventWords = (event: OrderEvent, member: string) => (event.action && EVENTS[event.action] || STAGE[event.to ?? ""] || "Changed") + ", " + (event.self ? "by itself" : event.by ?? member);
 
-export type Topic = { productId: string | null; status: "open" | "sourcing"; businessPeople: number; needsAnswer: boolean; purchasing?: { status: string; expectedBy: string | null; refused: boolean } | null };
+export type Topic = { productId: string | null; status: "open" | "sourcing"; businessPeople: number; needsAnswer: boolean; purchasing?: { reference: string; status: string; expectedBy: string | null; refused: boolean; unsure: boolean } | null };
 export type Answer = "sourcing" | "available" | "declined";
 /** What to do about something members ask for, and the answer that then fits. */
 export function requestWork(topic: Topic): { now: string; answer: Answer } {
   const at = topic.purchasing?.status;
+  if (topic.purchasing?.unsure) return { now: "It is ordered, but Matlao can’t tell how many. Look it up in ERPNext and type the number here. Until then nothing more is ordered.", answer: "available" };
+  if (at === "unknown") return { now: "Somebody deleted this at purchasing. Ask them why. If it won’t come, tell people the shop can’t get it.", answer: "declined" };
   if (at === "closed") return { now: "Purchasing closed this without goods. Tell them the shop can’t get it.", answer: "declined" };
   if (topic.needsAnswer && (at === "arrived" || at === "in_stock")) return { now: "The goods are here. Tell them once it can be bought in the shop.", answer: "available" };
   if (topic.needsAnswer) return { now: topic.businessPeople > 0 && topic.productId ? "A business asks about a price or a larger number. Read it and answer." : "Read it and answer.", answer: "sourcing" };
+  if (topic.purchasing?.refused) return { now: "Matlao asks again every hour. If this stays, ask purchasing why, or tell people the shop can’t get it.", answer: "sourcing" };
   if (topic.status === "sourcing") return { now: topic.purchasing ? "Nothing to do until the goods come." : "You are looking for it. Answer again when it can be bought, or when you can’t get it.", answer: "available" };
   return { now: "Nothing to do. Matlao tells them by itself when enough is in stock.", answer: "sourcing" };
 }

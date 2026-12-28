@@ -19,11 +19,14 @@ const ROUND_MS = 45_000;
 const HERE = ['in_stock', 'arrived'];
 /** Nothing more will come of it. */
 const OVER = ['told', 'closed'];
+/** Purchasing does not have it: it never arrived, or somebody deleted it there. */
+const ABSENT = ['new', 'unknown'];
 /** So many lines in a row that the door stumbles over mean that it is the door. */
 const STUMBLES = 3;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-type Row = { ref: string; topic_hash: string; sku: string | null; quantity: number; customers: number; pending_quantity: number | null; pending_customers: number | null; needed_by: string | null;
+type Row = { ref: string; topic_hash: string; sku: string | null; quantity: number;
+  /** 0 while it is not certain which numbers stand there: the answer to a change was lost, or not clear. */ customers: number; pending_quantity: number | null; pending_customers: number | null; needed_by: string | null;
   /** Null while it is not certain which numbers purchasing has: then today's are always said again. */ buying: string | null;
   settled: boolean; status: string; expected_by: string | null; retry_at: Date | string | null };
 type Share = { ref: string; request_id: string; quantity: number; status: string };
@@ -31,9 +34,12 @@ type Share = { ref: string; request_id: string; quantity: number; status: string
 type Held = { waiting: Map<string, number>; away: number };
 type Numbers = { quantity: number; customers: number; neededBy: string | null; buying: string };
 type Done = { sent: number; finished: number; refused: number; stumbled: number };
-export type PurchasingState = { status: string; expectedBy: string | null; refused: boolean };
+/** unsure: it is ordered, only ERPNext knows how many, and somebody has to say so (M-184). reference finds it there. */
+export type PurchasingState = { reference: string; status: string; expectedBy: string | null; refused: boolean; unsure: boolean };
 /** The door refused this one line, whatever it does with others. */
 class Refused extends Error {}
+/** An answer that does not say whether it was taken. */
+class Unclear extends Refused {}
 /** The door failed on this one line; the next may do better. */
 class Stumbled extends Refused {}
 /** The door cannot be used at all just now: closed, a wrong login or no answer. */
@@ -43,6 +49,11 @@ export class PurchasingDown extends Error { override name = 'PurchasingDown'; }
 function trouble(name: 'PurchasingSettingsUnreadable' | 'LineNobodyWantsNotTakenBack', message: string) {
   const error = new Error(message); error.name = name; return error;
 }
+
+/** Ordered in a number that Matlao cannot tell. Purchasing's answer "ordered" names none, so a person reads it there. */
+const unsure = (row: Row) => row.settled && row.customers === 0 && ![...OVER, ...ABSENT].includes(row.status);
+/** The same for a query, of the line `l`. */
+export const UNSURE_SQL = "(l.settled AND l.customers=0 AND l.status NOT IN ('told','closed','new','unknown'))";
 
 export const topicHash = (topic: string) => createHash('sha256').update(topic).digest('hex');
 const COLUMNS = 'ref,topic_hash,sku,quantity,customers,pending_quantity,pending_customers,needed_by::text AS needed_by,buying,settled,status,expected_by::text AS expected_by,retry_at';
@@ -99,13 +110,34 @@ export class Purchasing {
   async states(topics: string[]): Promise<Map<string, PurchasingState>> {
     const names = new Map(topics.map((topic) => [topicHash(topic), topic]));
     const rows = names.size ? await this.db.query<Row>(`SELECT DISTINCT ON (topic_hash) ${COLUMNS} FROM shop_purchasing_lines WHERE topic_hash=ANY($1::text[]) ORDER BY topic_hash,created_at DESC,ref`, [[...names.keys()]]) : { rows: [] };
-    return new Map(rows.rows.map((row) => [names.get(row.topic_hash)!, { status: row.status, expectedBy: row.expected_by, refused: row.retry_at !== null }]));
+    return new Map(rows.rows.map((row) => [names.get(row.topic_hash)!, { reference: row.ref, status: row.status, expectedBy: row.expected_by, refused: row.retry_at !== null, unsure: unsure(row) }]));
+  }
+
+  /** Staff read in ERPNext how many are ordered. Whom they are for is worked out again: first those it was for. False when nobody needs to know any more. */
+  async ordered(topic: string, quantity: number): Promise<boolean> {
+    return this.db.transaction(async (client) => {
+      const { rows: [row] } = await client.query<{ ref: string }>(`SELECT l.ref FROM shop_purchasing_lines l WHERE l.topic_hash=$1 AND ${UNSURE_SQL} ORDER BY l.created_at DESC,l.ref LIMIT 1 FOR UPDATE`, [topicHash(topic)]);
+      if (!row) return false;
+      const people = await client.query<{ id: string; wants: number }>(`SELECT r.id,CASE WHEN r.status='available' THEN s.quantity ELSE greatest(0,r.quantity-(SELECT coalesce(sum(o.quantity),0) FROM shop_purchasing_shares o JOIN shop_purchasing_lines l ON l.ref=o.ref AND l.settled WHERE o.request_id=r.id AND o.ref<>$1)) END::int AS wants
+        FROM shop_requests r LEFT JOIN shop_purchasing_shares s ON s.request_id=r.id AND s.ref=$1
+        WHERE r.topic=$2 AND (r.status IN ('open','sourcing') OR (r.status='available' AND s.ref IS NOT NULL)) ORDER BY s.ref IS NULL,r.created_at,r.id`, [row.ref, topic]);
+      await client.query('DELETE FROM shop_purchasing_shares WHERE ref=$1', [row.ref]);
+      let left = quantity; let covered = 0;
+      for (const person of people.rows) {
+        const share = Math.min(left, Number(person.wants));
+        if (share <= 0) continue;
+        left -= share; covered += 1;
+        await client.query('INSERT INTO shop_purchasing_shares(ref,request_id,quantity) VALUES($1,$2,$3)', [row.ref, person.id, share]);
+      }
+      await client.query('UPDATE shop_purchasing_lines SET quantity=$2,customers=$3,updated_at=now() WHERE ref=$1', [row.ref, quantity, Math.max(1, covered)]);
+      return true;
+    });
   }
 
   /** Members who could buy it have used up their part of what was ordered, so nobody else is given it. */
   private async useUp() {
     await this.db.query(`WITH served AS (DELETE FROM shop_purchasing_shares s USING shop_requests r, shop_purchasing_lines l
-        WHERE r.id=s.request_id AND l.ref=s.ref AND l.settled AND r.status='available' RETURNING s.ref,s.quantity)
+        WHERE r.id=s.request_id AND l.ref=s.ref AND l.settled AND l.customers>0 AND r.status='available' RETURNING s.ref,s.quantity)
       UPDATE shop_purchasing_lines l SET quantity=greatest(0,l.quantity-u.quantity),updated_at=now() FROM (SELECT ref,sum(quantity)::int AS quantity FROM served GROUP BY ref) u WHERE l.ref=u.ref`);
   }
 
@@ -116,15 +148,35 @@ export class Purchasing {
       const answer = await this.call('GET', 'statuses', { request_ids: JSON.stringify(part.map((row) => row.ref)) });
       for (const row of part) {
         const found = answer[row.ref] as { status?: unknown; expected_by?: unknown } | undefined;
-        // Left out: purchasing does not have it, because it never arrived or because somebody deleted it.
-        if (!found && row.quantity === 0 && !row.settled) continue;
+        // Left out: purchasing does not have it. Either it never arrived, or somebody deleted it there.
+        if (!found && row.status === 'new' && !row.settled) continue;
         const status = found ? found.status : 'unknown';
         if (typeof status !== 'string' || !/^[a-z_]{1,30}$/.test(status)) continue;
         const expected = typeof found?.expected_by === 'string' && DAY.test(found.expected_by) ? found.expected_by : null;
         if (status === row.status && expected === row.expected_by) continue;
-        await this.db.query('UPDATE shop_purchasing_lines SET status=$2,expected_by=$3::date,settled=settled OR $4,updated_at=now() WHERE ref=$1', [row.ref, status, expected, OVER.includes(status)]);
+        // It was not there and now it is: what was sent last has arrived and only its answer was lost. Nothing has to be repeated.
+        const arrived = !row.settled && ABSENT.includes(row.status) && !ABSENT.includes(status);
+        await this.db.transaction(async (client) => {
+          if (arrived && row.pending_quantity !== null) await this.take(client, row.ref);
+          // Finished or deleted there: an earlier refusal no longer matters.
+          await client.query(`UPDATE shop_purchasing_lines SET status=$2,expected_by=$3::date,settled=settled OR $4,retry_at=CASE WHEN $5 THEN NULL ELSE retry_at END${arrived && row.pending_quantity === null ? ',customers=0,buying=NULL' : ''},updated_at=now() WHERE ref=$1`,
+            [row.ref, status, expected, OVER.includes(status), arrived || status === 'unknown' || OVER.includes(status)]);
+        });
       }
     }
+  }
+
+  /** What was sent last is what purchasing has. */
+  private async take(client: Pick<SqlClient, 'query'>, ref: string) {
+    await client.query('UPDATE shop_purchasing_shares SET quantity=pending WHERE ref=$1 AND pending IS NOT NULL', [ref]);
+    await this.drop(client, ref);
+    await client.query('UPDATE shop_purchasing_lines SET quantity=pending_quantity,customers=pending_customers,pending_quantity=NULL,pending_customers=NULL WHERE ref=$1', [ref]);
+  }
+
+  /** Forgets whom the last number was for, once it is taken or cannot be any more. */
+  private async drop(client: Pick<SqlClient, 'query'>, ref: string) {
+    await client.query('DELETE FROM shop_purchasing_shares WHERE ref=$1 AND quantity=0', [ref]);
+    await client.query('UPDATE shop_purchasing_shares SET pending=NULL WHERE ref=$1', [ref]);
   }
 
   private async settle(hash: string, topic: Demand | null, rows: Row[], held: Map<string, Held>, done: Done) {
@@ -132,12 +184,12 @@ export class Purchasing {
     const open = rows.find((row) => !row.settled);
     // An answer that was lost: exactly the same is said again, so both sides know what stands.
     if (open && open.pending_quantity !== null && wishes.length) {
-      await this.each(open, done, () => this.send(open, topic!.title, done));
+      await this.each(open, done, () => this.send(open, topic!.title, done, true));
       // What it covers now is read afresh in the next round.
       return;
     }
     const covered = (id: string) => rows.filter((row) => row.settled).reduce((total, row) => total + (held.get(row.ref)!.waiting.get(id) ?? 0), 0);
-    const coming = rows.filter((line) => line.settled && !HERE.includes(line.status) && !OVER.includes(line.status) && line.status !== 'unknown');
+    const coming = rows.filter((line) => line.settled && !unsure(line) && !HERE.includes(line.status) && !OVER.includes(line.status) && line.status !== 'unknown');
     // Nobody holds more of what is on the way than they still want.
     for (const wish of wishes) for (const row of coming) {
       const shares = held.get(row.ref)!.waiting;
@@ -160,11 +212,18 @@ export class Purchasing {
     }
     // Everybody a line was for has been told or has given up.
     for (const row of rows.filter((line) => line.settled && !held.get(line.ref)!.waiting.size)) await this.each(row, done, () => this.finish(row, done));
+    // Nothing more is asked for until staff have said how many are ordered: it could be bought twice.
+    if (rows.some(unsure)) return;
 
     const needs = wishes.filter((wish) => wish.fresh || (open && held.get(open.ref)!.waiting.has(wish.id))).map((wish) => ({ wish, quantity: wish.quantity - covered(wish.id) })).filter((need) => need.quantity > 0);
     if (!needs.length) {
       // A changed number whose answer was lost is cleared up before the line is taken back.
-      if (open) await this.each(open, done, () => (open.pending_quantity !== null && open.quantity > 0 ? this.send(open, topic?.title ?? '', done) : this.finish(open, done)));
+      if (open) await this.each(open, done, async () => {
+        if (open.pending_quantity !== null && !ABSENT.includes(open.status)) return this.send(open, topic?.title ?? '', done, true);
+        // It is for nobody from now on. If the answer is lost, "closed" then reads as taken back, not as purchasing's no to them.
+        if (wishes.length) await this.db.query('DELETE FROM shop_purchasing_shares WHERE ref=$1 AND request_id=ANY($2::uuid[])', [open.ref, wishes.map((wish) => wish.id)]);
+        return this.finish(open, done);
+      });
       return;
     }
     const wanted: Numbers = { quantity: Math.min(MOST, needs.reduce((total, need) => total + need.quantity, 0)), customers: needs.length,
@@ -188,33 +247,29 @@ export class Purchasing {
     if (line) await this.each(line, done, () => this.send(line, topic!.title, done));
   }
 
-  /** Says what is written down as pending, and records which of its numbers purchasing now has. */
-  private async send(row: Row, title: string, done: Done) {
+  /** Says what is written down as pending, and records which of its numbers purchasing now has. repeated: it may have arrived before. */
+  private async send(row: Row, title: string, done: Done, repeated = false) {
     let answer: Record<string, unknown>;
     try { answer = await this.call('POST', 'receive', { request_id: row.ref, ...(row.sku ? { sku: row.sku, missing: 'sold_out' } : { asked_for: title.slice(0, 1000) || NOT_WANTED, missing: 'unknown' }),
       quantity: row.pending_quantity, customers: row.pending_customers, needed_by: row.needed_by ?? '', buying_as: row.buying!.split(',') });
-      if (answer.received !== true) throw new Refused('not received');
+      if (answer.received !== true) throw new Unclear('not received');
     } catch (error) {
-      // Refused in so many words: these numbers are not repeated. They may still have arrived the time before, when
-      // the answer was lost, so nothing counts as in step until purchasing has taken today's numbers or the line back.
-      // A first number that purchasing shows it has did arrive, so it stays written down and is repeated: it is the only one known.
-      const arrived = row.quantity === 0 && !['new', 'unknown'].includes(row.status);
-      if (error instanceof Refused && !(error instanceof Stumbled) && !arrived) await this.db.transaction(async (client: SqlClient) => {
+      // Refused in so many words: these numbers are not repeated, and today's are said after the wait. If they may
+      // have arrived the time before, when the answer was lost, nobody knows which numbers stand until then.
+      const doubt = (repeated || error instanceof Unclear) && !ABSENT.includes(row.status);
+      if (error instanceof Refused && !(error instanceof Stumbled)) await this.db.transaction(async (client: SqlClient) => {
         await client.query('UPDATE shop_purchasing_shares SET pending=NULL WHERE ref=$1', [row.ref]);
-        await client.query('UPDATE shop_purchasing_lines SET pending_quantity=NULL,pending_customers=NULL,buying=NULL WHERE ref=$1', [row.ref]);
+        await client.query(`UPDATE shop_purchasing_lines SET pending_quantity=NULL,pending_customers=NULL,buying=NULL${doubt ? ',customers=0' : ''} WHERE ref=$1`, [row.ref]);
       });
       throw error;
     }
     const settled = answer.changed === false;
-    // Ordered or finished: it keeps the numbers it had, and a new line asks for the rest. Without
-    // earlier numbers the pending ones arrived the first time and only their answer was lost.
-    const accepted = !settled || row.quantity === 0;
+    // Ordered or finished: it keeps the numbers it had, and a new line asks for the rest. If it was not there a
+    // moment ago, what was sent arrived. If this was a repeat, the change may have been taken before the order.
+    const accepted = !settled || ABSENT.includes(row.status);
     await this.db.transaction(async (client: SqlClient) => {
-      if (accepted) await client.query('UPDATE shop_purchasing_shares SET quantity=pending WHERE ref=$1 AND pending IS NOT NULL', [row.ref]);
-      await client.query('DELETE FROM shop_purchasing_shares WHERE ref=$1 AND quantity=0', [row.ref]);
-      await client.query('UPDATE shop_purchasing_shares SET pending=NULL WHERE ref=$1', [row.ref]);
-      await client.query(`UPDATE shop_purchasing_lines SET ${accepted ? 'quantity=pending_quantity,customers=pending_customers,' : ''}pending_quantity=NULL,pending_customers=NULL,settled=$2,
-        status=CASE WHEN status IN ('new','unknown') THEN 'waiting' ELSE status END,retry_at=NULL,updated_at=now() WHERE ref=$1`, [row.ref, settled]);
+      if (accepted) await this.take(client, row.ref); else await this.drop(client, row.ref);
+      await client.query(`UPDATE shop_purchasing_lines SET pending_quantity=NULL,pending_customers=NULL,settled=$2,status=CASE WHEN status IN ('new','unknown') THEN 'waiting' ELSE status END,retry_at=NULL${!accepted && repeated ? ',customers=0' : ''},updated_at=now() WHERE ref=$1`, [row.ref, settled]);
     });
     if (accepted) done.sent += 1;
   }
@@ -231,13 +286,15 @@ export class Purchasing {
         let answer: Record<string, unknown>;
         try { answer = await this.call('POST', 'receive', { request_id: row.ref, quantity: 0 }); } catch (error) {
           // Purchasing does not have it: the first send did not arrive, or somebody deleted it there.
-          if (!(error instanceof Refused) || error instanceof Stumbled || !['new', 'unknown'].includes(row.status)) throw error;
+          if (!(error instanceof Refused) || error instanceof Stumbled || !ABSENT.includes(row.status)) throw error;
           answer = { received: true, changed: true };
         }
         if (answer.received !== true) throw new Refused('not received');
         if (answer.changed === false && answer.why !== 'finished') {
-          await this.db.query('DELETE FROM shop_purchasing_shares WHERE ref=$1 AND quantity=0', [row.ref]);
-          await this.db.query('UPDATE shop_purchasing_lines SET settled=true,quantity=CASE WHEN quantity=0 THEN coalesce(pending_quantity,0) ELSE quantity END,pending_quantity=NULL,pending_customers=NULL,retry_at=NULL,updated_at=now() WHERE ref=$1', [row.ref]);
+          await this.db.transaction(async (client) => {
+            if (row.pending_quantity !== null) await this.take(client, row.ref); else await this.drop(client, row.ref);
+            await client.query("UPDATE shop_purchasing_lines SET settled=true,status=CASE WHEN status IN ('new','unknown') THEN 'waiting' ELSE status END,retry_at=NULL,updated_at=now() WHERE ref=$1", [row.ref]);
+          });
           return;
         }
       }
@@ -251,7 +308,11 @@ export class Purchasing {
   /** One refused line waits an hour and never stops the others. */
   private async each(row: Row, done: Done, work: () => Promise<void>) {
     if (!this.due(row)) return;
-    try { await work(); done.stumbled = 0; } catch (error) {
+    try {
+      await work(); done.stumbled = 0;
+      // It went well, or there is nothing left to do: an old refusal no longer counts.
+      if (row.retry_at) await this.db.query('UPDATE shop_purchasing_lines SET retry_at=NULL WHERE ref=$1', [row.ref]);
+    } catch (error) {
       if (!(error instanceof Refused)) throw error;
       done.refused += 1;
       await this.db.query('UPDATE shop_purchasing_lines SET retry_at=$2,updated_at=now() WHERE ref=$1', [row.ref, new Date(this.now() + RETRY_MS).toISOString()]);
