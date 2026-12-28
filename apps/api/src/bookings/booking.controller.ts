@@ -15,7 +15,7 @@ export class BookingController {
   options(@Query('ids') ids: unknown) { return this.bookings.options(ids); }
 
   @Get('bookings/link/:sellerId')
-  link(@Param('sellerId') sellerId: string, @Query('key') key: unknown) { return this.bookings.sellerLink(sellerId, key); }
+  link(@Param('sellerId') sellerId: string, @Query('key') key: unknown, @Query('offering') offering: unknown) { return this.bookings.sellerLink(sellerId, key, offering); }
 
   /** Booking on a stylist's page (M-202): fees and next free times of all their services in one read. Public. */
   @Get('bookings/sellers/:sellerId')

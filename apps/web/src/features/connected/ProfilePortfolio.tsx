@@ -184,6 +184,9 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
   const offerings = useResource<Page<Offering>>(profileOfferingsPath(accountId), viewerScope(session));
   const booking = useResource<BookingPage>(profileBookingPath(accountId), viewerScope(session));
   const reviews = useResource<SellerReviewList>(profileReviewsPath(accountId), viewerScope(session));
+  // Only the first opening waits for them: "Try again" on one part must not take the page away.
+  const opened = useRef("");
+  useEffect(() => { if (!offerings.loading) opened.current = accountId; }, [offerings.loading, accountId]);
   // A client who came by the maker's own link (/people/…/?book=<key>) books by it too.
   const makerKey = linkKeyOf(useSearchParams().get("book"));
   useEffect(() => { if (makerKey) rememberLinkKey(accountId, makerKey); }, [accountId, makerKey]);
@@ -221,7 +224,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
   if (result.error) return <Problem message={result.error} retry={result.reload} />;
   if (!profile) return null;
   if (profile.deactivated) return <DeactivatedProfile notice={profile.deactivated} />;
-  if (offerings.loading && !offerings.data) return <Loading text="Opening the profile…" />;
+  if (offerings.loading && !offerings.data && opened.current !== accountId) return <Loading text="Opening the profile…" />;
   const collections = [...profile.collections, ...more];
   const offered = (offerings.data?.items ?? []).filter(item => item.status === "active");
   // Someone who offers something leads with looks and prices; everyone else with their collections.

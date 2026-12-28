@@ -105,6 +105,7 @@ export function ShareProfile({ account, linkKey }: { account: PublicProfile["acc
 export function ShareYourPage({ profile, booking, hasService }: { profile: PublicProfile; booking: BookingPage | null; hasService: boolean }) {
   const { canShare, copy, share, feedback } = useShare(profile.account, booking?.linkKey ?? null);
   const bookable = Object.keys(booking?.services ?? {}).length > 0;
+  const showsTimes = bookable && Boolean(booking?.hoursSet) && !booking?.paused;
   if (!profile.postCount) return <aside className="mp-share-card" aria-labelledby="mp-share">
     <h2 id="mp-share">Your page for clients</h2>
     <p>It opens to everyone once you publish your first look.</p>
@@ -112,14 +113,16 @@ export function ShareYourPage({ profile, booking, hasService }: { profile: Publi
   </aside>;
   return <aside className="mp-share-card" aria-labelledby="mp-share">
     <h2 id="mp-share">Your page for clients</h2>
-    <p>Send clients this page, or add its link to your WhatsApp or Instagram profile. They see your looks, prices and reviews{booking?.hoursSet && bookable ? ", and your next free times" : ""}.{booking?.linkKey ? " Clients who book from your link never cost you a Matlao fee." : ""}</p>
+    <p>Send clients this page, or add its link to your WhatsApp or Instagram profile. They see your looks, prices and reviews{showsTimes ? ", and your next free times" : ""}.{booking?.linkKey ? " Clients who book from your link never cost you a Matlao fee." : ""}</p>
     <div className="mp-share-buttons">
       {canShare && <button type="button" className="ct-button" onClick={() => void share()}>Share your page</button>}
       <button type="button" className={"ct-button" + (canShare ? " ct-button-soft" : "")} onClick={() => void copy()}>Copy link</button>
     </div>
     {feedback}
-    {booking && hasService && !(bookable && booking.hoursSet) && <p className="mp-missing"><Icon name="info" size={16} /><span>{bookable
-      ? <>Clients can book, but see no free times yet. <Link href="/bookings/?tab=setup">Set your opening hours</Link></>
+    {booking && hasService && !showsTimes && <p className="mp-missing"><Icon name="info" size={16} /><span>{booking.paused
+      ? <>New bookings are paused until you pay what you owe Matlao. <Link href="/bookings/?tab=setup">See what you owe</Link></>
+      : bookable && booking.hoursPlan ? <>Clients can book any time you are not booked. Showing your next free times is part of {booking.hoursPlan}. <Link href="/plans/">See plans</Link></>
+      : bookable ? <>Clients can book, but see no free times yet. <Link href="/bookings/?tab=setup">Set your opening hours</Link></>
       : <>Clients can only send an enquiry for now. <Link href="/bookings/?tab=setup">Take bookings</Link></>}</span></p>}
   </aside>;
 }

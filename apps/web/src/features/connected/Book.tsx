@@ -33,7 +33,7 @@ export default function Book() {
   const sellerId = params.get("seller") ?? "";
   const key = params.get("key") ?? "";
   const byLink = Boolean(sellerId && key);
-  const link = useResource<LinkView>(byLink ? "/api/bookings/link/" + encodeURIComponent(sellerId) + "?key=" + encodeURIComponent(key) : null, "public");
+  const link = useResource<LinkView>(byLink ? "/api/bookings/link/" + encodeURIComponent(sellerId) + "?key=" + encodeURIComponent(key) + (offeringId ? "&offering=" + encodeURIComponent(offeringId) : "") : null, "public");
   // A maker's page names the service too (M-202): when its link is no longer valid, the service is booked as usual.
   const viaLink = byLink && !(offeringId && /not valid/i.test(link.error));
   const offering = useResource<{ offering: Offering }>(!viaLink && offeringId ? "/api/offerings/" + encodeURIComponent(offeringId) : null, "public");
@@ -54,7 +54,7 @@ export default function Book() {
     sellerName = o.owner.displayName; rules = options.data.rules;
     if (fees) choices = [{ offeringId: o.id, name: o.name, sellerName, price: o.price ?? null, durationMinutes: o.durationMinutes ?? null, ...fees }];
   }
-  const chosen = choices.find(c => c.offeringId === picked) ?? (choices.length === 1 ? choices[0] : undefined);
+  const chosen = choices.find(c => c.offeringId === picked) ?? (choices.length === 1 && (!offeringId || choices[0].offeringId === offeringId) ? choices[0] : undefined);
   return <div className="ct-page mb-page bk-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Book</span><h1>{chosen ? chosen.name : `Book with ${sellerName}`}</h1><p>With {sellerName}. Pay the booking fee now to hold your time.</p></div></header>
     {!choices.length ? <section className="mb-card"><p>This service takes enquiries only for now.</p>{!viaLink && <Link className="ct-button ct-button-soft" href={"/profile/?id=" + encodeURIComponent(offering.data!.offering.owner.id) + "#products"}>Send an enquiry</Link>}</section>
