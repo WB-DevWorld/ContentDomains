@@ -158,7 +158,10 @@ test('money a member gave up stays given up after an older backup is put back (M
   assert.equal((await purgeDueAccounts(db)).length, 2);
   await new RemovalKeeper(db, store).tick();
   assert.ok([...objects.values()].join('').includes('"givesUpCredit":true'));
-  assert.equal([...objects.values()].join('').includes('2500'), false, 'the files never say how much');
+  // By field, not by looking for the digits: ids and times hold any four digits now and then.
+  const notes = [...objects.values()].flatMap(text => JSON.parse(text).removals).filter((item: any) => item.kind === 'account_deletion');
+  assert.ok(notes.length > 0);
+  for (const note of notes) assert.deepEqual(Object.keys(note.detail).filter(key => !['requestedAt', 'dueAt'].includes(key)), note.subject === kept.accountId ? [] : ['givesUpCredit'], 'the files never say how much');
 
   for (const copy of [beforeRequest, beforeDeletion]) {
     // It already happened, so the setting of today does not bring the money back.
