@@ -11,7 +11,8 @@ import { escapeHtml, type MailSender } from '../mailer.js';
 // - anyone can write: a member is answered in Matlao, a visitor leaves an email to answer;
 // - every message gets a reference (MT-XXXXXX) to quote, shown at once and kept in "Your messages";
 // - staff with a review or admin role answer from Admin > Contact, higher plans first (owner,
-//   21 Dec 2026: "the higher the plans the faster the response should be"); a member's answer also
+//   21 Dec 2026: "the higher the plans the faster the response should be"), after waiting safety
+//   messages, which come first whatever the plan (M-215); a member's answer also
 //   arrives in Activity > Updates, and a visitor's is emailed by the worker (M-146);
 // - messages leave with the account and are deleted 24 months after they were handled.
 
@@ -120,7 +121,8 @@ export class ContactService {
   /**
    * GET /api/admin/contact?status=open|answered|closed|all&sort=plan|date&who=all|first|returning&offset=N.
    * Owner, 21 Dec 2026: higher plans are answered faster, so "plan" (the default) puts Ultra
-   * first and visitors last; every sort shows the oldest message first within its group.
+   * first and visitors last, after safety messages that still wait (M-215: danger is no matter
+   * of the plan). "date" is strictly oldest first; "plan" is oldest first within each group.
    * "first" is a member's or visitor's first message to Matlao; "returning" has written before.
    */
   async inbox(account: AccountContext, statusValue?: string, sortValue?: string, whoValue?: string, offsetValue?: string) {
@@ -129,7 +131,7 @@ export class ContactService {
     const sort: Sort = (SORTS as readonly unknown[]).includes(sortValue) ? sortValue as Sort : 'plan';
     const who: Who = (WHO as readonly unknown[]).includes(whoValue) ? whoValue as Who : 'all';
     const offset = Math.min(Math.max(Number.parseInt(offsetValue ?? '0', 10) || 0, 0), 100000);
-    const rank = `CASE a.plan WHEN 'Ultra' THEN 6 WHEN 'Max' THEN 5 WHEN 'Pro' THEN 4 WHEN 'Plus' THEN 3 WHEN 'Basic' THEN 2 WHEN 'Free' THEN 1 ELSE 0 END`;
+    const rank = `CASE WHEN m.status='open' AND m.topic='safety' THEN 7 ELSE CASE a.plan WHEN 'Ultra' THEN 6 WHEN 'Max' THEN 5 WHEN 'Pro' THEN 4 WHEN 'Plus' THEN 3 WHEN 'Basic' THEN 2 WHEN 'Free' THEN 1 ELSE 0 END END`;
     const earlier = `(SELECT count(*) FROM contact_messages o WHERE o.created_at < m.created_at AND
       ((m.account_id IS NOT NULL AND o.account_id=m.account_id) OR (m.account_id IS NULL AND o.account_id IS NULL AND o.email=m.email)))`;
     const rows = (await this.db.query<Row & { member: string | null; member_email: string | null; handler: string | null;
@@ -279,6 +281,13 @@ export async function pruneContactMessages(db: Pick<SqlClient, 'query'>, limit =
        WHERE coalesce(handled_at, created_at) < now() - make_interval(months => $1::int) AND status<>'open' LIMIT $2::int)`,
     [KEEP_MONTHS, limit]);
   return result.rowCount ?? 0;
+}
+
+/** Messages that wait for an answer, for the Overview's counts (M-215); "safety" is part of "total". */
+export async function contactWork(client: Pick<SqlClient, 'query'>): Promise<{ safety: number; total: number }> {
+  const row = (await client.query<{ safety: number; total: number }>(
+    "SELECT count(*) FILTER (WHERE topic='safety')::int AS safety, count(*)::int AS total FROM contact_messages WHERE status='open'")).rows[0];
+  return { safety: Number(row?.safety ?? 0), total: Number(row?.total ?? 0) };
 }
 
 /** Admins and moderators answer; account managers do not see members' messages. */

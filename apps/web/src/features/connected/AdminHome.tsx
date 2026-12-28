@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { hasDuty, visibleGroups } from "./admin-sections";
+import { hasQueue, visibleGroups } from "./admin-sections";
 import { TASKS, ordersPath, type ShopTask } from "./shop-work";
 import { useAdminSummary, type AdminSummary } from "./AdminNav";
 import { AccountRequired, useSession } from "./session";
@@ -15,9 +15,13 @@ export default function AdminHome() {
 const ORDERS = Object.fromEntries(Object.entries(TASKS).map(([task, label]) => [task, label.charAt(0).toLowerCase() + label.slice(1)])) as Record<ShopTask, string>;
 type Queue = { href: string; label: string; count: number };
 function queues(summary: AdminSummary): Queue[] {
-  const { review: r, moderation, shop } = summary;
+  const { review: r, moderation, contact, bookings, shop } = summary;
   return [
+    // Somebody may be in danger, so these stand above everything else (M-215).
+    ...(contact ? [{ href: "/admin/contact/", label: "Safety messages to answer", count: contact.safety }] : []),
     ...(shop ? [...Object.entries(shop.orders).map(([task, count]) => ({ href: ordersPath({ show: task }), label: task === "momo" ? "Orders: MoMo payment to check" : "Orders: " + ORDERS[task as ShopTask], count })), { href: "/admin/shop/requests/", label: "Things members ask the shop for", count: shop.requests }] : []),
+    ...(bookings ? [{ href: "/admin/bookings/", label: "Bookings: reports, payments and refunds", count: bookings.total }] : []),
+    ...(contact ? [{ href: "/admin/contact/", label: contact.safety ? "Other messages to answer" : "Messages to answer", count: contact.total - contact.safety }] : []),
     ...(!r || !moderation ? [] : [
     { href: "/review-queue/", label: "Posts to review", count: r.posts },
     { href: "/review-queue/", label: "Post reports", count: r.reports },
@@ -35,7 +39,7 @@ function Home() {
   const groups = visibleGroups(session);
   const { data: summary } = useAdminSummary();
   if (!groups.length) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
-  const review = !!session?.capabilities.editorialReview || hasDuty(session, "shop.orders");
+  const review = hasQueue(session);
   const waiting = summary ? queues(summary).filter(queue => queue.count > 0) : [];
   return <div className="ct-page ct-admin-home">
     <header className="ct-heading"><div><span className="ct-eyebrow">Matlao staff</span><h1>Admin</h1><p>Start with what needs a decision. Everything else is grouped below and in the menu.</p></div></header>

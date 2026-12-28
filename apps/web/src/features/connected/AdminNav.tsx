@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ScrollRow } from "../../components/ScrollRow";
-import { ADMIN_HOME, currentPage, hasDuty, isAdminPath, visibleGroups, type AdminGroup, type AdminPage } from "./admin-sections";
+import { ADMIN_HOME, currentPage, hasQueue, isAdminPath, visibleGroups, type AdminGroup, type AdminPage } from "./admin-sections";
 import { useResource } from "./resource";
 import type { ShopTask } from "./shop-work";
 import { useSession } from "./session";
@@ -19,6 +19,9 @@ export { ADMIN_PATHS, isAdminPath } from "./admin-sections";
 export type AdminSummary = {
   review: { posts: number; reports: number; places: number; articles: number; services: number; appeals: number; total: number } | null;
   moderation: { total: number } | null;
+  /** Messages from Contact Matlao that wait for an answer; safety is part of the total. */
+  contact: { safety: number; total: number } | null;
+  bookings: { total: number } | null;
   shop: { orders: Record<ShopTask, number>; requests: number; total: number } | null;
 };
 type SummaryState = { data: AdminSummary | null; reload: () => void };
@@ -32,7 +35,7 @@ export function AdminFrame({ children }: { children: ReactNode }) {
   const { session } = useSession();
   const groups = visibleGroups(session);
   const inAdmin = isAdminPath(pathname) && groups.length > 0;
-  const counted = inAdmin && (!!session?.capabilities.editorialReview || hasDuty(session, "shop.orders"));
+  const counted = inAdmin && hasQueue(session);
   const summary = useResource<AdminSummary>(counted ? "/api/admin/summary" : null, session?.user.id ?? "public");
   // Refresh the counts when staff move between admin pages, so a cleared queue updates.
   const { reload } = summary;
@@ -50,7 +53,7 @@ export function AdminFrame({ children }: { children: ReactNode }) {
 function countFor(page: AdminPage, summary: AdminSummary | null) {
   if (!summary || !page.count) return 0;
   // Requests for another review are answered on the Moderation page, so they count there.
-  if (page.count === "shop") return summary.shop?.total ?? 0;
+  if (page.count === "shop" || page.count === "contact" || page.count === "bookings") return summary[page.count]?.total ?? 0;
   const { review, moderation } = summary;
   if (!review || !moderation) return 0;
   return page.count === "review" ? review.total - review.appeals : moderation.total + review.appeals;

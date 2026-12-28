@@ -2673,3 +2673,13 @@ The owner asked for everything that does not need them to be finished. These are
 - **Considered and not chosen:** a separate shop-window address with its own settings (one more thing to keep up to date), a full calendar (much more reading for a phone, and it shows how busy a maker is), and a link without the key (a maker would then pay a fee for a client they brought).
 - **Found by the independent review of the first version and repaired:** working out the times for a salon with a hundred services could hold up the whole API for up to a second; the seller's clock and the number of busy people are now worked out once for the page, and a test holds the quick answer to the one booking gives. The other points were the nearly closed first time, the viewer's own booking, a service left out of a long link list, and a card that promised times to a paused maker.
 - **Not in it:** a printable code, own colours or cover for the page, and free times for sellers without opening hours.
+
+## M-215 · 28 December 2026 · Everything that waits for staff is on the Overview, and danger comes first
+
+**Authority:** the owner's launch mandate of 28 December 2026 (build what the opening needs). How is the agent's choice and open to change.
+
+- **How it was found:** the staff guides were written against the code of the staff pages. Three things did not lead staff to work that waits.
+- **The Overview** counted posts, reports and orders, not messages to Matlao and not bookings. It could say "All clear" while a member waited for an answer or a refund. Both are counted now, in the same single request. Finance staff, who look after refunds, get a count of their own.
+- **Contact** sorted by plan only. This **narrows the owner's rule of 21 December** ("the higher the plans the faster the response should be"): a waiting message under "Safety, or someone breaking the rules" now comes before every plan, the oldest first. All other messages keep the owner's order. "Oldest first" stays exactly that.
+- **Bookings:** a refund that Paystack could not pay out was marked for staff but missing from "Needs a decision". One rule in the server now says which bookings wait, for the page and for the count.
+- **Not in it:** no notice is sent to staff about a new message. Shop staff still cannot open Contact; that changes a permission and is asked of the owner separately.

@@ -3,6 +3,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { createHmac, randomUUID } from 'node:crypto';
+import { AdminService } from '../dist/admin/admin.service.js';
 import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { BillingService } from '../dist/billing/billing.service.js';
@@ -626,6 +627,30 @@ test('refund.needs-attention: listed first for staff with a note to use Paystack
   const view: any = await live.adminView(staff);
   assert.equal(view.bookings[0].id, id);
   assert.match(view.bookings[0].refundNote, /Retry Refund/);
+  assert.equal(view.bookings[0].needsStaff, true, 'M-215: the page shows it under Needs a decision');
+});
+
+test('M-215: the Overview counts exactly the bookings the page puts under Needs a decision', async () => {
+  const overview: any = new AdminService(database);
+  const { id } = await paidLive(await payingClient('Counted Client'));
+  const count = async () => (await overview.attentionSummary(staff)).bookings.total;
+  const flagged = async () => (await live.adminView(staff) as any).bookings.find((b: any) => b.id === id).needsStaff;
+  const quiet = await count();
+  assert.equal(await flagged(), false);
+  for (const [status, refund, waits] of [['disputed', 'none', 1], ['needs_review', 'none', 1], ['declined', 'due', 1], ['declined', 'failed', 1],
+    ['declined', 'requesting', 0], ['declined', 'requested', 0], ['declined', 'refunded', 0]] as const) {
+    await sql.query('UPDATE bookings SET status=$2,refund_status=$3,refund_note=NULL WHERE id=$1', [id, status, refund]);
+    assert.deepEqual([await count(), await flagged()], [quiet + waits, waits === 1], `${status}, refund ${refund}`);
+  }
+  assert.equal((await live.adminView(staff) as any).bookings.filter((b: any) => b.needsStaff).length, quiet);
+  // Finance decides nothing in review or messages, so those stay closed to them.
+  const finance = clients[6];
+  await assert.rejects(overview.attentionSummary(finance), { status: 403 });
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'finance')", [finance.identityId]);
+  assert.deepEqual(await overview.attentionSummary(finance), { review: null, moderation: null, contact: null, bookings: { total: quiet }, shop: null });
+  await sql.query("UPDATE staff_roles SET role='shop' WHERE identity_id=$1", [finance.identityId]);
+  assert.equal((await overview.attentionSummary(finance)).bookings, null, 'shop staff do not see bookings');
+  await sql.query('DELETE FROM staff_roles WHERE identity_id=$1', [finance.identityId]);
 });
 
 

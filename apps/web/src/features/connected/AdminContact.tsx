@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { api, errorText } from "./api";
 import { CONTACT_STATUS, MESSAGE_MAX, topicLabel } from "./contact-topics";
+import { useAdminSummary } from "./AdminNav";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
@@ -38,12 +39,13 @@ function AdminContactContent() {
   const [offset, setOffset] = useState(0);
   const path = allowed ? `/api/admin/contact?status=${tab}&sort=${sort}&who=${who}&offset=${offset}` : null;
   const inbox = useResource<Inbox>(path, viewerScope(session));
+  const { reload: recount } = useAdminSummary();
   if (!session) return <div className="ct-page"><Loading text="Checking your account…" /></div>;
   if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
   const data = inbox.data;
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Contact</h1>
-      <p>Messages sent from <Link href="/help/contact/">Contact Matlao</Link>. Higher plans are answered first: the list puts them at the top, oldest message first within each plan. Members get the answer in Activity{data?.mailReady ? ", and visitors by email." : ". Matlao’s email is not set up here, so write to visitors yourself and record what you said."}</p></div>
+      <p>Messages sent from <Link href="/help/contact/">Contact Matlao</Link>. Safety messages that wait come first, whatever the plan. Then higher plans, oldest message first within each plan. Members get the answer in Activity{data?.mailReady ? ", and visitors by email." : ". Matlao’s email is not set up here, so write to visitors yourself and record what you said."}</p></div>
       <div className="ap-save"><button className="ct-button ct-button-soft" type="button" onClick={inbox.reload} disabled={inbox.loading}>Refresh</button></div></header>
     <div className="cm-tabs" role="group" aria-label="Show messages">
       {TABS.map(key => <button key={key} type="button" className={"ct-button " + (tab === key ? "" : "ct-button-soft")} aria-pressed={tab === key}
@@ -52,7 +54,7 @@ function AdminContactContent() {
     <div className="cm-sorts">
       <label className="ct-field">Order
         <select value={sort} onChange={e => { setSort(e.target.value); setOffset(0); }}>
-          <option value="plan">Highest plan first, then oldest</option>
+          <option value="plan">Safety first, then highest plan</option>
           <option value="date">Oldest first</option>
         </select>
       </label>
@@ -66,7 +68,7 @@ function AdminContactContent() {
     </div>
     {inbox.error ? <Problem message={inbox.error} retry={inbox.reload} /> : !data ? <Loading text="Opening the inbox…" />
       : !data.items.length ? <div className="ct-empty"><h2>{tab === "open" ? "Nothing is waiting." : "No messages here yet."}</h2></div>
-      : <ul className="cm-list">{data.items.map(item => <Message key={item.id} item={item} mailReady={!!data.mailReady} onChange={inbox.reload} />)}</ul>}
+      : <ul className="cm-list">{data.items.map(item => <Message key={item.id} item={item} mailReady={!!data.mailReady} onChange={() => { inbox.reload(); recount(); }} />)}</ul>}
     {data && (offset > 0 || data.next !== null) && <div className="ct-actions">
       {offset > 0 && <button className="ct-button ct-button-soft" type="button" onClick={() => setOffset(Math.max(0, offset - 50))}>Previous 50</button>}
       {data.next !== null && <button className="ct-button ct-button-soft" type="button" onClick={() => setOffset(data.next!)}>Next 50</button>}

@@ -226,6 +226,8 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-232 | Profile | Trust | "Products and services" stood on every profile and led nowhere on one that offers nothing. | S3 | Fixed in source 28 Dec (M-202): removed. A maker's profile has "See prices and book" instead. |
 | EA-233 | Profile | Speed | The parts of a profile were read in three rounds, one after the other. | S3 | Fixed in source 28 Dec (M-202): the same four reads in one round; a visitor gets them inside the page. |
 | EA-234 | Profile, ••• menu on small phones | Adaptation | Found while building M-202: with one more button the menu moved to a second line at 320 px, where it would have opened past the left edge. | S3 | Fixed in source 28 Dec, before release: it opens under the buttons, inside the screen. |
+| EA-251 | Admin overview, Admin › Contact | Trust | The Overview said "All clear" while messages to Matlao and bookings waited for staff. In Contact a safety message from a Free member or a visitor stood below every message from a higher plan. | S1 | Fixed in source 28 Dec (M-215): both are counted, and safety messages come first. Checked in a local browser with made-up accounts. Unknown on staging. |
+| EA-252 | Admin › Bookings | Trust | When Paystack could not pay a refund out, the booking carried a note for staff but was missing from "Needs a decision", so nobody was led to it while the client waited for the money. | S1 | Fixed in source 28 Dec (M-215): the page and the Overview use one rule. Checked as EA-251. Unknown on staging. |
 
 ## Design decisions recorded here
 
