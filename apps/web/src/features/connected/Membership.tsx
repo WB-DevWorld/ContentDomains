@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { nextPlanUp, openingTerm, paymentChoice } from "./plan-default";
 import { PLAN_GOAL, planPoints, splitPlans } from "./plan-goals";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import type { MonthlyUse } from "./monthly-use";
@@ -11,6 +11,7 @@ import { viewerScope } from "./social-scope";
 import { BillingNameField, useBillingName } from "./BillingName";
 import PlanReviewDialog, { type LoadedReview, type ReviewResult } from "./PlanReview";
 import { ALLOWANCE_LABEL, openLabel, planDate as date, planMoney as money, whenText, type Agreed, type Reviewed } from "./plan-review";
+import { arrowKeys } from "./arrow-keys";
 import { Loading, Problem } from "./Shell";
 import PilotOffer, { usePilotOffer } from "./PilotOffer";
 import "./v10-promote.css";
@@ -223,21 +224,12 @@ function MembershipContent() {
     </div>}
   </section>;
 
-  // Arrow keys move the choice, as in any group of radio buttons. Folded plans are passed over.
-  function movePlan(event: KeyboardEvent<HTMLDivElement>) {
-    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
-    const cards = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')].filter(card => card.getClientRects().length > 0);
-    const at = cards.indexOf(event.target as HTMLButtonElement);
-    // With another key held down it is the browser's own shortcut, such as going back.
-    if (!step || at < 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    event.preventDefault();
-    const next = cards[(at + step + cards.length) % cards.length];
-    next.focus(); next.click();
-  }
+  // One card takes the Tab key: the chosen one, or the first while the chosen one is folded away.
+  const tabStop = othersOpen || first.includes(plan) ? plan : first[0];
   // The name stands first for people who hear the page, then the goal, the price and what it gives.
   const planCard = (name: PlanName) => {
     const item = data.plans.find(option => option.plan === name)!;
-    return <button key={name} type="button" role="radio" aria-checked={name === plan} className="mb-plan mb-goal" onClick={() => setSelection(name)}>
+    return <button key={name} type="button" role="radio" aria-checked={name === plan} tabIndex={name === tabStop ? 0 : -1} className="mb-plan mb-goal" onClick={() => setSelection(name)}>
       <span className="mb-goal-name">{name}{name === data.plan ? " · current" : name === "Free" ? " · downgrade" : ""}</span>{" "}
       <strong>{PLAN_GOAL[name]}</strong>{" "}
       <span className="mb-goal-price">{money(shownCurrency, shownPrice(item, interval))}<small> {name === "Free" ? "" : INTERVAL_LABEL[interval].toLowerCase()}</small></span>{" "}
@@ -276,7 +268,7 @@ function MembershipContent() {
       <div className="mb-intervals" role="group" aria-label="Billing interval">
         {intervals.map(value => <button key={value} type="button" aria-pressed={interval === value} onClick={() => setChosenInterval(value)}>{INTERVAL_LABEL[value]}</button>)}
       </div>
-      <div role="radiogroup" aria-label="Plans" onKeyDown={movePlan}>
+      <div role="radiogroup" aria-label="Plans" onKeyDown={arrowKeys}>
         <div className="mb-plans mb-goals">{first.map(planCard)}</div>
         {others.length > 0 && <details className="mb-others" open={othersOpen} onToggle={event => setOthersOpen(event.currentTarget.open)}>
           <summary>Other plans: {others.length > 1 ? `${others.slice(0, -1).join(", ")} and ${others.at(-1)}` : others[0]}</summary>
@@ -329,9 +321,9 @@ function MembershipContent() {
         </th>)}</tr></thead>
         <tbody>
           <tr><th scope="row">Price</th>{choices.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{money(shownCurrency, shownPrice(item, interval))}</td>)}</tr>
-          {data.allowances.filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{ALLOWANCE_LABEL[row.key] ?? row.label}</th>{choices.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{(item.allowances[row.key] ?? 0) === 0 ? <span aria-label="Not included">–</span> : (item.allowances[row.key] ?? 0).toLocaleString()}</td>)}</tr>)}
-          {audience === "businesses" && data.business && <tr><th scope="row">Promote credit each month<small>For Promote only. Unused credit ends with the month.</small></th>{choices.map(item => { const credit = data.business!.promoteCreditMinor[item.plan] ?? 0; return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{credit > 0 ? money(data.business!.currency, credit / 100) : <span aria-label="Not included">–</span>}</td>; })}</tr>}
-          {(data.features ?? []).filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{choices.map(item => { const has = row.from !== null && PLAN_ORDER.indexOf(item.plan) >= PLAN_ORDER.indexOf(row.from); return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{has ? <span aria-label="Included">✓</span> : <span aria-label="Not included">–</span>}</td>; })}</tr>)}
+          {data.allowances.filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{ALLOWANCE_LABEL[row.key] ?? row.label}</th>{choices.map(item => <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{(item.allowances[row.key] ?? 0) === 0 ? <span role="img" aria-label="Not included">–</span> : (item.allowances[row.key] ?? 0).toLocaleString()}</td>)}</tr>)}
+          {audience === "businesses" && data.business && <tr><th scope="row">Promote credit each month<small>For Promote only. Unused credit ends with the month.</small></th>{choices.map(item => { const credit = data.business!.promoteCreditMinor[item.plan] ?? 0; return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{credit > 0 ? money(data.business!.currency, credit / 100) : <span role="img" aria-label="Not included">–</span>}</td>; })}</tr>}
+          {(data.features ?? []).filter(row => AUDIENCE_ROWS[audience].has(row.key)).map(row => <tr key={row.key}><th scope="row">{row.label}</th>{choices.map(item => { const has = row.from !== null && PLAN_ORDER.indexOf(item.plan) >= PLAN_ORDER.indexOf(row.from); return <td key={item.plan} className={item.plan === plan ? "mb-compare-selected" : undefined}>{has ? <span role="img" aria-label="Included">✓</span> : <span role="img" aria-label="Not included">–</span>}</td>; })}</tr>)}
         </tbody>
       </table></div>
       {audience === "businesses" && data.business && <p className="mb-fine">Extra team seats {data.business.seatsCharged ? "cost" : "will cost"} {money(data.business.currency, data.business.extraSeatMinor / 100)} a month each{data.business.seatsCharged ? ". An organisation’s owner adds them in Account, under Team seats" : " once they can be bought. For now, a bigger plan gives more"}.</p>}

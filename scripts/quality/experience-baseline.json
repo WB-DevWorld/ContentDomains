@@ -149,7 +149,6 @@
         ".ct-invite-whatsapp:not(.ct-button-soft) { background: #1c7a48; border-color: #1c7a48; color: #fff; }",
         ".ct-invite-whatsapp:not(.ct-button-soft):hover { background: #156139; }",
         ".ct-join form + form { border-top: 1px solid var(--line, rgba(0,0,0,.1)); padding-top: 28px; }",
-        ".ct-library-tools form input { flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid #b8aab1; border-radius: 10px; font: inherit; }",
         ".ct-map-device { display: block; width: 16px; height: 16px; border-radius: 50%; background: #2f6fde; border: 3px solid #fff; box-shadow: 0 0 0 6px rgb(47 111 222 / .22); }",
         ".ct-map-device { display: block; width: 16px; height: 16px; border-radius: 50%; background: #2f6fde; border: 3px solid #fff; box-shadow: 0 0 0 6px rgb(47 111 222 / .22); }",
         ".ct-map-device { display: block; width: 16px; height: 16px; border-radius: 50%; background: #2f6fde; border: 3px solid #fff; box-shadow: 0 0 0 6px rgb(47 111 222 / .22); }",

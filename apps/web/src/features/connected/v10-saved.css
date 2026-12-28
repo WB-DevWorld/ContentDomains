@@ -1,6 +1,7 @@
 /* Saved, after the v10 prototype: a quiet header, a private note, search and a tile grid. */
 .ct-saved-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: end;
   justify-content: space-between;
   gap: 18px;

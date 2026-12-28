@@ -171,7 +171,7 @@ export function ConnectedPostCard({ post, priority = false, label }: { post: Pos
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
       if (openFromCard(event.target, event.currentTarget)) router.push(postPhotoPath(post, photo)); }}>
     <header className="sf-post-head">
-      <Link href={profilePath(post.author)} aria-label={"Open " + post.author.displayName + "’s profile"}><span className="sf-avatar">{initials(post.author.displayName)}</span></Link>
+      <Link href={profilePath(post.author)} aria-label={"Open " + post.author.displayName + "’s profile"}><span className="sf-avatar" aria-hidden="true">{initials(post.author.displayName)}</span></Link>
       <div className="sf-post-by">
         <Link href={profilePath(post.author)}>{post.author.displayName}</Link>{post.author.curated && <> <CuratedBadge /></>}
         <div>
@@ -406,8 +406,8 @@ function FeedContent() {
       {/* A visitor sees the promise, then real work: the rows of people wait for members (M-173). */}
       {!welcome && mode !== "following" && !selected && <nav className="sf-faces" aria-label="Open a profile or create a post">
         <Link className="sf-quick sf-add" href="/studio/"><span><Icon name="plus" size={27} /></span>Post</Link>
-        {people.slice(0, 5).map(person => <Link key={person.id} title={person.displayName} aria-label={"See " + person.displayName + "’s collections"} href={profilePath(person)} className="sf-quick"><span className="sf-avatar">{initials(person.displayName)}</span><span>{person.displayName.split(" ")[0]}</span></Link>)}
-        <button type="button" className="sf-quick sf-all" onClick={() => peopleDialog.current?.showModal()} aria-haspopup="dialog" aria-label="Filter by person or account"><span><Icon name="makers" size={23} /></span>People</button>
+        {people.slice(0, 5).map(person => <Link key={person.id} title={person.displayName} aria-label={"See " + person.displayName + "’s collections"} href={profilePath(person)} className="sf-quick"><span className="sf-avatar" aria-hidden="true">{initials(person.displayName)}</span><span>{person.displayName.split(" ")[0]}</span></Link>)}
+        <button type="button" className="sf-quick sf-all" onClick={() => peopleDialog.current?.showModal()} aria-haspopup="dialog" aria-label="People: filter by person or account"><span><Icon name="makers" size={23} /></span>People</button>
       </nav>}
       <dialog ref={peopleDialog} className="ma-dialog sf-creator-dialog" aria-labelledby="sf-people-label" onClick={event => { if (event.target === peopleDialog.current) peopleDialog.current.close(); }}>
         <div className="dialog-pad">
@@ -416,7 +416,7 @@ function FeedContent() {
           <button type="button" className="sf-all-creators" aria-pressed={!authorId} onClick={() => { setAuthorId(""); peopleDialog.current?.close(); }}>All accounts</button>
           {people.map(person => <div className="sf-person" key={person.id}>
             <button type="button" aria-pressed={authorId === person.id} onClick={() => { setAuthorId(person.id); setMode("discover"); peopleDialog.current?.close(); }}>
-              <span className="sf-avatar">{initials(person.displayName)}</span>
+              <span className="sf-avatar" aria-hidden="true">{initials(person.displayName)}</span>
               <span><strong>{person.displayName}</strong>{person.publishedCount !== undefined && <small>{person.publishedCount} published</small>}</span>
             </button>
             <Link href={profilePath(person)} aria-label={"Open " + person.displayName + "’s profile"}>Profile <Icon name="next" size={14} /></Link>
@@ -444,7 +444,7 @@ function FeedContent() {
           </div>
         </div>
       </dialog>
-      {(place || tag || style !== allStyles || domain !== "Hair") && <div className="sf-selected-chips" aria-label="Active filters">
+      {(place || tag || style !== allStyles || domain !== "Hair") && <div className="sf-selected-chips" role="group" aria-label="Active filters">
         {domain !== "Hair" && <button type="button" onClick={() => setDomain("Hair")}>{domain} ×</button>}
         {place && <button type="button" onClick={() => setPlaceId("")}>{place.name} ×</button>}
         {style !== allStyles && <button type="button" onClick={() => setStyle(allStyles)}>{style} ×</button>}

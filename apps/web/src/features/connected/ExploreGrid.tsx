@@ -152,7 +152,7 @@ export function ConnectedExplore() {
   const [draftHome, setDraftHome] = useState(home);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { setDraftQ(q); }, [q]);
-  const searchBox = useEarlyText(setDraftQ);
+  const box = useEarlyText(setDraftQ);
   const result = usePostPages<ExplorePage>(explorePath({ q, area, domain, style: chosenStyle, maxPrice, home }), viewerScope(session));
   const returnTo = routeReturnTo("/explore/", search.toString() ? "?" + search.toString() : "");
   const places = result.data?.places ?? [];
@@ -189,10 +189,13 @@ export function ConnectedExplore() {
       </nav>
     </header>
     <div className="ct-ex-toolbar">
-      <form role="search" aria-label="Explore" onSubmit={event => { event.preventDefault(); apply({ q: draftQ.trim(), area, domain }); }}>
+      <form role="search" aria-label="Explore" onSubmit={event => {
+        event.preventDefault();
+        apply({ q: (box.current?.value ?? draftQ).trim(), area, domain });
+      }}>
         <button type="submit" aria-label="Search posts"><Icon name="search" size={20} /></button>
-        <input ref={searchBox} id="explore-search" type="search" name="q" aria-label="Search posts, services and people" placeholder="Style and place, name or @handle" value={draftQ} onChange={event => setDraftQ(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setDraftQ(""); apply({ q: "", area, domain }); } }} />
-        {(q || draftQ) && <button type="button" aria-label="Clear search" onClick={() => { setDraftQ(""); apply({ q: "", area, domain }); }}><Icon name="x" size={18} /></button>}
+        <input ref={box} id="explore-search" type="search" name="q" aria-label="Search posts, services and people" placeholder="Style and place, name or @handle" value={draftQ} onChange={event => setDraftQ(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setDraftQ(""); apply({ q: "", area, domain }); } }} />
+        {(q || draftQ) && <button type="button" aria-label="Clear search" onClick={() => { setDraftQ(""); box.current?.focus(); apply({ q: "", area, domain }); }}><Icon name="x" size={18} /></button>}
       </form>
       <button type="button" className="ct-ex-filter" aria-haspopup="dialog" onClick={() => { setDraftArea(area); setDraftDomain(domain); setDraftPrice(maxPrice); setDraftHome(home); dialog.current?.showModal(); }}>
         <Icon name="filter" size={18} /> Filters{filterCount > 0 && <span>{filterCount}</span>}
@@ -211,6 +214,7 @@ export function ConnectedExplore() {
     {nearby && <p className="ct-ex-nearby">No match in {nearby.place} yet. These are from {nearby.withinKm ? `within about ${nearby.withinKm} km` : "places nearby"}.</p>}
     <ServiceResults services={services} />
     {result.loading && !result.data ? <Loading text={q || area ? "Searching…" : "Opening posts…"} /> : result.error ? <Problem message={result.error} retry={result.reload} /> : <>
+      {count > 0 && <h2 className="ma-social-sr">Posts</h2>}
       {count ? <div className="ct-ex-grid">{tiles.map((tile, index) => tile.kind === "organic"
         ? <ExploreTile key={tile.item.id} post={tile.item} first={index < FIRST_ROW} returnTo={returnTo} areaHref={areaHref} />
         : <SponsoredTile key={"ad-" + tile.item.campaignId} slot={tile.item} returnTo={returnTo} areaHref={areaHref} />)}</div> : services.length ? null : <div className="ct-ex-empty"><h2>{nothingNear ? `No match in ${nothingNear.withinKm ? "or near " : ""}${nothingNear.place} yet` : filtered ? "No matching posts" : "No published posts yet"}</h2><p>{maxPrice || home ? "Few makers have added a price or home visits yet. Search without them to see more." : nothingNear?.withinKm ? `We looked up to about ${nothingNear.withinKm} km around it. Try another style or a bigger town.` : filtered ? "Try fewer words, another style or a nearby place." : "Published posts will appear here."}</p>{(maxPrice || home) && <button type="button" onClick={() => apply({ q, area, domain, maxPrice: "", home: false })}>Search without price and visits</button>}{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair", style: "", maxPrice: "", home: false })}>Show all posts</button>}</div>}

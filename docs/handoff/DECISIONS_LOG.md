@@ -2844,3 +2844,15 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Not found under ordinary load:** 2,100 requests with pauses of 3.8 to 6.1 seconds between bursts gave no error before the repair either.
 - **Decision.** The API waits 30 seconds longer than it announces (`keep-alive.ts`). What it announces is unchanged, so the web server always leaves first.
 - **Considered and not chosen:** announcing a longer time. The same gap of two seconds stays, only later. Repeating a failed request in the web server could do something twice.
+
+## M-213 · 28 December 2026 · Keyboard and screen reader users keep their place, and pages fit when enlarged
+
+**Authority:** the owner's launch mandate of 28 December 2026. How is the agent's choice and open to change. Findings: EA-246 to EA-248.
+
+- **One watcher instead of a hundred repairs.** Most buttons switch themselves off while they work, and browsers then drop the focus. `focus-keeper.ts` in the shell gives it back: to the same button, to its new copy, or, for keyboard users only, to the group, question or row that stands in its place, and to the start of the content or the named part when a link opened another page. It never puts anybody on a different button or link: independent reviews showed how the next Enter then deleted a comment, approved another person's request that had just arrived in a list, and paid a price that had just changed. Only a button drawn afresh in exactly the same spot counts as the same one. If its words changed, the keeper stops beside it, except for a switch (`aria-pressed`) or a button marked `data-same-action`. If the press was answered with a message, the keeper goes to the message. Somebody using a mouse is left alone, because Space scrolls for them. A button still off after 2.5 seconds gets the focus back if it returns, because an answer can be slow. It acts only while nothing is in focus, stops when the person moves on, and gives up 15 seconds after the button has gone. Considered and not chosen: `aria-disabled` on every button, which needs a guard in each handler and would be forgotten in the next one.
+- **Another page:** when a press opens one, the focus goes to the start of its content.
+- **A short window** (under 480 px high: 400% zoom, or a phone on its side): the top bar and the shop's buy bar scroll with the page. The bar at the bottom stays, because it is the way around Matlao on a phone.
+- **Very large letters:** rows wrap. In the header Matlao's name is cut before Sign in is.
+- **Names:** a button that can be pressed in and out keeps one name. "Add to bag: Amber detangling comb" starts with the words on the button, so that voice control finds it.
+- **axe-core 4.14.1** is added for the journey tests only; members never load it. Its rule on visible words in names is off there, because it counts initials and badge numbers as words.
+- **Not in it:** staff pages, and a session with a real screen reader ([what to try](../quality/SCREEN-READER-SESSION.md)). No WCAG conformance is claimed.

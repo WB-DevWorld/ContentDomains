@@ -93,7 +93,7 @@ function Pending({ item, view, onChanged }: { item: Request; view: View; onChang
       {issue && <p role="alert">{issue}</p>}
     </div>
     <div className="ct-admin-toolbar">
-      {canApprove && <button className="ct-button" type="button" disabled={Boolean(busy) || moved} onClick={() => void act("approve")}>{busy === "approve" ? "Approving…" : confirming ? "Approve again" : "Approve"}</button>}
+      {canApprove && <button key={confirming ? "confirm" : "ask"} className="ct-button" type="button" disabled={Boolean(busy) || moved} onClick={() => void act("approve")}>{busy === "approve" ? "Approving…" : confirming ? "Approve again" : "Approve"}</button>}
       {view.canDecide && <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy) || !note.trim()} onClick={() => void act("reject")}>{busy === "reject" ? "Declining…" : "Decline"}</button>}
       {mine && <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void act("cancel")}>{busy === "cancel" ? "Withdrawing…" : "Withdraw"}</button>}
       {mine && !canApprove && <small>Another admin decides this.</small>}

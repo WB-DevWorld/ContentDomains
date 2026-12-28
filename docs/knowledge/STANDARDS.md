@@ -65,7 +65,7 @@ Relevant: Ghana's Data Protection Act 2012 (Act 843), and GDPR if people in Euro
 
 ### WCAG 2.2, level AA
 
-Partly. It is the project's own standard (M-136): focus, labels, 24-pixel targets and text sizes were worked on, and CI refuses new known faults. **Not shown:** a screen reader, 200% text and a cheap phone in a real person's hands (TD-07). No conformance is claimed. Priority 1: one session with a screen reader on join, post and buy. Then automatic checks (axe) with the browser tests.
+Partly. It is the project's own standard (M-136): focus, labels, 24-pixel targets and text sizes were worked on, and CI refuses new known faults. Automatic checks (axe), keyboard and enlarged pages run with the browser journeys on every pull request (M-213). **Not shown:** a [screen reader](../quality/SCREEN-READER-SESSION.md) and a cheap phone in a real person's hands (TD-07), and staff pages. No conformance is claimed. Priority 1: one session with a screen reader on join, post and buy.
 
 ### ISO/IEC 25010:2023 (what a good product is)
 

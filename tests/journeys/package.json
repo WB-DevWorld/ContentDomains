@@ -8,6 +8,7 @@
     "test:staging": "playwright test --config staging/playwright.config.ts"
   },
   "devDependencies": {
+    "axe-core": "4.14.1",
     "playwright": "1.63.0"
   }
 }
