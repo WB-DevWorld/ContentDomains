@@ -56,7 +56,7 @@ No day is shown for a bus station, for an order that was continued after **Needs
 - **The member never owes the rider anything.**
 - **Bus fare not agreed:** bring the goods back and refund everything, delivery too.
 - **Outside Greater Accra, but a Greater Accra choice was made:** call before sending. Offer the bus and refund the difference, or cancel and refund.
-- **Nobody home:** call and message, then try once more free. After two tries keep it for 7 days. The member can pay a new delivery, collect it free, or cancel.
+- **Nobody home:** call and message, then try once more free. After two tries keep it for 7 days. The member can pay a new delivery, collect it free, or cancel. If they cancel then, refund everything less the courier’s cost of bringing it back.
 - **Our rider was late or did not come:** try again free.
 
 ### It will be late

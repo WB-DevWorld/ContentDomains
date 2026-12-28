@@ -642,6 +642,12 @@ test('M-215: the Overview counts exactly the bookings the page puts under Needs 
     await sql.query('UPDATE bookings SET status=$2,refund_status=$3,refund_note=NULL WHERE id=$1', [id, status, refund]);
     assert.deepEqual([await count(), await flagged()], [quiet + waits, waits === 1], `${status}, refund ${refund}`);
   }
+  // A refund that Paystack accepted and never paid out is told in Alerts (M-172), which sends staff to this page (M-191).
+  for (const [days, waits] of [[13, 0], [15, 1]] as const) {
+    await sql.query("UPDATE bookings SET refund_status='requested',refund_requested_at=now()-make_interval(days => $2) WHERE id=$1", [id, days]);
+    assert.deepEqual([await count(), await flagged()], [quiet + waits, waits === 1], `accepted ${days} days ago`);
+  }
+  await sql.query("UPDATE bookings SET refund_status='refunded' WHERE id=$1", [id]);
   assert.equal((await live.adminView(staff) as any).bookings.filter((b: any) => b.needsStaff).length, quiet);
   // Finance decides nothing in review or messages, so those stay closed to them.
   const finance = clients[6];
@@ -1196,6 +1202,10 @@ test('a new time that is taken, closed, past or too far is refused, and one take
   await assert.rejects(suggest(clients[0], id, '2027-07-11T10:00:00.000Z'), /has passed/);
   await assert.rejects(suggest(clients[0], id, '2028-07-11T10:00:00.000Z'), /in the next/);
   await assert.rejects(suggest(clients[0], id, 'soon'), /Choose a date/);
+  // An account staff deactivated reaches nobody, not with a new time either (M-193).
+  await sql.query("UPDATE accounts SET deactivated_at=now(),deactivated_by='moderation' WHERE id=$1", [clients[0].accountId]);
+  await assert.rejects(suggest(clients[0], id, '2027-07-16T10:00:00.000Z'), /Matlao deactivated this account/);
+  await sql.query('UPDATE accounts SET deactivated_at=NULL,deactivated_by=NULL WHERE id=$1', [clients[0].accountId]);
   await assert.rejects(suggest(clients[0], id, '2027-07-15T12:30:00.000Z'), /fully booked/);
   await assert.rejects(suggest(clients[0], id, '2027-07-17T10:00:00.000Z'), /closed on Saturdays/);
   const check: any = await sim.moveCheck(clients[0], id, '2027-07-15T12:30:00.000Z');

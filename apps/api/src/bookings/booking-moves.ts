@@ -1,3 +1,4 @@
+import { refuseWhileHeld } from '../content/deactivation.js';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseService, SqlClient } from '../database.js';
@@ -80,6 +81,7 @@ export class BookingMoves {
       if (!this.mayMove(booking, moves, side, settings)) {
         throw new ConflictException(settings.movesPerSide ? `You have suggested a new time ${settings.movesPerSide} ${settings.movesPerSide === 1 ? 'time' : 'times'} for this booking, which is the most.` : 'Moving bookings is switched off for now.');
       }
+      await refuseWhileHeld(client, account.accountId);
       await this.refuseBlocked(client, booking);
       const requested = booking.status === 'requested';
       const deadline = requested ? confirmBy(booking, [...moves, { asked_by: side }], settings) : Infinity;

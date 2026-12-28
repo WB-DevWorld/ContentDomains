@@ -23,6 +23,7 @@ test("an order whose answer was lost is found and gone on with", async () => {
   const { result, looks } = await run([bag([], [order("new"), order("old")])]);
   assert.equal(result.order?.id, "new"); assert.equal(looks, 1);
   assert.equal((await run([null, null, bag([], [order("new")])])).result.order?.id, "new", "also when the connection comes back a little later");
+  assert.equal((await run([bag([comb], [order("new")])])).result.order?.id, "new", "also when the same thing was put in the bag again on another device");
 });
 
 test("a shop still at work is waited for, then the order is shown as it is", async () => {

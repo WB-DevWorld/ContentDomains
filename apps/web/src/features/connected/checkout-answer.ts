@@ -3,8 +3,8 @@ import type { Bag, Order } from "./shop-catalog";
 
 // What to do when the answer to "Pay now" never came (EA-190). The order may have been placed all the
 // same, and Matlao empties the bag when it is. So the member's own bag and orders are read again: a new
-// order with these items, gone from the bag, is this one. Asking twice cannot place two orders, because
-// the second time there is nothing left in the bag to order.
+// order with these items is this one, also when the same things were put in the bag again meanwhile, on
+// another device: a second try would then order and pay twice.
 
 type Wanted = { productId: string; quantity: number }[];
 export type Found = { order: Order } | { order: null; /** The bag was read and still holds the items. */ inBag: boolean };
@@ -19,7 +19,6 @@ const same = (lines: { productId?: string; quantity: number }[], wanted: Wanted)
 const ready = (order: Order) => order.stage !== "awaiting-payment" || Boolean(order.goodsPaymentUrl || order.momoExpiresAt);
 
 export function placedIn(bag: Bag, known: ReadonlySet<string>, wanted: Wanted): Order | null {
-  if (wanted.some(item => bag.lines.some(line => line.productId === item.productId))) return null;
   return bag.orders.find(order => !known.has(order.id) && order.stage !== "cancelled" && same(order.lines, wanted)) ?? null;
 }
 

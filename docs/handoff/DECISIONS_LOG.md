@@ -2582,7 +2582,7 @@ The owner asked for everything that does not need them to be finished. These are
 - **Decision.** The page reads the member's own bag and orders again, up to four times in about 15 seconds. A new order with the same items, gone from the bag, is this one, and the page goes on as if the answer had come. If the bag still holds the items, it says so and the member may try again. If neither can be read or settled, it says that the order may be placed, links to Orders, and takes the pay button away.
 - **Why no second order can follow.** An order takes its items out of the bag in one step with the row locked, so a repeat finds nothing to order. The page then looks for the first order instead of only showing that refusal.
 - **Considered and not chosen:** a key sent with each checkout. It would need a column, and the bag already does its work.
-- **Limit.** The same items ordered on another device in the same moment look like this order.
+- **Limit.** The same items ordered on another device since this page last read the bag look like this order.
 
 ### M-184 addendum · 28 December 2026 · What stands at purchasing when an answer is lost, and a number only a person can read
 
@@ -2599,7 +2599,8 @@ The owner asked for everything that does not need them to be finished. These are
 - **A line deleted and put back** is not taken for granted: what was sent in between is repeated.
 - **Found by the random runs and by the independent review of the first version, and repaired:** Matlao took a line back itself, that answer was lost, and "closed" was then read as purchasing's no, also when the only member's account was closed for a while. An uncertain or closed line was hidden by a newer one. A line that nobody waited for was not taken back while another number was uncertain. A served member's larger, older part on a second line made goods that are on order look taken.
 - **Considered and not chosen:** a new reference for every change of number. It needs no question to anybody, but every new member would leave a closed request in ERPNext. A column for the uncertain number was not needed.
-- **Known limits.** A line that is deleted there, that nobody waits for any more and that Matlao therefore forgot, is not known again when somebody puts it back. When a part does not come, staff can only answer everybody at once; those people withdraw and ask again to be sent anew. A served member who erases the request within the five minutes before the next round leaves goods that look free.
+- **Known limits.** A line that is deleted there, that nobody waits for any more and that Matlao therefore forgot, is not known again when somebody puts it back. When a part does not come, staff can only answer everybody at once; those people withdraw and ask again to be sent anew. A served member who erases the request within the five minutes before the next round leaves goods that look free. When somebody is served from the shelf while their own goods are on the way, those goods are not offered to the next who asks, so a few too many can be ordered.
+- **To settle before the two settings are filled in** (independent review, 28 December; it was so before this change too): goods that arrived for a member and were sold to somebody else before the next round leave that member waiting. Nothing more is ordered and staff read that there is nothing to do.
 - **Asked of the ERPNext team,** which would make the typing unnecessary: that `statuses` and the answer "ordered" name the `quantity` and `customers` that stand.
 - **Evidence.** `apps/api/test/purchasing.test.ts`: 51 tests, with 80 random runs of refusals, limits, lost answers, deletions, lines put back, closings, orders, arrivals, served people, withdrawals, closed accounts and typed numbers; 8,100 more by hand, with both possible answers to a repeat after the order. Each run ends with the check that the goods asked for equal what people want, or that staff read how many are missing and why. All against a stand-in. Nothing was sent to a real door.
 
@@ -2823,3 +2824,14 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **A deleted account** is not asked, asked about or reviewed, and questions that name a deleted seller are erased with the account.
 - **Known limits.** A seller can still prevent a review by marking the client as missed; the client is told to contact Matlao, but cannot contest it on the page. A review given before stays when the visit is later marked missed, by the seller or by staff who refund it, and the client can then no longer change it on that page; staff can remove it. A seller who blocks a client prevents a new review, as before. Two accounts of one person can make a paid booking and review it; the booking fee is the only brake. Questions go to Activity and as a device message, not by email or WhatsApp.
 - **Considered and not chosen:** photos of the result (moderation and consent for faces), a reward for a review (it buys praise), and a separate review for every visit (repeat clients would fill a profile).
+
+## M-191 · 28 December 2026 · What changed when the parts of release 8 were joined
+
+**Authority:** the independent review of the joined release. The choices are the agent's and open to change. No migration.
+
+- **A refund that does not move waits for staff.** Alerts tell staff about a booking refund that Paystack accepted 14 days ago and has not paid out, and send them to Admin › Bookings. That page and the Overview now count it too, with the same number of days, so the buttons for it are there.
+- **An account that staff deactivated cannot suggest a new time.** M-193 lets such an account reach no other member, and a suggestion sends a notice. Answering or taking back a suggestion stays open.
+- **One device rule covers unsent comments** (M-196): they go with the other things of a tab when somebody signs out or another member signs in.
+- **Every number box is the shared one** (M-196), also those that came with other parts.
+- **Delivery amounts such as 19.99 are accepted** when staff quote a delivery; they were refused because of how computers multiply.
+- **A placed order is found after a lost answer** also when the same things were put in the bag again on another device meanwhile. Before, the page offered to try again, which would have ordered and paid twice.

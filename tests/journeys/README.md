@@ -7,10 +7,8 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 | [find](find.spec.ts) | A guest searches for a style and a place, sees the service and the look, and opens the maker's profile. A post also stays when an extra part of its page does not load, and a missing part can be loaded again. An old link opens at its readable address, also for a visitor who comes back. Words typed before the page is ready are kept |
 | [ask](ask.spec.ts) | A member asks about a look, the maker answers in Activity, the member reads the answer |
 | [post](post.spec.ts) | A new maker uploads a photo and a voice note, publishes, and a guest can see it |
-| [book](book.spec.ts) | A client books and pays, a second client is refused the same time, the maker confirms, both agree on a later time and the visit is completed |
-| [book](book.spec.ts) | A client books and pays, a second client is refused the same time, the maker confirms and completes the visit |
+| [book](book.spec.ts) | A client books and pays, a second client is refused the same time, the maker confirms, both agree on a later time, the visit is completed, the client reviews it and two weeks later says how it lasted |
 | [page](page.spec.ts) | A maker copies the link to their page; a client without an account sees the look, price and free times, signs in, books one of them and counts as the maker's own client; that time is then gone from the page |
-| [book](book.spec.ts) | A client books and pays, a second client is refused the same time, the maker confirms and completes the visit, the client reviews it and two weeks later says how it lasted |
 | [remove](remove.spec.ts) | A maker deletes a wrong upload while making a post, and an older file from the library after entering the password; a password entered for something else deletes nothing |
 | [recording](recording.spec.ts) | A maker deletes a recording made in the app, and the recorder starts afresh |
 | [pack](pack.spec.ts) | The shop's staff start from the menu, send one order, pack and hand over the next, and find the list as they left it. Staff and the buyer read the day the order was promised for. Two people who press for the same order tell the member once |

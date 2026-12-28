@@ -1,5 +1,6 @@
 import { whoIsTold, siteName, tell, type TellOptions } from './channels.js';
 import { lookAt, neighbourOf } from './neighbour.js';
+import { REFUND_ACCEPTED_DAYS } from '../bookings/booking-work.js';
 
 /**
  * The watch (M-172). Every minute the API and the worker each say that they run, and whichever
@@ -16,8 +17,6 @@ export const HEARTBEAT_MINUTES = 3;
 /** A payment check runs every 5 minutes and a provider can be away for a moment, so one miss is not told. */
 const TOLERATED: Record<string, number> = { money: 1, 'erase-text': 1, /* An hour: people only hear a little later. */ shop: 12, /* A release restarts a site for a minute or two. */ site: 3 };
 const JOBS_WAIT_MINUTES = 20;
-/** Paystack can take ten working days to pay a refund out, so only a longer wait is told. */
-const REFUND_ACCEPTED_DAYS = 14;
 
 const NAMES: Record<string, string> = {
   api: 'The API', worker: 'The worker (photos, posts, payment checks, emails)', 'worker-loop': 'The worker’s regular round',

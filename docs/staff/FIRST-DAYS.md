@@ -16,7 +16,7 @@ One person watches and one is ready to step in, both named before the opening. T
 | Days 4 to 14 | Morning and evening | 10 minutes |
 | After that | The [daily round](README.md#the-daily-round) | |
 
-At night only the phone alert watches. It works only when somebody is named in **Admin › Alerts** and **Send a test** has arrived on that phone.
+At night only the phone alert watches. It works only when somebody is named in **Admin › Alerts** and **Send a test** has arrived on that phone. Until somebody is named, the admins get an email instead, if the server can send mail.
 
 ## The look
 

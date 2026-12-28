@@ -25,9 +25,6 @@ These are gaps in evidence. The code may be right.
 | --- | --- | --- | --- | --- |
 | TD-10 | 22 browser journeys run on every pull request (M-176, M-196), at phone width only, and in Safari's engine when a journey changes. None runs on staging after a release | A fault in the real sign-in, storage or payment service still waits for a person | The same journeys after each staging release, once TD-11 is solved; add wider screens | Next |
 | TD-11 | No automation identity on staging | Signed-in checks wait for the owner | The check is built and off (M-197). Set it up as in [operations](../OPERATIONS.md#signed-in-check-of-staging-m-197): the owner makes the two accounts | Now |
-| TD-13 | Alerts and an outside check are built (M-172), but nobody is named to hear them, and production's own copies of the scripts must be installed again (staging's were on 26 December) | Failures are still found by chance until then | Name the people in Admin › Alerts, send a test, install the scripts ([steps](../OPERATIONS.md#logs-request-ids-and-alerts)) | Now |
-| TD-10 | Five browser journeys run on every pull request (M-176), at phone width only. None runs on staging after a release, and none buys in the shop | A fault in the real sign-in, storage or payment service still waits for a person | The same journeys after each staging release, once TD-11 is solved; add wider screens and a shop order | Next |
-| TD-11 | No automation identity on staging | Signed-in checks wait for the owner | Ask AccessLobby for a staging-only one | Now |
 | TD-13 | Alerts are built (M-172) and the server scripts report since 26 and 27 December. Until people are named, the admins are told by email if the server can send it. No real alert has been seen to arrive yet | An alert that does not arrive helps nobody | Name the people in Admin › Alerts on both sites and send a test ([steps](../OPERATIONS.md#logs-request-ids-and-alerts)) | Now |
 | TD-14 | Staging builds from source; production uses finished images | Staging does not prove the exact production package | Release the same image to both | Later |
 | TD-16 | Staging's backups are kept only on that server | Loss of the server loses them. Production's are copied elsewhere | Copy off the server, or accept in writing that staging can be lost | Later |
@@ -76,8 +73,6 @@ These are gaps in evidence. The code may be right.
 | ID | Issue | Effect | Suggested fix | When |
 | --- | --- | --- | --- | --- |
 | TD-50 | Git history still holds operational details removed from current files (M-141) | Public knowledge | Treat them as public; change what depends on them being secret | Now |
-| TD-53 | Built (M-177): the text of deleted accounts, posts, comments, collections and files is erased, also for earlier deletions. Left: names and emails inside `audit_events`, which the app may not change by design | Staff audit records can hold a name or email | A lawyer says how long audit records are needed | After legal advice |
-| TD-51 | New tables must be added by hand to account deletion and download | Missed data | A test that lists every such table (L-16) | Now |
 | TD-53 | Built (M-177, and M-203 for wallet money given up before a restored backup; that switch is off until the owner has legal advice): the text of deleted accounts, posts, comments, collections and files is erased, also for earlier deletions. Left: names and emails inside `audit_events`, which the app may not change by design | Staff audit records can hold a name or email | A lawyer says how long audit records are needed | After legal advice |
 | TD-52 | No rule for how long original uploads are kept, and the storage clean-up for downgraded plans only records | Cost and privacy | The owner's rule, then a job with a dry run | Later |
 
