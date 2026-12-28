@@ -543,7 +543,7 @@ proxy adds. So the security policy is unchanged, no cookie is set, search string
 hold an order, a person or a private link (account, settings, orders, payment, wallet,
 bookings, staff pages, share links and others, listed in `site-stats.ts`) and any path with
 an id or code in it, never sends the page title (it can hold a member's name), replaces a maker's name with a pattern, and keeps only the site of a
-referrer. Umami keeps no cookie, gives a visitor a number that changes every day, and keeps
+referrer. Umami keeps no cookie, gives a visitor a number that changes at least once a month (Umami's default is monthly; the shared server may rotate it daily, not confirmed), and keeps
 data 25 months.
 
 To check on staging: open a public page from two different networks (for example Wi-Fi and

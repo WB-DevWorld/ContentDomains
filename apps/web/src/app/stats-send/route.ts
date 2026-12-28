@@ -4,7 +4,7 @@ import { serverPageView, umamiOrigin, visitorIp, websiteId } from "@/features/an
 // Umami (M-164). Only page views for this server's own website are passed on, filtered again
 // here. The shared Umami sits behind another proxy, so it would otherwise see this server's
 // address as every visitor's: the server sets the visitor's own address (payload ip, and the
-// X-Visitor-Ip header), for the country and the daily visitor number. Nothing is stored here.
+// X-Visitor-Ip header), for the country and the visitor number (which Umami changes at least once a month). Nothing is stored here.
 export const dynamic = "force-dynamic";
 const MAX_BYTES = 8 * 1024;
 const empty = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });

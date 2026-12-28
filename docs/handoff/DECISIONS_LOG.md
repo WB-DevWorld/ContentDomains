@@ -2516,3 +2516,8 @@ The owner asked for everything that does not need them to be finished. These are
 - **Prices, what was wrong.** Three fields removed every comma: the price of a member's service or product, the promotion budgets and the floor price of an ad place. "12,50" became 1,250. The wallet already refused it.
 - **Decision.** All three use `typedMinor`. A comma may only separate thousands. Anything else is refused with an example, beside the field for members and at the top of the page for staff; Matlao does not guess what was meant. In a member's price a space follows the same rule ("1 250" is right, "12 50" is refused). An ad floor now takes two decimals at most, as the page shows it.
 - **Not in it:** prices saved wrongly before this are not searched for or changed.
+
+### M-164 addendum · 28 December 2026 · How often the visitor number changes
+
+- Umami's own default changes a visitor's number once a month. The storefront project reported on 24 December that the shared server sets it to change daily, but that check was never confirmed. Matlao's documents and the draft privacy wording therefore say "at least once a month", which is true either way. The earlier "every day" in M-164 is replaced by this.
+
