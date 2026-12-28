@@ -22,6 +22,7 @@ const NAMES: Record<string, string> = {
   'shop:purchasing': 'The sending of members’ requests to purchasing', 'erase-text': 'The erasing of deleted text (every hour)', test: 'The test alert', channels: 'Telling everyone who is named', 'money:plans': 'The check of plan payments', 'money:shop': 'The check of shop payments',
   'money:promote': 'The check of Promote payments', 'money:ads': 'The check of ads', 'money:wallet': 'The check of wallet top-ups',
   'money:data-plans': 'The check of data plan payments', 'money:bookings': 'The check of booking payments and refunds',
+  'money:rates': 'The exchange rates for prices in other currencies',
 };
 export function partName(name: string) { return NAMES[name] ?? name; }
 

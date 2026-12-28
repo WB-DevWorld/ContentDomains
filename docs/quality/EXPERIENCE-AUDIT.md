@@ -242,6 +242,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-236 | Membership | Trust | Basic was described with "introduce services", which Free does too. | S3 | Fixed in source 28 Dec (M-203, migration 0154), only where an admin had not changed the words. |
 | EA-237 | Account, delete my account | Trust | Money that reached the wallet after a deletion was asked for stops the deletion on the last day. The page did not say so, and the wallet's own rules did not follow the "give up" switch. | S2 | Fixed in source 28 Dec (M-203). The switch itself is off and waits for the owner. |
 | EA-238 | Membership | Inclusion | Plans were announced as radio buttons, but the arrow keys did nothing. | S3 | Fixed in source 28 Dec (M-203). A screen reader was not tried. |
+| EA-249 | Plans (members abroad), Admin › Countries | Trust | A dollar rate typed once stayed in use however old it was: as the cedi moved, members abroad were undercharged and nobody was told. | S2 | Fixed in source 28 Dec (M-214): every rate is dated, an old one is not used and Alerts says so; daily updates can keep it fresh. |
 
 ## Design decisions recorded here
 

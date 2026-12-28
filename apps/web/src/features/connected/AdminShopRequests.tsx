@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
+import { NumberBox } from "./number-box";
 import { useResource } from "./resource";
 import type { Session } from "./contracts";
 import { dayWords, requestLine, type ShopRequest } from "./shop-requests";
@@ -76,7 +77,7 @@ export function AdminShopRequests({ session }: { session: Session }) {
           <td>{counting === topic.key
             ? <form className="ct-admin-plan-form" onSubmit={event => { event.preventDefault(); void count(topic); }}>
               <small className="as-effect">In ERPNext, open the customer request with the number {topic.purchasing?.reference} and read how many it asks for.</small>
-              <input aria-label={"How many of " + topic.title + " are ordered in ERPNext"} placeholder="How many" data-focus="field" type="number" inputMode="numeric" min={1} max={100000} step={1} required value={number} onChange={event => { setNumber(event.target.value); setDoubt(""); }} />
+              <NumberBox aria-label={"How many of " + topic.title + " are ordered in ERPNext"} placeholder="How many" data-focus="field" min={1} max={100000} required value={number} onText={value => { setNumber(value); setDoubt(""); }} />
               {doubt && <p className="as-effect" role="alert">{doubt}</p>}
               {issue && <p className="ct-error-text" role="alert">{issue}</p>}
               <button className="ct-button" type="submit" disabled={busy}>{busy ? "Saving…" : doubt ? "Yes, save " + Number(number).toLocaleString("en-GB") : "Save number"}</button>

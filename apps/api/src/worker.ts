@@ -38,6 +38,7 @@ import {aiBlock,imageCostUsd,loadAiControls,type AiFeature} from './enrichment/a
 import {IMAGE_PRICES} from './enrichment/images.js';
 import { aiEnvironment, settingsKey } from './ai-secrets.js';
 import {dailyPriceCheck} from './enrichment/price-update.js';
+import {dailyRateCheck} from './countries/exchange-rates.js';
 import {purgeDueAccounts} from './content/account-data.js';
 import {eraseOldText} from './content/erase-text.js';
 import {stagePlacesImport,type Fetcher} from './places/places-import.js';
@@ -787,6 +788,8 @@ async function runWorker() {
     ['money:promote',()=>promotions.tick(),'Promotion cycle failed.'],['money:ads',()=>ads.tick(),'Ads cycle failed.'],
     ['money:wallet',()=>wallet.tick(),'Wallet top-up check failed.'],['money:data-plans',()=>intelligence.tick(),'Data & Intelligence cycle failed.'],
     ['money:bookings',()=>bookings.tick(),'Booking check failed.'],
+    // Daily exchange rates for prices in other currencies, and a word when one is too old (M-214).
+    ['money:rates',()=>dailyRateCheck(db),'Exchange rate check failed.'],
    ] as [string,()=>Promise<unknown>,string][])await reported(db,name,work,()=>process.stderr.write(note+'\n'));
    await shopSaves.tick().catch(()=>process.stderr.write('Saved product notices failed.\n'));
    await productRequests.tick().catch(()=>process.stderr.write('Product request notices failed.\n'));

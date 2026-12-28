@@ -30,7 +30,7 @@ type Invoice = { id: string; kind: string; plan: PlanName; interval: Interval; a
 type View = {
   currency: string; intervals: Interval[];
   /** M-129: prices as this member sees them; plans[].prices stay the cedis charged. */
-  shownCurrency?: string; rate?: number; shownPrices?: Record<PlanName, Record<Interval, number>>; allowances: { key: string; label: string }[]; plans: PlanEntry[];
+  shownCurrency?: string; rate?: number; rateSource?: string | null; shownPrices?: Record<PlanName, Record<Interval, number>>; allowances: { key: string; label: string }[]; plans: PlanEntry[];
   features?: { key: string; label: string; from: PlanName | null }[];
   business?: { currency: string; promoteCreditMinor: Partial<Record<PlanName, number>>; extraSeatMinor: number; seatsCharged: boolean };
   reminderDays: number[]; graceDays: number; cleanupDays: number;
@@ -284,7 +284,7 @@ function MembershipContent() {
         </details>}
       </div>
       <h3>{plan} · {money(shownCurrency, shownPrice(entry, interval))} {plan === "Free" ? "" : INTERVAL_LABEL[interval].toLowerCase()}</h3>
-      {foreign && plan !== "Free" && <p className="mb-fine">Prices are in {shownCurrency}. Payment is taken in Ghana cedis: {money(data.currency, entry.prices[interval])} for this plan{data.rate ? ` (${data.currency} ${data.rate} to ${shownCurrency} 1)` : ""}. Your bank converts it, so your statement may differ slightly.</p>}
+      {foreign && plan !== "Free" && <p className="mb-fine">Prices are in {shownCurrency}. Payment is taken in Ghana cedis: {money(data.currency, entry.prices[interval])} for this plan{data.rate ? ` (${data.currency} ${data.rate} to ${shownCurrency} 1)` : ""}. Your bank converts it, so your statement may differ slightly.{data.rateSource ? <> <a className="ct-text-link" href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">{data.rateSource}</a></> : null}</p>}
       <p>{entry.summary}</p>
       <details><summary>View {plan} allowances</summary>
         <dl className="mb-rows">{data.allowances.map(row => <div key={row.key}><dt>{ALLOWANCE_LABEL[row.key] ?? row.label}</dt><dd>{(entry.allowances[row.key] ?? 0).toLocaleString()}</dd></div>)}</dl>
