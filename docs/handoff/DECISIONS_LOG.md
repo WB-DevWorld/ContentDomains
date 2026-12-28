@@ -2555,4 +2555,12 @@ The owner asked for everything that does not need them to be finished. These are
 
 - **The gap.** Choosing Medusa for plans would have closed wallet top-ups on staging, and with them Promote, Ads and extra team seats, which are paid from the wallet.
 - **Now** Matlao's own Paystack key still takes top-ups with Medusa chosen, in test mode only. Agent's choice, open to change.
-- **Real top-ups through Matlao's own Paystack key stay closed with Medusa chosen,** even if a live key is set. A connected WooCommerce would still take them, as before. How they are paid is the owner's decision, and the legal review of the wallet (Act 987, `docs/commerce/WALLET.md`) is still open.
+- **Real top-ups through Matlao's own Paystack key stay closed with Medusa chosen,** even if a live key is set. A connected WooCommerce would still take them, as before. The legal review of the wallet (Act 987, `docs/commerce/WALLET.md`) is still open.
+
+### M-150 addendum · 28 December 2026 · Wallet top-ups go through Medusa too
+
+- **The owner chose** (decision card, 28 December, 13:18 UTC) "Through Medusa, like plans" for Promote, sponsorships and extra team seats once plans use Medusa. These are paid from the wallet, so it is the top-up that goes through Medusa. The card said it stays closed for real money until a lawyer has checked the wallet rules.
+- **Same connection, same calls.** The top-up's id takes the invoice's place, with plan "Wallet", interval "once" and kind "top_up". A second set of addresses and secrets would only add places to go wrong.
+- **Its own switch.** `MATLAO_WALLET_TOPUPS` must name the same kind of money as the billing mode, so opening plans for real money cannot open the wallet by accident.
+- **Migration 0165** adds the Medusa columns to `wallet_topups`.
+- **Left to others:** Medusa accepts the three values and gets a "Wallet" item; ERPNext and the accountant settle how money held for later is booked and taxed.

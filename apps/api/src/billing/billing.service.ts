@@ -69,6 +69,14 @@ export function termOf(row: SubscriptionRow): Term {
   };
 }
 
+/** Another payer through Medusa. Each answer is null for a payment that is not its own. */
+export type MedusaPayer = {
+  /** A signed message named this id: read the payment back and say how it stands. */
+  message(id: string): Promise<string | null>;
+  /** The member came back from Paystack with this reference: the address to send them to. */
+  returned(reference: string): Promise<string | null>;
+};
+
 export type BillingOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number };
 
 @Injectable()
@@ -92,6 +100,10 @@ export class BillingService {
    * webhook for references they own. A handler returns null for a reference that is not its own.
    */
   onPaystackReference(handler: (reference: string) => Promise<string | null>) { this.referenceHandlers.push(handler); }
+
+  private medusaPayer: MedusaPayer | null = null;
+  /** Lets the wallet receive Medusa's messages and Paystack's return for its own top-ups (M-150). */
+  onMedusaPayment(payer: MedusaPayer) { this.medusaPayer = payer; }
 
   private readonly refundHandlers: ((reference: string) => Promise<string | null>)[] = [];
   /**
@@ -742,6 +754,13 @@ export class BillingService {
     return now === 'paid' || now === 'needs_review' ? now : outcome === 'already_handled' ? 'unknown' : outcome;
   }
 
+  /** Where to send a member who comes back from a Medusa payment: Membership, or the wallet for a top-up. */
+  async medusaReturnUrl(reference: unknown): Promise<string> {
+    const outcome = await this.medusaReturn(reference);
+    const other = outcome === 'unknown' && isPaystackReference(reference) ? await this.medusaPayer?.returned(reference) : null;
+    return other ?? this.returnUrl(outcome);
+  }
+
   /**
    * Medusa's signed messages (plan.paid, plan.refunded, plan.cancelled). A message only names an
    * invoice; the payment is read back before anything changes. Repeats are recorded once.
@@ -768,6 +787,9 @@ export class BillingService {
     if (invoice) {
       outcome = await this.reconcileMedusa(invoice).catch(() => 'unavailable');
       // Not settled yet: ask Medusa to send it again rather than leave it to the worker.
+      if (outcome === 'unavailable' || outcome === 'confirming') return this.retryLater(eventId);
+    } else if (invoiceId && this.medusaPayer) {
+      outcome = await this.medusaPayer.message(invoiceId).catch(() => 'unavailable') ?? outcome;
       if (outcome === 'unavailable' || outcome === 'confirming') return this.retryLater(eventId);
     }
     await this.db.query('UPDATE billing_events SET outcome=$2,invoice_id=$3 WHERE id=$1', [eventId, outcome, invoice?.id ?? null]);

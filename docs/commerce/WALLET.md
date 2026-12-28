@@ -11,6 +11,7 @@ The owner asked on 13 December 2026 to "build the wallet now and activate it ful
 ## Top-ups
 - `POST /api/wallet/top-ups { amount, acceptRules: true }`. The member must tick "I understand that this money can't be withdrawn or refunded".
 - A WooCommerce order with `_matlao_wallet_topup` meta (`createWalletOrder`). Credit is added only after Matlao reads the order back as paid (webhook via the billing endpoint's other-order handlers, the worker's `wallet.tick()`, or the member's page). Wrong amount, wrong meta or a late payment for a replaced top-up go to `needs_review` for staff.
+- Through CETECH's Medusa when `MATLAO_WALLET_TOPUPS` is set (M-150, [how it works](../BILLING-MEDUSA.md#wallet-top-ups)), or Paystack's page when Paystack is the provider (M-142).
 - Staging: `MATLAO_BILLING_MODE=simulate` records a labelled simulated top-up (refused on matlao.com, M-056). Simulated money is marked `simulated` on every entry and invoice it pays.
 - Production: top-ups follow the same switches as plan payments (`MATLAO_BILLING_MODE`, `WOOCOMMERCE_*`). Real money needs payments switched on in production, which still waits for the owner's go-ahead at launch.
 
