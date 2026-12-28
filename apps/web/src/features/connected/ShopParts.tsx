@@ -125,7 +125,7 @@ export function ShopCard({ product, inBag, busy, onAdd, impression, eager = fals
       ? <Link className="shp-card-action is-quiet" href={productPath(product.id)} aria-label={"See details: " + product.title}>See details</Link>
       : product.variable
       ? <Link className="shp-card-action" href={productPath(product.id)} aria-label={"Choose options for " + product.title}>Choose options</Link>
-      : <button type="button" className="shp-card-action" data-same-action="" disabled={busy || room <= 0} aria-label={(room <= 0 ? "All in your bag" : inBag ? `Add 1 more · ${inBag} in bag` : "Add to bag") + ": " + product.title} onClick={() => onAdd(product)}>{room <= 0 ? "All in your bag" : inBag ? `Add 1 more · ${inBag} in bag` : "Add to bag"}</button>}
+      : <button type="button" className="shp-card-action" data-repeatable="" disabled={busy || room <= 0} aria-label={(room <= 0 ? "All in your bag" : inBag ? `Add 1 more · ${inBag} in bag` : "Add to bag") + ": " + product.title} onClick={() => onAdd(product)}>{room <= 0 ? "All in your bag" : inBag ? `Add 1 more · ${inBag} in bag` : "Add to bag"}</button>}
     {saves && <SaveProduct product={product} saves={saves} />}
   </article>;
 }

@@ -158,10 +158,12 @@ test('a question before something is removed is never answered by the same key',
   await expect(question).toBeFocused();
   expect(removals).toBe(0);
 
-  // Keeping it closes the question and leads back to the button that asked it.
+  // Keeping it closes the question and stops beside the button that asked it.
   await question.getByRole('button', { name: 'Keep it' }).focus();
   await page.keyboard.press('Enter');
-  await expect(remove).toBeFocused();
+  await expect(remove).toBeVisible();
+  await expect(main.locator('[data-kept-place]:focus')).toContainText('Remove your comment');
+  await remove.focus();
   await page.keyboard.press('Enter');
   await expect(question).toBeFocused();
   await page.keyboard.press('Tab');
@@ -169,6 +171,30 @@ test('a question before something is removed is never answered by the same key',
   await page.keyboard.press('Enter');
   await expect(main.getByText('Which braiding hair is this?')).toHaveCount(0);
   expect(removals).toBe(1);
+});
+
+test('a refused order is not sent again by the next key', async ({ open }) => {
+  const member = unique('Kwesi Buyer');
+  const page = await open(member, '/shop/');
+  await known(page, member);
+  await page.getByRole('main').getByRole('button', { name: /^Add to bag: Amber detangling comb/ }).first().click();
+  await expect(page.getByRole('button', { name: /^Add 1 more.*Amber detangling comb/ }).first()).toBeEnabled();
+  let sent = 0;
+  await page.route('**/api/shop/checkout', route => { sent += 1; return route.fulfill({ status: 409, json: { message: 'The total is now GHS 250.00. Nothing was charged.' } }); });
+  await page.goto('/shop/bag/');
+  await page.getByRole('button', { name: 'Check out' }).click();
+  await page.getByLabel('Delivery area').fill('Osu');
+  await page.getByRole('checkbox', { name: /I understand the separate delivery quote/ }).check();
+  const pay = page.getByRole('button', { name: 'Simulate payment' });
+  await pay.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('The total is now GHS 250.00')).toBeVisible();
+  // The price stands beside the button, not in its words, so only the button's kind can keep it safe.
+  await expect(page.locator('[data-kept-place]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press(' ');
+  await expect(pay).toBeEnabled();
+  expect(sent).toBe(1);
 });
 
 test('a price that changed is read before anything can be paid', async ({ open }) => {
