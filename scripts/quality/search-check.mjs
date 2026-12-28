@@ -12,7 +12,7 @@ const placeText = (place) => (place ? [place.name, place.parentName, place.regio
 /** Why an answer is not useful, or null when it is. */
 export function problem(search, answer) {
   const results = [
-    ...answer.posts.slice(0, FIRST).map((post) => ({
+    ...answer.items.slice(0, FIRST).map((post) => ({
       text: [post.title, post.caption, post.styleCategory, post.collection?.name, ...(post.hashtags ?? [])].join(' '), place: placeText(post.place),
     })),
     ...answer.services.slice(0, FIRST).map((service) => ({

@@ -34,6 +34,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **Load a copy with the amount of data you hope to have.**
 - *What happened:* with 1 million posts and 100,000 members on a local copy, the feed managed 4 opens a second and search ran into its 15-second limit. Nothing had shown this before. After the fix the feed managed 72 (M-116, [PR 180](https://github.com/WB-DevWorld/ContentDomains/pull/180)).
 - *Do this:* keep a seeding script and run it before any launch and after any change to feed, search or lists. Say clearly that the result is from a copy.
+- *Again on 28 December 2026:* the first copy used 87 different words, so every search looked far worse than it would be. Use texts whose words are as common and as rare as real ones, and compare old and new code on the same copy, one after the other: two runs of the same code differed by up to 30% (M-198).
 
 ### L-11
 

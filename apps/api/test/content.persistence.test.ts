@@ -37,7 +37,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql', '0149_post_search_words.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     // 0059 (wallet, deactivation) needs tables this file does not load; only these columns are read here.
     if (name === '0010_account_profiles.sql') await pg.exec('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_at timestamptz, ADD COLUMN IF NOT EXISTS deactivated_by text');
@@ -1878,4 +1878,66 @@ test('people and public collections keep their newest-post order when read from 
   await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [outsider.accountId, provider.accountId]);
   assert.equal((await content.listPeople({}, outsider.accountId)).items.some((item: { id: string }) => item.id === provider.accountId), false);
   await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [outsider.accountId, provider.accountId]);
+});
+
+test('search finds an old post behind thousands of newer ones, by words, price and page, and forgets erased words (M-198)', async () => {
+  const old = await publishedPost(creator, { caption: 'Quokkabraid ombre finish' });
+  const older = await publishedPost(creator, { caption: 'Quokkabraid ombre finish, the first one' });
+  await sql.query("UPDATE posts SET published_at='2001-02-01T00:00:00Z' WHERE id=$1", [old.post.id]);
+  await sql.query("UPDATE posts SET published_at='2001-01-01T00:00:00Z' WHERE id=$1", [older.post.id]);
+  const service = randomUUID();
+  await sql.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,place_id,kind,name,description,price_minor,price_currency,status) VALUES($1,$2,$4,'x',$3,'service','Quiet service','A service.',9000,'GHS','active')", [service, creator.accountId, firstPlace, randomUUID()]);
+  await sql.query("INSERT INTO post_attachments(id,post_id,offering_id,provider_account_id,kind,status) VALUES($1,$2,$3,$4,'own','active')", [randomUUID(), old.post.id, service, creator.accountId]);
+  const crowd = "caption LIKE 'Newer crowd post %'";
+  const find = async (query: Record<string, unknown>) => await content.searchPublic({ domain: 'all', ...query }, outsider.accountId) as any;
+  const ids = async (query: Record<string, unknown>) => (await find(query)).items.map((item: any) => item.id);
+  try {
+    // More newer posts than the search looks through first.
+    await sql.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,domain_id,place_id,status,caption,private_context,narration_visibility,rights_confirmed_at,published_at)
+      SELECT gen_random_uuid(),account_id,gen_random_uuid(),'x',collection_id,domain_id,place_id,'published','Newer crowd post ' || n || CASE WHEN n % 700 = 0 THEN ' ombre' ELSE '' END,'','private',now(),now() - n * interval '1 minute'
+      FROM posts, generate_series(1,2100) n WHERE id=$1`, [old.post.id]);
+    assert.deepEqual(await ids({ q: 'quokkabraid' }), [old.post.id, older.post.id], 'newest first');
+    assert.deepEqual(await ids({ q: 'ombre quokka' }), [old.post.id, older.post.id], 'a word that is common now, with one that is not');
+    const first = await find({ q: 'quokkabraid', limit: '1' });
+    assert.deepEqual(first.items.map((item: any) => item.id), [old.post.id]);
+    assert.deepEqual(await ids({ q: 'quokkabraid', limit: '1', cursor: first.nextCursor }), [older.post.id], 'the next page goes on where the first ended');
+    assert.equal((await ids({ q: 'ombre', limit: '3' })).length, 3, 'a page from the newest posts');
+    const all = await ids({ q: 'ombre', limit: '50' });
+    assert.deepEqual(all.slice(-2), [old.post.id, older.post.id], 'and what the newest posts lack is added');
+    assert.deepEqual(await ids({ q: 'quokkabraid', maxPrice: '100' }), [old.post.id], 'only the post with a service at that price');
+    assert.deepEqual(await ids({ q: 'quokkabraid', maxPrice: '80' }), []);
+    await sql.query("UPDATE posts SET caption='Nothing left here' WHERE id=$1", [old.post.id]);
+    assert.deepEqual(await ids({ q: 'quokkabraid' }), [older.post.id], 'words that were taken out are no longer found');
+  } finally {
+    await sql.query(`DELETE FROM posts WHERE ${crowd}`);
+    await sql.query('DELETE FROM post_attachments WHERE offering_id=$1', [service]);
+    await sql.query('DELETE FROM content_offerings WHERE id=$1', [service]);
+  }
+});
+
+test('people are found by a filter however old their matching post is (M-198)', async () => {
+  const match = await publishedPost(provider, { caption: 'An old post in another style' });
+  await sql.query("UPDATE posts SET style_category='Locs', published_at='2001-01-01T00:00:00Z' WHERE id=$1", [match.post.id]);
+  try {
+    const found = await content.listPeople({ style: 'Locs' }, outsider.accountId) as any;
+    assert.deepEqual(found.items.map((item: any) => item.id), [provider.accountId]);
+    const everyone = (await content.listPeople({}, outsider.accountId) as any).items;
+    assert.deepEqual(found.items[0], everyone.find((item: any) => item.id === provider.accountId), 'the same card with and without a filter');
+  } finally {
+    await sql.query('UPDATE posts SET style_category=NULL WHERE id=$1', [match.post.id]);
+  }
+});
+
+test('lists leave the article to the post page (M-198)', async () => {
+  const { post } = await publishedPost(creator, { caption: 'Wordy article post for lists' });
+  await sql.query("UPDATE posts SET article='The full explanation, only on the page of the post.', published_at='2101-01-01T00:00:00Z' WHERE id=$1", [post.id]);
+  const lists: Record<string, any[]> = {
+    search: (await content.searchPublic({ q: 'wordy article' }, outsider.accountId)).items,
+    feed: (await content.listPosts({ mode: 'discover', domainId: 'hair' }, undefined, outsider.accountId) as any).items,
+  };
+  for (const [name, items] of Object.entries(lists)) {
+    assert.ok(items.some((item) => item.id === post.id), name);
+    assert.ok(items.every((item) => !('article' in item)), name);
+  }
+  assert.match((await content.getPost(post.id, outsider.accountId) as any).post.article, /full explanation/);
 });

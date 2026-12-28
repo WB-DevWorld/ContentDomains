@@ -210,6 +210,10 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-184 | Account, sign out | Trust | Signing out from the Account page left the products looked at, the products compared and a started promotion on the device; signing out from the menu cleared them. | S2 | Fixed in source 27 Dec: the shared sign-out clears them, wherever it is pressed. Open: a sign-in that ends by itself, or a change of account in AccessLobby, still leaves the products looked at and compared for the next person in that browser. |
 | EA-185 | Membership, pilot month, Data & Intelligence | Trust | A plan changed at one press. Nothing told a member what they would lose, what happens to things over the new limits, or how a part-period price was made up. | S1 | Fixed in source 28 Dec (M-190): one review before every change, accepted only as shown. Unknown on staging. |
 | EA-186 | Membership | Trust | After the due date the page promised a change "on" a day already past, and members on a plan given by staff read "You are on Free". Cancelling was found only by choosing Free. | S2 | Fixed in source 28 Dec (M-190): "Cancel my plan" stands with the billing period. |
+| EA-213 | Search | Speed | On a copy with 500,000 posts a search with two common words took 3 to 6 seconds and one with five words failed. | S2 | Fixed in source 28 Dec (M-198, migration 0149): 0.06 to 0.4 seconds on the same copy. Unknown on staging. |
+| EA-214 | People | Speed | People by style or place took 1.5 to 1.7 seconds on the same copy, and two such requests a second kept the server busy. | S2 | Fixed in source 28 Dec (M-198): about 0.1 to 0.2 seconds. |
+| EA-215 | Explore, Saved | Speed | The second photo of the first row waited until the styles were read, so the main picture came after 3.4 seconds on a slow phone. | S3 | Fixed in source 28 Dec (M-198): 2.6 seconds on a local copy. Real photos on staging: Unknown. |
+| EA-216 | Search, feeds | Data use | A search answer carried every post twice, and lists carried whole articles that no list shows. | S3 | Fixed in source 28 Dec (M-198): 119 to 58 KB before compression. |
 
 ## Design decisions recorded here
 
