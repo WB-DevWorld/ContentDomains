@@ -24,7 +24,7 @@ export function usePilotOffer() {
 export default function PilotOffer({ pilot, onClaimed }: { pilot: ReturnType<typeof usePilotOffer>; onClaimed: () => void }) {
   const { session, refresh } = useSession();
   const [reviewing, setReviewing] = useState<LoadedReview | null>(null);
-  const [result, setResult] = useState(false);
+  const [asked, setAsked] = useState(false);
   const received = useRef(0);
   const data = pilot.data;
   useEffect(() => { received.current = Date.now(); }, [data]);
@@ -33,8 +33,9 @@ export default function PilotOffer({ pilot, onClaimed }: { pilot: ReturnType<typ
   const free = offer.months === 1 ? "one free month" : `${offer.months} free months`;
   // The free month changes the plan too, so it is confirmed like every other change (M-190).
   async function claim(agreed: Agreed): Promise<ReviewResult> {
+    // Also when the answer is lost: the month may have started, so the page is read again on closing.
+    setAsked(true);
     const claimed = await api<{ message: string }>("/api/billing/pilot/claim", { method: "POST", csrfToken: session!.csrfToken, body: { agreed } });
-    setResult(true);
     return { kind: "done", message: claimed.message };
   }
   async function look(): Promise<Reviewed | { message: string }> {
@@ -44,7 +45,7 @@ export default function PilotOffer({ pilot, onClaimed }: { pilot: ReturnType<typ
   // The page follows once the member has read the answer, so the answer is not taken away with the offer.
   function close() {
     setReviewing(null);
-    if (result) { pilot.reload(); onClaimed(); refresh(); }
+    if (asked) { pilot.reload(); onClaimed(); refresh(); }
   }
   if (data.claimed) return <section className="mb-card di-pilot" aria-labelledby="di-pilot">
     <h2 id="di-pilot">Business pilot</h2>

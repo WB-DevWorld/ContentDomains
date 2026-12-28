@@ -9,7 +9,7 @@ export type PlanSide = { plan: string; per: string | null; price: Money | null; 
 export type PlanReview = {
   type: "start" | "upgrade" | "downgrade" | "interval" | "renew" | "cancel" | "keep";
   from: PlanSide; to: PlanSide; currency: string; shownCurrency: string;
-  payNow: (Money & { whole: Money | null; daysLeft: number; daysInPeriod: number }) | null;
+  payNow: (Money & { kind: string; whole: Money | null; daysLeft: number; daysInPeriod: number }) | null;
   starts: "payment" | "now" | "date" | "date_and_payment"; startsAt: string | null;
   covers: { from: string; to: string } | null;
   nextPayment: { at: string; price: Money } | null;
@@ -38,7 +38,7 @@ export function priceText(review: Pick<PlanReview, "currency" | "shownCurrency">
 export function reviewTitle({ type, from, to }: PlanReview) {
   if (type === "cancel") return `Cancel your ${from.plan} plan?`;
   if (type === "keep") return `Keep ${from.plan}?`;
-  if (type === "renew") return `Renew ${to.plan}?`;
+  if (type === "renew") return from.setByStaff ? `Pay for ${to.plan}?` : `Renew ${to.plan}?`;
   if (type === "interval") return `Pay for ${to.plan} ${paidBy(to.per)}?`;
   if (type === "upgrade") return `Upgrade to ${to.plan}?`;
   if (type === "downgrade") return `Move down to ${to.plan}?`;
@@ -77,7 +77,7 @@ export function declineLabel({ type, from }: PlanReview) {
 export function openLabel({ type, from, to }: PlanReview) {
   if (type === "cancel") return "Cancel my plan";
   if (type === "keep") return `Keep ${from.plan}`;
-  if (type === "renew") return `Renew ${to.plan}`;
+  if (type === "renew") return from.setByStaff ? `Pay for ${to.plan}` : `Renew ${to.plan}`;
   if (type === "interval") return `Pay ${paidBy(to.per)} instead`;
   if (type === "upgrade") return `Upgrade to ${to.plan}`;
   if (type === "downgrade") return `Move down to ${to.plan}`;
@@ -90,7 +90,7 @@ export function partText(review: PlanReview) {
   if (!pay?.whole) return null;
   const whole = priceText(review, pay.whole, false);
   const days = `${pay.daysLeft} of ${pay.daysInPeriod} days`;
-  return review.type === "upgrade" ? `The price difference is ${whole}. You pay only for the ${days} left in this period.` : `The full price is ${whole}. You pay only for the ${days} left in this period, and nothing for the time you were away.`;
+  return pay.kind === "upgrade" ? `The price difference is ${whole}. You pay only for the ${days} left in this period.` : `The full price is ${whole}. You pay only for the ${days} left in this period, and nothing for the time you were away.`;
 }
 
 export function changeValue(change: PlanChange, value: number | boolean) {

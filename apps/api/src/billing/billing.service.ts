@@ -297,7 +297,7 @@ export class BillingService {
       const arrived = await client.query(`SELECT 1 FROM billing_invoices WHERE account_id=$1 AND ${CONFIRMING_SQL}`, [account.accountId]);
       if (arrived.rows[0]) throw new ConflictException(CONFIRMING);
       // The same confirmation sent twice: answer with what the first one did, before any money moves.
-      const earlier = agreed ? await this.earlier(client, account.accountId, agreed.id, plan, interval) : null;
+      const earlier = agreed ? await this.earlier(client, account.accountId, agreed.id, plan, interval, viaWallet) : null;
       if (earlier) return { done: earlier };
       const standing = await this.standing(client, account.accountId, true);
       const { row, term } = standing;
@@ -306,8 +306,9 @@ export class BillingService {
       const outcome = changeOutcome(term, plan, interval, now, settings.plans, earlyDays(settings.billing));
       if (outcome.action === 'none') return { done: { action: 'none' as const, message: outcome.message } };
       if (agreed) {
-        // The paid period ended between looking and confirming, so other rules apply now.
+        // The paid period, or the one being paid for, ended between looking and confirming, so other rules apply now.
         if (term && now < paidThrough(term) && this.now() >= paidThrough(term)) throw changedSince();
+        if (outcome.action === 'pay' && outcome.quote.periodEnd <= this.now()) throw changedSince();
         requireSame(agreed, this.review(standing, outcome, { plan, interval }, settings, pricing, parts, now));
       }
       // Any new choice replaces an unpaid one. Its WooCommerce order is cancelled below.
@@ -386,12 +387,14 @@ export class BillingService {
   }
 
   /** What an earlier request with the same confirmation did, or null when this is the first. */
-  private async earlier(client: Pick<SqlClient, 'query'>, accountId: string, id: string, plan: Plan, interval: Interval) {
+  private async earlier(client: Pick<SqlClient, 'query'>, accountId: string, id: string, plan: Plan, interval: Interval, viaWallet: boolean) {
     const invoice = (await client.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1', [id])).rows[0];
     if (!invoice) return null;
     if (invoice.account_id !== accountId || invoice.plan !== plan || invoice.billing_interval !== interval) throw new BadRequestException('Refresh this page, then try again.');
     const answer = { invoice: invoice.id, amount: Number(invoice.amount), currency: invoice.currency };
     if (invoice.status === 'paid') return { action: 'paid' as const, ...answer, message: `${invoice.plan} is active. This payment was already made, so you were not charged again.` };
+    // The first press started a card payment and this one is from the wallet: that is another choice, shown afresh.
+    if (viaWallet) throw changedSince('You already started paying for this another way. Nothing was taken from your wallet. Check the change again before you confirm.');
     if (invoice.status === 'open') throw new ConflictException({ message: 'Your payment is being prepared. Try again in a moment.', error: 'plan_payment_preparing' });
     if (invoice.status === 'awaiting_payment') return { action: 'pay' as const, ...answer, paymentUrl: invoice.payment_url, ...(invoice.simulated ? { simulated: true } : {}) };
     // Closed or with staff: it is never opened again under the same confirmation.

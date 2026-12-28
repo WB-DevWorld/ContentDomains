@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { signInPath } from "./mode";
 import { GuestCreate } from "./guest-prompt";
@@ -140,6 +140,8 @@ function Checkout({ data, plan, term, setTerm, reload, setNotice }: { data: Mine
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteIssue, setQuoteIssue] = useState("");
   const [reviewing, setReviewing] = useState<LoadedReview | null>(null);
+  /** A confirmation is on its way: nothing may take its answer from the screen. */
+  const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const entry = data.plans.find(item => item.plan === plan) ?? data.plans[0]!;
@@ -153,14 +155,14 @@ function Checkout({ data, plan, term, setTerm, reload, setNotice }: { data: Mine
       .then(result => { if (live) setQuote(result.action === "none" ? result : { ...result, at: Date.now() }); })
       .catch(error => { if (live) setQuoteIssue(errorText(error)); });
     return () => { live = false; };
-  }, [session, plan, term, data.canBuy, data.subscription?.paidThrough]);
+  }, [session, plan, term, data.canBuy, data.subscription?.paidThrough, waiting?.id]);
 
   // While a payment is open, ask the server every 15 seconds.
   useEffect(() => {
     if (!waiting || !session) return;
     const timer = window.setInterval(() => {
       api<InvoiceSummary>(`/api/intelligence/invoices/${encodeURIComponent(waiting.id)}`).then(invoice => {
-        if (invoice.status !== "awaiting_payment") { setReviewing(null); reload(); if (invoice.status === "paid") setNotice("Payment received. Your plan is active, and its invoice is below."); }
+        if (invoice.status !== "awaiting_payment") { if (invoice.status === "paid" && !sending.current) setReviewing(null); reload(); if (invoice.status === "paid") setNotice("Payment received. Your plan is active, and its invoice is below."); }
       }).catch(() => undefined);
     }, 15000);
     return () => window.clearInterval(timer);
@@ -229,6 +231,6 @@ function Checkout({ data, plan, term, setTerm, reload, setNotice }: { data: Mine
       </>}
     </>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
-    {reviewing && <PlanReviewDialog initial={reviewing} load={reviewAgain} send={pay} onClose={() => setReviewing(null)} payNote={data.checkout.simulated ? "On staging the next step simulates the payment. No money moves." : "Next, you pay on Paystack’s secure page by card or Mobile Money."} />}
+    {reviewing && <PlanReviewDialog initial={reviewing} load={reviewAgain} send={async agreed => { sending.current = true; try { return await pay(agreed); } finally { sending.current = false; } }} onClose={() => setReviewing(null)} payNote={data.checkout.simulated ? "On staging the next step simulates the payment. No money moves." : "Next, you pay on Paystack’s secure page by card or Mobile Money."} />}
   </section>;
 }

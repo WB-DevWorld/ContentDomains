@@ -141,7 +141,7 @@ test('every count behind the sentences runs on the real tables', async () => {
   const watched = { query: (statement: string, params?: unknown[]) => sql.query(statement, params ?? []).catch((error: Error) => { failures.push(`${error.message}: ${statement}`); throw error; }) };
   for (const to of ['Free', 'Basic', 'Plus', 'Pro', 'Max'] as const) {
     const losses = planChanges('Ultra', to, DEFAULT_PLAN_SETTINGS, await loadPlanParts(database), true).filter((change: any) => Number(change.to) < Number(change.from));
-    const effects = await lossEffects(watched as any, who.accountId, { losses, to: { plan: to, per: null, price: null } });
+    const effects = await lossEffects(watched as any, who.accountId, { losses, startsAt: null, to: { plan: to, per: null, price: null } });
     assert.ok(effects.every((line: string) => line.length > 20 && !/undefined|NaN/.test(line)), effects.join('\n'));
   }
   assert.deepEqual(failures, []);
@@ -216,6 +216,58 @@ test('the wallet is debited once for one confirmation', async () => {
   const balance = Number((await sql.query('SELECT sum(amount_minor) AS n FROM wallet_entries WHERE account_id=$1', [who.accountId])).rows[0].n);
   assert.equal(balance, 100000 - price('Plus') * 100);
   assert.equal(await planOf(who), 'Plus');
+});
+
+test('starting by card and then confirming the same review from the wallet takes nothing and says so', async () => {
+  const who = await member('Switcher');
+  await sql.query("INSERT INTO wallet_entries(id,account_id,kind,amount_minor,currency,reference_type,reference_id) VALUES($1,$2,'top_up',100000,'GHS','test',$3)", [randomUUID(), who.accountId, randomUUID()]);
+  const seen = await look(who, 'Plus');
+  await confirm(who, 'Plus', seen.agreed);
+  await assert.rejects(confirm(who, 'Plus', seen.agreed, 'monthly', { payWith: 'wallet' }), refused);
+  assert.equal(await planOf(who), 'Free');
+  const fresh = await look(who, 'Plus');
+  assert.equal(fresh.review.replaces.payment.plan, 'Plus');
+  assert.equal((await confirm(who, 'Plus', fresh.agreed, 'monthly', { payWith: 'wallet' })).action, 'paid');
+  assert.deepEqual((await invoices(who)).map((invoice) => invoice.status).sort(), ['paid', 'void']);
+  assert.equal(Number((await sql.query('SELECT sum(amount_minor) AS n FROM wallet_entries WHERE account_id=$1', [who.accountId])).rows[0].n), 100000 - price('Plus') * 100);
+});
+
+test('the last minutes of a period, and a late period that ends meanwhile, are never sold', async () => {
+  const who = await member('Late');
+  await buy(who, 'Plus');
+  const due = new Date((await termRow(who)).paid_through).getTime();
+  clock = due - 1000;
+  const last = await look(who, 'Pro');
+  assert.equal(last.action, 'none');
+  assert.match(last.message, /about to end/);
+  clock = due + 2 * DAY;
+  const late = await look(who, 'Plus');
+  assert.equal(late.review.type, 'renew');
+  clock = Date.parse(late.review.covers.to) - 10 * 60_000;
+  const atTheEnd = await look(who, 'Plus');
+  clock += 11 * 60_000;
+  await assert.rejects(confirm(who, 'Plus', atTheEnd.agreed), refused);
+});
+
+test('a member who pays for the plan staff gave is told it is a price difference', async () => {
+  const who = await member('Upgraded');
+  await buy(who, 'Plus');
+  await sql.query("UPDATE accounts SET plan='Max' WHERE id=$1", [who.accountId]);
+  const { review } = await look(who, 'Max');
+  assert.deepEqual([review.payNow.kind, review.from.setByStaff], ['upgrade', true]);
+});
+
+test('team seats an organisation bought count before saying nobody can join', async () => {
+  const salon = await member('Big salon', 'Free', 'organization');
+  await buy(salon, 'Pro');
+  for (let n = 0; n < 3; n++) { const person = await member(`Stylist ${n}`); await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'editor')", [person.identityId, salon.accountId]); }
+  const told = async () => (await look(salon, 'Basic')).effects.find((line: string) => /^Your team has/.test(line));
+  assert.match(await told(), /4 people and Basic includes 2 seats\. Nobody is removed/);
+  const seats = (count: number) => sql.query("INSERT INTO extra_team_seats(id,account_id,bought_by,seats,months,seat_minor,total_minor,currency,simulated,starts_at,ends_at) VALUES($1,$2,$3,$4,3,2000,$5,'GHS',true,$6,$7)", [randomUUID(), salon.accountId, salon.identityId, count, count * 6000, new Date(clock).toISOString(), new Date(clock + 90 * DAY).toISOString()]);
+  await seats(1);
+  assert.match(await told(), /includes 2 seats, plus 1 you bought/);
+  await seats(1);
+  assert.equal(await told(), undefined);
 });
 
 test('nothing changes without a fresh, honest preview', async () => {
@@ -302,6 +354,11 @@ test('a plan staff set is not stopped or stepped down by billing, and the page s
 
 test('the pilot month shows the same review: free now, the price after, and one claim', async () => {
   const salon = await member('Salon', 'Free', 'organization');
+  // A waiting plan payment would buy nothing once the free month has started, so it is settled first.
+  const open = await confirm(salon, 'Plus', (await look(salon, 'Plus')).agreed);
+  assert.match((await pilot.mine(salon) as any).reason, /payment waiting/);
+  await assert.rejects(pilot.claim(salon), /payment waiting/);
+  await billing.cancelInvoice(salon, open.invoice);
   const seen: any = await pilot.mine(salon);
   assert.equal(seen.canClaim, true);
   assert.equal(seen.review.payNow.amount, 0);

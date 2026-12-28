@@ -93,7 +93,7 @@ export function intelReview(settings: IntelligenceSettings, current: Subscriptio
     from: { plan: held ? settings.plans[held.plan].name : 'No plan', per: null, price: null },
     to: { plan: settings.plans[quote.plan].name, per: quote.months === 1 ? 'for 1 month' : `for ${quote.months} months`, price: money(quote.amount) },
     currency: quote.currency, shownCurrency: quote.currency,
-    payNow: { ...money(quote.amount), whole: null, daysLeft: 0, daysInPeriod: 0 },
+    payNow: { ...money(quote.amount), kind: quote.kind, whole: null, daysLeft: 0, daysInPeriod: 0 },
     starts: 'payment', startsAt: null,
     covers: { from: new Date(quote.periodStart).toISOString(), to: new Date(quote.periodEnd).toISOString() },
     nextPayment: null, overYear: null, graceDays: 0, keepUntil: null,

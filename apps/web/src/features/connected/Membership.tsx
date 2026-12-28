@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { nextPlanUp, openingTerm, paymentChoice } from "./plan-default";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import type { MonthlyUse } from "./monthly-use";
@@ -80,6 +80,8 @@ function MembershipContent() {
   const [quoteTry, setQuoteTry] = useState(0);
   /** The change being looked at, held still while the page behind it reloads. */
   const [reviewing, setReviewing] = useState<{ first: LoadedReview | null } | null>(null);
+  /** A confirmation is on its way: nothing may take its answer from the screen. */
+  const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
@@ -123,14 +125,14 @@ function MembershipContent() {
       .then(result => { if (live) setQuote(result.action === "none" ? result : { ...result, at: Date.now() }); })
       .catch(error => { if (live) { setQuote(null); setQuoteIssue(errorText(error)); } });
     return () => { live = false; };
-  }, [session, plan, interval, data?.canManage, data?.term?.paidThrough, data?.term?.scheduledPlan, quoteTry]);
+  }, [session, plan, interval, data?.canManage, data?.term?.paidThrough, data?.term?.scheduledPlan, waiting?.id, quoteTry]);
 
   // While a payment is open, check with the server every 15 seconds.
   useEffect(() => {
     if (!waiting || !session) return;
     const timer = window.setInterval(() => {
       api<Invoice>(`/api/billing/invoices/${encodeURIComponent(waiting.id)}`).then(invoice => {
-        if (invoice.status !== "awaiting_payment" || Boolean(invoice.confirming) !== Boolean(waiting.confirming)) { setReviewing(null); view.reload(); refresh(); if (invoice.status === "paid") setNotice(`Payment received. ${invoice.plan} is active.`); }
+        if (invoice.status !== "awaiting_payment" || Boolean(invoice.confirming) !== Boolean(waiting.confirming)) { if (invoice.status === "paid" && !sending.current) setReviewing(null); view.reload(); refresh(); if (invoice.status === "paid") setNotice(`Payment received. ${invoice.plan} is active.`); }
       }).catch(() => undefined);
     }, 15000);
     return () => window.clearInterval(timer);
@@ -161,8 +163,10 @@ function MembershipContent() {
     // Stay on this choice afterwards: the button must never turn into an offer to buy another one.
     setSelection(plan); setChosenInterval(interval);
     setIssue(""); setNotice("");
-    const result = await api<{ message?: string }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval, agreed, payWith: "wallet" } });
+    const result = await api<{ action: string; message?: string }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval, agreed, payWith: "wallet" } });
     view.reload(); wallet.reload(); refresh();
+    // Only the server's "paid" means the plan started.
+    if (result.action !== "paid") return { kind: "none", message: result.message ?? "Nothing was taken from your wallet and your plan has not changed." };
     return { kind: "done", message: result.message ?? `${plan} is active.` };
   }
   async function reviewAgain(): Promise<Reviewed | { message: string }> {
@@ -183,7 +187,7 @@ function MembershipContent() {
   async function cancelPayment(invoice: Invoice) {
     if (!session) return;
     setBusy(true); setIssue("");
-    try { await api(`/api/billing/invoices/${encodeURIComponent(invoice.id)}`, { method: "DELETE", csrfToken: session.csrfToken }); setNotice("Payment cancelled. Nothing was charged."); view.reload(); }
+    try { await api(`/api/billing/invoices/${encodeURIComponent(invoice.id)}`, { method: "DELETE", csrfToken: session.csrfToken }); setNotice("Payment cancelled. Nothing was charged."); view.reload(); pilot.reload(); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -267,7 +271,7 @@ function MembershipContent() {
       {notice && !waiting?.confirming && <p className="mb-notice" role="status">{notice}</p>}
     </section>
 
-    {reviewing && <PlanReviewDialog initial={reviewing.first} load={reviewAgain} send={(agreed, fromWallet) => fromWallet ? payFromWallet(agreed) : choose(agreed)} onClose={() => setReviewing(null)}
+    {reviewing && <PlanReviewDialog initial={reviewing.first} load={reviewAgain} send={async (agreed, fromWallet) => { sending.current = true; try { return await (fromWallet ? payFromWallet(agreed) : choose(agreed)); } finally { sending.current = false; } }} onClose={() => setReviewing(null)}
       wallet={walletPays ? { balance: `Balance ${money(walletPays.currency, walletPays.balanceMinor / 100)}`, enough: walletCovers } : null}
       cardClosed={data.checkout.available ? null : data.checkout.reason ?? "Payments are closed right now."}
       ready={data.checkout.simulated || billing.valid}

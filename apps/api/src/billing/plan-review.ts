@@ -1,4 +1,5 @@
 import type { SqlClient } from '../database.js';
+import { extraSeatsNow } from '../auth/team-seats.js';
 import { loadBookingSettings } from '../bookings/booking-settings.js';
 import { featuredNumbers, planFeatures, type PlanFeature } from './plan-features.js';
 import { DEFAULT_BUSINESS_SETTINGS, isCreditPlan, loadBusinessSettings, type BusinessSettings } from './business-settings.js';
@@ -25,7 +26,8 @@ export type PlanReview = {
   currency: string;
   shownCurrency: string;
   /** Null when nothing is charged now. `whole` is the full price or difference when only part of a period is charged. */
-  payNow: (Money & { whole: Money | null; daysLeft: number; daysInPeriod: number }) | null;
+  /** `kind` says why part of a period is charged: the difference (upgrade) or the rest of a period (reactivation). */
+  payNow: (Money & { kind: string; whole: Money | null; daysLeft: number; daysInPeriod: number }) | null;
   /** payment: once the payment is confirmed. now: on confirming. date: on that day. date_and_payment: on that day, once paid. */
   starts: 'payment' | 'now' | 'date' | 'date_and_payment';
   startsAt: string | null;
@@ -119,7 +121,7 @@ export function planReview(input: ReviewInput): PlanReview {
     from: { plan: accountPlan, per: current ? PER[current] : null, price: current ? list(accountPlan, current) : accountPlan === 'Free' ? money(0) : null, ...(accountPlan !== 'Free' && !current ? { setByStaff: true } : {}) },
     to: { plan, per: plan === 'Free' ? null : PER[interval], price: plan === 'Free' ? money(0) : list(plan, interval) },
     currency: settings.plans.currency, shownCurrency: pricing.shown,
-    payNow: quote ? { ...money(quote.amount), whole: share ? money(share.whole) : null, daysLeft: share ? Math.round(share.left / DAY) : 0, daysInPeriod: share ? Math.round(share.period / DAY) : 0 } : null,
+    payNow: quote ? { ...money(quote.amount), kind: quote.kind, whole: share ? money(share.whole) : null, daysLeft: share ? Math.round(share.left / DAY) : 0, daysInPeriod: share ? Math.round(share.period / DAY) : 0 } : null,
     starts,
     startsAt: starts === 'date' || starts === 'date_and_payment' ? iso(due!) : null,
     covers: quote ? { from: iso(quote.periodStart), to: iso(quote.periodEnd) } : null,
@@ -150,7 +152,7 @@ const gigabytes = (bytes: number) => `${(bytes / 1024 ** 3).toLocaleString('en-G
  * content.policy.ts (profile), privacy.ts and booking.service.ts. A count that cannot be read gives
  * the general sentence, never silence. Run it outside a transaction.
  */
-export async function lossEffects(client: Client, accountId: string, review: Pick<PlanReview, 'losses' | 'to'>): Promise<string[]> {
+export async function lossEffects(client: Client, accountId: string, review: Pick<PlanReview, 'losses' | 'to' | 'startsAt'>): Promise<string[]> {
   const to = review.to.plan;
   const tell: Record<string, (limit: number) => Promise<string | null>> = {
     storageGb: async (limit) => {
@@ -177,8 +179,10 @@ export async function lossEffects(client: Client, accountId: string, review: Pic
     },
     organizationSeats: async (limit) => {
       const n = await count(client, "SELECT count(*) AS n FROM account_memberships m JOIN accounts a ON a.id=m.account_id WHERE a.id=$1 AND a.kind='organization'", [accountId]);
-      if (n !== null && n <= limit) return null;
-      return `${n === null ? '' : `Your team has ${many(n, 'person', 'people')} and ${to} includes ${many(limit, 'seat')}. `}Nobody is removed, but nobody new can join until there is a free seat.`;
+      // Seats the organisation bought on top of its plan stay until they end (M-156).
+      const extra = await extraSeatsNow(client, accountId, review.startsAt ? Date.parse(review.startsAt) : undefined).catch(() => 0);
+      if (n !== null && n <= limit + extra) return null;
+      return `${n === null ? '' : `Your team has ${many(n, 'person', 'people')} and ${to} includes ${many(limit, 'seat')}${extra ? `, plus ${extra.toLocaleString('en-GB')} you bought` : ''}. `}Nobody is removed, but nobody new can join until there is a free seat.`;
     },
     bioCharacters: async (limit) => {
       const n = await count(client, 'SELECT char_length(bio) AS n FROM accounts WHERE id=$1', [accountId]);

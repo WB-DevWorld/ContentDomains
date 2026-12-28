@@ -90,6 +90,10 @@ export type ChangeOutcome =
   | { action: 'schedule'; term: Term; message: string }
   | { action: 'none'; message: string };
 
+/** In the last minutes of a period the part left rounds to nothing, which no payment service can take. */
+const payable = (quote: Quote): ChangeOutcome => quote.amount > 0 ? { action: 'pay', quote }
+  : { action: 'none', message: `This period is about to end. Wait a few minutes, then choose ${quote.plan} again.` };
+
 /**
  * What choosing a plan and interval means for this member now. Upgrades in the same
  * interval are charged the prorated difference and start at once; downgrades and
@@ -112,7 +116,7 @@ export function changeOutcome(term: Term | null, plan: Plan, interval: Interval,
     // The period has ended (grace or lapsed). Free cancels; anything else renews on the anchor.
     if (plan === 'Free') return term.scheduledPlan === 'Free' ? { action: 'none', message: 'Free is already scheduled.' } : { action: 'schedule', term: { ...term, scheduledPlan: 'Free', scheduledInterval: null }, message: 'Your membership will not renew.' };
     const target: Term = plan === term.plan && interval === term.interval ? { ...term, scheduledPlan: null, scheduledInterval: null } : { ...term, scheduledPlan: plan, scheduledInterval: interval };
-    return { action: 'pay', quote: renewalQuote(target, now, settings) };
+    return payable(renewalQuote(target, now, settings));
   }
   if (plan === 'Free') {
     if (term.scheduledPlan === 'Free') return { action: 'none', message: 'Free is already scheduled for the end of this period.' };
@@ -128,7 +132,7 @@ export function changeOutcome(term: Term | null, plan: Plan, interval: Interval,
     const remaining = (due - now) / (due - previousDue);
     const difference = price(settings, plan, interval) - price(settings, term.plan, interval);
     const amount = Math.max(0, round(difference * remaining));
-    return { action: 'pay', quote: { kind: 'upgrade', plan, interval, amount, periodStart: now, periodEnd: due, share: { whole: Math.max(0, round(difference)), left: due - now, period: due - previousDue }, next: { ...term, plan, scheduledPlan: null, scheduledInterval: null } } };
+    return payable({ kind: 'upgrade', plan, interval, amount, periodStart: now, periodEnd: due, share: { whole: Math.max(0, round(difference)), left: due - now, period: due - previousDue }, next: { ...term, plan, scheduledPlan: null, scheduledInterval: null } });
   }
   if (term.scheduledPlan === plan && term.scheduledInterval === interval) return { action: 'none', message: 'This change is already scheduled.' };
   return { action: 'schedule', term: { ...term, scheduledPlan: plan, scheduledInterval: interval }, message: `${plan} (${interval}) begins when this period ends.` };

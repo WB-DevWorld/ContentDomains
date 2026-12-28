@@ -8,7 +8,7 @@ const read = (file: string) => readFileSync(new URL("../src/features/connected/"
 const cedis = (amount: number) => ({ amount, shown: amount });
 const base: PlanReview = {
   type: "upgrade", from: { plan: "Plus", per: "a month", price: cedis(80) }, to: { plan: "Pro", per: "a month", price: cedis(150) }, currency: "GHS", shownCurrency: "GHS",
-  payNow: { ...cedis(47.42), whole: cedis(70), daysLeft: 21, daysInPeriod: 31 }, starts: "payment", startsAt: null, covers: { from: "2027-01-25T12:00:00Z", to: "2027-02-15T12:00:00Z" },
+  payNow: { ...cedis(47.42), kind: "upgrade", whole: cedis(70), daysLeft: 21, daysInPeriod: 31 }, starts: "payment", startsAt: null, covers: { from: "2027-01-25T12:00:00Z", to: "2027-02-15T12:00:00Z" },
   nextPayment: { at: "2027-02-15T12:00:00Z", price: cedis(150) }, overYear: null, graceDays: 7, keepUntil: null, gains: [], losses: [], replaces: { scheduled: null, payment: null },
 };
 const later = { payNow: null, covers: null, starts: "date", startsAt: "2027-02-15T12:00:00Z" } as const;
@@ -38,6 +38,7 @@ test("each kind of change has its own title, words and two clear choices (M-190)
 
 test("the part-period price, foreign prices and empty limits are said in full", () => {
   assert.equal(partText(base), "The price difference is GHS 70. You pay only for the 21 of 31 days left in this period.");
+  assert.match(partText(say({ payNow: { ...base.payNow!, kind: "reactivation" } }))!, /^The full price is GHS 70\. .*nothing for the time you were away/, "the words follow the reason, not the title");
   assert.equal(partText(say({ payNow: { ...base.payNow!, whole: null } })), null);
   assert.equal(priceText({ currency: "GHS", shownCurrency: "USD" }, { amount: 150, shown: 12 }), "USD 12 (charged as GHS 150)");
   assert.equal(changeValue({ key: "attachmentsOnOthers", label: "", kind: "number", from: 100, to: 0 }, 0), "None");
@@ -60,6 +61,8 @@ test("a plan changes only from the review, everywhere a plan can change", () => 
     assert.ok(sent.length > 0);
     for (const call of sent) assert.match(call.slice(0, 200), /agreed/, file);
   }
+  const page = read("Membership.tsx");
+  assert.match(page.slice(page.indexOf("async function payFromWallet")), /result\.action !== "paid"/, "only a paid answer says the plan is active");
   const dialog = read("PlanReview.tsx");
   assert.match(dialog, /if \(!current \|\| busy\) return/, "one press at a time");
   assert.match(dialog, /onCancel=\{event => \{ if \(busy\) event\.preventDefault\(\); \}\}/, "Escape cannot hide a request that is still running");
