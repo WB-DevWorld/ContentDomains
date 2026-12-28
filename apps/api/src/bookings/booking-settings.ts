@@ -37,6 +37,9 @@ export type BookingSettings = {
   debtPauseMinor: number;
   /** …or has owed anything for longer than this many days. */
   debtPauseDays: number;
+  /** A refund that is the seller's doing (declined, cancelled, no answer, no-show): the seller owes Matlao
+   *  their share of the booking fee (owner, 28 Dec 2026). Off if Paystack takes it from the seller itself. */
+  sellerOwesRefunds: boolean;
   /** When the seller pays Paystack's charge, Matlao leaves this share of the booking fee
    *  (basis points) to the seller so Paystack can take its charge from it. */
   paystackChargeRoomBps: number;
@@ -89,6 +92,7 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   homeMustExceedSalon: true,
   debtPauseMinor: 20000,
   debtPauseDays: 30,
+  sellerOwesRefunds: true,
   paystackChargeRoomBps: 300,
   paystackFeeBearer: 'subaccount',
   paymentWindowMinutes: 30,
@@ -163,6 +167,7 @@ export function parseBookingSettings(value: unknown): BookingSettings {
     homeMustExceedSalon: bool(body, 'homeMustExceedSalon'),
     debtPauseMinor: body.debtPauseMinor === undefined ? DEFAULT_BOOKING_SETTINGS.debtPauseMinor : int(body, 'debtPauseMinor', 0, 100_000_000),
     debtPauseDays: body.debtPauseDays === undefined ? DEFAULT_BOOKING_SETTINGS.debtPauseDays : int(body, 'debtPauseDays', 1, 365),
+    sellerOwesRefunds: body.sellerOwesRefunds === undefined ? DEFAULT_BOOKING_SETTINGS.sellerOwesRefunds : bool(body, 'sellerOwesRefunds'),
     paystackChargeRoomBps: body.paystackChargeRoomBps === undefined ? DEFAULT_BOOKING_SETTINGS.paystackChargeRoomBps : int(body, 'paystackChargeRoomBps', 0, 2000),
     paystackFeeBearer: bearer,
     paymentWindowMinutes: int(body, 'paymentWindowMinutes', 5, 24 * 60),

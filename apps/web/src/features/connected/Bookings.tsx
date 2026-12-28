@@ -12,7 +12,7 @@ import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { BookingPercentFields, bookingMoney, bookingPercent, percentText } from "./bookings-shared";
 import { CapacityFields, DaysOffCard, HoursCard } from "./BookingSchedule";
-import { capacityBody, type CapacityInfo, type ScheduleInfo, planList, type BookingMoveInfo } from "./booking-words";
+import { capacityBody, type CapacityInfo, type ScheduleInfo, planList, type BookingMoveInfo, sellerRefundWords } from "./booking-words";
 import { SuggestTime, WaitingMove } from "./BookingMove";
 import { ReviewVisitLink } from "./VisitReview";
 import "./v10-promote.css";
@@ -27,6 +27,7 @@ type Booking = {
   id: string; role: "client" | "seller"; service: { name: string; price?: { minor: number; currency: string } | null; durationMinutes?: number | null }; mode: "salon" | "home"; startsAt: string; note: string;
   status: string; statusLabel: string; currency: string; feeMinor: number; simulated: boolean; refundStatus: string; cancelReason: string | null; actions: string[];
   paymentUrl?: string | null; sellerName?: string; clientName?: string; matlaoFeeMinor?: number; matlaoDueMinor?: number; debtRecoveredMinor?: number; feeBps?: number | null; feeReason?: string; sellerGetsMinor?: number;
+  /** What a seller owes back if they decline or cancel now, and what a refund already added to their debt. */ owesIfRefundedMinor?: number; owedBackMinor?: number;
   /** M-178: the seller takes confirmations on WhatsApp for this booking. */ whatsapp?: boolean;
   /** M-200: a suggested new time, whether this side may suggest one, and the time before the last agreed change. */ move?: BookingMoveInfo | null; canMove?: boolean; moved?: { from: string; at: string } | null;
 };
@@ -43,7 +44,7 @@ type Seller = {
   services: Service[];
 };
 type Owed = {
-  currency: string; owedMinor: number; creditMinor: number; owedSince: string | null; heldMinor: number; paused: boolean; pauseReason: string | null; limitMinor: number; limitDays: number;
+  currency: string; owedMinor: number; creditMinor: number; owedSince: string | null; heldMinor: number; paused: boolean; pauseReason: string | null; limitMinor: number; limitDays: number; sellerOwesRefunds: boolean;
   pendingPayment: { id: string; amountMinor: number; paymentUrl: string | null; simulated: boolean } | null;
 };
 type Banks = { simulated: boolean; bank: { code: string; name: string }[]; mobile_money: { code: string; name: string }[] };
@@ -97,18 +98,18 @@ function BookingsContent() {
     <div role="tabpanel" id="bk-panel" aria-labelledby={"bk-tab-" + tab}>
     {tab === "client" && <BookingList items={mine.data.asClient} empty={<>No bookings yet. Look for <strong>Book</strong> on services in posts and profiles.</>} onChanged={reload} />}
     {tab === "client" && (() => { const booked = mine.data.asClient.find(b => b.status === "confirmed" || b.status === "completed"); return booked ? <QuickQuestion placement="after_booking" subject={booked.id} /> : null; })()}
-    {tab === "seller" && <BookingList items={mine.data.asSeller} empty={seller.data.payout ? <>No bookings yet. Share your booking link from <button type="button" className="ct-text-button" onClick={() => setTab("setup")}>Take bookings</button>.</> : <>Set up <button type="button" className="ct-text-button" onClick={() => setTab("setup")}>Take bookings</button> first.</>} onChanged={reload} />}
+    {tab === "seller" && <BookingList items={mine.data.asSeller} owed={seller.data.owed} empty={seller.data.payout ? <>No bookings yet. Share your booking link from <button type="button" className="ct-text-button" onClick={() => setTab("setup")}>Take bookings</button>.</> : <>Set up <button type="button" className="ct-text-button" onClick={() => setTab("setup")}>Take bookings</button> first.</>} onChanged={reload} />}
     {tab === "setup" && <Setup view={seller.data} onChanged={reload} />}
     </div>
   </div>;
 }
 
-function BookingList({ items, empty, onChanged }: { items: Booking[]; empty: React.ReactNode; onChanged(): void }) {
+function BookingList({ items, empty, owed, onChanged }: { items: Booking[]; empty: React.ReactNode; owed?: Owed; onChanged(): void }) {
   if (!items.length) return <section className="mb-card"><p className="ct-muted">{empty}</p></section>;
-  return <ul className="bk-list">{items.map(b => <li key={b.id}><BookingCard booking={b} onChanged={onChanged} /></li>)}</ul>;
+  return <ul className="bk-list">{items.map(b => <li key={b.id}><BookingCard booking={b} owed={owed} onChanged={onChanged} /></li>)}</ul>;
 }
 
-function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged(): void }) {
+function BookingCard({ booking: b, owed, onChanged }: { booking: Booking; owed?: Owed; onChanged(): void }) {
   const { session } = useSession();
   const [asking, setAsking] = useState("");
   const [moving, setMoving] = useState(false);
@@ -144,15 +145,17 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
     finally { setBusy(false); }
   }
   const other = (b.role === "client" ? b.sellerName : b.clientName) ?? (b.role === "client" ? "The seller" : "The client");
+  const refundWarning = b.role === "seller" && (asking === "decline" || asking === "cancel") ? sellerRefundWords(b, owed, bookingMoney) : null;
   // A seller answers a suggested time first; "Confirm" beside it would leave two meanings.
   const actions = b.actions.filter(a => !(a === "confirm" && b.move && !b.move.mine));
   return <article className="mb-card bk-card" ref={card} tabIndex={-1} aria-label={`${b.service.name}, ${when(b.startsAt)}`}>
     <div className="bk-card-head"><div><strong>{b.service.name}</strong><small>{b.mode === "home" ? "Home service" : "Salon visit"} · {when(b.startsAt)} · {b.role === "client" ? "with" : "for"} {other}</small></div><span className={"bk-status bk-" + b.status}>{b.statusLabel}</span></div>
     <p className="bk-money">Booking fee {bookingMoney(b.currency, b.feeMinor)}{b.simulated ? " · simulated" : ""}
       {b.feeBps ? ` (${bookingPercent(b.feeBps)} of the price)` : ""}
-      {b.role === "seller" && b.sellerGetsMinor !== undefined && <> · you get {bookingMoney(b.currency, b.sellerGetsMinor)}{b.feeReason ? <small> {REASON_LABEL[b.feeReason] ?? b.feeReason}</small> : null}</>}
-      {b.role === "seller" && <MatlaoShare b={b} />}
-      {b.refundStatus !== "none" && <small> Refund: {REFUND_LABEL[b.refundStatus] ?? b.refundStatus}</small>}</p>
+      {b.role === "seller" && b.refundStatus === "none" && b.sellerGetsMinor !== undefined && <> · you get {bookingMoney(b.currency, b.sellerGetsMinor)}{b.feeReason ? <small> {REASON_LABEL[b.feeReason] ?? b.feeReason}</small> : null}</>}
+      {b.role === "seller" && b.refundStatus === "none" && <MatlaoShare b={b} />}
+      {b.refundStatus !== "none" && <small> Refund: {REFUND_LABEL[b.refundStatus] ?? b.refundStatus}</small>}
+      {!!b.owedBackMinor && <small className="bk-share">Your share of the refund, {bookingMoney(b.currency, b.owedBackMinor)}, was added to what you owe Matlao.</small>}</p>
     {b.note && <p className="ct-preserve-text bk-note">{b.note}</p>}
     {b.cancelReason && <p className="ct-muted">Reason: {b.cancelReason}</p>}
     {b.moved && <p className="ct-muted">Moved by agreement. It was booked for {when(b.moved.from)}.</p>}
@@ -160,7 +163,8 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
     {moving && b.canMove && <SuggestTime booking={b} other={other} when={when} onSent={() => { setMoving(false); back(); onChanged(); }} onClose={() => { setMoving(false); back(); }} />}
     {asking === "cancel" && losesFee && <div className="mb-test bk-cancel" role="alert" ref={question} tabIndex={-1}><p>If you cancel, you don’t get the {bookingMoney(b.currency, b.feeMinor)} booking fee back.{b.canMove ? " If only the time doesn’t suit you, suggest another one instead." : ""}</p>
       <div className="mb-actions"><button type="button" className="ct-button" onClick={() => { setAsking(""); back(); }}>Keep my booking</button></div></div>}
-    {asking && !(asking === "cancel" && losesFee) && <label className="ct-field">{asking === "report_no_show" ? "What happened?" : "Tell the client why"}<input autoFocus maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>}
+    {asking && !(asking === "cancel" && losesFee) && <label className="ct-field">{asking === "report_no_show" ? "What happened?" : "Tell the client why"}<input autoFocus maxLength={500} value={reason} aria-describedby={refundWarning ? `bk-owes-${b.id}` : undefined} onChange={e => setReason(e.target.value)} /></label>}
+    {refundWarning && <p className="bk-owes" id={`bk-owes-${b.id}`}>{refundWarning}</p>}
     {b.whatsapp && <p className="ct-muted">You can also tell {other} on WhatsApp. They will see your number.</p>}
     {(actions.length > 0 || b.canMove || b.paymentUrl || b.whatsapp) && <div className="mb-actions">
       {b.paymentUrl && <a className="ct-button" href={b.paymentUrl}>Pay booking fee</a>}
@@ -205,7 +209,7 @@ function OwedCard({ owed, canPay, onChanged }: { owed: Owed; canPay: boolean; on
   return <section className={"mb-card" + (owed.paused ? " bk-owed-paused" : "")} aria-labelledby="bk-owed">
     <h2 id="bk-owed">You owe Matlao {bookingMoney(owed.currency, owed.owedMinor)}</h2>
     {owed.paused ? <p className="ct-error-text" role="alert">New bookings are paused. {owed.pauseReason} Pay it off to take bookings again.</p>
-      : <p>This is Matlao’s fee that your booking fees didn’t cover. It is taken from your next bookings automatically, or you can pay it now. New bookings pause if it goes over {bookingMoney(owed.currency, owed.limitMinor)} or stays unpaid for {owed.limitDays} days.</p>}
+      : <p>This is Matlao’s fee that your booking fees didn’t cover, and your share of booking fees refunded to clients. It is taken from your next bookings automatically, or you can pay it now. New bookings pause if it goes over {bookingMoney(owed.currency, owed.limitMinor)} or stays unpaid for {owed.limitDays} days.</p>}
     {owed.owedSince && <small className="ap-hint">Owed since {new Date(owed.owedSince).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.</small>}
     {canPay ? <div className="mb-actions"><button type="button" className="ct-button" disabled={busy} onClick={() => void pay()}>{busy ? "Opening payment…" : `Pay ${bookingMoney(owed.currency, owed.owedMinor)} now`}</button></div>
       : <p className="ct-muted">Only the account owner can pay Matlao.</p>}
@@ -227,7 +231,7 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
     <section className="mb-card"><h2>How it works</h2>
       <ul className="bk-how">
         <li>For each service you choose a booking fee as a share of its price, for example 20%. Clients see the amount before they book and pay it by card or Mobile Money, straight to your account through Paystack. It comes off the price, so they pay you the rest at the appointment.</li>
-        <li>The fee is not refundable if the client cancels or doesn’t come. If you decline, cancel or don’t show, the client gets it back.</li>
+        <li>The fee is not refundable if the client cancels or doesn’t come. If you decline, cancel, don’t answer in time or don’t show, the client gets all of it back{view.owed.sellerOwesRefunds ? ", and the share you were paid is added to what you owe Matlao and taken from your next bookings" : ""}.</li>
         {view.moving && <li>If a time doesn’t suit one of you, either side can suggest another. The booking moves only when the other accepts, and the fee stays the same.</li>}
         <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the service price on the first booking with each new client{f.upperRateBps !== f.rateBps ? ` (${f.upperRateBps / 100}% on the part above ${bookingMoney(view.currency, f.thresholdMinor)})` : ""}, at least {bookingMoney(view.currency, f.minimumMinor)}{f.maximumMinor > 0 ? ` and at most ${bookingMoney(view.currency, f.maximumMinor)}` : ""}. It is taken from that booking fee. If the booking fee is smaller, the rest is added to what you owe Matlao and taken from your next bookings.</li>
         <li>A booking holds your time for as long as the service takes. One client can book at a time{view.capacity.allowed ? ", unless you set below that you can take more" : ""}. A second client is refused before paying, and a payment that arrives after the time has gone is refunded in full.</li>

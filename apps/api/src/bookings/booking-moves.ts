@@ -13,7 +13,7 @@ import type { BookingSettings } from './booking-settings.js';
 export type Side = 'client' | 'seller';
 export type MoveBooking = {
   id: string; client_account_id: string; seller_account_id: string; offering_id: string; offering_snapshot: { name: string };
-  starts_at: Date | string; ends_at: Date | string; status: string; paid_at: Date | string | null;
+  starts_at: Date | string; ends_at: Date | string; status: string; paid_at: Date | string | null; payment_recorded_at: Date | string | null;
 };
 type MoveRow = {
   id: string; booking_id: string; asked_by: Side; from_starts_at: Date | string; starts_at: Date | string; ends_at: Date | string;
@@ -46,10 +46,10 @@ const otherSide = (side: Side): Side => (side === 'client' ? 'seller' : 'client'
 const live = (booking: MoveBooking) => booking.status === 'requested' || booking.status === 'confirmed';
 /**
  * When a booking the seller has not answered is declined and refunded. A seller who suggested another
- * time gets one more answer time, once, so the client's money never waits without end.
+ * time gets one more answer time, once (from when Matlao learned of the payment, M-211), so the client's money never waits without end.
  */
 const confirmBy = (booking: MoveBooking, moves: Pick<MoveRow, 'asked_by'>[], settings: BookingSettings) =>
-  Math.min(time(booking.starts_at), time(booking.paid_at ?? booking.starts_at) + (settings.sellerAnswerHours + (moves.some((move) => move.asked_by === 'seller') ? settings.moveAnswerHours : 0)) * HOUR);
+  Math.min(time(booking.starts_at), time(booking.payment_recorded_at ?? booking.paid_at ?? booking.starts_at) + (settings.sellerAnswerHours + (moves.some((move) => move.asked_by === 'seller') ? settings.moveAnswerHours : 0)) * HOUR);
 const GONE = 'That time is no longer free. Suggest another one.';
 
 export class BookingMoves {
@@ -118,7 +118,7 @@ export class BookingMoves {
       if (time(move.expires_at) <= this.now()) throw new ConflictException('This suggestion was not answered in time. The booking stays as it is.');
       if (status === 'accepted') await this.move(client, booking, move, settings);
       confirms = status === 'declined' && side === 'seller' && booking.status === 'requested';
-      if (confirms) await client.query("UPDATE bookings SET status='confirmed',version=version+1,updated_at=now() WHERE id=$1", [bookingId]);
+      if (confirms) await client.query("UPDATE bookings SET status='confirmed',refund_share_waived=false,version=version+1,updated_at=now() WHERE id=$1", [bookingId]);
       await client.query('UPDATE booking_moves SET status=$2,answered_at=$3 WHERE id=$1', [moveId, status, this.at()]);
       const name = booking.offering_snapshot.name;
       if (status === 'accepted') {
@@ -139,7 +139,7 @@ export class BookingMoves {
     const slot = await this.times.slot(client, booking, 'seller', time(move.starts_at), settings);
     if (!slot.open) throw new ConflictException(GONE);
     const capacity = await this.times.capacity(client, booking, settings);
-    await client.query(`UPDATE bookings SET starts_at=$2,ends_at=$3,status='confirmed',people_needed=$4,team_size=$5,clients_at_once=$6,version=version+1,updated_at=now() WHERE id=$1`,
+    await client.query(`UPDATE bookings SET starts_at=$2,ends_at=$3,status='confirmed',refund_share_waived=false,people_needed=$4,team_size=$5,clients_at_once=$6,version=version+1,updated_at=now() WHERE id=$1`,
       [booking.id, iso(move.starts_at), iso(move.ends_at), capacity.people, capacity.team, capacity.clients]);
   }
 

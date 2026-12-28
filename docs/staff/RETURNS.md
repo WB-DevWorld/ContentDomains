@@ -83,5 +83,6 @@ Suspected fraud is never decided on one odd thing. Follow the [fraud rules](../l
 | --- | --- |
 | Booking: the client says the seller did not come | **Admin › Bookings**, Needs a decision. A moderator refunds, or keeps the fee with the seller |
 | Booking refund failed | Same place: **Try refund again**. Finance marks it by hand only after the money was really sent |
-| Booking: the payment did not match | Same place. Look in Paystack and refund it there if money came. The booking stays in the list afterwards, because Matlao has no button to close it yet |
+| Booking: the payment did not match | Same place. Look in Paystack and refund it there if money came. Then press **Refunded by hand** and say how in the note: that closes the booking and tells the client |
+| Booking refunded because the seller declined, cancelled, didn't answer or didn't come | Nothing to do. The seller now owes Matlao their share of the refund, and it is taken from their next bookings. **Admin › Bookings**, Owed to Matlao, shows it; an admin can correct it there with a reason |
 | Plan, wallet or Promote | Ask an admin. Members are promised money back for a double or wrong charge, not for a change of mind |
