@@ -199,7 +199,8 @@ test('the recovery practice refuses a server that is in use, before it asks for 
   const r = spawnSync('bash', [join(root, 'scripts/recovery-practice.sh')], { encoding: 'utf8', input: '', env: { PATH: `${dir}:${process.env.PATH}` } });
   program(join(dir, 'docker'), '#!/usr/bin/env bash\nexit 1\n');
   const silent = spawnSync('bash', [join(root, 'scripts/recovery-practice.sh')], { encoding: 'utf8', input: '', env: { PATH: `${dir}:${process.env.PATH}` } });
-  assert.match(silent.stdout + silent.stderr, /Docker is here but does not answer[\s\S]*Do NOT delete this server/);
+  assert.match(silent.stderr, /Docker is here but does not answer/);
+  assert.match(silent.stdout, /REFUSED.*Do NOT delete this server/);
   assert.equal(r.status, 1);
   assert.match(r.stdout + r.stderr, /already has containers or data/);
   assert.doesNotMatch(r.stdout + r.stderr, /password manager/);
