@@ -64,7 +64,7 @@ const unsure = (row: Row) => row.settled && row.customers === 0 && ![...OVER, ..
 const STUCK_SQL = "(l.status IN ('in_stock','arrived','told') AND l.customers>0 AND l.pending_quantity IS NULL AND l.updated_at < now() - interval '1 day')";
 /** People who still wait for goods of such lines, and how much of it no other line has for them: what asking again orders. $1: topics. */
 const STUCK_PEOPLE_SQL = `SELECT t.topic_hash,r.id,t.elsewhere::int AS elsewhere,least(t.held,greatest(0,r.quantity-t.elsewhere)) AS lacks FROM (
-    SELECT l.topic_hash,s.request_id,sum(s.quantity) FILTER (WHERE ${STUCK_SQL}) AS held,coalesce(sum(s.quantity) FILTER (WHERE NOT ${STUCK_SQL}),0) AS elsewhere
+    SELECT l.topic_hash,s.request_id,sum(s.quantity) FILTER (WHERE ${STUCK_SQL}) AS held,coalesce(sum(coalesce(s.pending,s.quantity)) FILTER (WHERE NOT ${STUCK_SQL}),0) AS elsewhere
       FROM shop_purchasing_shares s JOIN shop_purchasing_lines l ON l.ref=s.ref WHERE l.topic_hash=ANY($1::text[]) GROUP BY l.topic_hash,s.request_id) t
   JOIN shop_requests r ON r.id=t.request_id JOIN accounts a ON a.id=r.account_id WHERE t.held>0 AND r.status IN ('open','sourcing') AND a.deactivated_at IS NULL`;
 /** Purchasing closed or deleted it: what it was for does not come. */
@@ -153,16 +153,19 @@ export class Purchasing {
     if (!row || !unsure(row)) return false;
     await this.useUp(client);
     const { rows: [line] } = await client.query<{ taken: number }>('SELECT quantity AS taken FROM shop_purchasing_lines WHERE ref=$1', [ref]);
-    const people = await client.query<{ id: string; wants: number }>(`SELECT r.id,greatest(0,r.quantity-${ELSEWHERE_SQL})::int AS wants
+    const people = await client.query<{ id: string; wants: number; first: number }>(`SELECT r.id,greatest(0,r.quantity-${ELSEWHERE_SQL})::int AS wants,
+        greatest(0,CASE WHEN r.ask_up_to>0 THEN least(r.quantity,r.ask_up_to) ELSE r.quantity END-${ELSEWHERE_SQL})::int AS first
       FROM shop_requests r JOIN accounts a ON a.id=r.account_id LEFT JOIN shop_purchasing_shares s ON s.request_id=r.id AND s.ref=$1
       WHERE r.topic=$2 AND r.status IN ('open','sourcing') AND (a.deactivated_at IS NULL OR s.ref IS NOT NULL) ORDER BY s.ref IS NULL,r.created_at,r.id`, [ref, topic]);
     await client.query('DELETE FROM shop_purchasing_shares WHERE ref=$1', [ref]);
     const left = Math.max(0, quantity - Number(line!.taken)); let spare = left; let covered = 0;
-    for (const person of people.rows) {
-      const share = Math.min(spare, Number(person.wants));
+    // Everybody has what was asked for them before anybody has more.
+    const shares = people.rows.map((person) => { const share = Math.min(spare, Number(person.first)); spare -= share; return { ...person, share }; });
+    for (const person of shares) { const more = Math.min(spare, Number(person.wants) - person.share); spare -= more; person.share += more; }
+    for (const { id, share } of shares) {
       if (share <= 0) continue;
-      spare -= share; covered += 1;
-      await client.query('INSERT INTO shop_purchasing_shares(ref,request_id,quantity) VALUES($1,$2,$3)', [ref, person.id, share]);
+      covered += 1;
+      await client.query('INSERT INTO shop_purchasing_shares(ref,request_id,quantity) VALUES($1,$2,$3)', [ref, id, share]);
     }
     await client.query('UPDATE shop_purchasing_lines SET quantity=$2,customers=$3 WHERE ref=$1', [ref, left, Math.max(1, covered)]);
     return true;
@@ -278,8 +281,8 @@ export class Purchasing {
       const { waiting: shares, away } = held.get(row.ref)!;
       let spare = row.quantity - away - [...shares.values()].reduce((total, quantity) => total + quantity, 0);
       for (const wish of wishes) {
-        const share = Math.min(spare, lacks(wish));
-        if (share <= 0 || !wish.fresh) continue;
+        const share = Math.min(spare, lacks(wish), wish.fresh ? spare : wish.upTo - sum(settled, wish.id));
+        if (share <= 0) continue;
         spare -= share;
         await give(row, wish.id, of(row, wish.id) + share);
       }
@@ -287,7 +290,10 @@ export class Purchasing {
     // Of a line that purchasing closed or deleted only what people still lack stays, for staff to answer. It is not asked for again.
     for (const wish of wishes) for (const row of lost) {
       const less = Math.min(of(row, wish.id), sum(lost, wish.id) - Math.max(0, lacks(wish) - (open && !ABSENT.includes(open.status) ? of(open, wish.id) : 0)));
-      if (less > 0) await give(row, wish.id, of(row, wish.id) - less);
+      if (less <= 0) continue;
+      await give(row, wish.id, of(row, wish.id) - less);
+      // Purchasing said no to it: wanting more again later is a new question.
+      if (wish.upTo) { wish.upTo = Math.max(1, wish.upTo - less); await this.db.query('UPDATE shop_requests SET ask_up_to=$2 WHERE id=$1 AND ask_up_to>0', [wish.id, wish.upTo]); }
     }
     // Everybody a line was for has been told or has given up.
     for (const row of settled.filter((line) => !held.get(line.ref)!.waiting.size)) await this.each(row, done, () => this.finish(row, done));

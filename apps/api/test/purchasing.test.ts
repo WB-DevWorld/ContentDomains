@@ -698,6 +698,30 @@ test('asking again never orders more than staff were shown, now or later', async
   await requests.answer(staff, { key: 'p:' + P, status: 'sourcing' }); for (let i = 0; i < 3; i++) await purchasing.tick(); assert.equal(total(), 55);
 });
 
+test('the number that was asked for again holds through an outage, a change of mind and a number that staff type', async () => {
+  const total = () => [...book.values()].filter((l) => l.status !== 'told').reduce((sum, l) => sum + l.quantity, 0);
+  const rounds = async (n = 4) => { for (let i = 0; i < n; i++) await purchasing.tick(); };
+  const start = async (first: number) => {
+    await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); catalogue[0].stock = 0; down = [];
+    await want(ama, first); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();
+    catalogue[0].stock = 100; await want(ama, 50, { forBusiness: true });
+  };
+  await start(5); await again(5); await rounds(); assert.equal(total(), 5);
+  down = ['']; await rounds(); down = []; await rounds(); assert.equal(total(), 5, 'the shop could not be read for a while');
+  for (const l of book.values()) l.frozen = true;
+  await want(ama, 2, { forBusiness: true }); await rounds(); await want(ama, 50, { forBusiness: true }); await rounds(); assert.equal(total(), 5, 'fewer, then more again');
+  await start(5); await again(5); await rounds(); for (const l of book.values()) if (l.status === 'on_order') l.status = 'closed';
+  await want(ama, 2, { forBusiness: true }); await rounds(); await want(ama, 50, { forBusiness: true }); await rounds();
+  assert.equal([...book.values()].filter((l) => l.status === 'on_order').length, 0, 'purchasing said no');
+  // Two people on a line whose number only ERPNext knows.
+  await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); catalogue[0].stock = 0;
+  await want(ama, 5); await want(kofi, 3); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();
+  catalogue[0].stock = 100; await want(ama, 50, { forBusiness: true }); await again(8); await rounds(); assert.equal(total(), 8);
+  await lostThenOrdered(() => want(kofi, 2, { forBusiness: true })); await want(kofi, 3, { forBusiness: true }); await rounds();
+  if ((await seen()).unsure) { const row = book.get((await seen()).reference)!; await ordered(row.quantity); }
+  await rounds(); assert.ok(total() <= 8, String(total()));
+});
+
 test('the number that staff see is what people still lack, and serving one keeps the others in view', async () => {
   await want(ama, 5); const his = await want(kofi, 4); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();
   await want(ama, 2); assert.equal((await seen()).stuck, 6);

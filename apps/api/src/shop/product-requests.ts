@@ -218,7 +218,7 @@ export class ProductRequests {
       const sku = item?.sku && !item.elsewhere && item.sku.length <= 140 ? item.sku : null;
       const demand = demands.get(row.topic) ?? { key: row.topic, title: row.title, sku, wishes: [] };
       const until = day(row.needed_by);
-      demand.wishes.push({ id: row.id, quantity: Number(row.quantity), business: row.for_business, neededBy: until && until >= today ? until : null, upTo: unread ? 0 : Number(row.ask_up_to),
+      demand.wishes.push({ id: row.id, quantity: Number(row.quantity), business: row.for_business, neededBy: until && until >= today ? until : null, upTo: Number(row.ask_up_to),
         fresh: !unread && (sourcing.has(row.topic) || (sku !== null && !item!.askFirst && Number(row.quantity) > item!.stock)) });
       demands.set(row.topic, demand);
     }

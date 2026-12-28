@@ -81,7 +81,7 @@ if [ "${MATLAO_BACKUP_OFFSITE:-}" = s3 ]; then
   # download must not cost the night's copy.
   rclone_image="${MATLAO_RCLONE_IMAGE:-rclone/rclone:1.69}"
   for wait in 20 60 180 0; do
-    if docker image inspect "$rclone_image" >/dev/null 2>&1 || docker pull -q "$rclone_image" >/dev/null </dev/null; then break; fi
+    if docker image inspect "$rclone_image" >/dev/null 2>&1 || timeout 600 docker pull -q "$rclone_image" >/dev/null </dev/null; then break; fi
     [ "$wait" != 0 ] || { log "The upload tool could not be downloaded in four tries."; exit 1; }
     sleep "$wait"
   done
