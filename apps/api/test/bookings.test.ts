@@ -12,7 +12,7 @@ import { purgeDueAccounts } from '../dist/content/account-data.js';
 import { DEFAULT_BOOKING_SETTINGS, parseBookingSettings } from '../dist/bookings/booking-settings.js';
 import { effectiveCapacity, placesLeft } from '../dist/bookings/booking-capacity.js';
 import { instantOf } from '../dist/bookings/booking-schedule.js';
-import { pickFreeTimes, workingSlots } from '../dist/bookings/free-times.js';
+import { diary, pickFreeTimes, workingSlots } from '../dist/bookings/free-times.js';
 import { bookingFeeFor, matlaoFee, owedSummary, parseFees, monthStart, splitCharge } from '../dist/bookings/booking-fees.js';
 
 // M-133: bookings with a seller-set fee and Matlao's new-client fee (owner, 21 Dec 2026).
@@ -1176,7 +1176,7 @@ test('a stylist’s page: fees and a few next free times in one read, without sa
 
     // The seller's own answer says what stands in the way; nobody else's does.
     const mine = await sim.sellerPage(seller.accountId, seller) as any;
-    assert.deepEqual([mine.paused, mine.hoursPlan], [false, null]);
+    assert.deepEqual([mine.paused, mine.closed, mine.hoursPlan], [false, false, null]);
     assert.ok(!('paused' in page) && !('hoursPlan' in page));
 
     // The link lists the service that was asked for first, however many there are.
@@ -1224,5 +1224,30 @@ test('free times: long services, clock changes and a hundred lengths (M-202)', (
     assert.equal(asked, once, 'a full diary asks nothing more');
     for (let service = 1; service <= 100; service++) assert.equal(pickFreeTimes(fortnight, service * 5 * 60_000, open, [], () => true).length, 4);
     assert.ok(asked - once <= 100 * 4 * 2);
+    // Two days long, and every second day off: one question a day at most, not one for each half hour.
+    const everySecond = { ...open, finishByClose: false, daysOff: Array.from({ length: 8 }, (_, i) => new Date(from + (2 * i + 1) * 86_400_000).toISOString().slice(0, 10)).map((off) => ({ id: off, from: off, to: off, note: '' })) };
+    const working = workingSlots(from, from + 14 * 86_400_000, everySecond, []);
+    const before = asked;
+    assert.deepEqual(pickFreeTimes(working, 48 * HOUR, everySecond, [], () => true), []);
+    assert.ok(asked - before <= 15 * 2);
   } finally { Intl.DateTimeFormat.prototype.formatToParts = format; }
+});
+
+test('free times: the diary of a page answers as booking does, for full teams too (M-202)', () => {
+  let seed = 7; const random = (below: number) => (seed = (seed * 48271) % 2147483647) % below;
+  let yes = 0; let no = 0;
+  for (let round = 0; round < 60; round++) {
+    const team = 1 + random(8);
+    const held = Array.from({ length: random(60) }, () => { const startsAt = random(96) * 15 * 60_000; return { offeringId: `s${random(4)}`, startsAt, endsAt: startsAt + (1 + random(12)) * 15 * 60_000, people: 1 + random(2) }; });
+    const fits = diary(held);
+    for (let i = 0; i < 60; i++) {
+      const startsAt = random(96) * 15 * 60_000;
+      const want = { offeringId: `s${random(5)}`, startsAt, endsAt: startsAt + (1 + random(30)) * 15 * 60_000 };
+      const capacity = { team, clients: 1 + random(team), people: 1 + random(Math.min(3, team)) };
+      const expected = placesLeft(want, capacity, held) > 0;
+      assert.equal(fits(want, capacity), expected, JSON.stringify({ want, capacity, held }));
+      if (expected) yes++; else no++;
+    }
+  }
+  assert.ok(yes > 300 && no > 300, 'both answers were met often');
 });

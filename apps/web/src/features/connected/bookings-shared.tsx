@@ -13,7 +13,7 @@ export type BookingFees = { salonFeeBps: number | null; homeFeeBps: number | nul
 export type BookingOptionsView = { enabled: boolean; currency: string; rules: string[]; percentRange?: { minimumBps: number; maximumBps: number; minimumMinor: number; homeMustExceedSalon?: boolean }; services: Record<string, BookingFees> };
 
 /** Booking on a maker's page (M-202), all services in one read. linkKey: only for the seller themselves. */
-export type BookingPage = { services: Record<string, BookingFees>; timeZone: string; hoursSet: boolean; times: Record<string, string[]>; linkKey?: string; paused?: boolean; hoursPlan?: string | null };
+export type BookingPage = { services: Record<string, BookingFees>; timeZone: string; hoursSet: boolean; times: Record<string, string[]>; linkKey?: string; paused?: boolean; closed?: boolean; hoursPlan?: string | null };
 
 const BookingOptionsContext = createContext<Record<string, BookingFees>>({});
 

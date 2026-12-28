@@ -10,7 +10,7 @@ import { COUNTED_STATUSES, REFUNDED_STATUSES, bookingFeeFor, formatMinor, format
 import { loadBookingSettings, parseBookingSettings, type BookingSettings } from './booking-settings.js';
 import { ONE_AT_A_TIME, effectiveCapacity, parseCapacity, placesLeft, planHas, plansFrom, type Capacity, type Held } from './booking-capacity.js';
 import { DEFAULT_TIME_ZONE, clock, closedReason, isDay, localTime, openings, parseDayOff, parseSchedule, type DayHours, type Schedule } from './booking-schedule.js';
-import { FREE_DAYS, TIME_TO_BOOK_MS, pickFreeTimes, workingSlots } from './free-times.js';
+import { FREE_DAYS, TIME_TO_BOOK_MS, diary, pickFreeTimes, workingSlots } from './free-times.js';
 import { requireDuty } from '../auth/staff-duties.js';
 
 // Bookings (M-133). Owner, 21 Dec 2026:
@@ -484,36 +484,27 @@ export class BookingService {
     const nothing = { services: {} as Record<string, ReturnType<typeof feeView>>, timeZone: DEFAULT_TIME_ZONE, hoursSet: false, times: {} as Record<string, string[]> };
     if (!payout || payout.blocked) return nothing;
     const paused = (await this.owedView(this.db, sellerId, settings)).paused;
+    const closed = !settings.enabled || Boolean(this.paymentsClosed(settings)) || (!this.simulated() && payout.mode === 'simulate');
     const page = { ...nothing, timeZone: schedule.timeZone, hoursSet: schedule.days !== null,
-      ...(own ? { linkKey: payout.link_key, paused, hoursPlan: planHas(payout.plan, settings.hoursFromPlan) ? null : settings.hoursFromPlan } : {}) };
+      ...(own ? { linkKey: payout.link_key, paused, closed, hoursPlan: planHas(payout.plan, settings.hoursFromPlan) ? null : settings.hoursFromPlan } : {}) };
     if (!settings.enabled) return page;
     for (const row of offerings.rows) page.services[row.offering_id] = feeView(row, Number(row.price_minor), settings);
-    if (paused || !schedule.days || !offerings.rows.length || this.paymentsClosed(settings) || (!this.simulated() && payout.mode === 'simulate')) return page;
+    if (paused || !schedule.days || !offerings.rows.length || closed) return page;
 
     const from = this.now() + settings.minimumNoticeHours * 3_600_000 + TIME_TO_BOOK_MS;
     const until = this.now() + Math.min(FREE_DAYS, settings.maxDaysAhead) * 86_400_000;
     const lengthOf = (row: { duration_minutes: number | null }) => (row.duration_minutes ?? DEFAULT_BOOKING_MINUTES) * 60_000;
     const longest = Math.max(...offerings.rows.map(lengthOf));
     const held = await this.heldTimes(this.db, { sellerId, startsAt: new Date(from), endsAt: new Date(until + longest) });
-    // The viewer's own booking counts as no place, as it does when booking.
-    const taken = held.map((row) => ({ ...asHeld(row), yours: row.client_account_id === viewer?.accountId }));
+    const yours = held.filter((row) => row.client_account_id === viewer?.accountId).map(asHeld);
+    const fits = diary(held.map(asHeld));
     const slots = workingSlots(from, until, schedule, settings.publicHolidays);
-    // Only the bookings near a day matter for it, and a moment when the whole team is busy suits no service.
-    const team = effectiveCapacity(payout.plan, { team: payout.people ?? 1, clients: 1, people: 1 }, settings).team;
-    const near = new Map<string, typeof taken>(); const busy = new Set<number>();
-    for (const slot of slots) {
-      if (!near.has(slot.day)) near.set(slot.day, taken.filter((b) => b.endsAt > slot.at && b.startsAt < slot.at + 86_400_000 + longest));
-      if (near.get(slot.day)!.reduce((people, b) => people + (b.startsAt <= slot.at && b.endsAt > slot.at ? b.people : 0), 0) >= team) busy.add(slot.at);
-    }
     for (const row of offerings.rows) {
       const length = lengthOf(row);
       const capacity = effectiveCapacity(payout.plan, { team: payout.people ?? 1, clients: row.clients_at_once, people: row.people_per_client }, settings);
-      const free = pickFreeTimes(slots, length, schedule, settings.publicHolidays, ({ at, day }) => {
-        if (busy.has(at)) return false;
-        const around = near.get(day)!;
-        return !around.some((b) => b.yours && b.startsAt < at + length && b.endsAt > at)
-          && placesLeft({ offeringId: row.offering_id, startsAt: at, endsAt: at + length }, capacity, around) > 0;
-      });
+      // The viewer's own booking leaves no place either, as when booking.
+      const free = pickFreeTimes(slots, length, schedule, settings.publicHolidays, ({ at }) =>
+        !yours.some((b) => b.startsAt < at + length && b.endsAt > at) && fits({ offeringId: row.offering_id, startsAt: at, endsAt: at + length }, capacity));
       if (free.length) page.times[row.offering_id] = free.map((at) => new Date(at).toISOString());
     }
     return page;

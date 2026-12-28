@@ -58,7 +58,7 @@ export default function Book() {
   return <div className="ct-page mb-page bk-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Book</span><h1>{chosen ? chosen.name : `Book with ${sellerName}`}</h1><p>With {sellerName}. Pay the booking fee now to hold your time.</p></div></header>
     {!choices.length ? <section className="mb-card"><p>This service takes enquiries only for now.</p>{!viaLink && <Link className="ct-button ct-button-soft" href={"/profile/?id=" + encodeURIComponent(offering.data!.offering.owner.id) + "#products"}>Send an enquiry</Link>}</section>
-      : !chosen ? <section className="mb-card"><h2>Choose a service</h2><ul className="bk-choices">{choices.map(c => <li key={c.offeringId}><button type="button" className="bk-choice" onClick={() => setPicked(c.offeringId)}><strong>{c.name}</strong><small>{feeLine(c)}</small></button></li>)}</ul></section>
+      : !chosen ? <section className="mb-card"><h2>Choose a service</h2>{offeringId && !choices.some(c => c.offeringId === offeringId) && <p>The service you chose cannot be booked right now. Choose another one, or send {sellerName} an enquiry from their page.</p>}<ul className="bk-choices">{choices.map(c => <li key={c.offeringId}><button type="button" className="bk-choice" onClick={() => setPicked(c.offeringId)}><strong>{c.name}</strong><small>{feeLine(c)}</small></button></li>)}</ul></section>
       : <BookForm key={chosen.offeringId} choice={chosen} startAt={chosen.offeringId === offeringId ? chosenTime(params.get("at")) : null} rules={rules} linkKey={viaLink ? key : undefined} back={choices.length > 1 ? () => setPicked("") : undefined} />}
   </div>;
 }
