@@ -37,7 +37,7 @@ A return without a reference is held and checked like any other.
 
 Money goes back the way it was paid. **Never cash, never Matlao wallet credit, never a fee for refunding.** Take off only what the [policy](../legal/matlao/shop-returns.md) allows, and show the member the sum first:
 
-- the courier's cost, where the table above or [Nobody home](ORDERS.md#delivery) says so;
+- the cost of a courier **we** paid to bring it back, where the table above or [Nobody home](ORDERS.md#delivery) says so;
 - after a change of mind, a missing or torn box, or a small loss such as a missing accessory. Show the photos too.
 
 Open the order in Medusa from its page in Matlao.
