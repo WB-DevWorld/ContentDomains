@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 28 Dec 2026, 00:35 Ghana time (UTC)
+**Last updated:** 28 Dec 2026, 01:34 Ghana time (UTC)
 **Other teams' repositories last read:** 27 Dec 2026, 01:55
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -178,6 +178,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **28 Dec, 01:34.** Release 8 is ready: on the joined code all 874 API tests, 417 web tests and 13 browser journeys pass. It is pushed for GitHub's checks and a review once release 7 is merged, after 16:00 UTC
 - **28 Dec, 00:35.** **The quiet hours on the shared staging server now end at 16:00 UTC,** because the WooCommerce shops open at 15:00. Release 7 (346) follows then. Release 8 now also holds pull request 348, which shows every plan change before it happens; the joined code passes all 874 API and 417 web tests. 348 waits for the owner's yes
 - **27 Dec, 21:06.** Both sites healthy on `d4d79da`. The repository's own notes about the release of matlao.com are written and go in with release 8. Next on staging: release 7 (346), after Monday 28 December, 12:00 UTC
 - **27 Dec, 20:35.** **matlao.com runs `d4d79da` since 20:32 UTC,** approved by the owner. 15 database changes, about 5 seconds of interruption, pages checked from outside, the new release and backup scripts installed, a backup with a restore test right after. Shop and payments stay closed. A real sign-in with the new version is not tried yet. AccessLobby, ERPNext and Medusa are told
