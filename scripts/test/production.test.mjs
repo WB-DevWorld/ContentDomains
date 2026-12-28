@@ -252,6 +252,8 @@ test('split compose: each server starts only its part, and only the database ope
     if (part === 'database') {
       assert.match(c.services.postgres.command.join(' '), /ssl=on/);
       assert.match(c.services.postgres.command.join(' '), /hba_file=/);
+      // Without this the container loops after a restart: Ubuntu protects files of others in /tmp.
+      assert.match(c.services.postgres.command.join(' '), /rm -f \/tmp\/server\.key \/tmp\/server\.crt[^]*openssl req/);
     }
   }
 });

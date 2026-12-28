@@ -2572,3 +2572,4 @@ The owner asked for everything that does not need them to be finished. These are
 
 - **The new servers may start on a later commit than the old one.** The backup of the old database is put in and the release then runs the newer migrations. The old server is not released first, so it stays as it is as the way back.
 - **After an independent review of the move:** the database refuses connections without encryption; database passwords are no longer in the list of running programs; `MATLAO_WORKERS` keeps the new worker off while the old one runs, because both have the same keys; stopping the old site also switches off its restart, and the way back first stops the new one.
+- **A second review:** the new worker starts only after the checks that need none, because from then on the simple way back is closed; the rehearsal changes a copy of the database and starts no app on it, because the app would send alerts to real people.

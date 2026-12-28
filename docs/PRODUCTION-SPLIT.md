@@ -44,7 +44,7 @@ With Dokploy 0.31.13 on three pretend servers on one machine, the real files and
 | https door | Cloudflare's stand-in gets in, any other address gets 403; www goes to the bare domain |
 | Stop and Start in Dokploy | Only that part stops and starts |
 
-Tried again on 28 December after a review, with a real PostgreSQL 17: a connection without encryption is refused; backup, alert and the check for a fresh backup work, and the password is not in the list of running programs; the workers part starts with no worker.
+Tried again on 28 December after a review, with a real PostgreSQL 17: a connection without encryption is refused; backup, alert and the check for a fresh backup work, and the password is not in the list of running programs; the workers part starts with no worker; the database comes back after a restart and after a crash, with the protection for files in `/tmp` that Ubuntu 24.04 has (`fs.protected_regular=2`; without the repair it did not).
 
 On the real servers with made-up data that was deleted again:
 
@@ -78,6 +78,7 @@ At Backblaze: a private bucket for the hourly backup with a key of its own, rule
 - In the Dokploy project "Matlao", under Environment: the settings that matlao.com has now, **with the same keys and passwords**, once for all three parts. The [settings list](reference/SETTINGS.md) says what each one is. These are different:
   - `DATABASE_IP`: the private address of the database server.
   - `?sslmode=no-verify` behind `/matlao` in `DATABASE_URL` and `MIGRATION_DATABASE_URL`. The database refuses a connection without encryption, and the settings check asks for this text. The private network and the passwords, not a certificate, say who is at the other end.
+  - Put a value that holds a space, a double quote or a `#` between single quotes. Dokploy cuts a value at `#` otherwise, for example in `ACCESSLOBBY_ACCOUNT_URL`.
   - Leave out `API_PROCESSES` and `WORKER_MEDIA_CONCURRENCY`, or the higher numbers for these servers (3 and 2) are not used.
   - The backup's settings `MATLAO_BACKUP_S3_...` and `MATLAO_BACKUP_PASSPHRASE_FILE=/etc/matlao/backup-passphrase`. The owner makes that file on the workers server, readable only by root, and keeps the passphrase elsewhere too: without it no backup can be opened.
 - Three services of the kind Compose, one on each server: source Git with this repository and the branch `production`, **Compose path `ops/compose.yml`** (never the split file: Dokploy rewrites the file it is given and breaks it), automatic releases off. In each one's Environment paste its list from [ops/split/settings](../ops/split/settings/). Each server gets only what its part needs. Take the `#` off a line only when the project has a value for it. **`MATLAO_WORKERS` stays 0 on the workers server until the move**, see section 4.
@@ -121,7 +122,14 @@ Deploy database, app, workers, in that order; an empty database needs no backup.
 2. Sign-in as far as it goes: `/api/auth/login` must send to AccessLobby with matlao.com's return address, and AccessLobby's address must answer from the app server. **A whole sign-in can only be tried in the move**, because AccessLobby sends people back to matlao.com, which is still the old server.
 3. A read of the shop system, and that the file storage and the mail service answer from the app **and** the workers server.
 4. Pages and searches under load. Write the numbers here.
-5. A rehearsal of steps 3 to 5 below with a recent backup of matlao.com, with its time. Count, compare, and leave `MATLAO_WORKERS` at 0. Afterwards put an empty database back.
+5. A rehearsal with a recent backup of matlao.com, with its time: step 3 below, then only the change of the database, by hand in the app part's folder on the app server:
+
+   ```bash
+   cd /etc/dokploy/compose/<name of the app service>/code
+   docker compose --env-file ops/split/base.env --env-file ops/.env run --rm migrate
+   ```
+
+   Count and compare. **Start no app and no worker on this copy**, and leave the schedules off: the app would send alerts to the real people named in it. Afterwards remove the copy and rename `matlao_empty` back to `matlao`.
 
 ## 5. Move matlao.com (owner yes, in typed words)
 
@@ -149,18 +157,30 @@ About 15 minutes without saving. Before that day the owner gives the new outgoin
 
    The administrator is the `POSTGRES_USER` of the settings. The backup brings its owners and rights with it.
 4. Run the schedule "Matlao backup". Compare the counts of members, posts, orders and payments with the old server.
-5. Deploy app, which sets the rights again and brings the database up to date. Then check once more that no worker runs on the old server, set `MATLAO_WORKERS=1` on the workers part and deploy it. Switch both backup schedules on.
+5. Deploy app, which sets the rights again and brings the database up to date.
 6. In Cloudflare point matlao.com and www to the app server. Leave every other record alone, `_accesslobby-verify` too.
-7. Sign in, for the first time on these servers. Check signed in and signed out: home, a post, upload, shop, bag, one notice, and that Paystack's and Medusa's messages arrive. The public addresses stay the same, so AccessLobby's return address and Paystack's webhook need no change.
-8. Make sure that the next hourly backup arrives in the bucket.
+7. Check what needs no worker, and save nothing yet: sign in, for the first time on these servers; signed in and signed out home, explore, a profile, shop and bag. The public addresses stay the same, so AccessLobby's return address and Paystack's webhook need no change. **When something is wrong, this is the last moment for the simple way back.**
+8. Check once more that no worker runs on the old server. Set `MATLAO_WORKERS=1` on the workers part and deploy it: it starts at once with reminders, notices and payment checks. Switch both backup schedules on.
+9. Check what needs the worker: a post, an upload, one notice, and that Paystack's and Medusa's messages arrive.
+10. Make sure that the next hourly backup arrives in the bucket.
 
-**Way back, before anyone has saved on the new servers:**
+**Way back, as long as nobody has saved, no payment message has arrived and the new worker has not run:**
 
-1. In Dokploy switch both backup schedules off and stop the parts workers and app. Check on both servers that nothing of Matlao runs, so that there are never two workers.
-2. On the old server: `docker update --restart=always $(old) && docker start $(old)` with `old` from step 1, and `systemctl enable --now` for the two timers.
+1. In Dokploy switch both backup schedules off, set `MATLAO_WORKERS=0` and deploy workers, which removes a worker, and stop the part app. A container that is only stopped starts again with its server, so on the app server also:
+
+   ```bash
+   for s in api web; do docker update --restart=no $(docker ps -aq --filter label=com.docker.compose.service=$s); done
+   ```
+
+   Check on both servers that nothing of Matlao runs, so that there are never two workers.
+2. On the old server: `docker update --restart=always $(old) && docker start $(old)` with `old` from step 1, and `systemctl enable --now` for the two timers. When a nightly clean-up there has removed the stopped containers, make them again from the same version and settings, which are still there:
+
+   ```bash
+   matlao-deploy-production --yes-production --compose up -d --no-deps api worker web
+   ```
 3. Point Cloudflare to the old server.
 
-**After someone has saved** the old database is behind: repair forward, or put a backup of the new one into the old server the same way. Keep the old server's data for 14 days. Removing it needs the owner's written yes.
+**After that** the old database is behind: repair forward, or put a backup of the new one into the old server the same way. Keep the old server's data for 14 days. Removing it needs the owner's written yes.
 
 ## When something breaks
 
