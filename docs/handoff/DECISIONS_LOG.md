@@ -2740,7 +2740,6 @@ Context: M-129 shows members abroad hand-set dollar prices and charges them the 
 
 - **The gap.** Choosing Medusa for plans would have closed wallet top-ups on staging, and with them Promote, Ads and extra team seats, which are paid from the wallet.
 - **Now** Matlao's own Paystack key still takes top-ups with Medusa chosen, in test mode only. Agent's choice, open to change.
-- **Real top-ups through Matlao's own Paystack key stay closed with Medusa chosen,** even if a live key is set. A connected WooCommerce would still take them, as before. How they are paid is the owner's decision, and the legal review of the wallet (Act 987, `docs/commerce/WALLET.md`) is still open.
 
 ## M-212 · 28 December 2026 · Staff can invite people they choose, and see whether an email really left
 

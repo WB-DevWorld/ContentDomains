@@ -75,7 +75,7 @@ export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?
         <div className="ld-area-select">
           <select id={selectId} value={desired ? areaId : ""} onChange={event => setAreaId(event.target.value)}>
             <option value="">All service areas</option>
-            {[...areas.entries()].sort((x, y) => x[1].name.localeCompare(y[1].name)).map(([key, place]) => <option key={key} value={key}>{place.name}</option>)}
+            {[...areas.entries()].sort((x, y) => x[1].name.localeCompare(y[1].name, "en")).map(([key, place]) => <option key={key} value={key}>{place.name}</option>)}
           </select>
           <Icon name="down" size={18} />
         </div>
