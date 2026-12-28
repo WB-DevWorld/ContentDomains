@@ -46,7 +46,7 @@ test("an open payment, or coming back from the payment page, keeps the page on t
 
 test("paying keeps the page on the plan that was paid for, so a second tap cannot buy the next one", () => {
   const page = read("Membership.tsx");
-  for (const action of ["async function choose()", "async function payFromWallet()"]) {
+  for (const action of ["async function choose(agreed", "async function payFromWallet(agreed"]) {
     const body = page.slice(page.indexOf(action));
     assert.ok(body.indexOf("setSelection(plan)") > 0 && body.indexOf("setSelection(plan)") < body.indexOf("await "), action);
   }

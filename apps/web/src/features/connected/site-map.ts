@@ -75,7 +75,8 @@ export async function sitemapResponse(build: () => Promise<string | null>, env: 
   } catch { return plain("Try again later", 503); }
 }
 
-/** Crawling stays allowed while indexing is off: a crawler that cannot open a page never sees its noindex. */
+/** Crawling stays allowed while indexing is off: a crawler that cannot open a page never sees its noindex.
+ * Only the counted links to other shops are closed: they hold no page, just a visit to count. */
 export function robotsText(origin: string | null, indexing: boolean) {
-  return "User-agent: *\nAllow: /\n" + (indexing && origin ? `\nSitemap: ${origin}/sitemap.xml\n` : "");
+  return "User-agent: *\nAllow: /\nDisallow: /api/out/\n" + (indexing && origin ? `\nSitemap: ${origin}/sitemap.xml\n` : "");
 }

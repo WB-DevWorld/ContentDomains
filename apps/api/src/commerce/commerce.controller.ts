@@ -4,6 +4,7 @@ import { AuthService } from '../auth/auth.service.js';
 import { DatabaseService } from '../database.js';
 import { installSourceKey } from '../content/install.controller.js';
 import { clientAddress, trustCloudflareClientIp } from '../content/client-address.js';
+import { knownRobot } from '../content/known-robots.js';
 import { loadShopSettings } from '../shop/shop-settings.js';
 import { CommerceEvents, surfaceOf, type EventVisitor } from './commerce-events.js';
 import { FlairocCatalog } from './flairoc.js';
@@ -23,13 +24,13 @@ export class CommerceController {
     private readonly auth: AuthService,
   ) {}
 
-  /** The signed-in account when there is one; guests and any sign-in problem count as a guest. */
+  /** The signed-in account when there is one; guests and any sign-in problem count as a guest, a known robot as nobody. */
   private async visitor(request: Request): Promise<EventVisitor> {
     let accountId: string | null = null;
     try { accountId = (await this.auth.requireAccount(request)).accountId; } catch { accountId = null; }
     const address = clientAddress(request as any, trustCloudflareClientIp());
     const agent = typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : '';
-    return { accountId, visitorHash: this.events.salt.hash(address, agent) };
+    return { accountId, visitorHash: !accountId && knownRobot(agent) ? null : this.events.salt.hash(address, agent) };
   }
 
   /**

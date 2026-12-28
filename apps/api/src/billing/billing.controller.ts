@@ -26,7 +26,7 @@ export class BillingController {
 
   @Post('billing/choose')
   @HttpCode(200)
-  async choose(@Req() request: Request, @Body() body: unknown) { return this.billing.choose(await this.auth.assertMutation(request), body); }
+  async choose(@Req() request: Request, @Body() body: unknown) { return this.billing.choose(await this.auth.assertMutation(request), body, true); }
 
   @Post('billing/extra-seats')
   @HttpCode(200)

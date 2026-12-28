@@ -196,7 +196,7 @@ function ProductFor() {
           {lengths && <LengthGuide options={lengths.options} chosen={choice[lengths.name]} />}
         </div>}
         {redirect
-          ? <div className="ms-buy-row" ref={buyRow}><a className="ms-primary" href={storeHref(product.id, "shop")} target="_blank" rel="noopener noreferrer">Buy on {product.store?.label} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a></div>
+          ? <div className="ms-buy-row" ref={buyRow}><a className="ms-primary" href={storeHref(product.id, "shop")} target="_blank" rel="nofollow noopener noreferrer">Buy on {product.store?.label} <span aria-hidden="true">↗</span><span className="ms-sr"> (opens in a new tab)</span></a></div>
           : product.canBuy === false
           ? <p className="ms-stock" role="status">This can’t be bought in US dollars yet. <button type="button" className="ms-linkish" onClick={() => { chooseCurrency("GHS"); document.querySelector<HTMLSelectElement>(".shp-currency select")?.focus(); /* This button goes away. */ }}>See it in cedis</button></p>
           : product.stock <= 0

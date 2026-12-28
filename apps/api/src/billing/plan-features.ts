@@ -1,7 +1,7 @@
 // What each plan unlocks beyond its numeric allowances, read from the same constants and
 // settings that enforce it, so the plans page cannot promise more than the server allows (M-095).
 import { COLLECTION_PLAN } from '../content/privacy.js';
-import { PRIVATE_PLANS, minimumNarrationSeconds } from '../content/content.policy.js';
+import { OTHER_AREAS_ONLY, PRIVATE_PLANS, linksAllowed, minimumNarrationSeconds } from '../content/content.policy.js';
 import { ATTACHMENT_PLANS, CONTROL_PLANS } from '../content/content.engagement.js';
 import { storedFeaturedSettings } from '../content/featured.policy.js';
 import { DEFAULT_BOOKING_SETTINGS, type BookingSettings } from '../bookings/booking-settings.js';
@@ -12,6 +12,9 @@ type Plan = (typeof ORDER)[number];
 const first = (test: (plan: Plan) => boolean): Plan | null => ORDER.find(test) ?? null;
 
 export type PlanFeature = { key: string; label: string; from: Plan | null };
+
+/** Featured posts each plan may have in a month. */
+export const featuredNumbers = (setting: unknown): Record<Plan, number> => storedFeaturedSettings(setting).monthly;
 
 export function planFeatures(featuredSettings: unknown, insightSettings?: unknown, bookings: Pick<BookingSettings, 'capacityFromPlan' | 'hoursFromPlan' | 'whatsappFromPlan'> = DEFAULT_BOOKING_SETTINGS): PlanFeature[] {
   const featured = storedFeaturedSettings(featuredSettings);
@@ -26,7 +29,10 @@ export function planFeatures(featuredSettings: unknown, insightSettings?: unknow
     { key: 'privateNarration', label: 'Keep your narration private', from: first((plan) => PRIVATE_PLANS.has(plan)) },
     { key: 'shortNarration', label: '30-second narrations', from: first((plan) => minimumNarrationSeconds(plan) < 60) },
     { key: 'attachOthers', label: 'Attach your services to others’ posts', from: first((plan) => ATTACHMENT_PLANS.has(plan)) },
+    { key: 'attachSameArea', label: 'Attach your services to posts from your own area', from: first((plan) => ATTACHMENT_PLANS.has(plan) && !OTHER_AREAS_ONLY.has(plan)) },
     { key: 'controlAttachments', label: 'Choose who attaches services to your posts', from: first((plan) => CONTROL_PLANS.has(plan)) },
+    { key: 'offeringVideo', label: 'Video on your products and services', from: first((plan) => PRIVATE_PLANS.has(plan)) },
+    { key: 'profileLinks', label: 'Website links in your profile', from: first(linksAllowed) },
     { key: 'bookingHours', label: 'Bookings: opening hours, days off and holidays', from: bookings.hoursFromPlan },
     { key: 'bookingCapacity', label: 'Bookings: several clients at the same time', from: bookings.capacityFromPlan },
     { key: 'bookingWhatsapp', label: 'Bookings: clients can confirm on WhatsApp', from: bookings.whatsappFromPlan },

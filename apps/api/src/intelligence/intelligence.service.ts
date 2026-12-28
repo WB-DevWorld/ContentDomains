@@ -4,6 +4,8 @@ import { DatabaseService, type SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
 import { billingMode, type Fetcher } from '../billing/woocommerce.js';
+import { changedSince, readAgreed, requireSame, stamp } from '../billing/agreed-change.js';
+import type { Money, PlanReview } from '../billing/plan-review.js';
 import { PaystackClient, PaystackUnavailable, isPaystackReference, paystackConfig, type PaystackTransaction } from '../billing/paystack.js';
 import {
   INTEL_PLANS, INTEL_TERMS, TERM_KEY, intelRank, isIntelPlan, isIntelTerm, loadIntelligenceSettings, parseIntelligenceSettings,
@@ -77,6 +79,28 @@ export function intelQuote(settings: IntelligenceSettings, current: Subscription
   const ratio = settings.plans[active.plan].prices.monthly / settings.plans[plan].prices.monthly;
   const carried = Math.floor(left * ratio);
   return { ...base, kind: 'upgrade', periodStart: now, periodEnd: addMonths(now, months) + carried, carriedDays: Math.floor(carried / DAY) };
+}
+
+type Waiting = { plan: IntelPlan; amount: number } | null;
+
+/** The same review member plans show before a change (M-190). These plans never renew and are never stepped down. */
+export function intelReview(settings: IntelligenceSettings, current: SubscriptionRow | null, quote: Extract<IntelQuote, { action: 'pay' }>, waiting: Waiting): PlanReview {
+  const held = quote.kind === 'new' ? null : current;
+  const money = (amount: number): Money => ({ amount, shown: amount });
+  const has = (plan: IntelPlan | undefined, line: string) => plan !== undefined && settings.plans[plan].features.includes(line);
+  return {
+    type: quote.kind === 'new' ? 'start' : quote.kind === 'renewal' ? 'renew' : 'upgrade',
+    from: { plan: held ? settings.plans[held.plan].name : 'No plan', per: null, price: null },
+    to: { plan: settings.plans[quote.plan].name, per: quote.months === 1 ? 'for 1 month' : `for ${quote.months} months`, price: money(quote.amount) },
+    currency: quote.currency, shownCurrency: quote.currency,
+    payNow: { ...money(quote.amount), kind: quote.kind, whole: null, daysLeft: 0, daysInPeriod: 0 },
+    starts: 'payment', startsAt: null,
+    covers: { from: new Date(quote.periodStart).toISOString(), to: new Date(quote.periodEnd).toISOString() },
+    nextPayment: null, overYear: null, graceDays: 0, keepUntil: null,
+    gains: settings.plans[quote.plan].features.filter((line) => !has(held?.plan, line)).map((line) => ({ key: line, label: line, kind: 'feature', from: false, to: true })),
+    losses: [],
+    replaces: { scheduled: null, payment: waiting ? { plan: settings.plans[waiting.plan].name, price: money(waiting.amount) } : null },
+  };
 }
 
 export type IntelligenceOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number };
@@ -187,12 +211,25 @@ export class IntelligenceService {
     const { plan, months } = choice(value);
     const { settings } = await loadIntelligenceSettings(this.db);
     const sub = await this.db.query<SubscriptionRow>('SELECT * FROM intel_subscriptions WHERE account_id=$1', [account.accountId]);
-    return quoteView(intelQuote(settings, sub.rows[0] ?? null, plan, months, this.now()));
+    const now = this.now();
+    const quote = intelQuote(settings, sub.rows[0] ?? null, plan, months, now);
+    if (quote.action === 'none') return quote;
+    const review = intelReview(settings, sub.rows[0] ?? null, quote, await this.waiting(this.db, account.accountId));
+    const effects = quote.carriedDays > 0 ? [`The time left on ${review.from.plan} carries over and adds ${quote.carriedDays.toLocaleString('en-GB')} ${quote.carriedDays === 1 ? 'day' : 'days'}.`] : [];
+    return { ...quoteView(quote), review, effects, agreed: stamp(review, now) };
+  }
+
+  private async waiting(client: Pick<SqlClient, 'query'>, accountId: string): Promise<Waiting> {
+    const row = (await client.query<{ plan: IntelPlan; amount: string | number }>(
+      "SELECT plan,amount FROM intel_invoices WHERE account_id=$1 AND status IN ('open','awaiting_payment') ORDER BY created_at DESC LIMIT 1", [accountId])).rows[0];
+    return row ? { plan: row.plan, amount: Number(row.amount) } : null;
   }
 
   /** Makes the invoice and starts the payment: Paystack's hosted page, or a simulated step on staging. */
-  async checkout(account: ActingAccount, value: unknown) {
+  async checkout(account: ActingAccount, value: unknown, mustAgree = false) {
     const { plan, months } = choice(value);
+    const agreed = readAgreed(value, mustAgree, this.now());
+    const now = agreed ? Date.parse(agreed.at) : this.now();
     const billTo = parseBillTo((value as { billTo?: unknown } | null)?.billTo);
     const { settings } = await loadIntelligenceSettings(this.db);
     const closed = this.checkoutClosed(settings);
@@ -202,12 +239,25 @@ export class IntelligenceService {
       if (!acc.rows[0]) throw new NotFoundException('Account not found.');
       if (acc.rows[0].managed) throw new ForbiddenException('Curated accounts cannot buy plans.');
       if (!await this.isOwner(client, account)) throw new ForbiddenException('Only the account owner can buy for this account.');
+      // The same confirmation sent twice: answer with the first payment (M-190).
+      const earlier = agreed ? (await client.query<InvoiceRow>('SELECT * FROM intel_invoices WHERE id=$1', [agreed.id])).rows[0] : undefined;
+      if (earlier) {
+        if (earlier.account_id !== account.accountId || earlier.plan !== plan || Number(earlier.months) !== months) throw new BadRequestException('Refresh this page, then try again.');
+        if (earlier.status === 'open') throw new ConflictException({ message: 'Your payment is being prepared. Try again in a moment.', error: 'plan_payment_preparing' });
+        if (earlier.status !== 'awaiting_payment' && earlier.status !== 'paid') throw changedSince();
+        return { earlier };
+      }
       await enforceWriteLimit(client, account, 'checkout');
       const sub = (await client.query<SubscriptionRow>('SELECT * FROM intel_subscriptions WHERE account_id=$1 FOR UPDATE', [account.accountId])).rows[0] ?? null;
-      const quote = intelQuote(settings, sub, plan, months, this.now());
+      const quote = intelQuote(settings, sub, plan, months, now);
       if (quote.action === 'none') throw new ConflictException(quote.message);
+      if (agreed) {
+        // The current plan ended between looking and confirming, so other rules apply now.
+        if (sub && ms(sub.paid_through) > now && ms(sub.paid_through) <= this.now()) throw changedSince();
+        requireSame(agreed, intelReview(settings, sub, quote, await this.waiting(client, account.accountId)));
+      }
       await client.query("UPDATE intel_invoices SET status='void',note='Replaced by a newer checkout.',updated_at=now() WHERE account_id=$1 AND status IN ('open','awaiting_payment')", [account.accountId]);
-      const id = randomUUID();
+      const id = agreed?.id ?? randomUUID();
       const seq = await client.query<{ n: string | number }>("SELECT nextval('intel_invoice_number_seq') AS n");
       const number = `MDI-${new Date(this.now()).getUTCFullYear()}-${String(seq.rows[0].n).padStart(6, '0')}`;
       await client.query(
@@ -218,6 +268,12 @@ export class IntelligenceService {
       await audit(client, account.identityId, account.accountId, 'intelligence.invoice_created', { invoice: id, number, plan, months, amount: quote.amount, kind: quote.kind });
       return { id, number, quote };
     });
+    if (prepared.earlier) {
+      const { earlier } = prepared;
+      const answer = { invoice: earlier.id, number: earlier.number, amount: Number(earlier.amount), currency: earlier.currency };
+      if (earlier.status === 'paid') return { action: 'paid' as const, ...answer };
+      return { action: 'pay' as const, ...answer, paymentUrl: earlier.payment_url, simulated: earlier.simulated === true };
+    }
     if (billingMode(this.env) === 'simulate') {
       const moved = await this.db.query("UPDATE intel_invoices SET status='awaiting_payment',simulated=true,provider='simulated',updated_at=now() WHERE id=$1 AND status='open' RETURNING id", [prepared.id]);
       if (!moved.rows[0]) throw new ConflictException(REPLACED);
