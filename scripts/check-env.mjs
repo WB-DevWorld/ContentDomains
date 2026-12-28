@@ -48,6 +48,7 @@ for(const [name,role,passwordName] of [['DATABASE_URL','matlao_runtime','MATLAO_
   if(['user','password','host','port','dbname','database','options'].some(k=>u.searchParams.has(k)))throw new Error();
   const password=decodeURIComponent(u.password);
   if(password.length<32||(!part&&password!==process.env[passwordName]))problems.push(name+' password must match its distinct bootstrap password of at least 32 characters (percent-encode URL characters)');
+  if(part&&u.searchParams.get('sslmode')!=='no-verify')problems.push(name+' needs ?sslmode=no-verify at its end: the database on its own server refuses plain connections');
   databaseUrls[name]=u;
  }catch{problems.push(name+' must use its assigned non-superuser role and cannot override connection identity in query parameters');}
 }

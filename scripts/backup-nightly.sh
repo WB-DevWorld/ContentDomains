@@ -46,12 +46,13 @@ flock -w 600 8 || { log "Another backup is still running."; exit 1; }
 expect=1560; [ "${MATLAO_ENVIRONMENT:-}" != production ] || expect=480
 [[ ! "${MATLAO_BACKUP_EXPECT_MINUTES:-}" =~ ^[1-9][0-9]{1,4}$ ]] || expect="$MATLAO_BACKUP_EXPECT_MINUTES"
 if [ "${MATLAO_DATABASE_REMOTE:-}" = 1 ]; then
-  # scripts/backup.sh and scripts/signal.sh read these three. libpq does not know the application's
-  # sslmode=no-verify, so what follows the question mark goes; they ask for encryption themselves.
-  remote_url="$(envval MIGRATION_DATABASE_URL)"
-  export MATLAO_REMOTE_URL="${remote_url%%\?*}" MATLAO_REMOTE_IP MATLAO_REMOTE_IMAGE
+  # scripts/backup.sh and scripts/signal.sh use these two and the PG names; they insist on encryption.
+  export MATLAO_REMOTE_IP MATLAO_REMOTE_IMAGE
   MATLAO_REMOTE_IP="$(envval DATABASE_IP)"; MATLAO_REMOTE_IMAGE="$(envval POSTGRES_IMAGE)"
-  [ -n "$MATLAO_REMOTE_URL" ] && [ -n "$MATLAO_REMOTE_IP" ] && [ -n "$MATLAO_REMOTE_IMAGE" ] ||
+  remote_revision="$(envval APP_REVISION)"
+  # shellcheck source=ops/split/database-address.sh
+  . "$MATLAO_BUILD_ROOT/src-${remote_revision:0:7}/ops/split/database-address.sh"
+  database_address "$(envval MIGRATION_DATABASE_URL)" && [ -n "$MATLAO_REMOTE_IP" ] && [ -n "$MATLAO_REMOTE_IMAGE" ] ||
     { log "MIGRATION_DATABASE_URL, DATABASE_IP and POSTGRES_IMAGE are needed for a database on another server."; exit 2; }
 fi
 tell() {

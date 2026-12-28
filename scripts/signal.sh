@@ -12,9 +12,9 @@ name="${1:-}"; state="${2:-}"; detail="${3:-}"; expect="${4:-}"
 [[ "$expect" =~ ^[0-9]{1,5}$ ]] || expect=""
 # Plain words only: no quotes, addresses or line breaks can come from an error message.
 detail="$(printf '%s' "$detail" | tr -c 'A-Za-z0-9 .,:;%()_-' ' ' | cut -c1-200)"
-if [ -n "${MATLAO_REMOTE_URL:-}" ]; then # the database is on another server (M-217, backup-nightly.sh)
-  client=(docker run --rm -i --add-host "postgres:${MATLAO_REMOTE_IP:-}" -e MATLAO_REMOTE_URL -e PGSSLMODE=require --user postgres --entrypoint sh "${MATLAO_REMOTE_IMAGE:-}"
-    -c 'exec psql -q -v ON_ERROR_STOP=1 -d "$MATLAO_REMOTE_URL" "$@"' sh)
+if [ -n "${MATLAO_REMOTE_IP:-}" ]; then # the database is on another server; backup-nightly.sh sets the PG names (M-217)
+  client=(docker run --rm -i --add-host "postgres:$MATLAO_REMOTE_IP" -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE
+    -e PGSSLMODE=require --user postgres --entrypoint psql "${MATLAO_REMOTE_IMAGE:-}" -q -v ON_ERROR_STOP=1)
 else
   container="$(docker ps -q --filter "label=com.docker.compose.project=${MATLAO_COMPOSE_PROJECT:-matlao}" --filter label=com.docker.compose.service=postgres 2>/dev/null | sed -n 1p)"
   [ -n "$container" ] || { echo "signal.sh: the database is not running; $name $state was not recorded." >&2; exit 0; }

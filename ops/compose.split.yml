@@ -36,8 +36,11 @@ services:
         openssl req -new -x509 -days 3650 -nodes -subj /CN=matlao-database -keyout /tmp/server.key -out /tmp/server.crt 2>/dev/null
         chown postgres /tmp/server.key /tmp/server.crt
         chmod 600 /tmp/server.key
+        # Over the network only encrypted and with a password; without encryption nobody gets in.
+        printf '%s\n' 'local all all trust' 'hostssl all all all scram-sha-256' > /tmp/pg_hba.conf
         exec /usr/local/bin/docker-entrypoint.sh postgres \
           -c ssl=on -c ssl_cert_file=/tmp/server.crt -c ssl_key_file=/tmp/server.key \
+          -c hba_file=/tmp/pg_hba.conf \
           -c max_connections=200 \
           -c shared_buffers=${DATABASE_SHARED_BUFFERS:-2GB} \
           -c effective_cache_size=${DATABASE_CACHE_SIZE:-6GB} \
@@ -77,7 +80,9 @@ services:
       PGCONNECT_TIMEOUT: "10"
       PGSSLMODE: require
     entrypoint: [bash, /run/recovery-point.sh]
-    volumes: ["./split/recovery-point.sh:/run/recovery-point.sh:ro"]
+    volumes:
+      - ./split/recovery-point.sh:/run/recovery-point.sh:ro
+      - ./split/database-address.sh:/run/database-address.sh:ro
     deploy: {resources: {limits: {memory: 128M}}}
   # 3. The database is brought up to date. The running version goes on meanwhile.
   migrate:
@@ -145,6 +150,8 @@ services:
     logging: *logging
     extra_hosts: *database
     depends_on: !reset {}
+    # 0 while another matlao.com still runs: two workers with the same keys would send and charge twice.
+    scale: ${MATLAO_WORKERS:-1}
     environment:
       WORKER_MEDIA_CONCURRENCY: ${WORKER_MEDIA_CONCURRENCY:-2}
     # Room is left for the hourly backup and its practice restore.

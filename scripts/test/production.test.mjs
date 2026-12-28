@@ -66,6 +66,7 @@ test('work split over servers: the encrypted way to the database and one server\
   assert.equal(refused.code, 1);
   assert.match(refused.out, /APP_ORIGIN/);
   assert.match(refused.out, /DATABASE_URL/);
+  assert.match(checkEnv({ ...env, DATABASE_URL: env.DATABASE_URL.split('?')[0] }, '--part=app').out, /DATABASE_URL needs \?sslmode=no-verify/);
   assert.equal(checkEnv(env, '--part=other').code, 2);
 });
 
@@ -235,6 +236,7 @@ test('split compose: each server starts only its part, and only the database ope
   const expected = { database: ['postgres'], app: ['api', 'web'], workers: ['worker'] };
   for (const part of splitParts) {
     const c = splitCompose(part);
+    if (part === 'workers') assert.equal(c.services.worker.scale, 1);
     assert.deepEqual(Object.keys(c.services).sort(), expected[part], part);
     for (const [name, s] of Object.entries(c.services)) {
       const ports = (s.ports ?? []).map((p) => `${p.host_ip ?? ''}:${p.published}`);
@@ -247,7 +249,10 @@ test('split compose: each server starts only its part, and only the database ope
       assert.ok(!JSON.stringify(s).includes('not-on-this-server'), `${name} lacks a setting in ops/split/settings/${part}.env`);
       if (name === 'api' || name === 'worker') assert.match(JSON.stringify(s.extra_hosts), /postgres[=:]192\.0\.2\.12/, name);
     }
-    if (part === 'database') assert.match(c.services.postgres.command.join(' '), /ssl=on/);
+    if (part === 'database') {
+      assert.match(c.services.postgres.command.join(' '), /ssl=on/);
+      assert.match(c.services.postgres.command.join(' '), /hba_file=/);
+    }
   }
 });
 
@@ -276,6 +281,8 @@ test('split settings: every line fetches its own name, and no setting of a part 
   for (const part of splitParts) {
     const lines = partSettings(part).split('\n').filter((l) => /^#?[A-Z][A-Z0-9_]*=/.test(l));
     assert.equal(lines.shift(), `COMPOSE_PROFILES=${part}`);
+    // Two workers with the same keys would do everything twice, so this part starts without one.
+    if (part === 'workers') assert.equal(lines.shift(), 'MATLAO_WORKERS=0');
     for (const l of lines) { const name = l.replace(/^#/, '').split('=')[0]; assert.equal(l.replace(/^#/, ''), `${name}=\${{project.${name}}}`); }
   }
   // Every ${NAME} of a service is in the list of the server that runs it.
@@ -298,9 +305,13 @@ test('split settings: every line fetches its own name, and no setting of a part 
 // A pretend psql: the first question is whether the database is empty, the second when the last good backup was.
 function recoveryPoint(empty, last) {
   const dir = mkdtempSync(join(tmpdir(), 'matlao-point-'));
-  writeFileSync(join(dir, 'psql'), `#!/bin/sh\necho "$1" >> ${dir}/urls\nif grep -q to_regclass; then echo ${empty}; else echo "${last}"; fi\n`); chmodSync(join(dir, 'psql'), 0o755);
-  const r = spawnSync('bash', [join(root, 'ops/split/recovery-point.sh')], { env: { PATH: `${dir}:${process.env.PATH}`, DATABASE_URL: 'postgresql://u:p@postgres/matlao?sslmode=no-verify', MAX_AGE: '15' }, encoding: 'utf8' });
-  assert.ok(!readFileSync(join(dir, 'urls'), 'utf8').includes('?'), 'libpq does not know no-verify');
+  writeFileSync(join(dir, 'psql'), `#!/bin/sh\necho "$* | $PGUSER $PGPASSWORD $PGHOST $PGPORT $PGDATABASE" >> ${dir}/calls\nif grep -q to_regclass; then echo ${empty}; else echo "${last}"; fi\n`); chmodSync(join(dir, 'psql'), 0o755);
+  const r = spawnSync('bash', [join(root, 'ops/split/recovery-point.sh')], { env: { PATH: `${dir}:${process.env.PATH}`, DATABASE_URL: 'postgresql://u:se%40cr%2Fet@postgres/matlao?sslmode=no-verify', MAX_AGE: '15' }, encoding: 'utf8' });
+  for (const call of readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n')) {
+    const [line, names] = call.split(' | ');
+    assert.ok(!/se.*cr|postgresql:/.test(line), 'the password is on the command line');
+    assert.equal(names, 'u se@cr/et postgres 5432 matlao');
+  }
   return { code: r.status, out: r.stdout + r.stderr };
 }
 test('a release on split servers stops without a fresh backup; an empty database needs none (M-217)', () => {
@@ -314,20 +325,31 @@ test('a release on split servers stops without a fresh backup; an empty database
 
 test('a database on another server is backed up encrypted, without its password on a command line (M-217)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'matlao-remote-'));
-  writeFileSync(join(dir, 'docker'), `#!/bin/sh\necho "$@" >> ${dir}/log\ncat >/dev/null </dev/null\necho dump\n`); chmodSync(join(dir, 'docker'), 0o755);
-  const env = { PATH: `${dir}:${process.env.PATH}`, MATLAO_REMOTE_URL: `postgresql://matlao_migrator:${pw('m')}@postgres:5432/matlao`, MATLAO_REMOTE_IP: '192.0.2.12', MATLAO_REMOTE_IMAGE: 'postgres:17' };
+  // A pretend docker that then runs the program inside, which says what it was given.
+  writeFileSync(join(dir, 'docker'), `#!/bin/sh\necho "$@" >> ${dir}/log\n[ "$1" = run ] || exit 0\nwhile [ "$1" != --entrypoint ]; do shift; done\nprogram="$2"; shift 3\nexec "$program" "$@"\n`);
+  for (const program of ['pg_dump', 'psql']) writeFileSync(join(dir, program), `#!/bin/sh\necho "${program} $* | $PGUSER $PGPASSWORD $PGHOST $PGPORT $PGDATABASE" >> ${dir}/inside\necho dump\n`);
+  for (const f of ['docker', 'pg_dump', 'psql']) chmodSync(join(dir, f), 0o755);
   writeFileSync(join(dir, 'env'), '');
-  for (const args of [['scripts/backup.sh', dir], ['scripts/signal.sh', 'backup', 'ok', '', '150']]) {
-    const r = spawnSync('bash', args, { cwd: root, env: { ...env, MATLAO_ENV_FILE: join(dir, 'env') }, encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stderr);
-  }
-  const log = readFileSync(join(dir, 'log'), 'utf8').trim().split('\n').filter((l) => l.startsWith('run '));
-  assert.equal(log.length, 2, log.join('\n'));
-  for (const l of log) {
+  const env = { PATH: `${dir}:${process.env.PATH}`, MATLAO_ENV_FILE: join(dir, 'env'), MATLAO_REMOTE_IP: '192.0.2.12', MATLAO_REMOTE_IMAGE: 'postgres:17', URL: `postgresql://matlao_migrator:${pw('m')}@postgres:5432/matlao?sslmode=no-verify` };
+  const r = spawnSync('bash', ['-ec', `. ops/split/database-address.sh; database_address "$URL"; bash scripts/backup.sh ${dir}; bash scripts/signal.sh backup ok '' 150`], { cwd: root, env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!r.stderr.includes('was not recorded'), r.stderr);
+  const lines = (name) => readFileSync(join(dir, name), 'utf8').trim().split('\n');
+  const runs = lines('log').filter((l) => l.startsWith('run '));
+  assert.equal(runs.length, 2, runs.join('\n'));
+  for (const l of runs) {
     assert.match(l, /--add-host postgres:192\.0\.2\.12/);
-    assert.match(l, /PGSSLMODE=require/);
+    assert.match(l, /-e PGSSLMODE=require/);
     assert.ok(!l.includes(pw('m')), l);
   }
+  const inside = lines('inside').map((l) => l.split(' | '));
+  assert.equal(inside.length, 2);
+  for (const [line, names] of inside) {
+    assert.ok(!line.includes(pw('m')), line);
+    assert.equal(names, `matlao_migrator ${pw('m')} postgres 5432 matlao`);
+  }
+  assert.match(inside[0][0], /^pg_dump -Fc$/);
+  assert.match(inside[1][0], /^psql .*name=backup/);
 });
 
 test('picking the newest backup works with any number of backups (staging stopped releasing, 23 December)', () => {

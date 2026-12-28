@@ -91,6 +91,7 @@ Every setting the app or its Compose files read, with the note beside it in [.en
 | `MATLAO_TRANSCRIBE_MODEL` | Optional overrides; empty uses the defaults in apps/api/src/enrichment/. | [openai.ts](../../apps/api/src/enrichment/openai.ts), [compose.yml](../../ops/compose.yml) |
 | `MATLAO_TRANSCRIBE_PROVIDER` | Voice notes to text: provider, spoken language (empty lets the provider detect it). | [enrichment.ts](../../apps/api/src/enrichment/enrichment.ts), [compose.yml](../../ops/compose.yml) |
 | `MATLAO_WEB_IMAGE` | The images to run, as image@sha256 references. The deploy scripts set the first two. | [compose.yml](../../ops/compose.yml) |
+| `MATLAO_WORKERS` | Workers on the workers server (M-217): 0 while another matlao.com still runs with the same keys, else 1. Never more. | [compose.split.yml](../../ops/compose.split.yml) |
 | `MATLAO_WWW_HOST` | The addresses the production proxy answers on (ops/compose.production.yml). | [compose.production.yml](../../ops/compose.production.yml), [compose.split.yml](../../ops/compose.split.yml) |
 | `MEDIA_STORAGE_QUOTA_BYTES` | Optional server-wide storage ceiling; plan storage is set in Admin > Plans (M-052). | [media.ts](../../apps/api/src/media.ts), [compose.yml](../../ops/compose.yml) |
 | `MIGRATION_DATABASE_URL` | Use three different passwords of at least 32 characters. The plain bootstrap role passwords below must match the URL passwords (percent-encode URL values). | [compose.split.yml](../../ops/compose.split.yml), [compose.yml](../../ops/compose.yml) |
