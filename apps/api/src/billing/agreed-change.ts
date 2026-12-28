@@ -20,24 +20,39 @@ export function stamp(content: unknown, now: number): Agreed {
   return { id: randomUUID(), at: new Date(now).toISOString(), digest: digestOf(content) };
 }
 
+/** What a refused confirmation says. `error` is the code the page looks for. */
+export type AgreedWords = { error: string; missing: string; old: string; different: string };
+const PLAN_WORDS: AgreedWords = {
+  error: 'plan_preview_changed',
+  missing: 'Refresh this page, then check the change before you confirm it. Nothing was changed.',
+  old: 'You looked at this change a while ago, so nothing was changed. Check it again before you confirm.',
+  different: 'Something about this change is different now, so nothing was changed. Check it again before you confirm.',
+};
+
 /** Nothing was changed; the page shows the change again as it is now. */
-export function changedSince(message = 'Something about this change is different now, so nothing was changed. Check it again before you confirm.') {
-  return new ConflictException({ message, error: 'plan_preview_changed' });
+export function changedSince(message = PLAN_WORDS.different, error = PLAN_WORDS.error) {
+  return new ConflictException({ message, error });
+}
+
+/** The id of the confirmation, whatever its age: a repeated request must still find what the first one did. */
+export function agreedId(value: unknown): string | null {
+  const id = (value && typeof value === 'object' ? value as { agreed?: { id?: unknown } | null } : {}).agreed?.id;
+  return typeof id === 'string' && UUID.test(id) ? id.toLowerCase() : null;
 }
 
 /** The stamp the member agreed to. Without one, a request that must have one is refused. */
-export function readAgreed(value: unknown, required: boolean, now: number): Agreed | null {
+export function readAgreed(value: unknown, required: boolean, now: number, words: AgreedWords = PLAN_WORDS): Agreed | null {
   const sent = (value && typeof value === 'object' ? value as { agreed?: unknown } : {}).agreed as Partial<Agreed> | null | undefined;
   if (sent === undefined || sent === null) {
-    if (required) throw changedSince('Refresh this page, then check the change before you confirm it. Nothing was changed.');
+    if (required) throw changedSince(words.missing, words.error);
     return null;
   }
   const at = typeof sent.at === 'string' ? Date.parse(sent.at) : NaN;
   if (typeof sent.id !== 'string' || !UUID.test(sent.id) || !Number.isFinite(at) || typeof sent.digest !== 'string') throw new BadRequestException('Refresh this page, then try again.');
-  if (at > now || now - at > PREVIEW_MINUTES * 60_000) throw changedSince('You looked at this change a while ago, so nothing was changed. Check it again before you confirm.');
+  if (at > now || now - at > PREVIEW_MINUTES * 60_000) throw changedSince(words.old, words.error);
   return { id: sent.id.toLowerCase(), at: new Date(at).toISOString(), digest: sent.digest };
 }
 
-export function requireSame(agreed: Agreed, content: unknown) {
-  if (digestOf(content) !== agreed.digest) throw changedSince();
+export function requireSame(agreed: Agreed, content: unknown, words: AgreedWords = PLAN_WORDS) {
+  if (digestOf(content) !== agreed.digest) throw changedSince(words.different, words.error);
 }

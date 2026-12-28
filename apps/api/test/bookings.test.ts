@@ -1114,3 +1114,57 @@ test('reminder settings: older saved settings get the defaults, and the two must
   assert.equal(parseBookingSettings({ ...DEFAULT_BOOKING_SETTINGS, firstReminderHours: 0 }).firstReminderHours, 0);
   assert.equal(parseBookingSettings({ ...DEFAULT_BOOKING_SETTINGS, lastReminderHours: 0 }).lastReminderHours, 0);
 });
+
+test('M-211: nothing that may be paid is closed while payments are switched off, and it is settled when they come back', async () => {
+  clock = Date.parse('2027-07-05T08:00:00Z');
+  const off = new BookingService(database as any, null, { env: { MATLAO_BILLING_MODE: '', APP_ORIGIN: psEnv.APP_ORIGIN }, fetcher: fetcher as any, now });
+  const paying = await payingClient('Paid before the switch');
+  const leaving = await payingClient('Never paid');
+  const paid: any = await book(live, paying, braids);
+  const unpaid: any = await book(live, leaving, braids);
+  // Money arrives, but its message does not reach Matlao before payments are switched off.
+  Object.assign(txns.get(`mtl-book-${paid.id}`), { status: 'success', paid_at: new Date(clock).toISOString() });
+  await sql.query("INSERT INTO booking_seller_ledger(id,seller_account_id,kind,amount_minor,note,created_at) VALUES($1,$2,'adjusted',1200,'test debt',$3)", [randomUUID(), salon.accountId, new Date(clock).toISOString()]);
+  await live.payOwed(salon);
+  const debt = inits.at(-1).reference;
+  const debtStatus = async () => (await sql.query('SELECT status FROM booking_debt_payments WHERE paystack_reference=$1', [debt])).rows[0].status;
+  Object.assign(txns.get(debt), { status: 'success' });
+  clock += 3 * HOUR;
+  for (const svc of [off, sim]) {
+    await svc.tick();
+    assert.deepEqual([(await row(paid.id)).status, (await row(unpaid.id)).status, await debtStatus()], ['awaiting_payment', 'awaiting_payment', 'pending']);
+  }
+  // The client cannot close it unseen either, is not asked to pay any more, and the time is free for others.
+  await assert.rejects(off.act(paying, paid.id, { action: 'cancel' }), /cannot check whether you have paid/);
+  assert.equal((await off.mine(paying) as any).asClient[0].paymentUrl, null);
+  assert.equal((await off.availability(leaving, braids, (await row(paid.id)).starts_at.toISOString()) as any).time.open, true);
+  // Bookings that cannot be checked never hold up the ones that can.
+  const simulated: any = await book(sim, clients[0], braids);
+  clock += 3 * HOUR;
+  await off.tick();
+  assert.equal((await row(simulated.id)).status, 'expired');
+  await live.tick();
+  assert.deepEqual([(await row(paid.id)).status, (await row(unpaid.id)).status, await debtStatus()], ['requested', 'expired', 'paid']);
+});
+
+test('M-211: a seller who closes a booking first does not take away the client’s report', async () => {
+  clock = Date.parse('2027-08-02T08:00:00Z');
+  const { seller, service } = await timedSeller('Closing first salon', 60);
+  for (const [n, action] of ['complete', 'client_no_show'].entries()) {
+    const id = await confirmed(seller, service, clients[n], new Date(clock + 24 * HOUR).toISOString());
+    clock += 26 * HOUR;
+    await sim.act(seller, id, { action });
+    const asClient = async () => (await sim.mine(clients[n]) as any).asClient.find((b: any) => b.id === id);
+    assert.deepEqual((await asClient()).actions, ['report_no_show']);
+    await assert.rejects(sim.act(clients[n], id, { action: 'report_no_show' }), /what happened/);
+    clock += 48 * HOUR;
+    assert.deepEqual((await asClient()).actions, [], 'the time to report is over');
+    await assert.rejects(sim.act(clients[n], id, { action: 'report_no_show', reason: 'Closed door' }), /not available/);
+    clock -= 48 * HOUR;
+    assert.equal((await sim.act(clients[n], id, { action: 'report_no_show', reason: 'Closed door' }) as any).status, 'disputed');
+    // Staff decide once: refund the first, keep the second.
+    const decided: any = await live.staffAct(staff, id, { action: n === 0 ? 'seller_no_show' : 'client_kept' });
+    assert.deepEqual([decided.booking.status, decided.booking.refundStatus], n === 0 ? ['seller_no_show', 'requested'] : ['completed', 'none']);
+    assert.deepEqual((await asClient()).actions, []);
+  }
+});

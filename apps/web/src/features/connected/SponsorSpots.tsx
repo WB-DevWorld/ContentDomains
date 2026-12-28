@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError, api, errorText } from "./api";
 import { useResource } from "./resource";
 import { formatMinor } from "./promotion-rules";
@@ -56,7 +56,7 @@ type Catalogue = {
   defaultFrequencyCap: number; minimumBudgetMinor: number; checkout: { reason: string | null; simulated: boolean };
 };
 type DayLine = { day: string; season: string | null; soldPercent: number; rateMicros: number; forecastViews: number; priceMinor: number; problem: string | null };
-type Quote = { spot: { label: string }; days: DayLine[]; forecastViews: number; priceMinor: number; perThousandMinor: number; problems: string[]; reach: Reach; currency: string; checkout: { reason: string | null; simulated: boolean } };
+type Quote = { spot: { label: string }; days: DayLine[]; forecastViews: number; priceMinor: number; perThousandMinor: number; problems: string[]; reach: Reach; currency: string; checkout: { reason: string | null; simulated: boolean }; agreed: { id: string; at: string; digest: string } };
 type Sponsorship = {
   id: string; status: string; statusLabel: string; simulated: boolean; spot: { label: string }; sponsorName: string; firstDay: string; lastDay: string; days: string[];
   mode: string; pricing: string; forecastViews: number; priceMinor: number; currency: string; decisionReason: string | null; creditedMinor: number | null; extensionsUsed: number;
@@ -100,8 +100,6 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
   const [unsure, setUnsure] = useState(false);
-  /** The bookings there were just before paying, so a new one can be told from an old one. */
-  const known = useRef<Set<string>>(new Set());
   const data = catalogue.data;
   const spot = data?.spots.find(item => item.key === spotKey) ?? data?.spots[0];
   useEffect(() => { setQuote(current => unsure ? current : null); }, [spotKey, start, end, weekdays, mode, share, pricing, bid, budget, country, tab, targeting, cap, sponsorName, headline, linkPostId]);
@@ -121,23 +119,22 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
   const booked = "Booked and paid from your wallet. We’ll check it before it shows.";
   async function book() {
     setBusy(true); setIssue(""); setNotice("");
-    let paying = false;
     try {
-      // Days fill up while a member reads, which can change the price: never charge another one than the button says.
-      const now = await api<Quote>("/api/ads/sponsorships/quote", { method: "POST", csrfToken, body });
-      if (now.priceMinor !== quote?.priceMinor || now.problems.length || now.checkout.reason) { setQuote(now); setIssue(now.checkout.reason ? "" : now.problems.length ? "Some of these days have just been taken." : "The price has just changed. Nothing was charged. Check it, then book."); return; }
-      known.current = new Set((await api<{ sponsorships: Sponsorship[] }>("/api/ads/sponsorships")).sponsorships.map(item => item.id));
-      paying = true;
-      await api("/api/ads/sponsorships", { method: "POST", csrfToken, body });
+      // The server books only what this quote showed, and only once however often it is asked (M-211).
+      await api("/api/ads/sponsorships", { method: "POST", csrfToken, body: { ...body, agreed: quote?.agreed } });
       setQuote(null); setNotice(booked); mine.reload(); done();
     } catch (error) {
       // A lost answer is not a failed payment, so it is checked before another try.
-      if (paying && error instanceof ApiError && (error.status === 0 || error.status >= 500)) setUnsure(true);
-      else setIssue(errorText(error));
+      if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) { setUnsure(true); return; }
+      setIssue(errorText(error));
+      // Days fill up and prices move while a member reads: show the booking as it is now, under the reason.
+      if (error instanceof ApiError && error.status === 409) {
+        try { setQuote(await api<Quote>("/api/ads/sponsorships/quote", { method: "POST", csrfToken, body })); } catch { setQuote(null); }
+      }
     } finally { setBusy(false); }
   }
   const askServer = () => act(async () => {
-    const look = async () => (await api<{ sponsorships: Sponsorship[] }>("/api/ads/sponsorships")).sponsorships.some(item => !known.current.has(item.id));
+    const look = async () => (await api<{ sponsorships: Sponsorship[] }>("/api/ads/sponsorships")).sponsorships.some(item => item.id === quote?.agreed.id);
     let found = await look();
     if (!found) { await new Promise(resolve => setTimeout(resolve, 4000)); found = await look(); }
     setUnsure(false); mine.reload(); done();

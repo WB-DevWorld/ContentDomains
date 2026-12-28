@@ -1,9 +1,10 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
 import type { ActingAccount, SearchContext } from '../content/content.service.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
 import { billingMode } from '../billing/woocommerce.js';
+import { agreedId, changedSince, readAgreed, requireSame, stamp, type AgreedWords } from '../billing/agreed-change.js';
 import { loadWalletSettings, walletCredit, walletDebit } from '../wallet/wallet-ledger.js';
 import { loadPromotionSettings } from './promotion-settings.js';
 import { formatMinor, MICROS_PER_MINOR, parseMoneyMinor, tokenSecret, viewerTag } from './promotion-math.js';
@@ -49,6 +50,13 @@ const iso = (value: Date | string | null) => (value === null ? null : new Date(v
 const dayText = (value: string | Date) => (typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10));
 const DAY = 86_400_000;
 const TOKEN_TTL_MS = 30 * 60_000;
+/** What a refused booking says (M-211). The page shows the price again on this code. */
+const QUOTE_WORDS: AgreedWords = {
+  error: 'sponsor_quote_changed',
+  missing: 'Refresh this page and check the price again before you book. Nothing was charged.',
+  old: 'You looked at this price a while ago, so nothing was charged. Check it again, then book.',
+  different: 'The price or the views have changed since you looked. Nothing was charged. Check it again, then book.',
+};
 const RESERVING: Status[] = ['in_review', 'active'];
 const plain = (value: unknown, label: string, max: number, required: boolean) => {
   const text = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
@@ -346,18 +354,47 @@ export class AdsService {
     };
   }
 
+  /** Everything the buyer agrees to: what is booked, how it shows, the views and the price. */
+  private terms(account: ActingAccount, q: Awaited<ReturnType<AdsService['prepare']>>) {
+    return {
+      account: account.accountId, spot: q.spot.key, days: q.days, mode: q.mode, pricing: q.pricing, sharePercent: q.sharePercent, tab: q.tab, interests: q.interests, hours: q.hours,
+      frequencyCap: q.cap, country: q.country, place: q.place?.id ?? null, sponsorName: q.sponsorName, headline: q.headline, linkPostId: q.linkPostId,
+      forecastViews: q.forecastViews, rateMicros: q.rateMicros, priceMinor: q.priceMinor, currency: q.currency,
+    };
+  }
+
   async quote(account: ActingAccount, value: unknown) {
     const { settings } = await loadAdsSettings(this.db);
     const q = await this.prepare(this.db, account, value, settings);
-    return { ...this.quoteView(q), checkout: { reason: await this.checkoutClosed(settings), simulated: this.simulateMode() } };
+    return { ...this.quoteView(q), agreed: stamp(this.terms(account, q), this.now()), checkout: { reason: await this.checkoutClosed(settings), simulated: this.simulateMode() } };
   }
 
-  /** Books and pays in one step from the wallet, so a day cannot be sold twice. Staff then review it. */
+  /** The booking an earlier request with this confirmation made, or null. Its id is the confirmation's id. */
+  private async bookedBefore(client: Pick<SqlClient, 'query'>, account: ActingAccount, id: string | null, value: unknown): Promise<string | null> {
+    if (!id) return null;
+    const row = (await client.query<{ payer_account_id: string; status: string; digest: string | null }>(
+      "SELECT payer_account_id,status,quote->>'agreed' AS digest FROM ad_sponsorships WHERE id=$1", [id])).rows[0];
+    if (!row) return null;
+    const digest = (value as { agreed: { digest?: unknown } }).agreed.digest;
+    if (row.payer_account_id !== account.accountId || row.digest !== digest) throw changedSince(QUOTE_WORDS.different, QUOTE_WORDS.error);
+    if (row.status === 'cancelled') throw changedSince('You cancelled this booking. Nothing was charged. Check the price again to make a new one.', QUOTE_WORDS.error);
+    return id;
+  }
+
+  /**
+   * Books and pays in one step from the wallet, so a day cannot be sold twice. Staff then review it.
+   * `value.agreed` is the stamp of the quote the buyer saw (M-211): the price is worked out again
+   * under the locks, and any difference books and charges nothing. The stamp's id is the booking's
+   * id, so a repeated request answers with the first booking and never pays twice.
+   */
   async book(account: ActingAccount, value: unknown) {
+    const first = await this.bookedBefore(this.db, account, agreedId(value), value);
+    if (first) return this.sponsorship(account, first);
     const { settings } = await loadAdsSettings(this.db);
     const closed = await this.checkoutClosed(settings);
-    if (closed) throw new ServiceUnavailableException(closed);
-    const id = randomUUID();
+    if (closed) throw new ConflictException({ message: `${closed} Nothing was charged.`, error: 'sponsor_closed' });
+    const agreed = readAgreed(value, true, this.now(), QUOTE_WORDS)!;
+    const id = agreed.id;
     await this.db.transaction(async (client) => {
       await client.query('SELECT 1 FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
       // One booking at a time per spot, so two buyers cannot both take the last place.
@@ -365,14 +402,16 @@ export class AdsService {
       await client.query('SELECT 1 FROM ad_spots WHERE key=$1 FOR UPDATE', [spotKey]);
       const role = await client.query("SELECT 1 FROM account_memberships WHERE identity_id=$1 AND account_id=$2 AND role IN ('owner','editor')", [account.identityId, account.accountId]);
       if (!role.rows.length) throw new ForbiddenException('Only people who can post for this account can buy ads with it.');
+      if (await this.bookedBefore(client, account, id, value)) return;
       const q = await this.prepare(client, account, value, settings);
       if (q.problems.length) throw new ConflictException(`Some days are not available: ${q.problems.slice(0, 3).join('; ')}${q.problems.length > 3 ? '…' : ''}. Remove them and try again.`);
+      requireSame(agreed, this.terms(account, q), QUOTE_WORDS);
       await enforceWriteLimit(client, account, 'checkout');
       await client.query(`INSERT INTO ad_sponsorships(id,spot_key,payer_account_id,payer_identity_id,sponsor_name,headline,link_post_id,country,place_id,audience_tab,interests,hours,days,mode,share_percent,
           frequency_cap,pricing,rate_micros,forecast_views,price_minor,currency,quote,status)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::date[],$14,$15,$16,$17,$18,$19,$20,$21,$22::jsonb,'draft')`,
         [id, q.spot.key, account.accountId, account.identityId, q.sponsorName, q.headline, q.linkPostId, q.country, q.place?.id ?? null, q.tab, q.interests, q.hours, q.days, q.mode, q.sharePercent,
-          q.cap, q.pricing, q.rateMicros, q.forecastViews, q.priceMinor, q.currency, JSON.stringify({ lines: q.lines, reach: q.reach })]);
+          q.cap, q.pricing, q.rateMicros, q.forecastViews, q.priceMinor, q.currency, JSON.stringify({ lines: q.lines, reach: q.reach, agreed: agreed.digest })]);
       const paid = await walletDebit(client, { accountId: account.accountId, kind: 'promotion', amountMinor: q.priceMinor, currency: q.currency, referenceType: 'ad_sponsorship', referenceId: id, createdBy: account.identityId });
       await client.query("UPDATE ad_sponsorships SET status='in_review',paid_at=$2,simulated=$3,updated_at=now() WHERE id=$1", [id, new Date(this.now()).toISOString(), paid.simulated]);
       await audit(client, account.identityId, account.accountId, 'ads.sponsorship_paid', id, { spot: q.spot.key, days: q.days.length, mode: q.mode, pricing: q.pricing, priceMinor: q.priceMinor, simulated: paid.simulated });

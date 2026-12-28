@@ -491,7 +491,7 @@ export class BookingService {
     const startsAt = this.startTime(body.startsAt, settings);
 
     const existing = await this.db.query<BookingRow>('SELECT * FROM bookings WHERE client_account_id=$1 AND client_request_id=$2', [account.accountId, clientRequestId]);
-    if (existing.rows[0]) return this.clientView(existing.rows[0]);
+    if (existing.rows[0]) return this.clientView(existing.rows[0], settings);
     const email = (await this.db.query<{ email: string | null }>('SELECT email FROM identities WHERE id=$1', [account.identityId])).rows[0]?.email ?? null;
     const simulated = this.simulated();
     if (!simulated && !email) throw new BadRequestException('Paying by card or Mobile Money needs an email address on your sign-in account for the receipt. Add one, then try again.');
@@ -566,9 +566,9 @@ export class BookingService {
       if (!isUniqueViolation(error)) throw error;
       const first = (await this.db.query<BookingRow>('SELECT * FROM bookings WHERE client_account_id=$1 AND client_request_id=$2', [account.accountId, clientRequestId])).rows[0];
       if (!first) throw error;
-      return this.clientView(first);
+      return this.clientView(first, settings);
     }
-    if ('repeat' in created) return this.clientView(created.repeat);
+    if ('repeat' in created) return this.clientView(created.repeat, settings);
 
     if (created.reference) {
       const paystack = this.paystack()!;
@@ -584,7 +584,7 @@ export class BookingService {
         throw new ServiceUnavailableException('The payment service did not answer. Nothing was charged. Please try again shortly.');
       }
     }
-    return this.clientView(await this.row(created.id));
+    return this.clientView(await this.row(created.id), settings);
   }
 
   private startTime(value: unknown, settings: BookingSettings): number {
@@ -664,12 +664,13 @@ export class BookingService {
   async simulatePayment(account: ActingAccount, idValue: unknown) {
     if (!this.simulated()) throw new ForbiddenException('Simulated payments are only available on staging.');
     const id = uuid(idValue, 'Booking');
+    const { settings } = await loadBookingSettings(this.db);
     const row = await this.row(id);
     if (row.client_account_id !== account.accountId) throw new NotFoundException('Booking not found.');
     if (!row.simulated) throw new ConflictException('This booking is paid through Paystack.');
-    if (row.status !== 'awaiting_payment') return this.clientView(row);
+    if (row.status !== 'awaiting_payment') return this.clientView(row, settings);
     await this.markPaid(row, { simulated: true, paystackId: null, at: new Date(this.now()) });
-    return this.clientView(await this.row(id));
+    return this.clientView(await this.row(id), settings);
   }
 
   /**
@@ -942,9 +943,9 @@ export class BookingService {
     };
   }
 
-  private clientView(row: BookingRow) {
+  private clientView(row: BookingRow, settings: BookingSettings) {
     return { ...this.baseView(row), role: 'client' as const, sellerAccountId: row.seller_account_id,
-      paymentUrl: row.status === 'awaiting_payment' && !row.simulated ? row.payment_url : null, paymentExpiresAt: iso(row.payment_expires_at), actions: this.actions(row, 'client') };
+      paymentUrl: row.status === 'awaiting_payment' && !row.simulated && new Date(row.payment_expires_at).getTime() > this.now() ? row.payment_url : null, paymentExpiresAt: iso(row.payment_expires_at), actions: this.actions(row, 'client', settings) };
   }
 
   private sellerView_(row: BookingRow) {
@@ -953,7 +954,7 @@ export class BookingService {
       sellerGetsMinor: Number(row.fee_minor) - Number(row.matlao_fee_minor), actions: this.actions(row, 'seller') };
   }
 
-  private actions(row: BookingRow, side: 'client' | 'seller'): string[] {
+  private actions(row: BookingRow, side: 'client' | 'seller', settings?: BookingSettings): string[] {
     const started = Date.parse(String(iso(row.starts_at))) <= this.now();
     if (side === 'seller') {
       if (row.status === 'requested') return ['confirm', 'decline'];
@@ -962,7 +963,12 @@ export class BookingService {
     }
     if (row.status === 'awaiting_payment') return row.simulated && this.simulated() ? ['simulate', 'cancel'] : ['cancel'];
     if (row.status === 'requested' || row.status === 'confirmed') return started ? ['report_no_show'] : ['cancel'];
-    if (row.status === 'completed' && started) return [];
+    // The seller closing a booking first does not take the client's report away (M-211). Once: a
+    // report that staff have decided keeps its note.
+    if (settings && (row.status === 'completed' || row.status === 'client_no_show') && started && !row.dispute_note) {
+      const closed = Math.max(new Date(row.starts_at).getTime(), new Date(row.updated_at).getTime());
+      if (this.now() <= closed + settings.noShowReportHours * 3_600_000) return ['report_no_show'];
+    }
     return [];
   }
 
@@ -978,7 +984,7 @@ export class BookingService {
     ]);
     return {
       rules: BOOKING_RULES,
-      asClient: asClient.rows.map((row) => ({ ...this.clientView(row), sellerName: row.seller_name, ...(row.whatsapp ? { whatsapp: true } : {}) })),
+      asClient: asClient.rows.map((row) => ({ ...this.clientView(row, settings), sellerName: row.seller_name, ...(row.whatsapp ? { whatsapp: true } : {}) })),
       asSeller: asSeller.rows.map((row) => ({ ...this.sellerView_(row), clientName: row.client_name })),
     };
   }
@@ -1011,8 +1017,13 @@ export class BookingService {
     if (!side) throw new NotFoundException('Booking not found.');
     const role = await this.role(this.db, account);
     if (!role || (side === 'seller' && role !== 'owner' && role !== 'editor')) throw new ForbiddenException('You cannot manage this account’s bookings.');
-    if (!this.actions(row, side).includes(action)) throw new ConflictException('That step is not available for this booking now.');
+    const { settings } = await loadBookingSettings(this.db);
+    if (!this.actions(row, side, settings).includes(action)) throw new ConflictException('That step is not available for this booking now.');
     if (action === 'simulate') return this.simulatePayment(account, id);
+    // Closing it now could hide a payment nobody can look up (M-211).
+    if (row.status === 'awaiting_payment' && row.paystack_reference && this.paystack()?.mode !== row.paystack_mode) {
+      throw new ServiceUnavailableException('Payments are switched off for now, so Matlao cannot check whether you have paid. If you have not, this booking closes by itself later.');
+    }
 
     const next: Record<string, string> = side === 'seller'
       ? { confirm: 'confirmed', decline: 'declined', cancel: 'cancelled_by_seller', complete: 'completed', client_no_show: 'client_no_show' }
@@ -1038,8 +1049,8 @@ export class BookingService {
         declined: ['Booking declined', `The seller declined ${name}${reason ? `: ${reason}` : '.'} Your booking fee will be refunded.`],
         cancelled_by_seller: ['Booking cancelled', `The seller cancelled ${name}${reason ? `: ${reason}` : '.'} Your booking fee will be refunded.`],
         cancelled_by_client: ['Booking cancelled', `The client cancelled ${name}. The booking fee is not refunded.`],
-        completed: ['Booking completed', `${name} is marked as done.`],
-        client_no_show: ['Marked as not shown', `The seller marked ${name} as missed. The booking fee is not refunded. If this is wrong, contact Matlao support.`],
+        completed: ['Booking completed', `${name} is marked as done. If the seller did not show, report it in Bookings within ${settings.noShowReportHours} hours.`],
+        client_no_show: ['Marked as not shown', `The seller marked ${name} as missed. The booking fee is not refunded. If the seller did not show, report it in Bookings within ${settings.noShowReportHours} hours.`],
         disputed: ['Booking reported', `The client says the seller did not show for ${name}. Matlao staff will check and may refund the fee.`],
       };
       if (message[status]) await notify(client, other, `booking:${status}:${id}`, message[status][0], message[status][1]);
@@ -1052,7 +1063,7 @@ export class BookingService {
     });
     if (moved.refund_status === 'due') await this.refund(moved.id);
     const fresh = await this.row(id);
-    return side === 'seller' ? this.sellerView_(fresh) : this.clientView(fresh);
+    return side === 'seller' ? this.sellerView_(fresh) : this.clientView(fresh, settings);
   }
 
   /**
@@ -1234,7 +1245,12 @@ export class BookingService {
   async tick() {
     const { settings } = await loadBookingSettings(this.db);
     const now = new Date(this.now()).toISOString();
-    const unpaid = await this.db.query<BookingRow>("SELECT * FROM bookings WHERE status='awaiting_payment' AND payment_expires_at < $1 ORDER BY payment_expires_at LIMIT 100", [now]);
+    // Only what can be checked is closed (M-211). While payments are switched off, or the keys are of
+    // the other mode, Paystack cannot say whether a payment was made: those rows wait, and are left
+    // out here so that they never hold up the others. A waiting row holds no time (heldTimes).
+    const checkable = this.paystack()?.mode ?? null;
+    const unpaid = await this.db.query<BookingRow>(
+      "SELECT * FROM bookings WHERE status='awaiting_payment' AND payment_expires_at < $1 AND (paystack_reference IS NULL OR paystack_mode=$2) ORDER BY payment_expires_at LIMIT 100", [now, checkable]);
     for (const row of unpaid.rows) {
       let outcome = 'none';
       if (row.paystack_reference) { try { outcome = await this.reconcile(row); } catch { outcome = 'unavailable'; } }
@@ -1252,7 +1268,7 @@ export class BookingService {
       await notify(this.db, row.client_account_id, `booking:declined:${row.id}`, 'Booking not confirmed', `The seller did not confirm ${row.offering_snapshot.name} in time. Your booking fee will be refunded.`);
     }
     const reminders = await this.remind(settings);
-    const owedPayments = await this.db.query<DebtPaymentRow>("SELECT * FROM booking_debt_payments WHERE status='pending' AND expires_at < $1 ORDER BY expires_at LIMIT 50", [now]);
+    const owedPayments = await this.db.query<DebtPaymentRow>("SELECT * FROM booking_debt_payments WHERE status='pending' AND expires_at < $1 AND (simulated OR paystack_mode=$2) ORDER BY expires_at LIMIT 50", [now, checkable]);
     for (const row of owedPayments.rows) {
       let outcome = 'none';
       if (!row.simulated) { try { outcome = await this.reconcileOwed(row); } catch { outcome = 'unavailable'; } }
