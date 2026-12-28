@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 28 Dec 2026, 17:33 Ghana time (UTC)
+**Last updated:** 28 Dec 2026, 18:36 Ghana time (UTC)
 **Other teams' repositories last read:** 27 Dec 2026, 01:55
 **Overall: not ready yet.** The owner said on 28 December: no fixed date, Matlao and its shop open as soon as they are ready. On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -179,6 +179,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **28 Dec, 18:36.** The owner said yes to release 8 (363, `8475e9d`) at 18:23. It is merged in our turn on the shared server, Tuesday from 01:00 UTC. Built for the release after it: Medusa says whether the last minute to order still counts, and our promised day follows it
 - **28 Dec, 17:33.** Medusa's January release runs on staging and on its production servers (its team's report). Our next release already reads its new open delivery days and says its three payment refusals in words. Release 8 (363) has every required check; the extra Safari run failed once at one press that could not be repeated. It waits for the owner's yes and our turn, Tuesday from 01:00 UTC
 - **28 Dec, 16:55.** Release 7 is on staging. Release 8 (363) has a new final commit, `8475e9d`: Safari's engine now runs the journeys too and showed presses that were lost on product pages, and a review found cards that added too many items. All repaired before staging. Our turn on the shared server is Tuesday from 01:00 UTC. Staging Medusa runs its January release since 16:21
 - **28 Dec, 14:59.** 28 Dec, 15:00 UTC: release 7 is merged and builds on staging. Release 8 is pull request 363. The owner: no fixed date, Matlao opens as soon as it is ready.
