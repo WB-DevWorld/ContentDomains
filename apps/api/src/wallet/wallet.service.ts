@@ -11,7 +11,7 @@ import { requireDuty } from '../auth/staff-duties.js';
 import { refuseOwnCase } from '../admin/admin.policy.js';
 
 // Matlao wallet (M-100). Members top up through WooCommerce, or Paystack's hosted page when
-// MATLAO_BILLING_PROVIDER=paystack (M-119, M-142), or a labelled simulated payment on staging
+// MATLAO_BILLING_PROVIDER=paystack (M-119, M-142; test money also with medusa, M-150), or a labelled simulated payment on staging
 // (M-056), and spend the balance on plans, Promote and Matlao Ads. Nothing is withdrawn or
 // refunded. A top-up becomes credit only after Matlao has read the WooCommerce order back as
 // paid, or verified the Paystack transaction itself with a matching amount and currency; a
@@ -76,9 +76,14 @@ export class WalletService {
   private mode() { return billingMode(this.env); }
   private woo(): WooClient | null { const config = wooConfig(this.env); return config ? new WooClient(config, this.fetcher) : null; }
   private simulated() { return this.mode() === 'simulate' && !this.woo(); }
-  /** Paystack for new top-ups: only when it is the chosen provider and its keys fit the mode. */
+  /**
+   * Paystack for new top-ups: when it is the chosen provider and its keys fit the mode. While plans go through
+   * Medusa (M-150) it still takes test money, so Promote and Ads can be tried on staging. Real top-ups by this
+   * key stay closed until the owner has decided how they are paid.
+   */
   private paystack(): PaystackClient | null {
-    if (billingProvider(this.env) !== 'paystack') return null;
+    const provider = billingProvider(this.env);
+    if (provider !== 'paystack' && !(provider === 'medusa' && this.mode() === 'test')) return null;
     const config = paystackConfig(this.env);
     return config ? new PaystackClient(config, this.fetcher) : null;
   }

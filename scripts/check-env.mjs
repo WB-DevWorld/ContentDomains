@@ -85,6 +85,7 @@ function checkProduction(){
   if(publicKey&&!/^pk_live_[A-Za-z0-9]+$/.test(publicKey))problems.push('PAYSTACK_PUBLIC_KEY must be a live public key (pk_live_...) in live mode');
  }
  if(provider==='paystack'&&mode==='test')console.warn('Note: production is set to Paystack test mode; no real money moves until the owner sets live keys.');
+ if(provider==='medusa'&&mode==='test'&&secretKey)console.warn('Note: members can top up wallets with test money while PAYSTACK_SECRET_KEY is set; leave it empty in production.');
  // Plan payments through Medusa (M-150): its address and the shared secret, right whenever either is set.
  if(provider==='medusa'||env.MATLAO_PLANS_SECRET||env.MATLAO_PLANS_MEDUSA_URL){
   need('MATLAO_PLANS_MEDUSA_URL');need('MATLAO_PLANS_SECRET');

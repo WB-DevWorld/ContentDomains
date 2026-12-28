@@ -2734,3 +2734,8 @@ Context: M-129 shows members abroad hand-set dollar prices and charges them the 
 - No migration (settings JSON in `commercial_settings` key `countries`; the last read in `platform_settings` key `exchange_rate_check`). M-214 and EA-249 were handed out by the coordinator; migrations 0162/0163 and EA-250 stay unused.
 - **After the independent review (same day):** a save from a page opened before a daily update keeps the newer rate (the page sends the rates it loaded; only a rate staff typed, or confirmed with "It is still right", is dated now). Reading rates now asks for a recent password, like saving. A held move stops counting once staff set that rate. A source away for more than 2 days is told. Daily rates keep six decimals. A reload keeps unsaved edits. A page reloaded with unsaved edits takes the newer rate for every rate staff did not touch; a rate removed by another admin is not brought back. Known: Alerts words a stale or held rate as "failed N times in a row".
 
+### M-150 addendum · 28 December 2026 · Test top-ups while plans go through Medusa
+
+- **The gap.** Choosing Medusa for plans would have closed wallet top-ups on staging, and with them Promote, Ads and extra team seats, which are paid from the wallet.
+- **Now** Matlao's own Paystack key still takes top-ups with Medusa chosen, in test mode only. Agent's choice, open to change.
+- **Real top-ups through Matlao's own Paystack key stay closed with Medusa chosen,** even if a live key is set. A connected WooCommerce would still take them, as before. How they are paid is the owner's decision, and the legal review of the wallet (Act 987, `docs/commerce/WALLET.md`) is still open.
