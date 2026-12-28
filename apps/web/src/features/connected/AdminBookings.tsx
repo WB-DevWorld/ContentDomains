@@ -43,6 +43,7 @@ const FIELDS: [string, string, string?][] = [
   ["paymentWindowMinutes", "Minutes to pay before a booking lapses"], ["maxDaysAhead", "Book up to this many days ahead"], ["minimumNoticeHours", "Shortest notice, hours"],
   ["sellerAnswerHours", "Hours a seller has to confirm (then declined and refunded)"], ["noShowReportHours", "Hours after the time a client may report a no-show"],
   ["firstReminderHours", "Remind both sides this many hours before a booking", "48 = two days. 0 = no reminder."], ["lastReminderHours", "Remind them again this many hours before", "0 = no reminder."],
+  ["reviewAskHours", "Ask the client for a review this many hours after a visit", "0 = not asked."], ["reviewLastedDays", "Ask how it lasted this many days after a visit", "14 = two weeks. 0 = not asked, and clients can’t add it."],
   ["maximumTeam", "Most people, and most clients at once, a seller may enter", "One client at a time stays the default."],
 ];
 

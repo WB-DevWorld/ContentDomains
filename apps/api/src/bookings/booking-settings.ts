@@ -54,6 +54,9 @@ export type BookingSettings = {
   /** Both sides of a confirmed booking are reminded this many hours before it, and again closer to it (M-179). 0 = no reminder. */
   firstReminderHours: number;
   lastReminderHours: number;
+  /** The client is asked for a review this many hours after the visit, and this many days after it how it lasted (M-201). 0 = not asked. */
+  reviewAskHours: number;
+  reviewLastedDays: number;
   /** Sellers on this plan and above may take several clients at once (owner, 25 Dec 2026: above Plus). */
   capacityFromPlan: PlanName;
   /** The most people serving clients, and clients at once, a seller may enter. */
@@ -92,6 +95,8 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   sellerAnswerHours: 24,
   firstReminderHours: 48,
   lastReminderHours: 2,
+  reviewAskHours: 3,
+  reviewLastedDays: 14,
   capacityFromPlan: 'Pro',
   maximumTeam: 50,
   hoursFromPlan: 'Plus',
@@ -161,6 +166,9 @@ export function parseBookingSettings(value: unknown): BookingSettings {
     noShowReportHours: int(body, 'noShowReportHours', 1, 24 * 14),
     sellerAnswerHours: int(body, 'sellerAnswerHours', 1, 24 * 14),
     firstReminderHours, lastReminderHours,
+    // Settings saved before the review questions existed keep the defaults for them.
+    reviewAskHours: body.reviewAskHours === undefined ? DEFAULT_BOOKING_SETTINGS.reviewAskHours : int(body, 'reviewAskHours', 0, 168),
+    reviewLastedDays: body.reviewLastedDays === undefined ? DEFAULT_BOOKING_SETTINGS.reviewLastedDays : int(body, 'reviewLastedDays', 0, 90),
     capacityFromPlan: plan('capacityFromPlan'),
     hoursFromPlan: plan('hoursFromPlan'),
     whatsappFromPlan: plan('whatsappFromPlan'),

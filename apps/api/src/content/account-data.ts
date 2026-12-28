@@ -131,8 +131,8 @@ export class AccountDataService {
     const productRequests = await q(`SELECT title,details,quantity,for_business AS "forBusiness",area,needed_by AS "neededBy",status,answer,created_at AS "askedAt" FROM shop_requests
       WHERE account_id=$1 ORDER BY created_at`);
     // M-146: reviews this account wrote, of members' offers and of shop products.
-    const reviews = await q(`SELECT 'offer' AS about,o.name AS name,r.rating,r.body,r.status,r.created_at AS "createdAt",r.edited_at AS "editedAt" FROM offering_reviews r JOIN content_offerings o ON o.id=r.offering_id WHERE r.reviewer_account_id=$1
-      UNION ALL SELECT 'shop product',product_title,rating,body,status,created_at,edited_at FROM shop_product_reviews WHERE reviewer_account_id=$1 ORDER BY "createdAt"`);
+    const reviews = await q(`SELECT 'offer' AS about,o.name AS name,r.rating,r.body,r.status,r.created_at AS "createdAt",r.edited_at AS "editedAt",r.lasted,r.lasted_days AS "lastedAfterDays" FROM offering_reviews r JOIN content_offerings o ON o.id=r.offering_id WHERE r.reviewer_account_id=$1
+      UNION ALL SELECT 'shop product',product_title,rating,body,status,created_at,edited_at,NULL,NULL FROM shop_product_reviews WHERE reviewer_account_id=$1 ORDER BY "createdAt"`);
     // M-137: messages this account sent to Matlao and the answers.
     const contactMessages = await q(`SELECT reference,topic,message,link,status,reply,created_at AS "sentAt",handled_at AS "answeredAt" FROM contact_messages
       WHERE account_id=$1 ORDER BY created_at`);

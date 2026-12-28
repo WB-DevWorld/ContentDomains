@@ -2550,3 +2550,17 @@ The owner asked for everything that does not need them to be finished. These are
 - **Found by the independent review of the first version and repaired:** starting by card and then confirming the same review from the wallet said "active" though nothing was paid. A repeated confirmation from another source of money is now refused and shown afresh, and only the answer "paid" says a plan started.
 - **Considered and not chosen:** storing previews in a table (a migration and cleaning up, for no more safety) and a second confirmation tick (one more step, and it protects nobody).
 - **Not in it:** automatic card renewal (still not built), refunds for unused days when cancelling (the plan stays until the paid date), and buying extra team seats, which does not change the plan.
+
+## M-201 · 28 December 2026 · Clients say how a visit went, and two weeks later how it lasted
+
+**Authority:** the owner's launch mandate of 28 December 2026, roadmap item P2-4 ("results after a visit", measure: 30% of visits leave a result). How is the agent's choice and open to change. Owner path (migration 0152): needs the owner's yes on the final commit.
+
+- **What was wrong.** Only somebody who had sent an enquiry could review a service. A client who booked and paid could not, and nobody was ever asked.
+- **What counts as a visit.** The booking was paid, nothing was refunded, and it is either marked done, or still confirmed when its time has passed. So a seller cannot stop a review by leaving a booking open. Cancelled, refunded, missed and reported bookings do not count.
+- **A new basis, "Booked through Matlao".** It stands beside "Enquired with the seller". An older enquiry review becomes a booked one when the client saves it after a visit. One review for one person and service stays the rule.
+- **Two questions.** The first comes 3 hours after the end, the second 14 days after. Staff change or switch off both in Admin › Bookings. A question more than 7 days late is not sent, so switching this on asks nobody about old visits. One client hears each question about one seller at most once in 30 days. Not asked: people who reported the visit, blocked pairs, closed accounts, removed services, and reviews already given or taken down.
+- **How it lasted is a choice of three** (lasted well, a while, did not last), without new words to moderate or erase. The days are counted from the visit, not typed. It does not mark the review as edited.
+- **One page for both,** `/bookings/review/`, opened by the notices and from the booking card. The rating and words given before stand ready to change.
+- **Measure.** Admin › Search to visit counts "Visits with a review".
+- **Known limits.** A review stays when the seller marks the visit missed afterwards; staff can remove it. A seller who blocks a client prevents a new review, as before. Two accounts of one person can make a paid booking and review it; the booking fee is the only brake. Questions go to Activity and as a device message, not by email or WhatsApp.
+- **Considered and not chosen:** photos of the result (moderation and consent for faces), a reward for a review (it buys praise), and a separate review for every visit (repeat clients would fill a profile).

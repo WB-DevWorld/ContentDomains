@@ -48,14 +48,14 @@ function Report({ view }: { view: PathReport }) {
       </ul>
     </section>
     <section className="ap-section" aria-labelledby="sv-stop"><h2 id="sv-stop">Where people stop</h2>
-      <p className="ct-muted">Last full week. The aim is that at least 5% of looks opened lead to an enquiry.</p>
+      <p className="ct-muted">Last full week. The aim is that at least 5% of looks opened lead to an enquiry, and that 30% of visits leave a review.</p>
       <ul className="in-list">{pathSteps(last).map(step => <li key={step.label}>{step.label}<span>{step.count}{step.share ? ` · ${step.share}` : ""}</span></li>)}</ul>
     </section>
     <section className="ap-section" aria-labelledby="sv-weeks"><h2 id="sv-weeks">Every week</h2>
       <div className="ct-admin-table-wrap" role="region" aria-labelledby="sv-weeks" tabIndex={0}><table className="ct-admin-table">
-        <thead><tr><th scope="col">Week</th><th scope="col">Searches</th><th scope="col">Useful</th><th scope="col">Looks opened</th><th scope="col">Enquiries</th><th scope="col">Answered in a day</th><th scope="col">Bookings paid</th><th scope="col">Visits</th><th scope="col">Makers with a new client</th><th scope="col">Returned</th></tr></thead>
+        <thead><tr><th scope="col">Week</th><th scope="col">Searches</th><th scope="col">Useful</th><th scope="col">Looks opened</th><th scope="col">Enquiries</th><th scope="col">Answered in a day</th><th scope="col">Bookings paid</th><th scope="col">Visits</th><th scope="col">With a review</th><th scope="col">Makers with a new client</th><th scope="col">Returned</th></tr></thead>
         <tbody>{[...view.weeks].reverse().map(week => <tr key={week.from}><th scope="row">{weekLabel(week)}{week.inProgress ? " (so far)" : ""}</th>
-          <td>{week.searches}</td><td>{week.usefulSearches}</td><td>{week.looksOpened}</td><td>{week.enquiries}</td><td>{week.enquiriesDue ? `${week.answeredInADay} of ${week.enquiriesDue}` : "—"}</td><td>{week.bookingsPaid}</td><td>{week.visits}</td><td>{week.makersWithNewClient}</td><td>{week.returningClients}</td></tr>)}</tbody>
+          <td>{week.searches}</td><td>{week.usefulSearches}</td><td>{week.looksOpened}</td><td>{week.enquiries}</td><td>{week.enquiriesDue ? `${week.answeredInADay} of ${week.enquiriesDue}` : "—"}</td><td>{week.bookingsPaid}</td><td>{week.visits}</td><td>{week.visitsReviewed}</td><td>{week.makersWithNewClient}</td><td>{week.returningClients}</td></tr>)}</tbody>
       </table></div>
       <p className="ct-muted">{comeback.clients
         ? `Since the start, ${comeback.cameBack} of ${comeback.clients} clients (${shareOf(comeback.cameBack, comeback.clients)}) came back within ${comeback.days} days of their first visit.`

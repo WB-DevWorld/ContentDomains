@@ -16,9 +16,9 @@ async function askForTen(page: Page, maker: Maker) {
   await page.getByRole('button', { name: /^pay .*fee/i }).click();
 }
 
-// Book: a client books and pays, nobody else gets that time, and the visit is completed.
+// Book: a client books and pays, nobody else gets that time, the visit is completed, and the client reviews it.
 // The payment is the server's own labelled simulation; no money and no payment company is involved.
-test('a client books a time, the maker confirms it, and the visit is completed', async ({ open, maker }) => {
+test('a client books a time, the maker confirms it, the visit is completed, and the client reviews it', async ({ open, maker, page }) => {
   const client = await open(unique('Yaa Client'));
   await askForTen(client, maker);
   await client.getByRole('button', { name: /simulate paying/i }).click();
@@ -45,4 +45,28 @@ test('a client books a time, the maker confirms it, and the visit is completed',
   await expect(making.getByRole('button', { name: /mark done/i })).toHaveCount(0);
   await client.reload();
   await expect(client.getByText(/^(completed|done)$/i)).toBeVisible();
+
+  // The client says how it went (M-201). It is too early to say how it lasted.
+  await client.getByRole('link', { name: 'Review this visit' }).click();
+  await expect(client.getByText('How did it last?')).toHaveCount(0);
+  await client.getByRole('button', { name: 'Post review' }).click();
+  await expect(client.getByText('Choose a rating first.')).toBeVisible();
+  await client.getByRole('radio', { name: /excellent/i }).check();
+  await client.getByLabel('What should others know?').fill('Neat parts and she was on time.');
+  await client.getByRole('button', { name: 'Post review' }).click();
+  await expect(client.getByRole('heading', { name: 'Your review is posted' })).toBeFocused();
+
+  // Two weeks after the visit the same page asks how it lasted, and keeps the first words.
+  await db.query("UPDATE bookings SET starts_at=starts_at-interval '14 days', ends_at=ends_at-interval '14 days' WHERE seller_account_id=$1 AND status='completed'", [maker.accountId]);
+  await client.reload();
+  await expect(client.getByLabel('What should others know?')).toHaveValue('Neat parts and she was on time.');
+  await client.getByRole('radio', { name: 'Lasted well' }).check();
+  await client.getByRole('button', { name: 'Save changes' }).click();
+  await expect(client.getByText('Lasted well, said after 2 weeks')).toBeVisible();
+
+  // Everyone sees it on the maker's profile, with how the reviewer knows the maker.
+  await page.goto('/profile/?id=' + maker.accountId);
+  const review = page.getByRole('listitem').filter({ hasText: 'Neat parts and she was on time.' });
+  await expect(review.getByText('Booked through Matlao')).toBeVisible();
+  await expect(review.getByText('Lasted well, said after 2 weeks')).toBeVisible();
 });

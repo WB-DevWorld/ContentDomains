@@ -12,6 +12,7 @@ import { Loading, Problem } from "./Shell";
 import { BookingPercentFields, bookingMoney, bookingPercent, percentText } from "./bookings-shared";
 import { CapacityFields, DaysOffCard, HoursCard } from "./BookingSchedule";
 import { capacityBody, type CapacityInfo, type ScheduleInfo, planList } from "./booking-words";
+import { ReviewVisitLink } from "./VisitReview";
 import "./v10-promote.css";
 import { QuickQuestion } from "./QuickQuestion";
 import "./bookings.css";
@@ -21,7 +22,7 @@ import "./bookings.css";
 // of Matlao's free new-client allowance is left). Reads: /api/bookings/me and /api/bookings/seller,
 // in parallel, one round.
 type Booking = {
-  id: string; role: "client" | "seller"; service: { name: string; price?: { minor: number; currency: string } | null }; mode: "salon" | "home"; startsAt: string; note: string;
+  id: string; role: "client" | "seller"; service: { name: string; price?: { minor: number; currency: string } | null; durationMinutes?: number | null }; mode: "salon" | "home"; startsAt: string; note: string;
   status: string; statusLabel: string; currency: string; feeMinor: number; simulated: boolean; refundStatus: string; cancelReason: string | null; actions: string[];
   paymentUrl?: string | null; sellerName?: string; clientName?: string; matlaoFeeMinor?: number; matlaoDueMinor?: number; debtRecoveredMinor?: number; feeBps?: number | null; feeReason?: string; sellerGetsMinor?: number;
   /** M-178: the seller takes confirmations on WhatsApp for this booking. */ whatsapp?: boolean;
@@ -143,6 +144,7 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
       {b.whatsapp && <button type="button" className="ct-button" disabled={busy} onClick={() => void confirmOnWhatsapp()}>Send confirmation on WhatsApp</button>}
       {b.actions.map(a => <button key={a} type="button" className={"ct-button" + (["confirm", "complete", "simulate"].includes(a) ? "" : " ct-button-soft")} disabled={busy} onClick={() => void step(a)}>{asking === a ? `Send: ${ACTION_LABEL[a]}` : ACTION_LABEL[a] ?? a}</button>)}
     </div>}
+    <ReviewVisitLink booking={b} />
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
   </article>;
 }
