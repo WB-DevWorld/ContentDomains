@@ -1020,9 +1020,12 @@ export class BookingService {
     const { settings } = await loadBookingSettings(this.db);
     if (!this.actions(row, side, settings).includes(action)) throw new ConflictException('That step is not available for this booking now.');
     if (action === 'simulate') return this.simulatePayment(account, id);
-    // Closing it now could hide a payment nobody can look up (M-211).
-    if (row.status === 'awaiting_payment' && row.paystack_reference && this.paystack()?.mode !== row.paystack_mode) {
-      throw new ServiceUnavailableException('Payments are switched off for now, so Matlao cannot check whether you have paid. If you have not, this booking closes by itself later.');
+    // Closed only after Paystack has said that no payment arrived, as the worker does (M-211).
+    if (row.status === 'awaiting_payment' && row.paystack_reference) {
+      const mode = this.paystack()?.mode;
+      const outcome = mode === row.paystack_mode || (mode === 'live' && row.paystack_mode === 'test') ? await this.reconcile(row).catch(() => 'unavailable') : 'not_connected';
+      if (outcome === 'unavailable' || outcome === 'not_connected') throw new ConflictException('Matlao cannot check right now whether you have paid, so this booking stays open. If you have not paid, you do not need to do anything.');
+      if (outcome === 'paid' || outcome === 'time_taken' || outcome === 'needs_review') return this.clientView(await this.row(id), settings);
     }
 
     const next: Record<string, string> = side === 'seller'
@@ -1245,12 +1248,13 @@ export class BookingService {
   async tick() {
     const { settings } = await loadBookingSettings(this.db);
     const now = new Date(this.now()).toISOString();
-    // Only what can be checked is closed (M-211). While payments are switched off, or the keys are of
-    // the other mode, Paystack cannot say whether a payment was made: those rows wait, and are left
+    // Only what can be checked is closed (M-211). While payments are switched off, or a live booking
+    // meets test keys, Paystack cannot say whether a payment was made: those rows wait, and are left
     // out here so that they never hold up the others. A waiting row holds no time (heldTimes).
+    // A test booking on live keys is closed: no real money can be in it.
     const checkable = this.paystack()?.mode ?? null;
     const unpaid = await this.db.query<BookingRow>(
-      "SELECT * FROM bookings WHERE status='awaiting_payment' AND payment_expires_at < $1 AND (paystack_reference IS NULL OR paystack_mode=$2) ORDER BY payment_expires_at LIMIT 100", [now, checkable]);
+      "SELECT * FROM bookings WHERE status='awaiting_payment' AND payment_expires_at < $1 AND (paystack_reference IS NULL OR paystack_mode=$2 OR (paystack_mode='test' AND $2='live')) ORDER BY payment_expires_at LIMIT 100", [now, checkable]);
     for (const row of unpaid.rows) {
       let outcome = 'none';
       if (row.paystack_reference) { try { outcome = await this.reconcile(row); } catch { outcome = 'unavailable'; } }
@@ -1268,7 +1272,7 @@ export class BookingService {
       await notify(this.db, row.client_account_id, `booking:declined:${row.id}`, 'Booking not confirmed', `The seller did not confirm ${row.offering_snapshot.name} in time. Your booking fee will be refunded.`);
     }
     const reminders = await this.remind(settings);
-    const owedPayments = await this.db.query<DebtPaymentRow>("SELECT * FROM booking_debt_payments WHERE status='pending' AND expires_at < $1 AND (simulated OR paystack_mode=$2) ORDER BY expires_at LIMIT 50", [now, checkable]);
+    const owedPayments = await this.db.query<DebtPaymentRow>("SELECT * FROM booking_debt_payments WHERE status='pending' AND expires_at < $1 AND (simulated OR paystack_mode=$2 OR (paystack_mode='test' AND $2='live')) ORDER BY expires_at LIMIT 50", [now, checkable]);
     for (const row of owedPayments.rows) {
       let outcome = 'none';
       if (!row.simulated) { try { outcome = await this.reconcileOwed(row); } catch { outcome = 'unavailable'; } }

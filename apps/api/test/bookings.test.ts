@@ -1135,16 +1135,45 @@ test('M-211: nothing that may be paid is closed while payments are switched off,
     assert.deepEqual([(await row(paid.id)).status, (await row(unpaid.id)).status, await debtStatus()], ['awaiting_payment', 'awaiting_payment', 'pending']);
   }
   // The client cannot close it unseen either, is not asked to pay any more, and the time is free for others.
-  await assert.rejects(off.act(paying, paid.id, { action: 'cancel' }), /cannot check whether you have paid/);
+  await assert.rejects(off.act(paying, paid.id, { action: 'cancel' }), (error: any) => error.getStatus() === 409 && /cannot check right now whether you have paid/.test(error.message));
   assert.equal((await off.mine(paying) as any).asClient[0].paymentUrl, null);
   assert.equal((await off.availability(leaving, braids, (await row(paid.id)).starts_at.toISOString()) as any).time.open, true);
   // Bookings that cannot be checked never hold up the ones that can.
   const simulated: any = await book(sim, clients[0], braids);
   clock += 3 * HOUR;
+  await sql.query(`INSERT INTO bookings SELECT (jsonb_populate_record(b, jsonb_build_object('id', gen_random_uuid(), 'client_request_id', 'copy-' || n, 'paystack_reference', 'mtl-book-copy-' || n))).*
+    FROM bookings b, generate_series(1,110) n WHERE b.id=$1`, [unpaid.id]);
   await off.tick();
   assert.equal((await row(simulated.id)).status, 'expired');
+  await sql.query("DELETE FROM bookings WHERE client_request_id LIKE 'copy-%'");
   await live.tick();
   assert.deepEqual([(await row(paid.id)).status, (await row(unpaid.id)).status, await debtStatus()], ['requested', 'expired', 'paid']);
+});
+
+test('M-211: cancelling an unpaid booking asks Paystack first, so a payment is never closed away', async () => {
+  const who = await payingClient('Cancels after paying');
+  const paid: any = await book(live, who, braids);
+  Object.assign(txns.get(`mtl-book-${paid.id}`), { status: 'success', paid_at: new Date(clock).toISOString() });
+  paystackDown = true;
+  await assert.rejects(live.act(who, paid.id, { action: 'cancel' }), /stays open/);
+  paystackDown = false;
+  assert.equal((await live.act(who, paid.id, { action: 'cancel' }) as any).status, 'requested');
+  const unpaid: any = await book(live, who, twists);
+  assert.equal((await live.act(who, unpaid.id, { action: 'cancel' }) as any).status, 'expired');
+});
+
+test('M-211: a test booking closes on live keys, a live one waits on test keys', async () => {
+  const who = await payingClient('Other keys');
+  const nothing = async () => Response.json({ status: false }, { status: 400 });
+  const real = new BookingService(database as any, null, { env: { MATLAO_BILLING_MODE: 'live', PAYSTACK_SECRET_KEY: 'sk_live_' + 'b00k1ngs', APP_ORIGIN: 'https://www.matlao.com' }, fetcher: nothing as any, now });
+  const [testRow, liveRow]: any[] = [await book(live, who, braids), await book(live, who, twists)];
+  await sql.query("UPDATE bookings SET paystack_mode='live' WHERE id=$1", [liveRow.id]);
+  clock += 3 * HOUR;
+  await live.tick();
+  assert.equal((await row(liveRow.id)).status, 'awaiting_payment');
+  await sql.query("UPDATE bookings SET status='awaiting_payment' WHERE id=$1", [testRow.id]);
+  await real.tick();
+  assert.deepEqual([(await row(testRow.id)).status, (await row(liveRow.id)).status], ['expired', 'expired']);
 });
 
 test('M-211: a seller who closes a booking first does not take away the clientâ€™s report', async () => {
@@ -1153,14 +1182,17 @@ test('M-211: a seller who closes a booking first does not take away the clientâ€
   for (const [n, action] of ['complete', 'client_no_show'].entries()) {
     const id = await confirmed(seller, service, clients[n], new Date(clock + 24 * HOUR).toISOString());
     clock += 26 * HOUR;
+    // The second is closed a week late: the client's time then counts from the closing.
+    if (n === 1) clock += 7 * 24 * HOUR;
     await sim.act(seller, id, { action });
+    await sql.query('UPDATE bookings SET updated_at=$2 WHERE id=$1', [id, new Date(clock).toISOString()]);
     const asClient = async () => (await sim.mine(clients[n]) as any).asClient.find((b: any) => b.id === id);
     assert.deepEqual((await asClient()).actions, ['report_no_show']);
     await assert.rejects(sim.act(clients[n], id, { action: 'report_no_show' }), /what happened/);
-    clock += 48 * HOUR;
+    clock += 49 * HOUR;
     assert.deepEqual((await asClient()).actions, [], 'the time to report is over');
     await assert.rejects(sim.act(clients[n], id, { action: 'report_no_show', reason: 'Closed door' }), /not available/);
-    clock -= 48 * HOUR;
+    clock -= 49 * HOUR;
     assert.equal((await sim.act(clients[n], id, { action: 'report_no_show', reason: 'Closed door' }) as any).status, 'disputed');
     // Staff decide once: refund the first, keep the second.
     const decided: any = await live.staffAct(staff, id, { action: n === 0 ? 'seller_no_show' : 'client_kept' });

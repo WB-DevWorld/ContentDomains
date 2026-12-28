@@ -20,7 +20,7 @@ export function stamp(content: unknown, now: number): Agreed {
   return { id: randomUUID(), at: new Date(now).toISOString(), digest: digestOf(content) };
 }
 
-/** What a refused confirmation says. `error` is the code the page looks for. */
+/** What a refused confirmation says. The page goes by the status 409; `error` is for the server's own tests. */
 export type AgreedWords = { error: string; missing: string; old: string; different: string };
 const PLAN_WORDS: AgreedWords = {
   error: 'plan_preview_changed',

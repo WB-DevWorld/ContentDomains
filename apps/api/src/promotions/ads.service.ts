@@ -50,7 +50,7 @@ const iso = (value: Date | string | null) => (value === null ? null : new Date(v
 const dayText = (value: string | Date) => (typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10));
 const DAY = 86_400_000;
 const TOKEN_TTL_MS = 30 * 60_000;
-/** What a refused booking says (M-211). The page shows the price again on this code. */
+/** What a refused booking says (M-211). The page shows the price again on any 409. */
 const QUOTE_WORDS: AgreedWords = {
   error: 'sponsor_quote_changed',
   missing: 'Refresh this page and check the price again before you book. Nothing was charged.',
