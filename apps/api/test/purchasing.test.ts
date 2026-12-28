@@ -103,7 +103,7 @@ test('equal wishes go as one line without a name, a place or a note, and only ch
   await purchasing.tick();
   assert.deepEqual([only().quantity, only().customers], [6, 3]);
   const [topic] = (await requests.demand(staff)).topics as any[];
-  assert.deepEqual(topic.purchasing, { reference: [...book.keys()][0], status: 'on_order', expectedBy: '2027-01-31', refused: false, unsure: false, missing: 0 });
+  assert.deepEqual(topic.purchasing, { reference: [...book.keys()][0], status: 'on_order', expectedBy: '2027-01-31', refused: false, unsure: false, missing: 0, stuck: 0 });
 });
 
 test('words wait until staff look for it, and the line keeps no words', async () => {
@@ -629,6 +629,41 @@ test('the number and its record are saved together or not at all', async () => {
   const failing: any = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn({ query: (s: string, p: any) => s.includes('audit_events') ? Promise.reject(new Error('full')) : client(tx).query(s, p) })) };
   await assert.rejects(new ProductRequests(failing, { products: async () => ({ products: catalogue, down }) } as any, () => clock).ordered(staff, { key: 'p:' + P, reference, quantity: 5 }), /full/);
   assert.equal((await seen()).unsure, true);
+});
+
+const daysLater = () => sql.query("UPDATE shop_purchasing_lines SET updated_at=now()-interval '25 hours'");
+const again = (quantity: unknown, who = staff) => requests.again(who, { key: 'p:' + P, quantity });
+const needs = async () => ((await requests.demand(staff)).topics as any[])[0]?.needsAnswer;
+
+test('goods that came and were sold to others are named to staff after a day, and asked for again once', async () => {
+  await want(ama, 3); await want(kofi, 2); await purchasing.tick();
+  only().status = 'arrived'; await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([(await seen()).stuck, await needs()], [0, false], 'they may be on their way into the shop');
+  await assert.rejects(again(5), { status: 409 });
+  await daysLater(); assert.deepEqual([(await seen()).stuck, await needs()], [5, true]);
+  for (const wrong of [0, -1, 1.5, '5', null]) await assert.rejects(again(wrong), { status: 400 });
+  await assert.rejects(again(5, ama), { status: 403 });
+  await assert.rejects(again(4), { status: 409 }, 'not what staff were shown'); assert.equal((await seen()).stuck, 5, 'and nothing changed');
+  await again(5); await assert.rejects(again(5), { status: 409 }, 'a second press asks for nothing');
+  await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([...book.values()].map((l) => [l.status, l.quantity, l.customers]), [['told', 5, 2], ['on_order', 5, 2]]);
+  assert.deepEqual([(await seen()).status, (await seen()).stuck, await needs()], ['on_order', 0, false]);
+  assert.deepEqual((await sql.query("SELECT metadata FROM audit_events WHERE action='shop.request_again'")).rows.map((row: any) => row.metadata), [{ product: P, quantity: 5 }]);
+});
+
+test('only what came is asked for again, beside what is still on its way', async () => {
+  await want(ama, 3); await purchasing.tick(); only().frozen = true; await want(kofi, 4); await purchasing.tick(); await purchasing.tick();
+  const [first] = [...book.values()]; assert.equal(book.size, 2); first!.status = 'arrived'; await purchasing.tick(); await daysLater();
+  assert.equal((await seen()).stuck, 3, 'behind the newer line too');
+  await again(3); for (let i = 0; i < 4; i++) await purchasing.tick();
+  assert.equal([...book.values()].filter((l) => l.status === 'on_order').reduce((sum, l) => sum + l.quantity, 0), 7);
+});
+
+test('somebody served meanwhile is not asked for again', async () => {
+  const mine = await want(ama, 3); await want(kofi, 2); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();
+  await served(mine); await assert.rejects(again(5), { status: 409 });
+  assert.equal((await seen()).stuck, 2); await again(2); await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([...book.values()].filter((l) => l.status === 'on_order').map((l) => l.quantity), [2]);
 });
 
 test('whatever happens there or here, the goods asked for are what people want, or staff read why not', async () => {

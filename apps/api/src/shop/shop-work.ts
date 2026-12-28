@@ -24,8 +24,8 @@ export const TASK_SQL = `CASE
  * The things members ask for that wait for an answer from staff. A product the shop has a code for is asked for
  * and announced by itself (M-182, M-184); words, and a business that asks for a price, need a person: first to
  * read them, also when others asked before, and again when purchasing has the goods. Of all the lines at purchasing
- * (purchasingStates): one it closed or deleted while people wait for it, one it refuses, and one that is ordered in a
- * number only ERPNext knows.
+ * (purchasingStates): one it closed or deleted while people wait for it, one it refuses, one that is ordered in a
+ * number only ERPNext knows, and goods that came a day ago while people still wait for them.
  */
 export async function requestsToAnswer(client: Pick<SqlClient, 'query'>): Promise<Set<string>> {
   const { rows } = await client.query<{ topic: string; by_hand: boolean; unread: boolean }>(`SELECT r.topic, bool_or(r.product_id IS NULL OR r.for_business) AS by_hand,
@@ -34,7 +34,7 @@ export async function requestsToAnswer(client: Pick<SqlClient, 'query'>): Promis
   const lines = await purchasingStates(client, rows.map((row) => row.topic));
   return new Set(rows.filter((row) => {
     const line = lines.get(row.topic);
-    return row.unread || (line && (line.unsure || line.missing > 0 || line.refused || (row.by_hand && ['in_stock', 'arrived', 'told'].includes(line.status))));
+    return row.unread || (line && (line.unsure || line.missing > 0 || line.stuck > 0 || line.refused || (row.by_hand && ['in_stock', 'arrived', 'told'].includes(line.status))));
   }).map((row) => row.topic));
 }
 

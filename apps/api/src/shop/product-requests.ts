@@ -172,6 +172,19 @@ export class ProductRequests {
     return { quantity };
   }
 
+  /** POST /api/admin/shop/requests/again: the goods that came were sold to others, so purchasing is asked once more (M-184). */
+  async again(account: ActingAccount, value: unknown) {
+    await requireDuty(this.db, account.identityId, 'shop.orders');
+    const { key, quantity } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    if (typeof key !== 'string' || typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1) throw new BadRequestException('Choose a request.');
+    await this.db.transaction(async (client) => {
+      if (!(await new Purchasing(this.db, this).again(client, key, quantity))) throw new ConflictException('This has changed since you opened the page. Open it again to see where it stands.');
+      await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), account.identityId, account.accountId, 'shop.request_again', account.accountId, JSON.stringify({ product: key.startsWith('p:') ? key.slice(2) : null, quantity })]);
+    });
+    return { quantity };
+  }
+
   /**
    * GET /api/shop/demand for the purchasing team: how much is wanted, never by whom. Something
    * typed by a member is left out until staff have read it and set it to "sourcing".

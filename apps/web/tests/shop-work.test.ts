@@ -71,7 +71,9 @@ test("history names staff, the member, or the shop's own system", () => {
 
 test("a request says what to do about it and suggests the answer that fits", () => {
   const topic = (more: object) => ({ productId: null, status: "open" as const, businessPeople: 0, quantity: 5, needsAnswer: true, purchasing: null, ...more });
-  const line = (status: string) => ({ reference: "m_1", status, expectedBy: null, refused: false, unsure: false, missing: 0 });
+  const line = (status: string) => ({ reference: "m_1", status, expectedBy: null, refused: false, unsure: false, missing: 0, stuck: 0 });
+  assert.match(requestWork(topic({ purchasing: { ...line("arrived"), stuck: 5 } })).now, /^5 came more than a day ago.*sold to others, ask for them again/);
+  assert.match(requestWork(topic({ purchasing: { ...line("on_order"), refused: true, stuck: 5 } })).now, /^5 came/, "also behind a line that is refused");
   assert.equal(requestWork(topic({})).answer, "sourcing");
   assert.equal(requestWork(topic({ status: "sourcing", purchasing: line("arrived") })).answer, "available");
   assert.equal(requestWork(topic({ purchasing: line("closed") })).answer, "declined");

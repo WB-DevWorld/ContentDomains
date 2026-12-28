@@ -26,6 +26,7 @@ export function AdminShopRequests({ session }: { session: Session }) {
   const [status, setStatus] = useState<Answer>("sourcing");
   const [answer, setAnswer] = useState("");
   const [counting, setCounting] = useState<string | null>(null);
+  const [repeating, setRepeating] = useState<string | null>(null);
   const [number, setNumber] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
@@ -33,7 +34,7 @@ export function AdminShopRequests({ session }: { session: Session }) {
   const [doubt, setDoubt] = useState("");
   const page = useRef<HTMLDivElement>(null);
   // Where the keyboard goes once the part it was in is gone: the open form, the button that opened it, or the result.
-  const [focus, setFocus] = useState<{ at: "field" | "result" } | { at: "answer" | "count"; key: string } | null>(null);
+  const [focus, setFocus] = useState<{ at: "field" | "result" } | { at: "answer" | "count" | "again"; key: string } | null>(null);
   useEffect(() => {
     if (!focus) return;
     const places = [...page.current?.querySelectorAll<HTMLElement>("[data-focus]") ?? []];
@@ -46,6 +47,15 @@ export function AdminShopRequests({ session }: { session: Session }) {
       const { told } = await api<{ told: number }>("/api/admin/shop/requests", { method: "POST", csrfToken: session.csrfToken, body: { key: topic.key, status, answer } });
       setReceipt(`${topic.title}: ${people(told)} told.`); setOpen(null); setAnswer(""); setFocus({ at: "result" }); result.reload(); recount();
     } catch (error) { setIssue(errorText(error)); setFocus({ at: "field" }); }
+    finally { setBusy(false); }
+  }
+
+  async function again(topic: Topic) {
+    setBusy(true); setIssue(""); setReceipt("");
+    try {
+      const { quantity } = await api<{ quantity: number }>("/api/admin/shop/requests/again", { method: "POST", csrfToken: session.csrfToken, body: { key: topic.key, quantity: topic.purchasing?.stuck } });
+      setReceipt(`${topic.title}: Matlao asks purchasing for ${quantity.toLocaleString("en-GB")} again within a few minutes.`); setRepeating(null); setFocus({ at: "result" }); result.reload(); recount();
+    } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
 
@@ -82,6 +92,12 @@ export function AdminShopRequests({ session }: { session: Session }) {
               {issue && <p className="ct-error-text" role="alert">{issue}</p>}
               <button className="ct-button" type="submit" disabled={busy}>{busy ? "Saving…" : doubt ? "Yes, save " + Number(number).toLocaleString("en-GB") : "Save number"}</button>
               <button className="ct-button ct-button-soft" type="button" onClick={() => { setCounting(null); setFocus({ at: "count", key: topic.key }); }}>Cancel</button></form>
+            : repeating === topic.key
+            ? <div className="ct-admin-plan-form">
+              <p className="as-effect" data-focus="field" tabIndex={-1}>Purchasing is asked for {(topic.purchasing?.stuck ?? 0).toLocaleString("en-GB")} more. If the first ones are still here, they are bought twice.</p>
+              {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+              <button className="ct-button" type="button" disabled={busy} onClick={() => void again(topic)}>{busy ? "Asking…" : "They were sold, ask again"}</button>
+              <button className="ct-button ct-button-soft" type="button" onClick={() => { setRepeating(null); setIssue(""); setFocus({ at: "again", key: topic.key }); }}>Cancel</button></div>
             : open === topic.key
             ? <form className="ct-admin-plan-form" onSubmit={event => { event.preventDefault(); void send(topic); }}>
               <select data-focus="field" aria-label={"Answer about " + topic.title} value={status} onChange={event => setStatus(event.target.value as Answer)}>
@@ -93,8 +109,9 @@ export function AdminShopRequests({ session }: { session: Session }) {
               <button className="ct-button" type="submit" disabled={busy}>{busy ? "Sending…" : "Tell " + people(topic.people)}</button>
               <button className="ct-button ct-button-soft" type="button" onClick={() => { setOpen(null); setFocus({ at: "answer", key: topic.key }); }}>Cancel</button></form>
             : <><small className="as-effect">{requestWork(topic).now}</small>
-              {topic.purchasing?.unsure && <button className="ct-button" type="button" data-focus="count" data-topic={topic.key} aria-label={"Say how many of " + topic.title + " are ordered"} onClick={() => { setCounting(topic.key); setNumber(""); setDoubt(""); setIssue(""); setOpen(null); setFocus({ at: "field" }); }}>Type the number…</button>}
-              <button className={"ct-button" + (topic.needsAnswer && !topic.purchasing?.unsure ? "" : " ct-button-soft")} type="button" data-focus="answer" data-topic={topic.key} aria-label={"Answer about " + topic.title} onClick={() => { setOpen(topic.key); setCounting(null); setStatus(requestWork(topic).answer); setAnswer(""); setIssue(""); setFocus({ at: "field" }); }}>Answer…</button></>}</td>
+              {topic.purchasing?.unsure && <button className="ct-button" type="button" data-focus="count" data-topic={topic.key} aria-label={"Say how many of " + topic.title + " are ordered"} onClick={() => { setCounting(topic.key); setNumber(""); setDoubt(""); setIssue(""); setOpen(null); setRepeating(null); setFocus({ at: "field" }); }}>Type the number…</button>}
+              {!topic.purchasing?.unsure && Boolean(topic.purchasing?.stuck) && <button className="ct-button ct-button-soft" type="button" data-focus="again" data-topic={topic.key} aria-label={"Ask again for " + topic.title} onClick={() => { setRepeating(topic.key); setCounting(null); setOpen(null); setIssue(""); setFocus({ at: "field" }); }}>Ask again…</button>}
+              <button className={"ct-button" + (topic.needsAnswer && !topic.purchasing?.unsure ? "" : " ct-button-soft")} type="button" data-focus="answer" data-topic={topic.key} aria-label={"Answer about " + topic.title} onClick={() => { setOpen(topic.key); setCounting(null); setRepeating(null); setStatus(requestWork(topic).answer); setAnswer(""); setIssue(""); setFocus({ at: "field" }); }}>Answer…</button></>}</td>
         </tr>)}</tbody>
       </table></div>}
   </div>;

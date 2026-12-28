@@ -2860,3 +2860,12 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Stopping is not slower.** Once asked to stop, the API closes each connection as soon as its answer is out.
 - **Found by the independent review:** a first version waited 30 seconds. That only moved the moment, and it held up a restart by half a minute.
 - **Considered and not chosen:** repeating a failed request in the web server, which could do something twice.
+
+### M-184 addendum · 28 December 2026 · Goods that came for a member and were sold to somebody else
+
+**Authority:** the owner's launch mandate of 28 December 2026. Settles the point left open in the addendum of the same day. Agent's choice, open to change.
+
+- **What was wrong.** A member waited for goods that came and were sold to others before Matlao could tell the member. The line stood as "arrived", so nothing more was ordered, and staff read that there was nothing to do.
+- **A person decides, after a day.** Matlao cannot tell goods that were sold from goods that are not in the shop yet; ordering by itself could buy twice. So a day after they came, staff see how many people still wait for them, and what to do in each case. **Ask again…** says first that they are bought twice if they are still here.
+- **Once.** The press carries the number staff were shown and does nothing when it is another number by now. The people keep their place; the next round asks for what they still need on a new line. The press is in the audit record, without names or words of members.
+- **The purchasing team's answers** (28 December, CETECH-ERPNext issue 202): an exact repeat after the order is taken as received; it is refused only when the code moved to another product, the line belongs to another shop, or the door is closed. Their next version names quantity and people in its answers, which will answer an uncertain number without staff. Until then a pack that is no longer sold must not be repeated: its number would be read as single pieces.

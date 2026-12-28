@@ -87,7 +87,7 @@ If a press fails and Matlao says it is not certain, load the page again before y
 
 ## Members ask for something
 
-**Admin › Shop › What members ask for** adds up requests. One answer goes to everybody who waits. Say "It can be bought now" only when it is in the shop.
+**Admin › Shop › What members ask for** adds up requests. One answer goes to everybody who waits. Say "It can be bought now" only when it is in the shop. When goods came more than a day ago and people still wait, the page says so. If they are only not in the shop yet, put them there. If they were sold to others, press **Ask again…**.
 
 ## A product must come off sale
 

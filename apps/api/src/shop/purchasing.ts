@@ -40,9 +40,10 @@ type Done = { sent: number; finished: number; refused: number; stumbled: number 
 /**
  * What staff read about a thing, from all its lines: the one that needs them most. reference finds it in ERPNext.
  * unsure: it is ordered, only ERPNext knows how many, and somebody has to say so. missing: how many of what people
- * wait for were on lines that purchasing closed or deleted.
+ * wait for were on lines that purchasing closed or deleted. stuck: how many came more than a day ago, while those they
+ * were for still wait: sold to somebody else, or not in the shop yet. Only a person can tell which.
  */
-export type PurchasingState = { reference: string; status: string; expectedBy: string | null; refused: boolean; unsure: boolean; missing: number };
+export type PurchasingState = { reference: string; status: string; expectedBy: string | null; refused: boolean; unsure: boolean; missing: number; stuck: number };
 /** The door refused this one line, whatever it does with others. */
 class Refused extends Error {}
 /** An answer that does not say whether it was taken. */
@@ -59,6 +60,8 @@ function trouble(name: 'PurchasingSettingsUnreadable' | 'LineNobodyWantsNotTaken
 
 /** Ordered in a number that Matlao cannot tell. Purchasing's answer "ordered" names none, so a person reads it there. */
 const unsure = (row: Row) => row.settled && row.customers === 0 && ![...OVER, ...ABSENT].includes(row.status);
+/** The goods came a day ago or longer, and nothing about the line is uncertain. */
+const STUCK_SQL = "(l.status IN ('in_stock','arrived','told') AND l.customers>0 AND l.pending_quantity IS NULL AND l.updated_at < now() - interval '1 day')";
 /** Purchasing closed or deleted it: what it was for does not come. */
 const DEAD = ['closed', 'unknown'];
 const dead = (row: Row) => DEAD.includes(row.status);
@@ -84,7 +87,7 @@ export function purchasingDoor(env: NodeJS.ProcessEnv = process.env): { url: str
 export async function purchasingStates(client: Pick<SqlClient, 'query'>, topics: string[]): Promise<Map<string, PurchasingState>> {
   const names = new Map(topics.map((topic) => [topicHash(topic), topic])); const states = new Map<string, PurchasingState>();
   if (!names.size) return states;
-  const { rows } = await client.query<Row & { waiting: number }>(`SELECT ${COLUMNS},(SELECT coalesce(sum(s.quantity),0)::int FROM shop_purchasing_shares s JOIN shop_requests r ON r.id=s.request_id JOIN accounts a ON a.id=r.account_id
+  const { rows } = await client.query<Row & { waiting: number; stuck: boolean }>(`SELECT ${COLUMNS},${STUCK_SQL} AS stuck,(SELECT coalesce(sum(s.quantity),0)::int FROM shop_purchasing_shares s JOIN shop_requests r ON r.id=s.request_id JOIN accounts a ON a.id=r.account_id
       WHERE s.ref=l.ref AND r.status IN ('open','sourcing') AND a.deactivated_at IS NULL) AS waiting FROM shop_purchasing_lines l WHERE topic_hash=ANY($1::text[]) ORDER BY created_at DESC,ref`, [[...names.keys()]]);
   const gone = (row: Row & { waiting: number }) => dead(row) && row.waiting > 0;
   // What needs somebody most comes first, then the newest.
@@ -92,7 +95,8 @@ export async function purchasingStates(client: Pick<SqlClient, 'query'>, topics:
   for (const [hash, topic] of names) {
     const lines = rows.filter((row) => row.topic_hash === hash);
     const row = order.map((which) => lines.find(which)).find(Boolean);
-    if (row) states.set(topic, { reference: row.ref, status: UNSEEN.includes(row.status) ? 'new' : row.status, expectedBy: row.expected_by, refused: row.retry_at !== null, unsure: unsure(row), missing: lines.filter(gone).reduce((total, line) => total + line.waiting, 0) });
+    if (row) states.set(topic, { reference: row.ref, status: UNSEEN.includes(row.status) ? 'new' : row.status, expectedBy: row.expected_by, refused: row.retry_at !== null, unsure: unsure(row), missing: lines.filter(gone).reduce((total, line) => total + line.waiting, 0),
+      stuck: lines.filter((line) => line.stuck).reduce((total, line) => total + line.waiting, 0) });
   }
   return states;
 }
@@ -156,6 +160,21 @@ export class Purchasing {
       await client.query('INSERT INTO shop_purchasing_shares(ref,request_id,quantity) VALUES($1,$2,$3)', [ref, person.id, share]);
     }
     await client.query('UPDATE shop_purchasing_lines SET quantity=$2,customers=$3,updated_at=now() WHERE ref=$1', [ref, left, Math.max(1, covered)]);
+    return true;
+  }
+
+  /**
+   * Staff say that what came was sold to others: those it was for have nothing of it any more, so the next round asks
+   * for it again. quantity is what staff were shown; false when it is another number by now.
+   */
+  async again(client: Pick<SqlClient, 'query'>, topic: string, quantity: number): Promise<boolean> {
+    const lines = await client.query<{ ref: string }>(`SELECT l.ref FROM shop_purchasing_lines l WHERE l.topic_hash=$1 AND ${STUCK_SQL} ORDER BY l.ref FOR UPDATE`, [topicHash(topic)]);
+    const refs = lines.rows.map((row) => row.ref);
+    const freed = await client.query<{ quantity: number }>(`DELETE FROM shop_purchasing_shares s USING shop_requests r, accounts a
+      WHERE s.ref=ANY($1::text[]) AND r.id=s.request_id AND a.id=r.account_id AND r.status IN ('open','sourcing') AND a.deactivated_at IS NULL RETURNING s.quantity`, [refs]);
+    if (freed.rows.reduce((total, row) => total + Number(row.quantity), 0) !== quantity) return false;
+    // Its number stands for goods that came, so what is asked for now gets a line of its own.
+    await client.query('UPDATE shop_purchasing_lines SET settled=true WHERE ref=ANY($1::text[])', [refs]);
     return true;
   }
 
