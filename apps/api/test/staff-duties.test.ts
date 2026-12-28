@@ -116,6 +116,25 @@ test('nobody on staff lifts a decision about themselves, and only an admin decid
   await assert.rejects(service.moderate(moderator as any, 'profile', moderator.accountId, { action: 'restore', reason: 'spam', version: await version() }), /another staff member/);
   await sql.query("INSERT INTO member_reports(id,account_id,target_kind,target_id,reason) VALUES($1,$2,'profile',$3,'spam')", [randomUUID(), nobody.accountId, moderator.accountId]);
   await assert.rejects(service.dismissMemberReports(moderator as any, 'profile', moderator.accountId, {}), /another staff member/);
+  for (const action of ['delete', 'hide', 'flag']) await assert.rejects(service.moderate(moderator as any, 'profile', moderator.accountId, { action, reason: 'spam', version: await version() }), /another staff member/);
+  // Their own service on someone else's post, and an appeal about it.
+  const place = randomUUID(), voice = randomUUID(), collection = randomUUID(), post = randomUUID(), offering = randomUUID(), attached = randomUUID(), report = randomUUID(), appeal = randomUUID();
+  await sql.query("INSERT INTO collections(id,account_id,name) VALUES($1,$2,'Looks')", [collection, nobody.accountId]);
+  await sql.query("INSERT INTO places(id,name,country_code,kind,is_fine,status,source) VALUES($1,'Osu','GH','neighbourhood',true,'approved','test-fixture')", [place]);
+  await sql.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,content_type,byte_length,duration_seconds,upload_expires_at)
+    VALUES($1,$2,'audio','ready','fixture.m4a',$3,$4,'audio/mp4',500,61,now()+interval '1 hour')`, [voice, nobody.accountId, 'original/' + voice, 'upload/' + voice]);
+  await sql.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,caption,private_context,narration_asset_id,status,published_at)
+    VALUES($1,$2,$3,'f',$4,$5,'A look','',$6,'published',now())`, [post, nobody.accountId, randomUUID(), collection, place, voice]);
+  await sql.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id) VALUES($1,$2,$3,'f','service','Braids','Neat',$4)", [offering, moderator.accountId, randomUUID(), place]);
+  await sql.query("INSERT INTO post_attachments(id,post_id,offering_id,provider_account_id,kind,status) VALUES($1,$2,$3,$4,'third_party_service','active')", [attached, post, offering, moderator.accountId]);
+  await sql.query("INSERT INTO content_reports(id,account_id,post_id,client_request_id,reason,details,attachment_id) VALUES($1,$2,$3,$4,'spam','',$5)", [report, finance.accountId, post, randomUUID(), attached]);
+  await assert.rejects(service.resolveReport(moderator as any, report, { resolution: 'dismissed', note: 'Fine' }), /another staff member/);
+  await assert.rejects(service.reviewServiceAttachment(moderator as any, attached, { decision: 'remove' }), /another staff member/);
+  await service.resolveReport(admin as any, report, { resolution: 'dismissed', note: 'Fine' });
+  await sql.query("INSERT INTO report_appeals(id,source,report_id,account_id,reason) VALUES($1,'content',$2,$3,'Look again')", [appeal, report, finance.accountId]);
+  await assert.rejects(service.decideReportAppeal(moderator as any, appeal, { outcome: 'kept', note: 'Fine' }), /another staff member/);
+  await service.decideReportAppeal(admin as any, appeal, { outcome: 'kept', note: 'Fine' });
+  await assert.rejects(new WalletService(db, null, { env } as any).adjust(admin as any, { accountId: admin.accountId, amount: '5', reason: 'A test' }), /another staff member/);
   await service.dismissMemberReports(admin as any, 'profile', moderator.accountId, {});
   await service.moderate(admin as any, 'profile', moderator.accountId, { action: 'restore', reason: 'spam', version: await version() });
 });

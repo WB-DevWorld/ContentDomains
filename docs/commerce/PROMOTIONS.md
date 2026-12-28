@@ -49,7 +49,7 @@ An enquiry after a charged click adds only 2b, never 6b on top of 4b. **Spend = 
 - **Excluded.** The payer, the creator, staff, curated accounts, signed-out requests with no user agent, hidden or prerendered tabs. Refused beacons are counted by reason in `promotion_invalid_traffic` and shown to staff.
 - **Click.** Opening the promoted post from its slot, with the same token, within the impression's 24-hour window.
 - **Enquiry.** An enquiry (the existing enquiries flow) from the viewer to the declared beneficiary's offering attached to the post, within 24 hours of that viewer's impression. The beneficiary is optional and must be the creator or a provider whose offering is attached to the post (default: the creator's attached offering). Attribution runs after the enquiry is saved and never blocks it.
-- Guests can produce impressions and clicks (keyed by an HMAC of address and user agent); enquiries need a signed-in viewer. One connection gives at most 20 guest impressions per campaign per day; more are refused as `too_many_from_address` and never charged (M-193). It needs `AUTH_TRUST_CF_CONNECTING_IP=true`; without it there is no such limit.
+- Guests can produce impressions and clicks (keyed by an HMAC of address and user agent); enquiries need a signed-in viewer. One connection gives at most 20 guest impressions per campaign per day; more are refused as `too_many_from_address` and never charged (M-193). It counts the visitor's address from Cloudflare ([settings](../reference/SETTINGS.md)).
 
 ## Lifecycle
 

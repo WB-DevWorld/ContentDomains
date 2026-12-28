@@ -8,6 +8,7 @@ import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooCon
 import { PaystackClient, PaystackUnavailable, billingProvider, isPaystackReference, paystackConfig, type PaystackTransaction } from '../billing/paystack.js';
 import { formatMinor, loadWalletSettings, parseWalletSettings, walletBalance, walletCredit, type WalletSettings } from './wallet-ledger.js';
 import { requireDuty } from '../auth/staff-duties.js';
+import { refuseOwnCase } from '../admin/admin.policy.js';
 
 // Matlao wallet (M-100). Members top up through WooCommerce, or Paystack's hosted page when
 // MATLAO_BILLING_PROVIDER=paystack (M-119, M-142), or a labelled simulated payment on staging
@@ -434,6 +435,7 @@ export class WalletService {
     const accountId = uuid(body.accountId, 'Account');
     const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
     if (reason.length < 5 || reason.length > 300) throw new BadRequestException('Give a reason of 5–300 characters.');
+    await refuseOwnCase(this.db, account.identityId, accountId);
     const raw = typeof body.amount === 'string' ? body.amount.trim() : typeof body.amount === 'number' ? String(body.amount) : '';
     const negative = raw.startsWith('-');
     const minor = amountMinor(negative ? raw.slice(1) : raw);

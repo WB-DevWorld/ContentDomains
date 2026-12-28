@@ -153,6 +153,7 @@ export class AdminService {
          WHERE pa.id=$1 AND pa.kind='third_party_service' FOR UPDATE OF pa`, [id]);
       const row = found.rows[0];
       if (!row) throw new NotFoundException('Service attachment not found.');
+      await refuseOwnCase(client, account.identityId, row.provider_account_id);
       const current = (await client.query<{ status: string }>('SELECT status FROM post_attachments WHERE id=$1', [id])).rows[0]!.status;
       if (body.decision === 'remove') {
         // M-037: services go live without approval; after a report staff can take one down.
@@ -339,7 +340,7 @@ export class AdminService {
       // Private messages stay private unless a participant reported them.
       if (kind === 'message' && !(await client.query('SELECT 1 FROM message_reports WHERE message_id=$1 LIMIT 1', [id])).rows.length) throw new NotFoundException('Content not found.');
       if (row.version !== input.version) throw new ConflictException('This content changed. Reload before moderating it.');
-      if (['restore', 'unflag', 'flag'].includes(input.action)) await refuseOwnCase(client, account.identityId, row.account_id);
+      await refuseOwnCase(client, account.identityId, row.account_id);
       const status = nextStatus(kind, input.action, row.status);
       if (status === null) throw new ConflictException('That action does not apply to this content now.');
       if (input.action === 'flag' && row.flagged_at) throw new ConflictException('This content is already flagged.');
@@ -775,6 +776,14 @@ export class AdminService {
       const appeal = found.rows[0];
       if (!appeal) throw new NotFoundException('Appeal not found.');
       if (appeal.status !== 'pending') throw new ConflictException('This appeal has already been decided.');
+      // Neither the member who asks again nor the one the report was about.
+      const about = await client.query<{ account_id: string }>(
+        `SELECT p.account_id FROM content_reports r JOIN posts p ON p.id=r.post_id WHERE $1='content' AND r.id=$2
+         UNION SELECT pa.provider_account_id FROM content_reports r JOIN post_attachments pa ON pa.id=r.attachment_id WHERE $1='content' AND r.id=$2
+         UNION SELECT c.account_id FROM member_reports r JOIN post_comments c ON r.target_kind='comment' AND c.id=r.target_id WHERE $1='member' AND r.id=$2
+         UNION SELECT r.target_id FROM member_reports r WHERE $1='member' AND r.target_kind='profile' AND r.id=$2
+         UNION SELECT m.account_id FROM message_reports r JOIN enquiry_messages m ON m.id=r.message_id WHERE $1='message' AND r.id=$2`, [appeal.source, appeal.report_id]);
+      for (const side of [appeal, ...about.rows]) await refuseOwnCase(client, account.identityId, side.account_id);
       await client.query('UPDATE report_appeals SET status=$2,decided_by=$3,decided_at=now(),decision_note=$4 WHERE id=$1', [id, body.outcome, account.identityId, note]);
       await this.audit(client, account.identityId, appeal.account_id, 'admin.report_appeal_decided', id, { source: appeal.source, reportId: appeal.report_id, outcome: body.outcome, note });
       await this.notify(client, appeal.account_id, `report-appeal:${id}`, 'report_reviewed',
@@ -790,12 +799,12 @@ export class AdminService {
       const body = record(value);
       if (body.resolution !== 'resolved' && body.resolution !== 'dismissed') throw new BadRequestException('Choose resolved or dismissed.');
       const note = reviewText(body.note, 'Review note', 3000);
-      const result = await client.query<{ post_id: string; account_id: string; status: string }>('SELECT post_id,account_id,status FROM content_reports WHERE id=$1 FOR UPDATE', [id]);
+      const result = await client.query<{ post_id: string; account_id: string; status: string; attachment_id: string | null }>('SELECT post_id,account_id,status,attachment_id FROM content_reports WHERE id=$1 FOR UPDATE', [id]);
       const report = result.rows[0];
       if (!report) throw new NotFoundException('Report not found.');
       if (!['pending','reviewing'].includes(report.status)) throw new ConflictException('This report has already been reviewed.');
-      const about = (await client.query<{ account_id: string }>('SELECT account_id FROM posts WHERE id=$1', [report.post_id])).rows[0];
-      if (about) await refuseOwnCase(client, account.identityId, about.account_id);
+      const about = await client.query<{ account_id: string }>('SELECT account_id FROM posts WHERE id=$1 UNION SELECT provider_account_id FROM post_attachments WHERE id=$2', [report.post_id, report.attachment_id]);
+      for (const side of about.rows) await refuseOwnCase(client, account.identityId, side.account_id);
       await client.query('UPDATE content_reports SET status=$2,resolved_by=$3,resolved_at=now(),resolution_note=$4 WHERE id=$1', [id, body.resolution, account.identityId, note]);
       await this.audit(client, account.identityId, report.account_id, 'admin.report_resolved', id, { postId: report.post_id, resolution: body.resolution, note });
       await this.notify(client, report.account_id, `report:${id}:resolved`, 'report_reviewed', 'Your report was reviewed', 'A Matlao moderator reviewed your report. Thank you for helping us review content.', report.post_id);
