@@ -7,7 +7,7 @@ import type { SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { ContentValidationError, minimumNarrationSeconds, mayKeepNarrationPrivate, parseDisplayName } from '../content/content.policy.js';
 import { applyChange, CURATED_DEFAULT_PLAN, curatedSettings, openRequest, planInput, staffRoles } from './staff-requests.js';
-import { parseReview, record, reviewId, reviewText, reviewVersion } from './admin.policy.js';
+import { parseReview, record, refuseOwnCase, reviewId, reviewText, reviewVersion } from './admin.policy.js';
 import { MODERATION_REASONS, MODERATION_TARGETS, OWNER_NOTICE, TARGETS, nextStatus, parseModeration, reasonLabel, type ModerationTarget } from './moderation.policy.js';
 import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
 import { cleanKeywords } from '../enrichment/prompt.js';
@@ -339,6 +339,7 @@ export class AdminService {
       // Private messages stay private unless a participant reported them.
       if (kind === 'message' && !(await client.query('SELECT 1 FROM message_reports WHERE message_id=$1 LIMIT 1', [id])).rows.length) throw new NotFoundException('Content not found.');
       if (row.version !== input.version) throw new ConflictException('This content changed. Reload before moderating it.');
+      if (input.action === 'restore' || input.action === 'unflag') await refuseOwnCase(client, account.identityId, row.account_id);
       const status = nextStatus(kind, input.action, row.status);
       if (status === null) throw new ConflictException('That action does not apply to this content now.');
       if (input.action === 'flag' && row.flagged_at) throw new ConflictException('This content is already flagged.');

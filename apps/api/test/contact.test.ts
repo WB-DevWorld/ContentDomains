@@ -46,6 +46,7 @@ test('the form is checked: a visitor needs an email, links stay on Matlao', () =
   assert.throws(() => parseContact({ topic: 'other', message: 'Hello there team' }, false), /Add your email/);
   assert.throws(() => parseContact({ topic: 'other', message: 'Hello there team', email: 'nope' }, false), /Check your email/);
   assert.throws(() => parseContact({ topic: 'other', message: 'Hello there team', link: 'https://evil.example/x' }, true), /Matlao page/);
+  for (const link of ['//evil.example/x', '/\\evil.example', 'https://matlao.com//evil.example']) assert.throws(() => parseContact({ topic: 'other', message: 'Hello there team', link }, true), /Matlao page/);
   assert.equal(parseContact({ topic: 'other', message: 'Hello there team', link: 'https://www.matlao.com/post/1' }, true).link, 'https://www.matlao.com/post/1');
   assert.equal(parseContact({ topic: 'other', message: 'Hello there team', email: 'Ama@Example.com ' }, false).email, 'ama@example.com');
 });

@@ -2,7 +2,7 @@ import { exactQuery, isTradeWord, searchWords, wordQuery, wordStyles } from './s
 import { SearchPlaces, type SearchArea } from './search-places.js';
 import { lookName, parseAskSettings } from './asks.js';
 import { HAIR_WORDS, closestWord, otherSearches, readSearch, type OfferTerms, type ReadSearch, type SearchNote } from './search-help.js';
-import { deactivatedAmong, deactivationNotice } from './deactivation.js';
+import { deactivatedAmong, deactivationNotice, refuseWhileHeld } from './deactivation.js';
 import { organizationTypeView } from '../auth/organization-types.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
 import { narrationSeconds, videosUsed } from '../billing/monthly-use.js';
@@ -1161,6 +1161,7 @@ export class ContentService {
         if (existing.rows[0].request_fingerprint !== requestFingerprint) throw new ConflictException('This enquiry reference was already used for a different request.');
         return { enquiry: await this.readEnquiry(client, existing.rows[0].id, account.accountId) };
       }
+      await refuseWhileHeld(client, account.accountId);
       await enforceWriteLimit(client, account, 'enquiry');
       const about = input.offeringId ? null : await this.askTarget(client, account.accountId, input.postId, input.accountId);
       const offeringId = input.offeringId ?? about?.serviceId ?? null;
@@ -1287,6 +1288,7 @@ export class ContentService {
       }
       if (enquiry.status === 'closed' || enquiry.status === 'reported') throw new ForbiddenException('This enquiry does not accept further replies.');
       await this.assertUnblocked(client, enquiry.sender_account_id, enquiry.recipient_account_id);
+      await refuseWhileHeld(client, account.accountId);
       await enforceWriteLimit(client, account, 'reply');
       const messageId = randomUUID();
       await client.query(

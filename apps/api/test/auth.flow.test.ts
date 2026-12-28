@@ -711,6 +711,9 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.deepEqual(await invites.joinWaitlist({ email: 'new@example.com' }), { listed: true });
     assert.deepEqual(await invites.joinWaitlist({ email: 'NEW@example.com' }), { listed: true });
     assert.equal((await db.query<{ count: number }>('SELECT count(*)::int AS count FROM waitlist_entries')).rows[0]!.count, 1);
+    // The same mailbox with a tag is the same person (M-193).
+    assert.deepEqual(await invites.joinWaitlist({ email: 'New+again@example.com' }), { listed: true });
+    assert.equal((await db.query<{ count: number }>('SELECT count(*)::int AS count FROM waitlist_entries')).rows[0]!.count, 1);
     await assert.rejects(invites.joinWaitlist({ email: 'nope' }), status(400));
     await assert.rejects(invites.waitlist(memberCtx.identityId), status(403));
 

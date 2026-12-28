@@ -28,7 +28,7 @@ import {promisify} from 'node:util';
 import {DeleteObjectCommand,GetObjectCommand,PutObjectCommand} from '@aws-sdk/client-s3';
 import {DatabaseModule,DatabaseService,type SqlClient} from './database.js';
 import {storageClient,storageConfigured,type Asset} from './media.js';
-import {checkStoredLength,inspectProbe} from './media-policy.js';
+import {checkStoredLength,inspectProbe,MAX_SECONDS,RenderBudget,trueDuration} from './media-policy.js';
 import {type AiMark,aiMarkFor,markRendition} from './ai-mark.js';
 import {enrich,writeArticle,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult,ProviderLimitError} from './enrichment/enrichment.js';
 import './enrichment/providers.js';
@@ -90,6 +90,14 @@ export async function probeFile(path:string) {
  return JSON.parse(probe.stdout);
 }
 
+const renderBudget=new RenderBudget();
+/** Another account's file, or a post, is due now. */
+async function othersWaiting(db:WorkerDatabase,job:Job,accountId:string):Promise<boolean> {
+ const due=await db.query(`SELECT 1 FROM jobs j LEFT JOIN media_assets m ON j.kind='process-media' AND m.id::text=j.payload->>'assetId'
+  WHERE j.status='pending' AND j.available_at<=now() AND j.id<>$1 AND j.kind IN('process-media','publish-post') AND m.account_id IS DISTINCT FROM $2::uuid LIMIT 1`,[job.id,accountId]);
+ return due.rows.length>0;
+}
+
 export async function processMedia(db:WorkerDatabase,job:Job) {
  const assetId=job.payload.assetId;
  const r=await db.query<Asset>('SELECT * FROM media_assets WHERE id=$1',[assetId]);const asset=r.rows[0];
@@ -97,6 +105,8 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
  if(asset.status==='failed')throw new PermanentProcessingFailure('This media upload has failed or expired. Upload a new file.');
  if(asset.status==='pending')throw new PermanentProcessingFailure('This media upload was never confirmed.');
  if(!storageConfigured())throw new NeedsConfiguration('Media storage configuration is required.');
+ // One account's long files never hold up everyone else's: past its share it waits while others go on.
+ if(renderBudget.spent(asset.account_id)&&await othersWaiting(db,job,asset.account_id))throw new WaitForDependency('Other members\u2019 files go first for a while.');
  await withJobLease(db,job,client=>client.query("UPDATE media_assets SET status='processing',updated_at=now() WHERE id=$1 AND status IN('uploaded','processing')",[assetId]));
  const s3=storageClient();
  const dir=await mkdtemp(join(tmpdir(),'matlao-media-'));
@@ -110,17 +120,22 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   const extension=asset.kind==='image'?'webp':asset.kind==='video'?'mp4':'mp3';
   const contentType=asset.kind==='image'?'image/webp':asset.kind==='video'?'video/mp4':'audio/mpeg';
   const output=join(dir,'rendered.'+extension);
-  const args=['-nostdin','-v','error','-protocol_whitelist','file,pipe','-i',input,'-map_metadata','-1','-threads','2'];
-  if(asset.kind==='image')args.push('-frames:v','1','-vf',"scale='min(1600,iw)':-2",'-c:v','libwebp','-quality','82');
-  else if(asset.kind==='video')args.push('-map','0:v:0','-map','0:a?','-vf',"scale='min(1280,iw)':-2",'-c:v','libx264','-preset','veryfast','-crf','25','-c:a','aac','-b:a','128k','-movflags','+faststart');
+  // -max_pixels and -t hold whatever the file's own header says.
+  const args=['-nostdin','-v','error','-protocol_whitelist','file,pipe','-max_pixels','40000000',...(asset.kind==='image'?[]:['-t',String(MAX_SECONDS[asset.kind]+2)]),'-i',input,'-map_metadata','-1','-threads','2'];
+  if(asset.kind==='image')args.push('-map','0:'+(info.videoStream??'v:0'),'-frames:v','1','-vf',"scale='min(1600,iw)':-2",'-c:v','libwebp','-quality','82');
+  else if(asset.kind==='video')args.push('-map','0:'+(info.videoStream??'v:0'),'-map','0:a?','-vf',"scale='min(1280,iw)':-2",'-c:v','libx264','-preset','veryfast','-crf','25','-c:a','aac','-b:a','128k','-movflags','+faststart');
   else args.push('-vn','-c:a','libmp3lame','-b:a','96k');
   args.push('-y',output);
-  await exec('ffmpeg',args,{timeout:150000,maxBuffer:128*1024});
+  const started=Date.now();
+  // Out of time once is out of time again: trying the same file three times only keeps others waiting.
+  try{await exec('ffmpeg',args,{timeout:150000,maxBuffer:128*1024});}
+  catch(error){if((error as {killed?:boolean}).killed)throw new PermanentProcessingFailure('This file takes too long to prepare. Save it smaller or shorter and upload it again.');throw error;}
+  finally{renderBudget.add(asset.account_id,Date.now()-started);}
   // Every size of a photo made with AI keeps that one word of its metadata (M-162).
   const mark=asset.kind==='image'?aiMarkFor(asset.source,bytes):null;
   await markRendition(output,mark);
-  // In-app recordings (MediaRecorder WebM) carry no duration; measure the rendered copy and check the limits on it.
-  if(asset.kind!=='image'&&info.durationSeconds===null)info.durationSeconds=inspectProbe(asset.kind,await probeFile(output)).durationSeconds;
+  // In-app recordings (MediaRecorder WebM) carry no duration, and a header can be wrong: the rendered copy is measured and the limits checked on it.
+  if(asset.kind!=='image')info.durationSeconds=trueDuration(asset.kind,info.durationSeconds,await probeFile(output));
   // Each lease gets an immutable rendition key. An old worker cannot overwrite
   // the object chosen by a replacement worker while its database result is fenced.
   const rendition=await readFile(output),key='rendered/'+asset.account_id+'/'+asset.id+'/'+job.lease_token+'.'+extension;

@@ -12,6 +12,8 @@ import { ContentService } from '../dist/content/content.service.js';
 import { AdsService } from '../dist/promotions/ads.service.js';
 import { PromotionService } from '../dist/promotions/promotion.service.js';
 import { ShopService } from '../dist/shop/shop.service.js';
+import { UsersService } from '../dist/admin/users.service.js';
+import { AdminService } from '../dist/admin/admin.service.js';
 import { WalletService } from '../dist/wallet/wallet.service.js';
 
 // M-146: finance, campaigns and shop staff do their own work without being admins.
@@ -94,4 +96,23 @@ test('the pages are told the same duties, and the database refuses an unknown ro
   assert.deepEqual(dutiesOf(['campaigns']), ['promotions.view', 'promotions.review', 'ads.review']);
   assert.ok(dutiesOf(['admin']).length > dutiesOf(['finance', 'campaigns', 'moderator']).length);
   await assert.rejects(() => sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'owner')", [people.nobody!.identityId]), /staff_roles_role_check/);
+});
+
+test('nobody on staff lifts a decision about themselves, and only an admin decides about a colleague (M-193)', async () => {
+  const users = new UsersService(db);
+  const { admin, moderator, nobody, finance } = people;
+  const set = (by: any, whom: any, deactivate: boolean) => users.setDeactivation(by, whom.accountId, { deactivate, reason: 'Test' });
+  await assert.rejects(set(moderator, admin, true), /an admin has to decide/);
+  await assert.rejects(set(moderator, finance, true), /an admin has to decide/);
+  await assert.rejects(set(admin, admin, true), /another staff member/);
+  await set(admin, moderator, true);
+  await assert.rejects(set(moderator, moderator, false), /another staff member/);
+  await set(admin, moderator, false);
+  await set(moderator, nobody, true);
+  await set(moderator, nobody, false);
+  const service = new AdminService(db);
+  const version = async () => Number((await sql.query('SELECT profile_version FROM accounts WHERE id=$1', [moderator.accountId])).rows[0].profile_version);
+  await service.moderate(admin as any, 'profile', moderator.accountId, { action: 'hide', reason: 'spam', version: await version() });
+  await assert.rejects(service.moderate(moderator as any, 'profile', moderator.accountId, { action: 'restore', reason: 'spam', version: await version() }), /another staff member/);
+  await service.moderate(admin as any, 'profile', moderator.accountId, { action: 'restore', reason: 'spam', version: await version() });
 });

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { readFile, readdir, mkdtemp } from 'node:fs/promises';
+import { readFile, writeFile, readdir, mkdtemp } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +13,7 @@ import { DEFAULT_PLAN_SETTINGS } from '../dist/billing/plan-settings.js';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { MediaService } from '../dist/media.js';
 import { ProviderLimitError } from '../dist/enrichment/enrichment.js';
-import { expirePendingUploads, failJob, LostJobLease, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage, makeSmallRendition, queueSmallRenditions, makeShareRendition, queueShareRenditions, SMALL_WIDTH } from '../dist/worker.js';
+import { expirePendingUploads, failJob, LostJobLease, probeFile, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage, makeSmallRendition, queueSmallRenditions, makeShareRendition, queueShareRenditions, SMALL_WIDTH } from '../dist/worker.js';
 
 test('media custody, private source authorization, retained quotas and worker fencing', async t => {
   const db = new PGlite();
@@ -591,6 +591,31 @@ test('media custody, private source authorization, retained quotas and worker fe
       await makeSmallRendition(database as any, await job('small-rendition', { assetId: clip }));
       assert.match((await db.query('SELECT small_key FROM media_assets WHERE id=$1', [clip])).rows[0].small_key, /-poster\.webp$/);
     } finally { mock.mock.restore(); }
+  });
+
+  await t.test('a file is judged by what it is, not by what its header says (M-193)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'matlao-test-'));
+    const run = async (kind: string, path: string) => {
+      const source = await readFile(path), owner = await account(), upload = await asset(owner, { kind, status: 'uploaded', bytes: source.byteLength });
+      const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => command.constructor.name === 'GetObjectCommand' ? { Body: { transformToByteArray: async () => new Uint8Array(source) } } : {});
+      try { await processMedia(database as any, await job('process-media', { assetId: upload })); } finally { mock.mock.restore(); }
+      return (await db.query('SELECT duration_seconds,width,height FROM media_assets WHERE id=$1', [upload])).rows[0] as any;
+    };
+    // A five-second recording whose header is changed to say 90 seconds.
+    const webm = join(dir, 'voice.webm');
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=d=5', '-c:a', 'libopus', '-y', webm]);
+    const bytes = await readFile(webm), at = bytes.indexOf(Buffer.from([0x44, 0x89, 0x88]));
+    assert.ok(at > 0);
+    bytes.writeDoubleBE(90_000, at + 3);
+    await writeFile(webm, bytes);
+    assert.equal(Number((await probeFile(webm)).format.duration), 90);
+    const voice = await run('audio', webm);
+    assert.ok(Number(voice.duration_seconds) < 6, String(voice.duration_seconds));
+    // Two pictures in one file: the one that was checked is the one that is kept.
+    const pair = join(dir, 'pair.mkv');
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x64', '-f', 'lavfi', '-i', 'color=blue:s=900x900', '-map', '0', '-map', '1', '-frames:v', '1', '-c:v', 'png', '-f', 'matroska', '-y', pair]);
+    const photo = await run('image', pair);
+    assert.deepEqual([photo.width, photo.height], [64, 64]);
   });
 
   await t.test('workers fetch the accepted immutable version while legacy null versions remain readable', async () => {

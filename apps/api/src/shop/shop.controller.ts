@@ -4,13 +4,18 @@ import { AuthService } from '../auth/auth.service.js';
 import { ShopService } from './shop.service.js';
 import { CommerceEvents, surfaceOf } from '../commerce/commerce-events.js';
 import { installSourceKey } from '../content/install.controller.js';
+import { CountBudget } from '../content/install.service.js';
 import { knownRobot } from '../content/known-robots.js';
 import { clientAddress, trustCloudflareClientIp } from '../content/client-address.js';
+
+/** Clicks an hour that one connection, or one member, can cost one store. More are counted, not charged (M-193). */
+export const PAID_CLICKS_PER_SOURCE = 10;
 
 // The official Matlao shop (M-057). The catalogue is public; the bag, checkout and
 // orders act for the signed-in account; staff steps and settings need the admin role.
 @Controller()
 export class ShopController {
+  private readonly paidClicks = new CountBudget(PAID_CLICKS_PER_SOURCE);
   constructor(private readonly shop: ShopService, private readonly auth: AuthService, private readonly events: CommerceEvents) {}
 
   /**
@@ -33,7 +38,8 @@ export class ShopController {
     // M-117 addendum: the click is counted (and charged when the store pays per click); a store
     // that tracks sales gets the click id as ?matlao_click= so it can report the order.
     let url = found.url;
-    const click = await this.shop.storeBilling.click({ storeKey: found.storeKey, productId: found.productId, priceMinor: found.priceMinor, accountId, visitorHash }).catch(() => null);
+    const click = await this.shop.storeBilling.click({ storeKey: found.storeKey, productId: found.productId, priceMinor: found.priceMinor, accountId, visitorHash,
+      chargeable: () => this.paidClicks.allow(`${found.storeKey}|${installSourceKey(request)}`) && (!accountId || this.paidClicks.allow(`${found.storeKey}|${accountId}`)) }).catch(() => null);
     if (click?.tracked) { const next = new URL(url); next.searchParams.set('matlao_click', click.clickId); url = next.toString(); }
     return response.redirect(302, url);
   }

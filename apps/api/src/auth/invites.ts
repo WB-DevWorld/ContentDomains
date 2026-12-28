@@ -1,5 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, Injectable, Param, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
+import { installSourceKey } from '../content/install.controller.js';
+import { CountBudget } from '../content/install.service.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
@@ -11,6 +13,10 @@ import { readWaitlistSettings, scheduleWaiting, validWaitlistSettings, waitlistD
 /** Invite codes and the waitlist for an invite-only opening (M-066). */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const WAITLIST_PER_HOUR = 500;
+/** From one address: enough for a shop or a phone network that shares one, not for a script. */
+export const WAITLIST_PER_ADDRESS = 20;
+/** ama+one@ and ama+two@ reach the same mailbox, so they are one person on the list. */
+const MAILBOX = (value: string) => `regexp_replace(lower(${value}),'\\+[^@]*@','@')`;
 
 export function newInviteCode(): string {
   let code = '';
@@ -59,7 +65,9 @@ export class InvitesService {
         `SELECT count(*) FILTER (WHERE created_at >= ${start})::int AS made,
                 count(*) FILTER (WHERE used_at IS NULL AND revoked_at IS NULL)::int AS unused
            FROM invite_codes WHERE inviter_identity_id=$1`, [identityId, period])).rows[0]!;
-      const add = Math.max(0, Math.min(settings.invitesPerMember - counts.made, settings.invitesPerMember - counts.unused));
+      // An account Matlao deactivated brings in nobody new while the decision stands (M-193).
+      const held = (await client.query("SELECT 1 FROM identities i JOIN accounts a ON a.id=i.account_id WHERE i.id=$1 AND a.deactivated_by='moderation'", [identityId])).rows.length > 0;
+      const add = held ? 0 : Math.max(0, Math.min(settings.invitesPerMember - counts.made, settings.invitesPerMember - counts.unused));
       for (let i = 0; i < add; i++) await insertCode(client, identityId);
       const codes = (await client.query<{ code: string; used_at: Date | null; revoked_at: Date | null }>(
         `SELECT code,used_at,revoked_at FROM invite_codes WHERE inviter_identity_id=$1
@@ -127,7 +135,8 @@ export class InvitesService {
     if (recent >= WAITLIST_PER_HOUR) throw new HttpException('The waitlist is busy. Try again later.', 429);
     const settings = await readWaitlistSettings(this.db);
     // M-104: when automatic invites are on, each person gets their own random time in the admin's range.
-    await this.db.query(`INSERT INTO waitlist_entries(id,email,invite_due_at) VALUES($1,$2,${settings.autoInvite ? waitlistDueSql('$3', '$4') : 'NULL'}) ON CONFLICT DO NOTHING`,
+    await this.db.query(`INSERT INTO waitlist_entries(id,email,invite_due_at) SELECT $1,$2,${settings.autoInvite ? waitlistDueSql('$3', '$4') : 'NULL'}
+      WHERE NOT EXISTS (SELECT 1 FROM waitlist_entries WHERE ${MAILBOX('email')}=${MAILBOX('$2')}) ON CONFLICT DO NOTHING`,
       settings.autoInvite ? [randomUUID(), email, settings.minHours, settings.maxHours] : [randomUUID(), email]);
     return { listed: true };
   }
@@ -177,6 +186,7 @@ export class InvitesService {
 
 @Controller()
 export class InvitesController {
+  private readonly waitlistBudget = new CountBudget(WAITLIST_PER_ADDRESS);
   constructor(private readonly invites: InvitesService, private readonly auth: AuthService, private readonly referrals: ReferralsService) {}
 
   /**
@@ -217,7 +227,8 @@ export class InvitesController {
   @Post('waitlist')
   @HttpCode(202)
   async join(@Req() request: Request, @Body() body: unknown) {
-    await this.auth.spendSignInBudget(request, 'Too many tries. Please wait a minute and try again.');
+    await this.auth.spendSignInBudget(request, 'Too many tries. Please wait a minute and try again.', 'waitlist');
+    if (!this.waitlistBudget.allow(installSourceKey(request))) throw new HttpException('Too many people joined from this connection. Please try again in an hour.', 429);
     return this.invites.joinWaitlist(body);
   }
 
