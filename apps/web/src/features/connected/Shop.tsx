@@ -31,8 +31,10 @@ import { canReview, checkedMessage, orderSteps } from "./shop-journey";
 import { WHATSAPP_PATH, type OwnWhatsapp } from "./WhatsappNumber";
 import { CheckoutSteps, DeliveryChoices, DeliveryChosen, DeliveryFields, PaymentChoices, ReceiptName, type PayWith } from "./ShopCheckout";
 import { dayWords, requestPath } from "./shop-requests";
-import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, withSavedWhatsapp, type CheckoutOptions, type CheckoutStep, type DeliveryDetails } from "./shop-delivery";
+import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, withSavedWhatsapp, type CheckoutOptions, type CheckoutStep } from "./shop-delivery";
 import { MOMO_REVIEW, afterPayment } from "./shop-momo";
+import { NO_DRAFT, clearDelivery, keepDelivery, readDelivery, type DeliveryDraft } from "./delivery-draft";
+import { sessionOwnerKey } from "./session-recovery";
 
 // The official Matlao shop, ported from the v10 prototype (M-057). Products, prices and
 // stock come from WooCommerce through the API; the bag and orders live on the server.
@@ -151,8 +153,19 @@ function ShopFor({ view }: { view: ShopView }) {
   const [destination, setDestination] = useState("GH");
   const [area, setArea] = useState("");
   // M-151: a connected store's delivery choice and details. Until the member changes them they come from the last order.
-  const [picked, setPicked] = useState("");
-  const [typedDetails, setTypedDetails] = useState<Partial<DeliveryDetails>>({});
+  // What they chose and typed is kept in this tab until the order is placed, so a refresh loses nothing (EA-111).
+  const [{ picked, details: typedDetails }, setTypedDelivery] = useState<DeliveryDraft>(NO_DRAFT);
+  const owner = session ? sessionOwnerKey(session) : "";
+  // After the first drawing, which must match the server's, and before the bag is read, so ?step=pay still holds.
+  useEffect(() => {
+    const kept = view === "bag" && owner ? readDelivery(owner) : null;
+    if (kept) setTypedDelivery(kept);
+  }, [view, owner]);
+  const typeDelivery = (next: Partial<DeliveryDraft>) => setTypedDelivery(current => {
+    const kept = { picked: next.picked ?? current.picked, details: { ...current.details, ...next.details } };
+    keepDelivery(owner, kept);
+    return kept;
+  });
   const [payWith, setPayWith] = useState<PayWith>("paystack");
   const [accept, setAccept] = useState(false);
   const [step, setStep] = useState<CheckoutStep>("bag");
@@ -171,7 +184,9 @@ function ShopFor({ view }: { view: ShopView }) {
   const last = useMemo(() => detailsFrom(bag?.orders ?? []), [bag]);
   // M-178: the number saved in the account, read once checkout is past the bag.
   const ownWhatsapp = useResource<OwnWhatsapp>(view === "bag" && session && step !== "bag" ? WHATSAPP_PATH : null, viewerScope(session));
-  const details = { ...withSavedWhatsapp(last.details, ownWhatsapp.data?.number), ...typedDetails };
+  // "Keep this number" counts only while the page asks it: never unseen, after the account got a number elsewhere.
+  const askToKeep = ownWhatsapp.data?.number === null;
+  const details = { ...withSavedWhatsapp(last.details, ownWhatsapp.data?.number), ...typedDetails, keepWhatsapp: askToKeep && typedDetails.keepWhatsapp === true };
   // Real payments are confirmed by the provider, so check open orders every 20 seconds while the
   // page is in view, and at once on coming back to it (often from the payment tab).
   const waitingOrder = bag?.orders.some(o => !o.simulated && ["awaiting-payment", "delivery-due", "needs-review", "refund-pending"].includes(o.stage)) ?? false;
@@ -374,6 +389,8 @@ function ShopFor({ view }: { view: ShopView }) {
       try {
         const order = await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, timeoutMs: 60_000, body: { ...how, market, seller: sellerGroup, bagSnapshot } });
         setAccept(false);
+        // Placed, so the next order starts from this one, also when the member has left this page meanwhile.
+        if (readDelivery(owner)) clearDelivery();
         if (!stillHere()) return;
         const pay = payNow(order, due);
         if (!pay) return router.push(order.payment === "momo" ? "/shop/pay/?order=" + order.id : "/shop/orders/?placed=1");
@@ -557,9 +574,9 @@ function ShopFor({ view }: { view: ShopView }) {
               {!simulated && <ReceiptName billing={billing} disabled={busy} tried={tried} />}
               <label className="ms-consent"><input type="checkbox" checked={accept} onChange={event => setAccept(event.target.checked)} required /> {method === "delivery" ? "I understand the separate delivery quote." : `I’ll collect at ${settings?.pickupDesk ?? "the pickup desk"}.`}</label>
             </> : at === "delivery" ? <>
-              <DeliveryChoices currency={payIn} options={offer} value={choice?.code ?? ""} onChange={code => { setPicked(code); setTried(false); }} busy={offerRead.loading} error={offerRead.error} retry={offerRead.reload} />
+              <DeliveryChoices currency={payIn} options={offer} value={choice?.code ?? ""} onChange={code => { typeDelivery({ picked: code }); setTried(false); }} busy={offerRead.loading} error={offerRead.error} retry={offerRead.reload} />
               {tried && missing?.field === "choice" && <p role="alert" className="shp-field-issue">{missing.text}</p>}
-              {choice && <DeliveryFields choice={choice} details={details} change={next => setTypedDetails(typed => ({ ...typed, ...next }))} areas={areas} missing={tried ? missing : null} askToKeep={ownWhatsapp.data?.number === null} />}
+              {choice && <DeliveryFields choice={choice} details={details} change={next => typeDelivery({ details: next })} areas={areas} missing={tried ? missing : null} askToKeep={askToKeep} />}
             </> : !choice ? offerRead.error ? <Problem message={offerRead.error} retry={offerRead.reload} /> : <Loading text="Reading delivery prices…" /> : <>
               <DeliveryChosen choice={choice} details={details} byMomo={byMomo} change={() => go("delivery")} />
               {offer?.momo && <PaymentChoices value={payWith} onChange={setPayWith} />}

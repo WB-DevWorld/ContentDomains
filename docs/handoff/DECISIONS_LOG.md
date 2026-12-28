@@ -2550,3 +2550,25 @@ The owner asked for everything that does not need them to be finished. These are
 - **Found by the independent review of the first version and repaired:** starting by card and then confirming the same review from the wallet said "active" though nothing was paid. A repeated confirmation from another source of money is now refused and shown afresh, and only the answer "paid" says a plan started.
 - **Considered and not chosen:** storing previews in a table (a migration and cleaning up, for no more safety) and a second confirmation tick (one more step, and it protects nobody).
 - **Not in it:** automatic card renewal (still not built), refunds for unused days when cancelling (the plan stays until the paid date), and buying extra team seats, which does not change the plan.
+
+### M-151 addendum · 28 December 2026 · A refresh keeps what was typed for delivery
+
+**Authority:** the open audit item EA-111. How it is done is the agent's choice and can be changed.
+
+- **Decision.** The chosen way and what the member typed for delivery are kept in that browser tab until the order is placed. How they pay is not kept.
+- **Only what was typed.** The rest still comes from the last order, so a newer order is never hidden by an old copy. What was typed wins.
+- **For that member and account only,** and checked when read. A way that the shop no longer offers is not selected. The step stays in the address, never in the copy, so the page does not move on by itself.
+- **"Keep this number in my account"** comes back only when the member ticked it. It is taken off when the number is emptied, and not sent when the page no longer asks it.
+- **Not covered:** the older delivery area for a quoted WooCommerce order, which no connected shop uses.
+
+### M-144 addendum · 28 December 2026 · What stays on a device when a sign-in ends
+
+**Authority:** the open part of EA-184, now EA-187. How it is done is the agent's choice and can be changed.
+
+- **Decision, one rule.** Signing out by hand clears everything, as before. When a sign-in just ends, the member's lists (looked at, compared, a visitor's bag line not moved yet) are put away: a guest does not see them. When the same member signs in again they get all of it back. When another member signs in, what the one before left is cleared.
+- **Why not clear at once when a sign-in ends?** It mostly ends because time ran out, and the same person comes back. They would lose a payment form or an address in the middle of buying.
+- **Why not leave the lists in view?** On a shared phone the next person would see what somebody shopped for without signing in at all. Payment forms, a typed address and a started promotion open only for their member, so those stay where they are until somebody else signs in.
+- **A guest's choices stay the guest's.** What is chosen after a sign-in ended goes into the account that signs in next, as before.
+- **Tabs.** Shared lists carry one mark for the browser, and each tab one for its own forms, so every tab clears its own when it hears of the change.
+- **The mark names nobody:** a random number with a short sum over it and the member's id. No name, email or id is stored for this.
+- **Limits.** Put-away lists stay in the browser's storage until a member signs in, and can be found with browser tools. A person who signs in to a second account of their own without signing out starts there with empty lists.

@@ -5,6 +5,7 @@ import Icon from "@/components/Icon";
 import { api, ApiError } from "./api";
 import { signInPath, signupPath } from "./mode";
 import { useSession } from "./session";
+import { listsAreAMembers } from "./member-device";
 import { Loading } from "./Shell";
 import { SignupConsent } from "./legal-links";
 import { bottomCover, money, productPrice, sellerName, storeHref, type Bag, type Catalog, type Product } from "./shop-catalog";
@@ -134,9 +135,10 @@ export function ShopCard({ product, inBag, busy, onAdd, impression, eager = fals
 export function ShopToast({ message, onClose, children }: { message: string; onClose: () => void; children?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [bottom, setBottom] = useState(16);
+  // Measured at each drawing: the bag's own bar can arrive after the message, and would then lie under it (EA-188).
   useEffect(() => { if (!message || !box.current) return;
     const rect = box.current.getBoundingClientRect(), bar = document.querySelector(".shp-buybar")?.getBoundingClientRect();
-    setBottom(Math.max(bottomCover(rect), bar?.height ? window.innerHeight - bar.top : 0) + 12); }, [message]);
+    setBottom(Math.max(bottomCover(rect), bar?.height ? window.innerHeight - bar.top : 0) + 12); });
   return <div className="shp-toast-region" role="status" aria-live="polite">
     {message && <div className="shp-toast" ref={box} style={{ bottom }}><p>{message}</p>{children}<button type="button" aria-label="Close message" onClick={onClose}><Icon name="x" size={18} /></button></div>}
   </div>;
@@ -146,7 +148,9 @@ export function ShopToast({ message, onClose, children }: { message: string; onC
 export function RecentlyViewed({ except }: { except?: string }) {
   const raw = useSyncExternalStore(subscribeShopLocal, seenRaw, none);
   const seen = useMemo(() => parseSeen(raw).filter(item => item.id !== except), [raw, except]);
-  if (!seen.length) return null;
+  const { session } = useSession();
+  // A member's list waits until the page knows that it is them (EA-187); this device may be shared.
+  if (!seen.length || (!session && listsAreAMembers())) return null;
   return <section className="shp-seen" aria-labelledby="shp-seen-title">
     <div className="ms-heading"><h2 id="shp-seen-title">Recently viewed</h2><button type="button" className="ms-linkish" onClick={clearSeen}>Clear</button></div>
     <ul className="shp-rail">{seen.map(item => <li key={item.id}><Link href={productPath(item.id)}><ShopPhoto src={item.image} category="Shop" size={160} /><strong>{item.title}</strong><span>{productPrice(item)}</span></Link></li>)}</ul>

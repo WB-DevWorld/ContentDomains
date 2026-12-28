@@ -1,7 +1,7 @@
 import { defineConfig } from 'playwright/test';
 import { ORIGIN } from './stack/ports.mjs';
 
-// The five journeys Matlao must never break (M-176): find, ask, post, book, delete.
+// The journeys Matlao must never break (M-176); README.md lists them.
 export default defineConfig({
   testDir: '.',
   outputDir: '../../test-results',

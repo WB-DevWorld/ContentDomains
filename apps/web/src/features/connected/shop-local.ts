@@ -93,6 +93,30 @@ export function moveGuestBag(server: { productId: string; quantity: number; stoc
 }
 /** Signing out leaves nothing of one person's shopping for the next person on this device. */
 export function clearShopLocal() { write(BAG_KEY, []); write(SEEN_KEY, []); write(COMPARE_KEY, []); }
+
+type ShopThings = { bag: GuestLine[]; seen: SeenProduct[]; compare: string[] };
+/** Takes a member's lists off the shop pages when their sign-in ends, to be put back for them alone (EA-187). */
+export function takeShopLocal(): ShopThings {
+  const things = { bag: parseGuestBag(guestBagRaw()), seen: parseSeen(seenRaw()), compare: parseCompare(compareRaw()) };
+  clearShopLocal();
+  return things;
+}
+/** Puts them back, together with what was chosen meanwhile without signing in. */
+export function putBackShopLocal(things: unknown) {
+  const from = (things && typeof things === "object" ? things : {}) as Partial<Record<keyof ShopThings, unknown>>;
+  const raw = (value: unknown) => JSON.stringify(value ?? []);
+  const bag = parseGuestBag(raw(from.bag));
+  for (const line of parseGuestBag(guestBagRaw())) {
+    const same = bag.find(item => item.id === line.id);
+    if (same) same.quantity = Math.min(MAX_QUANTITY, same.quantity + line.quantity); else bag.push(line);
+  }
+  if (bag.length) write(BAG_KEY, bag.slice(0, GUEST_LINES));
+  const now = parseSeen(seenRaw());
+  const seen = [...now, ...parseSeen(raw(from.seen)).filter(item => !now.some(other => other.id === item.id))];
+  if (seen.length) write(SEEN_KEY, seen.slice(0, SEEN_LIMIT));
+  const compare = [...new Set([...parseCompare(raw(from.compare)), ...parseCompare(compareRaw())])];
+  if (compare.length) write(COMPARE_KEY, compare.slice(0, COMPARE_LIMIT));
+}
 export function movedMessage(result: { moved: number; refused: number; kept: number }): string {
   const items = (n: number) => n === 1 ? "1 item" : n + " items";
   const parts = [];

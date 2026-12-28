@@ -74,11 +74,11 @@ export function DeliveryFields({ choice, details, change, areas, missing, askToK
       </label>
     </>}
     <label>{pickup ? "WhatsApp number (optional)" : station ? "Phone number for the station" : "Phone number for the courier"}
-      <input required={!pickup} type="tel" inputMode="tel" {...marks("phone", true)} autoComplete="tel" value={details.phone} maxLength={20} placeholder="024 123 4567" onChange={event => change({ phone: event.target.value })} />
+      <input required={!pickup} type="tel" inputMode="tel" {...marks("phone", true)} autoComplete="tel" value={details.phone} maxLength={20} placeholder="024 123 4567" onChange={event => change({ phone: event.target.value, ...(pickup && !event.target.value.trim() ? { keepWhatsapp: false } : {}) })} />
       {hint("phone", pickup ? "The shop confirms your pickup there. We tell you here too." : station ? "The station calls you when the goods are with them." : "Only the shop and its courier use it, for this order.")}
     </label>
     {!pickup && <label>WhatsApp number (optional)
-      <input type="tel" inputMode="tel" {...marks("whatsapp", true)} autoComplete="tel" value={details.whatsapp ?? ""} maxLength={40} placeholder="024 123 4567" onChange={event => change({ whatsapp: event.target.value })} />
+      <input type="tel" inputMode="tel" {...marks("whatsapp", true)} autoComplete="tel" value={details.whatsapp ?? ""} maxLength={40} placeholder="024 123 4567" onChange={event => change({ whatsapp: event.target.value, ...(event.target.value.trim() ? {} : { keepWhatsapp: false }) })} />
       {hint("whatsapp", "The shop can write to you there about this order.")}
     </label>}
     {askToKeep && (pickup ? details.phone : details.whatsapp ?? "").trim() !== "" && <label className="ct-check">
