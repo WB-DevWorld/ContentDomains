@@ -139,6 +139,19 @@ test('what the next person picks while the page still asks who they are stays wi
   expect(rows).toEqual([{ product_id: COMB, quantity: 1 }]);
 });
 
+// EA-191: every press on a card under the product adds one, for a visitor and for a member.
+test('a card under a product adds one with every press', async ({ page, open }) => {
+  for (const visit of [page, await open(unique('Abena Buyer'))]) {
+    await visit.goto('/shop/product/?id=' + COMB);
+    await settled(visit);
+    const card = visit.getByRole('region', { name: /^More in / }).getByRole('button', { name: /^Add .*Studio sectioning clips/ });
+    for (const held of ['1 item', '2 items', '3 items']) {
+      await card.click();
+      await expect(visit.getByRole('link', { name: 'Bag, ' + held }).first()).toBeVisible();
+    }
+  }
+});
+
 // EA-192: the page cuts off what sticks out, so the page's own width no longer tells.
 const cutOff = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.shp-shop :is(button, input, select, textarea, a)')]
   .filter(part => !part.closest('.shp-rail') && part.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map(part => part.outerHTML.slice(0, 80)));

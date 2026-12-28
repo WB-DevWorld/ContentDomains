@@ -14,7 +14,8 @@ export function EarlyPresses() {
     const watch = window.matlaoEarly;
     if (!watch) return;
     watch.stop();
-    press.current = watch.press;
+    // A click that made React start is already being handled by the button itself.
+    if (watch.press && window.event?.type !== "click") press.current = watch.press;
     watch.press = null;
     const forget = () => { press.current = null; };
     const own = ["click", "keydown"] as const;
