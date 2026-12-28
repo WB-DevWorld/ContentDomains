@@ -11,7 +11,7 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 | [remove](remove.spec.ts) | A maker deletes a wrong upload while making a post, and an older file from the library after entering the password; a password entered for something else deletes nothing |
 | [recording](recording.spec.ts) | A maker deletes a recording made in the app, and the recorder starts afresh |
 | [pack](pack.spec.ts) | The shop's staff start from the menu, send one order, pack and hand over the next, and find the list as they left it. Two people who press for the same order tell the member once |
-| [answer](answer.spec.ts) | Two members write to Matlao. Staff see it on the Overview, find the safety message above the one from a higher plan, and answer it |
+| [answer](answer.spec.ts) | Two members write to Matlao. Staff see it on the Overview, find the safety message above the one from a higher plan, and answer it. Shop staff answer a message about an order and see no other message |
 | [delete](delete.spec.ts) | A maker deletes a look, then the account, and nothing public is left |
 
 A page error or a server error (5xx) anywhere also fails the journey.

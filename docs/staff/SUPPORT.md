@@ -9,6 +9,8 @@ Open **Admin › Contact**. Safety messages stand first, whatever the plan. Afte
 3. **Privacy or my data**
 4. The rest, higher plans first
 
+**Shop staff** see only messages about a shop order or booking. If one is about a booking or something else, leave it waiting and tell a moderator.
+
 Then:
 
 - **Member:** write the answer and press **Send answer**. They read it in Activity.

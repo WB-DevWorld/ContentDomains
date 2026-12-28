@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, errorText } from "./api";
 import { CONTACT_STATUS, MESSAGE_MAX, topicLabel } from "./contact-topics";
 import { useAdminSummary } from "./AdminNav";
+import { hasDuty } from "./admin-sections";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
@@ -32,7 +33,9 @@ export default function AdminContact() {
 
 function AdminContactContent() {
   const { session } = useSession();
-  const allowed = !!(session?.capabilities.editorialReview || session?.capabilities.platformSettings);
+  const every = !!(session?.capabilities.editorialReview || session?.capabilities.platformSettings);
+  // Shop staff answer messages about orders; the server gives them no other topic (M-215).
+  const allowed = every || hasDuty(session, "contact.orders");
   const [tab, setTab] = useState<string>("open");
   const [sort, setSort] = useState("plan");
   const [who, setWho] = useState("all");
@@ -45,7 +48,7 @@ function AdminContactContent() {
   const data = inbox.data;
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Contact</h1>
-      <p>Messages sent from <Link href="/help/contact/">Contact Matlao</Link>. Safety messages that wait come first, whatever the plan. Then higher plans, oldest message first within each plan. Members get the answer in Activity{data?.mailReady ? ", and visitors by email." : ". Matlao’s email is not set up here, so write to visitors yourself and record what you said."}</p></div>
+      <p>Messages sent from <Link href="/help/contact/">Contact Matlao</Link>. {every ? "Safety messages that wait come first, whatever the plan. Then higher plans, oldest message first within each plan." : "You see the ones about a shop order or booking. Higher plans come first, the oldest message first within each plan. Leave a message waiting if it is about a booking or something else, and tell a moderator."} Members get the answer in Activity{data?.mailReady ? ", and visitors by email." : ". Matlao’s email is not set up here, so write to visitors yourself and record what you said."}</p></div>
       <div className="ap-save"><button className="ct-button ct-button-soft" type="button" onClick={inbox.reload} disabled={inbox.loading}>Refresh</button></div></header>
     <div className="cm-tabs" role="group" aria-label="Show messages">
       {TABS.map(key => <button key={key} type="button" className={"ct-button " + (tab === key ? "" : "ct-button-soft")} aria-pressed={tab === key}
@@ -54,7 +57,7 @@ function AdminContactContent() {
     <div className="cm-sorts">
       <label className="ct-field">Order
         <select value={sort} onChange={e => { setSort(e.target.value); setOffset(0); }}>
-          <option value="plan">Safety first, then highest plan</option>
+          <option value="plan">{every ? "Safety first, then highest plan" : "Highest plan first, then oldest"}</option>
           <option value="date">Oldest first</option>
         </select>
       </label>
