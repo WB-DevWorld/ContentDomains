@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 28 Dec 2026, 11:50 Ghana time (UTC)
+**Last updated:** 28 Dec 2026, 12:48 Ghana time (UTC)
 **Other teams' repositories last read:** 27 Dec 2026, 01:55
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -179,6 +179,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **28 Dec, 12:48.** Both sites healthy on `d4d79da`. For the release after 8: staff can ask purchasing again for goods that were sold to somebody else (built, tested, reviewed), and the nightly backup tries its download four times
 - **28 Dec, 11:50.** Release 8 is finished and reviewed: the shop's opening path and pull requests 349 to 362. Its pull request opens after release 7 is merged
 - **28 Dec, 11:21.** Release 8 is joined and reviewed: the shop's opening path and thirteen pull requests. The quiet hours on the shared staging server now end at 18:00 UTC at the earliest, because the CETECH shop opens at 17:00; release 7 follows then
 - **28 Dec, 09:16.** **The owner approved release 7 (346) at `c88c0a6`.** It goes to staging after the quiet hours, 16:00 UTC at the earliest
