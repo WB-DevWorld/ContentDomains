@@ -43,12 +43,12 @@ finish() {
 }
 trap finish EXIT
 stop() { echo "$*" >&2; exit 1; }
-# pg_restore repeats the row it stopped at, so only fixed words, the table and the line may pass: the
-# output ends in a log, and the row is a member's. A row can hold line breaks and imitate a message,
-# so never let free text through here.
+# pg_restore repeats the row it stopped at, and the output ends in a log. So only the start of its
+# first error line may pass, which comes before any row: what kind of failure, and the table. A row
+# can hold line breaks and imitate a later line.
 restore_words() {
   local all said; all="$(cat)"; [ -n "$all" ] || return 0
-  said="$(grep -oE '^pg_restore: error: (COPY failed for table "[A-Za-z0-9_]+"|could not (execute query|read from input file|open input file)|input file does not appear to be a valid archive|input file is too short|unsupported version)|^CONTEXT: +COPY [A-Za-z0-9_]+, line [0-9]+' <<< "$all" || true)"
+  said="$(grep -m1 '^pg_restore: error: ' <<< "$all" | grep -oE '^pg_restore: error: (COPY failed for table "[A-Za-z0-9_]+"|could not (execute query|read from input file|open input file)|input file does not appear to be a valid archive|input file is too short|unsupported version)' || true)"
   printf '%s\n' "${said:-The restore said something that is kept back here, because it can hold details of a member.}" >&2
 }
 [ -r "$env_file" ] || stop "Give --env-file, the protected environment file."
