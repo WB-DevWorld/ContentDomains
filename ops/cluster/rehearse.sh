@@ -52,7 +52,7 @@ mark() { date +%s%3N > "$dir/mark"; }
 probes() {
   # Saves through the servers' own way to the main database, from a place that is not one of them.
   docker run -d --name mxr-saver --network "$net" --entrypoint node -v "$root/ops/cluster:/ops:ro" -w /app/apps/api "$1" /ops/rehearse-probe.mjs save "$2" "$sub.11,$sub.12,$sub.13" >/dev/null
-  docker run -d --name mxr-visitor --network "$net" --entrypoint node -v "$root/ops/cluster:/ops:ro" -w /app/apps/api "$1" /ops/rehearse-probe.mjs read "$sub.10" >/dev/null
+  docker run -d --name mxr-visitor --network "$net" --entrypoint node -v "$dir/origin.pem:/origin.pem:ro" -v "$root/ops/cluster:/ops:ro" -w /app/apps/api "$1" /ops/rehearse-probe.mjs read "$sub.10" >/dev/null
 }
 case "${1:-}" in
 up)
@@ -97,11 +97,13 @@ ARCHIVE_CHECK_SECONDS=20
 X
   docker run -d --name mxr-store --network "$net" --ip "$sub.20" -e COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=mxr adobe/s3mock >/dev/null
   docker save "$api" "$web" "$pg" "$etcd" haproxy:3.2-alpine caddy:2-alpine -o "$dir/images.tar"
+  # One certificate for all three, as on the real servers.
+  openssl req -new -x509 -days 30 -nodes -subj /CN=matlao.com -addext subjectAltName=DNS:matlao.com -keyout "$dir/origin.key" -out "$dir/origin.pem" 2>/dev/null
   for n in 1 2 3; do (
     mkdir -p "$dir/node$n/cluster/tls" "$dir/node$n/cluster/state"
     { echo "NODE_NAME=node$n"; echo "NODE_IP=$sub.1$n"; echo "MATLAO_CLUSTER_DIR=$dir/node$n/cluster"; cat "$dir/shared.env"; } > "$dir/node$n/production.env"
     printf 'MATLAO_ENVIRONMENT=production\nMATLAO_ENV_FILE=%s\nMATLAO_SRC=%s\nMATLAO_BUILD_ROOT=%s\nMATLAO_COMPOSE_OVERRIDE=ops/compose.cluster.yml\nMATLAO_DRAIN_SECONDS=12\n' "$dir/node$n/production.env" "$root" "$dir/build" > "$dir/node$n/deploy.conf"
-    openssl req -new -x509 -days 30 -nodes -subj /CN=matlao.com -keyout "$dir/node$n/cluster/tls/origin.key" -out "$dir/node$n/cluster/tls/origin.pem" 2>/dev/null
+    cp "$dir/origin.pem" "$dir/origin.key" "$dir/node$n/cluster/tls/"
     # `--tls=false`: a door for this rehearsal only, on the pretend network.
     docker run -d --privileged --name "mxr$n" --hostname "node$n" --network "$net" --ip "$sub.1$n" -e DOCKER_TLS_CERTDIR= -v "$root:$root:ro" -v "$dir:$dir" docker:28-dind dockerd --host=unix:///var/run/docker.sock --host=tcp://0.0.0.0:2375 --tls=false >/dev/null
     until E "$n" docker info >/dev/null 2>&1; do sleep 1; done
