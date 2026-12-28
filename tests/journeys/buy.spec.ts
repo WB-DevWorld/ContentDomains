@@ -18,7 +18,7 @@ test('a member buys a comb in the shop, collects it, and finds the order as it i
   await main.getByRole('button', { name: 'Check out' }).click();
   await main.getByRole('combobox', { name: 'Receive your order' }).selectOption('pickup');
   await main.getByRole('checkbox').check();
-  // With the keyboard, because the delivery step is wider than the phone (EA-203) and shifts under a tap.
+  // A tap: the delivery step fits the phone since EA-192.
   await main.getByRole('button', { name: 'Simulate payment' }).click();
   await expect(main.getByText('Paid · being prepared for pickup').first()).toBeVisible();
   // One press, one order, and the bag is empty again.

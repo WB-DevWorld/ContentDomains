@@ -66,14 +66,16 @@ test('a declined or cancelled booking gives the fee back, and a client who cance
 
   await card(dropped).getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(card(dropped).getByText('Confirmed', { exact: true })).toBeVisible();
-  await card(dropped).getByRole('button', { name: 'Cancel', exact: true }).click();
+  await card(dropped).getByRole('button', { name: 'Cancel booking', exact: true }).click();
   await card(dropped).getByLabel('Tell the client why').fill('My shop has no light.');
-  await card(dropped).getByRole('button', { name: 'Send: Cancel' }).click();
+  await card(dropped).getByRole('button', { name: 'Send: Cancel booking' }).click();
   await expect(card(dropped).getByText('Reason: My shop has no light.')).toBeVisible();
 
   await pages[2].goto('/bookings/');
-  await pages[2].getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(pages[2].getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
+  await pages[2].getByRole('button', { name: 'Cancel booking', exact: true }).click();
+  // The page says first that the fee stays with the maker (M-200).
+  await pages[2].getByRole('button', { name: 'Cancel and lose the fee' }).click();
+  await expect(pages[2].getByRole('button', { name: /^Cancel/ })).toHaveCount(0);
 
   await expect.poll(() => refundOf(declined)).toEqual({ status: 'declined', refund_status: 'simulated' });
   await expect.poll(() => refundOf(dropped)).toEqual({ status: 'cancelled_by_seller', refund_status: 'simulated' });

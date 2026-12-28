@@ -1471,6 +1471,8 @@ test('M-211: a seller who closes a booking first does not take away the clientâ€
     assert.deepEqual([decided.booking.status, decided.booking.refundStatus], n === 0 ? ['seller_no_show', 'requested'] : ['completed', 'none']);
     assert.deepEqual((await asClient()).actions, []);
   }
+});
+
 test('a stylistâ€™s page: fees and a few next free times in one read, without saying who booked (M-202)', async () => {
   await setSettings({});
   const seller = actor('Page Seller'); const client = actor('Page Client'); const stranger = actor('Page Stranger');
