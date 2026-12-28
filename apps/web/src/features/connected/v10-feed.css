@@ -43,12 +43,14 @@
   align-items: center;
 }
 .sf-feed-heading {
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 10px;
   margin: 0 0 13px;
 }
 .sf-modes {
-  gap: clamp(22px, 2.65vw, 36px);
+  flex-wrap: wrap;
+  gap: 0 clamp(22px, 2.65vw, 36px);
 }
 .sf-modes button {
   border: 0;
@@ -252,6 +254,11 @@
   font-size: 0.83rem;
   line-height: 1.35;
   margin-top: 2px;
+}
+.sf-post-by > div > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 .sf-post-by a:hover,
 .sf-post-links a:hover,

@@ -59,7 +59,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Sign-in | [AccessLobby integration](apps/api/src/auth/README.md), [sessions and upload recovery](docs/SESSION-UPLOAD-RECOVERY.md) | Current |
 | Moderation | [Moderation boundary](docs/MODERATION-BOUNDARY.md) | Accepted in part (M-036) |
 | Design | [Design documents](docs/design/README.md), [design system](docs/design/03-DESIGN-SYSTEM.md), [staff pages](docs/design/07-ADMIN-DOCTRINE.md) | Current, except the dated audits |
-| Quality and accessibility | [Standard](docs/quality/README.md), [gate](docs/quality/QUALITY-GATE.md), [audit](docs/quality/EXPERIENCE-AUDIT.md) | Current |
+| Quality and accessibility | [Standard](docs/quality/README.md), [gate](docs/quality/QUALITY-GATE.md), [audit](docs/quality/EXPERIENCE-AUDIT.md), [screen reader session](docs/quality/SCREEN-READER-SESSION.md) | Current |
 
 ### Money and the shop
 

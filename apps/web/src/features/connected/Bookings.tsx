@@ -1,4 +1,5 @@
 "use client";
+import { arrowKeys } from "./arrow-keys";
 import { WhatsappNumberForm } from "./WhatsappNumber";
 import { bookingMessage, whatsappLink } from "./whatsapp";
 import Link from "next/link";
@@ -84,15 +85,17 @@ function BookingsContent() {
     {params.get("owed") === "paid" && <p className="mb-notice" role="status">Thank you. Your payment to Matlao is received.</p>}
     {params.get("owed") === "pending" && <p className="mb-test" role="status">We haven’t seen your payment to Matlao yet. If you paid, it will show here within a few minutes.</p>}
     {params.get("owed") === "review" && <p className="mb-test" role="status">Matlao staff are checking your payment. Nothing more is needed from you.</p>}
-    <div className="bk-tabs" role="tablist">
-      <button role="tab" type="button" aria-selected={tab === "client"} onClick={() => setTab("client")}>My bookings</button>
-      <button role="tab" type="button" aria-selected={tab === "seller"} onClick={() => setTab("seller")}>Clients’ bookings{waiting ? ` (${waiting})` : ""}</button>
-      <button role="tab" type="button" aria-selected={tab === "setup"} onClick={() => setTab("setup")}>Take bookings</button>
+    <div className="bk-tabs" role="tablist" aria-label="Bookings" onKeyDown={arrowKeys}>
+      <button role="tab" type="button" id="bk-tab-client" aria-controls="bk-panel" tabIndex={tab === "client" ? 0 : -1} aria-selected={tab === "client"} onClick={() => setTab("client")}>My bookings</button>
+      <button role="tab" type="button" id="bk-tab-seller" aria-controls="bk-panel" tabIndex={tab === "seller" ? 0 : -1} aria-selected={tab === "seller"} onClick={() => setTab("seller")}>Clients’ bookings{waiting ? ` (${waiting})` : ""}</button>
+      <button role="tab" type="button" id="bk-tab-setup" aria-controls="bk-panel" tabIndex={tab === "setup" ? 0 : -1} aria-selected={tab === "setup"} onClick={() => setTab("setup")}>Take bookings</button>
     </div>
+    <div role="tabpanel" id="bk-panel" aria-labelledby={"bk-tab-" + tab}>
     {tab === "client" && <BookingList items={mine.data.asClient} empty={<>No bookings yet. Look for <strong>Book</strong> on services in posts and profiles.</>} onChanged={reload} />}
     {tab === "client" && (() => { const booked = mine.data.asClient.find(b => b.status === "confirmed" || b.status === "completed"); return booked ? <QuickQuestion placement="after_booking" subject={booked.id} /> : null; })()}
     {tab === "seller" && <BookingList items={mine.data.asSeller} empty={seller.data.payout ? <>No bookings yet. Share your booking link from <button type="button" className="ct-text-button" onClick={() => setTab("setup")}>Take bookings</button>.</> : <>Set up <button type="button" className="ct-text-button" onClick={() => setTab("setup")}>Take bookings</button> first.</>} onChanged={reload} />}
     {tab === "setup" && <Setup view={seller.data} onChanged={reload} />}
+    </div>
   </div>;
 }
 

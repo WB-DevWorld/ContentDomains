@@ -95,7 +95,7 @@ function PostPanel({ post, linkKey }: { post: Post; linkKey?: string }) {
   return <section className="ld-panel" aria-label="Post conversation and services" ref={panel}>
     <div className="ld-tabs" role="tablist" aria-label="Post activity">
       {(["comments", "services"] as const).map(name => <button key={name} id={"ld-tab-" + name} type="button" role="tab" aria-selected={tab === name} aria-controls={"ld-pane-" + name} tabIndex={tab === name ? 0 : -1} onClick={() => select(name)} onKeyDown={keys}>
-        {name === "comments" ? "Comments" : "Services"}{name === "services" && serviceCount !== null && <span aria-label={serviceCount + " attached"}>{serviceCount}</span>}
+        {name === "comments" ? "Comments" : "Services"}{name === "services" && serviceCount !== null && <span>{serviceCount}<span className="ma-social-sr"> attached</span></span>}
       </button>)}
     </div>
     <div className="ld-pane" id="ld-pane-comments" role="tabpanel" tabIndex={0} aria-labelledby="ld-tab-comments" hidden={tab !== "comments"}><Discussion postId={post.id} linkKey={linkKey} authorId={post.author.id} /></div>

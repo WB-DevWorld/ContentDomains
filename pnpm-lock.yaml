@@ -102,6 +102,9 @@ importers:
 
   tests/journeys:
     devDependencies:
+      axe-core:
+        specifier: 4.14.1
+        version: 4.14.1
       playwright:
         specifier: 1.63.0
         version: 1.63.0
@@ -670,6 +673,10 @@ packages:
 
   append-field@1.0.0:
     resolution: {integrity: sha512-klpgFSWLW1ZEs8svjfb7g4qWY0YS5imI82dTg+QahUvJ8YqAY0P10Uk8tTyh9ZGuYEZEMaeJYCF5BFuX552hsw==}
+
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
 
   baseline-browser-mapping@2.11.43:
     resolution: {integrity: sha512-eIcauK+vxL4+QPckplIkzxBlJtVec3UlcoOQJIDr43rq+SmUTdfw/qzGx7MqjBYoE5VbwyZU4QYP7qlm9wI+9w==}
@@ -1945,6 +1952,8 @@ snapshots:
       negotiator: 1.1.0
 
   append-field@1.0.0: {}
+
+  axe-core@4.14.1: {}
 
   baseline-browser-mapping@2.11.43: {}
 

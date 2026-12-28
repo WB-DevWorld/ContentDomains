@@ -120,12 +120,12 @@ export function ShopCard({ product, inBag, busy, onAdd, impression, eager = fals
       <span className="shp-card-note">{[badge, few, choices, seller && (redirect ? "On " : product.seller ? "Sold by " : "From ") + seller].filter(Boolean).join(" · ")}</span>
     </div>
     {redirect
-      ? <a className="shp-card-action" href={storeHref(product.id, "shop")} target="_blank" rel="nofollow noopener noreferrer" aria-label={`Buy ${product.title} on ${seller} (opens in a new tab)`}>Buy on {seller} <span aria-hidden="true">↗</span></a>
+      ? <a className="shp-card-action" href={storeHref(product.id, "shop")} target="_blank" rel="nofollow noopener noreferrer" aria-label={`Buy on ${seller}: ${product.title} (opens in a new tab)`}>Buy on {seller} <span aria-hidden="true">↗</span></a>
       : product.stock <= 0 || product.canBuy === false || product.askFirst
-      ? <Link className="shp-card-action is-quiet" href={productPath(product.id)} aria-label={"See " + product.title}>See details</Link>
+      ? <Link className="shp-card-action is-quiet" href={productPath(product.id)} aria-label={"See details: " + product.title}>See details</Link>
       : product.variable
       ? <Link className="shp-card-action" href={productPath(product.id)} aria-label={"Choose options for " + product.title}>Choose options</Link>
-      : <button type="button" className="shp-card-action" disabled={busy || room <= 0} aria-label={room <= 0 ? `All available ${product.title} is in your bag` : `Add ${product.title} to bag${inBag ? `, ${inBag} in your bag` : ""}`} onClick={() => onAdd(product)}>{room <= 0 ? "All in your bag" : inBag ? `Add 1 more · ${inBag} in bag` : "Add to bag"}</button>}
+      : <button type="button" className="shp-card-action" disabled={busy || room <= 0} aria-label={(room <= 0 ? "All in your bag" : inBag ? `Add 1 more · ${inBag} in bag` : "Add to bag") + ": " + product.title} onClick={() => onAdd(product)}>{room <= 0 ? "All in your bag" : inBag ? `Add 1 more · ${inBag} in bag` : "Add to bag"}</button>}
     {saves && <SaveProduct product={product} saves={saves} />}
   </article>;
 }
@@ -163,6 +163,11 @@ export function catalogItem(products: Product[], id: string): { product: Product
   return null;
 }
 
+/** The number between − and +, said aloud when it changes (M-213). */
+export function BagCount({ title, count }: { title: string; count: number }) {
+  return <span aria-live="polite" aria-atomic="true">{count}<span className="ms-sr"> of {title}</span></span>;
+}
+
 /** A visitor's bag: real prices and stock from the shop now, and one clear step to buy. */
 export function GuestBag({ lines, products, closed, loading }: { lines: GuestLine[]; products: Product[]; closed: string; loading: boolean }) {
   if (!lines.length) return <EmptyBag />;
@@ -181,7 +186,7 @@ export function GuestBag({ lines, products, closed, loading }: { lines: GuestLin
             {item && stock < line.quantity && <small className="shp-line-issue">{item.product.askFirst ? <Link href={productPath(line.id)}>Ask the shop about this first</Link> : stock > 0 ? `Only ${stock} left` : "Out of stock"}</small>}
             <button type="button" className="ms-linkish" aria-label={`Remove ${title}${options ? ", " + options : ""}`} onClick={() => setGuestQuantity(line.id, 0)}>Remove</button></span></span>
         <div className="ms-stepper">
-          <button type="button" aria-label={"Remove one " + title} onClick={() => setGuestQuantity(line.id, line.quantity - 1)}>−</button><span>{line.quantity}</span>
+          <button type="button" aria-label={"Remove one " + title} onClick={() => setGuestQuantity(line.id, line.quantity - 1)}>−</button><BagCount title={title} count={line.quantity} />
           <button type="button" disabled={line.quantity >= addable(stock, 0)} aria-label={"Add one " + title} onClick={() => setGuestQuantity(line.id, line.quantity + 1)}>+</button>
         </div>
         <strong>{item ? money(priceAt(item.variation ?? item.product, line.quantity) * line.quantity) : "–"}</strong>

@@ -16,7 +16,7 @@ These are gaps in evidence. The code may be right.
 | TD-04 | Bookings, ads, surveys and data plans used by a signed-in person | They were tested by code only | EA-039, M-132 to M-135 | Before each is promoted |
 | TD-05 | A real waitlist email from request to arrival, and mail after the library upgrade ([PR 245](https://github.com/WB-DevWorld/ContentDomains/pull/245)) | Invitations depend on it | M-104 | Now |
 | TD-06 | A real suspension arriving from AccessLobby | Safety | [PR 262](https://github.com/WB-DevWorld/ContentDomains/pull/262) | Now |
-| TD-07 | A first-time person, a cheap phone, a screen reader, 200% text | The standard asks for it | EA-029, EA-030, EA-045, EA-047 | Now |
+| TD-07 | A first-time person, a cheap phone, a [screen reader](../quality/SCREEN-READER-SESSION.md). (200% text and keyboard: done on a local copy, 28 December, M-213) | The standard asks for it | EA-029, EA-030, EA-045, EA-047 | Now |
 | TD-08 | Capacity on the real server | Figures are from a local copy | M-116 | Before opening sign-up |
 
 ## Delivery and running

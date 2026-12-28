@@ -21,7 +21,7 @@ import { QuickQuestion } from "./QuickQuestion";
 import { soldByLine } from "./shop-journey";
 import { useShopCurrency, withCurrency } from "./shop-currency";
 import ShopFilterBar from "./ShopFilters";
-import { EmptyBag, GuestBag, RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopFacts, ShopPhoto, ShopToast, catalogItem, useGuestBag, useGuestBagMove } from "./ShopParts";
+import { BagCount, EmptyBag, GuestBag, RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopFacts, ShopPhoto, ShopToast, catalogItem, useGuestBag, useGuestBagMove } from "./ShopParts";
 import { NO_REFINE, refineFromSearch, refineProducts, withRefine, type Refine } from "./shop-refine";
 import { setGuestQuantity } from "./shop-local";
 import { useShopSaves } from "./ShopSaves";
@@ -526,7 +526,7 @@ function ShopFor({ view }: { view: ShopView }) {
               </span>
               <div className="ms-stepper">
                 <button type="button" disabled={busy || (l.askFirst && l.quantity > 1)} aria-label={"Remove one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => l.quantity === 1 ? removeLine(l) : void setQuantity(l.productId, l.quantity - 1)}>−</button>
-                <span>{l.quantity}</span>
+                <BagCount title={l.title + (l.options ? ", " + l.options : "")} count={l.quantity} />
                 <button type="button" disabled={busy || l.askFirst || l.quantity >= l.stock} aria-label={"Add one " + l.title + (l.options ? ", " + l.options : "")} onClick={() => void setQuantity(l.productId, l.quantity + 1)}>+</button>
               </div>
               <strong>{money(linePrice(offer, l).amount, l.currency)}</strong>

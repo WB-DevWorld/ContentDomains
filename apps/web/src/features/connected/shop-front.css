@@ -8,7 +8,7 @@
 .shp-shop :is(a, button, input, select, summary) { scroll-margin-block: calc(var(--mast-height, 58px) + 66px) 150px; }
 
 /* The shop's own bar */
-.shp-bar { position: sticky; top: var(--mast-height, 58px); z-index: 6; display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-5); padding: var(--space-1) 0; background: var(--color-bg-page); border-bottom: 1px solid var(--color-border); }
+.shp-bar { position: sticky; top: var(--mast-height, 58px); z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-bottom: var(--space-5); padding: var(--space-1) 0; background: var(--color-bg-page); border-bottom: 1px solid var(--color-border); }
 .shp-bar a { display: inline-flex; align-items: center; gap: var(--space-1-5); min-height: var(--target-min); padding: 0 var(--space-3); border-radius: var(--radius-pill); color: var(--color-text-secondary); font-size: var(--text-md); font-weight: var(--weight-semibold); text-decoration: none; white-space: nowrap; }
 .shp-bar a:first-child { margin-left: calc(-1 * var(--space-3)); }
 .shp-bar a:hover { color: var(--color-accent); }
@@ -22,14 +22,14 @@
 .shp-hero > div > small { color: var(--color-accent); font-size: var(--text-xs); font-weight: var(--weight-bold); letter-spacing: 0.15em; }
 .ms-shop .shp-hero h1 { margin: var(--space-1) 0; font: var(--type-title-listing); letter-spacing: var(--tracking-title-display); }
 .shp-hero p { margin: 0; color: var(--color-text-secondary); }
-.ms-shop .shp-country { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text-secondary); }
+.ms-shop .shp-country { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text-secondary); }
 .shp-choose { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .shp-shop select { min-height: var(--target-min); max-width: 100%; }
 .shp-nudge { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: center; justify-content: space-between; margin: 0 0 var(--space-4); padding: var(--space-2) var(--space-4); border: 1px solid var(--warning-line); border-radius: var(--radius-lg); background: var(--warning-surface); color: var(--color-warning); font-size: var(--text-md); }
 .shp-nudge a { display: inline-flex; align-items: center; min-height: var(--target-min); color: inherit; font-weight: var(--weight-bold); }
 
 /* Search, categories, filters */
-.shp-find { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); min-width: 0; }
+.shp-find { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin-bottom: var(--space-4); min-width: 0; }
 .shp-search { display: flex; align-items: center; gap: var(--space-2); padding-left: var(--space-4); border: 1px solid var(--color-border-field); border-radius: var(--radius-pill); background: var(--color-bg-surface); color: var(--color-text-secondary); }
 .shp-search svg { flex: none; }
 .shp-shop .shp-search input { flex: 1; min-width: 0; min-height: 46px; padding: 0 var(--space-4) 0 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--color-text-primary); font: inherit; font-size: var(--text-base); }
@@ -134,6 +134,7 @@
 .shp-gallery { position: sticky; top: calc(var(--mast-height, 58px) + 66px); }
 .shp-stage { position: relative; overflow: hidden; border-radius: var(--radius-lg); }
 .shp-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.shp-track:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -4px; }
 .shp-track::-webkit-scrollbar, .shp-chips::-webkit-scrollbar { display: none; }
 .shp-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
 .shp-slide img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; background: var(--color-bg-subtle); }
@@ -370,3 +371,9 @@ body:has(.shp-momo) .mn-install { display: none; }
 .shp-links li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); padding: var(--space-1) 0; border-top: 1px solid var(--color-border); }
 .shp-links a { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; overflow-wrap: anywhere; min-width: 0; }
 .shp-links small { color: var(--color-text-secondary); font-size: var(--text-sm); }
+
+/* 400% zoom or a phone on its side (M-213): the buy bar stands in the page and no longer covers half of it. */
+@media (max-width: 760px) and (max-height: 480px) {
+  .shp-buybar:not(.shp-paybar) { display: none; } /* It repeats the button that is already in the page. */
+  .shp-paybar { position: static; }
+}

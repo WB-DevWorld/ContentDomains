@@ -2550,3 +2550,15 @@ The owner asked for everything that does not need them to be finished. These are
 - **Found by the independent review of the first version and repaired:** starting by card and then confirming the same review from the wallet said "active" though nothing was paid. A repeated confirmation from another source of money is now refused and shown afresh, and only the answer "paid" says a plan started.
 - **Considered and not chosen:** storing previews in a table (a migration and cleaning up, for no more safety) and a second confirmation tick (one more step, and it protects nobody).
 - **Not in it:** automatic card renewal (still not built), refunds for unused days when cancelling (the plan stays until the paid date), and buying extra team seats, which does not change the plan.
+
+## M-213 · 28 December 2026 · Keyboard and screen reader users keep their place, and pages fit when enlarged
+
+**Authority:** the owner's launch mandate of 28 December 2026. How is the agent's choice and open to change. Findings: EA-246 to EA-248.
+
+- **One watcher instead of a hundred repairs.** Most buttons switch themselves off while they work, and browsers then drop the focus. `focus-keeper.ts` in the shell gives it back: to the same button, to its new copy, or, for keyboard users only, to what stands in its place. It acts only while nothing is in focus, stops when the person moves on, and gives up after 15 seconds. Considered and not chosen: `aria-disabled` on every button, which needs a guard in each handler and would be forgotten in the next one.
+- **Another page:** when a press opens one, the focus goes to the start of its content.
+- **A short window** (under 480 px high: 400% zoom, or a phone on its side): the top bar and the shop's buy bar scroll with the page. The bar at the bottom stays, because it is the way around Matlao on a phone.
+- **Very large letters:** rows wrap. In the header Matlao's name is cut before Sign in is.
+- **Names:** a button that can be pressed in and out keeps one name. "Add to bag: Amber detangling comb" starts with the words on the button, so that voice control finds it.
+- **axe-core 4.14.1** is added for the journey tests only; members never load it. Its rule on visible words in names is off there, because it counts initials and badge numbers as words.
+- **Not in it:** staff pages, and a session with a real screen reader ([what to try](../quality/SCREEN-READER-SESSION.md)). No WCAG conformance is claimed.

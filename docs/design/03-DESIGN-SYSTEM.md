@@ -181,6 +181,8 @@ Chameleon state wording: distinguish **sent** ("Sending report…"), **processin
 
 ## 13. Accessibility requirements
 
+**Keeping one's place (M-213).** `focus-keeper.ts` in the shell gives the focus back after a button was switched off or taken away, so `disabled={busy}` is fine. When a press opens a form or shows a result, still move the focus there yourself; the keeper then stays out of the way. Buttons with `role="tab"` or `"radio"` need `arrowKeys` from `arrow-keys.ts` on their group. A button with `aria-pressed` keeps one name in both states ("Like", never "Unlike").
+
 WCAG 2.2 AA across journeys, proven by manual as well as automated checks (Chameleon). Specifically: skip link; landmarks (`header`, `nav` with labels, `main#content`); one visible or screen-reader `h1` per page (`.sf-sr` is the visually hidden utility); names on every control; text contrast 4.5:1 and non-text 3:1; target size 24px minimum; keyboard access to everything including carousels (arrow keys) and dialogs; focus never hidden behind the sticky masthead; transcripts for voice; alt text on media ("Photo 1 shared by …", "(made with AI)"); live regions for list counts and async results; 200% zoom and 320px width without loss; reduced motion honoured.
 
 ## 14. Navigation and information architecture conventions
