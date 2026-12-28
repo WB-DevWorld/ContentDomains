@@ -189,6 +189,8 @@ test('a product hidden from the shop after the backup is hidden again (M-166)', 
   const old = await backup(db);
   await hide('product-1');
   const lifted = await hide('product-2');
+  // The test database's clock knows whole milliseconds only. Two notes in the same one count as "hidden", the safer of the two.
+  await new Promise(resolve => setTimeout(resolve, 5));
   await db.query('UPDATE shop_hides SET lifted_at=now() WHERE id=$1', [lifted]);
   await tick(db, store);
   await tick(old, store);

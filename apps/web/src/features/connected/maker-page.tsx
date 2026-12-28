@@ -123,8 +123,8 @@ export function ShareYourPage({ profile, booking, hasService }: { profile: Publi
       ? <>Matlao is not taking bookings right now. Clients can still send you an enquiry.</>
       : booking.paused
       ? <>New bookings are paused until you pay what you owe Matlao. <Link href="/bookings/?tab=setup">See what you owe</Link></>
-      : bookable && booking.hoursPlan ? <>Clients can book any time you are not booked. Showing your next free times is part of {booking.hoursPlan}. <Link href="/plans/">See plans</Link></>
-      : bookable && booking.hoursSet ? <>Nothing is free in the next two weeks, so clients see no free times.</>
+      : bookable && booking.hoursPlan && !booking.hoursSet ? <>Clients can book any time you are not booked. Showing your next free times is part of {booking.hoursPlan}. <Link href="/plans/">See plans</Link></>
+      : bookable && booking.hoursSet ? <>Nothing is free in the coming days, so clients see no free times yet.</>
       : bookable ? <>Clients can book, but see no free times yet. <Link href="/bookings/?tab=setup">Set your opening hours</Link></>
       : <>Clients can only send an enquiry for now. <Link href="/bookings/?tab=setup">Take bookings</Link></>}</span></p>}
   </aside>;
