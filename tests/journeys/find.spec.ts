@@ -21,6 +21,23 @@ test('a guest finds a maker by style and place, and opens their work', async ({ 
   await expect(page.getByRole('main').getByText(maker.service)).toBeVisible();
 });
 
+// On slow data the page can be read and typed in before its scripts arrive.
+test('words typed before the page is ready are still searched for', async ({ page, maker }) => {
+  let arrive = () => {};
+  const scripts = new Promise<void>(resolve => { arrive = resolve; });
+  await page.route('**/_next/static/**/*.js', async route => { await scripts; await route.continue(); });
+  await page.goto('/explore/', { waitUntil: 'commit' });
+  const main = page.getByRole('main');
+  const search = main.getByRole('searchbox');
+  await search.fill('braider osu');
+  arrive();
+  // The page now runs: this button only shows once it knows what was typed.
+  await expect(main.getByRole('button', { name: 'Clear search' })).toBeVisible();
+  await expect(search).toHaveValue('braider osu');
+  await search.press('Enter');
+  await expect(main.getByRole('link', { name: maker.service })).toBeVisible();
+});
+
 // Someone who comes back has the app's own worker, which passes on every page they open. The other journeys block it.
 test('an old link opens at its readable address, also for a visitor who comes back', async ({ browser, contextOptions, maker }) => {
   const context = await browser.newContext({ ...contextOptions, serviceWorkers: 'allow' });

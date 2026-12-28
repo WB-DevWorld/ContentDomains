@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { NumberBox } from "./number-box";
 import { api, errorText } from "./api";
 import { MorePosts, usePages } from "./post-pages";
 import { useResource } from "./resource";
@@ -74,6 +75,7 @@ function KeywordSection() {
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(""); }
   }
+  const [removing, setRemoving] = useState("");
   async function removeBatch(batch: Batch) {
     if (!session) return;
     setBusy("remove:" + batch.id); setIssue(""); setReceipt("");
@@ -124,7 +126,8 @@ function KeywordSection() {
       {!!page.data?.batches?.length && <>
         <h3>Recent imports</h3>
         <ul className="ct-plain-list">{page.data.batches.map(batch => <li key={batch.id}>{SOURCE_LABEL[batch.source]} · {batch.countryCode} · {batch.rows} rows · read {batch.observedOn}. {batch.sourceDetail}{" "}
-          <button className="ct-button ct-button-soft" type="button" disabled={!!busy} onClick={() => void removeBatch(batch)}>{busy === "remove:" + batch.id ? "Removing…" : "Remove this import"}</button></li>)}</ul>
+          {removing === batch.id ? <span role="group" aria-label="Remove this import">Remove its {batch.rows} rows for good? <button className="ct-button" type="button" disabled={!!busy} onClick={() => void removeBatch(batch).then(() => setRemoving(""))}>{busy === "remove:" + batch.id ? "Removing…" : "Remove"}</button> <button className="ct-button ct-button-soft" type="button" disabled={!!busy} onClick={() => setRemoving("")}>Keep it</button></span>
+            : <button className="ct-button ct-button-soft" type="button" disabled={!!busy} onClick={() => setRemoving(batch.id)}>Remove this import</button>}</li>)}</ul>
       </>}
     </section>
 
@@ -165,7 +168,7 @@ function RankingSection() {
       <form className="ct-inline-fields" onSubmit={event => { event.preventDefault(); void createList(); }}>
         <label>Audience <select value={create.audience} onChange={event => setCreate({ ...create, audience: event.target.value })}><option value="female">Female</option><option value="male">Male</option></select></label>
         <label>Country code <input value={create.countryCode} maxLength={2} onChange={event => setCreate({ ...create, countryCode: event.target.value.toUpperCase() })} /></label>
-        <label>Year <input type="number" min="2020" max={new Date().getUTCFullYear()} value={create.year} onChange={event => setCreate({ ...create, year: event.target.value })} /></label>
+        <label>Year <NumberBox min={2020} max={new Date().getUTCFullYear()} value={create.year} onText={value => setCreate({ ...create, year: value })} /></label>
         <button className="ct-button" type="submit" disabled={!!busy}>{busy === "create" ? "Starting…" : "Start a ranking"}</button>
       </form>
       {issue && <Problem message={issue} />}
@@ -188,6 +191,8 @@ function RankingEditor({ id, canPublish, changed }: { id: string; canPublish: bo
   if (!list) return <Loading text="Opening the ranking…" />;
   const entries = parseEntryLines(draft.entries);
   const locked = list.status === "published";
+  // Publishing sends the saved list, so lines typed since the last save would be lost.
+  const unsaved = draft.sources !== sourceLines(list.sources) || draft.methodology !== list.methodology || draft.entries !== entryLines(list.entries);
 
   async function act(label: string, path: string, method: "PUT" | "POST", body: unknown, done: string) {
     if (!session) return;
@@ -207,7 +212,8 @@ function RankingEditor({ id, canPublish, changed }: { id: string; canPublish: bo
     {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
     <div className="ct-actions">
       {!locked && <button className="ct-button" type="submit" disabled={!!busy}>{busy === "save" ? "Saving…" : "Save draft"}</button>}
-      {!locked && canPublish && <button className="ct-button ct-button-soft" type="button" disabled={!!busy} onClick={() => void act("publish", base + "/publish", "POST", { version: list.version }, "Published.")}>{busy === "publish" ? "Publishing…" : "Publish"}</button>}
+      {!locked && canPublish && <button className="ct-button ct-button-soft" type="button" disabled={!!busy || unsaved} onClick={() => void act("publish", base + "/publish", "POST", { version: list.version }, "Published.")}>{busy === "publish" ? "Publishing…" : "Publish"}</button>}
+      {!locked && canPublish && unsaved && <small>Save the draft before you publish.</small>}
     </div>
     {locked && canPublish && <div className="ct-inline-fields">
       <label>Reason to withdraw <input value={draft.reason} maxLength={500} onChange={event => setDraft({ ...draft, reason: event.target.value })} /></label>

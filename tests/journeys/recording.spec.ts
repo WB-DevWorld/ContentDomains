@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { accountOf, db, expect, test, unique } from './fixtures.ts';
 
 const look = readFileSync(new URL('./files/look.jpg', import.meta.url));
-// The browser's own pretend microphone.
-test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
+// The browser's own pretend microphone. WebKit has none, so in Safari's engine recording is not tried (README).
+test.use({ launchOptions: async ({ browserName }, use) => use(browserName === 'chromium' ? { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } : {}) });
+test.skip(({ browserName }) => browserName === 'webkit', 'WebKit has no pretend microphone.');
 
 // Remove, for a recording made in the app: the page must not go on offering it (M-186).
 test('a deleted recording is not offered again', async ({ open }) => {

@@ -36,15 +36,19 @@ function OwnOfferings() {
   return <div className="ct-page ct-narrow"><header className="ct-heading ct-type-listing"><div><span className="ct-eyebrow">Your products and services</span><h1>What would you like to offer?</h1><p>Add a product or service, then attach it to one of your posts. People can send you an enquiry from there.</p></div></header>
     {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
     {session!.capabilities.publishing && <button className="ct-button" type="button" onClick={() => setAdding(value => !value)}>{adding ? "Close form" : "Add a product or service"}</button>}
-    {adding && <OfferingForm onSaved={offering => { setReceipt(offering.name + " was added to your account."); setAdding(false); resource.reload(); }} />}
+    {adding && <OfferingForm onSaved={offering => { setReceipt(offering.name + " was added to your account."); setAdding(false); resource.reload(); }} onKept={resource.reload} />}
     <div className="ct-section-heading"><h2>What you offer</h2><button type="button" className="ct-text-button" onClick={resource.reload} disabled={resource.loading}>Refresh</button></div>
-    {resource.loading && !resource.data ? <Loading text="Opening your products and services…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !resource.data?.items.length ? <Empty title="Something worth sharing."><p>Add your first product or service. It isn’t posted to the feed or listed in the Matlao shop.</p></Empty> : <div className="ct-offering-list">{resource.data.items.map(offering => <div key={offering.id} className="ct-own-offering"><OfferingCard offering={offering} />{editing === offering.id ? <OfferingForm existing={offering} onCancel={() => setEditing("")} onSaved={saved => { setReceipt(saved.name + " was updated."); setEditing(""); resource.reload(); }} /> : <>{offering.status !== "removed" && session!.capabilities.publishing && <p className="ct-field-note"><button type="button" className="ct-text-button" onClick={() => { setEditing(offering.id); setReceipt(""); }}>Edit details and photos</button></p>}<ArchiveControl offering={offering} onChanged={resource.reload} /></>}</div>)}</div>}
+    {resource.loading && !resource.data ? <Loading text="Opening your products and services…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !resource.data?.items.length ? <Empty title="Something worth sharing."><p>Add your first product or service. It isn’t posted to the feed or listed in the Matlao shop.</p></Empty> : <div className="ct-offering-list">{resource.data.items.map(offering => <div key={offering.id} className="ct-own-offering"><OfferingCard offering={offering} />{editing === offering.id ? <OfferingForm existing={offering} onKept={resource.reload} onCancel={() => setEditing("")} onSaved={saved => { setReceipt(saved.name + " was updated."); setEditing(""); resource.reload(); }} /> : <>{offering.status !== "removed" && session!.capabilities.publishing && <p className="ct-field-note"><button type="button" className="ct-text-button" onClick={() => { setEditing(offering.id); setReceipt(""); }}>Edit details and photos</button></p>}<ArchiveControl offering={offering} onChanged={resource.reload} /></>}</div>)}</div>}
   </div>;
 }
 
 /** Adds an offering, or edits one (`existing`): kind and place stay as created. */
-function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offering): void; existing?: Offering; onCancel?(): void }) {
+function OfferingForm({ onSaved, onKept, existing: given, onCancel }: { onSaved(offering: Offering): void; /** Saved, but its booking fee was refused, so the form stays open. */ onKept(): void; existing?: Offering; onCancel?(): void }) {
   const { session } = useSession();
+  // Once the service itself is saved, the form edits that service: sending it again must neither
+  // add a second one nor change the version it was opened with.
+  const [kept, setKept] = useState<Offering>();
+  const existing = kept ?? given;
   const library = useResource<Page<MediaItem>>("/api/media", session!.account.id);
   const [kind, setKind] = useState<"product" | "service">(existing?.kind ?? "product");
   const [name, setName] = useState(existing?.name ?? "");
@@ -102,16 +106,20 @@ function OfferingForm({ onSaved, existing, onCancel }: { onSaved(offering: Offer
     const payload = JSON.stringify(value);
     if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
     setBusy(true); setIssue("");
+    const fees = async (offering: Offering, had: boolean) => {
+      if (isService) {
+        try { await saveBookingFees(offering.id, wantsBookings, had); }
+        catch (error) { setKept(offering); onKept(); setIssue(`${offering.name} is saved, but its booking fee is not: ${errorText(error)}`); return; }
+      }
+      onSaved(offering);
+    };
     try {
       if (existing) {
         const edited = await api<{ offering: Offering }>("/api/offerings/" + encodeURIComponent(existing.id), { method: "PATCH", csrfToken: session!.csrfToken, body: { version: existing.version, name: value.name, description: value.description, imageIds: value.imageIds, ...terms, ...(isService ? { homeVisits } : {}), ...(videoAllowed && videoId ? { videoId } : {}) } });
-        if (isService) await saveBookingFees(edited.offering.id, wantsBookings, Boolean(existingFees));
-        onSaved(edited.offering); return;
+        await fees(edited.offering, Boolean(existingFees)); return;
       }
       const result = await api<{ offering: Offering }>("/api/offerings", { method: "POST", csrfToken: session!.csrfToken, body: { ...value, clientRequestId: request.current.id } });
-      // A failed fee leaves the service saved; sending the form again reuses the same service.
-      if (isService) await saveBookingFees(result.offering.id, wantsBookings, false);
-      onSaved(result.offering);
+      await fees(result.offering, false);
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }

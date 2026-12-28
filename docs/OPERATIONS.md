@@ -473,6 +473,24 @@ has reached nobody for five minutes. `not_watching` also means that the rounds s
 Measured on 25 December 2026 with the real containers: a worker that was stopped was noticed after
 171 seconds. The message leaves in the same round.
 
+## Signed-in check of staging (M-197)
+
+`.github/workflows/staging-journeys.yml` signs two test members in on staging.matlao.com through the
+real AccessLobby, opens their pages and signs them out. It runs each day at about 06:40 UTC and by
+hand (best after a release). It buys, publishes and sends nothing. A failure opens one issue,
+"Staging journeys failed", and stops no release. **It is off until the four steps below are done.**
+
+1. In the repository's settings, make the environment `staging-journeys` and let only the branch
+   `main` use it. Do this first: GitHub makes a missing environment by itself, without protection.
+2. Make two ordinary accounts on AccessLobby's staging ([issue 377](https://github.com/WB-DevWorld/AccessLobby/issues/377)):
+   confirmed address, no two-step sign-in, no role, a different long password each, used nowhere else.
+3. Save them in that environment as the secrets `STAGING_BUYER_EMAIL`, `STAGING_BUYER_PASSWORD`,
+   `STAGING_SELLER_EMAIL` and `STAGING_SELLER_PASSWORD`. Never put them in a chat, an issue or a file.
+   Sign each one in once on staging, with an invite code if staging asks for one.
+4. Add the repository variable `STAGING_JOURNEYS` with the value `on`, and start the workflow by hand.
+
+To stop it, change the variable. If a password may have leaked, change it in AccessLobby and here.
+
 ## Metrics, error tracking and site analytics (M-125)
 
 All three are off until their setting is in the protected environment file; nothing in

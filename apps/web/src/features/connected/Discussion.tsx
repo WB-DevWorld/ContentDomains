@@ -1,7 +1,8 @@
 "use client";
+import { commentIsKept, keepComment, takeComment } from "./comment-draft";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { api, errorText } from "./api";
+import { ApiError, api, errorText } from "./api";
 import { orderComments, reportReasons, type Comment } from "./comment-model";
 import type { Page } from "./contracts";
 import { MentionPicker } from "./MentionPicker";
@@ -52,6 +53,15 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
   const editor = useRef<HTMLTextAreaElement>(null);
   const [posted, setPosted] = useState("");
   const [typing, setTyping] = useState<{ start: number; query: string } | null>(null);
+  // A comment refused because the session ended is kept in this tab until it can be posted.
+  const [kept, setKept] = useState(false);
+  const accountId = session?.account.id;
+  useEffect(() => {
+    if (!accountId) { setKept(commentIsKept(postId)); return; }
+    setKept(false);
+    const draft = takeComment<Comment>(postId, accountId);
+    if (draft) { setBody(current => current || draft.body); setReplyTo(current => current ?? draft.replyTo); }
+  }, [postId, accountId]);
   const seen = new Set<string>();
   const comments = orderComments([...(resource.data?.items ?? []), ...extra].filter(item => !seen.has(item.id) && Boolean(seen.add(item.id))));
   const nextCursor = cursor === undefined ? resource.data?.nextCursor : cursor;
@@ -90,8 +100,16 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
       setBody(""); setTyping(null); setReplyTo(null); request.current = null;
       window.dispatchEvent(new CustomEvent("matlao:comment", { detail: { scope: viewerScope(session), postId } }));
       resource.reload();
-    } catch (error) { setIssue(errorText(error)); }
+    } catch (error) {
+      setIssue(errorText(error));
+      if (error instanceof ApiError && error.status === 401) setKept(keepComment(postId, { account: session.account.id, body, replyTo }));
+    }
     finally { setBusy(false); }
+  }
+  /** The reload covers the first page only; a comment loaded after it is marked here. */
+  function markGone(id: string, status: string) {
+    setExtra(previous => previous.map(item => item.id === id ? { ...item, message: null, status } : item));
+    changed();
   }
   function changed() {
     if (session) window.dispatchEvent(new CustomEvent("matlao:comment", { detail: { scope: viewerScope(session), postId } }));
@@ -110,7 +128,7 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
             {session ? <button type="button" onClick={() => { setReplyTo(comment); setPosted(""); editor.current?.focus(); }}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></button>
               : status !== "loading" && <a href={signInPath(here)}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></a>}
             {session && comment.author.id !== session.account.id && <ReportMember kind="comment" id={comment.id} linkKey={linkKey} label="Report" title={"Report " + comment.author.displayName + "’s comment"} />}
-            {session && comment.author.id === session.account.id && <DeleteComment commentId={comment.id} onDeleted={changed} />}
+            {session && comment.author.id === session.account.id && <DeleteComment commentId={comment.id} onDeleted={() => markGone(comment.id, "deleted")} />}
             <ModerationPanel compact kind="comment" id={comment.id} onChanged={resource.reload} />
           </div>
         </>}
@@ -131,6 +149,7 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
       <div className="ma-compose-foot"><small>Be kind. Comments are public on public posts. Type @ to mention someone.</small><button className="ma-post-comment" type="submit" disabled={busy || !body.trim()}>{busy ? "Posting…" : replyTo ? "Post reply" : "Post comment"}</button></div>
       {issue ? <Problem message={issue} /> : <span className={posted ? "ma-social-feedback" : "ma-social-sr"} role="status" aria-live="polite">{posted}</span>}
     </form> : status !== "loading" && <>
+      {kept && <p className="ma-social-feedback" role="status">Your comment is not posted yet. Sign in and it will be here for you to send.</p>}
       <a className="ma-follow ct-comment-signin" href={signInPath(here)}>{replyTo ? "Sign in to reply" : "Sign in to comment"}</a>
       {status === "guest" && <GuestCreate to={here} />}
     </>}

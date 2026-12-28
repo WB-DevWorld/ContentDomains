@@ -1,4 +1,5 @@
 "use client";
+import { useEarlyText } from "./early-text";
 import { useId, useState } from "react";
 import Icon from "@/components/Icon";
 import { SHOP_SORTS, type ShopFilters } from "./shop-helpers";
@@ -16,6 +17,7 @@ type Props = {
 /** Search, categories, sorting and filters for the shelf, the same at every size (M-144). */
 export default function ShopFilterBar({ filters, refine, typed, categories, pool, count, busy, error, simple, partner, priceBands, onType, onSearch, change, onRefine, onClear }: Props) {
   const [open, setOpen] = useState(false);
+  const searchBox = useEarlyText(onType);
   const panel = useId();
   const facets = facetsOf(pool, filters.inStock);
   const chips: { label: string; remove(): void }[] = [
@@ -30,7 +32,7 @@ export default function ShopFilterBar({ filters, refine, typed, categories, pool
   return <div className="shp-find">
     <form className="shp-search" role="search" aria-label="Search the shop" onSubmit={event => { event.preventDefault(); onSearch(); }}>
       <Icon name="search" size={19} />
-      <input type="search" aria-label="Search the shop" value={typed} maxLength={80} placeholder="Search the shop: comb, satin, wig…" onChange={event => onType(event.target.value)} />
+      <input ref={searchBox} type="search" aria-label="Search the shop" value={typed} maxLength={80} placeholder="Search the shop: comb, satin, wig…" onChange={event => onType(event.target.value)} />
     </form>
     {categories.length > 1 && <div className="shp-chips" role="group" aria-label="Shop categories">
       {["All", ...categories].map(name => <button type="button" key={name} aria-pressed={filters.category === name} onClick={() => change({ category: name })}>{name}</button>)}

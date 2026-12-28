@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useEarlyText } from "./early-text";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import Icon from "@/components/Icon";
@@ -33,6 +34,7 @@ export function FirstScreen() {
   const router = useRouter();
   const [look, setLook] = useState("");
   const [area, setArea] = useState("");
+  const lookBox = useEarlyText(setLook), areaBox = useEarlyText(setArea);
   function search(event: FormEvent) {
     event.preventDefault();
     // One search of both, so that a place with nothing yet also shows what is nearby.
@@ -42,8 +44,8 @@ export function FirstScreen() {
     <h1 id="fs-promise">See a hairstyle you like. Find who does it near you.</h1>
     <p>Real work from the people who did it.</p>
     <form action="/explore/" method="get" role="search" aria-label="Find a hairstyle near you" onSubmit={search}>
-      <label>Hairstyle<input type="search" name="q" autoComplete="off" enterKeyHint="search" placeholder="Knotless braids" maxLength={80} value={look} onChange={event => setLook(event.target.value)} /></label>
-      <label>Area<input type="search" name="area" autoComplete="off" enterKeyHint="search" placeholder="Osu" maxLength={60} value={area} onChange={event => setArea(event.target.value)} /></label>
+      <label>Hairstyle<input ref={lookBox} type="search" name="q" autoComplete="off" enterKeyHint="search" placeholder="Knotless braids" maxLength={80} value={look} onChange={event => setLook(event.target.value)} /></label>
+      <label>Area<input ref={areaBox} type="search" name="area" autoComplete="off" enterKeyHint="search" placeholder="Osu" maxLength={60} value={area} onChange={event => setArea(event.target.value)} /></label>
       <button type="submit" className="ct-button"><Icon name="search" size={18} />Search</button>
     </form>
     <nav aria-label="Popular styles">{styles.map(style => <Link key={style} href={"/explore/?style=" + encodeURIComponent(style)}>{style}</Link>)}</nav>

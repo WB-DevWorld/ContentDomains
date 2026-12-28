@@ -116,8 +116,9 @@ function whole(value: unknown, label: string, max: number, min = 0): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) throw new BadRequestException(`${label} must be a whole number from ${min} to ${max}.`);
   return value;
 }
+/** A tolerance, because 19.99 * 100 is 1998.9999999999998 (M-196). */
 function money(value: unknown, label: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000 || Math.round(value * 100) !== value * 100) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000 || Math.abs(Math.round(value * 100) - value * 100) > 1e-6) {
     throw new BadRequestException(`${label} must be an amount from 0 to 1,000,000 with at most two decimals.`);
   }
   return value;

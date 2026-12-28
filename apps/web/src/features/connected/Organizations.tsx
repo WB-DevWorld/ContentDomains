@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { NumberBox } from "./number-box";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
@@ -196,7 +197,7 @@ function ExtraTeamSeats({ extra, onBought, onProblem }: { extra: ExtraSeats; onB
     </> : <form onSubmit={event => { event.preventDefault(); void pay(); }}>
       <h4 ref={heading} tabIndex={-1}>{form.keep ? `Keep ${seatCount(form.keep.seats)} for longer` : "Add extra seats"}</h4>
       <div className="ct-inline-fields">
-        {!form.keep && <label className="ct-field">How many seats<input type="number" inputMode="numeric" min={1} max={extra.maximum} value={form.seats} onChange={event => change({ seats: event.target.value })} /></label>}
+        {!form.keep && <label className="ct-field">How many seats<NumberBox min={1} max={extra.maximum} value={form.seats} onText={value => change({ seats: value })} /></label>}
         <label className="ct-field">For how long<select value={form.months} onChange={event => change({ months: Number(event.target.value) })}>{extra.terms.map(term => <option key={term} value={term}>{term === 1 ? "1 month" : `${term} months`}</option>)}</select></label>
       </div>
       {!valid ? <p className="ct-field-note">Choose 1 to {extra.maximum} seats.</p> : <p><strong>{money(total)}</strong> from your organisation’s wallet, which has {money(extra.balanceMinor)}.</p>}

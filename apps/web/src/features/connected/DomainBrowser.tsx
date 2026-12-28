@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEarlyText } from "./early-text";
 import { useState, useSyncExternalStore, type CSSProperties } from "react";
 import Icon from "@/components/Icon";
 import {
@@ -58,6 +59,7 @@ export function ConnectedDomains() {
   );
   const shortlist = normalizeDomainShortlist(raw);
   const [query, setQuery] = useState("");
+  const searchBox = useEarlyText(setQuery);
   const [family, setFamily] = useState<DomainFamily | "All fields">("All fields");
   const [savedOnly, setSavedOnly] = useState(false);
   const [message, setMessage] = useState("");
@@ -95,7 +97,7 @@ export function ConnectedDomains() {
       </header>
       <section className="md-field-section" id="fields" aria-labelledby="fields-heading">
         <div className="md-fields-heading"><div><p className="md-kicker">Find your next idea</p><h2 id="fields-heading">Fields of inspiration</h2></div><button type="button" className={"md-shortlist-toggle" + (savedOnly ? " selected" : "")} aria-pressed={savedOnly} onClick={() => setSavedOnly(!savedOnly)}><Icon name="saved" size={18} fill={savedOnly} />Your shortlist <span>{shortlist.length}</span></button></div>
-        <div className="md-search-wrap"><Icon name="search" size={20} /><label className="md-visually-hidden" htmlFor="domain-query">Search fields, occasions and ideas</label><input id="domain-query" type="search" placeholder="Try kente, funeral, room ideas or a gaming setup" value={query} onChange={event => setQuery(event.target.value)} />{query && <button type="button" aria-label="Clear field search" onClick={() => setQuery("")}><Icon name="x" size={18} /></button>}</div>
+        <div className="md-search-wrap"><Icon name="search" size={20} /><label className="md-visually-hidden" htmlFor="domain-query">Search fields, occasions and ideas</label><input ref={searchBox} id="domain-query" type="search" placeholder="Try kente, funeral, room ideas or a gaming setup" value={query} onChange={event => setQuery(event.target.value)} />{query && <button type="button" aria-label="Clear field search" onClick={() => setQuery("")}><Icon name="x" size={18} /></button>}</div>
         <div className="md-family-filters" aria-label="Filter fields by family">{(["All fields", ...domainFamilies] as const).map(item => <button type="button" key={item} onClick={() => setFamily(item)} aria-pressed={family === item} className={family === item ? "selected" : ""}>{item}</button>)}</div>
         <div className="md-results-note"><p role="status">{matches.length} {matches.length === 1 ? "field" : "fields"}{savedOnly ? " in your shortlist" : " to explore"}{query.trim() ? " matching “" + query.trim() + "”" : ""}</p><span>Your shortlist is kept on this device only.</span></div>
         {temporary && <p className="md-storage-notice" role="status">{storageNote || "Storage is unavailable. Your shortlist will last for this visit."}</p>}

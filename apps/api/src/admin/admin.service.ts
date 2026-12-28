@@ -8,7 +8,7 @@ import type { ActingAccount } from '../content/content.service.js';
 import { ContentValidationError, minimumNarrationSeconds, mayKeepNarrationPrivate, parseDisplayName } from '../content/content.policy.js';
 import { applyChange, CURATED_DEFAULT_PLAN, curatedSettings, openRequest, planInput, staffRoles } from './staff-requests.js';
 import { parseReview, record, refuseOwnCase, reviewId, reviewText, reviewVersion } from './admin.policy.js';
-import { MODERATION_REASONS, MODERATION_TARGETS, OWNER_NOTICE, TARGETS, nextStatus, parseModeration, reasonLabel, type ModerationTarget } from './moderation.policy.js';
+import { MODERATION_REASONS, MODERATION_TARGETS, OWNER_NOTICE, TARGETS, memberReasonLabel, nextStatus, parseModeration, reasonLabel, type ModerationTarget } from './moderation.policy.js';
 import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
 import { cleanKeywords } from '../enrichment/prompt.js';
 import { articleSuggestions, type ProviderLimit, type WorkerStatus } from './article-health.js';
@@ -374,7 +374,7 @@ export class AdminService {
       }
       if (kind === 'message') await client.query("UPDATE message_reports SET status='resolved' WHERE message_id=$1 AND status='pending'", [id]);
       if (kind === 'comment' || kind === 'profile') await this.closeMemberReports(client, account, kind, id);
-      const reason = reasonLabel(input.reason);
+      const reason = memberReasonLabel(input.reason);
       const message = input.note ? `${reason}. ${input.note}` : reason;
       if (kind === 'post' && ['hide', 'return_to_draft', 'delete'].includes(input.action)) {
         await client.query('UPDATE posts SET processing_message=$2 WHERE id=$1', [id, message]);
@@ -867,7 +867,7 @@ export class AdminService {
           "SELECT id FROM places WHERE country_code=$1 AND split_part(name_keys,'|',2)=$2 AND lower(coalesce(parent_name,''))=lower($3) AND status='approved' AND is_fine AND id<>coalesce($4::uuid,'00000000-0000-0000-0000-000000000000') LIMIT 1",
           [request.country_code, placeKey(name), parentName, provisional],
         );
-        if (duplicate.rows.length) throw new ConflictException('A matching locality already exists. Review it and use existingPlaceId to merge this request.');
+        if (duplicate.rows.length) throw new ConflictException('A matching locality already exists. Find it under “Same as a place we have” to merge this request.');
         if (provisional) {
           // Approve the provisional place itself, so posts already using it keep their place.
           placeId = provisional;

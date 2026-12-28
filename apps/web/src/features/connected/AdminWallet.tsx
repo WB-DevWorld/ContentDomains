@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
+import { SavedNote } from "./saved-note";
 import { useResource } from "./resource";
 import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
@@ -71,8 +72,7 @@ function AdminWalletContent() {
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Wallet</h1>
       <p>Member credit for plans and promotions. It cannot be withdrawn, sent to others or spent in the shop, and it is not refunded. Balances are money Matlao owes as service; count income when it is spent.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
-    {receipt && <p className="mb-notice" role="status">{receipt}</p>}
+    <SavedNote issue={issue} receipt={receipt} />
 
     <section className="ap-section"><h2>Balances</h2>
       <dl className="ap-facts"><div><dt>Top-ups</dt><dd>{view.topUp.simulated ? "Simulated (staging only)" : view.topUp.reason ?? `Open (${view.topUp.mode})`}</dd></div></dl>

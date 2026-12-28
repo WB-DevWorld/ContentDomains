@@ -88,7 +88,7 @@ function Message({ item, mailReady, onChange }: { item: Item; mailReady: boolean
   async function save(status: string) {
     if (!session || busy) return;
     setBusy(status); setIssue("");
-    try { await api(`/api/admin/contact/${item.id}`, { method: "PUT", csrfToken: session.csrfToken, body: { status, reply: reply.trim() || undefined } }); onChange(); }
+    try { await api(`/api/admin/contact/${item.id}`, { method: "PUT", csrfToken: session.csrfToken, body: { status, reply: reply.trim() || undefined, seenHandledAt: item.answeredAt ?? null } }); onChange(); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(""); }
   }

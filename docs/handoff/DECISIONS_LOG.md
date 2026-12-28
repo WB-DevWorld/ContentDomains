@@ -2683,3 +2683,27 @@ The owner asked for everything that does not need them to be finished. These are
 - **Contact** sorted by plan only. This **narrows the owner's rule of 21 December** ("the higher the plans the faster the response should be"): a waiting message under "Safety, or someone breaking the rules" now comes before every plan, the oldest first. All other messages keep the owner's order. "Oldest first" stays exactly that.
 - **Bookings:** a refund that Paystack could not pay out was marked for staff but missing from "Needs a decision". One rule in the server now says which bookings wait, for the page and for the count.
 - **Not in it:** no notice is sent to staff about a new message. Shop staff still cannot open Contact; that changes a permission and is asked of the owner separately.
+
+## M-196 · 28 December 2026 · What people type and what they saw are never changed without a word
+
+**Authority:** the owner's launch mandate of 28 December 2026: try the signed-in journeys, repair what is wrong and test the important ones by machine. How is the agent's choice and open to change. Owner path (`apps/api/src/admin/`, one sentence in `promotions/`, one check in `billing/plan-settings.ts`, one workflow): needs the owner's yes on the final commit. No migration.
+
+- **One box for numbers.** The browser's own number field drops "12,50" or reads it as another number, and hands the page an empty value without saying so. `NumberBox` is a text box with the number keyboard. It keeps what was typed, says under the box what is wrong, and the form does not save until it is right. A comma only separates thousands: "1,250" is 1250, and "12,50" is refused with "Use a point: 12.50" (as in M-188). A number that starts with 0 has no thousands, so "0,065" is refused too. New pages use it instead of `type="number"`.
+- **A request is approved only for the state it was made in.** A staff request for a plan keeps the plan the account had. If that has changed, approving is refused (409) and staff decline and ask again. Before, an old request could replace a plan the member had just paid for.
+- **A member is told when staff change their plan,** with the old and the new plan and where to ask. The staff reason stays with staff.
+- **Contact messages act once.** The form sends its own id, which becomes the message's id, so a second press returns the first reference. An answer by staff carries the state they saw, and the second of two answers is refused.
+- **An unsent comment belongs to its writer.** It is kept in the tab when the sign-in has ended, goes back only to the same account, with the reply it was, and is cleared by signing out (as EA-184).
+- **Found by the independent review of the first version and repaired:** the daily-limit wording did not get through the API's error filter; "0,065" was read as 65; the kept comment was not tied to its writer; an unreadable price in a box that had gone away stopped the save. An older fault went with it: the plan and Data & Intelligence settings refused 19.99 as having more than two decimals.
+- **Safari's engine is tried by machine, outside the required checks.** The same journeys run in WebKit when a journey changes, each Monday and by hand. It is not required yet, because nobody knows how steady it is; making it required is a later choice.
+- **Considered and not chosen:** letting "12,50" mean 12.5 (the same text means 1250 to others, and money must not be guessed), and closing old requests by themselves (a request that vanishes needs explaining too).
+
+## M-197 · 28 December 2026 · Two test members sign in on staging by themselves
+
+**Authority:** the owner's launch mandate of 28 December 2026 asks for signed-in checks on staging after each release. Agreed with AccessLobby on 25 December (their issue 377), then planned for after the opening; the mandate brings it forward. The accounts are the owner's to make: nobody has made one.
+
+- **Decision.** A workflow of its own signs a buyer and a seller in through AccessLobby's real form, opens the pages each needs and signs out. It fails on a page error, a server error, a problem message, a sideways scroll, or a sign-in that does not come back.
+- **Ordinary members, no staff right,** and it writes nothing: staging keeps no test rubbish, and a leaked password opens nothing of worth.
+- **Passwords** live in a GitHub environment that only `main` may use, so no pull request can read them. No trace, picture or page is kept, and an error in the sign-in form is replaced by one that does not repeat what was typed. The same goes for the question whether somebody is signed in: Playwright's error would print the sign-in cookie (found by the independent review).
+- **Off until it is set up.** The repository variable `STAGING_JOURNEYS` starts it. Without that guard GitHub would make the environment by itself, unprotected.
+- **It tells, it does not stop.** Release scripts from before M-172 count every finished run on `main`'s newest commit, and production may still have one. So a failure of this check, or of the weekly Safari run, opens one issue and the check itself leaves the run green.
+- **Not chosen:** a sign-in without a password for tests (M-176), and running the full journeys on staging, which write to the database directly.

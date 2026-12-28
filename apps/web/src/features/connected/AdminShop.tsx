@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
+import { SavedNote } from "./saved-note";
+import { NumberBox, numbersReady } from "./number-box";
 import { useResource } from "./resource";
 import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
@@ -91,6 +93,7 @@ function SettingsForm() {
     finally { setBusy(false); }
   }
   function save() {
+    if (!numbersReady()) return;
     const d = draft!;
     const countries = Object.fromEntries(String(d.countries).split("\n").map(line => line.split("=")).filter(parts => parts.length === 2).map(([code, name]) => [code.trim().toUpperCase(), name.trim()]));
     // M-073: a link keeps its id (and image, active flag) while its address stays the same,
@@ -114,12 +117,12 @@ function SettingsForm() {
     }, "Shop settings saved.");
   }
   const field = (key: string, label: string, hint?: string) => <label className="ct-field">{label}<input value={String(draft[key])} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />{hint && <small className="ap-hint">{hint}</small>}</label>;
+  const number = (key: string, label: string, max: number, hint: string) => <label className="ct-field">{label}<NumberBox max={max} value={String(draft[key])} onText={value => setDraft({ ...draft, [key]: value })} /><small className="ap-hint">{hint}</small></label>;
   const toggle = (key: string, label: string) => <label className="ap-switch"><input type="checkbox" checked={draft[key] === true} onChange={event => setDraft({ ...draft, [key]: event.target.checked })} /> {label}</label>;
 
   return <div className="ap-page">
     <p className="ap-hint">Changes need you to confirm it’s you and are recorded under your name. Products, prices and stock come from the connected stores.</p>
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
-    {receipt && <p className="mb-notice" role="status">{receipt}</p>}
+    <SavedNote issue={issue} receipt={receipt} />
 
     <section className="ap-section"><h2>Catalogue</h2>
       <dl className="ap-facts">
@@ -145,7 +148,7 @@ function SettingsForm() {
       {toggle("dollarsEnabled", "Let shoppers see prices in US dollars, and name the seller")}
       <small className="ap-hint">For testing. Shoppers can look in dollars, but can only buy in cedis for now.</small>
       {toggle("pickupEnabled", "Offer pickup")}
-      <div className="ap-rules">{field("pickupDesk", "Pickup desk")}{field("quoteValidityHours", "Delivery quote valid for (hours)", "1 to 720. After it the member asks again, picks up or cancels for a full refund.")}{field("feedGroupEvery", "Feed product group after every … posts", "4 to 50, or 0 to show no group in the feed.")}</div>
+      <div className="ap-rules">{field("pickupDesk", "Pickup desk")}{number("quoteValidityHours", "Delivery quote valid for (hours)", 720, "1 to 720. After it the member asks again, picks up or cancels for a full refund.")}{number("feedGroupEvery", "Feed product group after every … posts", 50, "4 to 50, or 0 to show no group in the feed.")}</div>
       <label className="ct-field">Delivery areas (one per line)<textarea rows={6} value={String(draft.deliveryAreas)} onChange={event => setDraft({ ...draft, deliveryAreas: event.target.value })} /><small className="ap-hint">Where connected stores deliver in Greater Accra. Members choose from this list. Sending to a bus station takes any town. Leave the list empty to offer pickup only. Delivery prices are set in Medusa.</small></label>
       <label className="ct-field">Shopping countries (one per line, CODE=Name)<textarea rows={3} value={String(draft.countries)} onChange={event => setDraft({ ...draft, countries: event.target.value })} /></label>
     </section>

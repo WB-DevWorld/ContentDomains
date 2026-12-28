@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
+import { SavedNote } from "./saved-note";
+import { NumberBox, numbersReady } from "./number-box";
 import { useResource } from "./resource";
 import { useAdminSummary } from "./AdminNav";
 import { hasDuty } from "./admin-sections";
@@ -87,12 +89,13 @@ function Content() {
     finally { setBusy(false); }
   }
   function save() {
+    if (!numbersReady()) return;
     const body: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(draft!)) {
       if (typeof v === "boolean") body[k] = v;
       else if (k === "currency" || k === "paystackFeeBearer" || PLAN_KEYS.includes(k)) body[k] = v.trim();
       else if (k === "publicHolidays") body[k] = v.split("\n").map(line => line.trim()).filter(Boolean).map(line => ({ date: line.slice(0, 10), name: line.slice(10).trim() }));
-      else if (MONEY_KEYS.includes(k)) { const m = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(v.trim()); if (!m) { setIssue("Enter amounts as plain numbers, for example 5.00."); return; } body[k] = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")); }
+      else if (MONEY_KEYS.includes(k)) body[k] = Math.round(Number(v) * 100);
       else body[k] = Number(v);
     }
     void run("/api/admin/bookings/settings", "PUT", body, "Booking settings saved.");
@@ -104,8 +107,7 @@ function Content() {
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Bookings</h1>
       <p>Clients prepay each seller’s booking fee through Paystack, straight to the seller’s subaccount. Matlao’s new-client fee is taken in the same payment. Refunded only when the seller declines, cancels or doesn’t show.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
-    {receipt && <p className="mb-notice" role="status">{receipt}</p>}
+    <SavedNote issue={issue} receipt={receipt} />
     <section className="ap-section"><h2>Summary</h2>
       <dl className="ap-facts"><div><dt>Payments</dt><dd>{view.simulated ? "Simulated (staging only)" : view.paymentsClosed ?? "Open"}</dd></div><div><dt>Sellers with a payout account</dt><dd>{view.sellers}</dd></div></dl>
       {view.totals.length === 0 ? <p className="ct-muted">No paid bookings yet.</p> : <div className="ct-admin-table-wrap"><table className="ct-admin-table">
@@ -144,7 +146,8 @@ function Content() {
         <label className="ap-switch"><input type="checkbox" checked={draft.enabled === true} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} /> Bookings on</label>
         <label className="ap-switch"><input type="checkbox" checked={draft.homeMustExceedSalon === true} onChange={e => setDraft({ ...draft, homeMustExceedSalon: e.target.checked })} /> Home service fee must be higher than the salon fee (owner rule)</label>
         <div className="ap-grid">
-          {FIELDS.map(([key, label, hint]) => <label className="ct-field" key={key}>{label}<input value={String(draft[key] ?? "")} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />{hint && <small className="ap-hint">{hint}</small>}</label>)}
+          {FIELDS.map(([key, label, hint]) => <label className="ct-field" key={key}>{label}{key === "currency" ? <input value={String(draft[key] ?? "")} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />
+            : <NumberBox decimals={MONEY_KEYS.includes(key) ? 2 : 0} value={String(draft[key] ?? "")} onText={value => setDraft({ ...draft, [key]: value })} />}{hint && <small className="ap-hint">{hint}</small>}</label>)}
           <label className="ct-field">Who pays Paystack’s charge<select value={String(draft.paystackFeeBearer)} onChange={e => setDraft({ ...draft, paystackFeeBearer: e.target.value })}><option value="subaccount">The seller</option><option value="account">Matlao</option></select></label>
           <label className="ct-field">Several clients at once, from plan<select value={String(draft.capacityFromPlan)} onChange={e => setDraft({ ...draft, capacityFromPlan: e.target.value })}>{PLANS.map(plan => <option key={plan}>{plan}</option>)}</select><small className="ap-hint">Owner rule: above Plus, so Pro.</small></label>
           <label className="ct-field">Opening hours and days off, from plan<select value={String(draft.hoursFromPlan)} onChange={e => setDraft({ ...draft, hoursFromPlan: e.target.value })}>{PLANS.map(plan => <option key={plan}>{plan}</option>)}</select><small className="ap-hint">Owner rule: Plus.</small></label>

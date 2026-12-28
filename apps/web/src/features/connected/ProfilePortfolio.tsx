@@ -70,18 +70,18 @@ function WorkCover({ post }: { post: Post }) {
   return <span className="ct-work-fallback">No photo yet.</span>;
 }
 
-export function CollectionPostGrid({ posts }: { posts: Post[] }) {
+export function CollectionPostGrid({ posts, linkKey }: { posts: Post[]; /** The key of the private link the collection was opened with. */ linkKey?: string }) {
   return <div className="ct-collection-posts">
     {posts.map((post) => {
       const title = post.caption || post.collection?.name || "Post";
       return <article key={post.id} className="ct-work">
-        <Link className="ct-work-link" href={postPath(post)}>
+        <Link className="ct-work-link" href={postPath(post, linkKey)}>
           <div className="ct-work-img"><WorkCover post={post} /></div>
           <h3>{title}</h3>
           {post.place?.name && <small>{post.place.name}</small>}
           <small>Published by {post.author.displayName}</small>
         </Link>
-        <PostActions post={post} />
+        <PostActions post={post} linkKey={linkKey} />
       </article>;
     })}
   </div>;

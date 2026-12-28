@@ -339,6 +339,18 @@ Numbers are never reused. New lessons are added at the end of the main list.
 - *What happened:* on 27 December GitHub refused our API requests for at least 15 minutes: the limit counts for the account, and the sessions of all projects share it. Its own page still showed requests left. `git fetch` kept working, so the lesson files could be read. Why the limit was reached is not known.
 - *Do this:* use `git fetch` for reading files and history, keep the API for issues and pull requests, and never ask it in a loop.
 
+### L-54
+
+**Between asking and approving, the world moves. Check again at the moment of the change.**
+- *What happened:* a staff request to change a member's plan could wait for days. The member paid for another plan meanwhile, and approving the old request replaced it. The same shape was found twice more: two colleagues answering one message, and a form sent again after a lost answer (M-196).
+- *Do this:* store with a request what it was asked about, compare it under the lock when it is carried out, and refuse with a sentence that says what changed. Give every form its own id, so that sending twice is one message.
+
+### L-55
+
+**The browser's number field hides what people type.**
+- *What happened:* staff and sellers type "12,50". A `type="number"` field shows it, yet hands the page nothing or 1250, depending on the browser. So a price or a limit was saved that nobody typed. An earlier repair covered only the two price fields where it was first seen; the same fault stood on 17 more files (M-188, M-196).
+- *Do this:* use a text box with the number keyboard and check the text yourself. When a fault comes from a kind of field, search for that kind everywhere in the same change.
+
 ## Lessons thread by thread
 
 What each thread set out to do, the main difficulty, and the advice that follows. How fully each was read is in the [coverage table](README.md#threads). The last column names the main lesson it supports.

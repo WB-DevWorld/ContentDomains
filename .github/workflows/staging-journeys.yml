@@ -1,0 +1,59 @@
+name: Staging journeys
+# Two test members sign in on staging through the real AccessLobby, open their pages and sign out
+# (M-197, TD-11). Each day and by hand, best after a release. The passwords live in the protected
+# environment `staging-journeys`, which only main may use; docs/OPERATIONS.md says how to set it up.
+# Until the repository variable STAGING_JOURNEYS is "on", nothing here runs.
+on:
+  schedule:
+    - cron: '40 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: staging-journeys
+  cancel-in-progress: false
+jobs:
+  look:
+    if: github.repository == 'WB-DevWorld/ContentDomains' && github.ref == 'refs/heads/main' && vars.STAGING_JOURNEYS == 'on'
+    runs-on: ubuntu-24.04
+    environment: staging-journeys
+    timeout-minutes: 12
+    outputs:
+      result: ${{ steps.journeys.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --filter @matlao/journeys
+      - run: pnpm --filter @matlao/journeys exec playwright install --with-deps --only-shell chromium
+      - name: Sign in, open the pages, sign out
+        id: journeys
+        # It hangs on main's newest commit: a failure is told below and stops no release.
+        continue-on-error: true
+        run: pnpm --filter @matlao/journeys test:staging
+        env:
+          STAGING_BUYER_EMAIL: ${{ secrets.STAGING_BUYER_EMAIL }}
+          STAGING_BUYER_PASSWORD: ${{ secrets.STAGING_BUYER_PASSWORD }}
+          STAGING_SELLER_EMAIL: ${{ secrets.STAGING_SELLER_EMAIL }}
+          STAGING_SELLER_PASSWORD: ${{ secrets.STAGING_SELLER_PASSWORD }}
+  tell:
+    name: Open an issue when it fails
+    needs: look
+    if: always() && (needs.look.result == 'failure' || needs.look.outputs.result == 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    steps:
+      - name: One open issue at a time
+        run: |
+          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '[.[]|select(.title==env.TITLE)]|length')
+          [ "$open" != 0 ] || gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$TITLE" -f body="See $RUN_URL. Close this when a run passes again."
+        env:
+          TITLE: Staging journeys failed
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

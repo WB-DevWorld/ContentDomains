@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useEarlyText } from "./early-text";
 import { useEffect, useState } from "react";
 import type { PublicPerson, PublicProfile } from "./contracts";
 import { MorePosts, usePages } from "./post-pages";
@@ -53,6 +54,7 @@ export function ConnectedPeople() {
   const [query, setQuery] = useState("");
   const [areaDraft, setAreaDraft] = useState("");
   const [area, setArea] = useState("");
+  const nameBox = useEarlyText(setDraft), areaBox = useEarlyText(setAreaDraft);
   const [style, setStyle] = useState("");
   const [kind, setKind] = useState("");
   useEffect(() => { const timer = setTimeout(() => setQuery(draft.trim()), 300); return () => clearTimeout(timer); }, [draft]);
@@ -78,8 +80,8 @@ export function ConnectedPeople() {
         : "New people can follow you."}</p>
     </div>}
     <div className="cc-toolbar">
-      <label className="cc-search"><span className="sf-sr">Search people by name</span><input type="search" placeholder="Search people by name" value={draft} onChange={event => setDraft(event.target.value)} /></label>
-      <label className="cc-search cc-area"><span className="sf-sr">Area or town</span><input type="search" placeholder="Area or town" value={areaDraft} onChange={event => setAreaDraft(event.target.value)} autoComplete="address-level2" /></label>
+      <label className="cc-search"><span className="sf-sr">Search people by name</span><input ref={nameBox} type="search" placeholder="Search people by name" value={draft} onChange={event => setDraft(event.target.value)} /></label>
+      <label className="cc-search cc-area"><span className="sf-sr">Area or town</span><input ref={areaBox} type="search" placeholder="Area or town" value={areaDraft} onChange={event => setAreaDraft(event.target.value)} autoComplete="address-level2" /></label>
       <div className="cc-chips" role="group" aria-label="Kind of account">
         {KINDS.map(([value, label]) => <button type="button" className="cc-pill" aria-pressed={kind === value} key={label} onClick={() => setKind(value)}>{label}</button>)}
       </div>

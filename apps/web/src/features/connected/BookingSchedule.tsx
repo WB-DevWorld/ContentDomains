@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { NumberBox } from "./number-box";
 import { api, errorText } from "./api";
 import { WEEKDAYS, MONDAY_FIRST, planList, lengthText, clientsTogether, hoursLines, dayText, daysText, type CapacityInfo, type CapacityDraft, type DayView, type ScheduleInfo } from "./booking-words";
 import { useSession } from "./session";
@@ -14,7 +15,7 @@ import "./bookings.css";
 export function CapacityFields({ info, draft, onChange, minutes }: { info: CapacityInfo; draft: CapacityDraft; onChange(draft: CapacityDraft): void; minutes: number | null }) {
   const together = clientsTogether(draft);
   const number = (key: keyof CapacityDraft, label: string, hint: string) => <label className="ct-field">{label}
-    <input type="number" inputMode="numeric" min={1} max={info.maximum} step={1} required value={draft[key]} onChange={event => onChange({ ...draft, [key]: event.target.value })} />
+    <NumberBox min={1} max={info.maximum} required value={draft[key]} onText={value => onChange({ ...draft, [key]: value })} />
     <small className="bk-amount">{hint}</small></label>;
   return <div className="bk-capacity">
     <p className="ct-field-note">{minutes ? `Each booking holds ${lengthText(minutes)}, the time you set for this service.` : `Each booking holds ${lengthText(info.defaultMinutes)}, because this service has no time set.`} {info.allowed

@@ -1,3 +1,4 @@
+import { clearComments } from "./comment-draft.ts";
 import { clearDelivery } from "./delivery-draft.ts";
 import { isMarkOf, markOf } from "./member-mark.ts";
 import { clearProgress } from "./promote-plan.ts";
@@ -44,7 +45,7 @@ const tabMark = () => { try { return sessionStorage.getItem(TAB); } catch { retu
 function setTabMark(mark: string | null) {
   try { if (mark) sessionStorage.setItem(TAB, mark); else sessionStorage.removeItem(TAB); } catch { try { sessionStorage.removeItem(TAB); } catch { /* no storage */ } }
 }
-function clearTab() { clearDrafts(); clearDelivery(); }
+function clearTab() { clearDrafts(); clearDelivery(); clearComments(); }
 
 /** The server confirmed who is signed in. `person` is the member, whichever of their accounts they act for. */
 export function memberHere(person: string) {
