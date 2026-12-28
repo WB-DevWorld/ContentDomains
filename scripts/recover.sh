@@ -43,11 +43,13 @@ finish() {
 }
 trap finish EXIT
 stop() { echo "$*" >&2; exit 1; }
-# pg_restore repeats the row it stopped at, so only the table and the line may pass: the output ends
-# in a log, and the row is a member's.
+# pg_restore repeats the row it stopped at, so only fixed words, the table and the line may pass: the
+# output ends in a log, and the row is a member's. A row can hold line breaks and imitate a message,
+# so never let free text through here.
 restore_words() {
-  local said; said="$(grep -oE '^pg_restore: error: (COPY failed for table "[A-Za-z0-9_]+"|input file [a-z -]+|could not [a-z ]+)|^CONTEXT: +COPY [A-Za-z0-9_]+, line [0-9]+' || true)"
-  [ -z "$said" ] || printf '%s\n' "$said" >&2
+  local all said; all="$(cat)"; [ -n "$all" ] || return 0
+  said="$(grep -oE '^pg_restore: error: (COPY failed for table "[A-Za-z0-9_]+"|could not (execute query|read from input file|open input file)|input file does not appear to be a valid archive|input file is too short|unsupported version)|^CONTEXT: +COPY [A-Za-z0-9_]+, line [0-9]+' <<< "$all" || true)"
+  printf '%s\n' "${said:-The restore said something that is kept back here, because it can hold a member's details.}" >&2
 }
 [ -r "$env_file" ] || stop "Give --env-file, the protected environment file."
 [[ "$project" =~ ^[a-z0-9][a-z0-9_-]{2,60}$ ]] || stop "Give --project (production: matlao-prod, staging: matlao)."

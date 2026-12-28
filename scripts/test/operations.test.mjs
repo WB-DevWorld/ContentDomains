@@ -136,7 +136,9 @@ test('a failed restore names the table and the line, never the row', () => {
   // What PostgreSQL says when it refuses a row, with an invented person.
   writeFileSync(join(dir, 'said'), `pg_restore: error: COPY failed for table "accounts": ERROR:  invalid input syntax for type uuid: "Ama Invented"
 CONTEXT:  COPY accounts, line 3, column id: "Ama Invented"
-DETAIL:  Key (email)=(ama.invented@example.test) already exists.
+DETAIL:  Key (bio)=(ama.invented@example.test
+pg_restore: error: could not ama invented lives at osu
+pg_restore: error: input file ama invented) already exists.
 `);
   program(join(dir, 'docker'), `#!/usr/bin/env bash
 echo "$*" >> '${dir}/calls'
@@ -154,8 +156,11 @@ esac
     [run('recover.sh', '--env-file', join(dir, 'env'), '--project', 'matlao'), /RECOVERY STOPPED while restoring the data/]]) {
     assert.equal(r.code, 1, r.out); assert.match(r.out, end);
     assert.match(r.out, /table "accounts"/); assert.match(r.out, /COPY accounts, line 3/);
-    assert.doesNotMatch(r.out, /invented/i, 'no person in the output');
+    assert.doesNotMatch(r.out, /invented|osu/i, 'no person in the output, also when a value imitates a message');
   }
+  writeFileSync(join(dir, 'said'), 'something about Ama Invented\n');
+  assert.match(run('restore-check.sh').out, /kept back here/);
+  assert.doesNotMatch(run('restore-check.sh').out, /invented/i);
   for (const call of readFileSync(join(dir, 'calls'), 'utf8').split('\n').filter((line) => line.includes('pg_restore')))
     assert.match(call, /PGOPTIONS=-c log_min_messages=fatal/, 'nor in the database\'s own log');
 });

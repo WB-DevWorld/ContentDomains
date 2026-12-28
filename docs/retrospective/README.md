@@ -97,4 +97,4 @@ Threads are working conversations inside the private project, so they are named 
 | 3 | 25 December 2026, `d1c8eb2` | L-35 to L-42, TD-75 to TD-77, history section 23, corrected sign-in and order statements, and the first [lessons from other teams](FROM_OTHER_TEAMS.md) |
 | 4 | 26 December 2026, `c71f034` on main and release 6 (`dbdf61a`) | L-43 to L-50, history section 24, TD-81 and TD-82 found through other teams' lessons and repaired (M-188), 13 more lessons checked, and what others took from us |
 | 5 | 27 December 2026, `d4d79da` | L-51 to L-53, nine more lessons checked, one fault found through AccessLobby and repaired (M-175 addendum) |
-| 6 | 28 December 2026, `280e4e8` | L-56 to L-58, seven more lessons checked, two faults found through DonLoft and AccessLobby and repaired (M-172 addendum). L-54 and L-55 come with release 8 |
+| 6 | 28 December 2026, `280e4e8` | L-56 to L-58, seven more lessons checked, two faults found through DonLoft and AccessLobby and repaired (M-172 addendum), TD-84. L-54 and L-55 come with release 8 |

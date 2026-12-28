@@ -349,7 +349,8 @@ Numbers are never reused. New lessons are added at the end of the main list.
 
 **Make a restore fail with invented people, and search every log for one of them.**
 - *What happened:* PostgreSQL repeats the row it refuses. AccessLobby warned everybody, and it was true here: our two restore scripts passed the message on, although one of them promised to print counts only. A failed migration could do the same. In four trials with invented rows, three showed a person on the screen and three in the server's own log (M-172 addendum).
-- *Do this:* let the table and the line through, never the message. Run the restore with `PGOPTIONS='-c log_min_messages=fatal'` for the server's log. In a Node program, take `detail` and `where` out of a database error before it is printed.
+- *Then the review found a hole:* a row can hold a line break, so a text can imitate an allowed message. Only fixed words pass now.
+- *Do this:* let the table and the line through, never free text. Run the restore with `PGOPTIONS='-c log_min_messages=fatal'` for the server's log. In a Node program, take `detail` and `where` out of a database error before it is printed.
 
 ### L-58
 

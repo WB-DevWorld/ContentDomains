@@ -78,6 +78,7 @@ These are gaps in evidence. The code may be right.
 | TD-51 | New tables must be added by hand to account deletion and download | Missed data | A test that lists every such table (L-16) | Now |
 | TD-53 | Built (M-177): the text of deleted accounts, posts, comments, collections and files is erased, also for earlier deletions. Left: names and emails inside `audit_events`, which the app may not change by design | Staff audit records can hold a name or email | A lawyer says how long audit records are needed | After legal advice |
 | TD-52 | No rule for how long original uploads are kept, and the storage clean-up for downgraded plans only records | Cost and privacy | The owner's rule, then a job with a dry run | Later |
+| TD-84 | The database's own log keeps a row that PostgreSQL refuses, and its statement (shown on a local copy, 28 December). Restores are quiet since M-172's addendum of that day | A member's details can stand in a log on the server | Look at the setting `log_error_verbosity` and at how long the log is kept, on both servers | Next |
 
 ## Conflicts found in the notes
 
