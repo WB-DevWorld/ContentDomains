@@ -713,6 +713,9 @@ test('the number that was asked for again holds through an outage, a change of m
   await start(5); await again(5); await rounds(); for (const l of book.values()) if (l.status === 'on_order') l.status = 'closed';
   await want(ama, 2, { forBusiness: true }); await rounds(); await want(ama, 50, { forBusiness: true }); await rounds();
   assert.equal([...book.values()].filter((l) => l.status === 'on_order').length, 0, 'purchasing said no');
+  await start(6); await again(6); await rounds(); for (const l of book.values()) l.frozen = true;
+  await want(ama, 2, { forBusiness: true }); await rounds(); for (const l of book.values()) if (l.status === 'on_order') l.status = 'arrived';
+  await rounds(); await want(ama, 50, { forBusiness: true }); await rounds(); assert.equal(total(), 6, 'fewer, then it came, then more');
   // Two people on a line whose number only ERPNext knows.
   await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); catalogue[0].stock = 0;
   await want(ama, 5); await want(kofi, 3); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();

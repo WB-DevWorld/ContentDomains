@@ -73,6 +73,9 @@ const dead = (row: Row) => DEAD.includes(row.status);
 /** The part of a request that is really on its way or here, beside the line $1. */
 const ELSEWHERE_SQL = "(SELECT coalesce(sum(o.quantity),0) FROM shop_purchasing_shares o JOIN shop_purchasing_lines l ON l.ref=o.ref AND l.settled AND l.status NOT IN ('closed','unknown') WHERE o.request_id=r.id AND o.ref<>$1)";
 
+/** The same with lines that purchasing closed or deleted, as ask_up_to counts. */
+const ANYWHERE_SQL = '(SELECT coalesce(sum(o.quantity),0) FROM shop_purchasing_shares o JOIN shop_purchasing_lines l ON l.ref=o.ref AND l.settled WHERE o.request_id=r.id AND o.ref<>$1)';
+
 export const topicHash = (topic: string) => createHash('sha256').update(topic).digest('hex');
 /** From now on nobody knows its number, and nobody has taken any of it. */
 const UNCERTAIN = 'customers=0,quantity=0';
@@ -154,7 +157,7 @@ export class Purchasing {
     await this.useUp(client);
     const { rows: [line] } = await client.query<{ taken: number }>('SELECT quantity AS taken FROM shop_purchasing_lines WHERE ref=$1', [ref]);
     const people = await client.query<{ id: string; wants: number; first: number }>(`SELECT r.id,greatest(0,r.quantity-${ELSEWHERE_SQL})::int AS wants,
-        greatest(0,CASE WHEN r.ask_up_to>0 THEN least(r.quantity,r.ask_up_to) ELSE r.quantity END-${ELSEWHERE_SQL})::int AS first
+        greatest(0,CASE WHEN r.ask_up_to>0 THEN least(r.quantity-${ELSEWHERE_SQL},r.ask_up_to-${ANYWHERE_SQL}) ELSE r.quantity-${ELSEWHERE_SQL} END)::int AS first
       FROM shop_requests r JOIN accounts a ON a.id=r.account_id LEFT JOIN shop_purchasing_shares s ON s.request_id=r.id AND s.ref=$1
       WHERE r.topic=$2 AND r.status IN ('open','sourcing') AND (a.deactivated_at IS NULL OR s.ref IS NOT NULL) ORDER BY s.ref IS NULL,r.created_at,r.id`, [ref, topic]);
     await client.query('DELETE FROM shop_purchasing_shares WHERE ref=$1', [ref]);
@@ -270,19 +273,26 @@ export class Purchasing {
       if (quantity) await this.db.query('INSERT INTO shop_purchasing_shares(ref,request_id,quantity) SELECT $1,id,$3 FROM shop_requests WHERE id=$2 ON CONFLICT (ref,request_id) DO UPDATE SET quantity=$3', [row.ref, id, quantity]);
       else await this.db.query('DELETE FROM shop_purchasing_shares WHERE ref=$1 AND request_id=$2', [row.ref, id]);
     };
+    /** Somebody wants less of it. Wanting more again later is a new question for staff. */
+    const giveUp = async (row: Row, wish: Wish, less: number) => {
+      await give(row, wish.id, of(row, wish.id) - less);
+      if (!wish.upTo) return;
+      wish.upTo = Math.max(1, wish.upTo - less);
+      await this.db.query('UPDATE shop_requests SET ask_up_to=greatest(1,ask_up_to-$2) WHERE id=$1 AND ask_up_to>0', [wish.id, less]);
+    };
     const coming = settled.filter((row) => !unsure(row) && ![...HERE, ...OVER, ...ABSENT].includes(row.status));
     // Nobody holds more of what is on the way than they still want.
     for (const wish of wishes) for (const row of coming) {
       const less = Math.min(of(row, wish.id), -lacks(wish));
-      if (less > 0) await give(row, wish.id, of(row, wish.id) - less);
+      if (less > 0) await giveUp(row, wish, less);
     }
     // What somebody gave up while it is still on the way goes to whoever waits without cover.
     for (const row of coming) {
       const { waiting: shares, away } = held.get(row.ref)!;
       let spare = row.quantity - away - [...shares.values()].reduce((total, quantity) => total + quantity, 0);
       for (const wish of wishes) {
-        const share = Math.min(spare, lacks(wish), wish.fresh ? spare : wish.upTo - sum(settled, wish.id));
-        if (share <= 0) continue;
+        const share = Math.min(spare, lacks(wish));
+        if (share <= 0 || !wish.fresh) continue;
         spare -= share;
         await give(row, wish.id, of(row, wish.id) + share);
       }
@@ -290,10 +300,7 @@ export class Purchasing {
     // Of a line that purchasing closed or deleted only what people still lack stays, for staff to answer. It is not asked for again.
     for (const wish of wishes) for (const row of lost) {
       const less = Math.min(of(row, wish.id), sum(lost, wish.id) - Math.max(0, lacks(wish) - (open && !ABSENT.includes(open.status) ? of(open, wish.id) : 0)));
-      if (less <= 0) continue;
-      await give(row, wish.id, of(row, wish.id) - less);
-      // Purchasing said no to it: wanting more again later is a new question.
-      if (wish.upTo) { wish.upTo = Math.max(1, wish.upTo - less); await this.db.query('UPDATE shop_requests SET ask_up_to=$2 WHERE id=$1 AND ask_up_to>0', [wish.id, wish.upTo]); }
+      if (less > 0) await giveUp(row, wish, less);
     }
     // Everybody a line was for has been told or has given up.
     for (const row of settled.filter((line) => !held.get(line.ref)!.waiting.size)) await this.each(row, done, () => this.finish(row, done));
