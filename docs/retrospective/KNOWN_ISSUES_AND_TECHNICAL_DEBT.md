@@ -27,7 +27,6 @@ These are gaps in evidence. The code may be right.
 | TD-11 | No automation identity on staging | Signed-in checks wait for the owner | Ask AccessLobby for a staging-only one | Now |
 | TD-13 | Alerts and an outside check are built (M-172), but nobody is named to hear them, and production's own copies of the scripts must be installed again (staging's were on 26 December) | Failures are still found by chance until then | Name the people in Admin › Alerts, send a test, install the scripts ([steps](../OPERATIONS.md#logs-request-ids-and-alerts)) | Now |
 | TD-14 | Staging builds from source; production uses finished images | Staging does not prove the exact production package | Release the same image to both | Later |
-| TD-15 | Migrations are not checked for long locks | A large table could block members | A check in CI, and a rehearsal on production-sized data | Later |
 | TD-16 | Staging's backups are kept only on that server | Loss of the server loses them. Production's are copied elsewhere | Copy off the server, or accept in writing that staging can be lost | Later |
 | TD-17 | The status page and decision log are about 630 KB, with 109 rows still "In review" | Slow starts, wrong statements, conflicts | [R-05](RECOMMENDATIONS.md#r-05) | After the release |
 | TD-70 | The second copy of uploaded originals is built (M-172) but not switched on | A lost bucket loses every original | The owner chooses a second store; then its bucket and key go into the settings ([steps](../STORAGE.md#the-second-copy-of-members-files)) | Before opening sign-up |
@@ -75,7 +74,6 @@ These are gaps in evidence. The code may be right.
 | ID | Issue | Effect | Suggested fix | When |
 | --- | --- | --- | --- | --- |
 | TD-50 | Git history still holds operational details removed from current files (M-141) | Public knowledge | Treat them as public; change what depends on them being secret | Now |
-| TD-51 | New tables must be added by hand to account deletion and download | Missed data | A test that lists every such table (L-16) | Now |
 | TD-53 | Built (M-177): the text of deleted accounts, posts, comments, collections and files is erased, also for earlier deletions. Left: names and emails inside `audit_events`, which the app may not change by design | Staff audit records can hold a name or email | A lawyer says how long audit records are needed | After legal advice |
 | TD-52 | No rule for how long original uploads are kept, and the storage clean-up for downgraded plans only records | Cost and privacy | The owner's rule, then a job with a dry run | Later |
 
@@ -93,6 +91,8 @@ These are gaps in evidence. The code may be right.
 
 | ID | Fixed by |
 | --- | --- |
+| TD-15, migrations were not checked for long locks | In source on 28 December (M-194): a check with the tests, and a short wait for a table in use. A rehearsal on a restored copy stays a step of each production release ([database](../DATABASE.md#how-it-is-tested)) |
+| TD-51, new tables had to be remembered for the download | In source on 28 December (M-193): a test lists every table that names an account. Deleted text has its own test since M-177 |
 | TD-81, a started sign-in ended after 10 minutes, while AccessLobby's confirmation link works for 30 | In source on 26 December (M-188): 45 minutes for signing in and joining. Not yet tried on staging with a real email |
 | TD-82, "12,50" typed as a price was saved as GHS 1,250 | In source on 26 December (M-188): refused beside the field |
 | TD-12, GitHub did not enforce the merge rules | 26 December: the ruleset is on, seen with [PR 342](https://github.com/WB-DevWorld/ContentDomains/pull/342) ([delivery](../DELIVERY.md#switching-it-on)) |

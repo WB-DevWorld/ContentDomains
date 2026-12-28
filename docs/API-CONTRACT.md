@@ -409,7 +409,10 @@ item; sending again updates the reason and reopens it. Staff see open reasons
 in GET /admin/moderation; acting on the item or closing the report tells each
 reporter that it was reviewed (notification kind report_reviewed).
 POST or DELETE /accounts/:id/block controls new contact without erasing
-participants' existing enquiry records.
+participants' existing enquiry records. Comments follow a block with the post's owner too (M-193).
+While staff keep an account deactivated it cannot follow, like, comment, message or review (403, M-193);
+an account its own member deactivated is not held back. Staff decide neither their own case nor, for a
+moderator, that of an admin (403, M-193).
 GET /me/export returns the member's own data as JSON (M-063): account, collections,
 posts (with private notes), media list, comments, likes, saved, following (names),
 followerCount, blocked, offerings, enquiryMessages, reports, notifications, and
@@ -1175,7 +1178,7 @@ The Help page form and Admin > Contact (migration 0100). Topics: `not_working`, 
 | Route | Who | Answer |
 | --- | --- | --- |
 | `GET /api/contact/topics` | Anyone | `{topics: [{key,label}], messageMin, messageMax}`. |
-| `POST /api/contact` | Anyone (members send the CSRF token) | Body `{topic, message, name?, email?, link?}`. `message` 10 to 4,000 characters; a visitor must give `email`; `link` only a Matlao address (`/…` or `https://…matlao.com/…`). 201 `{reference, answerIn: "matlao" \| "email"}`. 400 with a reason, 429 past 6 an hour per address. |
+| `POST /api/contact` | Anyone (members send the CSRF token) | Body `{topic, message, name?, email?, link?}`. `message` 10 to 4,000 characters; a visitor must give `email`; `link` only a Matlao address (`/…`, never `//…`, or `https://…matlao.com/…`). 201 `{reference, answerIn: "matlao" \| "email"}`. 400 with a reason, 429 past 6 an hour per address. |
 | `GET /api/contact/mine` | Signed in | The account's last 20 messages: `{items: [{reference, topic, topicLabel, message, link, status, reply, sentAt, answeredAt}]}`. |
 | `GET /api/admin/contact?status=open\|answered\|closed\|all&sort=plan\|date&who=all\|first\|returning&offset=` | Admin or moderator (recent sign-in) | 50 a page. `sort=plan` (default): Ultra first down to Free, visitors last; every sort is oldest first within its group. `who=first`: the sender's first message (by account, or by email for visitors); `returning`: has written before. `next` is the next offset or null; each item has `firstMessage`; `counts` per status, each item with `id`, `name`, `email` (the visitor's, or the member's sign-in email), `member` (`id`, `displayName`, `handle`, `plan`, `kind`, `country`, `joinedAt`, `deactivated`, `posts`, `messages` sent so far), `handledBy`, and the fields above. `mailReady` says whether Matlao can email; each item's `answerEmail` is `sent`, `waiting`, `failed` (five tries) or null. |
 | `PUT /api/admin/contact/:id` | Admin or moderator (CSRF token) | Body `{status, reply?}`. `answered` needs a reply; a new reply to a member is sent to Activity > Updates (`notified`). `open` reopens. Audited as `admin.contact_message`. A new reply to a visitor is emailed by the worker within about a minute when mail is set up (`emailed`; M-146); reopening or closing first cancels it. |
@@ -1296,7 +1299,7 @@ Only while `MATLAO_SIGNUP_MODE=invite`. Existing members sign in as before.
 - `GET /api/invites/from/:token` (public) → `{ inviterName }` for an unused member invite code or a member key, otherwise null (M-090).
 - `GET /api/admin/invite-settings` (admin) → `{ inviteOnly, perMonth, fromAdmin: { inviteOnly, perMonth }, updatedAt, waitlist: { autoInvite, minHours, maxHours }, mailReady, mailCheckedAt }`; `PUT /api/admin/invite-settings` `{ inviteOnly: boolean, perMonth: 0–50, period?: 'day'|'week'|'month'|'year', waitlist?: { autoInvite: boolean, minHours: 0–8760, maxHours: 0–8760, minUnit?, maxUnit? } }` (M-106: `perMonth` counts per `period`; units are hour/day/week/month/year and only shape the display) (admin, recent password check, audited). Overrides `MATLAO_SIGNUP_MODE` / `MATLAO_INVITES_PER_MEMBER` (M-090).
 - `GET /api/admin/referrals?days=7|30|90|365` (admin) → sign-ups by source, inviters, campaigns and the latest sign-ups (M-090).
-- `POST /api/waitlist` (public) `{ email }` → 202 `{ listed: true }`, the same answer whether or not the email was already listed; 400 for a malformed email; 429 when more than 500 people joined in the last hour, or when the caller has used up the sign-in budget it shares with `/api/auth/login` and `/api/auth/signup`.
+- `POST /api/waitlist` (public) `{ email }` → 202 `{ listed: true }`, the same answer whether or not the email was already listed; 400 for a malformed email; 429 when more than 500 people joined in the last hour, or when one connection adds more than 20 in an hour (M-193; it has a budget of its own, apart from signing in). `name+anything@` is the same mailbox as `name@`, for joining and for the code.
 - `GET /api/admin/waitlist` (admin role) lists entries with any code made for them; `POST /api/admin/waitlist/:id/invite` (admin, CSRF) makes one code for an entry, or returns the one already made. With M-104, entries list `dueAt`, `sentAt` and `issue`; the worker emails each person's code at their random due time when `waitlist.autoInvite` is on and the worker has mail settings. `POST /api/admin/waitlist/:id/send-now` (admin, CSRF) moves an unsent invite to now (400 when already sent). **Make code** still lets an admin send a code themselves.
 
 ## Public media addresses (M-118)
