@@ -28,6 +28,7 @@
 .bk-services > li:first-child { border-top: 0; padding-top: 0; }
 .bk-book { text-decoration: none; }
 .bk-amount, .bk-share { display: block; color: var(--color-text-secondary); font-size: var(--text-xs); font-weight: 400; margin-top: 4px; }
+.bk-owes { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--warning-surface); color: var(--warning-ink); }
 .bk-owed-paused { border-color: var(--danger-line); background: var(--danger-surface); }
 .bk-offering-fees { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-3); }
 /* Clients at once, opening hours and days off (M-169, M-170). */

@@ -106,7 +106,7 @@ function Content() {
 
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Bookings</h1>
-      <p>Clients prepay each seller’s booking fee through Paystack, straight to the seller’s subaccount. Matlao’s new-client fee is taken in the same payment. Refunded only when the seller declines, cancels or doesn’t show.</p></div>
+      <p>Clients prepay each seller’s booking fee through Paystack, straight to the seller’s subaccount. Matlao’s new-client fee is taken in the same payment. Refunded only when the seller declines, cancels, doesn’t answer in time or doesn’t show, or when a payment came too late.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
     <SavedNote issue={issue} receipt={receipt} />
     <section className="ap-section"><h2>Summary</h2>
@@ -126,16 +126,15 @@ function Content() {
         <div className="mb-actions">
           {b.status === "disputed" && !decides && <small>A moderator or admin decides this report.</small>}
           {b.status === "disputed" && decides && <><button type="button" className="ct-button" disabled={busy} onClick={() => void act(b.id, "seller_no_show", "Refund sent.")}>Seller didn’t show: refund</button><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "client_kept", "Report closed. Fee stays with the seller.")}>Keep fee with seller</button></>}
-          {b.status === "needs_review" && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "check_payment", "Checked with Paystack.")}>Check with Paystack</button>}
           {["requested", "requesting"].includes(b.refundStatus) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "check_payment", "Refund checked with Paystack.")}>Check refund with Paystack</button>}
           {b.refundStatus === "failed" && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "retry_refund", "Refund sent again.")}>Try refund again</button>}
-          {marksRefunds && ["due", "failed", "requested"].includes(b.refundStatus) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "mark_refunded", "Marked as refunded.")}>Refunded by hand (say how in the note)</button>}
+          {marksRefunds && (["due", "failed", "requested"].includes(b.refundStatus) || (b.status === "needs_review" && b.refundStatus === "none")) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "mark_refunded", "Marked as refunded.")}>Refunded by hand (say how in the note)</button>}
         </div>
       </li>)}</ul>}
     </section>
 
     <section className="ap-section"><h2>Owed to Matlao</h2>
-      <p className="ct-muted">Matlao’s new-client fee that a seller’s booking fee didn’t cover. It is taken from the seller’s next bookings automatically, or they pay it from Bookings. A negative amount is credit Matlao owes the seller.</p>
+      <p className="ct-muted">Matlao’s new-client fee that a seller’s booking fee didn’t cover, and the seller’s share of booking fees refunded to clients. It is taken from the seller’s next bookings automatically, or they pay it from Bookings. A negative amount is credit Matlao owes the seller.</p>
       {!view.owing.length ? <p className="ct-muted">No seller owes anything.</p> : <ul className="ap-list">{view.owing.map(o => <li key={o.sellerAccountId}>
         <strong>{o.sellerName}</strong> · {bookingMoney(String(view.settings.currency ?? "GHS"), Math.abs(o.owedMinor))}{o.owedMinor < 0 ? " credit" : " owed"}
         {admin && <OwedAdjust sellerId={o.sellerAccountId} busy={busy} onSave={(amountMinor, note) => run(`/api/admin/bookings/sellers/${encodeURIComponent(o.sellerAccountId)}/owed`, "POST", { amountMinor, note }, "Balance changed.")} />}
@@ -146,6 +145,7 @@ function Content() {
       {!admin ? <p className="ct-muted">Only admins change these.</p> : <>
         <label className="ap-switch"><input type="checkbox" checked={draft.enabled === true} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} /> Bookings on</label>
         <label className="ap-switch"><input type="checkbox" checked={draft.homeMustExceedSalon === true} onChange={e => setDraft({ ...draft, homeMustExceedSalon: e.target.checked })} /> Home service fee must be higher than the salon fee (owner rule)</label>
+        <label className="ap-switch"><input type="checkbox" checked={draft.sellerOwesRefunds === true} onChange={e => setDraft({ ...draft, sellerOwesRefunds: e.target.checked })} /> When a paid booking is refunded, the seller owes Matlao their share, also when the client paid too late (owner rule). Turn it off only if Paystack already takes that share from the seller.</label>
         <div className="ap-grid">
           {FIELDS.map(([key, label, hint]) => <label className="ct-field" key={key}>{label}{key === "currency" ? <input value={String(draft[key] ?? "")} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />
             : <NumberBox decimals={MONEY_KEYS.includes(key) ? 2 : 0} value={String(draft[key] ?? "")} onText={value => setDraft({ ...draft, [key]: value })} />}{hint && <small className="ap-hint">{hint}</small>}</label>)}

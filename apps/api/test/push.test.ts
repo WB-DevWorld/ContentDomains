@@ -213,6 +213,7 @@ test('every notice leads to the page it is about (M-146)', () => {
   assert.equal(href('shop', `shop:dispatched:${id}`), '/shop/orders/');
   assert.equal(href('shop', 'shop-store:fee:main:period:2026-12-01'), '/wallet/');
   assert.equal(href('booking', `booking:new:${id}`), '/bookings/?tab=seller');
+  assert.equal(href('booking', `booking:refund_owed:${id}`), '/bookings/?tab=setup');
   for (const step of ['reminder-first', 'reminder-last']) assert.equal(href('booking', `booking:${step}:${id}`), '/bookings/');
   for (const step of ['disputed', 'decided-seller', 'move-seller', 'reminder-seller-first', 'reminder-seller-last']) assert.equal(href('booking', `booking:${step}:${id}`), '/bookings/?tab=seller');
   assert.equal(href('content_moderated', `offering:${id}:moderation:2`), '/offerings/');

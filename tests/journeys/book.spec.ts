@@ -82,3 +82,25 @@ test('a client books a time, the maker confirms it, the visit is completed, and 
   await expect(review.getByText('Booked through Matlao')).toBeVisible();
   await expect(review.getByText('Lasted well, said after 2 weeks')).toBeVisible();
 });
+
+// A maker cancels a paid booking: they read first what it will cost them, then owe exactly that (M-211).
+test('a maker who cancels a paid booking is told what they will owe, and the client is refunded', async ({ open, maker }) => {
+  const client = await open(unique('Ama Client'));
+  await askForTen(client, maker);
+  await client.getByRole('button', { name: /simulate paying/i }).click();
+  await expect(client.getByRole('heading', { name: /booking sent/i })).toBeVisible();
+
+  const making = await open(maker.name, '/bookings/?tab=seller');
+  await making.getByRole('button', { name: 'Decline', exact: true }).click();
+  const warning = making.getByText(/the client gets the whole booking fee back\. your share, GHS [\d.,]+, is added to what you owe matlao/i);
+  await expect(warning).toBeVisible();
+  const share = /your share, (GHS [\d.,]*\d)/i.exec(await warning.innerText())![1];
+  await making.getByLabel(/tell the client why/i).fill('Fully booked that day');
+  await making.getByRole('button', { name: 'Send: Decline' }).click();
+  await expect(making.getByText(`Your share of the refund, ${share}, was added to what you owe Matlao.`)).toBeVisible();
+  await making.getByRole('tab', { name: 'Take bookings' }).click();
+  await expect(making.getByRole('heading', { name: `You owe Matlao ${share}` })).toBeVisible();
+
+  await client.goto('/bookings/');
+  await expect(client.getByText(/refund: simulated/i)).toBeVisible();
+});

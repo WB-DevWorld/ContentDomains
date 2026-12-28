@@ -106,8 +106,10 @@ async function offering(owner: { accountId: string }, kind: 'service' | 'product
     VALUES($1,$2,$3,'x',$4,$5,'A service.',$6,$7,'GHS')`, [id, owner.accountId, randomUUID(), kind, name, osu, priceMinor]);
   return id;
 }
+// Most tests here share one salon, and refunds that it owes back (M-211) would pause its bookings half way.
+// So the rule is off for them; its own tests, at the end, switch it on for sellers of their own.
 async function setSettings(patch: Record<string, unknown>) {
-  await sql.query(`INSERT INTO commercial_settings(key,value) VALUES('bookings',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, [JSON.stringify({ ...DEFAULT_BOOKING_SETTINGS, ...patch })]);
+  await sql.query(`INSERT INTO commercial_settings(key,value) VALUES('bookings',$1::jsonb) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, [JSON.stringify({ ...DEFAULT_BOOKING_SETTINGS, sellerOwesRefunds: false, ...patch })]);
 }
 const later = (hours = 48) => new Date(clock + hours * HOUR).toISOString();
 // A seller's time belongs to one client at a time (M-167), so each test booking takes the next free hour.
@@ -133,6 +135,7 @@ before(async () => {
   unpriced = await offering(salon, 'service', 'Consultation', null);
   creatorService = await offering(creator, 'service', 'Bridal styling', 150000);
   product = await offering(salon, 'product', 'Edge control', 3000);
+  await setSettings({});
 });
 after(async () => { await pg.close(); });
 
@@ -386,6 +389,14 @@ test('Paystack (test mode): subaccount, split with Matlao’s fee, verified paym
   Object.assign(txns.get(`mtl-book-${m.id}`), { status: 'success', amount: 100 });
   assert.equal((await live.paystackReturn(`mtl-book-${m.id}`)).outcome, 'needs_review');
   assert.equal((await row(m.id)).status, 'needs_review');
+  // Staff refund it in Paystack and close it here, with a note, once (EA-253). The seller's balance is not touched.
+  await assert.rejects(live.staffAct(staff, m.id, { action: 'mark_refunded' }), /how the refund was made/);
+  const closed: any = await live.staffAct(staff, m.id, { action: 'mark_refunded', note: 'Refunded in the Paystack dashboard' });
+  assert.deepEqual([closed.booking.status, closed.booking.refundStatus], ['declined', 'refunded']);
+  assert.equal(closed.booking.statusLabel, 'Payment did not match (refunded)');
+  assert.match((await sql.query('SELECT body FROM notifications WHERE event_key=$1', [`booking:refunded:${m.id}`])).rows[0].body, /did not match the booking fee, so it is refunded/);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM booking_seller_ledger WHERE booking_id=$1', [m.id])).rows[0].n, 0);
+  await assert.rejects(live.staffAct(staff, m.id, { action: 'mark_refunded', note: 'Again' }), /no refund waiting/);
   // Paystack down while starting: nothing charged, booking closed.
   paystackDown = true;
   await assert.rejects(book(live, fresh, twists), /did not answer/);
@@ -1617,4 +1628,222 @@ test('free times: the diary of a page answers as booking does, for full teams to
     }
   }
   assert.ok(yes > 300 && no > 300, 'both answers were met often');
+});
+
+/** What a seller's balance holds for one booking. */
+const entriesOf = async (bookingId: string) => Object.fromEntries((await sql.query('SELECT kind,amount_minor FROM booking_seller_ledger WHERE booking_id=$1', [bookingId])).rows.map((r: any) => [r.kind, Number(r.amount_minor)]));
+
+test('M-211: a refund that is the seller’s doing leaves their share owed to Matlao, once, and their next booking pays it', async () => {
+  clock = Date.parse('2027-09-06T08:00:00Z');
+  assert.equal(parseBookingSettings({ ...DEFAULT_BOOKING_SETTINGS, sellerOwesRefunds: undefined }).sellerOwesRefunds, true, 'on for settings saved before the rule existed');
+  assert.throws(() => parseBookingSettings({ ...DEFAULT_BOOKING_SETTINGS, sellerOwesRefunds: 'yes' }), /sellerOwesRefunds/);
+  // The ledger is stamped with real time and these tests run months ahead, so the 30 days are widened.
+  // Matlao's fee is charged from the first new client: the split leaves the seller a part of the booking fee.
+  await setSettings({ sellerOwesRefunds: true, debtPauseDays: 365, introFreeNewClients: 0, monthlyFreeNewClients: 0 });
+  const { seller, service } = await timedSeller('Owing salon', 60);
+  await sql.query('UPDATE offering_booking_fees SET salon_fee_bps=2000 WHERE offering_id=$1', [service]);
+  const balance = async () => ((await sim.sellerView(seller)) as any).owed;
+  const pay = async (n: number, hours: number) => {
+    const b: any = await sim.create(clients[n], { offeringId: service, mode: 'salon', startsAt: later(hours), clientRequestId: randomUUID(), acceptRules: true });
+    await sim.simulatePayment(clients[n], b.id);
+    return b.id as string;
+  };
+  const listed = async (id: string) => ((await sim.mine(seller)) as any).asSeller.find((b: any) => b.id === id);
+
+  const first = await pay(0, 48);
+  const paid = await row(first);
+  const share = Number(paid.fee_minor) - Number(paid.matlao_fee_minor);
+  assert.ok(share > 0 && Number(paid.matlao_fee_minor) > 0);
+  assert.equal((await listed(first)).owesIfRefundedMinor, share, 'told before they decline');
+  const before = (await balance()).owedMinor;
+  const shortfall = (await entriesOf(first)).shortfall ?? 0;
+  await sim.act(seller, first, { action: 'decline', reason: 'Closed that day' });
+  assert.equal((await entriesOf(first)).refunded_share, share);
+  assert.equal((await balance()).owedMinor, before - shortfall + share);
+  assert.equal((await listed(first)).owedBackMinor, share);
+  const told = await notes(seller.accountId, 'Your share of a refund');
+  assert.equal(told.length, 1);
+  assert.match(told[0].body, new RegExp(`GHS ${(share / 100).toFixed(2)}, is added to what you owe Matlao`));
+
+  // The next booking pays it off; when that one is refunded too, the debt it paid is owed again.
+  const second = await pay(1, 50);
+  const recovered = -((await entriesOf(second)).recovered ?? 0);
+  assert.ok(recovered > 0, 'taken from the next booking');
+  assert.equal((await balance()).owedMinor, before - shortfall + share - recovered + ((await entriesOf(second)).shortfall ?? 0));
+  await sim.act(seller, second, { action: 'confirm' });
+  await sim.act(seller, second, { action: 'cancel', reason: 'Ill' });
+  const secondRow = await row(second);
+  // Matlao sent back two whole booking fees and kept nothing: it is owed exactly what the seller was paid.
+  assert.equal((await balance()).owedMinor, share + Number(secondRow.fee_minor) - Number(secondRow.matlao_fee_minor));
+
+  // Enough of it pauses new bookings.
+  await setSettings({ sellerOwesRefunds: true, debtPauseDays: 365, debtPauseMinor: share });
+  assert.equal((await balance()).paused, true);
+  await assert.rejects(pay(2, 60), /not taking new bookings right now/);
+  await setSettings({});
+});
+
+test('M-211: who owes a refund: no answer and an upheld no-show count, a client’s cancel does not, a late payment for a taken time does, and staff can switch it off', async () => {
+  clock = Date.parse('2027-10-04T08:00:00Z');
+  await setSettings({ sellerOwesRefunds: true, debtPauseDays: 365 });
+  const { seller, service } = await timedSeller('Who owes salon', 60);
+  const at = (hours: number) => ({ offeringId: service, mode: 'salon', startsAt: later(hours), clientRequestId: randomUUID(), acceptRules: true });
+
+  const silent: any = await sim.create(clients[0], at(72)); await sim.simulatePayment(clients[0], silent.id);
+  const cancelled = await confirmed(seller, service, clients[1], later(74));
+  await sim.act(clients[1], cancelled, { action: 'cancel' });
+  const missed = await confirmed(seller, service, clients[2], later(26));
+  clock += 28 * HOUR;
+  await sim.tick();
+  assert.equal((await row(silent.id)).status, 'declined');
+  const fee = Number((await row(silent.id)).fee_minor);
+  assert.equal((await entriesOf(silent.id)).refunded_share, fee);
+  assert.deepEqual(await entriesOf(cancelled), {}, 'the client cancelled: the seller keeps the fee');
+  await sim.act(clients[2], missed, { action: 'report_no_show', reason: 'Closed door' });
+  assert.deepEqual(await entriesOf(missed), {}, 'only a report');
+  await sim.staffAct(staff, missed, { action: 'seller_no_show' });
+  assert.equal((await entriesOf(missed)).refunded_share, fee);
+
+  // A payment that came after the time had gone to someone else: the seller was paid for no visit, so they give it back.
+  const slow: any = await sim.create(clients[3], at(48));
+  const place = (await row(slow.id)).starts_at;
+  clock += 2 * HOUR;
+  const quick: any = await sim.create(clients[4], { ...at(0), startsAt: new Date(place).toISOString() });
+  await sim.simulatePayment(clients[4], quick.id);
+  await (sim as any).markPaid(await row(slow.id), { simulated: true, paystackId: null, at: new Date(clock) });
+  assert.deepEqual([(await row(slow.id)).payment_status, (await row(slow.id)).refund_status], ['time_taken', 'simulated']);
+  assert.deepEqual(await entriesOf(slow.id), { refunded_share: Number((await row(slow.id)).fee_minor) - Number((await row(slow.id)).matlao_fee_minor) });
+  assert.match((await sql.query('SELECT body FROM notifications WHERE event_key=$1', [`booking:refund_owed:${slow.id}`])).rows[0].body, /^A client’s payment for Timed braids reached Matlao after their time to pay was over, and someone else had the time by then\. They get back the whole booking fee\. Your share, GHS/);
+
+  await setSettings({});
+  assert.equal(((await sim.mine(seller)) as any).asSeller.find((b: any) => b.id === quick.id).owesIfRefundedMinor, 0);
+  await sim.act(seller, quick.id, { action: 'decline', reason: 'Full' });
+  assert.deepEqual([(await row(quick.id)).refund_status, (await entriesOf(quick.id)).refunded_share], ['simulated', undefined]);
+});
+
+test('M-211: a refund that is tried again, or made by hand, is owed once', async () => {
+  clock = Date.parse('2027-11-01T08:00:00Z');
+  await setSettings({ sellerOwesRefunds: true, debtPauseDays: 365 });
+  const owner = actor('Retry salon');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [owner.accountId, owner.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [owner.identityId, 'https://book.example.test', owner.identityId, owner.accountId, owner.displayName, 'retry@example.test']);
+  await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [owner.identityId, owner.accountId]);
+  const service = await offering(owner, 'service', 'Cornrows', 20000);
+  await live.setPayout(owner, { settlementKind: 'mobile_money', bankCode: 'MTN', accountNumber: '0247654321', businessName: 'Retry salon' });
+  await live.setFees(owner, service, { salonPercent: '20' });
+  const paid = async (name: string) => {
+    const b: any = await book(live, await payingClient(name), service);
+    Object.assign(txns.get(`mtl-book-${b.id}`), { status: 'success', paid_at: new Date(clock).toISOString() });
+    assert.equal((await live.paystackReturn(`mtl-book-${b.id}`)).outcome, 'paid');
+    return b.id as string;
+  };
+  const owing = async () => (await sql.query("SELECT count(*)::int AS n,coalesce(sum(amount_minor),0)::int AS sum FROM booking_seller_ledger WHERE seller_account_id=$1 AND kind='refunded_share'", [owner.accountId])).rows[0];
+
+  const tried = await paid('Tried again');
+  paystackDown = true;
+  await live.act(owner, tried, { action: 'decline', reason: 'Full' });
+  assert.equal((await row(tried)).refund_status, 'due');
+  assert.deepEqual(await owing(), { n: 1, sum: 4000 });
+  paystackDown = false;
+  await live.tick();
+  assert.equal((await row(tried)).refund_status, 'requested');
+  assert.deepEqual(await owing(), { n: 1, sum: 4000 });
+  assert.equal((await notes(owner.accountId, 'Your share of a refund')).length, 1);
+
+  // Staff refund by hand before Matlao has tried: the balance is settled then.
+  const byHand = await paid('By hand');
+  await sql.query("UPDATE bookings SET status='declined',refund_status='due' WHERE id=$1", [byHand]);
+  await live.staffAct(staff, byHand, { action: 'mark_refunded', note: 'Sent from the Paystack dashboard' });
+  assert.equal((await owing()).n, 2);
+  await live.tick();
+  assert.equal((await owing()).n, 2);
+  await setSettings({});
+});
+
+test('M-211: a payment Matlao learned of late gives the seller their whole time to answer; a late payment that comes to nothing is given back', async () => {
+  clock = Date.parse('2027-11-15T08:00:00Z');
+  await setSettings({ sellerOwesRefunds: true, debtPauseDays: 365 });
+  const { seller, service } = await timedSeller('Told late salon', 60);
+  const paidUnseen = async (n: number, hours: number) => {
+    const b: any = await book(live, clients[n], service, { startsAt: later(hours) });
+    settle(b.id);
+    return b.id as string;
+  };
+  const far = await paidUnseen(0, 240);
+  const near = await paidUnseen(1, 50);
+  const ignored = await paidUnseen(2, 60);
+  const passed = await paidUnseen(3, 20);
+  // Paystack cannot be asked for 26 hours.
+  clock += 26 * HOUR;
+  await live.tick();
+  assert.deepEqual([(await row(far)).status, (await row(near)).status], ['requested', 'requested'], 'the seller can still answer');
+  assert.equal((await row(passed)).status, 'declined');
+  assert.ok((await entriesOf(passed)).refunded_share > 0, 'the seller was paid, and the visit never happened');
+  await sim.act(seller, near, { action: 'confirm' });
+  clock += 25 * HOUR;
+  await live.tick();
+  // They then had their whole day and did not answer.
+  assert.equal((await row(far)).status, 'declined');
+  assert.ok((await entriesOf(far)).refunded_share > 0);
+  assert.ok((await entriesOf(ignored)).refunded_share > 0);
+  assert.equal((await row(near)).status, 'confirmed');
+  // Told late, and the visit came before the day was over.
+  const short = await paidUnseen(4, 30);
+  clock += 10 * HOUR;
+  await live.tick();
+  assert.equal((await row(short)).status, 'requested');
+  clock += 21 * HOUR;
+  await live.tick();
+  assert.equal((await row(short)).status, 'declined');
+  assert.ok((await entriesOf(short)).refunded_share > 0);
+  // The client pays late, on a page that still opens: before the visit, or after it began.
+  for (const wait of [2.9, 3.1]) {
+    const late: any = await book(live, clients[5], service, { startsAt: later(3) });
+    clock += HOUR; await live.tick();
+    assert.equal((await row(late.id)).status, 'expired');
+    clock += (wait - 1) * HOUR;
+    settle(late.id);
+    assert.equal((await live.paystackReturn('mtl-book-' + late.id)).outcome, 'paid');
+    clock += HOUR; await live.tick();
+    assert.equal((await row(late.id)).status, 'declined');
+    assert.ok((await entriesOf(late.id)).refunded_share > 0);
+  }
+  // Declining it costs the same as silence, and the page says so first.
+  const told = await paidUnseen(6, 20);
+  clock += 5 * HOUR; await live.tick();
+  const shown = ((await live.mine(seller)) as any).asSeller.find((b: any) => b.id === told).owesIfRefundedMinor;
+  await live.act(seller, told, { action: 'decline', reason: 'Too late for me' });
+  assert.equal((await entriesOf(told)).refunded_share, shown);
+  assert.ok(shown > 0);
+  // Agreeing on another time confirms it too (M-200).
+  const moved = await paidUnseen(0, 20);
+  clock += 5 * HOUR; await live.tick();
+  await sql.query("INSERT INTO booking_moves(id,booking_id,asked_by,from_starts_at,starts_at,ends_at,expires_at) VALUES($1,$2,'client',$3,$4,$5,$6)", [randomUUID(), moved, (await row(moved)).starts_at, later(100), later(101), later(10)]);
+  const move = (await sql.query('SELECT id FROM booking_moves WHERE booking_id=$1', [moved])).rows[0].id;
+  await (live as any).moves.answer(seller, moved, move, 'seller', 'accept', DEFAULT_BOOKING_SETTINGS);
+  assert.equal((await row(moved)).status, 'confirmed');
+  // Keeping the booked time confirms it as well, and the page counts the time to answer from when Matlao learned of the payment.
+  const kept = await paidUnseen(3, 20);
+  clock += 5 * HOUR; await live.tick();
+  const far2 = await paidUnseen(4, 240);
+  clock += 5 * HOUR; await live.tick();
+  const learned = clock;
+  const asked: any = await live.suggestMove(clients[4], far2, { startsAt: later(260) });
+  assert.equal(asked.move.confirmBy, new Date(learned + 24 * HOUR).toISOString());
+  await sql.query("INSERT INTO booking_moves(id,booking_id,asked_by,from_starts_at,starts_at,ends_at,expires_at) VALUES($1,$2,'client',$3,$4,$5,$6)", [randomUUID(), kept, (await row(kept)).starts_at, later(120), later(121), later(5)]);
+  const keep = (await sql.query('SELECT id FROM booking_moves WHERE booking_id=$1', [kept])).rows[0].id;
+  await (live as any).moves.answer(seller, kept, keep, 'seller', 'decline', DEFAULT_BOOKING_SETTINGS);
+  assert.equal((await row(kept)).status, 'confirmed');
+  // Paid in time for a visit within the day: an ordinary booking, and declining it costs the share.
+  const soon = await paidUnseen(1, 5);
+  assert.equal((await live.paystackReturn('mtl-book-' + soon)).outcome, 'paid');
+  await live.act(seller, soon, { action: 'decline', reason: 'Full' });
+  assert.ok((await entriesOf(soon)).refunded_share > 0);
+  // A payment that did not match never touches the seller's balance, with the rule on.
+  const wrong = await paidUnseen(2, 50);
+  Object.assign(txns.get('mtl-book-' + wrong), { amount: 100 });
+  assert.equal((await live.paystackReturn('mtl-book-' + wrong)).outcome, 'needs_review');
+  await live.staffAct(staff, wrong, { action: 'mark_refunded', note: 'Refunded in the Paystack dashboard' });
+  assert.deepEqual(await entriesOf(wrong), {});
+  await setSettings({});
 });

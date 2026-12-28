@@ -13,7 +13,7 @@ import type { BookingSettings } from './booking-settings.js';
 export type Side = 'client' | 'seller';
 export type MoveBooking = {
   id: string; client_account_id: string; seller_account_id: string; offering_id: string; offering_snapshot: { name: string };
-  starts_at: Date | string; ends_at: Date | string; status: string; paid_at: Date | string | null;
+  starts_at: Date | string; ends_at: Date | string; status: string; paid_at: Date | string | null; payment_recorded_at: Date | string | null;
 };
 type MoveRow = {
   id: string; booking_id: string; asked_by: Side; from_starts_at: Date | string; starts_at: Date | string; ends_at: Date | string;
@@ -46,10 +46,10 @@ const otherSide = (side: Side): Side => (side === 'client' ? 'seller' : 'client'
 const live = (booking: MoveBooking) => booking.status === 'requested' || booking.status === 'confirmed';
 /**
  * When a booking the seller has not answered is declined and refunded. A seller who suggested another
- * time gets one more answer time, once, so the client's money never waits without end.
+ * time gets one more answer time, once (from when Matlao learned of the payment, M-211), so the client's money never waits without end.
  */
 const confirmBy = (booking: MoveBooking, moves: Pick<MoveRow, 'asked_by'>[], settings: BookingSettings) =>
-  Math.min(time(booking.starts_at), time(booking.paid_at ?? booking.starts_at) + (settings.sellerAnswerHours + (moves.some((move) => move.asked_by === 'seller') ? settings.moveAnswerHours : 0)) * HOUR);
+  Math.min(time(booking.starts_at), time(booking.payment_recorded_at ?? booking.paid_at ?? booking.starts_at) + (settings.sellerAnswerHours + (moves.some((move) => move.asked_by === 'seller') ? settings.moveAnswerHours : 0)) * HOUR);
 const GONE = 'That time is no longer free. Suggest another one.';
 
 export class BookingMoves {
