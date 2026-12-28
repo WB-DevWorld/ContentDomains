@@ -27,7 +27,7 @@ type Answer = (typeof ANSWERS)[number];
 type Status = Answer | 'open';
 type Row = {
   id: string; account_id: string; topic: string; product_id: string | null; title: string; details: string | null; quantity: number; for_business: boolean;
-  area: string | null; needed_by: Date | string | null; status: Status; answer: string | null; ask_again: boolean; created_at: Date | string; updated_at: Date | string;
+  area: string | null; needed_by: Date | string | null; status: Status; answer: string | null; ask_up_to: number; created_at: Date | string; updated_at: Date | string;
 };
 type Item = { title: string; stock: number; sku: string | null; options: string; /** Bought on another shop's own site, whose codes purchasing does not know. */ elsewhere: boolean; askFirst: boolean };
 
@@ -54,7 +54,7 @@ const view = (row: Row) => ({
 });
 
 /** One wish that still waits. fresh: purchasing may hear of it now; otherwise only a line that already covers it goes on. */
-export type Wish = { id: string; quantity: number; business: boolean; neededBy: string | null; fresh: boolean };
+export type Wish = { id: string; quantity: number; business: boolean; neededBy: string | null; fresh: boolean; /** Staff asked again for it: so many may be on order in all, also when it is not fresh. */ upTo: number };
 /** What people wait for, of one thing. sku is null for something the shop has no code for. */
 export type Demand = { key: string; title: string; sku: string | null; wishes: Wish[] };
 
@@ -178,7 +178,7 @@ export class ProductRequests {
     const { key, quantity } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     if (typeof key !== 'string' || typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1) throw new BadRequestException('Choose a request.');
     await this.db.transaction(async (client) => {
-      if (!(await new Purchasing(this.db, this).again(client, key, quantity))) throw new ConflictException('This has changed since you opened the page. Open it again to see where it stands.');
+      if (!(await new Purchasing(this.db, this).again(client, key, quantity))) throw new ConflictException('This changed in the meantime, so nothing was asked for. Look again at where it stands now.');
       await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
         [randomUUID(), account.identityId, account.accountId, 'shop.request_again', account.accountId, JSON.stringify({ product: key.startsWith('p:') ? key.slice(2) : null, quantity })]);
     });
@@ -202,7 +202,7 @@ export class ProductRequests {
   /**
    * M-184: everything people wait for, and which of it purchasing may hear of. Something with the
    * shop's own code goes at once when the shop has fewer than wanted; anything else, such as words, a
-   * price question or goods that only need a delivery answer, once staff have set it to "sourcing", or have asked again for that person.
+   * price question or goods that only need a delivery answer, once staff have set it to "sourcing".
    */
   async wanted(): Promise<Demand[]> {
     const rows = await this.db.query<Row>(`SELECT * FROM shop_requests WHERE status IN ${WAITING} AND ${STANDING} ORDER BY created_at,id`);
@@ -218,8 +218,8 @@ export class ProductRequests {
       const sku = item?.sku && !item.elsewhere && item.sku.length <= 140 ? item.sku : null;
       const demand = demands.get(row.topic) ?? { key: row.topic, title: row.title, sku, wishes: [] };
       const until = day(row.needed_by);
-      demand.wishes.push({ id: row.id, quantity: Number(row.quantity), business: row.for_business, neededBy: until && until >= today ? until : null,
-        fresh: !unread && (row.ask_again || sourcing.has(row.topic) || (sku !== null && !item!.askFirst && Number(row.quantity) > item!.stock)) });
+      demand.wishes.push({ id: row.id, quantity: Number(row.quantity), business: row.for_business, neededBy: until && until >= today ? until : null, upTo: unread ? 0 : Number(row.ask_up_to),
+        fresh: !unread && (sourcing.has(row.topic) || (sku !== null && !item!.askFirst && Number(row.quantity) > item!.stock)) });
       demands.set(row.topic, demand);
     }
     return [...demands.values()];

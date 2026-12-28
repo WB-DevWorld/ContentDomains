@@ -63,7 +63,7 @@ const unsure = (row: Row) => row.settled && row.customers === 0 && ![...OVER, ..
 /** The goods came a day ago or longer (updated_at is when purchasing last said something new), and nothing about the line is uncertain. */
 const STUCK_SQL = "(l.status IN ('in_stock','arrived','told') AND l.customers>0 AND l.pending_quantity IS NULL AND l.updated_at < now() - interval '1 day')";
 /** People who still wait for goods of such lines, and how much of it no other line has for them: what asking again orders. $1: topics. */
-const STUCK_PEOPLE_SQL = `SELECT t.topic_hash,r.id,least(t.held,greatest(0,r.quantity-t.elsewhere)) AS lacks FROM (
+const STUCK_PEOPLE_SQL = `SELECT t.topic_hash,r.id,t.elsewhere::int AS elsewhere,least(t.held,greatest(0,r.quantity-t.elsewhere)) AS lacks FROM (
     SELECT l.topic_hash,s.request_id,sum(s.quantity) FILTER (WHERE ${STUCK_SQL}) AS held,coalesce(sum(s.quantity) FILTER (WHERE NOT ${STUCK_SQL}),0) AS elsewhere
       FROM shop_purchasing_shares s JOIN shop_purchasing_lines l ON l.ref=s.ref WHERE l.topic_hash=ANY($1::text[]) GROUP BY l.topic_hash,s.request_id) t
   JOIN shop_requests r ON r.id=t.request_id JOIN accounts a ON a.id=r.account_id WHERE t.held>0 AND r.status IN ('open','sourcing') AND a.deactivated_at IS NULL`;
@@ -175,14 +175,14 @@ export class Purchasing {
   async again(client: Pick<SqlClient, 'query'>, topic: string, quantity: number): Promise<boolean> {
     const lines = await client.query<{ ref: string }>(`SELECT l.ref FROM shop_purchasing_lines l WHERE l.topic_hash=$1 AND ${STUCK_SQL} ORDER BY l.ref FOR UPDATE`, [topicHash(topic)]);
     const refs = lines.rows.map((row) => row.ref);
-    const people = (await client.query<{ id: string; lacks: number }>(STUCK_PEOPLE_SQL, [[topicHash(topic)]])).rows;
+    const people = (await client.query<{ id: string; elsewhere: number; lacks: number }>(STUCK_PEOPLE_SQL, [[topicHash(topic)]])).rows;
     if (people.reduce((total, row) => total + Number(row.lacks), 0) !== quantity) return false;
     const ids = people.map((row) => row.id);
     await client.query('DELETE FROM shop_purchasing_shares WHERE ref=ANY($1::text[]) AND request_id=ANY($2::uuid[])', [refs, ids]);
     // Its number stands for goods that came, so what is asked for now gets a line of its own.
     await client.query('UPDATE shop_purchasing_lines SET settled=true WHERE ref=ANY($1::text[])', [refs]);
-    // Purchasing hears of these people's requests, and of nobody else's, whatever the shop's list says by now.
-    await client.query("UPDATE shop_requests SET ask_again=true WHERE id=ANY($1::uuid[])", [ids]);
+    // Purchasing hears of this many for these people, and of nothing else, whatever the shop's list says by now.
+    for (const row of people) await client.query('UPDATE shop_requests SET ask_up_to=$2 WHERE id=$1', [row.id, Number(row.elsewhere) + Number(row.lacks)]);
     return true;
   }
 
@@ -294,7 +294,12 @@ export class Purchasing {
     // Nothing more is asked for until staff have said how many are ordered: it could be bought twice.
     if (wishes.length && rows.some(unsure)) return;
 
-    const needs = wishes.filter((wish) => wish.fresh || (open && held.get(open.ref)!.waiting.has(wish.id))).map((wish) => ({ wish, quantity: wish.quantity - sum(settled, wish.id) })).filter((need) => need.quantity > 0);
+    const needs = wishes.filter((wish) => wish.fresh || wish.upTo > 0 || (open && held.get(open.ref)!.waiting.has(wish.id))).map((wish) => {
+      const lacking = wish.quantity - sum(settled, wish.id);
+      // Asked again by staff for so many: what the member wants beyond that waits for an answer.
+      const cap = wish.fresh || !wish.upTo ? lacking : Math.max(wish.upTo - sum(settled, wish.id), open ? of(open, wish.id) : 0);
+      return { wish, quantity: Math.min(lacking, cap) };
+    }).filter((need) => need.quantity > 0);
     if (!needs.length) {
       // A changed number whose answer was lost is cleared up before the line is taken back.
       if (open) await this.each(open, done, async () => {

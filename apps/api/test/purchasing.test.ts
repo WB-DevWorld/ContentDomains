@@ -679,6 +679,25 @@ test('asking again orders for the people it names and nobody else, and a questio
   assert.deepEqual((await requests.mine(ama)).requests.map((r: any) => r.status), ['open']);
 });
 
+test('asking again never orders more than staff were shown, now or later', async () => {
+  const came = async () => { for (const l of book.values()) if (l.status === 'on_order') l.status = 'arrived'; await purchasing.tick(); await daysLater(); };
+  const total = () => [...book.values()].reduce((sum, l) => sum + l.quantity, 0);
+  for (const [stock, change] of [[160, () => want(ama, 120)], [100, () => want(ama, 50, { forBusiness: true })]] as const) {
+    await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); catalogue[0].stock = 0;
+    await want(ama, 5); await purchasing.tick(); await came();
+    catalogue[0].stock = stock; await change(); await purchasing.tick(); await purchasing.tick(); assert.equal((await seen()).stuck, 5);
+    await again(5); for (let i = 0; i < 4; i++) await purchasing.tick(); assert.equal(total(), 10);
+    await came(); for (let i = 0; i < 4; i++) await purchasing.tick(); assert.equal(total(), 10, 'and not once more when they come');
+    await again(5); for (let i = 0; i < 4; i++) await purchasing.tick(); assert.equal(total(), 15);
+  }
+  // Asked again, and only then changed into a price question.
+  await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); catalogue[0].stock = 0;
+  await want(ama, 5, { forBusiness: true }); await purchasing.tick(); await came(); await again(5); await purchasing.tick(); await purchasing.tick(); await came();
+  catalogue[0].stock = 100; await want(ama, 50, { forBusiness: true }); for (let i = 0; i < 3; i++) await purchasing.tick(); assert.equal(total(), 10);
+  // Once staff look for it, everything that is wanted is asked for as before.
+  await requests.answer(staff, { key: 'p:' + P, status: 'sourcing' }); for (let i = 0; i < 3; i++) await purchasing.tick(); assert.equal(total(), 55);
+});
+
 test('the number that staff see is what people still lack, and serving one keeps the others in view', async () => {
   await want(ama, 5); const his = await want(kofi, 4); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();
   await want(ama, 2); assert.equal((await seen()).stuck, 6);
