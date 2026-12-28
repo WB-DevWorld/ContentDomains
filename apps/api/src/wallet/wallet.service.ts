@@ -42,12 +42,15 @@ const ENTRY_LABEL: Record<string, string> = {
   top_up: 'Top-up', plan: 'Plan payment', promotion: 'Promotion payment', campaign_credit: 'Campaign credit', adjustment: 'Adjustment by Matlao', forfeit: 'Removed', store_fee: 'Store fee', store_fee_refund: 'Store fee returned', extra_seats: 'Extra team seats',
 };
 
-export const WALLET_RULES = [
+const WALLET_RULES = [
   'Your wallet pays for Matlao plans and promotions.',
   'Money in your wallet cannot be withdrawn, sent to other members or spent in the shop, and it is not refunded.',
   'When Matlao owes you money for a promotion (for example a campaign staff decline), it is added to your wallet.',
   'An account with money in its wallet can’t be deleted until the balance is spent to zero. It can be deactivated instead: hidden from everyone, while you can still sign in, contact support and use the balance to promote your own or other members’ posts.',
 ];
+/** The rules as they stand now: where a member may give up what is left (M-177), the last one says so. */
+export const walletRules = (settings: Pick<WalletSettings, 'giveUpToDelete'>) => !settings.giveUpToDelete ? WALLET_RULES : [...WALLET_RULES.slice(0, -1),
+  'To delete your account you spend the balance to zero, or give up what is left. Money you give up is not paid out. Or deactivate the account instead: it is hidden from everyone, while you can still sign in, contact support and use the balance.'];
 
 /** Parses "20", "20.5" or 20 as major units into minor units. */
 function amountMinor(value: unknown): number | null {
@@ -120,7 +123,7 @@ export class WalletService {
       topUp: { available: closed === null && canTopUp, reason: !canTopUp ? (managed.rows[0]?.managed ? 'Curated accounts are topped up by their account manager.' : 'Only the account owner can top up.') : closed, simulated: this.simulated(),
         minimumMinor: settings.minimumTopUpMinor, maximumMinor: settings.maximumTopUpMinor, maximumBalanceMinor: settings.maximumBalanceMinor, presetsMinor: settings.presetsMinor },
       payPlans: settings.enabled && settings.payPlans, payPromotions: settings.enabled && settings.payPromotions,
-      rules: WALLET_RULES,
+      rules: walletRules(settings),
       entries: entries.rows.map((row) => ({ id: row.id, kind: row.kind, label: ENTRY_LABEL[row.kind] ?? row.kind, amountMinor: Number(row.amount_minor), currency: row.currency,
         reference: { type: row.reference_type, id: row.reference_id }, simulated: row.simulated, note: row.note, createdAt: iso(row.created_at) })),
       pending: topUps.rows.map((row) => this.topUpView(row)),

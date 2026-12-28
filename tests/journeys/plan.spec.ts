@@ -10,6 +10,16 @@ test('a member sees what a plan change means before it happens, then upgrades, s
   const page = await open(name, '/plans/');
   const review = page.getByRole('dialog');
 
+  // Three plans lead, each by its goal (M-203); the others are one press away and stay on sale.
+  await expect(page.getByRole('radio')).toHaveCount(3);
+  await expect(page.getByRole('radio', { name: /^Pro Work with clients full time/ })).toBeVisible();
+  await page.getByText('Other plans: Plus and Ultra').click();
+  await expect(page.getByRole('radio')).toHaveCount(5);
+  await page.getByRole('radio', { name: /^Ultra/ }).click();
+  await expect(page.getByRole('button', { name: 'Choose Ultra' })).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('radio', { name: /^Plus/ })).toBeChecked();
+
   // Looking changes nothing, and Escape is a safe way out that returns to the same button.
   await page.getByRole('radio', { name: /^Pro/ }).click();
   const choose = page.getByRole('button', { name: 'Choose Pro' });

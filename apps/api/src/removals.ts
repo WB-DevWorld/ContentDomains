@@ -15,11 +15,12 @@ import { HIDDEN_KINDS, applyHidden } from './removals-hidden.js';
  * or hidden (removals-hidden.ts applies those). Here the worker
  *   1. copies new rows to the private file storage, one small file for each UTC day, and
  *   2. notices a database that is older than those files, and removes the same things again.
- * The files hold ids, states and times only (and the product code of a hidden shop product). They are read by name, never listed, so the storage
+ * The files hold ids, states and times only (and the product code of a hidden shop product, and whether
+ * a deleted member gave up what was left in the wallet, never how much). They are read by name, never listed, so the storage
  * key needs no extra right.
  */
 
-export type Removal = { id: string; kind: string; subject: string; other: string | null; state: string; detail: { requestedAt?: string; dueAt?: string; what?: string; store?: string; target?: string; from?: string }; at: string };
+export type Removal = { id: string; kind: string; subject: string; other: string | null; state: string; detail: { requestedAt?: string; dueAt?: string; givesUpCredit?: boolean; what?: string; store?: string; target?: string; from?: string }; at: string };
 type Database = Pick<DatabaseService, 'query' | 'transaction'>;
 export type RemovalStore = { read(day: string): Promise<Removal[]>; write(day: string, items: Removal[]): Promise<void> };
 export type CaughtUp = { missing: number; applied: number; alreadySo: number; failed: number };
@@ -247,9 +248,9 @@ async function applyAccountDeletion(client: SqlClient, item: Removal): Promise<b
     return true;
   }
   // The member may have asked again on the restored copy; one open request is enough.
-  const added = await client.query(`INSERT INTO account_deletions(id,account_id,requested_at,due_at,cancelled_at)
-    SELECT $1::uuid,a.id,$3::timestamptz,$4::timestamptz,$5::timestamptz FROM accounts a WHERE a.id=$2
-      AND ($5::timestamptz IS NOT NULL OR NOT EXISTS (SELECT 1 FROM account_deletions o WHERE o.account_id=a.id AND o.cancelled_at IS NULL AND o.completed_at IS NULL))`, [request, account, detail.requestedAt, detail.dueAt, cancelledAt]);
+  const added = await client.query(`INSERT INTO account_deletions(id,account_id,requested_at,due_at,cancelled_at,gives_up_credit)
+    SELECT $1::uuid,a.id,$3::timestamptz,$4::timestamptz,$5::timestamptz,$6::boolean FROM accounts a WHERE a.id=$2
+      AND ($5::timestamptz IS NOT NULL OR NOT EXISTS (SELECT 1 FROM account_deletions o WHERE o.account_id=a.id AND o.cancelled_at IS NULL AND o.completed_at IS NULL))`, [request, account, detail.requestedAt, detail.dueAt, cancelledAt, detail.givesUpCredit === true]);
   return (added.rowCount ?? 0) > 0;
 }
 
@@ -258,7 +259,7 @@ async function purgeAgain(db: Database, item: Removal): Promise<boolean> {
   const open = await db.query(`SELECT 1 FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE id=$2 AND (cancelled_at IS NOT NULL OR completed_at IS NOT NULL))`, [item.subject, item.other]);
   if (!open.rows.length) return false;
-  const done = await purgeDueAccounts(db, 1, item.subject);
+  const done = await purgeDueAccounts(db, 1, { accountId: item.subject, gaveUpCredit: item.detail.givesUpCredit === true });
   for (const { keys } of done) await db.transaction((client) => queueFiles(client, keys));
   if (!done.length) throw new Error('The account could not be deleted again.');
   return true;

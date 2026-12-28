@@ -2707,3 +2707,19 @@ The owner asked for everything that does not need them to be finished. These are
 - **Off until it is set up.** The repository variable `STAGING_JOURNEYS` starts it. Without that guard GitHub would make the environment by itself, unprotected.
 - **It tells, it does not stop.** Release scripts from before M-172 count every finished run on `main`'s newest commit, and production may still have one. So a failure of this check, or of the weekly Safari run, opens one issue and the check itself leaves the run green.
 - **Not chosen:** a sign-in without a password for tests (M-176), and running the full journeys on staging, which write to the database directly.
+
+## M-203 · 28 December 2026 · Three plans first, by what a person wants to do; wallet money given up survives a restore
+
+**Authority:** the owner's launch mandate of 28 December 2026, roadmap item P2-5 ("Three clear plans", "existing members keep theirs"). No price, allowance or right changes, and all six plans stay on sale. Which three, their words and the layout are the agent's choice, after the roadmap's own table, and open to change. Owner path (migration, account deletion).
+
+- **Basic, Pro and Max lead,** as "Show more of what I do", "Work with clients full time" and "Run a busy business". Plus and Ultra stand under "Other plans". For a paying member their own plan is always among the first, and Free is under "Other plans"; "Cancel my plan" stays with the billing period.
+- **Words in code, facts from the settings.** `plan-goals.ts` holds the goals and which lines matter to each. Every number, price and feature is read from the plan settings; what a plan does not have is left out. So a changed setting changes the card, and a card cannot promise more than the plan gives.
+- **Team seats** are named only to an organisation, because a personal account cannot give any out (found by the independent review).
+- **What is chosen is never hidden.** A waiting payment, a planned change or a press in the table opens "Other plans" when the plan is there.
+- **The suggested plan** is the next of the three above the member's own (a Basic or Plus member sees Pro). Above Max it is still Ultra.
+- **The comparison table is folded.** A link from a selling page (`?for=businesses`) opens it.
+- **Unchanged:** visitors see no prices, Free members see only plans above theirs, and every change goes through the review of M-190.
+- **Basic's description** said "introduce services", which Free does too. Migration 0154 replaces only the first release's words.
+- **Giving up wallet money** was built with M-177 and stays off. What M-177 asked for first is now done: the note of a deletion says that the member gave the money up (never how much), so after an older backup is put back the account is deleted again and the money is booked out as `forfeit`, whatever the switch says that day, because it had already happened. A request still in its 30 days keeps the member's agreement. Without that note, nothing is booked in a member's name.
+- **Left to the owner:** switching it on, after legal advice, with the two published texts named in [the wallet document](../commerce/WALLET.md).
+- **Considered and not chosen:** taking plans off sale (members have them), a question-and-answer plan finder (one more step), and an admin setting for the three (three words in one file).

@@ -1004,6 +1004,20 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 /* M-098: saving of a longer interval, and the comparison table on phones. */
 .mb-plan .mb-saving { display: inline-block; align-self: flex-start; margin-top: 4px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--color-bg-accent-soft); color: var(--color-accent); font-weight: 650; font-size: 0.75rem; }
 .mb-compare-swipe { display: none; }
+/* M-203: three plans first, each by its goal; the rest and the long table are folded under them. */
+.mb-goals { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-3); }
+.mb-goal { align-content: start; gap: var(--space-1-5); padding: var(--space-4); }
+.mb-goal strong { font-size: var(--text-base); line-height: 1.3; }
+.mb-goal .mb-goal-name { color: var(--color-accent); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.mb-goal-points { display: grid; gap: var(--space-1); margin-top: var(--space-1-5); color: var(--color-text-secondary); }
+.mb-goal .mb-goal-points > span { position: relative; padding-left: var(--space-4); font-size: var(--text-sm); line-height: 1.4; }
+.mb-goal-points > span::before { content: "✓" / ""; position: absolute; left: 0; color: var(--color-accent); }
+.mb-others { margin-top: var(--space-3); }
+.mb-others > summary { padding: var(--space-2) 0; }
+.mb-others > .mb-goals { margin-top: var(--space-2); }
+.mb-compare > summary h2 { display: inline; margin: 0; color: inherit; }
+.mb-compare > summary small { display: block; margin-top: var(--space-1); font-weight: 400; color: var(--color-text-secondary); }
+.mb-compare[open] > summary { margin-bottom: var(--space-3); }
 @media (max-width: 560px) {
   .mb-compare-swipe { display: inline; }
   .mb-compare tbody th[scope="row"] { min-width: 112px; max-width: 132px; font-size: 0.8rem; line-height: 1.3; padding-left: 4px; }

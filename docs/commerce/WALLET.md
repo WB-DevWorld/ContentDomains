@@ -5,7 +5,7 @@ The owner asked on 13 December 2026 to "build the wallet now and activate it ful
 ## What it is
 - A closed credit balance per account, in GHS. It pays for **plans** (`POST /api/billing/choose` with `payWith: "wallet"`) and **Promote** campaigns (`POST /api/promotions/:id/wallet`).
 - It cannot be withdrawn, sent to other members or spent in the **shop**, and money in it is not refunded. The shop does not accept it, so a shop return can never turn wallet money into cash.
-- Money Matlao owes on Promote goes to the wallet: a campaign staff decline (full budget) and budget a payer can no longer use because the post cannot be promoted any more. An account holding a wallet balance can't be deleted (owner, 13 December 2026): it can be deactivated instead (`POST /api/me/deactivation`; profile hidden, public posts made private, reversible with `DELETE /api/me/deactivation`). The member can still sign in, contact support and spend the balance promoting other members' posts. If money reaches the wallet after a deletion request, the purge deactivates the account instead and tells the member.
+- Money Matlao owes on Promote goes to the wallet: a campaign staff decline (full budget) and budget a payer can no longer use because the post cannot be promoted any more. An account holding a wallet balance can't be deleted (owner, 13 December 2026): it can be deactivated instead (`POST /api/me/deactivation`; profile hidden, public posts made private, reversible with `DELETE /api/me/deactivation`). The member can still sign in, contact support and spend the balance promoting other members' posts. If money reaches the wallet after a deletion request, the purge deactivates the account instead and tells the member; the Account page says so as soon as it happens.
 - The balance is the sum of `wallet_entries` (append-only, one entry per kind and reference, so retries never pay twice). Spending locks the account row first.
 
 ## Top-ups
@@ -25,6 +25,16 @@ The owner asked on 13 December 2026 to "build the wallet now and activate it ful
 ## Open legal points
 - Bank of Ghana: whether a closed wallet used only for Matlao's own services needs an e-money licence.
 - Consumer law (Ghana's Electronic Transactions Act, Act 772): whether "not refundable" credit is enforceable. A lawyer must review before production top-ups.
+
+## Giving up what is left (M-177, M-203)
+
+Built, tested and **off**. Admin › Wallet, "Members can give up their wallet money to delete their account". The member ticks a box that names the amount, can still spend it or cancel for 30 days, and what is left is booked out as `forfeit` on the last day. A backup that is put back keeps this: the `removals/` files say that it was given up, never how much, and the worker books it out again.
+
+Before it is switched on, for real money:
+1. The owner decides, after legal advice, that a member may give up paid-in money.
+2. In the same step, change the published texts that say otherwise. In the [wallet rules](../legal/matlao/wallet-rules.md), "If you want to leave Matlao", the first sentence becomes: "To delete an account with money in its wallet, spend the money first or give up what is left. Money you give up is not paid out." Check the wallet paragraph of the [terms](../legal/matlao/terms-of-service.md) too, then run `node apps/web/scripts/sync-legal.mjs`. The rules on the Wallet page follow the switch by themselves.
+
+If it is switched off again while requests are waiting, those members still read that they give the money up, but on the day the money stays and the account is deactivated. Tell them first. After a restore, the amount booked out is what the older backup held, which can be more than was left on the day: the files do not say how much.
 
 ## Spending a balance down (M-108)
 
