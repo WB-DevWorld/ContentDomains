@@ -118,4 +118,5 @@ test("M-212: staff can invite people themselves, test the email, and see why an 
   assert.match(admin, /The email provider took the test for/, "a message handed over is never called delivered");
   assert.match(admin, /stopped after 5 tries/);
   assert.match(admin, /Waiting: automatic emails are off/);
+  assert.equal(admin.match(/"\/api\/admin\/invite-settings"[^)]*viewerScope/g)?.length, 1, "one read, so every section follows a saved change");
 });

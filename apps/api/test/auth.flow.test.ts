@@ -6,12 +6,13 @@ import { once } from 'node:events';
 import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID as newId } from 'node:crypto';
 import { randomBytes } from 'node:crypto';
+import { ForbiddenException } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { InvitesService } from '../dist/auth/invites.js';
+import { InvitesController, InvitesService } from '../dist/auth/invites.js';
 import { ReferralsService } from '../dist/auth/referrals.js';
 import { parseSourceCookie } from '../dist/auth/signup-source.js';
-import { sendDueWaitlistInvites, waitlistInviteMail } from '../dist/auth/waitlist.js';
+import { deliverInvite, sendDueWaitlistInvites, waitlistInviteMail } from '../dist/auth/waitlist.js';
 import { AuthService } from '../dist/auth/auth.service.js';
 import { AccessLobbyClient, ProviderRejected, ProviderUnavailable } from '../dist/auth/accesslobby.client.js';
 import { readAuthConfig } from '../dist/auth/auth.config.js';
@@ -873,13 +874,29 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     const beforeNow = outbox.length;
     assert.deepEqual(await invites.sendNow(memberCtx, failing.id), { sent: true, issue: null });
     assert.deepEqual([outbox.length - beforeNow, outbox.at(-1)!.to, (await stopped()).stopped], [1, 'new@example.com', false]);
+    // Two senders never both email a person: while one try is on its way, Send now is refused and nothing says "stopped".
+    await db.query("INSERT INTO waitlist_entries(id,email,invite_due_at) VALUES($1,'slow@example.com',now())", [newId()]);
+    const slow = async () => (await invites.waitlist(memberCtx.identityId)).entries.find((e: any) => e.email === 'slow@example.com')!;
+    let release!: () => void;
+    let started!: () => void;
+    const onItsWay = new Promise<void>((resolve) => { started = resolve; });
+    const slowId = (await slow()).id;
+    const first = deliverInvite(database as any, slowId, { origin: 'https://matlao.test', send: async (m) => { started(); await new Promise<void>((resolve) => { release = resolve; }); outbox.push(m); } });
+    await onItsWay;
+    const during = outbox.length;
+    await db.query('UPDATE waitlist_entries SET send_attempts=5 WHERE id=$1', [slowId]);
+    assert.equal((await slow()).stopped, false, 'the fifth try is still running');
+    await assert.rejects(invites.sendNow(memberCtx, slowId), status(409));
+    release();
+    assert.deepEqual(await first, { sent: true, issue: null });
+    assert.deepEqual([outbox.length - during, !!(await slow()).sentAt, (await slow()).issue], [1, true, null]);
     // Somebody who joined with another address, using a code staff gave by hand, gets no email with a dead code.
     await invites.joinWaitlist({ email: 'by-hand@example.com' });
     const byHand = (await invites.waitlist(memberCtx.identityId)).entries.find((e: any) => e.email === 'by-hand@example.com')!;
     const given = await invites.inviteFromWaitlist(memberCtx.identityId, byHand.id);
     await db.query('UPDATE invite_codes SET used_by=$2,used_at=now() WHERE code=$1', [given.code, memberCtx.identityId]);
     assert.deepEqual(await invites.sendNow(memberCtx, byHand.id), { sent: false, issue: 'Their code was already used; no email sent.' });
-    assert.equal(outbox.length - beforeNow, 1);
+    assert.equal(outbox.at(-1)!.to, 'slow@example.com', 'nothing was sent after the slow one');
     // The test goes to the admin's own address, is marked, and its code cannot be a real one.
     const tested = await invites.sendTest(memberCtx.identityId);
     assert.deepEqual([tested.sent, outbox.at(-1)!.to, outbox.at(-1)!.subject], [true, tested.to, 'Test: Your Matlao invite is here']);
@@ -897,6 +914,23 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     await join(staffMade[0]);
     const listed = (await invites.staffCodes(memberCtx.identityId)).codes;
     assert.deepEqual(listed.map((c: any) => [c.code, !!c.usedAt, !!c.member, c.posted]), [[staffMade[1], false, false, false], [staffMade[0], true, true, false]]);
+    const staffList = await invites.staffCodes(memberCtx.identityId);
+    assert.deepEqual([staffList.made, staffList.joined, staffList.posted], [2, 1, 0]);
+    // A first post is counted, and an account deleted later leaves no name or link.
+    const joinedId = listed[1]!.member!.accountId;
+    const [collection, look] = [newId(), newId()];
+    await db.query("INSERT INTO collections(id,account_id,name) VALUES($1,$2,'Braids')", [collection, joinedId]);
+    await db.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,title,caption,style_category,status,published_at)
+      VALUES($1,$2,$4,'x',$3,(SELECT id FROM places LIMIT 1),'Look','Neat','Braids','published',now())`, [look, joinedId, collection, look]);
+    assert.equal((await invites.staffCodes(memberCtx.identityId)).posted, 1);
+    await db.query("INSERT INTO account_deletions(id,account_id,due_at,completed_at) VALUES($1,$2,now()+interval '1 day',now())", [newId(), joinedId]);
+    assert.deepEqual((await invites.staffCodes(memberCtx.identityId)).codes.filter((c: any) => c.usedAt).map((c: any) => [c.member, c.deleted]), [[null, true]]);
+    await db.query('DELETE FROM account_deletions WHERE account_id=$1', [joinedId]);
+    // The routes that change something refuse a request that did not come from the page.
+    const guarded = new InvitesController({ sendTest: assert.fail, makeStaffCodes: assert.fail, sendNow: assert.fail } as any, { assertMutation: async () => { throw new ForbiddenException('CSRF'); } } as any, {} as any);
+    await assert.rejects(guarded.test({} as any), status(403));
+    await assert.rejects(guarded.makeStaffCodes({} as any, { count: 1 }), status(403));
+    await assert.rejects(guarded.sendNow({} as any, failing.id), status(403));
     subject = 'person-late';
     personId = 'd4e5f6a7-8b9c-4d0e-9f1a-3b4c5d6e7f80';
     await assert.rejects(join(staffMade[0]), (e: Error) => e.constructor.name === 'InviteNeeded', 'one person each');

@@ -17,6 +17,8 @@ export const WAITLIST_DEFAULTS: WaitlistSettings = { autoInvite: true, minHours:
 const MAX_HOURS = 8760;
 const isUnit = (value: unknown): value is DelayUnit => typeof value === 'string' && Object.hasOwn(DELAY_UNIT_HOURS, value);
 export const MAX_ATTEMPTS = 5;
+/** True for an entry whose email is on its way to the provider right now, or whose sender died less than its waiting time ago. */
+export const SENDING = '(send_attempts>0 AND last_error IS NULL AND invite_due_at>now())';
 const BATCH = 50;
 
 type Queryable = { query: SqlClient['query'] };
@@ -93,7 +95,8 @@ export async function sendDueWaitlistInvites(db: Db, options: { send: MailSender
 
 /**
  * Sends one due invite and says what happened. `sent` means the email provider took the message,
- * not that it arrived. An entry another process is sending right now is left alone.
+ * not that it arrived. While it is being sent an entry has a try counted, no error and a time ahead
+ * (SENDING); a second sender leaves it alone until that time.
  */
 export async function deliverInvite(db: Db, id: string, options: { send: MailSender; origin: string }): Promise<{ sent: boolean; issue: string | null }> {
   // Claim the entry and make (or reuse) its code; the claim pushes the time on, so a crash mid-send cannot loop.
@@ -120,7 +123,7 @@ export async function deliverInvite(db: Db, id: string, options: { send: MailSen
       code = made.code;
     }
     const attempt = entry.send_attempts + 1;
-    await client.query(`UPDATE waitlist_entries SET send_attempts=$2, invite_due_at=now() + make_interval(mins => $2 * 15) WHERE id=$1`, [id, attempt]);
+    await client.query(`UPDATE waitlist_entries SET send_attempts=$2, last_error=NULL, invite_due_at=now() + make_interval(mins => $2 * 15) WHERE id=$1`, [id, attempt]);
     return { email: entry.email, code };
   });
   if (claim.code === undefined) return { sent: false, issue: claim.issue };
@@ -128,7 +131,7 @@ export async function deliverInvite(db: Db, id: string, options: { send: MailSen
     await options.send({ to: claim.email, ...waitlistInviteMail(options.origin, claim.code) });
   } catch (error) {
     const issue = sendIssue(error);
-    await db.query('UPDATE waitlist_entries SET last_error=$2 WHERE id=$1', [id, issue]);
+    await db.query('UPDATE waitlist_entries SET last_error=$2 WHERE id=$1 AND invite_sent_at IS NULL', [id, issue]);
     return { sent: false, issue };
   }
   await db.query('UPDATE waitlist_entries SET invite_sent_at=now(), last_error=NULL WHERE id=$1', [id]);

@@ -71,9 +71,8 @@ type Settings = { inviteOnly: boolean; perMonth: number; period?: Period; fromAd
 const amountText = (value: string, unit: Unit) => /^\d{1,4}$/.test(value) && Number(value) * UNIT_HOURS[unit] <= 8760;
 
 /** Who can join and how many invites each member gets a month (owner, 13 December 2026). */
-function InviteSettings() {
+function InviteSettings({ result }: { result: ReturnType<typeof useResource<Settings>> }) {
   const { session } = useSession();
-  const result = useResource<Settings>("/api/admin/invite-settings", viewerScope(session));
   const [inviteOnly, setInviteOnly] = useState<boolean | null>(null);
   const [perMonth, setPerMonth] = useState("");
   const [period, setPeriod] = useState<Period>("month");
@@ -155,10 +154,8 @@ export function waitlistStatus(entry: WaitlistEntry, now = Date.now(), held: "" 
   return entry.code ? "Code made; send it yourself" : "No time set";
 }
 
-function Waitlist() {
+function Waitlist({ settings }: { settings: Settings | null | undefined }) {
   const { session } = useSession();
-  // The same read as the settings above it, shared with them.
-  const settings = useResource<Settings>("/api/admin/invite-settings", viewerScope(session)).data;
   const held = !settings ? "" : !settings.mailReady ? "no-mail" : settings.waitlist.autoInvite ? "" : "off";
   const result = useResource<{ entries: WaitlistEntry[] }>("/api/admin/waitlist", viewerScope(session));
   const [busy, setBusy] = useState("");
@@ -171,7 +168,7 @@ function Waitlist() {
     try {
       const result = await api<Sent & { to: string }>("/api/admin/waitlist/test-email", { method: "POST", csrfToken: session.csrfToken });
       if (result.sent) setDone(`The email provider took the test for ${result.to}. Open that inbox, and its spam folder, to see that it arrived.`);
-      else setIssue("The test was not sent: " + result.issue);
+      else setIssue("The test was not confirmed as sent: " + result.issue);
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(""); }
   }
@@ -182,7 +179,7 @@ function Waitlist() {
       const made = await api<{ code?: string } & Partial<Sent>>(`/api/admin/waitlist/${entry.id}/${action}`, { method: "POST", csrfToken: session.csrfToken });
       if (made.code) setCodes(current => ({ ...current, [entry.id]: made.code! }));
       if (made.sent) setDone("The email provider took the invite for " + entry.email + ".");
-      else if (made.issue) setIssue(`No email went to ${entry.email}: ${made.issue}`);
+      else if (made.issue) setIssue(`The invite to ${entry.email} was not confirmed as sent: ${made.issue}`);
       result.reload();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(""); }
@@ -209,13 +206,12 @@ function Waitlist() {
   </section>;
 }
 
-type StaffCode = { code: string; createdAt: string; usedAt: string | null; member: { accountId: string; displayName: string } | null; posted: boolean };
+type StaffCode = { code: string; createdAt: string; usedAt: string | null; member: { accountId: string; displayName: string } | null; deleted: boolean; posted: boolean };
 
 /** Codes staff send to people they choose, such as the first makers (M-212). No email address is needed. */
-function StaffCodes() {
+function StaffCodes({ settings }: { settings: Settings | null | undefined }) {
   const { session } = useSession();
-  const result = useResource<{ codes: StaffCode[] }>("/api/admin/invite-codes", viewerScope(session));
-  const settings = useResource<Settings>("/api/admin/invite-settings", viewerScope(session)).data;
+  const result = useResource<{ made: number; joined: number; posted: number; codes: StaffCode[] }>("/api/admin/invite-codes", viewerScope(session));
   const [count, setCount] = useState("1");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
@@ -225,8 +221,7 @@ function StaffCodes() {
   const { copied, manual, copy } = useCopy();
   const valid = /^\d{1,2}$/.test(count) && Number(count) >= 1 && Number(count) <= 20;
   const codes = result.data?.codes ?? [];
-  const joined = codes.filter(item => item.usedAt).length;
-  const posted = codes.filter(item => item.posted).length;
+  const { made = 0, joined = 0, posted = 0 } = result.data ?? {};
   async function make(event: FormEvent) {
     event.preventDefault();
     if (!session || busy || !valid) return;
@@ -247,19 +242,19 @@ function StaffCodes() {
     {done && <p className="ct-success-text" role="status">{done}</p>}
     {issue && <Problem message={issue} />}
     {result.error ? <Problem message={result.error} retry={result.reload} /> : !result.data ? <Loading text="Opening the codes…" /> : codes.length > 0 && <>
-      <p className="ct-muted">{codes.length} {codes.length === 1 ? "code" : "codes"} made, {joined} joined, {posted} {posted === 1 ? "has" : "have"} posted.</p>
+      <p className="ct-muted">{made} {made === 1 ? "code" : "codes"} made, {joined} joined, {posted} {posted === 1 ? "has" : "have"} posted.</p>
       <ul className="ct-invite-codes" aria-label="Codes made by staff">{codes.map(item => {
         const link = joinLink(origin, { code: item.code });
         return <li key={item.code} data-status={item.usedAt ? "used" : "available"}>
           <code>{item.code}</code>
-          <span className="ct-invite-status">{!item.usedAt ? "Not used yet" : item.member ? <><Link href={"/profile/?id=" + item.member.accountId}>{item.member.displayName}</Link> {item.posted ? "joined and has posted" : "joined, no post yet"}</> : "Joined"}</span>
+          <span className="ct-invite-status">{!item.usedAt ? "Not used yet" : item.member ? <><Link href={"/profile/?id=" + item.member.accountId}>{item.member.displayName}</Link> {item.posted ? "joined and has posted" : "joined, no post yet"}</> : item.deleted ? "Joined, then deleted the account" : "Joined"}</span>
           {!item.usedAt && origin && <span className="ct-invite-row-actions">
             <a className="ct-text-link" href={whatsAppUrl(inviteMessage(link, true))} target="_blank" rel="noopener noreferrer">WhatsApp<span className="ct-invite-sr"> invite {item.code} (opens WhatsApp)</span></a>
             <button type="button" className="ct-text-button" onClick={() => void copy(link)}>{copied === link ? "Copied" : "Copy link"}<span className="ct-invite-sr"> for {item.code}</span></button>
           </span>}
         </li>;
       })}</ul>
-      {codes.length >= 200 && <small className="ap-hint">Showing 200 codes, unused ones first.</small>}
+      {made > codes.length && <small className="ap-hint">Showing {codes.length} codes, unused ones first.</small>}
     </>}
     {manual && <label className="ct-field ct-invite-manual">Copying is blocked here. Select the link to copy it<input readOnly value={manual} onFocus={event => event.target.select()} /></label>}
   </section>;
@@ -270,6 +265,8 @@ function AdminInvitesContent() {
   const allowed = session?.capabilities.platformSettings === true;
   const [days, setDays] = useState(30);
   const result = useResource<Report>(allowed ? "/api/admin/referrals?days=" + days : null, viewerScope(session));
+  // Read once here, so the sections below follow a change as soon as it is saved.
+  const settings = useResource<Settings>(allowed ? "/api/admin/invite-settings" : null, viewerScope(session));
   if (!session) return <div className="ct-page"><Loading text="Checking your account…" /></div>;
   if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
   const view = result.data;
@@ -279,9 +276,9 @@ function AdminInvitesContent() {
       <p>Where new members came from: an invite code, a member’s shared link, a tagged campaign link, or none of these. Nothing is paid or granted for invites yet.</p></div>
       <div className="ap-save"><label className="ct-field">Period<select value={days} onChange={event => setDays(Number(event.target.value))}>{RANGES.map(d => <option key={d} value={d}>Last {d} days</option>)}</select></label>
         <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></div></header>
-    <InviteSettings />
-    <StaffCodes />
-    <Waitlist />
+    <InviteSettings result={settings} />
+    <StaffCodes settings={settings.data} />
+    <Waitlist settings={settings.data} />
     {result.error ? <Problem message={result.error} retry={result.reload} /> : !view ? <Loading text="Counting new members…" /> : <>
       <section className="ap-section" aria-labelledby="iv-totals"><h2 id="iv-totals">{total} new {total === 1 ? "member" : "members"} in the last {view.days} days</h2>
         <dl className="ct-invite-stats ct-invite-stats-admin">

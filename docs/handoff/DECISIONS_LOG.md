@@ -2555,11 +2555,12 @@ The owner asked for everything that does not need them to be finished. These are
 
 The owner's January launch mandate asked for everything needed to bring in the first makers. Matlao opens by invitation, and four things stood in the way of inviting anyone.
 
-- **Codes for people staff choose.** An admin could only use their own few invites a month, or wait for somebody to join the waitlist. Admin › Invites now makes up to 20 codes at a time, to send on WhatsApp or as a link, and shows who joined and who has posted. The codes belong to no member. At most 100 wait unused, so a slip or a stolen session cannot open sign-up quietly. Each one is recorded under the name of the admin who made it.
+- **Codes for people staff choose.** An admin could only use their own few invites a month, or wait for somebody to join the waitlist. Admin › Invites now makes up to 20 codes at a time, to send on WhatsApp or as a link, and shows who joined and who has posted. The codes belong to no member. At most 100 wait unused, which limits a slip; it is no defence against a stolen admin session, because used codes make room for new ones. Each one is recorded under the name of the admin who made it.
 - **“Send now” sends now.** While automatic emails were off, or mail was not set up, the page said “Sending now” and nothing left. The server now sends at once and shows the provider's answer.
 - **A stopped invite says so.** After five failed tries nothing more was sent and nothing told staff.
 - **A code that was already used is never emailed.** This happened when staff gave somebody a code by hand and the email came later.
 - **A test email to the admin's own address.** It is the only way to prove arrival without contacting a real person. The page says “the email provider took it”, never “it arrived”.
-- **No migration.** Staff codes are the existing codes without an inviter, found through the staff record.
+- **One sender at a time.** An invite being sent has a try counted, no error and a time ahead. “Send now” is refused until that is over, so the worker and an admin cannot both email a person.
+- **No migration.** Staff codes are the existing codes without an inviter, found through the staff record. That record has no index on the kind of action; fine for a pilot, to be added with a later migration.
 - **Considered and not chosen:** a name beside each code. It would store personal details of people who have not joined and have not been asked.
 - **Not in it:** withdrawing a code that was sent to the wrong person, and choosing who is invited. The people, the messages and the first content are the owner's choice; nobody has been contacted.
