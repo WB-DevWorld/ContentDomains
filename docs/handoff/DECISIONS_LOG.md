@@ -2778,3 +2778,33 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **WooCommerce orders** have no such terms and show nothing.
 - **The list to send keeps its order,** longest waiting first. It is cut at 100 in the database, which does not know the day, and "Next" on an order's page follows the same order. The day stands in each row instead.
 - **The member's download** has the day as `promisedDay`.
+
+## M-198 · 28 December 2026 · Lists and search stay fast with 100,000 members
+
+**Authority:** the owner's launch mandate of 28 December 2026. How is the agent's choice and open to change. Owner path (migration 0149): needs the owner's yes on the final commit. Builds on M-111 and M-116.
+
+- **Measured, not guessed.** A local copy with 100,000 members, 500,000 posts, 3 million likes and 1.5 million files, the API held to one processor core, old and new code on the same data. Never staging or matlao.com. The figures compare the two versions; they do not promise what the real server does.
+
+| Request | Before | After |
+| --- | --- | --- |
+| Search "silk press" | 3.2 s | 0.06 s |
+| Search "braids osu" | 5.7 s | 0.13 s |
+| Search with five common words | failed after 15 s | 0.09 s |
+| Search with a highest price only | 1.2 s | 0.04 s |
+| Search with a word, a place and a highest price (36 kinds tried) | 0.1 to 4.4 s | 0.06 to 0.6 s |
+| People by style, alone; answers a second when busy | 1.7 s; 2 | 0.08 s; 34 |
+| People by area | 1.5 s | 0.16 s |
+| People, answers a second when busy | 21 | 82 |
+| Feed for a visitor, answers a second when busy | 34 to 38 | 44 to 84 |
+| Following, answers a second when busy | 48 | 71 |
+| Post page for a member, answers a second when busy | 90 to 131 | 111 to 160 |
+| Size of a search answer | 119 KB | 58 KB |
+
+- **The words of a post are kept with it.** `posts.search_words` is worked out by PostgreSQL from the caption, the article and, only when public, the transcript. Before, every check of every post worked them out again. An erased text takes its words along by itself.
+- **Search looks in the newest 2,000 posts first.** A full page from there is exact, because everything newer than its last post was seen. Otherwise every match is read through the indexes. A filter that leaves few posts, such as a subject with few of them, still reads the table: 0.13 to 0.17 s on the copy. With a price, whether a service may be shown is asked last, because it is the costly part. One kind became slower: a rare word with a high price limit, from 0.1 to between 0.2 and 0.5 s.
+- **Accepted:** the list of places beside the results comes from the matches at hand, so on a very large Matlao any search that fills its page but has fewer than 100 matches among the newest 2,000 posts offers fewer places to filter by ("locs osu": 33 instead of 80). Posts, services and people are the same. With fewer than 2,000 posts nothing changes.
+- **People in two steps:** first who, then what is shown about these 40. Before, everything was worked out for everybody.
+- **Lists leave the article to the post page,** and a search answer no longer carries the same posts twice (`posts` beside `items`). No page of Matlao read either.
+- **Explore and Saved load the first two photos at once,** the first row on a phone. The second one waited for the page's styles: the main picture came after 2.6 s instead of 3.4 s on a slow phone.
+- **Tried and not kept:** asking the ten small questions about a list at the same time. It gave no gain and one visitor could take half of the database connections.
+- **Not done:** the rare tag filter in the feed (0.9 s at this size) and sign-in read twice per request (owner path). A second API process (`API_PROCESSES=2`) is a server setting for the owner to decide after the server is measured.

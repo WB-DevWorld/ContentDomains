@@ -127,7 +127,9 @@ export class ContentController {
         );
       }
     }
-    return result;
+    // The page reads items. The same list under a second name doubled every answer (M-198).
+    const { posts: _posts, ...answer } = result;
+    return answer;
   }
 
   @Get('people/share-search')

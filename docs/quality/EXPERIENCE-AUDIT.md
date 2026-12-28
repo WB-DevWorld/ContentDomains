@@ -244,6 +244,10 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-238 | Membership | Inclusion | Plans were announced as radio buttons, but the arrow keys did nothing. | S3 | Fixed in source 28 Dec (M-203). A screen reader was not tried. |
 | EA-249 | Plans (members abroad), Admin › Countries | Trust | A dollar rate typed once stayed in use however old it was: as the cedi moved, members abroad were undercharged and nobody was told. | S2 | Fixed in source 28 Dec (M-214): every rate is dated, an old one is not used and Alerts says so; daily updates can keep it fresh. |
 | EA-245 | Admin › Invites | Trust | “Send now” answered “Sending now” while automatic emails were off or mail was not set up, and nothing left; after five failed tries an invite stopped silently. Staff could not make a code for a person they chose without spending their own invites. | S1 | Fixed in source 28 Dec (M-212). Tried on a local copy with a stand-in mailbox; Unknown with the real email provider until a test is seen in an inbox. |
+| EA-213 | Search | Speed | On a copy with 500,000 posts a search with two common words took 3 to 6 seconds and one with five words failed. | S2 | Fixed in source 28 Dec (M-198, migration 0149): 0.06 to 0.4 seconds on the same copy. Unknown on staging. |
+| EA-214 | People | Speed | People by style or place took 1.5 to 1.7 seconds on the same copy, and two such requests a second kept the server busy. | S2 | Fixed in source 28 Dec (M-198): about 0.1 to 0.2 seconds. |
+| EA-215 | Explore, Saved | Speed | The second photo of the first row waited until the styles were read, so the main picture came after 3.4 seconds on a slow phone. | S3 | Fixed in source 28 Dec (M-198): 2.6 seconds on a local copy. Real photos on staging: Unknown. |
+| EA-216 | Search, feeds | Data use | A search answer carried every post twice, and lists carried whole articles that no list shows. | S3 | Fixed in source 28 Dec (M-198): 119 to 58 KB before compression. |
 
 ## Design decisions recorded here
 

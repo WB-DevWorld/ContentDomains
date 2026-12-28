@@ -53,6 +53,9 @@ function frameCopy(visual: MediaItem | undefined) {
   return "Processing";
 }
 
+/** Photos in the first row on a phone. They load at once; one that waits for the page's styles arrives a second later. */
+export const FIRST_ROW = 2;
+
 function ExploreFrame({ post, first }: { post: Post; first: boolean }) {
   const visual = visualOf(post);
   const readyImage = visual?.kind === "image" && visual.status === "ready" && visual.url ? visual : null;
@@ -209,7 +212,7 @@ export function ConnectedExplore() {
     <ServiceResults services={services} />
     {result.loading && !result.data ? <Loading text={q || area ? "Searching…" : "Opening posts…"} /> : result.error ? <Problem message={result.error} retry={result.reload} /> : <>
       {count ? <div className="ct-ex-grid">{tiles.map((tile, index) => tile.kind === "organic"
-        ? <ExploreTile key={tile.item.id} post={tile.item} first={index === 0} returnTo={returnTo} areaHref={areaHref} />
+        ? <ExploreTile key={tile.item.id} post={tile.item} first={index < FIRST_ROW} returnTo={returnTo} areaHref={areaHref} />
         : <SponsoredTile key={"ad-" + tile.item.campaignId} slot={tile.item} returnTo={returnTo} areaHref={areaHref} />)}</div> : services.length ? null : <div className="ct-ex-empty"><h2>{nothingNear ? `No match in ${nothingNear.withinKm ? "or near " : ""}${nothingNear.place} yet` : filtered ? "No matching posts" : "No published posts yet"}</h2><p>{maxPrice || home ? "Few makers have added a price or home visits yet. Search without them to see more." : nothingNear?.withinKm ? `We looked up to about ${nothingNear.withinKm} km around it. Try another style or a bigger town.` : filtered ? "Try fewer words, another style or a nearby place." : "Published posts will appear here."}</p>{(maxPrice || home) && <button type="button" onClick={() => apply({ q, area, domain, maxPrice: "", home: false })}>Search without price and visits</button>}{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair", style: "", maxPrice: "", home: false })}>Show all posts</button>}</div>}
       <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={count + placedSponsored} label="Show more" />
     </>}
