@@ -186,6 +186,6 @@
   .as-asked td[data-label] small { display: inline; margin-left: 6px; }
   .as-asked .ct-admin-plan-form { display: grid; }
   .as-asked .ct-admin-plan-form input { width: 100%; box-sizing: border-box; }
-  .as-asked .ct-button { min-height: var(--target-min, 44px); }
+  .as-asked :is(.ct-button, .ct-admin-plan-form input, .ct-admin-plan-form select) { min-height: var(--target-min, 44px); }
   .as-asked .as-effect { max-width: none; }
 }

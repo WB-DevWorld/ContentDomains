@@ -7,7 +7,7 @@ import type { DatabaseService, SqlClient } from '../database.js';
 import { loadShopSettings } from './shop-settings.js';
 import { medusaIds, requirePartnerToken } from './shop-hides.js';
 import { isProductId, storeOf } from './saves.js';
-import { Purchasing } from './purchasing.js';
+import { Purchasing, purchasingStates } from './purchasing.js';
 import { buyableStock, findPurchasable, type Product, type ShopService } from './shop.service.js';
 
 // Asking the shop for something it does not have, or not enough of (M-182). Equal requests are
@@ -132,7 +132,7 @@ export class ProductRequests {
     const topics = await this.topics();
     const people = topics.length ? await this.db.query<Row & { display_name: string }>(
       `SELECT r.*,a.display_name FROM shop_requests r JOIN accounts a ON a.id=r.account_id WHERE a.deactivated_at IS NULL AND r.status IN ${WAITING} AND r.topic=ANY($1::text[]) ORDER BY r.created_at LIMIT 1000`, [topics.map((t) => t.key)]) : { rows: [] };
-    const purchasing = await new Purchasing(this.db, this).states(topics.map((t) => t.key));
+    const purchasing = await purchasingStates(this.db, topics.map((t) => t.key));
     const waiting = await requestsToAnswer(this.db);
     return { topics: topics.map((topic) => ({ ...topic, needsAnswer: waiting.has(topic.key), purchasing: purchasing.get(topic.key) ?? null, requests: people.rows.filter((row) => row.topic === topic.key).map((row) => ({ ...view(row), accountId: row.account_id, displayName: row.display_name })) })) };
   }
@@ -157,15 +157,18 @@ export class ProductRequests {
     return { told };
   }
 
-  /** POST /api/admin/shop/requests/ordered: how many of it are ordered, as staff read it in ERPNext, where Matlao cannot tell (M-184). */
+  /** POST /api/admin/shop/requests/ordered: how many are ordered on a line, as staff read it in ERPNext, where Matlao cannot tell (M-184). */
   async ordered(account: ActingAccount, value: unknown) {
     await requireDuty(this.db, account.identityId, 'shop.orders');
-    const { key, quantity } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
-    if (typeof key !== 'string') throw new BadRequestException('Choose a request.');
+    const { key, reference, quantity } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    if (typeof key !== 'string' || typeof reference !== 'string') throw new BadRequestException('Choose a request.');
     if (typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) throw new BadRequestException(`Type the number that ERPNext shows, from 1 to ${MAX_QUANTITY.toLocaleString('en-GB')}.`);
-    if (!(await new Purchasing(this.db, this).ordered(key, quantity))) throw new ConflictException('This number is no longer needed. Open the page again to see where it stands.');
-    await this.db.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
-      [randomUUID(), account.identityId, account.accountId, 'shop.request_ordered', account.accountId, JSON.stringify({ quantity })]);
+    await this.db.transaction(async (client) => {
+      if (!(await new Purchasing(this.db, this).ordered(client, key, reference, quantity))) throw new ConflictException('This number is no longer needed. Open the page again to see where it stands.');
+      // As above: the product and the line, never the words a member wrote.
+      await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), account.identityId, account.accountId, 'shop.request_ordered', account.accountId, JSON.stringify({ product: key.startsWith('p:') ? key.slice(2) : null, reference, quantity })]);
+    });
     return { quantity };
   }
 

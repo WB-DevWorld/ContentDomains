@@ -1,5 +1,5 @@
 import type { SqlClient } from '../database.js';
-import { UNSURE_SQL } from './purchasing.js';
+import { purchasingStates } from './purchasing.js';
 
 // M-185: which orders wait for a person of the shop, said once, so that the Overview, the menu, the
 // list and an order's own page never disagree. The words staff read are in the web app's shop-work.ts.
@@ -23,17 +23,19 @@ export const TASK_SQL = `CASE
 /**
  * The things members ask for that wait for an answer from staff. A product the shop has a code for is asked for
  * and announced by itself (M-182, M-184); words, and a business that asks for a price, need a person: first to
- * read them, also when others asked before, and again when purchasing has the goods. When purchasing closes or deletes a line,
- * somebody has to say so, and when only ERPNext knows how many are ordered, somebody reads it there.
+ * read them, also when others asked before, and again when purchasing has the goods. Of all the lines at purchasing
+ * (purchasingStates): one it closed or deleted while people wait for it, one it refuses, and one that is ordered in a
+ * number only ERPNext knows.
  */
 export async function requestsToAnswer(client: Pick<SqlClient, 'query'>): Promise<Set<string>> {
-  const rows = await client.query<{ topic: string }>(`SELECT t.topic FROM (
-      SELECT r.topic, bool_or(r.product_id IS NULL OR r.for_business) AS by_hand,
-          bool_or(r.status='open' AND (r.product_id IS NULL OR r.for_business)) AS unread
-        FROM shop_requests r JOIN accounts a ON a.id=r.account_id WHERE a.deactivated_at IS NULL AND r.status IN ('open','sourcing') GROUP BY r.topic) t
-    LEFT JOIN LATERAL (SELECT l.status,${UNSURE_SQL} AS unsure FROM shop_purchasing_lines l WHERE l.topic_hash=encode(sha256(convert_to(t.topic,'UTF8')),'hex') ORDER BY l.created_at DESC,l.ref LIMIT 1) line ON true
-    WHERE t.unread OR (t.by_hand AND line.status IN ('in_stock','arrived')) OR line.status IN ('closed','unknown') OR line.unsure`);
-  return new Set(rows.rows.map((row) => row.topic));
+  const { rows } = await client.query<{ topic: string; by_hand: boolean; unread: boolean }>(`SELECT r.topic, bool_or(r.product_id IS NULL OR r.for_business) AS by_hand,
+      bool_or(r.status='open' AND (r.product_id IS NULL OR r.for_business)) AS unread
+    FROM shop_requests r JOIN accounts a ON a.id=r.account_id WHERE a.deactivated_at IS NULL AND r.status IN ('open','sourcing') GROUP BY r.topic`);
+  const lines = await purchasingStates(client, rows.map((row) => row.topic));
+  return new Set(rows.filter((row) => {
+    const line = lines.get(row.topic);
+    return row.unread || (line && (line.unsure || line.missing > 0 || line.refused || (row.by_hand && ['in_stock', 'arrived', 'told'].includes(line.status))));
+  }).map((row) => row.topic));
 }
 
 /** How much waits for the shop's staff: orders by task, and the things members ask for without an answer. */
