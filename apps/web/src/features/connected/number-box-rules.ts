@@ -2,7 +2,7 @@
 //
 // A browser's own number box drops what it can't read without a word: "12,50" became 1250,
 // "2,5" became 25, "-5" became 5 and an empty box became 0. Here a comma may only separate
-// thousands, and anything unclear is refused with a sentence instead of guessed.
+// thousands (never after a leading 0, as in "0,065"), and anything unclear is refused with a sentence instead of guessed.
 export type NumberRules = { min?: number; max?: number; /** Digits allowed after the point; 0 means whole numbers. */ decimals?: number; /** An empty box is an answer of its own, such as "no limit". */ optional?: boolean };
 export type NumberRead = { value: number | null; issue: "" } | { value: number; issue: string };
 
@@ -13,7 +13,7 @@ export function readNumber(typed: string, { min = 0, max, decimals = 0, optional
   const no = (issue: string): NumberRead => ({ value: NaN, issue });
   const text = typed.trim();
   if (!text) return optional ? { value: null, issue: "" } : no("Enter a number.");
-  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(text)) {
+  if (!/^(\d+|[1-9]\d{0,2}(,\d{3})+)(\.\d+)?$/.test(text)) {
     if (/^-/.test(text)) return no(`Enter ${said(min)} or more.`);
     if (/^\d+,\d+$/.test(text)) return no(decimals ? `Use a point: ${text.replace(",", ".")}` : "Enter a whole number.");
     return no(decimals ? "Enter a number such as 12.50." : "Enter a whole number.");

@@ -27,6 +27,9 @@ type View = {
   applied?: string[];
 };
 
+/** Unreadable prices of a model that is no longer shown go back to the saved ones, so they can't stop the save. */
+const readablePrices = (typed: Controls["imagePrices"], saved: Controls["imagePrices"]) => Object.fromEntries(Object.entries(typed).map(([model, price]) =>
+  [model, Object.values(price).every(Number.isFinite) ? price : saved[model] ?? { textInputPerMillion: 0, imageOutputPerMillion: 0 }]));
 const money = (value: number) => "$" + (value < 0.01 && value > 0 ? value.toFixed(4) : value.toFixed(2));
 const FIELD: Record<string, string> = { inputPerMillion: "input", outputPerMillion: "output", perMinute: "per minute", textInputPerMillion: "text input", imageOutputPerMillion: "image output" };
 const prices = (value: Record<string, number> | null) => value ? Object.entries(value).map(([field, amount]) => `${FIELD[field] ?? field} ${money(amount)}`).join(", ") : "not found";
@@ -96,7 +99,7 @@ function AiSettingsContent({ embedded }: { embedded: boolean }) {
       </fieldset>
 
       <fieldset className="ct-form-section"><legend><h2>Photos made with AI</h2></legend>
-        <label>Image model <select value={draft.imageModel} onChange={event => setDraft({ ...draft, imageModel: event.target.value })}>{view.imageModels.map(model => <option key={model} value={model}>{model}</option>)}</select></label>
+        <label>Image model <select value={draft.imageModel} onChange={event => setDraft({ ...draft, imageModel: event.target.value, imagePrices: readablePrices(draft.imagePrices, view.controls.imagePrices) })}>{view.imageModels.map(model => <option key={model} value={model}>{model}</option>)}</select></label>
         <div className="ct-inline-fields">
           <label>Text input, per million tokens <NumberBox min={0} decimals={4} value={price.textInputPerMillion} onNumber={value => setDraft({ ...draft, imagePrices: { ...draft.imagePrices, [draft.imageModel]: { ...price, textInputPerMillion: value } } })} /></label>
           <label>Image output, per million tokens <NumberBox min={0} decimals={4} value={price.imageOutputPerMillion} onNumber={value => setDraft({ ...draft, imagePrices: { ...draft.imagePrices, [draft.imageModel]: { ...price, imageOutputPerMillion: value } } })} /></label>

@@ -4,7 +4,7 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 
 | Journey | What must work |
 | --- | --- |
-| [find](find.spec.ts) | A guest searches for a style and a place, sees the service and the look, and opens the maker's profile. A post also stays when an extra part of its page does not load, and a missing part can be loaded again. An old link opens at its readable address, also for a visitor who comes back |
+| [find](find.spec.ts) | A guest searches for a style and a place, sees the service and the look, and opens the maker's profile. A post also stays when an extra part of its page does not load, and a missing part can be loaded again. An old link opens at its readable address, also for a visitor who comes back. Words typed before the page is ready are kept |
 | [ask](ask.spec.ts) | A member asks about a look, the maker answers in Activity, the member reads the answer |
 | [post](post.spec.ts) | A new maker uploads a photo and a voice note, publishes, and a guest can see it |
 | [book](book.spec.ts) | A client books and pays, a second client is refused the same time, the maker confirms and completes the visit |
@@ -48,7 +48,7 @@ Add a name to run one, such as `pnpm test:journeys --trace off book`. After chan
 
 ## Safari's engine
 
-Safari, and every browser on an iPhone, runs WebKit. The workflow [Safari journeys](../../.github/workflows/safari-journeys.yml) runs the same journeys in it when a journey changes, each Monday and by hand. It is not a required check. On your computer, install it with `playwright install webkit` and set `MATLAO_JOURNEYS_BROWSER=webkit`. WebKit on Linux is close to Safari but is not an iPhone: microphone, keyboard and installing still need a real one.
+Safari, and every browser on an iPhone, runs WebKit. The workflow [Safari journeys](../../.github/workflows/safari-journeys.yml) runs the same journeys in it when a journey changes, each Monday and by hand. It is not a required check. On your computer, install it with `playwright install webkit` and set `MATLAO_JOURNEYS_BROWSER=webkit`. WebKit has no pretend microphone, so the `recording` journey is left out there. WebKit on Linux is close to Safari but is not an iPhone: microphone, keyboard and installing still need a real one.
 
 ## When a journey fails
 

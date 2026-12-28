@@ -1,4 +1,5 @@
 "use client";
+import { useEarlyText } from "./early-text";
 import { FeaturedMembers } from "./Featured";
 import Link from "next/link";
 import Icon from "@/components/Icon";
@@ -148,6 +149,7 @@ export function ConnectedExplore() {
   const [draftHome, setDraftHome] = useState(home);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { setDraftQ(q); }, [q]);
+  const searchBox = useEarlyText(setDraftQ);
   const result = usePostPages<ExplorePage>(explorePath({ q, area, domain, style: chosenStyle, maxPrice, home }), viewerScope(session));
   const returnTo = routeReturnTo("/explore/", search.toString() ? "?" + search.toString() : "");
   const places = result.data?.places ?? [];
@@ -186,7 +188,7 @@ export function ConnectedExplore() {
     <div className="ct-ex-toolbar">
       <form role="search" aria-label="Explore" onSubmit={event => { event.preventDefault(); apply({ q: draftQ.trim(), area, domain }); }}>
         <button type="submit" aria-label="Search posts"><Icon name="search" size={20} /></button>
-        <input id="explore-search" type="search" name="q" aria-label="Search posts, services and people" placeholder="Style and place, name or @handle" value={draftQ} onChange={event => setDraftQ(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setDraftQ(""); apply({ q: "", area, domain }); } }} />
+        <input ref={searchBox} id="explore-search" type="search" name="q" aria-label="Search posts, services and people" placeholder="Style and place, name or @handle" value={draftQ} onChange={event => setDraftQ(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setDraftQ(""); apply({ q: "", area, domain }); } }} />
         {(q || draftQ) && <button type="button" aria-label="Clear search" onClick={() => { setDraftQ(""); apply({ q: "", area, domain }); }}><Icon name="x" size={18} /></button>}
       </form>
       <button type="button" className="ct-ex-filter" aria-haspopup="dialog" onClick={() => { setDraftArea(area); setDraftDomain(domain); setDraftPrice(maxPrice); setDraftHome(home); dialog.current?.showModal(); }}>

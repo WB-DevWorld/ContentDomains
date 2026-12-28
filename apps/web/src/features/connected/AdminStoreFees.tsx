@@ -21,6 +21,13 @@ const KIND: Record<string, string> = { monthly: "Monthly fee", click: "Click", t
 const OUT: Record<Terms["outModel"], string> = { none: "No send-out charge", click: "Prepaid fee per click", tracked: "Commission on tracked sales", both: "Both" };
 // Percent rates travel as basis points (100 = 1%); fixed ones in pesewas.
 const shown = (rate: Rate) => String(rate.value / 100);
+/** A price box that goes away takes its unreadable text with it, so nothing unseen stops the save. */
+function withModel(draft: Draft, outModel: Terms["outModel"], terms: Terms | null): Draft {
+  const uses = (model: Terms["outModel"]) => outModel === model || outModel === "both";
+  return { ...draft, outModel,
+    click: uses("click") || Number.isFinite(Number(draft.click)) ? draft.click : terms ? shown(terms.clickRate) : "0",
+    tracked: uses("tracked") || Number.isFinite(Number(draft.tracked)) ? draft.tracked : terms ? shown(terms.trackedRate) : "0" };
+}
 const stored = (kind: Rate["kind"], text: string) => ({ kind, value: Math.round(Number(text || 0) * 100) });
 const rateText = (rate: Rate) => rate.kind === "percent" ? `${rate.value / 100}%` : ghs(rate.value);
 const draftOf = (t: Terms | null): Draft => ({
@@ -103,7 +110,7 @@ export function AdminStoreFees({ session }: { session: Session }) {
         <label className="ct-field">Owner account id<input value={draft.owner} onChange={e => setDraft({ ...draft, owner: e.target.value })} placeholder="Account id from Admin › Users" /><small className="ap-hint">Fees are taken from this account’s Matlao wallet, in advance.</small></label>
         <label className="ct-field">Monthly connection fee (GHS)<NumberBox min={0} decimals={2} value={draft.fee} onText={value => setDraft({ ...draft, fee: value })} /></label>
         {store.mode === "sell" ? rate("Commission on each sale here", "saleKind", "sale") : <>
-          <label className="ct-field">How the store pays for buyers sent to it<select value={draft.outModel} onChange={e => setDraft({ ...draft, outModel: e.target.value as Terms["outModel"] })}>{Object.entries(OUT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label className="ct-field">How the store pays for buyers sent to it<select value={draft.outModel} onChange={e => setDraft(withModel(draft, e.target.value as Terms["outModel"], store.terms))}>{Object.entries(OUT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           {(draft.outModel === "click" || draft.outModel === "both") && rate("Fee per click (percent is of the listed price)", "clickKind", "click")}
           {(draft.outModel === "tracked" || draft.outModel === "both") && rate("Commission on each tracked sale", "trackedKind", "tracked")}
         </>}

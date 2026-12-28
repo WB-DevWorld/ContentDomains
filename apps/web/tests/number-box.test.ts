@@ -19,6 +19,10 @@ test("a number box reads what people mean and refuses what is unclear (M-196)", 
   // The browser's own box saved these as 1250, 25, 5 and 0.
   assert.equal(value("12,50", { decimals: 2 }), "refused");
   assert.equal(value("2,5"), "refused");
+  // No thousands start with 0: a rate of "0,065" was 65.
+  assert.equal(value("0,065", { decimals: 6 }), "refused");
+  assert.equal(value("0,500", { decimals: 2 }), "refused");
+  assert.equal(budgetMinor("0,500"), null);
   assert.equal(value("-5"), "refused");
   assert.equal(value(""), "refused");
   assert.equal(value("", { optional: true }), null, "an empty box is an answer only where the page says so");

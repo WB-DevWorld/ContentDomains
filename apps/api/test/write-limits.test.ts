@@ -154,6 +154,11 @@ test('a daily limit says tomorrow, not a few minutes (M-196)', async () => {
   await enforceWriteLimit(sql, member, 'comment');
   const refused: any = await enforceWriteLimit(sql, member, 'comment').catch(error => error);
   assert.deepEqual(refused.getResponse(), { error: 'rate_limited', message: DAY_LIMITED_MESSAGE, period: 'day' });
+  // The filter rebuilds every answer, so what the app receives is checked, not only the exception.
+  let body: any;
+  const response = { status: () => response, json: (value: unknown) => { body = value; } } as any;
+  new SafeErrorFilter().catch(refused, { switchToHttp: () => ({ getResponse: () => response, getRequest: () => ({}) }) } as any);
+  assert.deepEqual(body, { error: 'rate_limited', message: DAY_LIMITED_MESSAGE, period: 'day' });
   assert.doesNotMatch(DAY_LIMITED_MESSAGE, /\d/);
 });
 

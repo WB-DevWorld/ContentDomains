@@ -18,10 +18,10 @@ export function formatMinor(currency: string, minor: number): string {
   return `${currency} ${Math.floor(minor / 100).toLocaleString("en-GB")}.${String(minor % 100).padStart(2, "0")}`;
 }
 
-/** "15", "15.5", "1,250.50" to minor units; null otherwise, so "12,50" is never read as 1,250. */
+/** "15", "15.5", "1,250.50" to minor units; null otherwise, so "12,50" and "0,500" are never read as 1,250 and 500. */
 export function budgetMinor(input: string): number | null {
   const text = input.trim();
-  const match = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(text) ? text.replaceAll(",", "") : text);
+  const match = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(text) ? text.replaceAll(",", "") : text);
   if (!match) return null;
   return Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
 }

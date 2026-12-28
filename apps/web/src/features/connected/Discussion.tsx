@@ -1,4 +1,5 @@
 "use client";
+import { commentIsKept, keepComment, takeComment } from "./comment-draft";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, errorText } from "./api";
@@ -53,15 +54,14 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
   const [posted, setPosted] = useState("");
   const [typing, setTyping] = useState<{ start: number; query: string } | null>(null);
   // A comment refused because the session ended is kept in this tab until it can be posted.
-  const draftKey = "matlao:comment-draft:" + postId;
   const [kept, setKept] = useState(false);
+  const accountId = session?.account.id;
   useEffect(() => {
-    try {
-      const draft = window.sessionStorage.getItem(draftKey);
-      setKept(Boolean(draft));
-      if (draft && session) { setBody(current => current || draft); window.sessionStorage.removeItem(draftKey); }
-    } catch { /* Storage is off: the comment stays in the box while the page is open. */ }
-  }, [draftKey, session]);
+    if (!accountId) { setKept(commentIsKept(postId)); return; }
+    setKept(false);
+    const draft = takeComment<Comment>(postId, accountId);
+    if (draft) { setBody(current => current || draft.body); setReplyTo(current => current ?? draft.replyTo); }
+  }, [postId, accountId]);
   const seen = new Set<string>();
   const comments = orderComments([...(resource.data?.items ?? []), ...extra].filter(item => !seen.has(item.id) && Boolean(seen.add(item.id))));
   const nextCursor = cursor === undefined ? resource.data?.nextCursor : cursor;
@@ -102,7 +102,7 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
       resource.reload();
     } catch (error) {
       setIssue(errorText(error));
-      if (error instanceof ApiError && error.status === 401) try { window.sessionStorage.setItem(draftKey, body); setKept(true); } catch { /* As above. */ }
+      if (error instanceof ApiError && error.status === 401) setKept(keepComment(postId, { account: session.account.id, body, replyTo }));
     }
     finally { setBusy(false); }
   }
