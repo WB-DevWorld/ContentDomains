@@ -263,4 +263,11 @@ test('tabs and plans work with the arrow keys', async ({ open }) => {
   await page.keyboard.press('ArrowRight');
   await expect(chosen).not.toHaveText(before!);
   await expect(chosen).toBeFocused();
+  // The folded plans are passed over: the last card in sight, then round to the first.
+  await page.keyboard.press('End');
+  await expect(chosen).toHaveAccessibleName(/^Max/);
+  await expect(chosen).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(chosen).toHaveAccessibleName(/^Basic/);
+  await expect(chosen).toBeFocused();
 });

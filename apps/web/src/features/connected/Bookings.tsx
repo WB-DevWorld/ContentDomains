@@ -118,8 +118,10 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
   // The pressed button goes away with its question, so focus returns to the booking's card.
   const card = useRef<HTMLElement>(null);
   const back = () => card.current?.focus();
+  const question = useRef<HTMLDivElement>(null);
   // The client's fee stays with the seller when they cancel, so that is said before it happens.
   const losesFee = b.role === "client" && b.status !== "awaiting_payment";
+  useEffect(() => { if (asking === "cancel") question.current?.focus(); }, [asking]);
   async function step(action: string) {
     if (!session) return;
     setMoving(false);
@@ -156,7 +158,7 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
     {b.moved && <p className="ct-muted">Moved by agreement. It was booked for {when(b.moved.from)}.</p>}
     <WaitingMove booking={b} other={other} when={when} onChanged={() => { back(); onChanged(); }} />
     {moving && b.canMove && <SuggestTime booking={b} other={other} when={when} onSent={() => { setMoving(false); back(); onChanged(); }} onClose={() => { setMoving(false); back(); }} />}
-    {asking === "cancel" && losesFee && <div className="mb-test bk-cancel" role="alert"><p>If you cancel, you don’t get the {bookingMoney(b.currency, b.feeMinor)} booking fee back.{b.canMove ? " If only the time doesn’t suit you, suggest another one instead." : ""}</p>
+    {asking === "cancel" && losesFee && <div className="mb-test bk-cancel" role="alert" ref={question} tabIndex={-1}><p>If you cancel, you don’t get the {bookingMoney(b.currency, b.feeMinor)} booking fee back.{b.canMove ? " If only the time doesn’t suit you, suggest another one instead." : ""}</p>
       <div className="mb-actions"><button type="button" className="ct-button" onClick={() => { setAsking(""); back(); }}>Keep my booking</button></div></div>}
     {asking && !(asking === "cancel" && losesFee) && <label className="ct-field">{asking === "report_no_show" ? "What happened?" : "Tell the client why"}<input autoFocus maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>}
     {b.whatsapp && <p className="ct-muted">You can also tell {other} on WhatsApp. They will see your number.</p>}
@@ -164,7 +166,8 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
       {b.paymentUrl && <a className="ct-button" href={b.paymentUrl}>Pay booking fee</a>}
       {b.whatsapp && <button type="button" className="ct-button" disabled={busy} onClick={() => void confirmOnWhatsapp()}>Send confirmation on WhatsApp</button>}
       {b.canMove && !moving && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => { setAsking(""); setMoving(true); }}>Suggest another time</button>}
-      {actions.map(a => <button key={a} type="button" className={"ct-button" + (["confirm", "complete", "simulate"].includes(a) ? "" : " ct-button-soft")} disabled={busy} onClick={() => void step(a)}>{asking === a ? (a === "cancel" && losesFee ? "Cancel and lose the fee" : `Send: ${ACTION_LABEL[a]}`) : ACTION_LABEL[a] ?? a}</button>)}
+      {/* Asking and sending are two buttons, so that a held Enter cannot do both (M-213). */}
+      {actions.map(a => <button key={asking === a ? a + "-send" : a} type="button" className={"ct-button" + (["confirm", "complete", "simulate"].includes(a) ? "" : " ct-button-soft")} disabled={busy} onClick={() => void step(a)}>{asking === a ? (a === "cancel" && losesFee ? "Cancel and lose the fee" : `Send: ${ACTION_LABEL[a]}`) : ACTION_LABEL[a] ?? a}</button>)}
     </div>}
     <ReviewVisitLink booking={b} />
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}

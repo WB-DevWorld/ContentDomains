@@ -1,3 +1,5 @@
+import { shown } from "./shown";
+
 /**
  * Keeps keyboard and screen reader users where they are (M-213). A button that switches itself off
  * while it works, or that its own press takes away, loses the focus: the browser then has nobody in
@@ -31,9 +33,9 @@ type Lost = {
 
 const words = (element: Element) => (element.getAttribute("aria-label") ?? element.textContent ?? "").replace(/\s+/g, " ").trim();
 const keyOf = (element: Element) => element.tagName + "|" + element.className + "|" + words(element);
-const usable = (element: HTMLElement) => element.isConnected && !element.matches(":disabled") && element.getClientRects().length > 0;
+const usable = (element: HTMLElement) => element.isConnected && !element.matches(":disabled") && shown(element);
 /** Something to stop at: it can be seen and has words or controls in it. */
-const readable = (element: Element | null | undefined): element is HTMLElement => element instanceof HTMLElement && element.getClientRects().length > 0 && Boolean(element.textContent?.trim() || element.querySelector(CONTROL));
+const readable = (element: Element | null | undefined): element is HTMLElement => element instanceof HTMLElement && shown(element) && Boolean(element.textContent?.trim() || element.querySelector(CONTROL));
 const alertsNow = () => [...document.querySelectorAll<HTMLElement>('[role="alert"]')].filter(readable);
 /** The same button may come back as another offer, "Pay GHS 10" as "Pay GHS 250". A switch or data-same-action may change its words. */
 const meansTheSame = ({ element, key }: Lost) => keyOf(element) === key || element.matches("[aria-pressed], [data-same-action]");

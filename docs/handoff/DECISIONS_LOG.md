@@ -2855,4 +2855,6 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Very large letters:** rows wrap. In the header Matlao's name is cut before Sign in is.
 - **Names:** a button that can be pressed in and out keeps one name. "Add to bag: Amber detangling comb" starts with the words on the button, so that voice control finds it.
 - **axe-core 4.14.1** is added for the journey tests only; members never load it. Its rule on visible words in names is off there, because it counts initials and badge numbers as words.
+- **Asking and confirming are two buttons.** A held Enter first asked "Cancel booking" and then answered it, and the client lost the paid fee (found while joining it with M-200). The question now takes the focus and the sending button is a new one. A doubted number in Admin › Shop, Requests is saved only by a second press.
+- **Folded plans** (M-203) are passed over by the arrow keys. Browsers give folded content a place on the page, so `shown.ts` looks at the fold itself.
 - **Not in it:** staff pages, and a session with a real screen reader ([what to try](../quality/SCREEN-READER-SESSION.md)). No WCAG conformance is claimed.

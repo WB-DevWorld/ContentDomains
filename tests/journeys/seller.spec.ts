@@ -72,8 +72,12 @@ test('a declined or cancelled booking gives the fee back, and a client who cance
   await expect(card(dropped).getByText('Reason: My shop has no light.')).toBeVisible();
 
   await pages[2].goto('/bookings/');
-  await pages[2].getByRole('button', { name: 'Cancel booking', exact: true }).click();
-  // The page says first that the fee stays with the maker (M-200).
+  // The page says first that the fee stays with the maker (M-200). A held Enter only asks.
+  await pages[2].getByRole('button', { name: 'Cancel booking', exact: true }).focus();
+  for (let press = 0; press < 4; press++) { await pages[2].keyboard.down('Enter'); await pages[2].waitForTimeout(60); }
+  await pages[2].keyboard.up('Enter');
+  await expect(pages[2].getByRole('alert').filter({ hasText: 'you don’t get the' })).toBeFocused();
+  expect((await refundOf(changed)).status).not.toMatch(/^cancelled/);
   await pages[2].getByRole('button', { name: 'Cancel and lose the fee' }).click();
   await expect(pages[2].getByRole('button', { name: /^Cancel/ })).toHaveCount(0);
 

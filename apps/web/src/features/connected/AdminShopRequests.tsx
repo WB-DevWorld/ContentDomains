@@ -75,7 +75,7 @@ export function AdminShopRequests({ session }: { session: Session }) {
           <td data-label="Wanted">{topic.quantity.toLocaleString("en-GB")}{topic.businessPeople > 0 && <small>{topic.businessQuantity.toLocaleString("en-GB")} for {topic.businessPeople === 1 ? "a business" : topic.businessPeople + " businesses"}</small>}</td>
           <td data-label="Needed by">{topic.neededBy ? dayWords(topic.neededBy) : "–"}</td>
           <td>{counting === topic.key
-            ? <form className="ct-admin-plan-form" onSubmit={event => { event.preventDefault(); void count(topic); }}>
+            ? <form className="ct-admin-plan-form" onKeyDown={event => { if (event.repeat && event.key === "Enter") event.preventDefault(); /* a held Enter must not answer the question it raised */ }} onSubmit={event => { event.preventDefault(); void count(topic); }}>
               <small className="as-effect">In ERPNext, open the customer request with the number {topic.purchasing?.reference} and read how many it asks for.</small>
               <NumberBox aria-label={"How many of " + topic.title + " are ordered in ERPNext"} placeholder="How many" data-focus="field" min={1} max={100000} required value={number} onText={value => { setNumber(value); setDoubt(""); }} />
               {doubt && <p className="as-effect" role="alert">{doubt}</p>}

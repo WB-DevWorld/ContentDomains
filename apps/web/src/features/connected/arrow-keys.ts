@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from "react";
+import { shown } from "./shown";
 
 const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
@@ -13,7 +14,7 @@ export function arrowKeys(event: KeyboardEvent<HTMLElement>) {
   const tabs = event.currentTarget.getAttribute("role") === "tablist";
   // A row of tabs leaves up and down to the page, which scrolls with them.
   if (tabs && (event.key === "ArrowUp" || event.key === "ArrowDown")) return;
-  const items = [...event.currentTarget.querySelectorAll<HTMLElement>(tabs ? '[role="tab"]' : '[role="radio"]')].filter(item => item.getClientRects().length > 0);
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>(tabs ? '[role="tab"]' : '[role="radio"]')].filter(shown);
   const at = items.indexOf(event.target as HTMLElement);
   const step = STEP[event.key];
   const to = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : step ? (at + step + items.length) % items.length : -1;
