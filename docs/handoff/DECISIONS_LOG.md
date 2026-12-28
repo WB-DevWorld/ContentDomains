@@ -2860,3 +2860,19 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Stopping is not slower.** Once asked to stop, the API closes each connection as soon as its answer is out.
 - **Found by the independent review:** a first version waited 30 seconds. That only moved the moment, and it held up a restart by half a minute.
 - **Considered and not chosen:** repeating a failed request in the web server, which could do something twice.
+
+## M-216 · 28 December 2026 · Invite somebody on WhatsApp by name and number, and keep them as a contact
+
+**Authority:** the owner, 28 December 2026, 13:22 UTC: people should also be able to send an invite on WhatsApp by typing the number, a name and a default message they can change, and afterwards the name and number are saved to the user's own contact list. The details below are the agent's choice and open to change.
+
+- **For every member, on Account, and for admins, on Admin › Invites.** The message greets the person by name, says what an invite says today and ends with the link. When the link is taken out, the page says that the person can't join from the message.
+- **The member's own WhatsApp opens; Matlao sends nothing.** So Matlao cannot know whether send was pressed there. The contact is saved when WhatsApp is opened, and the page says so instead of “sent”.
+- **Contacts belong to the account in use** (`account_contacts`, migration 0166), at most 500, one for each number. An organisation's owners and editors share its contacts; its viewers do not see them. Matlao-managed accounts keep none. No staff page shows contacts.
+- **These people did not give Matlao their number.** So: no message from Matlao, no matching with members, nothing in addresses, logs or analytics; removed at once by the member, erased with the account, in the member's download, and named in the privacy notice (1.2) with a way for the person to ask for removal ([operations](../OPERATIONS.md)).
+- **An invite sent to somebody is not offered to the next person.** Each code lets one person join, and the same one was offered until it was used. The list now shows who it was sent to, to the sender only, and stops naming anyone once it is used, because the privacy notice says that a member sees how many joined and not who.
+- **Supersedes** the M-212 line “considered and not chosen: a name beside each code”. M-178 stays for members' own numbers: they are never shown to other members.
+- **Considered and not chosen:** reading the phone's address book (few browsers can, and it would share people nobody chose); sending from a WhatsApp company account (cost, and Meta's rules for writing to people who did not ask).
+
+### M-212 addendum · 28 December 2026 · All of Ghana at once
+
+**Authority:** the owner, 28 December 2026, 13:20 UTC: Matlao opens in all of Ghana at once. This replaces opening in one or three Accra areas first (18 December). The home page's title and description for search engines and shared links said Accra and now say Ghana. The place catalogue already holds all 16 regions, and on a local copy search found sample posts by town and region.

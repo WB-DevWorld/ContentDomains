@@ -68,6 +68,17 @@ export function inviteMessage(link: string, single: boolean) {
     + (single ? "This invite lets one person join: " : "Here is my invite link: ") + link;
 }
 
+/** The same words to one person by name (M-216). The member can change them before sending. */
+export function personalInvite(name: string, link: string, single: boolean) {
+  const who = name.replace(/\s+/g, " ").trim();
+  const words = inviteMessage(link, single);
+  return who ? `Hi ${who}, j${words.slice(1)}` : words;
+}
+
+type SentCode = { code: string; status: string; sentTo?: string | null };
+/** Codes the member can still give to somebody: unused, and not already sent to a contact (M-216). */
+export function freeCodes<T extends SentCode>(codes: T[]): T[] { return codes.filter(item => item.status === "available" && !item.sentTo); }
+
 export function postInviteMessage(postUrl: string, link: string | null) {
   return "I just posted this on Matlao: " + postUrl + (link ? "\n\nJoin me there with my invite: " + link : "");
 }

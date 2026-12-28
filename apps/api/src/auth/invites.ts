@@ -6,6 +6,7 @@ import { CountBudget } from '../content/install.service.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
+import { onlyLooks } from '../content/whatsapp.js';
 import { AuthService } from './auth.service.js';
 import { ReferralsService } from './referrals.js';
 import { isInvitePeriod, type InvitePeriod } from './invite-period.js';
@@ -51,6 +52,9 @@ export async function insertCode(client: SqlClient, inviter: string | null): Pro
   throw new HttpException('Could not make an invite code. Try again.', 503);
 }
 
+/** M-216: who the asking account sent an unused code to, from its own contacts ($1 = that account). */
+const SENT_TO = `CASE WHEN c.used_at IS NULL AND c.revoked_at IS NULL THEN (SELECT k.name FROM account_contacts k WHERE k.account_id=$1 AND k.invite_code=c.code ORDER BY k.last_invited_at DESC LIMIT 1) END`;
+
 @Injectable()
 export class InvitesService {
   constructor(private readonly db: DatabaseService) {}
@@ -69,8 +73,9 @@ export class InvitesService {
    * a member gets up to the allowance in new codes, but never holds more unused codes than the
    * allowance: unused codes stay valid and count towards it, so they do not pile up. The list
    * shows every unused code plus the period's used and withdrawn ones. Periods are UTC.
+   * `accountId` is the account whose contacts may be named beside a code it sent (M-216).
    */
-  async mine(identityId: string, settings: { inviteOnly: boolean; invitesPerMember: number; period?: InvitePeriod }) {
+  async mine(identityId: string, settings: { inviteOnly: boolean; invitesPerMember: number; period?: InvitePeriod }, accountId: string | null = null) {
     const period = settings.period ?? 'month';
     if (!settings.inviteOnly) return { inviteOnly: false, codes: [], perMonth: settings.invitesPerMember, period, nextInvitesAt: null };
     return this.db.transaction(async (client) => {
@@ -84,17 +89,20 @@ export class InvitesService {
       const held = (await client.query("SELECT 1 FROM identities i JOIN accounts a ON a.id=i.account_id WHERE i.id=$1 AND a.deactivated_by='moderation'", [identityId])).rows.length > 0;
       const add = held ? 0 : Math.max(0, Math.min(settings.invitesPerMember - counts.made, settings.invitesPerMember - counts.unused));
       for (let i = 0; i < add; i++) await insertCode(client, identityId);
-      const codes = (await client.query<{ code: string; used_at: Date | null; revoked_at: Date | null }>(
-        `SELECT code,used_at,revoked_at FROM invite_codes WHERE inviter_identity_id=$1
-           AND ((used_at IS NULL AND revoked_at IS NULL) OR created_at >= ${start})
-         ORDER BY created_at,code`, [identityId, period])).rows;
+      const codes = (await client.query<{ code: string; used_at: Date | null; revoked_at: Date | null; sent_to: string | null }>(
+        `SELECT c.code,c.used_at,c.revoked_at,${SENT_TO} AS sent_to FROM invite_codes c WHERE c.inviter_identity_id=$3
+           AND ((c.used_at IS NULL AND c.revoked_at IS NULL) OR c.created_at >= ${start})
+         ORDER BY c.created_at,c.code`, [accountId, period, identityId])).rows;
       const next = (await client.query<{ at: Date }>(`SELECT (date_trunc($1, now() AT TIME ZONE 'UTC') + ('1 ' || $1)::interval) AT TIME ZONE 'UTC' AS at`, [period])).rows[0]!.at;
       return {
         inviteOnly: true, perMonth: settings.invitesPerMember, period, nextInvitesAt: new Date(next).toISOString(),
-        codes: codes.map((c) => ({ code: c.code, status: c.revoked_at ? 'revoked' : c.used_at ? 'used' : 'available' })),
+        codes: codes.map((c) => ({ code: c.code, status: c.revoked_at ? 'revoked' : c.used_at ? 'used' : 'available', sentTo: c.sent_to })),
       };
     });
   }
+
+  /** Contacts are named to those who may read them, not to someone who only looks at an organisation. */
+  async namesContacts(account: { identityId: string; accountId: string }) { return !(await onlyLooks(this.db, account)); }
 
   /** Admin › Invites settings (M-090): what is in force and where each value comes from. */
   async settings(identityId: string, current: { inviteOnly: boolean; invitesPerMember: number; period?: InvitePeriod; fromAdmin: { inviteOnly: boolean; perMonth: boolean } }) {
@@ -221,19 +229,19 @@ export class InvitesService {
    * Codes staff made to invite people themselves (M-212). They belong to no member, so they leave
    * everyone's own allowance alone and the Join page names nobody. The staff record says which they are.
    */
-  async staffCodes(identityId: string) {
+  async staffCodes(account: { identityId: string; accountId: string }) {
     return this.db.transaction(async (client) => {
-      await requireAdmin(client, identityId);
-      type Row = { code: string; created_at: Date; used_at: Date | null; account_id: string | null; display_name: string | null; posted: boolean; deleted: boolean; made: number; joined: number; have_posted: number };
+      await requireAdmin(client, account.identityId);
+      type Row = { code: string; created_at: Date; used_at: Date | null; account_id: string | null; display_name: string | null; posted: boolean; deleted: boolean; sent_to: string | null; made: number; joined: number; have_posted: number };
       const rows = (await client.query<Row>(
         `SELECT x.*,(count(*) OVER ())::int AS made,(count(x.used_at) OVER ())::int AS joined,(count(*) FILTER (WHERE x.posted) OVER ())::int AS have_posted FROM (
-         SELECT c.code,c.created_at,c.used_at,a.id AS account_id,a.display_name,
+         SELECT c.code,c.created_at,c.used_at,${SENT_TO} AS sent_to,a.id AS account_id,a.display_name,
                 EXISTS(SELECT 1 FROM posts p WHERE p.account_id=a.id AND p.published_at IS NOT NULL) AS posted,
                 EXISTS(SELECT 1 FROM account_deletions d WHERE d.account_id=a.id AND d.completed_at IS NOT NULL) AS deleted
            FROM audit_events e JOIN invite_codes c ON c.id::text=e.resource_id
            LEFT JOIN signup_sources s ON s.invite_code_id=c.id LEFT JOIN accounts a ON a.id=s.account_id
-          WHERE e.action='invite.staff_made') x ORDER BY (x.used_at IS NOT NULL),x.created_at DESC,x.code LIMIT 200`)).rows;
-      return { made: rows[0]?.made ?? 0, joined: rows[0]?.joined ?? 0, posted: rows[0]?.have_posted ?? 0, codes: rows.map((r) => ({ code: r.code, createdAt: r.created_at, usedAt: r.used_at, member: r.account_id && !r.deleted ? { accountId: r.account_id, displayName: r.display_name ?? 'Member' } : null, deleted: r.deleted, posted: r.posted })) };
+          WHERE e.action='invite.staff_made') x ORDER BY (x.used_at IS NOT NULL),x.created_at DESC,x.code LIMIT 200`, [await onlyLooks(client, account) ? null : account.accountId])).rows;
+      return { made: rows[0]?.made ?? 0, joined: rows[0]?.joined ?? 0, posted: rows[0]?.have_posted ?? 0, codes: rows.map((r) => ({ code: r.code, createdAt: r.created_at, usedAt: r.used_at, sentTo: r.sent_to, member: r.account_id && !r.deleted ? { accountId: r.account_id, displayName: r.display_name ?? 'Member' } : null, deleted: r.deleted, posted: r.posted })) };
     });
   }
 
@@ -272,8 +280,9 @@ export class InvitesController {
   @Get('invites')
   async mine(@Req() request: Request) {
     const account = await this.auth.requireAccount(request);
+    const shown = await this.invites.namesContacts(account) ? account.accountId : null;
     const [invites, referralKey, brought] = await Promise.all([
-      this.auth.currentSignupSettings().then((settings) => this.invites.mine(account.identityId, settings)),
+      this.auth.currentSignupSettings().then((settings) => this.invites.mine(account.identityId, settings, shown)),
       this.referrals.key(account.accountId),
       this.referrals.brought(account.accountId),
     ]);
@@ -316,7 +325,7 @@ export class InvitesController {
   async test(@Req() request: Request) { return this.invites.sendTest((await this.auth.assertMutation(request)).identityId); }
 
   @Get('admin/invite-codes')
-  async staffCodes(@Req() request: Request) { return this.invites.staffCodes((await this.auth.requireAccount(request)).identityId); }
+  async staffCodes(@Req() request: Request) { return this.invites.staffCodes(await this.auth.requireAccount(request)); }
 
   @Post('admin/invite-codes')
   async makeStaffCodes(@Req() request: Request, @Body() body: unknown) { return this.invites.makeStaffCodes(await this.auth.assertMutation(request), body); }

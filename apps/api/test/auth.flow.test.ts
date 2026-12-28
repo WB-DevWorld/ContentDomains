@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { ForbiddenException } from '@nestjs/common';
 import { PGlite } from '@electric-sql/pglite';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { saveContact } from '../dist/content/contacts.js';
 import { InvitesController, InvitesService } from '../dist/auth/invites.js';
 import { ReferralsService } from '../dist/auth/referrals.js';
 import { parseSourceCookie } from '../dist/auth/signup-source.js';
@@ -921,9 +922,13 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     subject = 'person-invited-by-staff';
     personId = 'c3d4e5f6-7a8b-4c9d-8e0f-2a3b4c5d6e7f';
     await join(staffMade[0]);
-    const listed = (await invites.staffCodes(memberCtx.identityId)).codes;
+    const listed = (await invites.staffCodes(memberCtx)).codes;
     assert.deepEqual(listed.map((c: any) => [c.code, !!c.usedAt, !!c.member, c.posted]), [[staffMade[1], false, false, false], [staffMade[0], true, true, false]]);
-    const staffList = await invites.staffCodes(memberCtx.identityId);
+    const staffList = await invites.staffCodes(memberCtx);
+    // A code sent to a contact is named to the admin who sent it, and to no other account (M-216).
+    await saveContact(db as any, memberCtx, { name: 'Sample maker', number: '0240000001', code: staffMade[1] });
+    assert.equal((await invites.staffCodes(memberCtx)).codes[0]!.sentTo, 'Sample maker');
+    assert.equal((await invites.staffCodes({ ...memberCtx, accountId: newId() })).codes[0]!.sentTo, null);
     assert.deepEqual([staffList.made, staffList.joined, staffList.posted], [2, 1, 0]);
     // A first post is counted, and an account deleted later leaves no name or link.
     const joinedId = listed[1]!.member!.accountId;
@@ -931,9 +936,9 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     await db.query("INSERT INTO collections(id,account_id,name) VALUES($1,$2,'Braids')", [collection, joinedId]);
     await db.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,title,caption,style_category,status,published_at)
       VALUES($1,$2,$4,'x',$3,(SELECT id FROM places LIMIT 1),'Look','Neat','Braids','published',now())`, [look, joinedId, collection, look]);
-    assert.equal((await invites.staffCodes(memberCtx.identityId)).posted, 1);
+    assert.equal((await invites.staffCodes(memberCtx)).posted, 1);
     await db.query("INSERT INTO account_deletions(id,account_id,due_at,completed_at) VALUES($1,$2,now()+interval '1 day',now())", [newId(), joinedId]);
-    assert.deepEqual((await invites.staffCodes(memberCtx.identityId)).codes.filter((c: any) => c.usedAt).map((c: any) => [c.member, c.deleted]), [[null, true]]);
+    assert.deepEqual((await invites.staffCodes(memberCtx)).codes.filter((c: any) => c.usedAt).map((c: any) => [c.member, c.deleted]), [[null, true]]);
     await db.query('DELETE FROM account_deletions WHERE account_id=$1', [joinedId]);
     // The routes that change something refuse a request that did not come from the page.
     const guarded = new InvitesController({ sendTest: assert.fail, makeStaffCodes: assert.fail, sendNow: assert.fail } as any, { assertMutation: async () => { throw new ForbiddenException('CSRF'); } } as any, {} as any);
@@ -951,7 +956,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     await db.query("DELETE FROM commercial_settings WHERE key='invites'");
     await db.query("DELETE FROM staff_roles WHERE identity_id=$1 AND role='admin'", [memberCtx.identityId]);
     await assert.rejects(invites.settings(memberCtx.identityId, await open.currentSignupSettings()), status(403));
-    for (const refused of [() => invites.staffCodes(memberCtx.identityId), () => invites.makeStaffCodes(memberCtx, { count: 1 }), () => invites.sendTest(memberCtx.identityId), () => invites.sendNow(memberCtx, failing.id)]) await assert.rejects(refused(), status(403));
+    for (const refused of [() => invites.staffCodes(memberCtx), () => invites.makeStaffCodes(memberCtx, { count: 1 }), () => invites.sendTest(memberCtx.identityId), () => invites.sendNow(memberCtx, failing.id)]) await assert.rejects(refused(), status(403));
   });
   await t.test('session length: members up to 30 days, staff and password checks at most one hour', () => {
     const base = { ...process.env };
