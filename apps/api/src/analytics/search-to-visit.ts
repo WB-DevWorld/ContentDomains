@@ -44,7 +44,7 @@ export class SearchToVisitService {
     const week = (column: string) => `floor(extract(epoch FROM (${column} - $1::timestamptz)) / 604800)::int`;
     const rows = async (sql: string, extra: unknown[] = []) => (await this.db.query<Record<string, string | number>>(sql, [...params, ...extra])).rows;
 
-    const [activity, enquiries, paid, visits, [comeback]] = await Promise.all([
+    const [activity, enquiries, paid, visits, [comeback], [sharing]] = await Promise.all([
       // One pass over the period: for each person, newest first, the nearest thing they opened
       // after each search. Looking it up search by search took longer than the database allows.
       rows(`WITH acts AS (
@@ -86,6 +86,12 @@ export class SearchToVisitService {
         SELECT count(*) AS clients, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM bookings l WHERE l.client_account_id = f.client AND l.status = 'completed' AND ${members('l')}
           AND l.starts_at >= date_trunc('day', f.at, 'UTC') + interval '1 day' AND l.starts_at <= f.at + make_interval(days => $2::int))) AS "cameBack"
         FROM firsts f WHERE f.at < $1::timestamptz - make_interval(days => $2::int)`, [params[1], RETURN_DAYS])).rows)(),
+      // Makers whose page can be opened and has a service on it, and how many of them ever shared it (M-202).
+      (async () => (await this.db.query<Record<string, string>>(`SELECT count(*) AS makers,
+          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM analytics_events e WHERE e.owner_account_id = a.id AND e.name = 'profile_shared' AND e.account_id = a.id)) AS shared
+        FROM accounts a WHERE a.deactivated_at IS NULL AND NOT ${EXCLUDED('a.id')}
+          AND EXISTS (SELECT 1 FROM content_offerings o WHERE o.account_id = a.id AND o.kind = 'service' AND o.status = 'active')
+          AND EXISTS (SELECT 1 FROM posts p WHERE p.account_id = a.id AND p.status = 'published' AND p.visibility = 'public')`)).rows)(),
     ]);
 
     const weeks = Array.from({ length: FULL_WEEKS + 1 }, (_, index): PathWeek => {
@@ -97,6 +103,7 @@ export class SearchToVisitService {
       practice,
       weeks,
       comeback: { days: RETURN_DAYS, clients: Number(comeback?.clients ?? 0), cameBack: Number(comeback?.cameBack ?? 0) },
+      sharing: { makers: Number(sharing?.makers ?? 0), shared: Number(sharing?.shared ?? 0) },
       notes: [
         'Staff and curated accounts are left out on both sides: what they search, open, ask or book, and what others open, ask or book from them.',
         `A useful search found something, and the same person opened a look or a profile, or started a booking, within ${USEFUL_MINUTES} minutes.`,
@@ -105,6 +112,7 @@ export class SearchToVisitService {
         'Answered within a day: the maker replied in Matlao within 24 hours. Enquiries less than a day old are not counted yet. Replies outside Matlao cannot be seen.',
         'A visit counts in the week it took place, once the maker or Matlao marked it completed, so last week can still grow.',
         'A new client is one who completed a first visit with that maker. A returning client had another completed visit, on an earlier day, at most 60 days before, with any maker.',
+        'A maker shared their page when they pressed Share or Copy link on their own profile. Whether the link was then sent cannot be seen.',
         'Weeks start on Monday. Times are UTC, which is Accra time.',
       ],
     };

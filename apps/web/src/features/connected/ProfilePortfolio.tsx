@@ -5,13 +5,13 @@ import { GuestActions } from "./guest-prompt";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, errorText } from "./api";
-import type { MediaItem, Post, ProfileCover, PublicProfile } from "./contracts";
+import type { MediaItem, Offering, Page, Post, ProfileCover, PublicProfile } from "./contracts";
 import { collectionPath, postPath, profilePath } from "./mode";
 import { AskPerson } from "./AskForLook";
 import { FollowControl, PostActions } from "./PostActions";
 import { useView } from "./view-beacon";
 import { useResource } from "./resource";
-import { profilePagePath } from "./page-paths";
+import { profileBookingPath, profileOfferingsPath, profilePagePath, profileReviewsPath } from "./page-paths";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { initials, Loading, Problem } from "./Shell";
@@ -25,7 +25,10 @@ import { ModerationPanel } from "./StaffModeration";
 import { ReportMember } from "./Discussion";
 import { ProfileOfferings } from "./Offerings";
 import { BlockAccount, setBlocked } from "./Safety";
-import { SellerReviews } from "./Reviews";
+import { SellerReviews, type SellerReviewList } from "./Reviews";
+import type { BookingPage } from "./bookings-shared";
+import { linkKeyOf, rememberLinkKey } from "./maker-link";
+import { MakerLooks, MakerSummary, ShareProfile, ShareYourPage } from "./maker-page";
 import { PlanHint } from "./plan-hint";
 
 function useSocialRefresh(reload: () => void) {
@@ -177,6 +180,16 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
   const [moreBusy, setMoreBusy] = useState(false);
   const [moreError, setMoreError] = useState("");
   const result = useResource<PublicProfile>(profilePagePath(accountId), viewerScope(session));
+  // All parts in one round (M-202): the order of the page depends on whether there is something to offer.
+  const offerings = useResource<Page<Offering>>(profileOfferingsPath(accountId), viewerScope(session));
+  const booking = useResource<BookingPage>(profileBookingPath(accountId), viewerScope(session));
+  const reviews = useResource<SellerReviewList>(profileReviewsPath(accountId), viewerScope(session));
+  // Only the first opening waits for them: "Try again" on one part must not take the page away.
+  const opened = useRef("");
+  useEffect(() => { if (!offerings.loading) opened.current = accountId; }, [offerings.loading, accountId]);
+  // A client who came by the maker's own link (/people/…/?book=<key>) books by it too.
+  const makerKey = linkKeyOf(useSearchParams().get("book"));
+  useEffect(() => { if (makerKey) rememberLinkKey(accountId, makerKey); }, [accountId, makerKey]);
   useSocialRefresh(result.reload);
   const profile = result.data;
   useEffect(() => {
@@ -211,7 +224,29 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
   if (result.error) return <Problem message={result.error} retry={result.reload} />;
   if (!profile) return null;
   if (profile.deactivated) return <DeactivatedProfile notice={profile.deactivated} />;
+  if (offerings.loading && !offerings.data && opened.current !== accountId) return <Loading text="Opening the profile…" />;
   const collections = [...profile.collections, ...more];
+  const offered = (offerings.data?.items ?? []).filter(item => item.status === "active");
+  // Someone who offers something leads with looks and prices; everyone else with their collections.
+  const maker = offered.length > 0;
+  const collectionsBlock = <section className="ct-collections-block" aria-label="Profile collections">
+    <h2>Collections</h2>
+    {!collections.length && (own ? <><p>Choose a collection when you add your first post.</p><Link className="ct-button" href="/studio/">Create a post</Link></> : <p>No published collections yet.</p>)}
+    {collections.length > 0 && <div className="ct-albums">
+      {collections.map((collection) => <Link key={collection.id} className="ct-album" href={collectionPath(collection.id)}>
+        <AlbumCover name={collection.name} covers={collection.covers} lowData={lowData} />
+        <div className="ct-album-summary">
+          <div>
+            <h3>{collection.name}</h3>
+            <small>{collection.publishedCount} {collection.publishedCount === 1 ? "post" : "posts"}</small>
+          </div>
+          <span className="ct-open-album">Open collection</span>
+        </div>
+      </Link>)}
+    </div>}
+    {cursor && <button type="button" className="ct-button ct-button-soft" onClick={() => void showMore()} disabled={moreBusy}>{moreBusy ? "Opening…" : "Show more collections"}</button>}
+    {moreError && <Problem message={moreError} retry={() => void showMore()} />}
+  </section>;
   return <div className="ct-portfolio">
     <Link className="ct-portfolio-back" href={owner ? "/explore/" : "/"}><span aria-hidden="true">‹</span> {owner ? "Explore" : "Back to feed"}</Link>
     <header className="ct-portfolio-head">
@@ -225,10 +260,11 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
             {profile.account.handle && <p className="ct-handle">@{profile.account.handle}</p>}
           </div>
           {own ? <button type="button" className="ct-button" onClick={() => setEditing((open) => !open)} aria-expanded={editing}>{editing ? "Close editor" : "Edit profile"}</button> : <div className="ct-portfolio-actions"><FollowControl accountId={profile.account.id} name={profile.account.displayName} following={profile.followedByViewer} />
+          <ShareProfile account={profile.account} linkKey={makerKey} />
           {!own && <ProfileMenu id={profile.account.id} name={profile.account.displayName} onChoose={setChosen} />}</div>}
         </div>
         {!own && chosen && <ProfileAction action={chosen} id={profile.account.id} name={profile.account.displayName} onBlocked={() => setBlockedNow({ id: profile.account.id, name: profile.account.displayName })} />}
-        {!own && !session?.account.managed && profile.account.takesAsks && <AskPerson person={profile.account} />}
+        {!own && !session?.account.managed && profile.account.takesAsks && <AskPerson person={profile.account} soft={maker} />}
         {own && editing && profile.editable && <ProfileEditor profile={profile} onSaved={() => { setEditing(false); result.reload(); }} />}
         <p className="ct-portfolio-counts">
           <span><strong>{profile.followerCount}</strong> {profile.followerCount === 1 ? "follower" : "followers"}</span>
@@ -245,32 +281,16 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
         </div>}
         <div className="ct-portfolio-place">
           <p>{profile.account.location}</p>
-          {!own && <Link className="ct-products-pill" href="#products"><Icon name="bag" size={16} /> Products and services</Link>}
           {own && <Link href="/account/">Account settings</Link>}
         </div>
-        {own && <InviteNudge place="profile" />}
+        {!own && maker && <MakerSummary reviews={reviews.data?.summary ?? null} booking={booking.data} />}
+        {own && (maker ? <ShareYourPage profile={profile} booking={booking.data} hasService={offered.some(item => item.kind === "service")} /> : <InviteNudge place="profile" />)}
       </div>
     </header>
-    <section className="ct-collections-block" aria-label="Profile collections">
-      <h2>Collections</h2>
-      {!collections.length && (own ? <><p>Choose a collection when you add your first post.</p><Link className="ct-button" href="/studio/">Create a post</Link></> : <p>No published collections yet.</p>)}
-      {collections.length > 0 && <div className="ct-albums">
-        {collections.map((collection) => <Link key={collection.id} className="ct-album" href={collectionPath(collection.id)}>
-          <AlbumCover name={collection.name} covers={collection.covers} lowData={lowData} />
-          <div className="ct-album-summary">
-            <div>
-              <h3>{collection.name}</h3>
-              <small>{collection.publishedCount} {collection.publishedCount === 1 ? "post" : "posts"}</small>
-            </div>
-            <span className="ct-open-album">Open collection</span>
-          </div>
-        </Link>)}
-      </div>}
-      {cursor && <button type="button" className="ct-button ct-button-soft" onClick={() => void showMore()} disabled={moreBusy}>{moreBusy ? "Opening…" : "Show more collections"}</button>}
-      {moreError && <Problem message={moreError} retry={() => void showMore()} />}
-    </section>
-    <ProfileOfferings accountId={profile.account.id} name={profile.account.displayName} own={own} />
-    <SellerReviews sellerId={profile.account.id} />
+    {maker ? <MakerLooks posts={profile.posts} /> : collectionsBlock}
+    <ProfileOfferings accountId={profile.account.id} name={profile.account.displayName} own={own} list={offerings} booking={booking.data} makerKey={makerKey} />
+    <SellerReviews sellerId={profile.account.id} reviews={reviews} />
+    {maker && collectionsBlock}
     {own && <section className="ct-me-pages" aria-labelledby="ct-me-pages"><h2 id="ct-me-pages">Your pages</h2><nav className="mn-me-links ct-me-links" aria-labelledby="ct-me-pages">
       <Link href="/account/#invite"><Icon name="gift" size={19} /> Invite friends</Link>
       <Link href="/people/"><Icon name="makers" size={19} /> People</Link>

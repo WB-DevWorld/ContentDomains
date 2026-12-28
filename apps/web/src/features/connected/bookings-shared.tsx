@@ -1,15 +1,19 @@
 "use client";
 import Link from "next/link";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Offering } from "./contracts";
 import { useResource } from "./resource";
 import { useSession } from "./session";
+import { bookPath, rememberedLinkKey } from "./maker-link";
 import "./bookings.css";
 
 // Bookings (M-133). Service cards show "Book" only when the seller takes bookings for that
 // service. One read per list answers for every card in it (M-111: never one read per card).
 export type BookingFees = { salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null; currency: string };
 export type BookingOptionsView = { enabled: boolean; currency: string; rules: string[]; percentRange?: { minimumBps: number; maximumBps: number; minimumMinor: number; homeMustExceedSalon?: boolean }; services: Record<string, BookingFees> };
+
+/** Booking on a maker's page (M-202), all services in one read. linkKey: only for the seller themselves. */
+export type BookingPage = { services: Record<string, BookingFees>; timeZone: string; hoursSet: boolean; times: Record<string, string[]>; linkKey?: string; paused?: boolean; closed?: boolean; hoursPlan?: string | null };
 
 const BookingOptionsContext = createContext<Record<string, BookingFees>>({});
 
@@ -20,6 +24,18 @@ export function BookingOptions({ offerings, children }: { offerings: Offering[];
   const ids = offerings.filter(item => item.kind === "service" && item.status === "active").map(item => item.id);
   const options = useResource<BookingOptionsView>(bookingOptionsPath(ids), "public");
   return <BookingOptionsContext.Provider value={options.data?.services ?? {}}>{children}</BookingOptionsContext.Provider>;
+}
+
+/** The same for a page that already has the answer: a maker's own page reads it with its first parts (M-202). */
+export function KnownBookingOptions({ services, children }: { services: Record<string, BookingFees>; children: ReactNode }) {
+  return <BookingOptionsContext.Provider value={services}>{children}</BookingOptionsContext.Provider>;
+}
+
+/** The maker's own link key when the client came by their link, on this page or earlier in this tab (M-202). */
+export function useMakerLinkKey(sellerId: string, onPage?: string | null) {
+  const [remembered, setRemembered] = useState<string | null>(null);
+  useEffect(() => setRemembered(rememberedLinkKey(sellerId)), [sellerId]);
+  return onPage ?? remembered;
 }
 
 /** 1250 → "12.5%". */
@@ -37,14 +53,15 @@ export function bookingMoney(currency: string, minor: number) {
 }
 
 /** "Book" on a service card, with the lowest booking fee. Nothing when the service takes no bookings. */
-export function BookButton({ offering }: { offering: Offering }) {
+export function BookButton({ offering, linkKey: onPage }: { offering: Offering; linkKey?: string | null }) {
   const { session } = useSession();
+  const linkKey = useMakerLinkKey(offering.accountId, onPage);
   const fees = useContext(BookingOptionsContext)[offering.id];
   if (!fees || session?.account.id === offering.accountId) return null;
   const salonFirst = fees.salonFeeMinor !== null && (fees.homeFeeMinor === null || fees.salonFeeMinor <= fees.homeFeeMinor);
   const lowest = salonFirst ? fees.salonFeeMinor! : fees.homeFeeMinor!;
   const bps = salonFirst ? fees.salonFeeBps : fees.homeFeeBps;
-  return <Link className="ac-button bk-book" href={"/book/?offering=" + encodeURIComponent(offering.id)}>Book · fee {bookingMoney(fees.currency, lowest)}{bps ? ` (${bookingPercent(bps)})` : ""}</Link>;
+  return <Link className="ac-button bk-book" href={bookPath(offering, { linkKey })}>Book · fee {bookingMoney(fees.currency, lowest)}{bps ? ` (${bookingPercent(bps)})` : ""}</Link>;
 }
 
 /** 1250 → "12.5" for an input; null → "". */

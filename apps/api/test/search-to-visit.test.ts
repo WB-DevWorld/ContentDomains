@@ -122,6 +122,13 @@ test('the last full week, with staff, curated and simulated activity left out', 
   assert.deepEqual([report.weeks[8].enquiries, report.weeks[8].enquiriesDue], [1, 0], 'an hour-old enquiry is not late');
   // Only Ama's first visit is more than 60 days old, and Ama came back after 40.
   assert.deepEqual(report.comeback, { days: 60, clients: 1, cameBack: 1 });
+  // One maker has a service and a public look. Someone else sending their page on is not the maker sharing it (M-202).
+  assert.deepEqual(report.sharing, { makers: 1, shared: 0 });
+  const share = (who: typeof ama) => query(`INSERT INTO analytics_events(id,name,source,account_id,subject_id,owner_account_id,surface,created_at) VALUES($1,'profile_shared','browser',$2,$3,$3,'profile',$4)`, [randomUUID(), who.accountId, maker.accountId, '2026-12-22T10:00:00Z']);
+  await share(ama);
+  assert.deepEqual((await service().report(admin as any)).sharing, { makers: 1, shared: 0 });
+  await share(maker);
+  assert.deepEqual((await service().report(admin as any)).sharing, { makers: 1, shared: 1 });
 });
 
 test('on a practice server the simulated bookings count, and the page is told', async () => {

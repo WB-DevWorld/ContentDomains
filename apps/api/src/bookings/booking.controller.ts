@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpException, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { BookingService } from './booking.service.js';
@@ -15,7 +15,17 @@ export class BookingController {
   options(@Query('ids') ids: unknown) { return this.bookings.options(ids); }
 
   @Get('bookings/link/:sellerId')
-  link(@Param('sellerId') sellerId: string, @Query('key') key: unknown) { return this.bookings.sellerLink(sellerId, key); }
+  link(@Param('sellerId') sellerId: string, @Query('key') key: unknown, @Query('offering') offering: unknown) { return this.bookings.sellerLink(sellerId, key, offering); }
+
+  /** Booking on a stylist's page (M-202): fees and next free times of all their services in one read. Public. */
+  @Get('bookings/sellers/:sellerId')
+  async sellerPage(@Req() request: Request, @Param('sellerId') sellerId: string) {
+    const viewer = await this.auth.requireAccount(request).catch((error: unknown) => {
+      if (error instanceof HttpException && [401, 403].includes(error.getStatus())) return undefined;
+      throw error;
+    });
+    return this.bookings.sellerPage(sellerId, viewer);
+  }
 
   /** The seller's hours and, with startsAt, whether the service can be booked then or when it next can. */
   @Get('bookings/availability')

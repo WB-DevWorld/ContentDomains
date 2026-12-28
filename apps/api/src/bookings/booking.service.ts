@@ -13,6 +13,7 @@ import { loadBookingSettings, parseBookingSettings, type BookingSettings } from 
 import { ONE_AT_A_TIME, effectiveCapacity, parseCapacity, placesLeft, planHas, plansFrom, type Capacity, type Held } from './booking-capacity.js';
 import { DEFAULT_TIME_ZONE, clock, closedReason, isDay, localTime, openings, parseDayOff, parseSchedule, type DayHours, type Schedule } from './booking-schedule.js';
 import { BookingMoves, type MoveBooking, type Side, type Slot } from './booking-moves.js';
+import { FREE_DAYS, TIME_TO_BOOK_MS, diary, pickFreeTimes, workingSlots } from './free-times.js';
 import { requireDuty } from '../auth/staff-duties.js';
 
 // Bookings (M-133). Owner, 21 Dec 2026:
@@ -471,15 +472,67 @@ export class BookingService {
     return { enabled: true, currency: settings.currency, rules: bookingRules(settings), percentRange, services };
   }
 
-  /** A seller's own booking link: which services it covers. The key is checked again when booking. */
-  async sellerLink(sellerValue: unknown, keyValue: unknown) {
+  /**
+   * Everything about booking that a stylist's page shows, in one read (M-202): the fees of each
+   * service and its next free times. Times are shown only for a seller with opening hours who can
+   * be booked now. Like availability(), it never says who booked or why a time is not offered.
+   * The seller also gets the key of their own link, so the page they share counts as that link.
+   */
+  async sellerPage(sellerValue: unknown, viewer?: ActingAccount) {
+    const sellerId = uuid(sellerValue, 'Seller');
+    const own = viewer?.accountId === sellerId;
+    const [{ settings }, seller, offerings, schedule] = await Promise.all([
+      loadBookingSettings(this.db),
+      this.db.query<PayoutRow & { blocked: boolean; plan: string; people: number | null }>(
+        `SELECT p.*,a.plan,t.people,EXISTS(SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=$2::uuid AND b.blocked_account_id=$1::uuid) OR (b.blocker_account_id=$1::uuid AND b.blocked_account_id=$2::uuid)) AS blocked
+         FROM booking_payouts p JOIN accounts a ON a.id=p.account_id LEFT JOIN booking_teams t ON t.account_id=a.id
+         WHERE p.account_id=$1::uuid AND (a.deactivated_at IS NULL OR $1::uuid=$2::uuid)`, [sellerId, viewer?.accountId ?? null]),
+      this.db.query<FeeRow & { price_minor: string | number; duration_minutes: number | null }>(
+        `SELECT f.*,o.price_minor,o.duration_minutes FROM offering_booking_fees f JOIN content_offerings o ON o.id=f.offering_id JOIN accounts a ON a.id=o.account_id
+         WHERE o.account_id=$1 AND f.enabled AND o.status='active' AND o.kind='service' AND o.price_minor > 0 AND matlao_service_shown(a.plan,o.id,o.account_id)
+         ORDER BY o.created_at DESC,o.id DESC LIMIT 100`, [sellerId]),
+      this.schedule(this.db, sellerId),
+    ]);
+    const payout = seller.rows[0];
+    // Nothing about somebody who takes no bookings, or not from this viewer: not even their time zone.
+    const nothing = { services: {} as Record<string, ReturnType<typeof feeView>>, timeZone: DEFAULT_TIME_ZONE, hoursSet: false, times: {} as Record<string, string[]> };
+    if (!payout || payout.blocked) return nothing;
+    const paused = (await this.owedView(this.db, sellerId, settings)).paused;
+    const closed = !settings.enabled || Boolean(this.paymentsClosed(settings)) || (!this.simulated() && payout.mode === 'simulate');
+    const page = { ...nothing, timeZone: schedule.timeZone, hoursSet: schedule.days !== null,
+      ...(own ? { linkKey: payout.link_key, paused, closed, hoursPlan: planHas(payout.plan, settings.hoursFromPlan) ? null : settings.hoursFromPlan } : {}) };
+    if (!settings.enabled) return page;
+    for (const row of offerings.rows) page.services[row.offering_id] = feeView(row, Number(row.price_minor), settings);
+    if (paused || !schedule.days || !offerings.rows.length || closed) return page;
+
+    const from = this.now() + settings.minimumNoticeHours * 3_600_000 + TIME_TO_BOOK_MS;
+    const until = this.now() + Math.min(FREE_DAYS, settings.maxDaysAhead) * 86_400_000;
+    const lengthOf = (row: { duration_minutes: number | null }) => (row.duration_minutes ?? DEFAULT_BOOKING_MINUTES) * 60_000;
+    const longest = Math.max(...offerings.rows.map(lengthOf));
+    const held = await this.heldTimes(this.db, { sellerId, startsAt: new Date(from), endsAt: new Date(until + longest) });
+    const yours = held.filter((row) => row.client_account_id === viewer?.accountId).map(asHeld);
+    const fits = diary(held.map(asHeld));
+    const slots = workingSlots(from, until, schedule, settings.publicHolidays);
+    for (const row of offerings.rows) {
+      const length = lengthOf(row);
+      const capacity = effectiveCapacity(payout.plan, { team: payout.people ?? 1, clients: row.clients_at_once, people: row.people_per_client }, settings);
+      // The viewer's own booking leaves no place either, as when booking.
+      const free = pickFreeTimes(slots, length, schedule, settings.publicHolidays, ({ at }) =>
+        !yours.some((b) => b.startsAt < at + length && b.endsAt > at) && fits({ offeringId: row.offering_id, startsAt: at, endsAt: at + length }, capacity));
+      if (free.length) page.times[row.offering_id] = free.map((at) => new Date(at).toISOString());
+    }
+    return page;
+  }
+
+  /** A seller's own booking link: which services it covers, the one asked for first. The key is checked again when booking. */
+  async sellerLink(sellerValue: unknown, keyValue: unknown, offeringValue?: unknown) {
     const sellerId = uuid(sellerValue, 'Seller');
     const { settings } = await loadBookingSettings(this.db);
     const payout = (await this.db.query<PayoutRow & { display_name: string }>('SELECT p.*,a.display_name FROM booking_payouts p JOIN accounts a ON a.id=p.account_id WHERE p.account_id=$1 AND a.deactivated_at IS NULL', [sellerId])).rows[0];
     if (!payout || typeof keyValue !== 'string' || keyValue !== payout.link_key) throw new NotFoundException('This booking link is not valid.');
     const services = await this.db.query<{ id: string; name: string; description: string; price_minor: string | number | null; price_currency: string | null; duration_minutes: number | null } & FeeRow>(
       `SELECT o.id,o.name,o.description,o.price_minor,o.price_currency,o.duration_minutes,f.* FROM content_offerings o JOIN offering_booking_fees f ON f.offering_id=o.id
-       WHERE o.account_id=$1 AND o.status='active' AND o.kind='service' AND f.enabled AND o.price_minor > 0 ORDER BY o.created_at DESC LIMIT 50`, [sellerId]);
+       WHERE o.account_id=$1 AND o.status='active' AND o.kind='service' AND f.enabled AND o.price_minor > 0 ORDER BY (o.id::text=$2) DESC,o.created_at DESC LIMIT 50`, [sellerId, typeof offeringValue === 'string' ? offeringValue.toLowerCase() : '']);
     return {
       seller: { accountId: sellerId, displayName: payout.display_name }, rules: bookingRules(settings),
       services: services.rows.map((row) => ({ offeringId: row.id, name: row.name, description: row.description, durationMinutes: row.duration_minutes,

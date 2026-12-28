@@ -10,7 +10,7 @@ import "./insights.css";
 
 // Admin > Search to visit (M-176): the last full week first, then where people stop, then
 // every week. Counts only; the server leaves out staff and curated accounts.
-type PathReport = { practice: boolean; weeks: PathWeek[]; comeback: { days: number; clients: number; cameBack: number }; notes: string[] };
+type PathReport = { practice: boolean; weeks: PathWeek[]; comeback: { days: number; clients: number; cameBack: number }; sharing?: { makers: number; shared: number }; notes: string[] };
 
 export default function AdminSearchToVisit() {
   return <AccountRequired><AdminSearchToVisitContent /></AccountRequired>;
@@ -60,6 +60,7 @@ function Report({ view }: { view: PathReport }) {
       <p className="ct-muted">{comeback.clients
         ? `Since the start, ${comeback.cameBack} of ${comeback.clients} clients (${shareOf(comeback.cameBack, comeback.clients)}) came back within ${comeback.days} days of their first visit.`
         : `The share of clients who come back shows once a first visit is more than ${comeback.days} days old.`}</p>
+      {Boolean(view.sharing?.makers) && <p className="ct-muted">{view.sharing!.shared} of {view.sharing!.makers} makers with a service ({shareOf(view.sharing!.shared, view.sharing!.makers)}) have shared their own page. The aim is 40%.</p>}
     </section>
     <section className="ap-section"><h2>How this is counted</h2><ul>{view.notes.map(note => <li key={note}>{note}</li>)}</ul></section>
   </>;

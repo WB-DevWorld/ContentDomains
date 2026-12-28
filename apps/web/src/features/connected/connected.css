@@ -794,9 +794,6 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 /* Featured members stay on one row on phones and scroll sideways. */
 /* "‹ Back to feed": inline-flex drops the space, so the gap supplies it. */
 .ct-portfolio-back { gap: 5px; }
-/* Products and services on a member's profile reads as a pill, as in v10. */
-.ct-portfolio-place .ct-products-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 999px; background: #f4eff2; color: var(--plum); font-weight: 650; text-decoration: none; }
-.ct-portfolio-place .ct-products-pill:hover { background: #ebe1e7; }
 
 /* ••• menus (staging audit, 13 Dec): profile actions and staff moderation on comments open in place. */
 .ct-more-button { min-width: 40px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--muted, #626669); font: 700 1rem/1 var(--sans); letter-spacing: 0.08em; cursor: pointer; }

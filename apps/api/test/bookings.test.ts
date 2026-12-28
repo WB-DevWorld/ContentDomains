@@ -12,6 +12,7 @@ import { AccountDataService, purgeDueAccounts } from '../dist/content/account-da
 import { DEFAULT_BOOKING_SETTINGS, parseBookingSettings } from '../dist/bookings/booking-settings.js';
 import { effectiveCapacity, placesLeft } from '../dist/bookings/booking-capacity.js';
 import { instantOf } from '../dist/bookings/booking-schedule.js';
+import { diary, pickFreeTimes, workingSlots } from '../dist/bookings/free-times.js';
 import { bookingFeeFor, matlaoFee, owedSummary, parseFees, monthStart, splitCharge } from '../dist/bookings/booking-fees.js';
 
 // M-133: bookings with a seller-set fee and Matlao's new-client fee (owner, 21 Dec 2026).
@@ -1445,4 +1446,138 @@ test('M-211: a seller who closes a booking first does not take away the client�
     assert.deepEqual([decided.booking.status, decided.booking.refundStatus], n === 0 ? ['seller_no_show', 'requested'] : ['completed', 'none']);
     assert.deepEqual((await asClient()).actions, []);
   }
+test('a stylist’s page: fees and a few next free times in one read, without saying who booked (M-202)', async () => {
+  await setSettings({});
+  const seller = actor('Page Seller'); const client = actor('Page Client'); const stranger = actor('Page Stranger');
+  for (const account of [seller, client, stranger]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Plus')", [account.accountId, account.displayName]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [account.identityId, 'https://book.example.test', account.identityId, account.accountId, account.displayName, `${account.identityId.slice(0, 8)}@example.test`]);
+    await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [account.identityId, account.accountId]);
+  }
+  const service = await offering(seller, 'service', 'Page braids', 40000);
+  const enquiryOnly = await offering(seller, 'service', 'Page advice', 5000);
+  await sql.query('UPDATE content_offerings SET duration_minutes=240 WHERE id=$1', [service]);
+  assert.deepEqual((await sim.sellerPage(seller.accountId) as any).services, {}, 'no payout account yet');
+  await sql.query(`INSERT INTO booking_payouts(account_id,business_name,settlement_kind,bank_code,account_last4,subaccount_code,mode,link_key) VALUES($1,'Page','mobile_money','MTN','0000','ACCT_page','simulate','page-link-key-0123456789')`, [seller.accountId]);
+  await sql.query('INSERT INTO offering_booking_fees(offering_id,salon_fee_bps) VALUES($1,1000)', [service]);
+
+  // Without opening hours a client can book, but no time is claimed to be free.
+  let page: any = await sim.sellerPage(seller.accountId);
+  assert.deepEqual(Object.keys(page.services), [service]);
+  assert.equal(page.services[enquiryOnly], undefined);
+  assert.equal(page.services[service].salonFeeMinor, 4000);
+  assert.equal(page.hoursSet, false);
+  assert.deepEqual(page.times, {});
+  assert.equal(page.linkKey, undefined);
+  assert.equal(((await sim.sellerPage(seller.accountId, client)) as any).linkKey, undefined, 'the key is the seller’s to give');
+  assert.equal(((await sim.sellerPage(seller.accountId, seller)) as any).linkKey, 'page-link-key-0123456789');
+
+  const day = { opens: '08:00', closes: '18:00' };
+  await sim.setSchedule(seller, { timeZone: 'Africa/Accra', days: [null, day, day, day, day, day, null], finishByClose: true, closedOnHolidays: false });
+  const before = clock;
+  clock = Date.parse('2027-01-22T07:10:00Z'); // a Friday
+  try {
+    page = await sim.sellerPage(seller.accountId);
+    assert.deepEqual(page.times[service], ['2027-01-22T09:30:00.000Z', '2027-01-22T12:30:00.000Z', '2027-01-25T08:00:00.000Z', '2027-01-25T11:00:00.000Z']);
+    // Every time it offers can really be booked, and is then offered to nobody.
+    const booked = await sim.create(client, { offeringId: service, mode: 'salon', startsAt: page.times[service][0], clientRequestId: randomUUID(), acceptRules: true }) as any;
+    assert.equal(booked.status, 'awaiting_payment');
+    page = await sim.sellerPage(seller.accountId);
+    assert.deepEqual(page.times[service], ['2027-01-22T13:30:00.000Z', '2027-01-25T08:00:00.000Z', '2027-01-25T11:00:00.000Z', '2027-01-26T08:00:00.000Z']);
+    assert.ok(!JSON.stringify(page).includes(client.accountId) && !JSON.stringify(page).includes(booked.id));
+
+    await sim.addDayOff(seller, { from: '2027-01-25', to: '2027-01-25', note: 'Private reason' });
+    page = await sim.sellerPage(seller.accountId);
+    assert.ok(page.times[service].every((at: string) => !at.startsWith('2027-01-25')));
+    assert.ok(!JSON.stringify(page).includes('Private'));
+
+    // A time that can be booked for one more minute only is not offered.
+    clock = Date.parse('2027-01-26T07:29:00Z');
+    assert.equal((await sim.sellerPage(seller.accountId) as any).times[service][0], '2027-01-26T10:00:00.000Z');
+    clock = Date.parse('2027-01-22T07:10:00Z');
+
+    // With a place left, somebody who holds 09:30 to 13:30 already is not offered it again; others are.
+    await sql.query("UPDATE accounts SET plan='Pro' WHERE id=$1", [seller.accountId]);
+    await sql.query('INSERT INTO booking_teams(account_id,people) VALUES($1,2)', [seller.accountId]);
+    await sql.query('UPDATE offering_booking_fees SET clients_at_once=2 WHERE offering_id=$1', [service]);
+    assert.equal((await sim.sellerPage(seller.accountId, stranger) as any).times[service][0], '2027-01-22T09:30:00.000Z');
+    assert.equal((await sim.sellerPage(seller.accountId, client) as any).times[service][0], '2027-01-22T13:30:00.000Z');
+    await sql.query("UPDATE accounts SET plan='Plus' WHERE id=$1", [seller.accountId]);
+
+    // The seller's own answer says what stands in the way; nobody else's does.
+    const mine = await sim.sellerPage(seller.accountId, seller) as any;
+    assert.deepEqual([mine.paused, mine.closed, mine.hoursPlan], [false, false, null]);
+    assert.ok(!('paused' in page) && !('hoursPlan' in page));
+
+    // The link lists the service that was asked for first, however many there are.
+    const link = await sim.sellerLink(seller.accountId, 'page-link-key-0123456789', service) as any;
+    assert.equal(link.services[0].offeringId, service);
+
+    // A blocked viewer, a paused seller, and payments that are off: no times.
+    await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [seller.accountId, stranger.accountId]);
+    assert.deepEqual(await sim.sellerPage(seller.accountId, stranger), { services: {}, timeZone: 'Africa/Accra', hoursSet: false, times: {} });
+    assert.deepEqual((await live.sellerPage(seller.accountId) as any).times, {}, 'a practice payout account takes no real bookings');
+    await sql.query("INSERT INTO booking_seller_ledger(id,seller_account_id,kind,amount_minor,note) VALUES($1,$2,'adjusted',900000,'test')", [randomUUID(), seller.accountId]);
+    page = await sim.sellerPage(seller.accountId);
+    assert.deepEqual(page.times, {}, 'paused for what they owe');
+    assert.equal((await sim.sellerPage(seller.accountId, seller) as any).paused, true);
+    assert.ok(page.services[service]);
+    await setSettings({ enabled: false });
+    assert.deepEqual((await sim.sellerPage(seller.accountId) as any).services, {});
+    await setSettings({});
+    await sql.query("UPDATE accounts SET deactivated_at=now(),deactivated_by='owner' WHERE id=$1", [seller.accountId]);
+    assert.deepEqual(await sim.sellerPage(seller.accountId), { services: {}, timeZone: 'Africa/Accra', hoursSet: false, times: {} }, 'deactivated');
+    assert.deepEqual((await sim.sellerPage(randomUUID()) as any).services, {});
+    await assert.rejects(sim.sellerPage('not-an-id'), /not found/i);
+  } finally { clock = before; }
+});
+
+test('free times: long services, clock changes and a hundred lengths (M-202)', () => {
+  const day = { opens: 480, closes: 1080 };
+  const schedule = { timeZone: 'Europe/London', days: Array.from({ length: 7 }, () => day), finishByClose: true, closedOnHolidays: false, daysOff: [] };
+  const from = Date.parse('2027-03-27T00:00:00Z');
+  const slots = workingSlots(from, from + 2 * 86_400_000, schedule, []);
+  // Ten hours fit only from opening, and opening is an hour earlier in UTC once summer time starts.
+  const picked = pickFreeTimes(slots, 10 * HOUR, schedule, [], () => true);
+  assert.deepEqual(picked.map((at) => new Date(at).toISOString()), ['2027-03-27T08:00:00.000Z', '2027-03-28T07:00:00.000Z']);
+  assert.deepEqual(workingSlots(from, from + 2 * 86_400_000, { ...schedule, days: null }, []), []);
+  assert.deepEqual(pickFreeTimes(slots, HOUR, schedule, [], () => false), []);
+
+  // The clock is asked once for the page, not again for each service: a salon with many services must not hold up everyone.
+  const open = { ...schedule, days: Array.from({ length: 7 }, () => ({ opens: 0, closes: 1440 })) };
+  const format = Intl.DateTimeFormat.prototype.formatToParts; let asked = 0;
+  Intl.DateTimeFormat.prototype.formatToParts = function (...args) { asked++; return format.apply(this, args); };
+  try {
+    const fortnight = workingSlots(from, from + 14 * 86_400_000, open, []);
+    const once = asked;
+    for (let service = 1; service <= 100; service++) pickFreeTimes(fortnight, service * 5 * 60_000, open, [], () => false);
+    assert.equal(asked, once, 'a full diary asks nothing more');
+    for (let service = 1; service <= 100; service++) assert.equal(pickFreeTimes(fortnight, service * 5 * 60_000, open, [], () => true).length, 4);
+    assert.ok(asked - once <= 100 * 4 * 2);
+    // Two days long, and every second day off: one question a day at most, not one for each half hour.
+    const everySecond = { ...open, finishByClose: false, daysOff: Array.from({ length: 8 }, (_, i) => new Date(from + (2 * i + 1) * 86_400_000).toISOString().slice(0, 10)).map((off) => ({ id: off, from: off, to: off, note: '' })) };
+    const working = workingSlots(from, from + 14 * 86_400_000, everySecond, []);
+    const before = asked;
+    assert.deepEqual(pickFreeTimes(working, 48 * HOUR, everySecond, [], () => true), []);
+    assert.ok(asked - before <= 15 * 2);
+  } finally { Intl.DateTimeFormat.prototype.formatToParts = format; }
+});
+
+test('free times: the diary of a page answers as booking does, for full teams too (M-202)', () => {
+  let seed = 7; const random = (below: number) => (seed = (seed * 48271) % 2147483647) % below;
+  let yes = 0; let no = 0;
+  for (let round = 0; round < 60; round++) {
+    const team = 1 + random(8);
+    const held = Array.from({ length: random(60) }, () => { const startsAt = random(96) * 15 * 60_000; return { offeringId: `s${random(4)}`, startsAt, endsAt: startsAt + (1 + random(12)) * 15 * 60_000, people: 1 + random(2) }; });
+    const fits = diary(held);
+    for (let i = 0; i < 60; i++) {
+      const startsAt = random(96) * 15 * 60_000;
+      const want = { offeringId: `s${random(5)}`, startsAt, endsAt: startsAt + (1 + random(30)) * 15 * 60_000 };
+      const capacity = { team, clients: 1 + random(team), people: 1 + random(Math.min(3, team)) };
+      const expected = placesLeft(want, capacity, held) > 0;
+      assert.equal(fits(want, capacity), expected, JSON.stringify({ want, capacity, held }));
+      if (expected) yes++; else no++;
+    }
+  }
+  assert.ok(yes > 300 && no > 300, 'both answers were met often');
 });

@@ -230,6 +230,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | DELETE | `/api/bookings/schedule` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | PUT | `/api/bookings/schedule` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | GET | `/api/bookings/seller` | Signed in | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| GET | `/api/bookings/sellers/:sellerId` | Anyone; knows a signed-in viewer | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | DELETE | `/api/bookings/services/:offeringId` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | PUT | `/api/bookings/services/:offeringId` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | Any | `/api/client-errors` | No member check | [main.ts](../../apps/api/src/main.ts) |
