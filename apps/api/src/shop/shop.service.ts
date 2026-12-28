@@ -1067,6 +1067,11 @@ export class ShopService implements OnApplicationBootstrap {
         await cancelBeforePayment('An item is no longer sold in this shop (Medusa).');
         throw new ConflictException('An item in your bag is no longer sold here. Nothing was charged. Your items are back in your bag: remove the one marked no longer offered, then check out again.');
       }
+      if (error instanceof MedusaError && error.status === 400 && goodsGone(error.message)) {
+        const listed = this.storeCache.get(store.key);
+        if (listed) listed.at = 0;
+        return await chooseAgain('Something in the bag is sold out.', 'Something in your bag has just sold out, or there are fewer left than you chose. Nothing was charged and your items are back in your bag: check it, then try again.');
+      }
       // CETECH_Medusa CM-052: Medusa looks at the basket once more when the payment starts.
       const refused = paymentRefusal(error);
       if (refused) {

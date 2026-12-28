@@ -378,8 +378,10 @@ test('CM-052: what Medusa refuses before a payment starts is said in words, and 
     [{ code: 'total_changed', message: 'The price of an item in this basket has changed. Read the basket again.' }, 409, /^The price of an item in your bag has just changed\. Nothing was charged/],
     [{ code: 'no_price', message: '"Paint brush" has no price any more. Take it out of the basket to go on.' }, 409, /^"Paint brush" has no price any more\. .*Nothing was charged and your items are back in your bag\.$/],
     [{ code: 'no_delivery', message: 'This basket has no delivery choice.' }, 409, /^The delivery choices changed\. Nothing was charged/],
-    [{ message: 'Please order at least 5 of "Paint brush".' }, 409, /^Please order at least 5 of "Paint brush"\. Nothing was charged/],
+    [{ message: 'Please order at least 5 of "Paint brush"' }, 409, /^Please order at least 5 of "Paint brush"\. Nothing was charged/],
+    [{ code: 'insufficient_inventory', message: 'Some variant does not have the required inventory' }, 409, /^Something in your bag has just sold out/],
     [{ message: 'Session payses_01HX is closed.' }, 503, /^(?!.*payses_)/],
+    [{ message: 'Payment provider is not enabled' }, 503, /^(?!.*provider)/],
   ];
   try {
     for (const [answer, status, words] of cases) {

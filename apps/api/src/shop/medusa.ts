@@ -373,7 +373,7 @@ export function medusaLineAmounts(cart: MedusaCart, wanted: { variantId: string;
 export type ShippingOption = { id: string; name: string; amount: number; code: string; description: string; /** Days without this delivery, YYYY-MM-DD. */ closed?: string[]; /** The hours and weekdays its promised day is counted with. */ terms?: DeliveryTerms | null };
 /** Shop orders the bridge can read back: cart, then order once paid. */
 export class MedusaError extends Error {
-  constructor(message: string, readonly status: number, readonly type = '', readonly code = '') { super(message); }
+  constructor(message: string, readonly status: number, readonly type = '', readonly code = '', readonly path = '') { super(message); }
 }
 
 /** M-130: Medusa refuses a basket holding a product that has left the Matlao shop. */
@@ -387,12 +387,15 @@ export const momoRefusal = (error: unknown): string | null => error instanceof M
 
 /**
  * CETECH_Medusa CM-052: Medusa refuses before a payment has started. It names the three reasons a
- * shop can act on in `code`; any other sentence of type "not_allowed" is written for shoppers.
- * A sentence that names one of Medusa's own ids is not one of those, and stays out of sight.
+ * shop can act on in `code`. What it says when a payment starts is written for shoppers; sentences
+ * from its own workings (they name an id, a provider, a variant) and from other calls are not shown.
  */
 export function paymentRefusal(error: unknown): { code: string; message: string } | null {
   if (!(error instanceof MedusaError) || error.status !== 400 || error.type !== 'not_allowed') return null;
-  return { code: error.code, message: /\b[a-z]+_[0-9a-z]+\b/i.test(error.message) ? '' : error.message };
+  const known = ['total_changed', 'no_price', 'no_delivery'].includes(error.code);
+  if (!known && !error.path.endsWith('/payment-sessions')) return null;
+  const internal = /\b[a-z]+_[0-9a-z]+\b|\b(provider|session|collection|variant|inventory|cart|region)s?\b/i.test(error.message);
+  return { code: error.code, message: internal ? '' : error.message.replace(/(?<![.!?])$/, '.') };
 }
 
 /** A small Store API client. Every call carries the publishable key; nothing uses an admin key. */
@@ -411,7 +414,7 @@ export class MedusaClient {
     try { parsed = raw ? JSON.parse(raw) : null; } catch { /* not JSON */ }
     if (!response.ok) {
       const refusal = parsed as { message?: string; type?: string; code?: string } | null;
-      throw new MedusaError(text(refusal?.message, 300) || `Medusa answered ${response.status}`, response.status, text(refusal?.type, 40), text(refusal?.code, 40));
+      throw new MedusaError(text(refusal?.message, 300) || `Medusa answered ${response.status}`, response.status, text(refusal?.type, 40), text(refusal?.code, 40), path);
     }
     return parsed as T;
   }

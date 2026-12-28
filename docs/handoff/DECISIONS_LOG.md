@@ -2740,7 +2740,7 @@ Context: M-129 shows members abroad hand-set dollar prices and charges them the 
 
 - **The gap.** Choosing Medusa for plans would have closed wallet top-ups on staging, and with them Promote, Ads and extra team seats, which are paid from the wallet.
 - **Now** Matlao's own Paystack key still takes top-ups with Medusa chosen, in test mode only. Agent's choice, open to change.
-- **Real top-ups through Matlao's own Paystack key stay closed with Medusa chosen,** even if a live key is set. A connected WooCommerce would still take them, as before. The legal review of the wallet (Act 987, `docs/commerce/WALLET.md`) is still open.
+- **Real top-ups through Matlao's own Paystack key stay closed with Medusa chosen,** even if a live key is set. A connected WooCommerce would still take them, as before. How they are paid is the owner's decision, and the legal review of the wallet (Act 987, `docs/commerce/WALLET.md`) is still open.
 
 ## M-212 · 28 December 2026 · Staff can invite people they choose, and see whether an email really left
 
@@ -2874,6 +2874,7 @@ The owner's January launch mandate asked for everything needed to bring in the f
 ### M-150 addendum · 28 December 2026 · Wallet top-ups go through Medusa too
 
 - **The owner chose** (decision card, 28 December, 13:18 UTC) "Through Medusa, like plans" for Promote, sponsorships and extra team seats once plans use Medusa. These are paid from the wallet, so it is the top-up that goes through Medusa. The card said it stays closed for real money until a lawyer has checked the wallet rules.
+- **This settles** the open point of the addendum above, how real top-ups are paid. Its legal review is still open.
 - **Same connection, same calls.** The top-up's id takes the invoice's place, with plan "Wallet", interval "once" and kind "top_up". A second set of addresses and secrets would only add places to go wrong.
 - **Its own switch.** `MATLAO_WALLET_TOPUPS` must name the same kind of money as the billing mode, so opening plans for real money cannot open the wallet by accident.
 - **Migration 0165** adds the Medusa columns to `wallet_topups`.
@@ -2898,5 +2899,5 @@ The owner's January launch mandate asked for everything needed to bring in the f
 ### M-187 addendum · 28 December 2026 · What Medusa refuses before a payment starts is said in words
 
 - **What it answers.** From its January release Medusa looks at the prices once more when a payment starts and may refuse with a `code`: `total_changed`, `no_price` or `no_delivery` (CETECH_Medusa CM-052, issue 102). Matlao knew only the offer sentence; everything else read "The shop did not answer".
-- **What a member reads now.** Matlao's own words for a changed price and a changed delivery; for any other refusal of type `not_allowed`, Medusa's sentence, which that team writes for shoppers. Each time: nothing was charged, and the items are back in the bag.
-- **A sentence that names one of Medusa's own ids stays hidden,** and the general message is shown, because it was written for a developer.
+- **What a member reads now.** Matlao's own words for a changed price and a changed delivery; for a product without a price and for other refusals of the call that starts the payment, Medusa's sentence, which that team writes for shoppers. Goods that are gone are said in Matlao's words. Each time: nothing was charged, and the items are back in the bag.
+- **A sentence that names one of Medusa's own ids or parts stays hidden,** and the general message is shown, because it was written for a developer.
