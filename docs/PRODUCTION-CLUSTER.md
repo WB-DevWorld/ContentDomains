@@ -35,7 +35,7 @@ flowchart LR
 | The vote | etcd. Two of the three servers must agree before another database takes over, so there are never two main databases | [compose.cluster.yml](../ops/compose.cluster.yml) |
 | The way to the main database | Matlao always connects to `database`, which leads to the right server | [haproxy.cfg](../ops/cluster/haproxy.cfg) |
 | Worker | Started on all three, **one works at a time**. Several payment checks were never proved with two workers, so the others wait for its place | [one-at-a-time.mjs](../ops/cluster/one-at-a-time.mjs) |
-| Copies | Every database change goes encrypted to storage in another region, for seven days back, to the minute. The [six-hour backup](PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers) stays too, as a second way | [archive.sh](../ops/cluster/postgres/archive.sh) |
+| Copies | Every database change goes encrypted to storage in another region, for seven days back, to the minute. The [encrypted backup](PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers) stays too, every hour instead of every six and **at another company**, for the day the whole OVHcloud account is lost | [archive.sh](../ops/cluster/postgres/archive.sh) |
 
 Members' files are not on the servers, so they do not move.
 
@@ -63,7 +63,9 @@ In OVHcloud, in the project that Matlao uses, all in SBG5 and by the hour:
 2. A security group: from outside only port 22, and only from the operator's addresses; everything from `10.78.0.0/24`. **This is not optional.** Docker opens ports around the server's own firewall.
 3. Three d2-8 with Ubuntu 24.04 named `matlao-prod-1` to `-3`, on the public and the private network, in one **anti-affinity group**, so that they are not on the same machine. The group can be chosen only when a server is made. Paste [setup-server.sh](../ops/cluster/setup-server.sh) as the start script, with `ADMIN_ADDRESSES` filled in.
 4. A load balancer of size S on the private network, with a public address. Port 443, TCP, **PROXY protocol v2**, to port 8443 of the three. Health check: HTTP, port 8081, path `/`, every 5 seconds, 200 is well. Let in only [Cloudflare's addresses](https://www.cloudflare.com/ips/).
-5. Two private buckets in Gravelines (GRA): one for the archive, one for the six-hour backup, each with a key of its own that reaches only that bucket. Rule on the archive bucket: remove after 10 days.
+5. A private bucket in Gravelines (GRA) for the archive, with a key that reaches only that bucket. Rule: remove after 10 days.
+
+Outside OVHcloud, at Backblaze: a private bucket for the hourly backup, with a key of its own. Rule: remove after 30 days. Never put it at OVHcloud: then one lost account takes the servers, the archive and the backup together.
 
 Then on each server read `/var/log/matlao-setup.log`. It must end with `set-up finished`.
 
@@ -104,8 +106,11 @@ Backups, on all three:
 for u in matlao-prod-backup matlao-prod-backup-drill matlao-prod-media-copy; do
   install -D -m 644 /opt/matlao-prod/src/ops/systemd/matlao-prod-cluster.conf /etc/systemd/system/$u.service.d/cluster.conf
 done
+install -D -m 644 /opt/matlao-prod/src/ops/systemd/matlao-prod-cluster-hourly.conf /etc/systemd/system/matlao-prod-backup.timer.d/hourly.conf
 systemctl daemon-reload
 ```
+
+The backup then runs every hour. An alert comes after two and a half hours without one. The server keeps every copy of two days and then four a day; the bucket keeps all of them for 30 days.
 
 Then install and start the timers as in the [runbook](PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers), but only after the move. They do their work only where the main database is.
 
@@ -155,7 +160,7 @@ After Docker or system updates restart one server at a time: `matlao-cluster han
 | Two servers are away | Pages may still open but nothing is saved, on purpose. Bring one back |
 | A server is lost for good | [Replace it](#replace-a-server) |
 | Something was deleted or changed by mistake | [Go back to a minute](#go-back-to-a-minute) |
-| All three are lost | Three new servers, steps 1 to 3, then the newest copy: the archive (`ARCHIVE_CLUSTER=<the old folder's number>` with `archive.sh back latest`) or the [six-hour backup](knowledge/INCIDENT_AND_RECOVERY.md#the-worst-day-rebuilding). Not practised in this form |
+| All three are lost | Three new servers, steps 1 to 3, then the newest copy: the archive (`ARCHIVE_CLUSTER=<the old folder's number>` with `archive.sh back latest`) or the [hourly backup](knowledge/INCIDENT_AND_RECOVERY.md#the-worst-day-rebuilding). Not practised in this form |
 
 ### Replace a server
 

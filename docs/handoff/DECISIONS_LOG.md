@@ -2559,7 +2559,7 @@ The owner asked for everything that does not need them to be finished. These are
 - **Compose and our own scripts, no Kubernetes and no Dokploy.** The release script, backups and checks that exist go on working through one more Compose file. The database is run by Patroni with etcd, as CETECH Medusa and AccessLobby already do.
 - **A save counts only when a second server has it.** It costs a moment for each save and means that a lost server loses no confirmed order or payment.
 - **One worker works at a time.** Several timed payment checks were never proved with two. The other two wait and take over. No application code changes.
-- **Two kinds of backup.** Every change goes encrypted to another region, so a chosen minute of the last seven days can be made again beside the live database. The six-hour backup stays, because it does not depend on the same tools.
+- **Two kinds of backup.** Every change goes encrypted to another region, so a chosen minute of the last seven days can be made again beside the live database. The encrypted backup stays too, because it does not depend on the same tools. On the three servers it runs every hour instead of every six and is kept outside OVHcloud (Backblaze), so a lost OVHcloud account costs at most about an hour.
 - **Releases go one server after another.** So a migration may only add. One that removes or renames needs two releases or a short stop.
 - **`DATABASE_POOL_MAX` now reaches the containers** (TD-75). Left empty, nothing changes on staging or the present server.
 - **Evidence and limits.** Rehearsed on three pretend servers with made-up data; the times and what is untested are in [Three servers](../PRODUCTION-CLUSTER.md). Nothing was tried at OVHcloud.

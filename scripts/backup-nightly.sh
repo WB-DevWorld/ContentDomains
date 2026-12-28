@@ -15,6 +15,9 @@
 #                            it (and its .sha256) off the host, e.g. an rclone wrapper.
 #   MATLAO_BACKUP_KEEP_DAYS  delete local dumps older than this many days (at least 7). Unset keeps
 #                            everything: nothing is deleted until the owner sets it.
+#   MATLAO_BACKUP_HOURLY_DAYS keep every local dump for this many days, then the first of each six
+#                            hours. For hourly backups (M-217), so that they don't fill the disk.
+#   MATLAO_BACKUP_EXPECT_MINUTES  raise the alert after this many minutes without a good backup.
 #   MATLAO_BACKUP_OFFSITE=s3 encrypt with gpg and upload to the S3-compatible bucket named
 #                            in the environment file (MATLAO_BACKUP_S3_*), then read it back
 #                            and run the restore drill on the downloaded copy. Required on
@@ -39,6 +42,7 @@ flock -w 600 8 || { log "Another backup is still running."; exit 1; }
 # M-172: people hear about a backup that failed, or that has not run for too long: 8 hours in
 # production (every 6), 26 hours on staging (every night).
 expect=1560; [ "${MATLAO_ENVIRONMENT:-}" != production ] || expect=480
+[[ ! "${MATLAO_BACKUP_EXPECT_MINUTES:-}" =~ ^[1-9][0-9]{1,4}$ ]] || expect="$MATLAO_BACKUP_EXPECT_MINUTES"
 tell() {
   local script="${src:-/nonexistent}/scripts/signal.sh"
   [ ! -f "$script" ] || MATLAO_COMPOSE_PROJECT="${MATLAO_COMPOSE_PROJECT:-matlao}" bash "$script" "$@" </dev/null || true
@@ -106,6 +110,16 @@ if [[ "${MATLAO_BACKUP_KEEP_DAYS:-}" =~ ^[0-9]+$ ]] && [ "$MATLAO_BACKUP_KEEP_DA
   find "$MATLAO_BACKUP_DIR" -maxdepth 1 -name 'matlao-*.dump*' -mtime +"$MATLAO_BACKUP_KEEP_DAYS" -print -delete
 else
   log "No retention set; keeping every dump."
+fi
+if [[ "${MATLAO_BACKUP_HOURLY_DAYS:-}" =~ ^[1-9][0-9]?$ ]]; then
+  # The names carry the UTC time and sort by it: matlao-20270105T211500Z.dump
+  edge="$(date -u -d "$MATLAO_BACKUP_HOURLY_DAYS days ago" +%Y%m%dT%H%M%SZ)"; kept=""
+  for old in "$MATLAO_BACKUP_DIR"/matlao-*.dump; do
+    stamp="$(basename "$old" .dump)"; stamp="${stamp#matlao-}"
+    [[ "$stamp" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] && [[ "$stamp" < "$edge" ]] || continue
+    slot="${stamp:0:8}-$(( 10#${stamp:9:2} / 6 ))"
+    if [ "$slot" = "$kept" ]; then rm -f -- "$old" "$old.sha256" "$old.gpg" "$old.gpg.sha256"; else kept="$slot"; fi
+  done
 fi
 drill_note="restore-check=$([ "$restore_check" = 1 ] && echo yes || echo skipped)"
 status "backup $dump ok $drill_note $(date -u +%FT%TZ)"

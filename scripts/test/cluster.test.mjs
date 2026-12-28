@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -98,4 +98,31 @@ test('compose: ports only on the private address, limits fit in 8 GB, the pool s
   // Not a password that PostgreSQL alone needs.
   for (const name of ['api', 'worker', 'web', 'caddy', 'health', 'database']) assert.equal(services[name].environment.CLUSTER_PASSWORD, undefined, name);
   assert.equal(volumes.postgres_data.name, 'matlao-cluster-postgres-data');
+});
+
+test('hourly backups: every copy of two days stays, then the first of each six hours, and the alert time is ours', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'matlao-hourly-')), backups = join(dir, 'backups'), scripts = join(dir, 'src-aaaaaaa/scripts');
+  for (const d of [backups, scripts, join(dir, 'state')]) mkdirSync(d, { recursive: true });
+  const stamp = (at) => new Date(at).toISOString().replace(/[-:]|\.\d+/g, '');
+  // Four whole days that ended three days ago, and the last 24 hours: one copy an hour.
+  const day = 86_400_000, midnight = Math.floor(Date.now() / day) * day, old = [], recent = [];
+  for (let h = 0; h < 96; h++) old.push(stamp(midnight - 7 * day + h * 3_600_000 + 900_000));
+  for (let h = 1; h <= 24; h++) recent.push(stamp(Date.now() - h * 3_600_000));
+  for (const s of [...old, ...recent]) for (const end of ['', '.sha256', '.gpg', '.gpg.sha256']) writeFileSync(join(backups, `matlao-${s}.dump${end}`), 'x');
+  writeFileSync(join(backups, 'matlao-before-the-move.dump'), 'x');
+  writeFileSync(join(scripts, 'backup.sh'), 'f="$1/matlao-$(date -u +%Y%m%dT%H%M%SZ).dump"; echo made > "$f"; sha256sum "$f" > "$f.sha256"\n');
+  writeFileSync(join(scripts, 'signal.sh'), `echo "$*" >> ${join(dir, 'signals')}\n`);
+  writeFileSync(join(dir, 'env'), `APP_REVISION=${'a'.repeat(40)}\nPOSTGRES_IMAGE=none\n`);
+  writeFileSync(join(dir, 'conf'), `MATLAO_ENV_FILE=${dir}/env\nMATLAO_BUILD_ROOT=${dir}\nMATLAO_BACKUP_DIR=${backups}\nMATLAO_STATE_DIR=${dir}/state\n`);
+  // The two settings come from the systemd unit of the three servers, as they do there.
+  const unit = readFileSync(join(root, 'ops/systemd/matlao-prod-cluster.conf'), 'utf8').match(/^Environment=(.*)$/m)[1];
+  const r = spawnSync('bash', [join(root, 'scripts/backup-nightly.sh'), '--no-restore-check'],
+    { env: { PATH: process.env.PATH, MATLAO_DEPLOY_CONF: join(dir, 'conf'), ...Object.fromEntries(unit.split(' ').map((x) => x.split('='))) }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const left = readdirSync(backups);
+  assert.deepEqual(old.filter((s) => left.includes(`matlao-${s}.dump`)), old.filter((_, h) => h % 6 === 0));
+  for (const s of recent) assert.ok(left.includes(`matlao-${s}.dump`), s);
+  assert.equal(left.filter((f) => f.endsWith('.gpg')).length, 16 + 24, 'the encrypted copy goes with its dump');
+  assert.ok(left.includes('matlao-before-the-move.dump'), 'a file with another name is never touched');
+  assert.match(readFileSync(join(dir, 'signals'), 'utf8'), /^backup ok .* 150$/m);
 });
