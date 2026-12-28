@@ -19,7 +19,7 @@ const PLAN_KEYS = ["capacityFromPlan", "hoursFromPlan", "whatsappFromPlan"];
 type Row = {
   id: string; service: { name: string }; mode: string; startsAt: string; status: string; statusLabel: string; currency: string; feeMinor: number; matlaoFeeMinor: number; feeReason: string;
   matlaoDueMinor?: number; debtRecoveredMinor?: number; feeBps?: number | null;
-  simulated: boolean; refundStatus: string; refundNote: string | null; disputeNote: string | null; staffNote: string | null; clientName: string; sellerName: string; paystackReference: string | null; createdAt: string;
+  simulated: boolean; refundStatus: string; refundNote: string | null; disputeNote: string | null; staffNote: string | null; clientName: string; sellerName: string; paystackReference: string | null; createdAt: string; moved: { from: string; at: string } | null;
 };
 type View = {
   settings: Settings; updated: { by: string | null; at: string } | null; paymentsClosed: string | null; simulated: boolean; sellers: number;
@@ -42,6 +42,7 @@ const FIELDS: [string, string, string?][] = [
   ["paystackChargeRoomBps", "When the seller pays Paystack's charge, leave them this share of the fee, basis points", "300 = 3%; the rest of Matlao's fee is owed."],
   ["paymentWindowMinutes", "Minutes to pay before a booking lapses"], ["maxDaysAhead", "Book up to this many days ahead"], ["minimumNoticeHours", "Shortest notice, hours"],
   ["sellerAnswerHours", "Hours a seller has to confirm (then declined and refunded)"], ["noShowReportHours", "Hours after the time a client may report a no-show"],
+  ["movesPerSide", "Times each side may suggest another time for one booking", "0 = bookings can’t be moved."], ["moveAnswerHours", "Hours the other side has to answer a suggested time"],
   ["firstReminderHours", "Remind both sides this many hours before a booking", "48 = two days. 0 = no reminder."], ["lastReminderHours", "Remind them again this many hours before", "0 = no reminder."],
   ["maximumTeam", "Most people, and most clients at once, a seller may enter", "One client at a time stays the default."],
 ];
@@ -114,6 +115,7 @@ function Content() {
     <section className="ap-section"><h2>Needs a decision</h2>
       {!attention.length ? <p className="ct-muted">Nothing waiting.</p> : <ul className="ap-list">{attention.map(b => <li key={b.id}>
         <strong>{b.service.name}</strong> · {b.clientName} with {b.sellerName} · {new Date(b.startsAt).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })} · {bookingMoney(b.currency, b.feeMinor)} · {b.statusLabel}{b.refundStatus !== "none" ? ` · refund ${b.refundStatus}` : ""}
+        {b.moved && <small> Moved by agreement on {new Date(b.moved.at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}; before that it was {new Date(b.moved.from).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}.</small>}
         {b.disputeNote && <small> Client: {b.disputeNote}</small>}{b.staffNote && <small> {b.staffNote}</small>}{b.refundNote && <small> {b.refundNote}</small>}{b.paystackReference && <small> Paystack {b.paystackReference}</small>}
         <label className="ct-field">Note<input value={notes[b.id] ?? ""} onChange={e => setNotes({ ...notes, [b.id]: e.target.value })} /></label>
         <div className="mb-actions">

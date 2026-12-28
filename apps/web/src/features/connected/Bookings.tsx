@@ -11,7 +11,8 @@ import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { BookingPercentFields, bookingMoney, bookingPercent, percentText } from "./bookings-shared";
 import { CapacityFields, DaysOffCard, HoursCard } from "./BookingSchedule";
-import { capacityBody, type CapacityInfo, type ScheduleInfo, planList } from "./booking-words";
+import { capacityBody, type CapacityInfo, type ScheduleInfo, planList, type BookingMoveInfo } from "./booking-words";
+import { SuggestTime, WaitingMove } from "./BookingMove";
 import "./v10-promote.css";
 import { QuickQuestion } from "./QuickQuestion";
 import "./bookings.css";
@@ -25,6 +26,7 @@ type Booking = {
   status: string; statusLabel: string; currency: string; feeMinor: number; simulated: boolean; refundStatus: string; cancelReason: string | null; actions: string[];
   paymentUrl?: string | null; sellerName?: string; clientName?: string; matlaoFeeMinor?: number; matlaoDueMinor?: number; debtRecoveredMinor?: number; feeBps?: number | null; feeReason?: string; sellerGetsMinor?: number;
   /** M-178: the seller takes confirmations on WhatsApp for this booking. */ whatsapp?: boolean;
+  /** M-200: a suggested new time, whether this side may suggest one, and the time before the last agreed change. */ move?: BookingMoveInfo | null; canMove?: boolean; moved?: { from: string; at: string } | null;
 };
 type Mine = { rules: string[]; asClient: Booking[]; asSeller: Booking[] };
 type Service = { offeringId: string; name: string; price: { minor: number; currency: string } | null; bookingEnabled: boolean; salonFeeBps: number | null; homeFeeBps: number | null; salonFeeMinor: number | null; homeFeeMinor: number | null; durationMinutes: number | null; clientsAtOnce: number; peoplePerClient: number };
@@ -45,7 +47,7 @@ type Owed = {
 type Banks = { simulated: boolean; bank: { code: string; name: string }[]; mobile_money: { code: string; name: string }[] };
 
 const ACTION_LABEL: Record<string, string> = {
-  confirm: "Confirm", decline: "Decline", cancel: "Cancel", complete: "Mark done", client_no_show: "Client didn’t come", report_no_show: "Seller didn’t show", simulate: "Simulate payment",
+  confirm: "Confirm", decline: "Decline", cancel: "Cancel booking", complete: "Mark done", client_no_show: "Client didn’t come", report_no_show: "Seller didn’t show", simulate: "Simulate payment",
 };
 /** How far a refund has got, in the member's words (EA-051). */
 const REFUND_LABEL: Record<string, string> = {
@@ -74,7 +76,8 @@ function BookingsContent() {
   if (mine.error || seller.error) return <div className="ct-page"><Problem message={mine.error || seller.error} retry={() => { mine.reload(); seller.reload(); }} /></div>;
   if (!mine.data || !seller.data || !session) return <div className="ct-page"><Loading text="Opening your bookings…" /></div>;
   const reload = () => { mine.reload(); seller.reload(); };
-  const waiting = mine.data.asSeller.filter(b => b.status === "requested").length;
+  const waiting = mine.data.asSeller.filter(b => b.status === "requested" || (b.move && !b.move.mine)).length;
+  const suggested = mine.data.asClient.filter(b => b.move && !b.move.mine).length;
   return <div className="ct-page mb-page bk-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Activity</span><h1>Bookings</h1><p>Book services with a prepaid booking fee, and take bookings for your own services.</p></div></header>
     {payment === "paid" && <p className="mb-notice" role="status">Payment received. The seller will confirm your booking soon.</p>}
@@ -85,7 +88,7 @@ function BookingsContent() {
     {params.get("owed") === "pending" && <p className="mb-test" role="status">We haven’t seen your payment to Matlao yet. If you paid, it will show here within a few minutes.</p>}
     {params.get("owed") === "review" && <p className="mb-test" role="status">Matlao staff are checking your payment. Nothing more is needed from you.</p>}
     <div className="bk-tabs" role="tablist">
-      <button role="tab" type="button" aria-selected={tab === "client"} onClick={() => setTab("client")}>My bookings</button>
+      <button role="tab" type="button" aria-selected={tab === "client"} onClick={() => setTab("client")}>My bookings{suggested ? ` (${suggested})` : ""}</button>
       <button role="tab" type="button" aria-selected={tab === "seller"} onClick={() => setTab("seller")}>Clients’ bookings{waiting ? ` (${waiting})` : ""}</button>
       <button role="tab" type="button" aria-selected={tab === "setup"} onClick={() => setTab("setup")}>Take bookings</button>
     </div>
@@ -104,11 +107,16 @@ function BookingList({ items, empty, onChanged }: { items: Booking[]; empty: Rea
 function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged(): void }) {
   const { session } = useSession();
   const [asking, setAsking] = useState("");
+  const [moving, setMoving] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
+  // The client's fee stays with the seller when they cancel, so that is said before it happens.
+  const losesFee = b.role === "client" && b.status !== "awaiting_payment";
   async function step(action: string) {
     if (!session) return;
+    setMoving(false);
+    if (action === "cancel" && losesFee && asking !== action) { setAsking(action); setReason(""); return; }
     if (NEEDS_REASON.has(action) || (action === "cancel" && b.role === "seller")) { if (asking !== action) { setAsking(action); setReason(""); return; } if (!reason.trim()) { setIssue("Add a few words first."); return; } }
     setBusy(true); setIssue("");
     try {
@@ -126,7 +134,9 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  const other = b.role === "client" ? b.sellerName : b.clientName;
+  const other = (b.role === "client" ? b.sellerName : b.clientName) ?? (b.role === "client" ? "The seller" : "The client");
+  // A seller answers a suggested time first; "Confirm" beside it would leave two meanings.
+  const actions = b.actions.filter(a => !(a === "confirm" && b.move && !b.move.mine));
   return <article className="mb-card bk-card">
     <div className="bk-card-head"><div><strong>{b.service.name}</strong><small>{b.mode === "home" ? "Home service" : "Salon visit"} · {when(b.startsAt)} · {b.role === "client" ? "with" : "for"} {other}</small></div><span className={"bk-status bk-" + b.status}>{b.statusLabel}</span></div>
     <p className="bk-money">Booking fee {bookingMoney(b.currency, b.feeMinor)}{b.simulated ? " · simulated" : ""}
@@ -136,12 +146,18 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
       {b.refundStatus !== "none" && <small> Refund: {REFUND_LABEL[b.refundStatus] ?? b.refundStatus}</small>}</p>
     {b.note && <p className="ct-preserve-text bk-note">{b.note}</p>}
     {b.cancelReason && <p className="ct-muted">Reason: {b.cancelReason}</p>}
-    {asking && <label className="ct-field">{asking === "report_no_show" ? "What happened?" : "Tell the client why"}<input autoFocus maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>}
+    {b.moved && <p className="ct-muted">Moved by agreement. It was booked for {when(b.moved.from)}.</p>}
+    <WaitingMove booking={b} other={other} when={when} onChanged={onChanged} />
+    {moving && b.canMove && <SuggestTime booking={b} other={other} when={when} onSent={() => { setMoving(false); onChanged(); }} onClose={() => setMoving(false)} />}
+    {asking === "cancel" && losesFee && <div className="mb-test bk-cancel" role="alert"><p>If you cancel, you don’t get the {bookingMoney(b.currency, b.feeMinor)} booking fee back.{b.canMove ? " If only the time doesn’t suit you, suggest another one instead." : ""}</p>
+      <div className="mb-actions"><button type="button" className="ct-button" onClick={() => setAsking("")}>Keep my booking</button></div></div>}
+    {asking && !(asking === "cancel" && losesFee) && <label className="ct-field">{asking === "report_no_show" ? "What happened?" : "Tell the client why"}<input autoFocus maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>}
     {b.whatsapp && <p className="ct-muted">You can also tell {other} on WhatsApp. They will see your number.</p>}
-    {(b.actions.length > 0 || b.paymentUrl || b.whatsapp) && <div className="mb-actions">
+    {(actions.length > 0 || b.canMove || b.paymentUrl || b.whatsapp) && <div className="mb-actions">
       {b.paymentUrl && <a className="ct-button" href={b.paymentUrl}>Pay booking fee</a>}
       {b.whatsapp && <button type="button" className="ct-button" disabled={busy} onClick={() => void confirmOnWhatsapp()}>Send confirmation on WhatsApp</button>}
-      {b.actions.map(a => <button key={a} type="button" className={"ct-button" + (["confirm", "complete", "simulate"].includes(a) ? "" : " ct-button-soft")} disabled={busy} onClick={() => void step(a)}>{asking === a ? `Send: ${ACTION_LABEL[a]}` : ACTION_LABEL[a] ?? a}</button>)}
+      {b.canMove && !moving && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => { setAsking(""); setMoving(true); }}>Suggest another time</button>}
+      {actions.map(a => <button key={a} type="button" className={"ct-button" + (["confirm", "complete", "simulate"].includes(a) ? "" : " ct-button-soft")} disabled={busy} onClick={() => void step(a)}>{asking === a ? (a === "cancel" && losesFee ? "Cancel and lose the fee" : `Send: ${ACTION_LABEL[a]}`) : ACTION_LABEL[a] ?? a}</button>)}
     </div>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
   </article>;
@@ -201,6 +217,7 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
       <ul className="bk-how">
         <li>For each service you choose a booking fee as a share of its price, for example 20%. Clients see the amount before they book and pay it by card or Mobile Money, straight to your account through Paystack. It comes off the price, so they pay you the rest at the appointment.</li>
         <li>The fee is not refundable if the client cancels or doesn’t come. If you decline, cancel or don’t show, the client gets it back.</li>
+        <li>If a time doesn’t suit one of you, either side can suggest another. The booking moves only when the other accepts, and the fee stays the same.</li>
         <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the service price on the first booking with each new client{f.upperRateBps !== f.rateBps ? ` (${f.upperRateBps / 100}% on the part above ${bookingMoney(view.currency, f.thresholdMinor)})` : ""}, at least {bookingMoney(view.currency, f.minimumMinor)}{f.maximumMinor > 0 ? ` and at most ${bookingMoney(view.currency, f.maximumMinor)}` : ""}. It is taken from that booking fee. If the booking fee is smaller, the rest is added to what you owe Matlao and taken from your next bookings.</li>
         <li>A booking holds your time for as long as the service takes. One client can book at a time{view.capacity.allowed ? ", unless you set below that you can take more" : ""}. A second client is refused before paying, and a payment that arrives after the time has gone is refunded in full.</li>
         <li>Returning clients, and clients who book through your own link, never cost you a Matlao fee.</li>

@@ -9,7 +9,7 @@ import { useSession } from "./session";
 import { GuestActions } from "./guest-prompt";
 import { Loading, Problem } from "./Shell";
 import { bookingFeeText, bookingMoney, bookingOptionsPath, bookingPercent, type BookingOptionsView } from "./bookings-shared";
-import { daysText, hoursLines, lengthText, type DayView } from "./booking-words";
+import { daysText, hoursLines, instantText, lengthText, localClock, localDay, type DayView } from "./booking-words";
 import { viewerScope } from "./social-scope";
 import "./v10-promote.css";
 import "./bookings.css";
@@ -76,8 +76,7 @@ function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: str
   const [created, setCreated] = useState<Created | null>(null);
   const request = useRef<string | null>(null);
   // The seller's hours first, then the chosen time once both fields are filled (M-169, M-170).
-  const chosenAt = date && time ? new Date(`${date}T${time}`) : null;
-  const startsAtIso = chosenAt && !Number.isNaN(chosenAt.getTime()) ? chosenAt.toISOString() : "";
+  const startsAtIso = instantText(date, time);
   const availabilityPath = "/api/bookings/availability?offeringId=" + encodeURIComponent(choice.offeringId);
   const hours = useResource<Availability>(session ? availabilityPath : null, viewerScope(session));
   const check = useResource<Availability>(session && startsAtIso ? availabilityPath + "&startsAt=" + encodeURIComponent(startsAtIso) : null, viewerScope(session));
@@ -144,9 +143,6 @@ function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: str
   </form>;
 }
 
-const two = (n: number) => String(n).padStart(2, "0");
-const localDay = (at: Date) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
-const localClock = (at: Date) => `${two(at.getHours())}:${two(at.getMinutes())}`;
 const clockText = (iso: string) => localClock(new Date(iso));
 const nextText = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 

@@ -38,6 +38,16 @@ test('a client books a time, the maker confirms it, and the visit is completed',
   await expect(client.getByRole('main').getByText(maker.service)).toBeVisible();
   await expect(client.getByText(/^confirmed$/i)).toBeVisible();
 
+  // The client asks for a later time; it moves only when the maker accepts (M-200).
+  await client.getByRole('button', { name: 'Suggest another time' }).click();
+  await client.getByLabel('New time').fill('15:00');
+  await expect(client.getByText(/^that time is free/i)).toBeVisible();
+  await client.getByRole('button', { name: 'Send suggestion' }).click();
+  await expect(client.getByText(/^you suggested/i)).toBeVisible();
+  await making.reload();
+  await making.getByRole('button', { name: 'Accept new time' }).click();
+  await expect(making.getByText(/^moved by agreement/i)).toBeVisible();
+
   // Two weeks later: the visit has started, so the maker can mark it done.
   await db.query("UPDATE bookings SET starts_at=starts_at-interval '15 days', ends_at=ends_at-interval '15 days' WHERE seller_account_id=$1 AND status='confirmed'", [maker.accountId]);
   await making.reload();

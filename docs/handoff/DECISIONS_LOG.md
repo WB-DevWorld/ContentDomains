@@ -2550,3 +2550,18 @@ The owner asked for everything that does not need them to be finished. These are
 - **Found by the independent review of the first version and repaired:** starting by card and then confirming the same review from the wallet said "active" though nothing was paid. A repeated confirmation from another source of money is now refused and shown afresh, and only the answer "paid" says a plan started.
 - **Considered and not chosen:** storing previews in a table (a migration and cleaning up, for no more safety) and a second confirmation tick (one more step, and it protects nobody).
 - **Not in it:** automatic card renewal (still not built), refunds for unused days when cancelling (the plan stays until the paid date), and buying extra team seats, which does not change the plan.
+
+## M-200 · 28 December 2026 · A booking moves when both sides agree
+
+**Authority:** the owner's launch mandate of 28 December 2026 (build what the January launch needs); moving a booking was on the approved roadmap's list. How is the agent's choice and open to change. Owner path (bookings, migration 0151): needs the owner's yes on the final commit.
+
+- **One side suggests, the other accepts.** Nothing moves before that, and the booked time stays valid. Letting a client move by themselves would let them escape the no-refund rule; letting a seller do it would move a paid appointment without the client.
+- **The fee, Matlao's fee and the payment do not change.** The length stays the one that was booked.
+- **A suggested time is not held.** Holding two times for one fee would block a seller's day. It is checked when suggested and again when accepted, under the same seller lock as a new booking (M-167), and the database trigger checks it once more.
+- **Hours bind the client, not the seller.** A seller may offer or accept a time outside their own hours or on a day off; the page tells them.
+- **Agreeing confirms.** A booking the seller had not answered yet is confirmed by an accepted move. While the seller's own suggestion is open the 24-hour decline waits, at most until both answer times have passed since the payment, so money is never held without end.
+- **Limits are settings:** three suggestions a side, 24 hours to answer (`movesPerSide`, `moveAnswerHours`); 0 suggestions switches it off.
+- **No words are stored,** only times and who asked, so there is nothing to moderate or erase. Both are in the account export. Staff see on a reported booking that it was moved and from when.
+- **Cancelling asks first.** A client is told which fee they lose and is offered another time.
+- **Tried on PostgreSQL:** eight clients asking for one free hour while others book it, cancel, confirm, the worker runs and the seller's account is deleted: one booking at the hour each time, no overlap, no deadlock.
+- **Not in it:** changing the service or the place, and email or text messages about a suggestion.

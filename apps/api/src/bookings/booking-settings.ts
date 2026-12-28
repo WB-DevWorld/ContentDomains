@@ -51,6 +51,9 @@ export type BookingSettings = {
   noShowReportHours: number;
   /** A requested booking the seller never answers is cancelled (and refunded) after this. */
   sellerAnswerHours: number;
+  /** Either side may suggest another time this many times for one booking, and the other has this long to answer (M-200). 0 suggestions = off. */
+  movesPerSide: number;
+  moveAnswerHours: number;
   /** Both sides of a confirmed booking are reminded this many hours before it, and again closer to it (M-179). 0 = no reminder. */
   firstReminderHours: number;
   lastReminderHours: number;
@@ -90,6 +93,8 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   minimumNoticeHours: 2,
   noShowReportHours: 48,
   sellerAnswerHours: 24,
+  movesPerSide: 3,
+  moveAnswerHours: 24,
   firstReminderHours: 48,
   lastReminderHours: 2,
   capacityFromPlan: 'Pro',
@@ -160,6 +165,9 @@ export function parseBookingSettings(value: unknown): BookingSettings {
     minimumNoticeHours: int(body, 'minimumNoticeHours', 0, 168),
     noShowReportHours: int(body, 'noShowReportHours', 1, 24 * 14),
     sellerAnswerHours: int(body, 'sellerAnswerHours', 1, 24 * 14),
+    // Settings saved before bookings could move keep the defaults for it.
+    movesPerSide: body.movesPerSide === undefined ? DEFAULT_BOOKING_SETTINGS.movesPerSide : int(body, 'movesPerSide', 0, 20),
+    moveAnswerHours: body.moveAnswerHours === undefined ? DEFAULT_BOOKING_SETTINGS.moveAnswerHours : int(body, 'moveAnswerHours', 1, 168),
     firstReminderHours, lastReminderHours,
     capacityFromPlan: plan('capacityFromPlan'),
     hoursFromPlan: plan('hoursFromPlan'),

@@ -49,3 +49,22 @@ export function dayText(day: string) {
   return new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 export const daysText = (from: string, to: string) => from === to ? dayText(from) : `${dayText(from)} to ${dayText(to)}`;
+
+const two = (n: number) => String(n).padStart(2, "0");
+/** A moment as the device's own date and time fields write it: "2027-01-15" and "10:00". */
+export const localDay = (at: Date) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+export const localClock = (at: Date) => `${two(at.getHours())}:${two(at.getMinutes())}`;
+/** The instant of a date and a time field on the device's clock, or "" while either is missing. */
+export function instantText(date: string, time: string) {
+  const at = date && time ? new Date(`${date}T${time}`) : null;
+  return at && !Number.isNaN(at.getTime()) ? at.toISOString() : "";
+}
+
+/** M-200: a suggested new time, as the booking's card has it. */
+export type BookingMoveInfo = { id: string; mine: boolean; startsAt: string; expiresAt: string };
+/** What the card says about a waiting suggestion. */
+export function moveText(move: BookingMoveInfo, other: string, booked: string, when: (iso: string) => string) {
+  return move.mine
+    ? { title: `You suggested ${when(move.startsAt)}`, body: `${other} can accept until ${when(move.expiresAt)}. Until then your booking stays on ${booked}. The new time isn’t held for you.` }
+    : { title: `${other} suggests ${when(move.startsAt)}`, body: `Your booking stays on ${booked} unless you accept by ${when(move.expiresAt)}. The booking fee stays the same.` };
+}
