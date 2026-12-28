@@ -8,7 +8,8 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { useCopy } from "./InviteFriends";
-import { inviteMessage, joinLink, whatsAppUrl } from "./referral";
+import { WhatsAppInviteForm } from "./InviteWhatsApp";
+import { joinLink, unusedCodeText } from "./referral";
 
 // Admin › Invites (M-090): where new members came from and who brought them. Counts only:
 // nothing is paid or granted for an invite until the owner sets reward rules.
@@ -215,7 +216,7 @@ function Waitlist({ settings }: { settings: Settings | null | undefined }) {
   </section>;
 }
 
-type StaffCode = { code: string; createdAt: string; usedAt: string | null; member: { accountId: string; displayName: string } | null; deleted: boolean; posted: boolean };
+type StaffCode = { code: string; sent?: boolean; sentTo?: string | null; createdAt: string; usedAt: string | null; member: { accountId: string; displayName: string } | null; deleted: boolean; posted: boolean };
 
 /** Codes staff send to people they choose, such as the first makers (M-212). No email address is needed. */
 function StaffCodes({ settings }: { settings: Settings | null | undefined }) {
@@ -228,6 +229,10 @@ function StaffCodes({ settings }: { settings: Settings | null | undefined }) {
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(location.origin), []);
   const { copied, manual, copy } = useCopy();
+  const [sending, setSending] = useState("");
+  const [sentNow, setSentNow] = useState<Record<string, string>>({});
+  const opener = useRef<HTMLButtonElement | null>(null);
+  function closeForm() { setSending(""); requestAnimationFrame(() => opener.current?.focus()); }
   const valid = /^\d{1,2}$/.test(count) && Number(count) >= 1 && Number(count) <= 20;
   const codes = result.data?.codes ?? [];
   const { made = 0, joined = 0, posted = 0 } = result.data ?? {};
@@ -242,7 +247,7 @@ function StaffCodes({ settings }: { settings: Settings | null | undefined }) {
     finally { setBusy(false); }
   }
   return <section className="ap-section" aria-labelledby="iv-codes"><h2 id="iv-codes">Invite people yourself</h2>
-    <p className="ct-muted">Make a code for each person you want to bring in, then send it on WhatsApp or copy the link. Each code lets one person join, so note who you gave it to. It doesn’t use up anyone’s own invites, and the Join page doesn’t name you.</p>
+    <p className="ct-muted">Make a code for each person you want to bring in, then send it on WhatsApp or copy the link. Each code lets one person join, so one you sent on WhatsApp by name and number shows that name to you. It doesn’t use up anyone’s own invites, and the Join page doesn’t name you.</p>
     {settings && !settings.inviteOnly && <p className="ct-muted">Sign-up is open now, so people can join without a code, and theirs then stays “Not used yet” here.</p>}
     <form className="ct-invite-hours" onSubmit={event => void make(event)}>
       <label className="ct-field">How many codes, 1 to 20<NumberBox min={1} max={20} value={count} onText={value => setCount(value)} aria-invalid={!valid} /></label>
@@ -254,13 +259,15 @@ function StaffCodes({ settings }: { settings: Settings | null | undefined }) {
       <p className="ct-muted">{made} {made === 1 ? "code" : "codes"} made, {joined} joined, {posted} {posted === 1 ? "has" : "have"} posted.</p>
       <ul className="ct-invite-codes" aria-label="Codes made by staff">{codes.map(item => {
         const link = joinLink(origin, { code: item.code });
+        const sentTo = sentNow[item.code] ?? item.sentTo;
         return <li key={item.code} data-status={item.usedAt ? "used" : "available"}>
           <code>{item.code}</code>
-          <span className="ct-invite-status">{!item.usedAt ? "Not used yet" : item.member ? <><Link href={"/profile/?id=" + item.member.accountId}>{item.member.displayName}</Link> {item.posted ? "joined and has posted" : "joined, no post yet"}</> : item.deleted ? "Joined, then deleted the account" : "Joined"}</span>
+          <span className="ct-invite-status">{!item.usedAt ? unusedCodeText({ sent: item.sent, sentTo }) : item.member ? <><Link href={"/profile/?id=" + item.member.accountId}>{item.member.displayName}</Link> {item.posted ? "joined and has posted" : "joined, no post yet"}</> : item.deleted ? "Joined, then deleted the account" : "Joined"}</span>
           {!item.usedAt && origin && <span className="ct-invite-row-actions">
-            <a className="ct-text-link" href={whatsAppUrl(inviteMessage(link, true))} target="_blank" rel="noopener noreferrer">WhatsApp<span className="ct-invite-sr"> invite {item.code} (opens WhatsApp)</span></a>
+            <button type="button" className="ct-text-button" aria-expanded={sending === item.code} onClick={event => { opener.current = event.currentTarget; setSending(item.code); }}>WhatsApp<span className="ct-invite-sr"> invite {item.code}</span></button>
             <button type="button" className="ct-text-button" onClick={() => void copy(link)}>{copied === link ? "Copied" : "Copy link"}<span className="ct-invite-sr"> for {item.code}</span></button>
           </span>}
+          {sending === item.code && <WhatsAppInviteForm key={item.code} draft={{ link, code: item.code }} onSent={name => setSentNow(current => ({ ...current, [item.code]: name }))} onClose={closeForm} />}
         </li>;
       })}</ul>
       {made > codes.length && <small className="ap-hint">Showing {codes.length} codes, unused ones first.</small>}

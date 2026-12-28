@@ -25,6 +25,7 @@ import { requireDifferentServiceAreas } from './content.attachment-policy.js';
 import { requireOfferingRoom } from './content.reviews.js';
 import { MODERATION_REASONS } from '../admin/moderation.policy.js';
 import { readWhatsapp, saveWhatsapp } from './whatsapp.js';
+import { listContacts, removeContact, saveContact } from './contacts.js';
 import { enforceWriteLimit } from './write-limits.js';
 import { loadAdsSettings } from '../promotions/ads-settings.js';
 import { assertOpenDomain } from './content-domains.js';
@@ -1243,6 +1244,9 @@ export class ContentService {
 
   whatsapp(account: ActingAccount) { return readWhatsapp(this.db, account); }
   setWhatsapp(accountId: string, value: unknown) { return saveWhatsapp(this.db, accountId, value); }
+  contacts(account: ActingAccount, query: Record<string, unknown>) { return listContacts(this.db, account, query); }
+  saveContact(account: ActingAccount, value: unknown) { return saveContact(this.db, account, value); }
+  removeContact(account: ActingAccount, id: string) { return removeContact(this.db, account, id); }
 
   /** GET and PUT /api/me/asks: whether people can ask this account about its looks (M-173). */
   async askSettings(accountId: string) {

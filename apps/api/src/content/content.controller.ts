@@ -376,6 +376,16 @@ export class ContentController {
   @Put('me/whatsapp')
   async setWhatsapp(@Req() request: Request, @Body() body: unknown) { return this.content.setWhatsapp((await this.auth.assertMutation(request)).accountId, body); }
 
+  /** M-216: the people this account invited on WhatsApp. Numbers travel in the body, never in an address. */
+  @Get('me/contacts')
+  async contacts(@Req() request: Request, @Query() query: Record<string, unknown>) { return this.content.contacts(await this.auth.requireAccount(request), query); }
+
+  @Post('me/contacts')
+  async saveContact(@Req() request: Request, @Body() body: unknown) { return this.content.saveContact(await this.auth.assertMutation(request), body); }
+
+  @Delete('me/contacts/:id')
+  async removeContact(@Req() request: Request, @Param('id') id: string) { return this.content.removeContact(await this.auth.assertMutation(request), id); }
+
   @Get('me/asks')
   async askSettings(@Req() request: Request) { return this.content.askSettings((await this.auth.requireAccount(request)).accountId); }
 

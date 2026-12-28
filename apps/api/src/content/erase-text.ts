@@ -64,6 +64,8 @@ export async function eraseAccountText(client: Query, id: string) {
   await client.query('UPDATE offering_reviews SET seller_reply=NULL,seller_replied_at=NULL WHERE seller_account_id=$1 AND seller_reply IS NOT NULL', [id]);
   await client.query("UPDATE post_attachments SET relevance_note='' WHERE provider_account_id=$1 AND relevance_note<>''", [id]);
   await client.query('UPDATE accounts SET billing_name=NULL,time_zone=NULL WHERE id=$1', [id]);
+  // M-216: people it invited, who may not be members themselves.
+  await client.query('DELETE FROM account_contacts WHERE account_id=$1', [id]);
   // The place stays for everyone; the exact spot the member stood on does not.
   await client.query('UPDATE place_requests SET pin_latitude=NULL,pin_longitude=NULL WHERE account_id=$1', [id]);
   await client.query("UPDATE staff_requests SET payload=payload-'displayName' WHERE account_id=$1 AND payload ? 'displayName'", [id]);

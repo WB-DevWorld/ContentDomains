@@ -7,6 +7,7 @@ Every table after all [migrations](../../apps/api/migrations), read from a datab
 | Table | Made by | Points to | Columns |
 | --- | --- | --- | --- |
 | `account_blocks` | [0003_content.sql](../../apps/api/migrations/0003_content.sql) | `accounts` | `blocker_account_id` uuid*, `blocked_account_id` uuid*, `created_at` timestamp with time zone* |
+| `account_contacts` | [0166_account_contacts.sql](../../apps/api/migrations/0166_account_contacts.sql) | `accounts` | `id` uuid*, `account_id` uuid*, `name` text*, `whatsapp_number` text*, `invite_codes` text[]*, `created_at` timestamp with time zone*, `last_invited_at` timestamp with time zone* |
 | `account_deletions` | [0042_account_deletion.sql](../../apps/api/migrations/0042_account_deletion.sql) | `accounts`, `identities` | `id` uuid*, `account_id` uuid*, `requested_by` uuid, `requested_at` timestamp with time zone*, `due_at` timestamp with time zone*, `cancelled_at` timestamp with time zone, `completed_at` timestamp with time zone, `text_erased_at` timestamp with time zone, `gives_up_credit` boolean* |
 | `account_follow_grace` | [0008_social.sql](../../apps/api/migrations/0008_social.sql) | `accounts` | `account_id` uuid*, `until_at` timestamp with time zone* |
 | `account_follows` | [0008_social.sql](../../apps/api/migrations/0008_social.sql) | `accounts` | `follower_account_id` uuid*, `followee_account_id` uuid*, `created_at` timestamp with time zone* |

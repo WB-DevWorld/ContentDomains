@@ -292,6 +292,9 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/me/billing-name` | Signed in | [account-data.controller.ts](../../apps/api/src/content/account-data.controller.ts) |
 | PUT | `/api/me/billing-name` | Signed in, allowed to change | [account-data.controller.ts](../../apps/api/src/content/account-data.controller.ts) |
 | GET | `/api/me/blocks` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| GET | `/api/me/contacts` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| POST | `/api/me/contacts` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| DELETE | `/api/me/contacts/:id` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | GET | `/api/me/content-decisions` | Signed in | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | POST | `/api/me/content-decisions/:id/review` | Signed in, allowed to change | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | DELETE | `/api/me/deactivation` | Signed in, allowed to change | [account-data.controller.ts](../../apps/api/src/content/account-data.controller.ts) |

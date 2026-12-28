@@ -19,8 +19,8 @@ test("policies in force carry a version and a date, and leave nothing undecided 
   for (const key of IN_FORCE) {
     const doc = parseLegal(legalSources[key]);
     assert.ok(doc.title, key);
-    assert.equal(doc.version, key === "privacy" ? "1.1" : "1.0", key);
-    assert.equal(doc.effective, "26 December 2026", key);
+    assert.equal(doc.version, key === "privacy" ? "1.2" : "1.0", key);
+    assert.equal(doc.effective, key === "privacy" ? "28 December 2026" : "26 December 2026", key);
     assert.equal(inForce(doc), true, key);
     assert.doesNotMatch(legalSources[key], /TO CONFIRM|\bDraft\b|not in force|\[[a-z ]+\](?!\()/, key);
     // Nothing claims a review that has not happened.

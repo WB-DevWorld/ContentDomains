@@ -27,7 +27,7 @@ export function errorReference(status: number, body: unknown): string | undefine
   return typeof value === "string" && /^[A-Za-z0-9-]{8,64}$/.test(value) ? value : undefined;
 }
 
-type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; csrfToken?: string; signal?: AbortSignal; timeoutMs?: number; /** The caller asks for the password beside its own button, so the notice at the top of the page stays away (M-186). */ asksPasswordHere?: boolean };
+type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; csrfToken?: string; signal?: AbortSignal; timeoutMs?: number; /** Let a small write finish when the page goes to the background or closes. */ keepalive?: boolean; /** The caller asks for the password beside its own button, so the notice at the top of the page stays away (M-186). */ asksPasswordHere?: boolean };
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   if (!path.startsWith("/api/") || /[\\\r\n]/.test(path)) throw new ApiError("This request is unavailable.", 400);
   const method = options.method ?? "GET";
@@ -46,7 +46,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   try {
     const response = await fetch(path, {
       method, headers, credentials: "same-origin", cache: "no-store", redirect: "error",
-      signal: controller.signal,
+      signal: controller.signal, ...(options.keepalive ? { keepalive: true } : {}),
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
     // Authentication can fail at an ingress boundary with HTML or an empty body.

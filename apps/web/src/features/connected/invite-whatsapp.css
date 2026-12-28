@@ -1,0 +1,15 @@
+/* M-216: inviting one person on WhatsApp, and the people already invited. */
+.iw-form { display: grid; gap: var(--space-3); margin: var(--space-4) 0; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
+.iw-form .ct-field, .iw-form .ct-field-note, .iw-form p { margin: 0; }
+.iw-form textarea { width: 100%; min-height: 8rem; resize: vertical; field-sizing: content; }
+.iw-form > .ct-text-link { justify-self: start; }
+.iw-person { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--space-3); }
+.iw-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.iw-warning { padding: var(--space-3); border: 1px solid var(--warning-line); border-radius: var(--radius-md); background: var(--warning-surface); color: var(--warning-ink); }
+.iw-after { overflow-wrap: anywhere; }
+.iw-contacts { margin: var(--space-3) 0; }
+.iw-people { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: var(--space-2); }
+.iw-people li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-surface); }
+.iw-people li > div { min-width: 0; overflow-wrap: anywhere; }
+.iw-people small { display: block; color: var(--color-text-secondary); }
+.ct-invite-codes li > .iw-form { grid-column: 1 / -1; margin: 0; }

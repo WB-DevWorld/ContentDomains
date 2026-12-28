@@ -375,6 +375,18 @@ Members can download their data, and delete a personal account, themselves in Se
 erases the text of deleted things every hour (M-177); how long the sign-in name and email stay is
 set in Admin › Limits, under Deleted accounts, and nothing brings erased text back.
 
+Somebody who is not a member can ask Matlao to remove a name and number that a member saved to
+invite them (M-216, privacy notice section 13). No staff page shows contacts. After checking that
+the number is theirs, an operator removes it from every account's contacts, with the number as
+digits and its country code:
+
+```sql
+DELETE FROM account_contacts WHERE whatsapp_number = '<digits>';
+```
+
+Answer the person without saying who had saved it. A backup put back later can bring it back, so
+keep the request until older backups are gone and run it again after a restore.
+
 ## Watch
 
 Monitor API error rates, database connections/disk, container restarts, worker

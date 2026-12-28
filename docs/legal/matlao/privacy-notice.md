@@ -7,8 +7,8 @@
 | Address | No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana |
 | Contact | support@matlao.com, WhatsApp +233 59 602 1590 (messages only, no calls), or [Contact Matlao](/help/contact/) |
 | Data-protection contact | privacy@matlao.com |
-| Version | 1.1 |
-| In force from | 26 December 2026 |
+| Version | 1.2 |
+| In force from | 28 December 2026 |
 
 ## 1. About this notice
 
@@ -48,6 +48,7 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 | Membership, invoices and payments | To run paid plans when billing is on (see section 6). |
 | Shop orders: what you bought, the price, your phone number and, for a delivery, your area and address | To process orders, delivery, pickup, returns and refunds (see section 7). |
 | Your WhatsApp number, if you add one | For the shop about your order, and for clients who paid to book you. Never on your posts or profile. Remove it any time. |
+| The name and WhatsApp number of people you invite, if you type them | To open WhatsApp with your message, and to keep them in your contacts so you can invite them again. Only your account sees them, and Matlao does not write to them. Remove them any time. |
 | Posts and profiles you view, and your searches: the words, the place and the topic | To count views, show members how their posts do, and learn what people look for. While you are signed in, these are linked to your account. While you are signed out, they are linked only to a code that changes every day. For promotions and adverts, the code is made from your network address and browser and does not change every day. |
 | Shop products, promotions and adverts shown to you, and what you tap | To count views and taps for reports and for the people who pay for them, who see only totals. |
 | Shop products you save, and the alerts you ask for | To keep them for you, and to tell you when an item is back or its price drops. |
@@ -60,7 +61,7 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 
 - **Public:** published public posts, their photos and video, public narration with its transcript, captions, hashtags, the place, articles, comments, your profile, and products and services you list.
 - **Shared:** posts and collections you share with chosen people, or with a private link.
-- **Private:** private narration and its transcript, private notes, extra context, drafts, your library, your saves, your reports and your blocks.
+- **Private:** private narration and its transcript, private notes, extra context, drafts, your library, your saves, your contacts, your reports and your blocks.
 - **Matlao staff** can see what they need to review posts, handle reports and keep Matlao safe. Their actions are recorded.
 
 ## 5. Artificial intelligence (AI)
@@ -130,7 +131,7 @@ Our providers may store or process your data outside Ghana, for example in the U
 | Data | How long |
 | --- | --- |
 | Your account and content | On Matlao until you delete it, or until your account is deleted. When you delete a post, comment, collection or file, nobody sees it on Matlao any more, and its text is erased within about 30 days. If someone reported it, we keep the text until the report is decided and the time to ask for another review has passed. |
-| After you ask to delete your account | Everything stays for 30 days so you can change your mind. Then your posts, photos, videos, recordings, comments, reviews, collections, saves, likes, follows, notifications and profile and the text in them are removed, with the names and details of products and services you listed and what notifications to other people said about you. |
+| After you ask to delete your account | Everything stays for 30 days so you can change your mind. Then your posts, photos, videos, recordings, comments, reviews, collections, saves, likes, follows, contacts, notifications and profile and the text in them are removed, with the names and details of products and services you listed and what notifications to other people said about you. |
 | Products and services you archived | Nobody else sees them, and you can put them back. Their names and details are erased when your account is deleted. |
 | Kept after deletion | Your sign-in record: your name and email address for 90 days after your account is deleted, so that questions and past records can be checked, and after that only your AccessLobby ID, so that you can sign in again and start a new profile. Enquiry messages (shown as "Deleted account"), how you joined, who you blocked, reports, moderation records, billing records, shop orders you paid for and staff audit records, because other people or the law rely on them. Bookings, Ads sponsorships and issued invoices keep their amounts and dates under "Deleted account", without your notes, payout details or email address. A paid Data & Intelligence invoice keeps the name and address it was issued to, and a booking in dispute keeps what you wrote about the dispute. The reason you gave for cancelling a booking stays with it for the other person. Audit records can hold a name you used before and, from an early version of Matlao, the name of a collection you deleted or what you wrote about a booking. Open bookings are cancelled and the other person is told. We keep them for as long as they are needed for that, and money records for as long as tax and accounting law requires. |
 | Views, searches, answers to short questions and what you tap | Views of posts and profiles, searches and answers for 5 years and 3 months, or until your account is deleted. Records of the shop products, promotions, adverts and featured members shown to you, and what you tapped, are kept longer, for counts and payments. After you delete your account they no longer show your name, but some keep your old account number. |
@@ -163,6 +164,8 @@ You can do much of this yourself in **Account and settings**:
 - Each collection and post lets you choose who sees it.
 
 For anything else, write to the contact above. We may need to check it is you first. We answer as soon as we can, and within the time the law sets.
+
+If a member saved your name and number to invite you and you do not want that, write to us, also if you have no account. We will remove them.
 
 ## 14. Why we may use your data
 

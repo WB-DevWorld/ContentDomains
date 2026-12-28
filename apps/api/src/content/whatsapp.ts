@@ -6,9 +6,9 @@ import type { SqlClient } from '../database.js';
 
 /** A WhatsApp number as digits with its country code. Without + or 00 only a Ghana number is taken:
  * 024 123 4567, the same without its 0, or 233…. Any other could be read as the wrong country. */
-export function parseWhatsapp(value: unknown): string | null {
+export function parseWhatsapp(value: unknown, whose = 'your'): string | null {
   if (value === null || value === undefined || value === '') return null;
-  const problem = new BadRequestException('Enter your WhatsApp number like 024 123 4567, or with its country code like +44 7700 900123.');
+  const problem = new BadRequestException(`Enter ${whose} WhatsApp number like 024 123 4567, or with its country code like +44 7700 900123.`);
   if (typeof value !== 'string' || value.length > 40) throw problem;
   const text = value.trim().replace(/[\s().-]/g, '');
   if (!text) return null;
