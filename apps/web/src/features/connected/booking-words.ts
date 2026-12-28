@@ -44,6 +44,15 @@ export function hoursLines(days: (DayView | null)[]): string[] {
   return runs.map(run => `${WEEKDAYS[run.from].slice(0, 3)}${run.to === run.from ? "" : ` to ${WEEKDAYS[run.to].slice(0, 3)}`} ${run.text}`);
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "Tue 29 Dec, 14:00" on the seller's clock. Our own names, so the server and every browser write the same words. */
+export function slotText(iso: string, timeZone: string) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone, year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(iso)).map(part => [part.type, part.value]));
+  const weekday = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day))).getUTCDay();
+  return `${WEEKDAYS[weekday].slice(0, 3)} ${Number(parts.day)} ${MONTHS[Number(parts.month) - 1]}, ${parts.hour}:${parts.minute}`;
+}
+
 /** "Mon 28 Dec 2026" for a calendar day, whatever the device's time zone. */
 export function dayText(day: string) {
   return new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });

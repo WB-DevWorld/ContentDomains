@@ -33,7 +33,7 @@ test("one People page at /people/: Explore, Collections, Account, your own profi
 test("offering price and time read like v10's Services card, and profiles show a member's offerings (M-081)", async () => {
   const offerings = read("features/connected/Offerings.tsx");
   const profile = read("features/connected/ProfilePortfolio.tsx");
-  assert.match(offerings, /profileOfferingsPath\(accountId\)/);
+  assert.match(profile, /profileOfferingsPath\(accountId\)/);
   assert.match(profile, /<ProfileOfferings accountId=\{profile\.account\.id\}/);
   assert.match(profile, /href="\/people\/">[^]*?People<\//);
   assert.match(profile, /href="\/listings\/">[^]*Your products and services/);

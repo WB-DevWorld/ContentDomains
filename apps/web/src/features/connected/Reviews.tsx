@@ -18,13 +18,13 @@ export type Review = {
   rating: number; body: string; createdAt: string; editedAt: string | null;
   sellerReply?: { body: string; createdAt: string };
 };
-type Summary = { count: number; average: number | null };
+export type ReviewTotals = { count: number; average: number | null };
 
 export function Stars({ rating }: { rating: number }) {
   return <span className="ct-stars" aria-label={`${rating} out of 5 stars`}>{"★".repeat(Math.round(rating))}{"☆".repeat(5 - Math.round(rating))}</span>;
 }
 
-export function ReviewSummary({ summary }: { summary: Summary }) {
+export function ReviewSummary({ summary }: { summary: ReviewTotals }) {
   if (!summary.count) return <span className="ct-field-note">No reviews yet</span>;
   return <span className="ct-review-summary"><Stars rating={summary.average ?? 0} /> {summary.average} · {summary.count} review{summary.count === 1 ? "" : "s"}</span>;
 }
@@ -32,7 +32,7 @@ export function ReviewSummary({ summary }: { summary: Summary }) {
 export function OfferingReviews({ offeringId, sellerId }: { offeringId: string; sellerId: string }) {
   const { session } = useSession();
   const [open, setOpen] = useState(false);
-  const reviews = useResource<{ summary: Summary; items: Review[]; mayReview: boolean }>(open ? `/api/offerings/${encodeURIComponent(offeringId)}/reviews` : null, session?.account.id ?? "guest");
+  const reviews = useResource<{ summary: ReviewTotals; items: Review[]; mayReview: boolean }>(open ? `/api/offerings/${encodeURIComponent(offeringId)}/reviews` : null, session?.account.id ?? "guest");
   const mine = reviews.data?.items.find(item => item.reviewer.id === session?.account.id);
   return <section className="ct-reviews" aria-label="Reviews">
     <button type="button" className="ct-text-button" onClick={() => setOpen(value => !value)} aria-expanded={open}>{open ? "Hide reviews" : "Reviews"}</button>
@@ -124,12 +124,12 @@ export function ArchiveControl({ offering, onChanged }: { offering: Offering; on
   return <p className="ct-field-note">{archive ? "Archiving removes this from posts and listings. Its reviews stay on your profile." : "Archived. Its reviews stay on your profile."} <button type="button" className="ct-text-button" onClick={() => void run()} disabled={busy}>{busy ? "Saving…" : archive ? "Archive" : "List again"}</button>{issue && <small className="ct-error-text" role="alert"> {issue}</small>}</p>;
 }
 
-/** All reviews a seller received, including for archived products and services. */
-export function SellerReviews({ sellerId }: { sellerId: string }) {
-  const { session } = useSession();
-  const reviews = useResource<{ summary: Summary; items: Review[] }>(`/api/accounts/${encodeURIComponent(sellerId)}/reviews`, session?.account.id ?? "guest");
+export type SellerReviewList = { summary: ReviewTotals; items: Review[] };
+
+/** All reviews a seller received, including for archived products and services. The profile reads them with its other parts (M-202). */
+export function SellerReviews({ sellerId, reviews }: { sellerId: string; reviews: { data: SellerReviewList | null; reload: () => void } }) {
   if (!reviews.data?.summary.count) return null;
-  return <section className="ct-reviews ct-seller-reviews"><h2>Reviews of products and services</h2>
+  return <section id="reviews" className="ct-reviews ct-seller-reviews"><h2>Reviews of products and services</h2>
     <p><ReviewSummary summary={reviews.data.summary} /></p>
     <ReviewList items={reviews.data.items} sellerId={sellerId} onChanged={reviews.reload} showOffering />
   </section>;

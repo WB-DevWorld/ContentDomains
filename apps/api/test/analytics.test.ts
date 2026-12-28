@@ -68,8 +68,13 @@ test('a view counts once in 30 minutes, never for the owner or a post that is no
   assert.match(guest.visitorHash ?? '', /^[a-f0-9]{32}$/);
   assert.equal(await events.recordView({ name: 'post_viewed', subject: postId, surface: 'explore' }, guest), true);
   assert.equal(await events.recordView({ name: 'profile_viewed', subject: ama.accountId, surface: 'profile' }, events.visitor(esi.accountId, '', '')), true);
+  // A maker's own share of their page counts, once in half an hour (M-202); their own view never does.
+  const maker = events.visitor(ama.accountId, '10.0.0.2', 'Test');
+  assert.equal(await events.recordView({ name: 'profile_viewed', subject: ama.accountId, surface: 'profile' }, maker), false);
+  assert.equal(await events.recordView({ name: 'profile_shared', subject: ama.accountId, surface: 'profile' }, maker), true);
+  assert.equal(await events.recordView({ name: 'profile_shared', subject: ama.accountId, surface: 'profile' }, maker), false);
   const rows = (await sql.query('SELECT name,owner_account_id FROM analytics_events ORDER BY created_at')).rows as any[];
-  assert.equal(rows.length, 3);
+  assert.equal(rows.length, 4);
   assert.ok(rows.every((row) => row.owner_account_id === ama.accountId));
 });
 

@@ -10,10 +10,12 @@ test("service cards ask once per list which services take bookings, and Book lin
   const offerings = read("features/connected/Offerings.tsx");
   assert.match(shared, /"\/api\/bookings\/options\?ids="/);
   assert.match(shared, /slice\(0, 50\)/);
-  assert.match(shared, /"\/book\/\?offering="/);
+  assert.match(shared, /href=\{bookPath\(offering, \{ linkKey \}\)\}/);
   assert.match(shared, /session\?\.account\.id === offering\.accountId\) return null/);
-  assert.equal((offerings.match(/<BookingOptions offerings=/g) ?? []).length, 2);
-  assert.match(offerings, /<BookButton offering=\{offering\} \/>/);
+  assert.equal((offerings.match(/<BookingOptions offerings=/g) ?? []).length, 1);
+  // A profile has the answer already, from its own booking part (M-202).
+  assert.equal((offerings.match(/<KnownBookingOptions services=/g) ?? []).length, 1);
+  assert.match(offerings, /<BookButton offering=\{offering\} linkKey=\{makerKey\} \/>/);
 });
 
 test("booking asks the client to accept the non-refundable rule, supports the seller's own link and staging simulation", () => {

@@ -10,6 +10,7 @@ import { COUNTED_STATUSES, REFUNDED_STATUSES, bookingFeeFor, formatMinor, format
 import { loadBookingSettings, parseBookingSettings, type BookingSettings } from './booking-settings.js';
 import { ONE_AT_A_TIME, effectiveCapacity, parseCapacity, placesLeft, planHas, plansFrom, type Capacity, type Held } from './booking-capacity.js';
 import { DEFAULT_TIME_ZONE, clock, closedReason, isDay, localTime, openings, parseDayOff, parseSchedule, type DayHours, type Schedule } from './booking-schedule.js';
+import { FREE_DAYS, openStarts, pickFreeTimes } from './free-times.js';
 import { requireDuty } from '../auth/staff-duties.js';
 
 // Bookings (M-133). Owner, 21 Dec 2026:
@@ -455,6 +456,54 @@ export class BookingService {
     const services: Record<string, ReturnType<typeof feeView>> = {};
     for (const row of rows.rows) services[row.offering_id] = feeView(row, Number(row.price_minor), settings);
     return { enabled: true, currency: settings.currency, rules: BOOKING_RULES, percentRange, services };
+  }
+
+  /**
+   * Everything about booking that a stylist's page shows, in one read (M-202): the fees of each
+   * service and its next free times. Times are shown only for a seller with opening hours who can
+   * be booked now. Like availability(), it never says who booked or why a time is not offered.
+   * The seller also gets the key of their own link, so the page they share counts as that link.
+   */
+  async sellerPage(sellerValue: unknown, viewer?: ActingAccount) {
+    const sellerId = uuid(sellerValue, 'Seller');
+    const own = viewer?.accountId === sellerId;
+    const [{ settings }, seller, offerings, schedule] = await Promise.all([
+      loadBookingSettings(this.db),
+      this.db.query<PayoutRow & { blocked: boolean }>(
+        `SELECT p.*,EXISTS(SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=$2::uuid AND b.blocked_account_id=$1::uuid) OR (b.blocker_account_id=$1::uuid AND b.blocked_account_id=$2::uuid)) AS blocked
+         FROM booking_payouts p JOIN accounts a ON a.id=p.account_id WHERE p.account_id=$1::uuid AND (a.deactivated_at IS NULL OR $1::uuid=$2::uuid)`, [sellerId, viewer?.accountId ?? null]),
+      this.db.query<FeeRow & { price_minor: string | number; duration_minutes: number | null }>(
+        `SELECT f.*,o.price_minor,o.duration_minutes FROM offering_booking_fees f JOIN content_offerings o ON o.id=f.offering_id JOIN accounts a ON a.id=o.account_id
+         WHERE o.account_id=$1 AND f.enabled AND o.status='active' AND o.kind='service' AND o.price_minor > 0 AND matlao_service_shown(a.plan,o.id,o.account_id)
+         ORDER BY o.created_at DESC,o.id DESC LIMIT 100`, [sellerId]),
+      this.schedule(this.db, sellerId),
+    ]);
+    const payout = seller.rows[0];
+    const page = { services: {} as Record<string, ReturnType<typeof feeView>>, timeZone: schedule.timeZone, hoursSet: schedule.days !== null, times: {} as Record<string, string[]>, ...(own && payout ? { linkKey: payout.link_key } : {}) };
+    if (!payout || payout.blocked || !settings.enabled) return page;
+    for (const row of offerings.rows) page.services[row.offering_id] = feeView(row, Number(row.price_minor), settings);
+    if (!schedule.days || !offerings.rows.length || this.paymentsClosed(settings) || (!this.simulated() && payout.mode === 'simulate')) return page;
+    if ((await this.owedView(this.db, sellerId, settings)).paused) return page;
+
+    const from = this.now() + settings.minimumNoticeHours * 3_600_000;
+    const until = this.now() + Math.min(FREE_DAYS, settings.maxDaysAhead) * 86_400_000;
+    const lengthOf = (row: { duration_minutes: number | null }) => (row.duration_minutes ?? DEFAULT_BOOKING_MINUTES) * 60_000;
+    const longest = Math.max(...offerings.rows.map(lengthOf));
+    const [held, team] = await Promise.all([
+      this.heldTimes(this.db, { sellerId, startsAt: new Date(from), endsAt: new Date(until + longest) }),
+      this.db.query<{ plan: string; people: number | null }>('SELECT a.plan,t.people FROM accounts a LEFT JOIN booking_teams t ON t.account_id=a.id WHERE a.id=$1', [sellerId]),
+    ]);
+    const taken = held.map(asHeld);
+    // Opening hours are worked out once for each length, however many services share it.
+    const starts = new Map<number, number[]>();
+    for (const row of offerings.rows) {
+      const length = lengthOf(row);
+      if (!starts.has(length)) starts.set(length, openStarts(from, until, length, schedule, settings.publicHolidays));
+      const capacity = effectiveCapacity(team.rows[0]?.plan ?? 'Free', { team: team.rows[0]?.people ?? 1, clients: row.clients_at_once, people: row.people_per_client }, settings);
+      const free = pickFreeTimes(starts.get(length)!, schedule.timeZone, (at) => placesLeft({ offeringId: row.offering_id, startsAt: at, endsAt: at + length }, capacity, taken) > 0);
+      if (free.length) page.times[row.offering_id] = free.map((at) => new Date(at).toISOString());
+    }
+    return page;
   }
 
   /** A seller's own booking link: which services it covers. The key is checked again when booking. */
