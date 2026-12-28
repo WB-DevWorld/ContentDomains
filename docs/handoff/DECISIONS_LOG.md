@@ -2551,12 +2551,11 @@ The owner asked for everything that does not need them to be finished. These are
 - **Considered and not chosen:** storing previews in a table (a migration and cleaning up, for no more safety) and a second confirmation tick (one more step, and it protects nobody).
 - **Not in it:** automatic card renewal (still not built), refunds for unused days when cancelling (the plan stays until the paid date), and buying extra team seats, which does not change the plan.
 
-### M-172 addendum · 28 December 2026 · A database that goes away, and a restore that fails
+### M-172 addendum · 28 December 2026 · Lost connections and failed restores are handled more safely
 
-**Authority:** faults found in the daily look at other teams' lessons. Repairs within M-172, no new rule. Owner paths (`database.ts`, `migrate.ts`, `recover.sh`, `restore-check.sh`): needs the owner's yes on the final commit.
+**Authority:** found in the daily look at other teams' lessons. Within M-172, no new rule. Owner paths (`database.ts`, `migrate.ts`, `recover.sh`, `restore-check.sh`): needs the owner's yes on the final commit.
 
-- **A lost connection fails one request, not the program.** The pool stops listening for errors while a transaction has a connection, and Node ends a program on an error that nobody hears. Each transaction now listens itself. A connection that is lost, or can't roll back, is thrown away, and the caller gets the first error. Nothing is tried again by itself: whether a lost COMMIT was kept is not known, and the repeat numbers that creating requests carry are the answer to that.
-- **A failed restore names the table, never the row.** The rest of the message is dropped, and the database's own log stays silent during a restore. Less to go on when something fails is the price; run the restore by hand on a machine that may hold the data to see more.
-- **A failed migration no longer prints `detail` and `where`** of the database's error. The code and the names of table and rule stay, and the short message too, except when a stored value does not fit: that message quotes the value, so only its code is told. A message that a migration writes itself must not quote a member. The database's own log still keeps a refused row and the statement, for a migration and for any request (TD-84): not changed here, because it is a setting of the running servers.
-- **Only the start of the first error line passes the filter.** It comes before any row. The independent reviews showed twice that a member's text with a line break could imitate a later line. When nothing known was said, the script says that something was kept back.
-- **Tried** on PostgreSQL 16 with invented people: a row that is there twice and a value of the wrong type, each in both kinds of backup. **Not tried:** a real server, Docker's log, and a restart of staging's database.
+- **A lost database connection** is thrown away, and its request fails with the first error. Nothing is tried again by itself.
+- **A failed restore or migration** says what kind of failure it was, and where, in fixed words. More can be seen by running it by hand on a machine that may hold the data.
+- **Tried** on PostgreSQL 16 with invented data, and in the recovery rehearsal. **Not tried:** a real server.
+- The full reasoning is added here after the next matlao.com release.

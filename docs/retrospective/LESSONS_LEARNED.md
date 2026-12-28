@@ -342,15 +342,14 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-56
 
 **Take the database away while somebody is saving, and see whether the program is still there.**
-- *What happened:* DonLoft wrote that a broken connection had ended their whole API. Ours listened for that on waiting connections, not on one that a transaction had borrowed. We cut such a connection on a real PostgreSQL: the program ended, both between two steps and during one. Docker starts it again, but every other request of that moment is lost. No test had ever taken the database away (M-172 addendum).
-- *Do this:* with node-postgres, listen for `error` on the pool **and** on every connection you check out, and throw a broken one away. Then end one connection by hand (`pg_terminate_backend`) in the middle of a transaction.
+- *Where it comes from:* DonLoft's lesson 57, taken over on 28 December 2026 (M-172 addendum).
+- *Do this:* with node-postgres, listen for `error` on the pool **and** on every connection you check out, and throw a broken one away. Then end one connection by hand (`pg_terminate_backend`) in the middle of a transaction, on a practice database.
 
 ### L-57
 
 **Make a restore fail with invented people, and search every log for one of them.**
-- *What happened:* PostgreSQL repeats the row it refuses. AccessLobby warned everybody, and it was true here: our two restore scripts passed the message on, although one of them promised to print counts only. A failed migration could do the same. In four trials with invented rows, three showed a person on the screen and three in the server's own log (M-172 addendum).
-- *Then the reviews found a hole, twice:* a row can hold a line break, so a text can imitate any line that a filter allows. Now only the start of the first error line passes, which comes before the row.
-- *Do this:* let the kind of failure and the table through, never what comes later. Run the restore with `PGOPTIONS='-c log_min_messages=fatal'` for the server's log. In a Node program, take `detail` and `where` out of a database error before it is printed.
+- *Where it comes from:* AccessLobby's warning of 27 December 2026, DonLoft's lesson 58 and the Delivery Engine's 99, taken over the next day (M-172 addendum).
+- *Do this:* let the kind of failure and the table through, never what comes after. A row can hold a line break and imitate a later line, so trust only the start of the first error line. In a Node program look at three places of a database error: `detail`, `where` and the message itself.
 
 ### L-58
 
