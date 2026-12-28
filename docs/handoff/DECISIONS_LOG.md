@@ -2740,6 +2740,7 @@ Context: M-129 shows members abroad hand-set dollar prices and charges them the 
 
 - **The gap.** Choosing Medusa for plans would have closed wallet top-ups on staging, and with them Promote, Ads and extra team seats, which are paid from the wallet.
 - **Now** Matlao's own Paystack key still takes top-ups with Medusa chosen, in test mode only. Agent's choice, open to change.
+- **Real top-ups through Matlao's own Paystack key stay closed with Medusa chosen,** even if a live key is set. A connected WooCommerce would still take them, as before. The legal review of the wallet (Act 987, `docs/commerce/WALLET.md`) is still open.
 
 ## M-212 · 28 December 2026 · Staff can invite people they choose, and see whether an email really left
 
@@ -2870,8 +2871,6 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Once.** The press carries the number staff were shown and does nothing when it is another number by now. The people keep their place. The next round asks for what they still need on a new line, also when the product has left the shop's list or the order is a large one (`shop_requests.ask_up_to`, migration 0164). It asks for the number that staff were shown and no more, now or later: what the same member or somebody else wants beyond it, such as a price question, still waits for an answer. An outage of the shop's list, a number that is lowered and raised again, or a number that staff type does not change that. Known limit: a line that purchasing closed before Matlao learned its number is asked for once more; only that one is then on order. The press is in the audit record, without names or words of members.
 - **The purchasing team's answers** (28 December, CETECH-ERPNext issue 202): an exact repeat after the order is taken as received; it is refused only when the code moved to another product, the line belongs to another shop, or the door is closed. Their next version names quantity and people in its answers, which will answer an uncertain number without staff. Until then a pack that is no longer sold must not be repeated: its number would be read as single pieces.
 
-- **Real top-ups through Matlao's own Paystack key stay closed with Medusa chosen,** even if a live key is set. A connected WooCommerce would still take them, as before. The legal review of the wallet (Act 987, `docs/commerce/WALLET.md`) is still open.
-
 ### M-150 addendum · 28 December 2026 · Wallet top-ups go through Medusa too
 
 - **The owner chose** (decision card, 28 December, 13:18 UTC) "Through Medusa, like plans" for Promote, sponsorships and extra team seats once plans use Medusa. These are paid from the wallet, so it is the top-up that goes through Medusa. The card said it stays closed for real money until a lawyer has checked the wallet rules.
@@ -2895,3 +2894,9 @@ The owner's January launch mandate asked for everything needed to bring in the f
 ### M-212 addendum · 28 December 2026 · All of Ghana at once
 
 **Authority:** the owner, 28 December 2026, 13:20 UTC: Matlao opens in all of Ghana at once. This replaces opening in one or three Accra areas first (18 December). The home page's title and description for search engines and shared links said Accra and now say Ghana. The place catalogue already holds all 16 regions, and on a local copy search found sample posts by town and region.
+
+### M-187 addendum · 28 December 2026 · What Medusa refuses before a payment starts is said in words
+
+- **What it answers.** From its January release Medusa looks at the prices once more when a payment starts and may refuse with a `code`: `total_changed`, `no_price` or `no_delivery` (CETECH_Medusa CM-052, issue 102). Matlao knew only the offer sentence; everything else read "The shop did not answer".
+- **What a member reads now.** Matlao's own words for a changed price and a changed delivery; for any other refusal of type `not_allowed`, Medusa's sentence, which that team writes for shoppers. Each time: nothing was charged, and the items are back in the bag.
+- **A sentence that names one of Medusa's own ids stays hidden,** and the general message is shown, because it was written for a developer.

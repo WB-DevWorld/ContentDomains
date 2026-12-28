@@ -30,7 +30,7 @@ const product = { id: `prod_${'B'.padEnd(26, '0')}`, title: 'Lace glue', status:
 // One fake Medusa: carts by number, each paid or not; one order per paid cart.
 let carts = 0; let down = false; let busy = false; let bodies: any[] = []; let orderReads = 0; let completes = 0;
 const paidCarts = new Set<string>(); const broken = new Set<string>(); const soldOut = new Set<string>(); const placed = new Map<string, any>(); const shipping = new Map<string, number>();
-const leftUnpaid = new Set<string>(); let offerEnded = false; const declined = new Map<string, string>();
+const leftUnpaid = new Set<string>(); let offerEnded = false; let refusal: Record<string, string> | null = null; const declined = new Map<string, string>();
 const fetcher = async (url: string, init: any = {}) => {
   const path = new URL(url).pathname; const body = init.body ? JSON.parse(init.body) : null;
   if (path === '/store/regions') return Response.json({ regions: [{ id: 'reg', currency_code: 'ghs' }] });
@@ -42,6 +42,7 @@ const fetcher = async (url: string, init: any = {}) => {
   if (cart?.[2] === 'shipping-methods') { const fee = body.option_id === 'd' ? 30 : 0; shipping.set(cart[1], fee); return Response.json({ cart: { id: cart[1], total: 100 + fee, shipping_total: fee } }); }
   if (path === '/store/payment-collections') return Response.json({ payment_collection: { id: 'pc' } });
   if (path.endsWith('/payment-sessions') && offerEnded) return Response.json({ type: 'not_allowed', message: 'An offer in this basket has changed or ended. Read the basket again to see the new total, then start the payment.' }, { status: 400 });
+  if (path.endsWith('/payment-sessions') && refusal) return Response.json({ type: 'not_allowed', ...refusal }, { status: 400 });
   if (path.endsWith('/payment-sessions')) return Response.json({ payment_collection: { payment_sessions: [{ provider_id: body.provider_id, data: { paystackTxAuthorizationUrl: 'https://checkout.paystack.com/x' } }] } });
   if (cart?.[2] === 'complete') {
     completes++;
@@ -370,6 +371,25 @@ test('M-187: an offer that ends while paying starts is said in words, and the ba
   const last = (await sql.query('SELECT account_id,stage,note FROM shop_orders ORDER BY created_at DESC LIMIT 1')).rows[0] as any;
   assert.deepEqual([last.stage, last.note], ['cancelled', 'An offer changed or ended.']);
   assert.equal((await sql.query('SELECT 1 FROM shop_bag_items WHERE account_id=$1', [last.account_id])).rows.length, 1);
+});
+
+test('CM-052: what Medusa refuses before a payment starts is said in words, and the bag comes back', async () => {
+  const cases: [Record<string, string>, number, RegExp][] = [
+    [{ code: 'total_changed', message: 'The price of an item in this basket has changed. Read the basket again.' }, 409, /^The price of an item in your bag has just changed\. Nothing was charged/],
+    [{ code: 'no_price', message: '"Paint brush" has no price any more. Take it out of the basket to go on.' }, 409, /^"Paint brush" has no price any more\. .*Nothing was charged and your items are back in your bag\.$/],
+    [{ code: 'no_delivery', message: 'This basket has no delivery choice.' }, 409, /^The delivery choices changed\. Nothing was charged/],
+    [{ message: 'Please order at least 5 of "Paint brush".' }, 409, /^Please order at least 5 of "Paint brush"\. Nothing was charged/],
+    [{ message: 'Session payses_01HX is closed.' }, 503, /^(?!.*payses_)/],
+  ];
+  try {
+    for (const [answer, status, words] of cases) {
+      refusal = answer;
+      await assert.rejects(ordered(pickup), (error: any) => { assert.equal(error.status, status, answer.message); assert.match(error.message, words); return true; });
+      const last = (await sql.query('SELECT account_id,stage,goods_payment_url FROM shop_orders ORDER BY created_at DESC LIMIT 1')).rows[0] as any;
+      assert.deepEqual([last.stage, last.goods_payment_url], ['cancelled', null]);
+      assert.equal((await sql.query('SELECT 1 FROM shop_bag_items WHERE account_id=$1', [last.account_id])).rows.length, 1);
+    }
+  } finally { refusal = null; }
 });
 
 test('an order that finishes after its account was deleted loses its address and phone', async () => {

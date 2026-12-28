@@ -10,7 +10,7 @@ import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-s
 import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
 import { plainText } from './plain-text.js';
-import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaLineAmounts, medusaStoreKey, medusaVariantId, momoRefusal, isWarning, goodsGone, notSoldHere, productFromMedusa, type ShippingOption } from './medusa.js';
+import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaLineAmounts, medusaStoreKey, medusaVariantId, momoRefusal, isWarning, goodsGone, notSoldHere, paymentRefusal, productFromMedusa, type ShippingOption } from './medusa.js';
 import { DELIVERY_OPTION, deliveryKind, deliveryOptions, hasNamedDelivery, type DeliveryOption } from './delivery-options.js';
 import { dueDay } from './promised-day.js';
 import { MOMO_PROVIDER, momoView, parseMomoProof, type MedusaMomo, type MomoView } from './momo.js';
@@ -1066,6 +1066,16 @@ export class ShopService implements OnApplicationBootstrap {
         this.storeCache.delete(store.key);
         await cancelBeforePayment('An item is no longer sold in this shop (Medusa).');
         throw new ConflictException('An item in your bag is no longer sold here. Nothing was charged. Your items are back in your bag: remove the one marked no longer offered, then check out again.');
+      }
+      // CETECH_Medusa CM-052: Medusa looks at the basket once more when the payment starts.
+      const refused = paymentRefusal(error);
+      if (refused) {
+        const listed = this.storeCache.get(store.key);
+        if (listed) listed.at = 0;
+        const back = 'Nothing was charged and your items are back in your bag';
+        if (refused.code === 'total_changed') return await chooseAgain('The price of an item changed.', `The price of an item in your bag has just changed. ${back}: check the new total, then continue.`);
+        if (refused.code === 'no_delivery') return await chooseAgain('Medusa no longer offers the chosen delivery.', `The delivery choices changed. ${back}: reload the page and choose again.`);
+        if (refused.message) return await chooseAgain('Medusa refused the basket.', `${refused.message} ${back}.`);
       }
       await fail(`The commerce service could not create the order${cartId ? ` (cart ${cartId})` : ''}.`, SHOP_UNAVAILABLE);
     }
