@@ -216,3 +216,36 @@ test('the member’s copy holds how it lasted, and deleting the account deletes 
   await purgeDueAccounts(database);
   assert.equal((await sql.query('SELECT 1 FROM offering_reviews WHERE reviewer_account_id=$1', [efua.accountId])).rows.length, 0);
 });
+
+test('a deleted or switched-off account is not asked, asked about or reviewed, and its name goes from the questions', async () => {
+  const purge = async (who: Person) => {
+    await sql.query("INSERT INTO account_deletions(id,account_id,requested_at,due_at) VALUES($1,$2,now()-interval '31 days',now()-interval '1 day')", [randomUUID(), who.accountId]);
+    await purgeDueAccounts(database);
+  };
+  const [asked, unasked, off, stays] = [await person('Asked about'), await person('Leaves first'), await person('Switched off'), await person('Stays')];
+  const client = await person('Client of all'), leaver = await person('Client who leaves');
+  const seen = await visit(client, asked, await service(asked), 4 * HOUR);
+  await visits.tick();
+  assert.deepEqual(await keys(client), [`booking:review:${seen}`]);
+  await purge(asked);
+  assert.deepEqual(await keys(client), [], 'the question named the seller');
+
+  const never = await visit(client, unasked, await service(unasked), 4 * HOUR);
+  const closed = await visit(client, off, await service(off), 4 * HOUR);
+  const kept = await visit(client, stays, await service(stays), 4 * HOUR);
+  await visit(leaver, stays, await service(stays, 'Twists'), 7 * HOUR);
+  await purge(unasked); await purge(leaver);
+  await sql.query('UPDATE accounts SET deactivated_at=now() WHERE id=$1', [off.accountId]);
+  await visits.tick();
+  assert.deepEqual(await keys(client), [`booking:review:${kept}`]);
+  assert.deepEqual(await keys(leaver), []);
+  for (const id of [seen, never, closed]) {
+    assert.equal((await visits.view(client, id)).state, 'unavailable');
+    await assert.rejects(visits.write(client, id, say(5, 'Good.')), /any more/);
+  }
+  await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [stays.accountId, client.accountId]);
+  assert.equal((await visits.view(client, kept)).state, 'unavailable', 'blocked');
+  clock += 14 * DAY;
+  await visits.tick();
+  assert.deepEqual([await keys(leaver), await keys(client)], [[], [`booking:review:${kept}`]], 'nor two weeks later');
+});

@@ -4,7 +4,7 @@ import type { ActingAccount } from '../content/content.service.js';
 import { uuidInput } from '../content/content.policy.js';
 import { LASTED_LABELS, type ContentReviewService } from '../content/content.reviews.js';
 import { loadBookingSettings } from './booking-settings.js';
-import { latestVisit, visitOver } from './visits.js';
+import { latestVisit, stillHere, visitOver } from './visits.js';
 
 // Results after a visit (M-201). The client is asked for a review some hours after the visit, and
 // once more after some days how it lasted. Both are answered on one page, /bookings/review/.
@@ -29,7 +29,7 @@ export class VisitReviews {
     const id = uuidInput(idValue, 'Booking');
     const row = (await this.db.query<BookingFacts>(
       `SELECT b.id,b.offering_id,b.seller_account_id,s.display_name AS seller_name,b.offering_snapshot->>'name' AS service,b.starts_at,b.ends_at,b.status,${visitOver('b', 3)} AS over,
-         (o.status IN ('active','archived') AND s.deactivated_at IS NULL AND NOT EXISTS(SELECT 1 FROM account_blocks k
+         (o.status IN ('active','archived') AND ${stillHere('s')} AND NOT EXISTS(SELECT 1 FROM account_blocks k
            WHERE (k.blocker_account_id=$2 AND k.blocked_account_id=s.id) OR (k.blocker_account_id=s.id AND k.blocked_account_id=$2))) AS reachable
        FROM bookings b JOIN accounts s ON s.id=b.seller_account_id JOIN content_offerings o ON o.id=b.offering_id
        WHERE b.id=$1 AND b.client_account_id=$2`, [id, account.accountId, new Date(this.now()).toISOString()])).rows[0];
@@ -94,7 +94,7 @@ export class VisitReviews {
          WHERE b.ends_at<=$2::timestamptz AND b.ends_at>$3::timestamptz AND ${visitOver('b', 1)}
            -- Someone who reported the visit has already told Matlao how it went.
            AND b.dispute_note IS NULL
-           AND o.status IN ('active','archived') AND s.deactivated_at IS NULL AND c.deactivated_at IS NULL
+           AND o.status IN ('active','archived') AND ${stillHere('s')} AND ${stillHere('c')}
            AND NOT EXISTS(SELECT 1 FROM account_blocks k WHERE (k.blocker_account_id=s.id AND k.blocked_account_id=c.id) OR (k.blocker_account_id=c.id AND k.blocked_account_id=s.id))
            AND NOT EXISTS(SELECT 1 FROM offering_reviews r WHERE r.offering_id=b.offering_id AND r.reviewer_account_id=b.client_account_id AND (r.status<>'visible' OR ${words.done}))
            AND NOT EXISTS(SELECT 1 FROM bookings p JOIN notifications n ON n.event_key='booking:${name}:'||p.id

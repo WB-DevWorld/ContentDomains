@@ -53,7 +53,7 @@ function VisitReviewContent({ id }: { id: string }) {
           : "This service can’t be reviewed any more."}</p>
     {view.state === "moderated" && <p><Link className="ct-text-link" href="/help/contact/">Ask Matlao about it</Link></p>}</section><Back /></Page>;
   if (saved && !changing) return <Page about={about}><Done view={saved} onChange={() => setChanging(true)} /><Back /></Page>;
-  return <Page about={about}><ReviewForm view={view} onSaved={next => { setSaved(next); setChanging(false); }} /><Back /></Page>;
+  return <Page about={about}><ReviewForm view={view} changing={changing} onSaved={next => { setSaved(next); setChanging(false); }} /><Back /></Page>;
 }
 
 function Page({ about, children }: { about?: React.ReactNode; children: React.ReactNode }) {
@@ -77,7 +77,7 @@ function Done({ view, onChange }: { view: View; onChange(): void }) {
   </section>;
 }
 
-function ReviewForm({ view, onSaved }: { view: View; onSaved(view: View): void }) {
+function ReviewForm({ view, changing, onSaved }: { view: View; changing: boolean; onSaved(view: View): void }) {
   const { session } = useSession();
   const { booking, review, lasted } = view;
   const [rating, setRating] = useState(review?.rating ?? 0);
@@ -85,6 +85,9 @@ function ReviewForm({ view, onSaved }: { view: View; onSaved(view: View): void }
   const [held, setHeld] = useState(review?.lasted?.value ?? "");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  // "Change it" is gone once pressed, so the keyboard goes on from the rating given.
+  useEffect(() => { if (changing) form.current?.querySelector<HTMLInputElement>('input[name="bk-rating"]:checked')?.focus(); }, [changing]);
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!session || busy) return;
@@ -102,7 +105,7 @@ function ReviewForm({ view, onSaved }: { view: View; onSaved(view: View): void }
     {lasted.choices.map(choice => <label key={choice.value} className={"bk-mode bk-rate" + (held === choice.value ? " is-active" : "")}>
       <input type="radio" name="bk-lasted" value={choice.value} checked={held === choice.value} onChange={() => setHeld(choice.value)} /><span>{choice.label}</span></label>)}
   </fieldset>;
-  return <form className="mb-card bk-form" onSubmit={event => void save(event)}>
+  return <form ref={form} className="mb-card bk-form" onSubmit={event => void save(event)}>
     {review && holding}
     <fieldset className="bk-modes" disabled={busy}><legend>Your rating</legend>
       {RATINGS.map((word, at) => <label key={word} className={"bk-mode bk-rate" + (rating === at + 1 ? " is-active" : "")}>

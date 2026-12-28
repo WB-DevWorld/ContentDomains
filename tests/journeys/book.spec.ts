@@ -55,6 +55,8 @@ test('a client books a time, the maker confirms it, the visit is completed, and 
   await client.getByLabel('What should others know?').fill('Neat parts and she was on time.');
   await client.getByRole('button', { name: 'Post review' }).click();
   await expect(client.getByRole('heading', { name: 'Your review is posted' })).toBeFocused();
+  await client.getByRole('button', { name: 'Change it' }).click();
+  await expect(client.getByRole('radio', { name: /excellent/i })).toBeFocused();
 
   // Two weeks after the visit the same page asks how it lasted, and keeps the first words.
   await db.query("UPDATE bookings SET starts_at=starts_at-interval '14 days', ends_at=ends_at-interval '14 days' WHERE seller_account_id=$1 AND status='completed'", [maker.accountId]);

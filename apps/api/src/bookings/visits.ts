@@ -14,6 +14,9 @@ export type Visit = { id: string; endsAt: Date };
 export const visitOver = (b: string, n: number) => `(${b}.paid_at IS NOT NULL AND ${b}.payment_status<>'time_taken' AND ${b}.refund_status='none'
   AND ((${b}.status='completed' AND ${b}.starts_at<=$${n}::timestamptz) OR (${b}.status='confirmed' AND ${b}.ends_at<=$${n}::timestamptz)))`;
 
+/** SQL condition: account `a` is neither switched off nor deleted. A deletion leaves the account row, without its name. */
+export const stillHere = (a: string) => `(${a}.deactivated_at IS NULL AND NOT EXISTS(SELECT 1 FROM account_deletions d WHERE d.account_id=${a}.id AND d.completed_at IS NOT NULL))`;
+
 /** The client's newest visit for this service that was over at `at`. */
 export async function latestVisit(client: Query, offeringId: string, clientAccountId: string, at: number): Promise<Visit | null> {
   const row = (await client.query<{ id: string; ends_at: Date | string }>(

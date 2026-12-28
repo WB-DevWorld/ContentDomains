@@ -514,7 +514,7 @@ post owner on Pro+.
   an enquiry about the offering (basis enquiry, label "Enquired with the
   seller") or had a visit booked and paid through Matlao (basis visit, label
   "Booked through Matlao", M-201) may review it. A visit wins over an enquiry.
-  Items carry lasted:{value,label,afterDays} when the client said how it
+  Items carry lasted:{value,label,days} when the client said how it
   lasted; basis purchase ("Bought in the Matlao shop") is reserved
   for when checkout exists. One review per person per offering; posting again
   edits it. A moderated review cannot be changed. The seller is notified.
