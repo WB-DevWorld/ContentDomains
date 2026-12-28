@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 28 Dec 2026, 12:48 Ghana time (UTC)
+**Last updated:** 28 Dec 2026, 13:18 Ghana time (UTC)
 **Other teams' repositories last read:** 27 Dec 2026, 01:55
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -50,7 +50,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| **Release 7** ([346](https://github.com/WB-DevWorld/ContentDomains/pull/346), commit `c88c0a6`): robots not counted or charged (345), every plan change shown and confirmed first (348), old links forward (347), signing out from the Account page clears the device | Tested, independently reviewed, GitHub's checks passed, and approved by the owner on 28 December, 09:15 UTC. Merged after the quiet hours on the shared staging server, 28 December, 18:00 UTC at the earliest |
+| **Release 7** ([346](https://github.com/WB-DevWorld/ContentDomains/pull/346), commit `c88c0a6`): robots not counted or charged (345), every plan change shown and confirmed first (348), old links forward (347), signing out from the Account page clears the device | Tested, independently reviewed, GitHub's checks passed, and approved by the owner on 28 December, 09:15 UTC. Merged after the quiet hours on the shared staging server. Asked on 28 December, 13:20 UTC, whether it can go earlier, because the opening moved |
 | **Release 8:** the shop's opening path (days with delivery, the promised day on orders, a kept address, lost answers at checkout) and pull requests 349 to 362 | Joined and finished. Independent reviewers approved the final joined code after two repairs, and 969 API, 459 web and 39 browser tests pass on it on one machine. Not merged: its pull request opens once release 7 is in, then come GitHub's checks and the owner's yes on the final commit |
 | matlao.com | Runs `d4d79da` since 27 December, 20:32 UTC, approved by the owner in typed words. Shop and payments closed |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
@@ -179,6 +179,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **28 Dec, 13:18.** **The owner moved the launch to Thursday 31 December, 15:00 UTC.** We read this as the opening of the two WooCommerce shops; Matlao's own shop has no date yet. We asked whether release 7 can go to staging now instead of after today's quiet hours. Our releases stay clear of Thursday's opening
 - **28 Dec, 12:48.** Both sites healthy on `d4d79da`. For the release after 8: staff can ask purchasing again for goods that were sold to somebody else (built, tested, reviewed), and the nightly backup tries its download four times
 - **28 Dec, 11:50.** Release 8 is finished and reviewed: the shop's opening path and pull requests 349 to 362. Its pull request opens after release 7 is merged
 - **28 Dec, 11:21.** Release 8 is joined and reviewed: the shop's opening path and thirteen pull requests. The quiet hours on the shared staging server now end at 18:00 UTC at the earliest, because the CETECH shop opens at 17:00; release 7 follows then
