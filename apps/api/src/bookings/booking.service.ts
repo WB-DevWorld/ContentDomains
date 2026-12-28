@@ -778,7 +778,7 @@ export class BookingService {
     const domainOk = !data.domain || data.domain === row.paystack_mode;
     if (data.reference !== row.paystack_reference || !domainOk || data.currency !== row.currency || data.amount !== Number(row.fee_minor) || (typeof sub === 'string' && sub !== row.subaccount_code)) {
       // Money arrived, but not what was asked for: never treated as a booking; staff settle it in Paystack.
-      await this.db.query("UPDATE bookings SET status='needs_review',paid_at=coalesce(paid_at,now()),payment_status='mismatch',staff_note=$2,updated_at=now() WHERE id=$1",
+      await this.db.query("UPDATE bookings SET status='needs_review',paid_at=coalesce(paid_at,now()),payment_status='mismatch',staff_note=$2,version=version+1,updated_at=now() WHERE id=$1",
         [row.id, `Paystack payment ${data.currency} ${formatMinor(Number(data.amount))} does not match the booking. Refund or settle it in Paystack.`]);
       return 'needs_review';
     }

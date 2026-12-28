@@ -1160,6 +1160,21 @@ test('M-211: cancelling an unpaid booking asks Paystack first, so a payment is n
   assert.equal((await live.act(who, paid.id, { action: 'cancel' }) as any).status, 'requested');
   const unpaid: any = await book(live, who, twists);
   assert.equal((await live.act(who, unpaid.id, { action: 'cancel' }) as any).status, 'expired');
+  // A wrong amount arrives between Paystack's "not paid" and the closing: it stays with staff.
+  const wrong: any = await book(live, who, twists);
+  const reference = `mtl-book-${wrong.id}`;
+  let asked = false;
+  const racing = new BookingService(database as any, null, { env: psEnv, now, fetcher: (async (url: string, init: any) => {
+    const answer = await fetcher(url, init);
+    if (!asked && url.includes('/transaction/verify/')) {
+      asked = true;
+      Object.assign(txns.get(reference), { status: 'success', amount: 100 });
+      assert.equal((await live.paystackReturn(reference)).outcome, 'needs_review');
+    }
+    return answer;
+  }) as any });
+  await assert.rejects(racing.act(who, wrong.id, { action: 'cancel' }), /changed meanwhile/);
+  assert.equal((await row(wrong.id)).status, 'needs_review');
 });
 
 test('M-211: a test booking closes on live keys, a live one waits on test keys', async () => {

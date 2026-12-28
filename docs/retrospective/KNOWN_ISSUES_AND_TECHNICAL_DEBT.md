@@ -47,6 +47,7 @@ These are gaps in evidence. The code may be right.
 | TD-26 | Same-day delivery can be chosen after closing time | A promise that cannot be kept | Medusa says when an option is closed (EA-093) | Now |
 | TD-27 | Hiding a product waits for every connected store | Slow staff action | Hide first, refresh afterwards | Later |
 | TD-28 | Cards do not renew by themselves. Extra seats can be bought but are switched off ([PR 282](https://github.com/WB-DevWorld/ContentDomains/pull/282)) | Members must act each month | Build after plans are proven | Later |
+| TD-83 | Deleting an account closes its unpaid bookings, and a seller's unpaid payment to Matlao, without asking Paystack first (`content/account-data.ts`, read in the code, 28 December) | A payment made moments before could be missed; Paystack's own message can still recover a booking | Ask Paystack before closing | Before bookings take real money |
 
 ## Product and content
 

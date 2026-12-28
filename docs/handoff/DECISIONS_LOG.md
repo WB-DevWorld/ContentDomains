@@ -2562,4 +2562,4 @@ The owner asked for everything that does not need them to be finished. These are
 - **The page asks less.** It read the price and the list again before each booking; now it sends one request, and reads the price again only after a refusal.
 - **No-show (EA-244).** A seller who pressed "Mark done" or "Client didn't come" first closed the client's way to report. The report now stays open for `noShowReportHours` after the booking or its closing, whichever is later. It works once: a decided report is not opened again.
 - **Considered and not chosen:** a separate request key column (the id does it without a migration), and honouring an old price for 15 minutes (the places may be sold meanwhile).
-- **Not in it:** a request key for several promoted posts paid together, and deleting an account, which still closes its unpaid bookings without asking Paystack.
+- **Not in it:** a request key for several promoted posts paid together, and deleting an account, which still closes its unpaid bookings and payments to Matlao without asking Paystack (TD-83).
