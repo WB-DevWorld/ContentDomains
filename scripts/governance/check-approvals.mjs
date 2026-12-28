@@ -57,9 +57,9 @@ export function approvedFor(kind, sha, comments, owners = new Set()) {
   return comments.some(c => ((kind === 'review' && TRUSTED.has(c.author_association)) || owners.has(String(c.user?.login ?? '').toLowerCase())) && line.test(c.body || ''));
 }
 
-/** Is every commit the bot's own, with a signature GitHub checked? */
+/** Is every commit the bot's own, made and signed by GitHub? The signature covers who committed, not the author's name. */
 export function onlyBy(author, commits) {
-  return commits.length > 0 && commits.every((c) => c.author?.login === author && c.commit?.verification?.verified === true);
+  return commits.length > 0 && commits.every((c) => c.author?.login === author && c.committer?.login === 'web-flow' && c.commit?.verification?.verified === true);
 }
 
 export function decide(kind, { labels, paths, author, commits = [], patterns, sha, comments, owners }) {

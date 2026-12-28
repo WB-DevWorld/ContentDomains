@@ -216,6 +216,7 @@ settings are set; with them empty the B2 signed links and the disk copy above wo
    *Zone › Cache Purge* on the zone gives `CLOUDFLARE_API_TOKEN`; the zone's ID is
    `CLOUDFLARE_ZONE_ID`. Without these two, removed files are still deleted from R2 but their
    cached copies expire on their own; the worker logs `media_edge_purge_skipped`.
+   matlao.com's release check refuses R2 without them.
 5. **Settings.** In the protected env file set `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`,
    `R2_SECRET_ACCESS_KEY`, `MATLAO_MEDIA_PUBLIC_BASE_URL=https://media.<domain>`,
    `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID` (never in this repository), and recreate the API

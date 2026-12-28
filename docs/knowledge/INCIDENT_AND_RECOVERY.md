@@ -101,10 +101,10 @@ An unencrypted copy of recent production backups also stays on the server for so
 2. Paste this one line, then paste the six answers it asks for. The secret key and the password are not shown.
 
    ```bash
-   apt-get -qq update && apt-get -qq -o DPkg::Lock::Timeout=300 install -y git && git clone -q --depth 1 https://github.com/WB-DevWorld/ContentDomains.git m && bash m/scripts/recovery-practice.sh
+   until apt-get -qq update; do sleep 10; done; apt-get -qq -o DPkg::Lock::Timeout=300 install -y git && git clone -q --depth 1 https://github.com/WB-DevWorld/ContentDomains.git m && bash m/scripts/recovery-practice.sh
    ```
 
-3. It ends with `RECOVERY PRACTICE PASS backup=… seconds=…`, or with `RECOVERY PRACTICE STOPPED while …`. Give that line to the operator privately, because it counts members. When it stopped, the lines above it can hold a member's data too: do not put them in a public place. On a server that is not empty it says `REFUSED` and changes nothing: **do not delete that server**, it is the wrong one.
+3. It ends with `RECOVERY PRACTICE PASS backup=… seconds=…`, or with `RECOVERY PRACTICE STOPPED while …`. Give that line to the operator privately, because it counts members. When it stopped, the lines above it can hold a member's data too: do not put them in a public place. To try again: `bash m/scripts/recovery-practice.sh`. On a server with Matlao's settings, containers, or something that answers on a web or database port it says `REFUSED` and changes nothing: **do not delete that server**, it is the wrong one. Before deleting, check the name at the provider: it must be the one you made for this practice.
 4. **Delete the server** at the provider.
 
 *What it still leaves out:* the address (DNS), signing in through AccessLobby, the file storage, and taking away again what was removed after the backup. If matlao.com is down, name the release with `--release <commit>`.

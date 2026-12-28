@@ -40,7 +40,7 @@ or only affect Matlao's own, not-yet-public project.
 | P4 | Forward Email alias for matlao.com (M-120) | Owner | SMTP URL stored |
 | P5 | The release commit is merged to main and CI's `verify`, `containers` and `publish` jobs are green | Agent | Check-runs page is green |
 | P6 | Paystack: leave `MATLAO_BILLING_MODE` empty for the first install. Live keys only after the staging test-mode steps pass (M-119) | Owner | Decision noted in the thread |
-| P7 | Optional now, needed for R2 media (M-118): production R2 bucket, token and public media host | Owner | Values stored, or left empty (media then served from B2 + disk copy) |
+| P7 | Optional now, needed for R2 media (M-118): production R2 bucket, token and public media host, and `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ZONE_ID` to clear removed photos from the cache (a release stops without them) | Owner | Values stored, or left empty (media then served from B2 + disk copy) |
 
 ## Saturday, in order
 

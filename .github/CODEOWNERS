@@ -56,6 +56,8 @@ scripts/restore-check.sh @wbdevworld
 scripts/recover.sh @wbdevworld
 scripts/recovery-rehearsal.sh @wbdevworld
 scripts/media-copy.sh @wbdevworld
+scripts/media-copy-setup.sh @wbdevworld
+scripts/recovery-practice.sh @wbdevworld
 scripts/signal.sh @wbdevworld
 scripts/outside-check.mjs @wbdevworld
 scripts/add-swap.sh @wbdevworld

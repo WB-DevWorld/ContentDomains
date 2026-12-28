@@ -8,7 +8,7 @@
 # should come from the owner's password manager: that they are there is half of what this proves.
 # Then it installs Docker when it is missing, downloads the newest backup and the release that
 # matlao.com runs, brings the site back with recover.sh, looks at it, and wipes everything it made.
-# On a server that is not empty it changes nothing and says REFUSED.
+# On a server that has Matlao's settings, containers, or something that answers on a web or database port, it changes nothing and says REFUSED.
 #   --release   the commit to bring back, when matlao.com cannot say which one it runs
 #
 # The practice copy holds members' real data, so it is kept in: it has no way out to the internet,
@@ -49,20 +49,27 @@ finish() {
   [ "$rc" != 0 ] || return 0
   if [ "$empty" = 0 ]; then echo "RECOVERY PRACTICE REFUSED. This is not an empty practice server. Nothing was changed. Do NOT delete this server."; return 0; fi
   printf 'RECOVERY PRACTICE STOPPED while %s, seconds=%s\n' "$step" "$(( $(date +%s) - begun ))"
-  if [ -n "$left" ]; then echo "Some of the practice copy may still be here, with members' data in it. Delete this server now."
-  else echo "What it made here is gone again. You can run it once more, or delete this server."; fi
+  if [ -n "$left" ]; then echo "Some of the practice copy may still be here, with members' data in it. Delete the server you rented for this practice now."
+  else echo "What it made here is gone again. You can run it once more, or delete the server you rented for this practice."; fi
 }
 trap finish EXIT
 
 # 1. Only ever on an empty server.
 [ ! -e /etc/matlao ] || stop "This server has Matlao's settings (/etc/matlao). The practice needs a new, empty server."
 if command -v docker >/dev/null 2>&1; then
+  docker info >/dev/null 2>&1 || stop "Docker is here but does not answer, so this script cannot see whether the server is empty."
   [ "$testing" = 1 ] || [ -z "$(docker ps -aq)$(docker volume ls -q)" ] || stop "This server already has containers or data. The practice needs a new, empty server."
   [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$project")$(docker volume ls -q --filter "name=^${project}_")" ] || stop "An earlier practice is still here. Use a new server."
 fi
-[ "$testing" = 1 ] || [ "$(id -u)" = 0 ] || stop "Run this as root."
-[ "$(df -Pk / | awk 'NR==2 {print $4}')" -gt 10000000 ] || stop "The practice needs at least 10 GB of free disk."
+# A site or a database can run without Docker too. A new server listens on nothing but its own sign-in.
+if [ "$testing" != 1 ]; then
+  for port in 80 443 3000 3306 5432 8080; do
+    ! (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null || stop "Something already answers on port $port here. The practice needs a new, empty server."
+  done
+fi
 empty=1
+[ "$testing" = 1 ] || [ "$(id -u)" = 0 ] || stop "Run this as root."
+[ "$(df -Pk / | awk 'NR==2 {print $4}')" -gt 10000000 ] || stop "The practice needs at least 10 GB of free disk. Rent a larger server."
 
 # 2. What the owner has to bring. Nothing typed here is shown, kept or put on a command line.
 step="reading the answers"
@@ -99,8 +106,13 @@ docker compose version >/dev/null 2>&1 || need+=(docker.io docker-compose-v2)
 if [ "${#need[@]}" -gt 0 ]; then
   command -v apt-get >/dev/null 2>&1 || stop "Choose Ubuntu 24.04 for the server."
   export DEBIAN_FRONTEND=noninteractive
-  # A new server is often still updating itself; wait for that.
-  apt-get -qq -o DPkg::Lock::Timeout=300 update </dev/null >/dev/null; apt-get -qq -o DPkg::Lock::Timeout=300 install -y "${need[@]}" </dev/null >/dev/null
+  # A new server is often still updating itself; wait for that, at most five minutes.
+  for try in $(seq 1 30); do
+    ! apt-get -qq update </dev/null >/dev/null 2>&1 || break
+    [ "$try" -lt 30 ] || stop "The server's package lists could not be read."
+    sleep 10
+  done
+  apt-get -qq -o DPkg::Lock::Timeout=300 install -y "${need[@]}" </dev/null >/dev/null
 fi
 docker info >/dev/null 2>&1 || stop "Docker is not running."
 say "Tools ready."
@@ -202,4 +214,4 @@ step="wiping the practice copy"
 wipe || { echo "The recovery worked, but the practice copy could not be wiped." >&2; exit 1; }
 mine=0
 printf 'RECOVERY PRACTICE PASS backup=%s age_hours=%s release=%s %s newest_member=%s seconds=%s\n' "$name" "$age" "${release:0:7}" "$counts" "$newest" "$(( $(date +%s) - begun ))"
-echo "The practice copy is wiped. Send the line above, then delete this server at the provider: it costs money until it is deleted."
+echo "The practice copy is wiped. Send the line above, then delete the server you rented for this practice at the provider: it costs money until it is deleted."
