@@ -48,7 +48,7 @@ Add a name to run one, such as `pnpm test:journeys --trace off book`. After chan
 
 ## Safari's engine
 
-Safari, and every browser on an iPhone, runs WebKit. The workflow [Safari journeys](../../.github/workflows/safari-journeys.yml) runs the same journeys in it when a journey changes, each Monday and by hand. It is not a required check. On your computer, install it with `playwright install webkit` and set `MATLAO_JOURNEYS_BROWSER=webkit`. WebKit has no pretend microphone, so the `recording` journey is left out there. WebKit on Linux is close to Safari but is not an iPhone: microphone, keyboard and installing still need a real one.
+Safari, and every browser on an iPhone, runs WebKit. The workflow [Safari journeys](../../.github/workflows/safari-journeys.yml) runs the same journeys in it when a journey changes, each Monday and by hand. It is not a required check. On your computer, install it with `playwright install webkit` and set `MATLAO_JOURNEYS_BROWSER=webkit`. When somebody moves on while a page still loads, WebKit reports the reads it stopped as page errors ("due to access control checks"); for Matlao's own address the journeys pass over those. WebKit has no pretend microphone, so the `recording` journey is left out there. WebKit on Linux is close to Safari but is not an iPhone: microphone, keyboard and installing still need a real one.
 
 ## On staging, signed in
 
