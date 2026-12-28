@@ -2565,3 +2565,9 @@ The owner asked for everything that does not need them to be finished. These are
 - **`DATABASE_POOL_MAX` now reaches the containers** (TD-75). Left empty, nothing changes.
 - **Considered first and replaced:** three equal servers with a database that takes over by itself (Patroni, etcd, load balancer). It was built and rehearsed the same day in commits of this pull request up to 39d4e9b. The first version of the split servers used Matlao's release script over SSH with Caddy as https door (up to a0fd8c5). It would have lost no confirmed save, but spends processors and memory on copies.
 - **Evidence and limits.** Tried with a real Dokploy on three pretend servers; what is untested is in [the operator page](../PRODUCTION-SPLIT.md). The three real servers are set up, speed-tested and without Matlao.
+
+### M-217 addendum · 28 December 2026 · the owner asked for the move of matlao.com in the first free window
+
+**Authority:** the owner typed at 20:45 and 20:46 that day: "Move Matlao.com", "Let it deploy from production dokploy" and "At the immediate available window". On a card the owner chose moving as soon as it is ready over waiting until the CETECH shop has opened on 31 December. This replaces "Not approved yet" in M-217. The exact commit still needs the owner's typed yes (M-139).
+
+- **The new servers may start on a later commit than the old one.** The backup of the old database is put in and the release then runs the newer migrations. The old server is not released first, so it stays as it is as the way back.

@@ -1,6 +1,6 @@
 # matlao.com on its own servers, the work split (M-217)
 
-**State, 28 December 2026: three servers are running, speed-tested and still without Matlao.** The set-up below was tried with a real Dokploy on three pretend servers. matlao.com still runs on the shared server as in the [production runbook](PRODUCTION-RUNBOOK.md). Moving it needs the owner's typed yes. This page is for the operator. It holds no server address, dashboard link or key, because this repository is public (M-013).
+**State, 28 December 2026: three servers are running, speed-tested and still without Matlao.** The set-up below was tried with a real Dokploy on three pretend servers. matlao.com still runs on the shared server as in the [production runbook](PRODUCTION-RUNBOOK.md). On 28 December the owner asked for the move in the first free window; it still needs the typed yes to the exact commit. This page is for the operator. It holds no server address, dashboard link or key, because this repository is public (M-013).
 
 The owner chose speed over spare copies: each part has a server's processors and memory to itself. There is no second copy of the database, no takeover and no load balancer. When a server stops, matlao.com stops until it is back. The owner also chose the production Dokploy to manage these servers, like the other projects; the release script of the [runbook](PRODUCTION-RUNBOOK.md) is not used here.
 
@@ -111,7 +111,7 @@ The part "database" is deployed only when its own settings change. That stops ma
 
 ## 5. Move matlao.com (owner yes, in typed words)
 
-About 15 minutes without saving. Before that day the owner gives the new outgoing addresses to the CETECH Medusa team privately. Both sides run the **same commit**.
+About 15 minutes without saving. Before that day the owner gives the new outgoing addresses to the CETECH Medusa team privately. The new servers run the commit of the old one or a **later** one, never an earlier: step 5 then brings the database up to it. The old server is not released first and stays as the way back.
 
 1. On the old server stop the worker, API and web, and its backup timers. Write down the time. From here nobody can save.
 2. Make a last backup there with `scripts/backup.sh`, check its sum, and copy it to the database server.
@@ -151,7 +151,7 @@ While the API starts again in a release, some requests fail for a few seconds.
 
 ## Still to do
 
-- The owner's yes to the move, and everything under "Not tried".
+- The owner's yes to the exact commit, and everything under "Not tried".
 - A schedule for the second copy of members' files ([media-copy.sh](../scripts/media-copy.sh)): the present server makes it, these do not yet.
 - The restore of a real hourly backup from the bucket, once by hand soon after the move.
 - Alerts for a server that is down, through the owner's monitoring (TD-80).
