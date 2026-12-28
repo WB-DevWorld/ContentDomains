@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -113,7 +113,7 @@ function InviteSettings({ result }: { result: ReturnType<typeof useResource<Sett
   return <section className="ap-section" aria-labelledby="iv-settings"><h2 id="iv-settings">Who can join</h2>
     <form onSubmit={event => void save(event)} className="ct-invite-settings">
       <fieldset><legend>Sign-up</legend>
-        <label className="ct-check"><input type="radio" name="signup" checked={inviteOnly} onChange={() => setInviteOnly(true)} /> <span><strong>By invitation</strong><small>New people need an invite code from a member or from the waitlist. You can switch to this and back as often as you like, for example for a few weeks several times a year to build excitement.</small></span></label>
+        <label className="ct-check"><input type="radio" name="signup" checked={inviteOnly} onChange={() => setInviteOnly(true)} /> <span><strong>By invitation</strong><small>New people need an invite code from a member, from you or from the waitlist. You can switch to this and back as often as you like, for example for a few weeks several times a year to build excitement.</small></span></label>
         <label className="ct-check"><input type="radio" name="signup" checked={!inviteOnly} onChange={() => setInviteOnly(false)} /> <span><strong>Open to everyone</strong><small>Anyone can create an account. Invite links still work and are still counted.</small></span></label>
       </fieldset>
       <fieldset><legend>Waitlist invites by email</legend>
@@ -158,6 +158,15 @@ function Waitlist({ settings }: { settings: Settings | null | undefined }) {
   const { session } = useSession();
   const held = !settings ? "" : !settings.mailReady ? "no-mail" : settings.waitlist.autoInvite ? "" : "off";
   const result = useResource<{ entries: WaitlistEntry[] }>("/api/admin/waitlist", viewerScope(session));
+  // Saved settings can give people a time or hold them back, so the list is read again.
+  const { reload } = result;
+  const savedAt = settings?.updatedAt;
+  const shownFor = useRef(savedAt);
+  useEffect(() => {
+    if (savedAt === undefined || savedAt === shownFor.current) return;
+    if (shownFor.current !== undefined) reload();
+    shownFor.current = savedAt;
+  }, [savedAt, reload]);
   const [busy, setBusy] = useState("");
   const [issue, setIssue] = useState("");
   const [done, setDone] = useState("");
@@ -180,9 +189,8 @@ function Waitlist({ settings }: { settings: Settings | null | undefined }) {
       if (made.code) setCodes(current => ({ ...current, [entry.id]: made.code! }));
       if (made.sent) setDone("The email provider took the invite for " + entry.email + ".");
       else if (made.issue) setIssue(`The invite to ${entry.email} was not confirmed as sent: ${made.issue}`);
-      result.reload();
     } catch (error) { setIssue(errorText(error)); }
-    finally { setBusy(""); }
+    finally { setBusy(""); result.reload(); }
   }
   const entries = result.data?.entries ?? [];
   const waiting = entries.filter(e => !e.sentAt && !e.joined).length;

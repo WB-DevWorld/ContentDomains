@@ -874,6 +874,12 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     const beforeNow = outbox.length;
     assert.deepEqual(await invites.sendNow(memberCtx, failing.id), { sent: true, issue: null });
     assert.deepEqual([outbox.length - beforeNow, outbox.at(-1)!.to, (await stopped()).stopped], [1, 'new@example.com', false]);
+    // The same holds for a retry: the earlier error is cleared while the new try is on its way.
+    await db.query("INSERT INTO waitlist_entries(id,email,invite_due_at,send_attempts,last_error) VALUES($1,'retry@example.com',now(),1,'Mailbox unavailable')", [newId()]);
+    const retry = (await invites.waitlist(memberCtx.identityId)).entries.find((e: any) => e.email === 'retry@example.com')!;
+    let refusedDuring = false;
+    await deliverInvite(database as any, retry.id, { origin: 'https://matlao.test', send: async () => { refusedDuring = await invites.sendNow(memberCtx, retry.id).then(() => false, status(409)); } });
+    assert.equal(refusedDuring, true);
     // Two senders never both email a person: while one try is on its way, Send now is refused and nothing says "stopped".
     await db.query("INSERT INTO waitlist_entries(id,email,invite_due_at) VALUES($1,'slow@example.com',now())", [newId()]);
     const slow = async () => (await invites.waitlist(memberCtx.identityId)).entries.find((e: any) => e.email === 'slow@example.com')!;

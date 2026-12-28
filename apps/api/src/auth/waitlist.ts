@@ -104,7 +104,7 @@ export async function deliverInvite(db: Db, id: string, options: { send: MailSen
     const entry = (await client.query<{ email: string; invite_code_id: string | null; send_attempts: number }>(
       `SELECT email,invite_code_id,send_attempts FROM waitlist_entries
         WHERE id=$1 AND invite_sent_at IS NULL AND invite_due_at <= now() FOR UPDATE SKIP LOCKED`, [id])).rows[0];
-    if (!entry) return { issue: 'This invite is already being sent. Refresh the list in a minute.' };
+    if (!entry) return { issue: 'This invite is already being sent. Reload this page in a few minutes.' };
     const done = async (issue: string) => {
       await client.query('UPDATE waitlist_entries SET invite_sent_at=now(), last_error=$2 WHERE id=$1', [id, issue]);
       return { issue };

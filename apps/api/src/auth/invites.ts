@@ -185,7 +185,7 @@ export class InvitesService {
     await this.db.transaction(async (client) => {
       const entry = (await client.query<{ sending: boolean }>(
         `SELECT coalesce(${SENDING},false) AS sending FROM waitlist_entries WHERE id=$1 AND invite_sent_at IS NULL FOR UPDATE`, [entryId])).rows[0];
-      if (entry?.sending) throw new ConflictException('This invite is being sent right now. Refresh the page in a few minutes to see what happened.');
+      if (entry?.sending) throw new ConflictException('This invite is being sent right now. Reload this page in a few minutes, and press Send now again if it still isn’t sent.');
       if (entry) await client.query('UPDATE waitlist_entries SET invite_due_at=now(), send_attempts=0, last_error=NULL WHERE id=$1', [entryId]);
       else throw new BadRequestException('This person was already sent an invite, or is not on the waitlist.');
       await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id) VALUES($1,$2,$3,$4,$5)',
@@ -236,7 +236,7 @@ export class InvitesService {
       const unused = (await client.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM audit_events e JOIN invite_codes c ON c.id::text=e.resource_id
           WHERE e.action='invite.staff_made' AND c.used_at IS NULL AND c.revoked_at IS NULL`)).rows[0]!.n;
-      if (unused + count > STAFF_CODES_UNUSED) throw new ConflictException(`There are already ${unused} unused codes. Send those first; at most ${STAFF_CODES_UNUSED} can wait.`);
+      if (unused + count > STAFF_CODES_UNUSED) throw new ConflictException(`There are already ${unused} unused codes, sent or not, and at most ${STAFF_CODES_UNUSED} can wait. Pass on one that nobody has used.`);
       const codes: string[] = [];
       for (let i = 0; i < count; i++) {
         const made = await insertCode(client, null);
