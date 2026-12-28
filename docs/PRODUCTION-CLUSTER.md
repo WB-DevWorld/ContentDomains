@@ -65,7 +65,7 @@ In OVHcloud, in the project that Matlao uses, all in SBG5 and by the hour:
 4. A load balancer of size S on the private network, with a public address. Port 443, TCP, **PROXY protocol v2**, to port 8443 of the three. Health check: HTTP, port 8081, path `/`, every 5 seconds, 200 is well. Let in only [Cloudflare's addresses](https://www.cloudflare.com/ips/).
 5. A private bucket in Gravelines (GRA) for the archive, with a key that reaches only that bucket. Rule: remove after 10 days.
 
-Outside OVHcloud, at Backblaze: a private bucket for the hourly backup, with a key of its own. Rule: remove after 30 days. Never put it at OVHcloud: then one lost account takes the servers, the archive and the backup together.
+Outside OVHcloud, at Backblaze: a private bucket for the hourly backup, with a key of its own. Rule: remove after 35 days. The owner has an empty bucket and its key ready; its name stays out of this repository. Never put it at OVHcloud: then one lost account takes the servers, the archive and the backup together.
 
 Then on each server read `/var/log/matlao-setup.log`. It must end with `set-up finished`.
 
@@ -110,7 +110,7 @@ install -D -m 644 /opt/matlao-prod/src/ops/systemd/matlao-prod-cluster-hourly.co
 systemctl daemon-reload
 ```
 
-The backup then runs every hour. An alert comes after two and a half hours without one. The server keeps every copy of two days and then four a day; the bucket keeps all of them for 30 days.
+The backup then runs every hour. An alert comes after two and a half hours without one. The server keeps every copy of two days and then four a day; the bucket keeps all of them for 35 days. **Prove it once by hand** soon after the move: bring the newest copy back from the bucket into an empty database beside the live one, and compare the number of rows of every table; only what was saved since the copy may differ.
 
 Then install and start the timers as in the [runbook](PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers), but only after the move. They do their work only where the main database is.
 
