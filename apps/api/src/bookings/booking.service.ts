@@ -978,7 +978,7 @@ export class BookingService {
       [randomUUID(), row.seller_account_id, row.id, share, row.currency, 'Your share of a booking fee that was refunded to the client.']);
     if (!owed.rows.length) return;
     await notify(client, row.seller_account_id, `booking:refund_owed:${row.id}`, 'Your share of a refund',
-      `${row.payment_status === TIME_TAKEN ? `A client paid for ${row.offering_snapshot.name} after their time to pay, and someone else had the time by then. They get` : 'The client gets'} back the whole booking fee${row.payment_status === TIME_TAKEN ? '' : ` for ${row.offering_snapshot.name}`}. Your share, ${row.currency} ${formatMinor(share)}, is added to what you owe Matlao and taken from your next bookings. You can also pay it in Bookings.${row.simulated ? ' Simulated (staging, no money moved).' : ''}`);
+      `${row.payment_status === TIME_TAKEN ? `A client’s payment for ${row.offering_snapshot.name} reached Matlao after their time to pay was over, and someone else had the time by then. They get` : 'The client gets'} back the whole booking fee${row.payment_status === TIME_TAKEN ? '' : ` for ${row.offering_snapshot.name}`}. Your share, ${row.currency} ${formatMinor(share)}, is added to what you owe Matlao and taken from your next bookings. You can also pay it in Bookings.${row.simulated ? ' Simulated (staging, no money moved).' : ''}`);
     await audit(client, null, row.seller_account_id, 'booking.refund_share_owed', row.id, { amountMinor: share, simulated: row.simulated });
   }
 
@@ -1094,7 +1094,7 @@ export class BookingService {
     return { ...this.baseView(row), role: 'seller' as const, clientAccountId: row.client_account_id, matlaoFeeMinor: Number(row.matlao_fee_minor), matlaoDueMinor: Number(row.matlao_due_minor),
       debtRecoveredMinor: Number(row.debt_recovered_minor), feeBps: row.fee_bps, feeReason: row.fee_reason,
       sellerGetsMinor: sellerShareMinor(row),
-      // What the seller will owe back if this booking is refunded through their doing; 0 when staff switched that off.
+      // What the seller will owe back if this booking is refunded; 0 when staff switched that off.
       owesIfRefundedMinor: settings.sellerOwesRefunds ? sellerShareMinor(row) : 0, actions: this.actions(row, 'seller') };
   }
 

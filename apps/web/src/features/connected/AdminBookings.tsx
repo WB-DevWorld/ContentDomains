@@ -106,7 +106,7 @@ function Content() {
 
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Bookings</h1>
-      <p>Clients prepay each seller’s booking fee through Paystack, straight to the seller’s subaccount. Matlao’s new-client fee is taken in the same payment. Refunded only when the seller declines, cancels or doesn’t show.</p></div>
+      <p>Clients prepay each seller’s booking fee through Paystack, straight to the seller’s subaccount. Matlao’s new-client fee is taken in the same payment. Refunded only when the seller declines, cancels, doesn’t answer in time or doesn’t show, or when a payment came too late.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
     <SavedNote issue={issue} receipt={receipt} />
     <section className="ap-section"><h2>Summary</h2>

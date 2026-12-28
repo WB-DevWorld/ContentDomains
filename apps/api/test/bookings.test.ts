@@ -1713,7 +1713,7 @@ test('M-211: who owes a refund: no answer and an upheld no-show count, a clientâ
   await (sim as any).markPaid(await row(slow.id), { simulated: true, paystackId: null, at: new Date(clock) });
   assert.deepEqual([(await row(slow.id)).payment_status, (await row(slow.id)).refund_status], ['time_taken', 'simulated']);
   assert.deepEqual(await entriesOf(slow.id), { refunded_share: Number((await row(slow.id)).fee_minor) - Number((await row(slow.id)).matlao_fee_minor) });
-  assert.match((await sql.query('SELECT body FROM notifications WHERE event_key=$1', [`booking:refund_owed:${slow.id}`])).rows[0].body, /^A client paid for Timed braids after their time to pay, and someone else had the time by then\. They get back the whole booking fee\. Your share, GHS/);
+  assert.match((await sql.query('SELECT body FROM notifications WHERE event_key=$1', [`booking:refund_owed:${slow.id}`])).rows[0].body, /^A clientâ€™s payment for Timed braids reached Matlao after their time to pay was over, and someone else had the time by then\. They get back the whole booking fee\. Your share, GHS/);
 
   await setSettings({});
   assert.equal(((await sim.mine(seller)) as any).asSeller.find((b: any) => b.id === quick.id).owesIfRefundedMinor, 0);
