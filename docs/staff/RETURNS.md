@@ -9,7 +9,8 @@ Matlao has no returns screen. A request comes through **Admin › Contact**, the
 | Reason | Told us within | What the member gets | Who pays the return |
 | --- | --- | --- | --- |
 | Changed their mind, unused | 14 days of delivery | The price of the item. The whole order returned: the standard delivery fee too | The member. Free at the pickup desk |
-| Damaged, wrong or missing part | 48 hours if they can. **Later is not refused for that alone** | Their choice: replacement, or the item's price **and its delivery fee** back | We do |
+| Damaged or wrong item | 48 hours if they can. **Later is not refused for that alone** | Their choice: replacement, or the item's price **and its delivery fee** back | We do |
+| A part is missing | The same | Their choice: the missing part, an agreed part refund, or the item's price **and its delivery fee** back when they return it | We do |
 | Not as described | 14 days | Replacement, the item's price **and its delivery fee** back, or keep it for an agreed part refund | We do |
 | Fault shows later | 30 days for hair, haircare and beauty. 90 days for hair tools and other goods | Replacement, or the item's price **and its delivery fee** back | We do |
 | Not genuine | Any time | The item's price **and its delivery fee** back. Hide the product | We do. They wait until we ask for it |
@@ -34,7 +35,12 @@ A return without a reference is held and checked like any other.
 
 ## Send the money
 
-Money goes back the way it was paid. **Never cash, never Matlao wallet credit, never a fee for refunding.** Only the courier's cost can be taken off, and only where the table above or [Nobody home](ORDERS.md#delivery) says so. Open the order in Medusa from its page in Matlao.
+Money goes back the way it was paid. **Never cash, never Matlao wallet credit, never a fee for refunding.** Take off only what the [policy](../legal/matlao/shop-returns.md) allows, and show the member the sum first:
+
+- the courier's cost, where the table above or [Nobody home](ORDERS.md#delivery) says so;
+- after a change of mind, a missing or torn box, or a small loss such as a missing accessory. Show the photos too.
+
+Open the order in Medusa from its page in Matlao.
 
 | Case | Do |
 | --- | --- |
@@ -44,7 +50,8 @@ Money goes back the way it was paid. **Never cash, never Matlao wallet credit, n
 | Paid in Paystack, but Medusa has no order | Refund it in Paystack |
 
 - **Read the amount twice.** A refund cannot be taken back.
-- **Cancel is refused?** The packing is recorded in Medusa. If the goods are here, cancel the fulfilment there first, then the order. If they have left, use **Refund**.
+- **Cancel is refused?** The packing is recorded in Medusa. If the goods never left us, cancel the fulfilment there first, then the order. If they left, even if they came back, use **Refund**.
+- **MoMo: always send the money before you refund or cancel in Medusa.** Matlao tells the member that it was refunded as soon as Medusa says so.
 - **Any other error?** Do not press again. Look in Paystack first.
 - **Matlao follows Medusa.** An open order changes within about ten minutes; a finished one is read twice a day. A part refund shows as "refunded so far".
 - **Already in ERPNext?** Tell the person who keeps the books: the sales order needs a correction there.

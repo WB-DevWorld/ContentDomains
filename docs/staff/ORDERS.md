@@ -71,7 +71,12 @@ Tell the member as soon as you know, with the new day and the reason. Use the ph
 
 Ask for the order number and hand the parcel only to the member or somebody they sent. Let them open it at the desk. If it is wrong or damaged, take it back there and start the refund.
 
-The order's page may show **Kept until** with a date. Never give less than 14 days, and remind the member. After that, cancel it so that the member gets the full price back: if the packing is recorded in Medusa, cancel that fulfilment first, then the order. For a card, cancelling refunds the money by itself. For MoMo, [send it back by hand](RETURNS.md#send-the-money). Matlao sends no reminder and does not cancel by itself: look at **Waiting to be collected** once a week.
+The order's page may show **Kept until** with a date. Never give less than 14 days, and remind the member. After that, the member gets the full price back:
+
+- **Paid by card:** cancel the order in Medusa. If the packing is recorded there, cancel that fulfilment first. Cancelling refunds the money by itself.
+- **Paid by MoMo:** [send the money by hand and record it](RETURNS.md#send-the-money) **first**. Only then cancel the fulfilment and the order. Cancelling tells the member that the money was refunded, but moves none.
+
+Matlao sends no reminder and does not cancel by itself: look at **Waiting to be collected** once a week.
 
 ## Needs a decision
 
