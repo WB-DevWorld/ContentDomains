@@ -411,9 +411,10 @@ reporter that it was reviewed (notification kind report_reviewed).
 POST or DELETE /accounts/:id/block controls new contact without erasing
 participants' existing enquiry records. Comments follow a block with the post's owner too (M-193).
 While staff keep an account deactivated it cannot follow, like, comment, message, review, book
-or share a file (403, M-193); an account its own member deactivated is not held back. Staff cannot use the
-moderation tools on their own content or service, decide a report or an appeal about it, decide a report on
-their own booking or correct their own wallet balance, and only an admin
+or share a file (403, M-193); an account its own member deactivated is not held back. For their own
+account, or one they belong to, staff cannot use `/admin/moderation`, review or remove a post, review an attached
+service, moderate a review of their service, decide a report or an appeal, decide or mark as refunded a booking,
+or correct a wallet or a seller's balance; and only an admin
 deactivates or restores the account of someone on staff (403, M-193).
 GET /me/export returns the member's own data as JSON (M-063): account, collections,
 posts (with private notes), media list, comments, likes, saved, following (names),

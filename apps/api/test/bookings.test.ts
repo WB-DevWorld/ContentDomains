@@ -335,6 +335,7 @@ test('owed: bookings pause over the limit or after too long; the seller pays it 
   await assert.rejects(book(sim, clients[6], braids), /not taking new bookings right now/);
   await assert.rejects(sim.staffAdjustOwed(clients[0], salon.accountId, { amountMinor: -100, note: 'x' }), /review role|admin/i);
   await assert.rejects(sim.staffAdjustOwed(staff, salon.accountId, { amountMinor: -100 }), /Say why/);
+  await assert.rejects(sim.staffAdjustOwed(staff, staff.accountId, { amountMinor: -100, note: 'Mine' }), /another staff member/);
   await sim.staffAdjustOwed(staff, salon.accountId, { amountMinor: -15000, note: 'Goodwill for the pilot' });
   const lower: any = await sim.sellerView(salon);
   assert.equal(lower.owed.paused, false); // under the limit and recent

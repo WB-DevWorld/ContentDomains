@@ -130,6 +130,13 @@ test('nobody on staff lifts a decision about themselves, and only an admin decid
   await sql.query("INSERT INTO content_reports(id,account_id,post_id,client_request_id,reason,details,attachment_id) VALUES($1,$2,$3,$4,'spam','',$5)", [report, finance.accountId, post, randomUUID(), attached]);
   await assert.rejects(service.resolveReport(moderator as any, report, { resolution: 'dismissed', note: 'Fine' }), /another staff member/);
   await assert.rejects(service.reviewServiceAttachment(moderator as any, attached, { decision: 'remove' }), /another staff member/);
+  const mine = randomUUID(), review = randomUUID();
+  await sql.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,caption,private_context,narration_asset_id,status)
+    SELECT $1,$2,$3,'f',collection_id,place_id,'Mine','',NULL,'needs_review' FROM posts WHERE id=$4`, [mine, moderator.accountId, randomUUID(), post]);
+  await assert.rejects(service.publishReviewedPost(moderator as any, mine, { version: 1, factsChecked: true, rightsReviewed: true, transcriptChecked: true, transcript: 'Words', article: 'word '.repeat(320) }), /another staff member/);
+  await assert.rejects(service.removePost(moderator as any, mine, { version: 1, reason: 'Test' }), /another staff member/);
+  await sql.query("INSERT INTO offering_reviews(id,offering_id,seller_account_id,reviewer_account_id,basis,rating,body) VALUES($1,$2,$3,$4,'purchase',1,'Late')", [review, offering, moderator.accountId, nobody.accountId]);
+  await assert.rejects(service.moderate(moderator as any, 'review', review, { action: 'hide', reason: 'spam', version: 1 }), /another staff member/);
   await service.resolveReport(admin as any, report, { resolution: 'dismissed', note: 'Fine' });
   await sql.query("INSERT INTO report_appeals(id,source,report_id,account_id,reason) VALUES($1,'content',$2,$3,'Look again')", [appeal, report, finance.accountId]);
   await assert.rejects(service.decideReportAppeal(moderator as any, appeal, { outcome: 'kept', note: 'Fine' }), /another staff member/);

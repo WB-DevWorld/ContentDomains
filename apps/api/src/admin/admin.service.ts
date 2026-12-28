@@ -223,6 +223,7 @@ export class AdminService {
       await this.lockPublicationJobs(client, id);
       const owner = await client.query<{ account_id: string }>('SELECT account_id FROM posts WHERE id=$1', [id]);
       if (!owner.rows[0]) throw new NotFoundException('Post not found.');
+      await refuseOwnCase(client, account.identityId, owner.rows[0].account_id);
       // Match the account-before-post ordering used by content writes.
       const currentAccount = await client.query<{ plan: string; managed: boolean }>('SELECT plan,managed FROM accounts WHERE id=$1 FOR UPDATE', [owner.rows[0].account_id]);
       const rows = await client.query<ReviewPost>('SELECT * FROM posts WHERE id=$1 FOR UPDATE', [id]);
@@ -304,6 +305,7 @@ export class AdminService {
       const posts = await client.query<{ account_id: string; version: number; status: string }>('SELECT account_id,version,status FROM posts WHERE id=$1 FOR UPDATE', [id]);
       const post = posts.rows[0];
       if (!post) throw new NotFoundException('Post not found.');
+      await refuseOwnCase(client, account.identityId, post.account_id);
       if (post.version !== version || post.status === 'removed' || post.status === 'deleted') throw new ConflictException('This post changed. Reload before removing it.');
       await client.query("UPDATE posts SET status='removed',version=version+1,processing_message=$2,updated_at=now() WHERE id=$1", [id, reason]);
       await client.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE post_id=$1", [id]);
@@ -341,6 +343,9 @@ export class AdminService {
       if (kind === 'message' && !(await client.query('SELECT 1 FROM message_reports WHERE message_id=$1 LIMIT 1', [id])).rows.length) throw new NotFoundException('Content not found.');
       if (row.version !== input.version) throw new ConflictException('This content changed. Reload before moderating it.');
       await refuseOwnCase(client, account.identityId, row.account_id);
+      // A review is also about the one who offers the service.
+      const offeredBy = kind === 'review' ? (await client.query<{ account_id: string }>('SELECT seller_account_id AS account_id FROM offering_reviews WHERE id=$1', [id])).rows[0] : undefined;
+      if (offeredBy) await refuseOwnCase(client, account.identityId, offeredBy.account_id);
       const status = nextStatus(kind, input.action, row.status);
       if (status === null) throw new ConflictException('That action does not apply to this content now.');
       if (input.action === 'flag' && row.flagged_at) throw new ConflictException('This content is already flagged.');

@@ -921,6 +921,7 @@ export class BookingService {
     const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
     if (amount === null) throw new BadRequestException('Give the change in pesewas: positive adds to what the seller owes, negative reduces it.');
     if (!note) throw new BadRequestException('Say why the balance changes.');
+    await refuseOwnCase(this.db, account.identityId, sellerId);
     const { settings } = await loadBookingSettings(this.db);
     await this.db.query(`INSERT INTO booking_seller_ledger(id,seller_account_id,kind,amount_minor,currency,note,actor_identity_id) VALUES($1,$2,'adjusted',$3,$4,$5,$6)`,
       [randomUUID(), sellerId, amount, settings.currency, note, account.identityId]);
@@ -1373,12 +1374,15 @@ export class BookingService {
     await requireDuty(this.db, account.identityId, action === 'mark_refunded' ? 'bookings.mark-refunded'
       : action === 'check_payment' || action === 'retry_refund' ? 'bookings.refunds' : 'bookings.decide');
     const row = await this.row(id);
+    // Asking Paystack again decides nothing; every other step does.
+    if (action !== 'check_payment' && action !== 'retry_refund') {
+      for (const side of [row.client_account_id, row.seller_account_id]) if (side) await refuseOwnCase(this.db, account.identityId, side);
+    }
     if (action === 'check_payment') {
       if (!row.paid_at && row.paystack_reference) await this.reconcile(row).catch(() => 'unavailable');
       else if (row.refund_status === 'requested' || row.refund_status === 'requesting') await this.reconcileRefund(row).catch(() => 'unavailable');
     } else if (action === 'seller_no_show' || action === 'client_kept') {
       if (row.status !== 'disputed') throw new ConflictException('Only reported bookings can be decided here.');
-      for (const side of [row.client_account_id, row.seller_account_id]) if (side) await refuseOwnCase(this.db, account.identityId, side);
       const status = action === 'seller_no_show' ? 'seller_no_show' : 'completed';
       await this.db.transaction(async (client) => {
         const done = await client.query<BookingRow>(`UPDATE bookings SET status=$2,staff_note=$3,refund_status=CASE WHEN $2='seller_no_show' THEN 'due' ELSE refund_status END,version=version+1,updated_at=now()
