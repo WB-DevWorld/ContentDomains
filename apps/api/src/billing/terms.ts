@@ -55,6 +55,8 @@ export type Quote = {
   amount: number;
   periodStart: number;
   periodEnd: number;
+  /** Set when only part of a period is charged: the full price or difference, the time left and the whole period (M-190). */
+  share?: { whole: number; left: number; period: number };
   /** The term once this payment is applied. */
   next: Term;
 };
@@ -78,6 +80,7 @@ export function renewalQuote(term: Term, now: number, settings: PlanSettings): Q
     kind, plan: base.plan, interval: base.interval,
     amount: round(price(settings, base.plan, base.interval) * fraction),
     periodStart: whole ? starts : now, periodEnd: ends,
+    ...(whole ? {} : { share: { whole: price(settings, base.plan, base.interval), left: ends - now, period: ends - starts } }),
     next: { ...base, paidPeriods: nextPeriod, scheduledPlan: null, scheduledInterval: null },
   };
 }
@@ -123,8 +126,9 @@ export function changeOutcome(term: Term | null, plan: Plan, interval: Interval,
   if (planRank(plan) > planRank(term.plan) && interval === term.interval) {
     const previousDue = dueAt(term, term.paidPeriods - 1);
     const remaining = (due - now) / (due - previousDue);
-    const amount = Math.max(0, round((price(settings, plan, interval) - price(settings, term.plan, interval)) * remaining));
-    return { action: 'pay', quote: { kind: 'upgrade', plan, interval, amount, periodStart: now, periodEnd: due, next: { ...term, plan, scheduledPlan: null, scheduledInterval: null } } };
+    const difference = price(settings, plan, interval) - price(settings, term.plan, interval);
+    const amount = Math.max(0, round(difference * remaining));
+    return { action: 'pay', quote: { kind: 'upgrade', plan, interval, amount, periodStart: now, periodEnd: due, share: { whole: Math.max(0, round(difference)), left: due - now, period: due - previousDue }, next: { ...term, plan, scheduledPlan: null, scheduledInterval: null } } };
   }
   if (term.scheduledPlan === plan && term.scheduledInterval === interval) return { action: 'none', message: 'This change is already scheduled.' };
   return { action: 'schedule', term: { ...term, scheduledPlan: plan, scheduledInterval: interval }, message: `${plan} (${interval}) begins when this period ends.` };

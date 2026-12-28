@@ -6,6 +6,8 @@ import { signInPath } from "./mode";
 import { GuestCreate } from "./guest-prompt";
 import { useResource } from "./resource";
 import { useSession } from "./session";
+import PlanReviewDialog, { type LoadedReview, type ReviewResult } from "./PlanReview";
+import type { Agreed, Reviewed } from "./plan-review";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import "./intelligence.css";
@@ -30,7 +32,7 @@ type Mine = Catalog & {
   subscription: null | { plan: IntelPlan; name: string; status: "active" | "lapsed"; startedAt: string; paidThrough: string };
   canBuy: boolean; buyReason: string | null; billTo: BillTo; invoices: InvoiceSummary[];
 };
-type Quote = { action: "pay"; kind: "new" | "renewal" | "upgrade"; amount: number; currency: string; periodStart: string; periodEnd: string; carriedDays: number } | { action: "none"; message: string };
+type Quote = ({ action: "pay"; kind: "new" | "renewal" | "upgrade"; amount: number; currency: string; periodStart: string; periodEnd: string; carriedDays: number } & LoadedReview) | { action: "none"; message: string };
 
 const TERM_KEY: Record<Term, keyof PlanEntry["prices"]> = { 1: "monthly", 3: "quarterly", 12: "annual" };
 const TERM_LABEL: Record<Term, string> = { 1: "1 month", 3: "3 months", 12: "12 months" };
@@ -137,6 +139,7 @@ function Checkout({ data, plan, term, setTerm, reload, setNotice }: { data: Mine
   const [billTo, setBillTo] = useState<BillTo>(data.billTo);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteIssue, setQuoteIssue] = useState("");
+  const [reviewing, setReviewing] = useState<LoadedReview | null>(null);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const entry = data.plans.find(item => item.plan === plan) ?? data.plans[0]!;
@@ -147,7 +150,7 @@ function Checkout({ data, plan, term, setTerm, reload, setNotice }: { data: Mine
     let live = true;
     setQuote(null); setQuoteIssue("");
     api<Quote>("/api/intelligence/quote", { method: "POST", csrfToken: session.csrfToken, body: { plan, months: term } })
-      .then(result => { if (live) setQuote(result); })
+      .then(result => { if (live) setQuote(result.action === "none" ? result : { ...result, at: Date.now() }); })
       .catch(error => { if (live) setQuoteIssue(errorText(error)); });
     return () => { live = false; };
   }, [session, plan, term, data.canBuy, data.subscription?.paidThrough]);
@@ -157,7 +160,7 @@ function Checkout({ data, plan, term, setTerm, reload, setNotice }: { data: Mine
     if (!waiting || !session) return;
     const timer = window.setInterval(() => {
       api<InvoiceSummary>(`/api/intelligence/invoices/${encodeURIComponent(waiting.id)}`).then(invoice => {
-        if (invoice.status !== "awaiting_payment") { reload(); if (invoice.status === "paid") setNotice("Payment received. Your plan is active, and its invoice is below."); }
+        if (invoice.status !== "awaiting_payment") { setReviewing(null); reload(); if (invoice.status === "paid") setNotice("Payment received. Your plan is active, and its invoice is below."); }
       }).catch(() => undefined);
     }, 15000);
     return () => window.clearInterval(timer);
@@ -166,15 +169,18 @@ function Checkout({ data, plan, term, setTerm, reload, setNotice }: { data: Mine
   const valid = billTo.name.trim().length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(billTo.email.trim());
   const set = (key: keyof BillTo) => (event: { target: { value: string } }) => setBillTo({ ...billTo, [key]: event.target.value });
 
-  async function pay() {
-    if (!session || busy) return;
-    setBusy(true); setIssue(""); setNotice("");
-    try {
-      const result = await api<{ paymentUrl: string | null; simulated: boolean; number: string }>("/api/intelligence/checkout", { method: "POST", csrfToken: session.csrfToken, body: { plan, months: term, billTo } });
-      setNotice(result.simulated ? `Invoice ${result.number} is ready. Review the simulated payment below.` : `Invoice ${result.number} is ready. Choose Open checkout to pay by card or Mobile Money on Paystack. This page updates once the payment is confirmed.`);
-      reload();
-    } catch (error) { setIssue(errorText(error)); }
-    finally { setBusy(false); }
+  // Confirmed from the review, like every plan change (M-190).
+  async function pay(agreed: Agreed): Promise<ReviewResult> {
+    setIssue(""); setNotice("");
+    const result = await api<{ action: string; paymentUrl?: string | null; simulated?: boolean; number: string }>("/api/intelligence/checkout", { method: "POST", csrfToken: session!.csrfToken, body: { plan, months: term, billTo, agreed } });
+    reload();
+    if (result.action === "paid") return { kind: "done", message: `Invoice ${result.number} is paid and ${entry.name} is active.` };
+    return { kind: "pay", paymentUrl: result.paymentUrl, message: `Invoice ${result.number} is ready. ${entry.name} starts once ${result.simulated ? "the simulated payment on this page is made" : "your payment is confirmed. You pay by card or Mobile Money on Paystack, and this page updates by itself"}.` };
+  }
+  async function reviewAgain(): Promise<Reviewed | { message: string }> {
+    const fresh = await api<Quote>("/api/intelligence/quote", { method: "POST", csrfToken: session!.csrfToken, body: { plan, months: term } });
+    setQuote(fresh.action === "none" ? fresh : { ...fresh, at: Date.now() });
+    return fresh;
   }
   async function simulate(invoice: InvoiceSummary) {
     if (!session) return;
@@ -218,10 +224,11 @@ function Checkout({ data, plan, term, setTerm, reload, setNotice }: { data: Mine
           <label className="ct-field">Email for the invoice and receipt<input type="email" value={billTo.email} onChange={set("email")} maxLength={200} autoComplete="email" required /></label>
         </fieldset>
         {!data.checkout.available ? <p className="ct-muted">{data.checkout.reason}</p>
-          : <button type="button" className="ct-button" disabled={busy || !valid} onClick={() => void pay()}>{busy ? "Working…" : `Pay ${intelMoney(quote.currency, quote.amount)}`}</button>}
+          : <button type="button" className="ct-button" disabled={busy || !valid} aria-haspopup="dialog" onClick={() => setReviewing(quote)}>Check and pay {intelMoney(quote.currency, quote.amount)}</button>}
         <small className="mb-fine">{data.checkout.simulated ? "On staging the next step simulates the payment." : "You pay on Paystack’s secure page by card or Mobile Money. Your invoice is issued at once and marked paid when the payment is confirmed."}</small>
       </>}
     </>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+    {reviewing && <PlanReviewDialog initial={reviewing} load={reviewAgain} send={pay} onClose={() => setReviewing(null)} payNote={data.checkout.simulated ? "On staging the next step simulates the payment. No money moves." : "Next, you pay on Paystack’s secure page by card or Mobile Money."} />}
   </section>;
 }

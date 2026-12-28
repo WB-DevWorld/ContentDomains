@@ -2,7 +2,10 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable 
 import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
-import { PAID_PLANS, isPlan, type Plan } from '../billing/plan-settings.js';
+import { readAgreed, requireSame, stamp } from '../billing/agreed-change.js';
+import { lossEffects, loadPlanParts, planReview, type PlanParts, type PlanReview } from '../billing/plan-review.js';
+import { PAID_PLANS, isPlan, loadSettings, type LoadedSettings, type Plan } from '../billing/plan-settings.js';
+import { memberPricing, type Pricing } from '../billing/pricing.js';
 import { paidThrough, type Term } from '../billing/terms.js';
 
 // Business pilot offer (M-135; strategy doc section 10, owner approved the business ladder
@@ -89,6 +92,28 @@ export class PilotService {
     return null;
   }
 
+  /** The term a claim starts, its free months already covered. */
+  private freeTerm(settings: PilotSettings, now: number): Term {
+    return { plan: settings.plan, interval: 'monthly', anchor: now, anniversaryDay: new Date(now).getUTCDate(), paidPeriods: settings.months, scheduledPlan: null, scheduledInterval: null };
+  }
+
+  /** The plan settings and prices a claim is shown with. Read outside a transaction: an older database may lack a table. */
+  private async basis(accountId: string): Promise<{ settings: LoadedSettings; pricing: Pricing; parts: PlanParts }> {
+    const loaded = await loadSettings(this.db);
+    const pricing = await memberPricing(this.db, loaded.plans, accountId);
+    return { settings: { ...loaded, plans: pricing.plans }, pricing, parts: await loadPlanParts(this.db) };
+  }
+
+  /** What claiming changes, shown before it happens like every other plan change (M-190). */
+  private async review(client: Pick<SqlClient, 'query'>, accountId: string, pilot: PilotSettings, basis: { settings: LoadedSettings; pricing: Pricing; parts: PlanParts }, now: number): Promise<PlanReview> {
+    const next = this.freeTerm(pilot, now);
+    const accountPlan = (await client.query<{ plan: Plan }>('SELECT plan FROM accounts WHERE id=$1', [accountId])).rows[0]?.plan ?? 'Free';
+    return planReview({
+      outcome: { action: 'pay', quote: { kind: 'new', plan: pilot.plan, interval: 'monthly', amount: 0, periodStart: now, periodEnd: paidThrough(next), next } },
+      plan: pilot.plan, interval: 'monthly', accountPlan, term: null, live: false, ...basis, waiting: null, now,
+    });
+  }
+
   /** The offer as this account sees it: shown on Membership. */
   async mine(account: ActingAccount) {
     const { settings } = await loadPilotSettings(this.db);
@@ -96,16 +121,22 @@ export class PilotService {
       'SELECT plan,months,granted_through,claimed_at FROM business_pilot_claims WHERE account_id=$1', [account.accountId])).rows[0];
     const taken = Number((await this.db.query<{ n: number }>('SELECT count(*)::int AS n FROM business_pilot_claims')).rows[0]?.n ?? 0);
     const reason = claimed ? null : await this.refusal(this.db, account, settings);
+    const canClaim = !claimed && reason === null;
+    const now = this.now();
+    const review = canClaim ? await this.review(this.db, account.accountId, settings, await this.basis(account.accountId), now) : null;
     return {
+      ...(review ? { review, effects: await lossEffects(this.db, account.accountId, review), agreed: stamp(review, now) } : {}),
       offer: { enabled: settings.enabled, plan: settings.plan, months: settings.months, cap: settings.cap, left: Math.max(0, settings.cap - taken), endsOn: settings.endsOn },
       claimed: claimed ? { plan: claimed.plan, months: Number(claimed.months), grantedThrough: iso(claimed.granted_through), claimedAt: iso(claimed.claimed_at) } : null,
-      canClaim: !claimed && reason === null,
+      canClaim,
       reason,
     };
   }
 
   /** Claims the offer: the plan starts now, its free months already covered. First come, first served. */
-  async claim(account: ActingAccount) {
+  async claim(account: ActingAccount, value?: unknown, mustAgree = false) {
+    const agreed = readAgreed(value, mustAgree, this.now());
+    const basis = agreed ? await this.basis(account.accountId) : null;
     return this.db.transaction(async (client) => {
       // One claim at a time, so the cap holds under simultaneous taps.
       await client.query("SELECT pg_advisory_xact_lock(hashtext('matlao.business_pilot'))");
@@ -113,8 +144,9 @@ export class PilotService {
       const { settings } = await loadPilotSettings(client);
       const reason = await this.refusal(client, account, settings);
       if (reason) throw new ConflictException(reason);
-      const now = this.now();
-      const term: Term = { plan: settings.plan, interval: 'monthly', anchor: now, anniversaryDay: new Date(now).getUTCDate(), paidPeriods: settings.months, scheduledPlan: null, scheduledInterval: null };
+      const now = agreed ? Date.parse(agreed.at) : this.now();
+      if (agreed && basis) requireSame(agreed, await this.review(client, account.accountId, settings, basis, now));
+      const term = this.freeTerm(settings, now);
       const through = paidThrough(term);
       await client.query(
         `INSERT INTO account_subscriptions(account_id,plan,billing_interval,anchor_at,anniversary_day,paid_periods,paid_through,status,scheduled_plan,scheduled_interval,version)

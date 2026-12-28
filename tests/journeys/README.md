@@ -12,6 +12,7 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 | [recording](recording.spec.ts) | A maker deletes a recording made in the app, and the recorder starts afresh |
 | [pack](pack.spec.ts) | The shop's staff start from the menu, send one order, pack and hand over the next, and find the list as they left it. Two people who press for the same order tell the member once |
 | [delete](delete.spec.ts) | A maker deletes a look, then the account, and nothing public is left |
+| [plan](plan.spec.ts) | A member looks at a plan change and leaves it, upgrades, steps down and cancels; a change that moved while they were reading is refused and shown again |
 
 A page error or a server error (5xx) anywhere also fails the journey.
 

@@ -15,7 +15,7 @@ import { placeKey } from './place-key.js';
 import { distanceMeters } from '../places/places-import.js';
 import { captionTags, feedAnchor, isAfterFeedAnchor, rankFeedRows } from './feed-rank.js';
 import {
-  biographyParts, ContentValidationError, STYLE_CATEGORIES, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
+  biographyParts, ContentValidationError, OTHER_AREAS_ONLY, STYLE_CATEGORIES, countryCodeInput, DraftConflictError, encodeCursor, encodeRankCursor, fingerprint, linksAllowed, objectInput, parseDraftInput, parseDraftRevision,
   MAX_LIST_OFFSET, encodeOffsetCursor, parseOffsetCursor, parseCursor, parseFeedDomain, parseFeedMode, parseFeedSeed, parseFeedStyle, parseOfferTerms, parseInterests, parseLimit, parseOfferingInput, parseProfilePatch, DISPLAY_NAME_DAYS,
   parseOptionalTag, parsePostInput, parseRankCursor, hashtagsInput, publicBiography, textInput, uuidInput, validateOfferingAssets, validatePostAssets,
 } from './content.policy.js';
@@ -2497,7 +2497,7 @@ export class ContentService {
     const placement = found.rows[0];
     if (!placement) throw new ContentValidationError('This offering is not an active eligible attachment on the referenced post.');
     await this.assertUnblocked(client, senderId, placement.account_id);
-    if (placement.kind === 'third_party_service' && ['Plus','Pro'].includes(placement.provider_plan)) {
+    if (placement.kind === 'third_party_service' && OTHER_AREAS_ONLY.has(placement.provider_plan)) {
       await requireDifferentServiceAreas(client, offeringId, placement.place_id);
     }
   }
