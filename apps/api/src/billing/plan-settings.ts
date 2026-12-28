@@ -70,7 +70,7 @@ const table: Record<AllowanceKey, Record<Plan, number>> = {
 const prices = { monthly: row([0, 40, 80, 150, 300, 600]), quarterly: row([0, 108, 216, 405, 810, 1620]), annual: row([0, 384, 768, 1440, 2880, 5760]) };
 const summaries: Record<Plan, string> = {
   Free: 'Build collections, list a few services and attach your own product or service. Follow 20 eligible accounts to receive new followers.',
-  Basic: 'Introduce services and attach one to your own post.',
+  Basic: 'List more services and products than on Free, and keep collections private.',
   Plus: 'Attach your service to relevant work in a different locality.',
   Pro: 'Choose private narration, add listing video and control service attachments.',
   Max: 'Offer relevant services in the same locality and activate Featured members.',

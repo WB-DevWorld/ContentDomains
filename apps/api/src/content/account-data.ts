@@ -293,11 +293,11 @@ export type StoredKey = { Key: string; VersionId?: string };
  *
  * `again` names one account that was already deleted once, before the database was put back from
  * an older backup (M-166). Its wallet was empty then, so what the old copy shows does not stop it.
- * If the member had given up what was left (M-177), that booking is lost with the newer database:
- * settle this before `giveUpToDelete` is switched on.
+ * If the member had given up what was left (M-177), that booking was lost with the newer database, so
+ * what this copy holds is booked out again (M-203), whatever the setting says now: it already happened.
  */
-export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5, again?: string) {
-  const due = again ? [{ account_id: again }] : (await db.query<{ account_id: string }>(
+export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5, again?: { accountId: string; gaveUpCredit: boolean }) {
+  const due = again ? [{ account_id: again.accountId }] : (await db.query<{ account_id: string }>(
     'SELECT account_id FROM account_deletions WHERE cancelled_at IS NULL AND completed_at IS NULL AND due_at<=now() ORDER BY due_at LIMIT $1', [limit])).rows;
   const done: { accountId: string; keys: StoredKey[] }[] = [];
   for (const { account_id: id } of due) {
@@ -309,9 +309,9 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query('SELECT 1 FROM booking_payouts WHERE account_id=$1 FOR UPDATE', [id]);
       // M-100: money arrived in the wallet after the request (for example a campaign credit).
       // The account is deactivated instead of deleted, and the member is told why.
-      const held = again ? null : await walletHeld(client, id);
+      const held = again && !again.gaveUpCredit ? null : await walletHeld(client, id);
       // Only while Matlao still allows it: if it was switched off meanwhile, the money stays and so does the account.
-      const givesUp = still.rows[0]!.gives_up_credit && (await loadWalletSettings(client)).settings.giveUpToDelete;
+      const givesUp = again?.gaveUpCredit || still.rows[0]!.gives_up_credit && (await loadWalletSettings(client)).settings.giveUpToDelete;
       if (held && held.balanceMinor > 0 && givesUp) {
         await walletDebit(client, { accountId: id, kind: 'forfeit', amountMinor: held.balanceMinor, currency: held.currency, referenceType: 'account_deletion', referenceId: still.rows[0]!.id, note: 'Given up with the account' });
       } else if (held && held.balanceMinor > 0) {

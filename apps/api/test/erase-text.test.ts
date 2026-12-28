@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { ContentService } from '../dist/content/content.service.js';
 import { APPEAL_DAYS, ContentEngagementService } from '../dist/content/content.engagement.js';
+import { walletRules } from '../dist/wallet/wallet.service.js';
 import { AccountDataService, purgeDueAccounts, DELETED_NAME } from '../dist/content/account-data.js';
 import { DeletionSettingsService, APPEAL_WAIT_DAYS, eraseOldText, TEXT_KEPT_DAYS } from '../dist/content/erase-text.js';
 import { regenerateArticle, writeLiveArticle } from '../dist/worker.js';
@@ -268,6 +269,8 @@ test('a member may give up wallet credit to delete, only where Matlao allows it,
   await assert.rejects(data.requestDeletion(member, { confirm: 'DELETE', giveUpCredit: true }), /can’t be deleted yet/);
   await db.query("INSERT INTO commercial_settings(key,value,updated_by) VALUES('wallet',$1::jsonb,'test') ON CONFLICT(key) DO UPDATE SET value=excluded.value", [JSON.stringify({ ...DEFAULT_WALLET_SETTINGS, giveUpToDelete: true })]);
   assert.equal((await data.accountState(member)).canGiveUpCredit, true);
+  assert.match(walletRules({ giveUpToDelete: true }).at(-1)!, /give up what is left/, 'the wallet page tells the same');
+  assert.match(walletRules({ giveUpToDelete: false }).at(-1)!, /can’t be deleted until/);
   await assert.rejects(data.requestDeletion(member, { confirm: 'DELETE' }), /can’t be deleted yet/);
   assert.equal((await data.requestDeletion(member, { confirm: 'DELETE', giveUpCredit: true })).deletion.givesUpCredit, true);
   assert.equal(await balance(), 2500, 'the credit can still be spent, or the deletion cancelled');

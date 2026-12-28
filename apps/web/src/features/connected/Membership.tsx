@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { nextPlanUp, openingTerm, paymentChoice } from "./plan-default";
-import { useEffect, useRef, useState } from "react";
+import { PLAN_GOAL, planPoints, splitPlans } from "./plan-goals";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import type { MonthlyUse } from "./monthly-use";
@@ -75,6 +76,8 @@ function MembershipContent() {
   const [paymentSeen, setPaymentSeen] = useState(false);
   const [audience, setAudience] = useState<Audience>(session?.account.kind === "organization" ? "businesses" : "creators");
   const [selection, setSelection] = useState<PlanName | "">("");
+  const [othersOpen, setOthersOpen] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteIssue, setQuoteIssue] = useState("");
   const [quoteTry, setQuoteTry] = useState(0);
@@ -97,7 +100,7 @@ function MembershipContent() {
 
   // "See plans" on a selling page opens the selling view. Read after the page has opened: a link
   // changes the address only once the new page is on screen.
-  useEffect(() => { if (new URLSearchParams(window.location.search).get("for") === "businesses") setAudience("businesses"); }, []);
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("for") === "businesses") { setAudience("businesses"); setComparing(true); } }, []);
   // An open payment holds the page on its plan, also after it settles.
   useEffect(() => { if (waiting) setPaymentSeen(true); }, [waiting]);
   // Back from Paystack (M-119): the server has already checked the payment; say what it found.
@@ -111,11 +114,17 @@ function MembershipContent() {
   // Owner, 21 Dec 2026: a Free member sees only the plans they can upgrade to; a paid member
   // also sees Free, so they can step down. Both the choices and the comparison table follow this.
   const choices = data ? data.plans.filter(entry => entry.plan !== "Free" || data.plan !== "Free") : [];
+  // M-203: three plans first, by what a person wants to do. The rest stay on sale under them.
+  const { first, others } = splitPlans(choices.map(entry => entry.plan), data?.plan ?? "Free");
+  const leadsAbove = first.filter(name => PLAN_ORDER.indexOf(name) > PLAN_ORDER.indexOf(data?.plan ?? "Free"));
   const opening = paymentChoice(data?.invoices ?? [], paymentSeen) ?? openingTerm(data?.term, data?.reminderDays ?? [], Date.now());
   const interval: Interval = chosenInterval ?? opening?.interval ?? data?.term?.interval ?? "monthly";
   const plan = choices.find(entry => entry.plan === selection)?.plan
     ?? choices.find(entry => entry.plan === opening?.plan)?.plan
-    ?? (data ? nextPlanUp(PLAN_ORDER, choices.map(entry => entry.plan), data.plan) : undefined);
+    ?? (data ? nextPlanUp(PLAN_ORDER, leadsAbove.length ? leadsAbove : choices.map(entry => entry.plan), data.plan) : undefined);
+  // The chosen plan is never hidden, wherever it was chosen: a payment, a planned change or the table.
+  const chosenBelow = plan !== undefined && others.includes(plan);
+  useEffect(() => { if (chosenBelow) setOthersOpen(true); }, [chosenBelow, plan]);
 
   useEffect(() => {
     if (!session || !plan || !data?.canManage) { setQuote(null); setQuoteIssue(""); return; }
@@ -214,6 +223,28 @@ function MembershipContent() {
     </div>}
   </section>;
 
+  // Arrow keys move the choice, as in any group of radio buttons. Folded plans are passed over.
+  function movePlan(event: KeyboardEvent<HTMLDivElement>) {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+    const cards = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')].filter(card => card.getClientRects().length > 0);
+    const at = cards.indexOf(event.target as HTMLButtonElement);
+    if (!step || at < 0) return;
+    event.preventDefault();
+    const next = cards[(at + step + cards.length) % cards.length];
+    next.focus(); next.click();
+  }
+  // The name stands first for people who hear the page, then the goal, the price and what it gives.
+  const planCard = (name: PlanName) => {
+    const item = data.plans.find(option => option.plan === name)!;
+    return <button key={name} type="button" role="radio" aria-checked={name === plan} className="mb-plan mb-goal" onClick={() => setSelection(name)}>
+      <span className="mb-goal-name">{name}{name === data.plan ? " · current" : name === "Free" ? " · downgrade" : ""}</span>{" "}
+      <strong>{PLAN_GOAL[name]}</strong>{" "}
+      <span className="mb-goal-price">{money(shownCurrency, shownPrice(item, interval))}<small> {name === "Free" ? "" : INTERVAL_LABEL[interval].toLowerCase()}</small></span>{" "}
+      {intervalSaving(item.prices, interval) > 0 && <small className="mb-saving">Save {intervalSaving(item.prices, interval)}%</small>}
+      <span className="mb-goal-points">{planPoints(PLAN_ORDER, data, name).map(point => <span key={point}>{point}{" "}</span>)}</span>
+    </button>;
+  };
+
   return <div className="ct-page mb-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Membership</span><h1>{data.plan === "Free" ? "Upgrade" : "Manage membership"}</h1><p>Find a plan for the way you create. You are on <strong>{data.plan}</strong>.</p></div></header>
     <nav aria-label="Post tools" className="pr-links"><Link href="/plans/" aria-current="page">Membership</Link><Link href="/promote/">Promotions</Link><Link href="/wallet/">Wallet</Link><Link href="/account/">Account</Link></nav>
@@ -240,15 +271,16 @@ function MembershipContent() {
 
     <section className="mb-card" aria-labelledby="mb-choose">
       <h2 id="mb-choose">Choose a plan</h2>
+      <p>What do you want to do? Pick the closest one. You can change it later.</p>
       <div className="mb-intervals" role="group" aria-label="Billing interval">
         {intervals.map(value => <button key={value} type="button" aria-pressed={interval === value} onClick={() => setChosenInterval(value)}>{INTERVAL_LABEL[value]}</button>)}
       </div>
-      <div className="mb-plans" role="radiogroup" aria-label="Plans">
-        {choices.map(item => <button key={item.plan} type="button" role="radio" aria-checked={item.plan === plan} className="mb-plan" onClick={() => setSelection(item.plan)}>
-          <strong>{item.plan}{item.plan === data.plan ? " · current" : item.plan === "Free" ? " · downgrade" : ""}</strong>
-          <span>{money(shownCurrency, shownPrice(item, interval))}<small> {item.plan === "Free" ? "" : INTERVAL_LABEL[interval].toLowerCase()}</small></span>
-          {intervalSaving(item.prices, interval) > 0 && <small className="mb-saving">Save {intervalSaving(item.prices, interval)}%</small>}
-        </button>)}
+      <div role="radiogroup" aria-label="Plans" onKeyDown={movePlan}>
+        <div className="mb-plans mb-goals">{first.map(planCard)}</div>
+        {others.length > 0 && <details className="mb-others" open={othersOpen} onToggle={event => setOthersOpen(event.currentTarget.open)}>
+          <summary>Other plans: {others.length > 1 ? `${others.slice(0, -1).join(", ")} and ${others.at(-1)}` : others[0]}</summary>
+          <div className="mb-plans mb-goals">{others.map(planCard)}</div>
+        </details>}
       </div>
       <h3>{plan} · {money(shownCurrency, shownPrice(entry, interval))} {plan === "Free" ? "" : INTERVAL_LABEL[interval].toLowerCase()}</h3>
       {foreign && plan !== "Free" && <p className="mb-fine">Prices are in {shownCurrency}. Payment is taken in Ghana cedis: {money(data.currency, entry.prices[interval])} for this plan{data.rate ? ` (${data.currency} ${data.rate} to ${shownCurrency} 1)` : ""}. Your bank converts it, so your statement may differ slightly.</p>}
@@ -282,8 +314,8 @@ function MembershipContent() {
 
     {waitingCard(false)}
 
-    <section className="mb-card mb-compare" aria-labelledby="mb-compare-title">
-      <h2 id="mb-compare-title">Compare plans</h2>
+    <details className="mb-card mb-compare" open={comparing} onToggle={event => setComparing(event.currentTarget.open)}>
+      <summary><h2 id="mb-compare-title">Compare plans</h2><small>Every plan side by side, row by row.</small></summary>
       <div className="mb-audience" role="group" aria-label="Show plans for">
         {(["creators", "businesses"] as Audience[]).map(option => <button key={option} type="button" className={audience === option ? "ct-button" : "ct-button ct-button-soft"} aria-pressed={audience === option} onClick={() => setAudience(option)}>{option === "creators" ? "For creators" : "For businesses"}</button>)}
       </div>
@@ -302,7 +334,7 @@ function MembershipContent() {
         </tbody>
       </table></div>
       {audience === "businesses" && data.business && <p className="mb-fine">Extra team seats {data.business.seatsCharged ? "cost" : "will cost"} {money(data.business.currency, data.business.extraSeatMinor / 100)} a month each{data.business.seatsCharged ? ". An organisation’s owner adds them in Account, under Team seats" : " once they can be bought. For now, a bigger plan gives more"}.</p>}
-    </section>
+    </details>
 
     <details className="mb-card">
       <summary>Renewals and what happens if you don’t pay</summary>
