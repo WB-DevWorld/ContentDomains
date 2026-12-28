@@ -1,4 +1,4 @@
-import { deactivatedAmong } from './deactivation.js';
+import { deactivatedAmong, refuseWhileHeld } from './deactivation.js';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
@@ -50,6 +50,7 @@ export class ContentReviewService {
       if (!offering || !['active', 'archived'].includes(offering.status)) throw new NotFoundException('Offering not found.');
       if (offering.account_id === account.accountId) throw new ForbiddenException('You cannot review your own product or service.');
       if ((await client.query(`SELECT ${BLOCKED} AS blocked`, [account.accountId, offering.account_id])).rows[0]?.blocked) throw new NotFoundException('Offering not found.');
+      await refuseWhileHeld(client, account.accountId);
       // The basis must be real: an enquiry this account sent about this offering.
       const enquiry = (await client.query<{ id: string }>(
         'SELECT id FROM enquiries WHERE offering_id=$1 AND sender_account_id=$2 ORDER BY created_at LIMIT 1', [offeringId, account.accountId])).rows[0];
@@ -79,6 +80,7 @@ export class ContentReviewService {
       const review = (await client.query<{ seller_account_id: string; status: string }>('SELECT seller_account_id,status FROM offering_reviews WHERE id=$1 FOR UPDATE', [id])).rows[0];
       if (!review || review.status !== 'visible') throw new NotFoundException('Review not found.');
       if (review.seller_account_id !== account.accountId) throw new ForbiddenException('Only the seller can reply to this review.');
+      await refuseWhileHeld(client, account.accountId);
       await enforceWriteLimit(client, account, 'review');
       await client.query('UPDATE offering_reviews SET seller_reply=$2,seller_replied_at=now(),version=version+1 WHERE id=$1', [id, text]);
       return { review: this.dto((await client.query<ReviewRow>(`${REVIEW_SELECT} WHERE r.id=$1`, [id])).rows[0]) };
@@ -158,11 +160,12 @@ export async function requireOfferingRoom(client: SqlClient, accountId: string, 
 
 /** Sellers archive offerings; they are never deleted, so their reviews stay. */
 export async function archiveOffering(client: SqlClient, accountId: string, offeringId: string, archive: boolean) {
+  // The account first: relisting counts what is active, and two at once must not both see room.
+  const owner = (await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [accountId])).rows[0];
   const found = (await client.query<{ account_id: string; status: string; kind: string }>('SELECT account_id,status,kind FROM content_offerings WHERE id=$1 FOR UPDATE', [offeringId])).rows[0];
   if (!found || found.account_id !== accountId) throw new NotFoundException('Offering not found.');
   if (archive ? found.status !== 'active' : found.status !== 'archived') throw new ConflictException(archive ? 'Only a listed product or service can be archived.' : 'Only an archived product or service can be listed again.');
   if (!archive) {
-    const owner = (await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1', [accountId])).rows[0];
     await requireOfferingRoom(client, accountId, owner?.plan ?? 'Free', found.kind);
   }
   await client.query(`UPDATE content_offerings SET status=$2,archived_at=${archive ? 'now()' : 'NULL'},version=version+1,updated_at=now() WHERE id=$1`, [offeringId, archive ? 'archived' : 'active']);

@@ -1,4 +1,5 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import type { SqlClient } from '../database.js';
 
 export function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException('A JSON object is required.');
@@ -46,4 +47,24 @@ export function parseReview(value: unknown) {
   const wordCount = articleWordCount(article);
   if (wordCount < 300) throw new BadRequestException('The reviewed article needs at least 300 useful words supported by the source. Request more detail instead of padding or inventing information.');
   return { version, transcript, article, wordCount };
+}
+
+/**
+ * Nobody lifts a decision about themselves (M-193): not on their own account, nor on one they belong
+ * to. Curated accounts are Matlao's own and are run by staff, so they are left out. The same person
+ * rule as for reviews (admin/content-reviews.ts).
+ */
+export async function refuseOwnCase(client: Pick<SqlClient, 'query'>, identityId: string, accountId: string) {
+  const yours = await client.query(
+    `SELECT 1 FROM accounts a WHERE a.id=$2 AND NOT coalesce(a.managed,false)
+       AND (EXISTS(SELECT 1 FROM identities s WHERE s.id=$1 AND s.account_id=a.id) OR EXISTS(SELECT 1 FROM account_memberships s WHERE s.identity_id=$1 AND s.account_id=a.id))`, [identityId, accountId]);
+  if (yours.rows.length) throw new ForbiddenException('This is about your own content, or an account you belong to, so another staff member has to decide it.');
+}
+
+/** Only an admin deactivates or restores the account of someone on staff (M-193). */
+export async function refuseStaffAccount(client: Pick<SqlClient, 'query'>, identityId: string, accountId: string) {
+  const admin = await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [identityId]);
+  if (admin.rows.length) return;
+  const staff = await client.query('SELECT 1 FROM identities i JOIN staff_roles r ON r.identity_id=i.id WHERE i.account_id=$1 LIMIT 1', [accountId]);
+  if (staff.rows.length) throw new ForbiddenException('This person works for Matlao, so an admin has to decide it.');
 }

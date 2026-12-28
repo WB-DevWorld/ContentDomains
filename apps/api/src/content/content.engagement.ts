@@ -1,4 +1,4 @@
-import { deactivatedAmong } from './deactivation.js';
+import { deactivatedAmong, refuseWhileHeld } from './deactivation.js';
 import { mentionsOf, saveMentions, type Mention } from './mentions.js';
 import { linkKey, postSeenSql } from './privacy.js';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
@@ -57,7 +57,8 @@ export class ContentEngagementService {
 
   async comments(idValue: unknown, query: Record<string, unknown>, viewerAccountId?: string) {
     const id = uuidInput(idValue, 'Post');
-    await this.content.requireAccessiblePost(id, viewerAccountId, true, query.key);
+    const post = await this.content.requireAccessiblePost(id, viewerAccountId, true, query.key);
+    if (viewerAccountId && viewerAccountId !== post.account_id && await this.content.isBlocked(this.db, viewerAccountId, post.account_id)) throw new NotFoundException('Post not found.');
     // A block in either direction hides that person's comments from the viewer, as it hides their posts.
     // Replies to a hidden comment stay, without naming the hidden person.
     const cursor = parseCursor(query.cursor);
@@ -116,6 +117,7 @@ export class ContentEngagementService {
         }
         return { comment: await this.readComment(client, previous.rows[0].id) };
       }
+      await refuseWhileHeld(client, account.accountId);
       await enforceWriteLimit(client, account, 'comment');
       let parentId: string | null = null;
       let depth = 1;
@@ -383,6 +385,7 @@ export class ContentEngagementService {
         [account.accountId, target],
       );
       if (!existing.rows.length) {
+        await refuseWhileHeld(client, account.accountId);
         await enforceWriteLimit(client, account, 'follow');
         const targetAccount = locked.rows.find((row) => row.id === target);
         if (targetAccount?.plan === 'Free') {
@@ -451,6 +454,7 @@ export class ContentEngagementService {
       if (!post.rows[0]) throw new NotFoundException('Post not found.');
       await this.assertUnblocked(client, account.accountId, post.rows[0].account_id);
       if (like) {
+        await refuseWhileHeld(client, account.accountId);
         await enforceWriteLimit(client, account, 'reaction');
         const added = await client.query('INSERT INTO post_likes(account_id, post_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING post_id', [account.accountId, postId]);
         const ownerId = post.rows[0].account_id;

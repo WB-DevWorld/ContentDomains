@@ -72,7 +72,7 @@ export function parseContact(value: unknown, signedIn: boolean): ContactInput {
   if (linkRaw) {
     if (linkRaw.length > 300) throw new BadRequestException('That link is too long.');
     // Only Matlao addresses: a link elsewhere is put in the message instead, never made clickable for staff.
-    if (!/^(https:\/\/([a-z0-9-]+\.)*matlao\.com)?\/[^\s]*$/i.test(linkRaw)) throw new BadRequestException('Paste a link to a Matlao page, or leave it empty.');
+    if (!/^(https:\/\/([a-z0-9-]+\.)*matlao\.com)?\/(?![\/\\])[^\s]*$/i.test(linkRaw)) throw new BadRequestException('Paste a link to a Matlao page, or leave it empty.');
     link = linkRaw;
   }
   return { topic: body.topic as Topic, message, name, email, link };

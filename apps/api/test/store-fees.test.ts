@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
-import { ShopController } from '../dist/shop/shop.controller.js';
+import { PAID_CLICKS_PER_SOURCE, ShopController } from '../dist/shop/shop.controller.js';
 import { ShopService } from '../dist/shop/shop.service.js';
 import { parseTerms, rateAmount } from '../dist/shop/store-billing.js';
 
@@ -171,6 +171,15 @@ test('pay per click: charged once per visitor and product in 30 minutes; a short
   assert.deepEqual([counted, await kept(), await balance(wigOwner.accountId)], [0, clicksBefore, start - 2500]);
   assert.deepEqual(await follow('Mozilla/5.0 (Linux; Android 10; K) Chrome/131.0.0.0 Mobile Safari/537.36'), [302, 'https://wigs.example.test/product/lace-wig/']);
   assert.deepEqual([counted, await kept(), await balance(wigOwner.accountId)], [1, clicksBefore + 1, start - 3750]);
+  // One connection costs a store a few clicks an hour, whatever browser it says it is; the rest are kept free (M-193).
+  const beforeMany = await balance(wigOwner.accountId);
+  await topUp(wigOwner.accountId, 50000);
+  process.env.AUTH_TRUST_CF_CONNECTING_IP = 'true';
+  for (let i = 0; i < 25; i++) assert.equal((await follow(`Mozilla/5.0 (Linux; Android 10; K) Chrome/${100 + i}.0.0.0 Mobile Safari/537.36`))[0], 302);
+  assert.equal(await balance(wigOwner.accountId), beforeMany + 50000 - PAID_CLICKS_PER_SOURCE * 1250);
+  delete process.env.AUTH_TRUST_CF_CONNECTING_IP;
+  assert.equal(await kept(), clicksBefore + 26);
+  await topUp(wigOwner.accountId, beforeMany - await balance(wigOwner.accountId));
   // Spend the rest; the next click is owed and the store disappears until settled.
   const clicksLeft = Math.floor((start - 3750) / 1250);
   for (let i = 0; i < clicksLeft + 1; i++) await shop.storeBilling.click({ storeKey: 'wigs', productId: 'wcs-wigs-7', priceMinor: 125000, accountId: null, visitorHash: `w${i}` });

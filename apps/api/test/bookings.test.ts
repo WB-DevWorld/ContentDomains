@@ -294,6 +294,14 @@ test('refunds: seller decline or cancel refunds; client cancel keeps the fee; no
   const reported: any = await sim.act(clients[3], noShow, { action: 'report_no_show', reason: 'Nobody was at the salon' });
   assert.equal(reported.status, 'disputed');
   await assert.rejects(sim.staffAct(clients[3], noShow, { action: 'seller_no_show' }), /staff role/);
+  // Staff never decide about their own booking (M-193).
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [clients[3].identityId]);
+  await assert.rejects(sim.staffAct(clients[3], noShow, { action: 'seller_no_show' }), /another staff member/);
+  await sql.query('DELETE FROM staff_roles WHERE identity_id=$1', [clients[3].identityId]);
+  // An account Matlao deactivated books nobody.
+  await sql.query("UPDATE accounts SET deactivated_at=now(),deactivated_by='moderation' WHERE id=$1", [clients[1].accountId]);
+  await assert.rejects(book(sim, clients[1], braids), /cannot contact other members/);
+  await sql.query('UPDATE accounts SET deactivated_at=NULL,deactivated_by=NULL WHERE id=$1', [clients[1].accountId]);
   const decided: any = await sim.staffAct(staff, noShow, { action: 'seller_no_show', note: 'Seller confirmed absence' });
   assert.equal(decided.booking.status, 'seller_no_show');
   assert.equal(decided.booking.refundStatus, 'simulated');
@@ -327,6 +335,7 @@ test('owed: bookings pause over the limit or after too long; the seller pays it 
   await assert.rejects(book(sim, clients[6], braids), /not taking new bookings right now/);
   await assert.rejects(sim.staffAdjustOwed(clients[0], salon.accountId, { amountMinor: -100, note: 'x' }), /review role|admin/i);
   await assert.rejects(sim.staffAdjustOwed(staff, salon.accountId, { amountMinor: -100 }), /Say why/);
+  await assert.rejects(sim.staffAdjustOwed(staff, staff.accountId, { amountMinor: -100, note: 'Mine' }), /another staff member/);
   await sim.staffAdjustOwed(staff, salon.accountId, { amountMinor: -15000, note: 'Goodwill for the pilot' });
   const lower: any = await sim.sellerView(salon);
   assert.equal(lower.owed.paused, false); // under the limit and recent

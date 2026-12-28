@@ -409,7 +409,13 @@ item; sending again updates the reason and reopens it. Staff see open reasons
 in GET /admin/moderation; acting on the item or closing the report tells each
 reporter that it was reviewed (notification kind report_reviewed).
 POST or DELETE /accounts/:id/block controls new contact without erasing
-participants' existing enquiry records.
+participants' existing enquiry records. Comments follow a block with the post's owner too (M-193).
+While staff keep an account deactivated it cannot follow, like, comment, message, review, book
+or share a file (403, M-193); an account its own member deactivated is not held back. For their own
+account, or one they belong to, staff cannot use `/admin/moderation`, review or remove a post, review an attached
+service, moderate a review of their service, decide a report or an appeal, decide or mark as refunded a booking,
+or correct a wallet or a seller's balance; and only an admin
+deactivates or restores the account of someone on staff (403, M-193).
 GET /me/export returns the member's own data as JSON (M-063): account, collections,
 posts (with private notes), media list, comments, likes, saved, following (names),
 followerCount, blocked, offerings, enquiryMessages, reports, notifications, and
@@ -420,7 +426,9 @@ It also carries (EA-054) bookings {asClient (with the member's own note), asSell
 bookings, the seller's side only, no client note or identity), payout (business name, kind,
 bank, last four digits; no booking-link key), team, clientsAtOnce, hours, daysOff, owedToMatlao (ledger), owedPayments},
 adSponsorships the member paid for, and intelligence {subscription, invoices (as issued,
-no payment links)}. M-178 adds the member's own `whatsappNumber` and each shop order's `contactWhatsapp`.
+no payment links)}. M-193 adds draft, membership {subscription, invoices, extraSeats, pilotOffer}, walletTopUps,
+promotionPayments, storeCharges, bag, conversations, servicesOnPosts, sharedWith (names the member chose),
+placesSuggested, notificationSettings, devicesNotified, featured and inviteLinkKey. M-178 adds the member's own `whatsappNumber` and each shop order's `contactWhatsapp`.
 GET /me/whatsapp and PUT /me/whatsapp {number|null} (M-178) read and save the signed-in account's private
 WhatsApp number; a number written the Ghana way (024…) is kept as 233…. A number
 without + or 00 must be Ghanaian (400 otherwise). A viewer of an organisation gets 403, and a download
@@ -465,7 +473,7 @@ pending requests, oldest first; POST /admin/content-reviews/:id/decide with
 audited. "changed" returns the content to its state before the decision (a post that was
 still processing goes to staff review). putBack is false when it changed or was deleted
 since, the account was deleted, or a post's files or collection are gone. Services stay off a post that is put back.
-403 for a request about the staff member's own content or an account they belong to (`yours` in the list); 409 for
+403 for a request about the staff member's own content, a review of their service or an account they belong to (`yours` in the list); 409 for
 "changed" while a later decision on the same content waits for an answer or can still be asked about (`later` in the list).
 GET /admin/summary (staff only, M-101) returns counts of work waiting for a staff
 decision, never content: {review:{posts,reports,places,articles,services,appeals,total},
@@ -1175,7 +1183,7 @@ The Help page form and Admin > Contact (migration 0100). Topics: `not_working`, 
 | Route | Who | Answer |
 | --- | --- | --- |
 | `GET /api/contact/topics` | Anyone | `{topics: [{key,label}], messageMin, messageMax}`. |
-| `POST /api/contact` | Anyone (members send the CSRF token) | Body `{topic, message, name?, email?, link?}`. `message` 10 to 4,000 characters; a visitor must give `email`; `link` only a Matlao address (`/…` or `https://…matlao.com/…`). 201 `{reference, answerIn: "matlao" \| "email"}`. 400 with a reason, 429 past 6 an hour per address. |
+| `POST /api/contact` | Anyone (members send the CSRF token) | Body `{topic, message, name?, email?, link?}`. `message` 10 to 4,000 characters; a visitor must give `email`; `link` only a Matlao address (`/…`, never `//…`, or `https://…matlao.com/…`). 201 `{reference, answerIn: "matlao" \| "email"}`. 400 with a reason, 429 past 6 an hour per address. |
 | `GET /api/contact/mine` | Signed in | The account's last 20 messages: `{items: [{reference, topic, topicLabel, message, link, status, reply, sentAt, answeredAt}]}`. |
 | `GET /api/admin/contact?status=open\|answered\|closed\|all&sort=plan\|date&who=all\|first\|returning&offset=` | Admin or moderator (recent sign-in) | 50 a page. `sort=plan` (default): Ultra first down to Free, visitors last; every sort is oldest first within its group. `who=first`: the sender's first message (by account, or by email for visitors); `returning`: has written before. `next` is the next offset or null; each item has `firstMessage`; `counts` per status, each item with `id`, `name`, `email` (the visitor's, or the member's sign-in email), `member` (`id`, `displayName`, `handle`, `plan`, `kind`, `country`, `joinedAt`, `deactivated`, `posts`, `messages` sent so far), `handledBy`, and the fields above. `mailReady` says whether Matlao can email; each item's `answerEmail` is `sent`, `waiting`, `failed` (five tries) or null. |
 | `PUT /api/admin/contact/:id` | Admin or moderator (CSRF token) | Body `{status, reply?}`. `answered` needs a reply; a new reply to a member is sent to Activity > Updates (`notified`). `open` reopens. Audited as `admin.contact_message`. A new reply to a visitor is emailed by the worker within about a minute when mail is set up (`emailed`; M-146); reopening or closing first cancels it. |
@@ -1296,7 +1304,7 @@ Only while `MATLAO_SIGNUP_MODE=invite`. Existing members sign in as before.
 - `GET /api/invites/from/:token` (public) → `{ inviterName }` for an unused member invite code or a member key, otherwise null (M-090).
 - `GET /api/admin/invite-settings` (admin) → `{ inviteOnly, perMonth, fromAdmin: { inviteOnly, perMonth }, updatedAt, waitlist: { autoInvite, minHours, maxHours }, mailReady, mailCheckedAt }`; `PUT /api/admin/invite-settings` `{ inviteOnly: boolean, perMonth: 0–50, period?: 'day'|'week'|'month'|'year', waitlist?: { autoInvite: boolean, minHours: 0–8760, maxHours: 0–8760, minUnit?, maxUnit? } }` (M-106: `perMonth` counts per `period`; units are hour/day/week/month/year and only shape the display) (admin, recent password check, audited). Overrides `MATLAO_SIGNUP_MODE` / `MATLAO_INVITES_PER_MEMBER` (M-090).
 - `GET /api/admin/referrals?days=7|30|90|365` (admin) → sign-ups by source, inviters, campaigns and the latest sign-ups (M-090).
-- `POST /api/waitlist` (public) `{ email }` → 202 `{ listed: true }`, the same answer whether or not the email was already listed; 400 for a malformed email; 429 when more than 500 people joined in the last hour, or when the caller has used up the sign-in budget it shares with `/api/auth/login` and `/api/auth/signup`.
+- `POST /api/waitlist` (public) `{ email }` → 202 `{ listed: true }`, the same answer whether or not the email was already listed; 400 for a malformed email; 429 when more than 500 people joined in the last hour, or when one connection sends more than 60 in an hour (M-193; joining has a budget of its own, apart from signing in). `name+anything@` joins as the same mailbox as `name@`.
 - `GET /api/admin/waitlist` (admin role) lists entries with any code made for them; `POST /api/admin/waitlist/:id/invite` (admin, CSRF) makes one code for an entry, or returns the one already made. With M-104, entries list `dueAt`, `sentAt` and `issue`; the worker emails each person's code at their random due time when `waitlist.autoInvite` is on and the worker has mail settings. `POST /api/admin/waitlist/:id/send-now` (admin, CSRF) moves an unsent invite to now (400 when already sent). **Make code** still lets an admin send a code themselves.
 
 ## Public media addresses (M-118)

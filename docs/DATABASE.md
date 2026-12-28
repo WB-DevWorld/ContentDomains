@@ -61,17 +61,17 @@ In the containers, the API and worker check their own rights when they start and
 2. **Only add.** The previous version of the app must still work on the new structure, because a failed release puts the app back but not the database. To remove a column, stop using it in one release and drop it in a later one.
 3. **Take the next free number from whoever coordinates the work.** Numbers have gaps (for example nothing between 0080 and 0090) because they were reserved for parallel work. Files run in name order.
 4. **A new function needs a named grant** in `ops/migrate-and-grant.mjs`. Forgetting this broke lists on staging once ([L-03](retrospective/LESSONS_LEARNED.md#l-03)).
-5. **A new table with personal data joins the download and the deletion** in `apps/api/src/content/account-data.ts`, in the same change ([L-16](retrospective/LESSONS_LEARNED.md#l-16)). Any new text column is erased in `apps/api/src/content/erase-text.ts` or listed as kept, with the reason, in `apps/api/test/erase-text.test.ts`; that test fails otherwise (M-177).
+5. **A new table with personal data joins the download and the deletion** in `apps/api/src/content/account-data.ts`, in the same change ([L-16](retrospective/LESSONS_LEARNED.md#l-16)). `account-data.test.ts` fails for a table that names an account and is neither in the download nor listed with a reason (M-193). Any new text column is erased in `apps/api/src/content/erase-text.ts` or listed as kept, with the reason, in `apps/api/test/erase-text.test.ts`; that test fails otherwise (M-177).
 6. **A new way to remove or hide something joins `removal_log`** (a trigger as in 0125 or 0126, and `apps/api/src/removals.ts` or `removals-hidden.ts`), or a restored backup brings it back.
 7. **New money columns hold the smallest unit** (pesewas) as whole numbers, named `*_minor`, with the currency beside them. Promote and ads count in millionths (`*_micros`), because the price of one view is not a whole number of pesewas (GHS 0.025 is 2.5). Plan and data-plan invoices and the shop's orders and refunds hold decimal amounts (`numeric(12,2)`). Never mix the three in one sum.
 8. **Repeating a request must be safe.** Writes that people can send twice carry a request id with a unique rule.
-9. **Think about size.** No list without a limit, and an index for each new way of searching. Migrations are not yet checked for long locks ([TD-15](retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#delivery-and-running)).
+9. **Think about size.** No list without a limit, and an index for each new way of searching. A migration keeps its locks until its file is finished, so [scripts/check-migrations.mjs](../scripts/check-migrations.mjs) refuses a new one that builds an index on, rewrites or checks a table that already holds rows (M-194). Choose a lighter way, or say at the statement why it is quick: `-- lock-ok: <reason>`. While it runs, a migration waits 5 seconds at most for a table in use, lets everyone pass, and tries again up to 12 times before the release goes back.
 10. Migrations, `database.ts` and `ops/` are owner paths: they wait for the owner's yes ([DELIVERY.md](DELIVERY.md#what-waits-for-the-owner)).
 11. Run `node scripts/docs/generate-reference.mjs` so the table list follows.
 
 ## How it is tested
 
-- Most tests build the database in memory with pglite, from the same migrations. It runs as an administrator, so it cannot find missing rights.
+- Most tests build the database in memory with pglite, from the same migrations. It stays at version 0.3, which is PostgreSQL 17 like the servers; 0.6 is PostgreSQL 19 (M-194). It runs as an administrator, so it cannot find missing rights.
 - CI then uses a real PostgreSQL 17: it creates the three logins, runs the migrations twice, checks the rights and runs [scripts/database-acceptance.mjs](../scripts/database-acceptance.mjs) as `matlao_runtime`.
 - **Production's dry run does not run migrations.** It checks the commit, its images and its settings ([scripts/deploy-production.sh](../scripts/deploy-production.sh)). Before a release with new migrations, run them on a restored copy of a recent backup and record the result.
 

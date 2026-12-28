@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loginBudgets, CLIENT_LOGIN_LIMIT, GLOBAL_LOGIN_LIMIT, SOCKET_LOGIN_LIMIT } from '../dist/auth/login-budget.js';
+import { addressGroup } from '../dist/content/client-address.js';
 import { readAuthConfig } from '../dist/auth/auth.config.js';
 
 const proxy = { remoteAddress: '172.18.0.5' };
@@ -20,6 +21,19 @@ test('trusted Cloudflare addresses give each visitor a separate budget, with a s
   assert.equal(first[1].key, second[1].key);
   assert.equal(first[1].limit, GLOBAL_LOGIN_LIMIT);
   assert.notEqual(loginBudgets({ headers: { 'cf-connecting-ip': '203.0.113.7' }, socket: proxy }, true, 2)[0].key, first[0].key);
+});
+
+test('one IPv6 connection is one visitor, and the waitlist counts apart from sign-in', () => {
+  assert.equal(addressGroup('2001:DB8:1:2:aaaa::1'), addressGroup('2001:db8:1:2::ffff'));
+  assert.notEqual(addressGroup('2001:db8:1:2::1'), addressGroup('2001:db8:1:3::1'));
+  assert.equal(addressGroup('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(addressGroup('fe80::1%eth0'), 'fe80:0:0:0::/64');
+  assert.equal(addressGroup('::ffff:203.0.113.7'), '203.0.113.7');
+  for (const same of ['203.0.113.7', 'unknown', '']) assert.equal(addressGroup(same), same);
+  const from = (address: string, purpose?: 'waitlist') => loginBudgets({ headers: { 'cf-connecting-ip': address }, socket: proxy }, true, 1, purpose);
+  assert.equal(from('2001:db8:1:2::1')[0].key, from('2001:db8:1:2:3:4:5:6')[0].key);
+  assert.notEqual(from('203.0.113.7')[0].key, from('203.0.113.7', 'waitlist')[0].key);
+  assert.notEqual(from('203.0.113.7')[1].key, from('203.0.113.7', 'waitlist')[1].key);
 });
 
 test('a missing, repeated or malformed address falls back to the socket budget', () => {

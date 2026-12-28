@@ -8,6 +8,8 @@ import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { BookingService } from '../dist/bookings/booking.service.js';
 import { AccountDataService, purgeDueAccounts } from '../dist/content/account-data.js';
+import { ContentEngagementService } from '../dist/content/content.engagement.js';
+import { ContentReviewService } from '../dist/content/content.reviews.js';
 import { lookName } from '../dist/content/asks.js';
 
 // M-173: "Ask for this look", and home visits on a service.
@@ -144,4 +146,38 @@ test('the download holds the setting; deleting the account closes it and takes t
   assert.deepEqual(await content.whatsapp(leaving), { number: null });
   const kept = JSON.stringify(await content.getEnquiry(asker, enquiry.id));
   assert.ok(!kept.includes(caption) && !kept.includes('Leaving Maker'), kept);
+});
+
+test('an account Matlao deactivated reaches nobody, and an owner who paused their own still can (M-193)', async () => {
+  const engagement = new ContentEngagementService(database as any, content);
+  const reviews = new ContentReviewService(database as any);
+  const open = (await ask({ postId: look })).enquiry.id;
+  const about = (await ask({ offeringId: service })).enquiry.id;
+  const before = (await sql.query('SELECT count(*)::int AS n FROM notifications WHERE account_id=$1', [maker.accountId])).rows[0].n;
+  const tries = () => [
+    ask({ postId: look }), content.replyToEnquiry(asker, open, { clientRequestId: randomUUID(), message: 'Hello?' }),
+    engagement.createComment(asker, look, { clientRequestId: randomUUID(), message: 'Hello' }),
+    engagement.setLike(asker, look, true), engagement.setFollow(asker, maker.accountId, true), reviews.writeReview(asker, service, { rating: 1, body: 'Bad' }),
+  ];
+  await sql.query("UPDATE accounts SET deactivated_at=now(),deactivated_by='moderation',deactivation_reason='Scam' WHERE id=$1", [asker.accountId]);
+  for (const outcome of await Promise.allSettled(tries())) assert.match(String((outcome as any).reason?.message), /cannot contact other members/);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM notifications WHERE account_id=$1', [maker.accountId])).rows[0].n, before);
+  // Taking a like or follow back still works, and so does reading.
+  await engagement.setLike(asker, look, false);
+  await engagement.setFollow(asker, maker.accountId, false);
+  assert.ok((await content.getEnquiry(asker, about) as any).enquiry);
+  await sql.query("UPDATE accounts SET deactivated_by='owner',deactivation_reason=NULL WHERE id=$1", [asker.accountId]);
+  for (const outcome of await Promise.allSettled(tries())) assert.equal(outcome.status, 'fulfilled', String((outcome as any).reason?.message));
+  await sql.query('UPDATE accounts SET deactivated_at=NULL,deactivated_by=NULL WHERE id=$1', [asker.accountId]);
+});
+
+test('someone the owner blocked can no longer read the comments of a post once shared with them', async () => {
+  const engagement = new ContentEngagementService(database as any, content);
+  const shared = await post(maker, 'For a few people');
+  await sql.query("UPDATE posts SET visibility='person' WHERE id=$1", [shared]);
+  await sql.query('INSERT INTO post_shares(post_id,account_id) VALUES($1,$2)', [shared, asker.accountId]);
+  assert.ok((await engagement.comments(shared, {}, asker.accountId)).items);
+  await engagement.block(maker, asker.accountId);
+  await assert.rejects(engagement.comments(shared, {}, asker.accountId), /not found/);
+  await engagement.block(maker, asker.accountId, true);
 });

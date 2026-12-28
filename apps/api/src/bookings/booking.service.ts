@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
+import { refuseOwnCase } from '../admin/admin.policy.js';
+import { refuseWhileHeld } from '../content/deactivation.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
 import type { BillingService } from '../billing/billing.service.js';
 import { billingMode, type Fetcher } from '../billing/woocommerce.js';
@@ -515,6 +517,7 @@ export class BookingService {
       if (!fees || !fees.enabled) throw new ConflictException('This service is not taking bookings. Send an enquiry instead.');
       const feeBps = mode === 'home' ? fees.home_fee_bps : fees.salon_fee_bps;
       if (!feeBps) throw new BadRequestException(mode === 'home' ? 'This service is not offered at home.' : 'This service is not offered at the salon.');
+      await refuseWhileHeld(client, account.accountId);
       const blocked = await client.query(`SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2) OR (blocker_account_id=$2 AND blocked_account_id=$1)`, [account.accountId, offering.account_id]);
       if (blocked.rows.length) throw new ForbiddenException('You cannot book with this account.');
       const endsAt = startsAt + (offering.duration_minutes ?? DEFAULT_BOOKING_MINUTES) * 60_000;
@@ -918,6 +921,7 @@ export class BookingService {
     const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
     if (amount === null) throw new BadRequestException('Give the change in pesewas: positive adds to what the seller owes, negative reduces it.');
     if (!note) throw new BadRequestException('Say why the balance changes.');
+    await refuseOwnCase(this.db, account.identityId, sellerId);
     const { settings } = await loadBookingSettings(this.db);
     await this.db.query(`INSERT INTO booking_seller_ledger(id,seller_account_id,kind,amount_minor,currency,note,actor_identity_id) VALUES($1,$2,'adjusted',$3,$4,$5,$6)`,
       [randomUUID(), sellerId, amount, settings.currency, note, account.identityId]);
@@ -1370,6 +1374,10 @@ export class BookingService {
     await requireDuty(this.db, account.identityId, action === 'mark_refunded' ? 'bookings.mark-refunded'
       : action === 'check_payment' || action === 'retry_refund' ? 'bookings.refunds' : 'bookings.decide');
     const row = await this.row(id);
+    // Asking Paystack again decides nothing; every other step does.
+    if (action !== 'check_payment' && action !== 'retry_refund') {
+      for (const side of [row.client_account_id, row.seller_account_id]) if (side) await refuseOwnCase(this.db, account.identityId, side);
+    }
     if (action === 'check_payment') {
       if (!row.paid_at && row.paystack_reference) await this.reconcile(row).catch(() => 'unavailable');
       else if (row.refund_status === 'requested' || row.refund_status === 'requesting') await this.reconcileRefund(row).catch(() => 'unavailable');
