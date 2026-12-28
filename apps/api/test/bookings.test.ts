@@ -1233,6 +1233,27 @@ test('agreeing on a time confirms a booking the seller had not answered, and the
   clock += 24 * HOUR + 1000;
   await live.tick();
   assert.equal((await row(plain)).status, 'declined');
+
+  // A client whose suggestion lapses first is told that the booked time is not confirmed, with the true deadline.
+  await setSettings({ moveAnswerHours: 6 });
+  for (const sellerAsked of [false, true]) {
+    const open = await paid(clients[5], sellerAsked ? '2027-08-09T12:00:00.000Z' : '2027-08-09T10:00:00.000Z');
+    const until = clock + (sellerAsked ? 30 : 24) * HOUR;
+    if (sellerAsked) await answer(clients[5], open, (await suggest(seller, open, '2027-08-10T12:00:00.000Z')).move.id, 'decline');
+    const { move: unanswered } = await suggest(clients[5], open, '2027-08-10T14:00:00.000Z');
+    assert.deepEqual([Date.parse(unanswered.expiresAt), Date.parse(unanswered.confirmBy)], [clock + 6 * HOUR, until]);
+    clock += 6 * HOUR + 1000;
+    await live.tick();
+    const told = (await moveNotices(open)).at(-1);
+    assert.equal(told.title, 'New time not answered');
+    const day = new Date(until);
+    assert.ok(told.body.includes(`The seller still has to confirm it by ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day.getUTCDay()]} ${day.getUTCDate()} `) && told.body.includes(`at ${day.toISOString().slice(11, 16)}. Otherwise you get the whole fee back.`), told.body);
+    assert.equal((await row(open)).status, 'requested');
+    clock = until + 1000;
+    await live.tick();
+    assert.equal((await row(open)).status, 'declined');
+  }
+  await setSettings({});
 });
 
 test('the next free time is never the booked one, a block stops suggestions, and the export has the changes (M-200)', async () => {
@@ -1259,6 +1280,8 @@ test('the next free time is never the booked one, a block stops suggestions, and
   assert.deepEqual((await exported(seller)).map((m: any) => [m.suggestedBy, m.status]), [['the other side', 'accepted']]);
   await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [seller.accountId, clients[0].accountId]);
   await assert.rejects(suggest(clients[0], id, '2027-08-07T10:00:00.000Z'), /cannot suggest/);
+  await assert.rejects(sim.moveCheck(clients[0], id, '2027-08-07T10:00:00.000Z'), /cannot suggest/);
+  assert.equal(((await sim.mine(clients[0])) as any).asClient.find((b: any) => b.id === id).canMove, false);
   await sql.query('DELETE FROM account_blocks');
 });
 

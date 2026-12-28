@@ -703,6 +703,7 @@ export class BookingService {
   /** Whether another time is free for a booking, before it is suggested. */
   async moveCheck(account: ActingAccount, idValue: unknown, startsValue: unknown) {
     const { row, side } = await this.party(account, idValue);
+    await this.moves.refuseBlocked(this.db, row);
     const { settings } = await loadBookingSettings(this.db);
     return this.moveSlot(this.db, row, side, this.moves.newTime(row, startsValue, settings), settings);
   }

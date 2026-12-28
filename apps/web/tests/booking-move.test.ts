@@ -27,7 +27,7 @@ test("while the seller has not confirmed, nobody is told that the booked time is
   assert.match(text(false, "client"), /If you keep OLD, the seller still has to confirm it by LATEST, or you get the whole fee back/);
   assert.match(text(true, "client"), /The seller still has to confirm/);
   assert.match(text(true, "seller"), /You still have to confirm.*LATEST.*the client gets/);
-  assert.match(text(false, "seller"), /Either answer confirms the booking\. Without one by LATEST, it is declined/);
+  assert.match(text(false, "seller"), /Accept by END, or confirm the booked time, OLD, by LATEST\. Otherwise the booking is declined/);
 });
 
 test("a client is told which fee is lost before a paid booking is cancelled", () => {

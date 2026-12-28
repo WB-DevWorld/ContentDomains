@@ -71,7 +71,7 @@ export function moveText(move: BookingMoveInfo, other: string, booked: string, w
       ? { title: `You suggested ${when(move.startsAt)}`, body: `${other} can accept until ${when(move.expiresAt)}. The new time isn’t held. ${confirm}, by ${when(move.confirmBy)} if the new one isn’t accepted, or ${refund}.` }
       : { title: `${other} suggests ${when(move.startsAt)}`, body: role === "client"
         ? `Accept by ${when(move.expiresAt)} and the booking is confirmed for that time. If you keep ${booked}, the seller still has to confirm it by ${when(move.confirmBy)}, or ${refund}.`
-        : `Either answer confirms the booking. Without one by ${when(move.confirmBy)}, it is declined and ${refund}.` };
+        : `Accept by ${when(move.expiresAt)}, or confirm the booked time, ${booked}, by ${when(move.confirmBy)}. Otherwise the booking is declined and ${refund}.` };
   }
   return move.mine
     ? { title: `You suggested ${when(move.startsAt)}`, body: `${other} can accept until ${when(move.expiresAt)}. Until then your booking stays on ${booked}. The new time isn’t held for you.` }

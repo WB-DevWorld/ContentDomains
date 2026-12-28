@@ -80,8 +80,7 @@ export class BookingMoves {
       if (!this.mayMove(booking, moves, side, settings)) {
         throw new ConflictException(settings.movesPerSide ? `You have suggested a new time ${settings.movesPerSide} ${settings.movesPerSide === 1 ? 'time' : 'times'} for this booking, which is the most.` : 'Moving bookings is switched off for now.');
       }
-      const blocked = await client.query('SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2) OR (blocker_account_id=$2 AND blocked_account_id=$1)', [booking.client_account_id, booking.seller_account_id]);
-      if (blocked.rows.length) throw new ForbiddenException('You cannot suggest another time to this account.');
+      await this.refuseBlocked(client, booking);
       const requested = booking.status === 'requested';
       const deadline = requested ? confirmBy(booking, [...moves, { asked_by: side }], settings) : Infinity;
       // Before the seller has confirmed, the client answers in time to leave the seller half an answer time to confirm after all.
@@ -93,9 +92,10 @@ export class BookingMoves {
       const expiresAt = Math.min(this.now() + settings.moveAnswerHours * HOUR, startsAt, time(booking.starts_at), answerBy);
       await client.query(`INSERT INTO booking_moves(id,booking_id,asked_by,from_starts_at,starts_at,ends_at,expires_at,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
         [id, bookingId, side, iso(booking.starts_at), new Date(startsAt).toISOString(), slot.endsAt, new Date(expiresAt).toISOString(), this.at()]);
+      const by = await this.times.when(client, booking, new Date(expiresAt));
       const [now, then] = [await this.times.when(client, booking, booking.starts_at), await this.times.when(client, booking, new Date(startsAt))];
       await this.tell(client, booking, otherSide(side), id, 'asked', 'New time suggested',
-        `The ${side} suggests moving ${booking.offering_snapshot.name} from ${now} to ${then}. ${requested ? side === 'seller' ? `If you keep the booked time, the seller still has to confirm it by ${await this.times.when(client, booking, new Date(deadline))}. Otherwise you get the whole fee back.` : 'Accepting confirms the booking. You can also confirm the booked time, or decline.' : 'It stays at the booked time unless you accept.'}`);
+        `The ${side} suggests moving ${booking.offering_snapshot.name} from ${now} to ${then}. ${requested ? side === 'seller' ? `Accept by ${by}. If you keep the booked time, the seller still has to confirm it by ${await this.times.when(client, booking, new Date(deadline))}. Otherwise you get the whole fee back.` : `Accept by ${by}, or confirm the booked time by ${await this.times.when(client, booking, new Date(deadline))}. Otherwise the client gets the fee back.` : `It stays at the booked time unless you accept by ${by}.`}`);
       await this.times.audit(client, account, 'booking.move_suggested', bookingId, { side, move: id });
     });
   }
@@ -123,7 +123,7 @@ export class BookingMoves {
       if (status === 'accepted') {
         await this.tell(client, booking, move.asked_by, moveId, status, 'New time accepted', `${name} is now on ${await this.times.when(client, booking, move.starts_at)}, and confirmed. The booking fee stays the same.`);
       } else if (status === 'declined') {
-        await this.tell(client, booking, move.asked_by, moveId, status, 'New time not accepted', `${name} ${confirms ? 'is confirmed for' : 'stays on'} ${await this.times.when(client, booking, booking.starts_at)}.${await this.stillToConfirm(client, booking, confirms, settings)}`);
+        await this.tell(client, booking, move.asked_by, moveId, status, 'New time not accepted', `${name} ${confirms ? 'is confirmed for' : 'stays on'} ${await this.times.when(client, booking, booking.starts_at)}.${confirms ? '' : await this.stillToConfirm(client, booking, move.asked_by, settings)}`);
       }
       await this.times.audit(client, account, `booking.move_${status}`, bookingId, { side, move: moveId });
     }).catch((error: unknown) => {
@@ -142,10 +142,23 @@ export class BookingMoves {
       [booking.id, iso(move.starts_at), iso(move.ends_at), capacity.people, capacity.team, capacity.clients]);
   }
 
-  /** For the seller of a booking they have not confirmed: until when they can. */
-  private async stillToConfirm(client: Query, booking: MoveBooking, confirmed: boolean, settings: BookingSettings): Promise<string> {
-    if (booking.status !== 'requested' || confirmed) return '';
-    return ` Confirm it by ${await this.times.when(client, booking, new Date(confirmBy(booking, [{ asked_by: 'seller' }], settings)))}, or the client gets the fee back.`;
+  /** On a booking the seller has not confirmed: until when they can, said to either side. */
+  private async stillToConfirm(client: Query, booking: MoveBooking, to: Side, settings: BookingSettings): Promise<string> {
+    if (booking.status !== 'requested') return '';
+    const moves = (await client.query<MoveRow>('SELECT * FROM booking_moves WHERE booking_id=$1', [booking.id])).rows;
+    const by = await this.times.when(client, booking, new Date(confirmBy(booking, moves, settings)));
+    return to === 'seller' ? ` Confirm it by ${by}, or the client gets the fee back.` : ` The seller still has to confirm it by ${by}. Otherwise you get the whole fee back.`;
+  }
+
+  async refuseBlocked(client: Query, booking: MoveBooking): Promise<void> {
+    if ((await this.blocked(client, [booking])).size) throw new ForbiddenException('You cannot suggest another time to this account.');
+  }
+
+  /** The bookings between two accounts of which one has blocked the other. */
+  private async blocked(client: Query, bookings: MoveBooking[]): Promise<Set<string>> {
+    const found = await client.query<{ id: string }>(`SELECT b.id FROM bookings b WHERE b.id = ANY($1::uuid[]) AND EXISTS (SELECT 1 FROM account_blocks k
+      WHERE (k.blocker_account_id=b.client_account_id AND k.blocked_account_id=b.seller_account_id) OR (k.blocker_account_id=b.seller_account_id AND k.blocked_account_id=b.client_account_id))`, [bookings.map((b) => b.id)]);
+    return new Set(found.rows.map((row) => row.id));
   }
 
   /** Worker: closes suggestions nobody answered and tells the side that asked. */
@@ -156,7 +169,7 @@ export class BookingMoves {
         const move = (await client.query<MoveRow>("UPDATE booking_moves SET status='lapsed' WHERE id=$1 AND status='open' RETURNING *", [id])).rows[0];
         const booking = move && (await client.query<MoveBooking>('SELECT * FROM bookings WHERE id=$1', [move.booking_id])).rows[0];
         if (!booking || !live(booking) || time(booking.starts_at) <= this.now()) return;
-        await this.tell(client, booking, move.asked_by, id, 'lapsed', 'New time not answered', `${booking.offering_snapshot.name} stays on ${await this.times.when(client, booking, booking.starts_at)}.${move.asked_by === 'seller' ? await this.stillToConfirm(client, booking, false, settings) : ''}`);
+        await this.tell(client, booking, move.asked_by, id, 'lapsed', 'New time not answered', `${booking.offering_snapshot.name} stays on ${await this.times.when(client, booking, booking.starts_at)}.${await this.stillToConfirm(client, booking, move.asked_by, settings)}`);
       });
     }
     return due.rows.length;
@@ -164,7 +177,11 @@ export class BookingMoves {
 
   /** The move part of each booking's card, for the side looking at it. One read for the whole list. */
   async views(bookings: MoveBooking[], accountId: string, settings: BookingSettings): Promise<Map<string, MoveView>> {
-    const all = bookings.length ? (await this.db.query<MoveRow>('SELECT * FROM booking_moves WHERE booking_id = ANY($1::uuid[]) ORDER BY created_at', [bookings.map((b) => b.id)])).rows : [];
+    if (!bookings.length) return new Map();
+    const [all, blocked] = await Promise.all([
+      this.db.query<MoveRow>('SELECT * FROM booking_moves WHERE booking_id = ANY($1::uuid[]) ORDER BY created_at', [bookings.map((b) => b.id)]).then((found) => found.rows),
+      this.blocked(this.db, bookings),
+    ]);
     return new Map(bookings.map((booking) => {
       const side: Side = booking.seller_account_id === accountId ? 'seller' : 'client';
       const moves = all.filter((move) => move.booking_id === booking.id);
@@ -172,7 +189,7 @@ export class BookingMoves {
       const last = moves.filter((move) => move.status === 'accepted').sort((a, b) => time(a.answered_at!) - time(b.answered_at!)).pop();
       return [booking.id, {
         move: open ? { id: open.id, mine: open.asked_by === side, startsAt: iso(open.starts_at), expiresAt: iso(open.expires_at), confirmBy: booking.status === 'requested' ? new Date(confirmBy(booking, moves, settings)).toISOString() : null } : null,
-        canMove: !open && this.mayMove(booking, moves, side, settings),
+        canMove: !open && !blocked.has(booking.id) && this.mayMove(booking, moves, side, settings),
         moved: last ? { from: iso(last.from_starts_at), at: iso(last.answered_at!) } : null,
       }];
     }));
