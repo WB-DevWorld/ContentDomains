@@ -2572,3 +2572,25 @@ The owner asked for everything that does not need them to be finished. These are
 - **Tabs.** Shared lists carry one mark for the browser, and each tab one for its own forms, so every tab clears its own when it hears of the change.
 - **The mark names nobody:** a random number with a short sum over it and the member's id. No name, email or id is stored for this.
 - **Limits.** Put-away lists stay in the browser's storage until a member signs in, and can be found with browser tools. A person who signs in to a second account of their own without signing out starts there with empty lists.
+
+### M-184 addendum · 28 December 2026 · What stands at purchasing when an answer is lost, and a number only a person can read
+
+**Authority:** the points that the independent review of PR 336 left open before the two purchasing settings may be filled in. The choices are the agent's and open to change. No migration. Takes the place of "A first number ... is repeated" and of "Known limit" in the addendum of 26 December.
+
+- **What the door really does.** Its own code (`cetech_commerce_bridge`) could not be read in this session. That team's journeys call the real door over HTTP, and those were read: `sites/journeys/journeys.py` in CETECH-ERPNext at `c2555f0`. The same numbers sent again while the goods are on a draft answer "received" and change nothing. New numbers after the order answer `changed: false, why: ordered`, without a number. Quantity 0 answers "changed", then "finished"; for a reference it does not have it answers 417. `statuses` leaves out what it does not have. **Not shown there:** the same numbers sent again after the order, and whether a repeat can be refused for another reason.
+- **A first number is never repeated once `statuses` shows its line.** Nothing else was ever sent under that reference, so it is what stands. A lower number is then sent as any change, and a line deleted there is seen as deleted. Before, a first number refused for ever kept a lower one from being sent, and one that was deleted there kept the alert going.
+- **When the number is uncertain, nothing more is bought.** A change arrives, its answer is lost, the repeat is refused, and the buyer orders: only ERPNext knows how many. Matlao kept its earlier number and could buy the rest twice. Now the line is marked (`customers` is 0), nothing more of that thing is ordered, and staff see "Ordered, number not certain" with the reference and type the number that ERPNext shows (`POST /api/admin/shop/requests/ordered`, on the audit trail). Until the other team says otherwise, "ordered" as the answer to a repeat counts as uncertain too: a needless look costs a minute, a wrong number costs goods.
+- **An alert ends when nothing is left to do.** Closing or deleting the line in ERPNext ends it in the next round, not after the hour. If nobody waits for an uncertain line, nobody is asked; the goods are freed when they come.
+- **Staff see what needs them.** A line deleted at purchasing now counts as waiting for an answer, as a closed one does. A refusal no longer reads "Nothing to do".
+- **Found by the random runs and repaired:** Matlao took a line back itself, that answer was lost, and "closed" was then read as purchasing's no. Somebody who asked again was never sent.
+- **Considered and not chosen:** a new reference for every change of number. It needs no question to anybody, but every new member would leave a closed request in ERPNext. A column for the uncertain number was not needed.
+- **Asked of the ERPNext team,** which would make the typing unnecessary: that `statuses` and the answer "ordered" name the `quantity` and `customers` that stand.
+- **Evidence.** `apps/api/test/purchasing.test.ts`: 39 tests, with 60 random runs of refusals, lost answers, deletions, closings, orders and withdrawals; 4,000 more by hand, with both possible answers to a repeat after the order. All against a stand-in. Nothing was sent to a real door.
+
+### M-151 addendum · 28 December 2026 · A day the shop opens has delivery
+
+**Authority:** the owner's decision as the ERPNext team reported it to all shops (Delivery Engine issue 285, 26 December): the shop's staff can open a day, and an opened day has delivery, on a Sunday too. Medusa answered there how it will send it.
+
+- **Decision.** Matlao reads `metadata.cetech_delivery.open`, in the form of `closed`. An opened day wins over the closed weekdays and over the list of closed days, and the line "No deliveries on ..." never names it.
+- **Not sent means no such day,** as today: Medusa builds its side after the shops' opening. A list that is sent but cannot be read names no day at all, because the promise could be wrong.
+- **Not covered:** days that differ by country, and Medusa's own `day_if_paid_now`; Matlao keeps counting itself, with the teams' shared cases.

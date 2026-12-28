@@ -1,4 +1,4 @@
-import { closedDaysOrUnknown } from './delivery-closed.js';
+import { closedDaysOrUnknown, openDays } from './delivery-closed.js';
 import type { DeliveryKind } from './delivery-options.js';
 
 // The day a delivery arrives when it is paid for now (M-151 addendum). The hours, the weekdays and
@@ -13,7 +13,7 @@ const DAY_MS = 86_400_000;
 const MOST_DAYS_AWAY = 30;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export type DeliveryTerms = { orderBy: string; /** The earlier hour for an order whose delivery is free. */ freeBefore: string | null; countedFrom: 'payment' | 'order'; /** 0 is Sunday. */ closedWeekdays: number[]; /** Null when the shop did not say, or not readably. */ closed: string[] | null; timezone: string };
+export type DeliveryTerms = { orderBy: string; /** The earlier hour for an order whose delivery is free. */ freeBefore: string | null; countedFrom: 'payment' | 'order'; /** 0 is Sunday. */ closedWeekdays: number[]; /** Null when the shop did not say, or not readably. */ closed: string[] | null; /** Days with delivery even on a closed weekday. */ open: string[]; timezone: string };
 /** `by` is the hour until which paying still gives this day; null when the hour changes nothing today. */
 export type DeliveryDay = { date: string; today: string; by: string | null; countedFrom: 'payment' | 'order' };
 
@@ -27,7 +27,7 @@ export function deliveryTerms(metadata: unknown): DeliveryTerms | null {
   if (countedFrom !== 'payment' && countedFrom !== 'order') return null;
   if (!Array.isArray(weekdays) || !weekdays.every((day) => WEEKDAYS.includes(day as string))) return null;
   if (typeof timezone !== 'string' || !clock(timezone, new Date())) return null;
-  return { orderBy, freeBefore, countedFrom, closedWeekdays: weekdays.map((day) => WEEKDAYS.indexOf(day as string)), closed: closedDaysOrUnknown(metadata), timezone };
+  return { orderBy, freeBefore, countedFrom, closedWeekdays: weekdays.map((day) => WEEKDAYS.indexOf(day as string)), closed: closedDaysOrUnknown(metadata), open: openDays(metadata), timezone };
 }
 
 /** The date and the time of day in the shop's own time zone; null for a zone that does not exist. */
@@ -50,7 +50,7 @@ export function deliveryDay(kind: DeliveryKind, terms: DeliveryTerms | null | un
   const open = (date: string): string | null => {
     for (let days = 0; days <= MOST_DAYS_AWAY; days += 1) {
       const day = plusDays(date, days);
-      if (!terms.closedWeekdays.includes(new Date(day).getUTCDay()) && !terms.closed?.includes(day)) return day;
+      if (terms.open.includes(day) || (!terms.closedWeekdays.includes(new Date(day).getUTCDay()) && !terms.closed?.includes(day))) return day;
     }
     return null;
   };

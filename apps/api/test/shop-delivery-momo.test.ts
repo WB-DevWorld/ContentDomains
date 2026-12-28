@@ -8,7 +8,7 @@ import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ShopService } from '../dist/shop/shop.service.js';
 import { deliveryOptions } from '../dist/shop/delivery-options.js';
 import { medusaLineAmounts } from '../dist/shop/medusa.js';
-import { closedDays, closedNotice, soonClosed, withoutClosed } from '../dist/shop/delivery-closed.js';
+import { closedDays, closedDaysOrUnknown, closedNotice, soonClosed, withoutClosed } from '../dist/shop/delivery-closed.js';
 import { arrivalWords, deliveryDay, deliveryTerms } from '../dist/shop/delivery-day.js';
 import { parseMomoProof } from '../dist/shop/momo.js';
 
@@ -270,6 +270,20 @@ test('the day an order arrives, counted as ERPNext counts it', () => {
   assert.equal(says('next-day', '2026-12-31T10:00:00Z', newYear), 'Arrives on Saturday 2 January.');
   assert.equal(says('same-day', '2027-01-01T09:00:00Z', newYear), 'Arrives tomorrow, Saturday 2 January.');
   assert.equal(says('next-day', '2026-12-31T10:00:00Z'), 'Arrives tomorrow, Friday 1 January, if you pay by 5:00 pm.', 'open that day');
+});
+
+test('a day the shop opens has delivery, on a Sunday and on a holiday too', () => {
+  const sunday = '2027-01-03'; const newYear = '2027-01-01'; const list = (...days: string[]) => days.map((date) => ({ date, name: 'A day' }));
+  const says = (iso: string, closed: unknown, open: unknown) => arrivalWords(deliveryDay('next-day', terms({ ...NEXT, closed, open }), false, new Date(iso)), 'next-day');
+  assert.equal(says('2027-01-02T10:00:00Z', [], list(sunday)), 'Arrives tomorrow, Sunday 3 January, if you pay by 5:00 pm.');
+  assert.equal(says('2027-01-02T10:00:00Z', [], []), 'Arrives on Monday 4 January.');
+  assert.equal(says('2026-12-31T10:00:00Z', list(newYear), list(newYear)), 'Arrives tomorrow, Friday 1 January, if you pay by 5:00 pm.', 'open wins over closed');
+  // Nor does the notice say that such a day has none.
+  const both = { cetech_delivery: { closed: list(newYear, '2027-03-26'), open: list(newYear) } };
+  assert.deepEqual(closedDays(both), ['2027-03-26']); assert.deepEqual(closedDaysOrUnknown(both), ['2027-03-26']);
+  // Not sent, as today: no such day. Sent but unreadable: no day is promised.
+  assert.deepEqual(terms({ ...NEXT, open: undefined })!.closed, []); assert.deepEqual(terms({ ...NEXT, open: null })!.closed, []);
+  for (const open of ['x', {}, [null], ['2027-01-03'], [{ date: '03-01-2027' }]]) assert.equal(terms({ ...NEXT, open })!.closed, null);
 });
 
 test('no day is named when the shop does not say its hours, or says them badly', () => {

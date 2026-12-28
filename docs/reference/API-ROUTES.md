@@ -151,6 +151,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/admin/shop/orders/:id/steps` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/admin/shop/requests` | Signed in, checked with AccessLobby now | [product-requests.controller.ts](../../apps/api/src/shop/product-requests.controller.ts) |
 | POST | `/api/admin/shop/requests` | Signed in, allowed to change | [product-requests.controller.ts](../../apps/api/src/shop/product-requests.controller.ts) |
+| POST | `/api/admin/shop/requests/ordered` | Signed in, allowed to change | [product-requests.controller.ts](../../apps/api/src/shop/product-requests.controller.ts) |
 | PUT | `/api/admin/shop/settings` | Signed in, password just entered | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/admin/shop/stores` | Signed in, checked with AccessLobby now | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | PUT | `/api/admin/shop/stores/:key` | Signed in, password just entered | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
