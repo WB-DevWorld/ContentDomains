@@ -16,9 +16,6 @@
 #   MATLAO_COMPOSE_PROJECT=matlao-prod            (fixed; anything else is refused)
 #   MATLAO_COMPOSE_OVERRIDE=ops/compose.production.yml
 #   MATLAO_BACKUP_OFFSITE=s3                      used by backup-nightly.sh
-#   MATLAO_APP_DOCKER, MATLAO_DATABASE_DOCKER     only when the work is split over servers (M-217):
-#                                                 ssh://<server> where web and API run, and where the
-#                                                 database runs. The worker runs here. Empty: all here.
 #
 # Usage:
 #   deploy-production.sh --sha <40-char sha> [--first-install] --dry-run
@@ -78,33 +75,9 @@ app_origin="$(envval APP_ORIGIN)"; app_origin="${app_origin%/}"
 case "$(envval MATLAO_SIGNUP_MODE)" in ""|invite) ;; *) log "Note: MATLAO_SIGNUP_MODE is not invite; the pilot is invite-only.";; esac
 
 current="$(envval APP_REVISION)"
-# The Docker of the server that runs this part (M-217). Everything is on this server when none is named.
-docker_of() {
-  case "$1" in
-    postgres) printf '%s' "${MATLAO_DATABASE_DOCKER:-}" ;;
-    api|web|migrate|caddy) printf '%s' "${MATLAO_APP_DOCKER:-}" ;;
-  esac
-}
-at() { # at <part> <command...>
-  local host; host="$(docker_of "$1")"; shift
-  if [ -n "$host" ]; then DOCKER_HOST="$host" "$@"; else "$@"; fi
-}
-# Docker reads mounted files on the server it runs on, so a release's settings files go there first.
-share_release() { # share_release <release folder>
-  local dir="$1" host seen=" "
-  for host in "${MATLAO_APP_DOCKER:-}" "${MATLAO_DATABASE_DOCKER:-}"; do
-    [[ "$host" == ssh://* && "$seen" != *" $host "* ]] || continue
-    seen="$seen$host "
-    tar -C "$dir" -c ops | ssh "$host" "mkdir -p '$dir' && tar -C '$dir' -x" || return 1
-  done
-}
 compose_for() { # compose_for <release folder> <env file> <args...>
   local dir="$1" env="$2"; shift 2
   docker compose -p "$project" --env-file "$env" -f "$dir/ops/compose.yml" -f "$dir/$override" "$@"
-}
-# A server of its own has its own https door; on the shared server the neighbour's proxy is the door.
-start_door() { # start_door <release folder> <env file>
-  if grep -qx caddy <<<"$(compose_for "$@" config --services)"; then at caddy compose_for "$@" up -d --no-deps caddy; fi
 }
 
 if [ "$mode" = compose ]; then
@@ -115,9 +88,8 @@ if [ "$mode" = compose ]; then
       die "config prints secrets; only 'config --services' or 'config --images' are allowed";;
     *) [ "$yes" = 1 ] || die "'${compose_args[0]:-}' changes production; put --yes-production before --compose";;
   esac
-  # Split over servers: the last word names the part, and with it the server.
-  at "${compose_args[-1]}" compose_for "$MATLAO_BUILD_ROOT/src-${current:0:7}" "$MATLAO_ENV_FILE" "${compose_args[@]}"
-  exit
+  exec docker compose -p "$project" --env-file "$MATLAO_ENV_FILE" \
+    -f "$MATLAO_BUILD_ROOT/src-${current:0:7}/ops/compose.yml" -f "$MATLAO_BUILD_ROOT/src-${current:0:7}/$override" "${compose_args[@]}"
 fi
 
 if [ "$mode" = rollback ]; then
@@ -129,9 +101,7 @@ if [ "$mode" = rollback ]; then
   exec 9>"$MATLAO_STATE_DIR/deploy.lock"; flock -n 9 || die "another production deployment is running"
   cp -p "$MATLAO_ENV_FILE" "$MATLAO_ENV_FILE.before-rollback-$(date -u +%Y%m%dT%H%M%SZ)"
   cp -p "$prev_env" "$MATLAO_ENV_FILE"
-  compose_for "$MATLAO_BUILD_ROOT/src-${prev_rev:0:7}" "$MATLAO_ENV_FILE" up -d --no-deps worker </dev/null
-  at api compose_for "$MATLAO_BUILD_ROOT/src-${prev_rev:0:7}" "$MATLAO_ENV_FILE" up -d --no-deps api web </dev/null
-  start_door "$MATLAO_BUILD_ROOT/src-${prev_rev:0:7}" "$MATLAO_ENV_FILE" </dev/null
+  compose_for "$MATLAO_BUILD_ROOT/src-${prev_rev:0:7}" "$MATLAO_ENV_FILE" up -d --no-deps api worker web </dev/null
   log "Rolled back to $prev_rev. Migrations are not undone; check /api/health/ready and the runbook."
   printf 'rolled back to %s %s\n' "$prev_rev" "$(date -u +%FT%TZ)" > "$MATLAO_STATE_DIR/last-deploy-status.txt"
   exit 0
@@ -195,7 +165,7 @@ if [ "$dry_run" = 1 ]; then rm -f "$candidate"; log "Dry run: every check passed
 # 1. Recovery point (skipped only on the very first install: there is no database yet).
 dump="none (first install)"
 if [ "$first_install" = 0 ]; then
-  ( cd "$src" && at postgres env MATLAO_COMPOSE_PROJECT="$project" MATLAO_COMPOSE_FILE="$MATLAO_BUILD_ROOT/src-${current:0:7}/ops/compose.yml:$MATLAO_BUILD_ROOT/src-${current:0:7}/$override" \
+  ( cd "$src" && MATLAO_COMPOSE_PROJECT="$project" MATLAO_COMPOSE_FILE="$MATLAO_BUILD_ROOT/src-${current:0:7}/ops/compose.yml:$MATLAO_BUILD_ROOT/src-${current:0:7}/$override" \
       bash scripts/backup.sh "$MATLAO_BACKUP_DIR" ) </dev/null
   dump="$(ls -1t "$MATLAO_BACKUP_DIR"/matlao-*.dump | sed -n 1p)"
   ( cd "$MATLAO_BACKUP_DIR" && sha256sum -c "$(basename "$dump").sha256" ) </dev/null
@@ -209,51 +179,46 @@ cp -p "$MATLAO_ENV_FILE" "$prev_env"
 rollback_record="$MATLAO_STATE_DIR/rollback-pre-$short-$stamp.txt"
 printf 'previous_revision=%s\nprevious_env=%s\nrecovery_point=%s\n' "$current" "$prev_env" "$dump" > "$rollback_record"
 mv "$candidate" "$MATLAO_ENV_FILE"
-share_release "$src" || { cp -p "$prev_env" "$MATLAO_ENV_FILE"; die "cannot copy the release's settings files to the other servers; nothing was restarted"; }
 compose_new() { compose_for "$src" "$MATLAO_ENV_FILE" "$@"; }
-tell() { [ ! -f "$src/scripts/signal.sh" ] || at postgres env MATLAO_COMPOSE_PROJECT="$project" bash "$src/scripts/signal.sh" "$@" </dev/null || true; } # M-172
+tell() { [ ! -f "$src/scripts/signal.sh" ] || MATLAO_COMPOSE_PROJECT="$project" bash "$src/scripts/signal.sh" "$@" </dev/null || true; } # M-172
 rollback() {
   log "Release failed: $1."
   tell release failed "$short $1"
   if [ "$first_install" = 1 ]; then
-    compose_new stop worker </dev/null || true
-    at api compose_new stop api web </dev/null || true
+    compose_new stop api worker web </dev/null || true
     printf 'failed first install %s: %s %s\n' "$sha" "$1" "$(date -u +%FT%TZ)" > "$MATLAO_STATE_DIR/last-deploy-status.txt"
     log "First install: api, worker and web stopped; the database is left running for inspection."
   else
     cp -p "$prev_env" "$MATLAO_ENV_FILE"
-    compose_for "$MATLAO_BUILD_ROOT/src-${current:0:7}" "$MATLAO_ENV_FILE" up -d --no-deps worker </dev/null || true
-    at api compose_for "$MATLAO_BUILD_ROOT/src-${current:0:7}" "$MATLAO_ENV_FILE" up -d --no-deps api web </dev/null || true
-    start_door "$MATLAO_BUILD_ROOT/src-${current:0:7}" "$MATLAO_ENV_FILE" </dev/null || true
+    compose_for "$MATLAO_BUILD_ROOT/src-${current:0:7}" "$MATLAO_ENV_FILE" up -d --no-deps api worker web </dev/null || true
     printf 'failed %s: %s; rolled back to %s %s\n' "$sha" "$1" "$current" "$(date -u +%FT%TZ)" > "$MATLAO_STATE_DIR/last-deploy-status.txt"
     log "Restored $current. Migrations are not undone; the recovery point is $dump."
   fi
   exit 1
 }
-at postgres compose_new up -d --no-recreate --wait postgres </dev/null || rollback "database start"
-at migrate compose_new up -d --no-deps --force-recreate migrate </dev/null || rollback "migrations start"
-at migrate docker wait "$(at migrate compose_new ps -a -q migrate)" >/dev/null || rollback "migrations did not finish"
-migrate_exit="$(at migrate docker inspect --format '{{.State.ExitCode}}' "$(at migrate compose_new ps -a -q migrate)")"
+compose_new up -d --no-recreate --wait postgres </dev/null || rollback "database start"
+compose_new up -d --no-deps --force-recreate migrate </dev/null || rollback "migrations start"
+docker wait "$(compose_new ps -a -q migrate)" >/dev/null || rollback "migrations did not finish"
+migrate_exit="$(docker inspect --format '{{.State.ExitCode}}' "$(compose_new ps -a -q migrate)")"
 [ "$migrate_exit" = 0 ] || rollback "migrations exited $migrate_exit"
-at api compose_new up -d --no-deps api </dev/null || rollback "api start"
+compose_new up -d --no-deps api </dev/null || rollback "api start"
 for _ in $(seq 1 90); do
-  [ "$(at api docker inspect --format '{{.State.Health.Status}}' "$(at api compose_new ps -q api)")" = healthy ] && break; sleep 1
+  [ "$(docker inspect --format '{{.State.Health.Status}}' "$(compose_new ps -q api)")" = healthy ] && break; sleep 1
 done
-[ "$(at api docker inspect --format '{{.State.Health.Status}}' "$(at api compose_new ps -q api)")" = healthy ] || rollback "api did not become healthy"
-at web compose_new up -d --no-deps web </dev/null || rollback "web start"
-start_door "$src" "$MATLAO_ENV_FILE" </dev/null || rollback "https door start"
+[ "$(docker inspect --format '{{.State.Health.Status}}' "$(compose_new ps -q api)")" = healthy ] || rollback "api did not become healthy"
+compose_new up -d --no-deps web </dev/null || rollback "web start"
 compose_new up -d --no-deps worker </dev/null || rollback "worker start"
 unhealthy=1
 for _ in $(seq 1 40); do
-  unhealthy="$(for c in api web; do at "$c" docker inspect --format '{{.State.Health.Status}}' "$(at "$c" compose_new ps -q "$c")"; done | grep -vc '^healthy$' || true)"
+  unhealthy="$(for c in api web; do docker inspect --format '{{.State.Health.Status}}' "$(compose_new ps -q "$c")"; done | grep -vc '^healthy$' || true)"
   [ "$unhealthy" = 0 ] && break; sleep 3
 done
 [ "$unhealthy" = 0 ] || rollback "api or web did not become healthy"
 
 # 3. Verify from inside the project network: both health endpoints name the new revision.
-web_container="$(at web compose_new ps -q web)"
+web_container="$(compose_new ps -q web)"
 for path in /api/health/live /api/health/ready; do
-  body="$(at web docker exec "$web_container" node -e "fetch('http://matlao-api:3001'+process.argv[1]).then(async r=>{if(r.status!==200)process.exit(1);process.stdout.write(await r.text())}).catch(()=>process.exit(1))" "$path")" || rollback "$path did not return 200"
+  body="$(docker exec "$web_container" node -e "fetch('http://matlao-api:3001'+process.argv[1]).then(async r=>{if(r.status!==200)process.exit(1);process.stdout.write(await r.text())}).catch(()=>process.exit(1))" "$path")" || rollback "$path did not return 200"
   grep -q "\"$sha\"" <<<"$body" || rollback "$path reported another revision"
 done
 printf 'deployed %s %s recovery_point=%s\n' "$sha" "$(date -u +%FT%TZ)" "$dump" > "$MATLAO_STATE_DIR/last-deploy-status.txt"
@@ -262,6 +227,6 @@ tell release ok "$short"
 if [ "$first_install" = 0 ]; then
   log "Rollback: $0 --rollback $rollback_record --yes-production"
 else
-  log "Rollback (first install): $0 --yes-production --compose stop <part>, for api, web and worker"
+  log "Rollback (first install): $0 --yes-production --compose stop api worker web"
 fi
 log "Old release folders and images are kept; remove them by hand once this release is accepted."

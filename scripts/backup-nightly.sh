@@ -15,7 +15,8 @@
 #                            it (and its .sha256) off the host, e.g. an rclone wrapper.
 #   MATLAO_BACKUP_KEEP_DAYS  delete local dumps older than this many days (at least 7). Unset keeps
 #                            everything: nothing is deleted until the owner sets it.
-#   MATLAO_DATABASE_DOCKER   ssh://<server> when the database runs on another server (M-217).
+#   MATLAO_DATABASE_REMOTE=1 the database runs on another server (M-217): it is read over the network with
+#                            MIGRATION_DATABASE_URL and DATABASE_IP of the environment file.
 #   MATLAO_BACKUP_HOURLY_DAYS keep every local dump for this many days, then the first of each six
 #                            hours. For hourly backups (M-217), so that they don't fill the disk.
 #   MATLAO_BACKUP_EXPECT_MINUTES  raise the alert after this many minutes without a good backup.
@@ -44,10 +45,18 @@ flock -w 600 8 || { log "Another backup is still running."; exit 1; }
 # production (every 6), 26 hours on staging (every night).
 expect=1560; [ "${MATLAO_ENVIRONMENT:-}" != production ] || expect=480
 [[ ! "${MATLAO_BACKUP_EXPECT_MINUTES:-}" =~ ^[1-9][0-9]{1,4}$ ]] || expect="$MATLAO_BACKUP_EXPECT_MINUTES"
-on_database() { if [ -n "${MATLAO_DATABASE_DOCKER:-}" ]; then DOCKER_HOST="$MATLAO_DATABASE_DOCKER" "$@"; else "$@"; fi; }
+if [ "${MATLAO_DATABASE_REMOTE:-}" = 1 ]; then
+  # scripts/backup.sh and scripts/signal.sh read these three. libpq does not know the application's
+  # sslmode=no-verify, so what follows the question mark goes; they ask for encryption themselves.
+  remote_url="$(envval MIGRATION_DATABASE_URL)"
+  export MATLAO_REMOTE_URL="${remote_url%%\?*}" MATLAO_REMOTE_IP MATLAO_REMOTE_IMAGE
+  MATLAO_REMOTE_IP="$(envval DATABASE_IP)"; MATLAO_REMOTE_IMAGE="$(envval POSTGRES_IMAGE)"
+  [ -n "$MATLAO_REMOTE_URL" ] && [ -n "$MATLAO_REMOTE_IP" ] && [ -n "$MATLAO_REMOTE_IMAGE" ] ||
+    { log "MIGRATION_DATABASE_URL, DATABASE_IP and POSTGRES_IMAGE are needed for a database on another server."; exit 2; }
+fi
 tell() {
   local script="${src:-/nonexistent}/scripts/signal.sh"
-  [ ! -f "$script" ] || on_database env MATLAO_COMPOSE_PROJECT="${MATLAO_COMPOSE_PROJECT:-matlao}" bash "$script" "$@" </dev/null || true
+  [ ! -f "$script" ] || MATLAO_COMPOSE_PROJECT="${MATLAO_COMPOSE_PROJECT:-matlao}" bash "$script" "$@" </dev/null || true
 }
 on_exit() { local rc=$?; [ "$rc" = 0 ] || { tell backup failed "exit $rc, see the backup log" "$expect"; status "backup FAILED exit=$rc $(date -u +%FT%TZ)" || true; }; }
 trap on_exit EXIT
@@ -59,7 +68,7 @@ current="$(envval APP_REVISION)"
 src="$MATLAO_BUILD_ROOT/src-${current:0:7}"
 compose_files="$src/ops/compose.yml"
 [ -z "${MATLAO_COMPOSE_OVERRIDE:-}" ] || compose_files="$compose_files:$src/$MATLAO_COMPOSE_OVERRIDE"
-( cd "$src" && on_database env MATLAO_COMPOSE_FILE="$compose_files" bash scripts/backup.sh "$MATLAO_BACKUP_DIR" ) </dev/null
+( cd "$src" && MATLAO_COMPOSE_FILE="$compose_files" bash scripts/backup.sh "$MATLAO_BACKUP_DIR" ) </dev/null
 dump="$(ls -1t "$MATLAO_BACKUP_DIR"/matlao-*.dump | sed -n 1p)"
 ( cd "$MATLAO_BACKUP_DIR" && sha256sum -c "$(basename "$dump").sha256" ) </dev/null
 pg_image="$(envval POSTGRES_IMAGE)"

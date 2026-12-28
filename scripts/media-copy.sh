@@ -32,8 +32,7 @@ tell() { # beside this file in a release folder, or in the running release when 
   local script="$here/signal.sh" current
   current="$(envval APP_REVISION)"
   [ -f "$script" ] || script="${MATLAO_BUILD_ROOT:-/nonexistent}/src-${current:0:7}/scripts/signal.sh"
-  # The database may run on another server (M-217).
-  [ ! -f "$script" ] || DOCKER_HOST="${MATLAO_DATABASE_DOCKER:-${DOCKER_HOST:-}}" bash "$script" "$@" </dev/null || true
+  [ ! -f "$script" ] || bash "$script" "$@" </dev/null || true
 }
 reason="stopped unexpectedly"
 work="$(mktemp -d)"

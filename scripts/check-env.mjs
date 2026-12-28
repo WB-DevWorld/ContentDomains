@@ -3,10 +3,16 @@
 // --production (M-121) adds the production rules below and implies --publishing.
 //   --expect-origin <https origin>  only for a rehearsal: the origin production must use
 //                                    (default https://matlao.com)
+//   --part=app                     work split over servers (M-217): the app server's settings only
 //   --allow-open-signup             once the owner opens sign-up (pilot is invite-only)
 // Prints missing/invalid variable names only. Never prints secret values.
 const problems=[];
 const production=process.argv.includes('--production');
+// --part=app: only this server's settings (M-217, work split over servers). What belongs to the database
+// and the workers server is typed there and is not known here.
+const part=process.argv.find(a=>a.startsWith('--part='))?.slice(7);
+if(part!==undefined&&part!=='app'){console.error('--part can only be app');process.exit(2);}
+const elsewhere=/^(POSTGRES_PASSWORD|MATLAO_MIGRATOR_PASSWORD|MATLAO_RUNTIME_PASSWORD|MATLAO_BACKUP_[A-Z0-9_]+|Database admin)/;
 const required=['APP_ORIGIN','DATABASE_URL','MIGRATION_DATABASE_URL','POSTGRES_PASSWORD','MATLAO_MIGRATOR_PASSWORD','MATLAO_RUNTIME_PASSWORD','AUTH_MODE','ACCESSLOBBY_ISSUER','ACCESSLOBBY_API_URL','ACCESSLOBBY_CLIENT_ID','AUTH_ENCRYPTION_KEY'];
 if(production||process.argv.includes('--publishing'))required.push('B2_ENDPOINT','B2_REGION','B2_BUCKET','B2_ACCESS_KEY_ID','B2_SECRET_ACCESS_KEY');
 for(const key of required)if(!process.env[key]||/CHANGE_ME|REPLACE_ME/.test(process.env[key]))problems.push(key+' is missing or a placeholder');
@@ -41,7 +47,7 @@ for(const [name,role,passwordName] of [['DATABASE_URL','matlao_runtime','MATLAO_
   if(!['postgres:','postgresql:'].includes(u.protocol)||u.username!==role)throw new Error();
   if(['user','password','host','port','dbname','database','options'].some(k=>u.searchParams.has(k)))throw new Error();
   const password=decodeURIComponent(u.password);
-  if(password.length<32||password!==process.env[passwordName])problems.push(name+' password must match its distinct bootstrap password of at least 32 characters (percent-encode URL characters)');
+  if(password.length<32||(!part&&password!==process.env[passwordName]))problems.push(name+' password must match its distinct bootstrap password of at least 32 characters (percent-encode URL characters)');
   databaseUrls[name]=u;
  }catch{problems.push(name+' must use its assigned non-superuser role and cannot override connection identity in query parameters');}
 }
@@ -66,7 +72,7 @@ function checkProduction(){
  if(settingsKey&&settingsKey===env.AUTH_ENCRYPTION_KEY)problems.push('MATLAO_SETTINGS_ENCRYPTION_KEY and AUTH_ENCRYPTION_KEY must be different keys');
  if(set('PROMOTION_TOKEN_SECRET')&&env.PROMOTION_TOKEN_SECRET.length<32)problems.push('PROMOTION_TOKEN_SECRET must be at least 32 characters');
  if(set('APP_REVISION')&&!/^[0-9a-f]{40}$/.test(env.APP_REVISION))problems.push('APP_REVISION must be the full 40-character source SHA');
- for(const k of ['MATLAO_API_IMAGE','MATLAO_WEB_IMAGE','POSTGRES_IMAGE','CADDY_IMAGE'])if(set(k)&&!/@sha256:[0-9a-f]{64}$/.test(env[k]))problems.push(k+' must be pinned to an image digest (@sha256:...)');
+ for(const k of ['MATLAO_API_IMAGE','MATLAO_WEB_IMAGE','POSTGRES_IMAGE'])if(set(k)&&!/@sha256:[0-9a-f]{64}$/.test(env[k]))problems.push(k+' must be pinned to an image digest (@sha256:...)');
  if(set('POSTGRES_IMAGE')&&!/^(docker\.io\/)?(library\/)?postgres:17/.test(env.POSTGRES_IMAGE))problems.push('POSTGRES_IMAGE must be a postgres:17 image');
  // Sign-up: invite-only pilot (M-066, M-121). The production compose default is invite.
  if(env.MATLAO_SIGNUP_MODE&&env.MATLAO_SIGNUP_MODE!=='invite'&&!(env.MATLAO_SIGNUP_MODE==='open'&&process.argv.includes('--allow-open-signup')))problems.push('MATLAO_SIGNUP_MODE must be invite (or empty) for the pilot');
@@ -119,6 +125,7 @@ function checkProduction(){
   if(env[k]&&/staging|localhost|127\.0\.0\.1/i.test(env[k]))problems.push(k+' points at staging or a local address');
  for(const k of ['MATLAO_TRAEFIK_ENABLE','AUTH_TRUST_CF_CONNECTING_IP'])if(env[k]!==undefined&&env[k]!==''&&!['true','false'].includes(env[k]))problems.push(k+' must be true or false');
 }
+if(part)problems.splice(0,problems.length,...problems.filter(p=>!elsewhere.test(p)));
 if(problems.length){for(const p of [...new Set(problems)])console.error(p);process.exitCode=1;}
 else console.log('Required configuration shape is valid. This does not prove provider credentials or a live login.');
 

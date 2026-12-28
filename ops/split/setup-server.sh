@@ -11,7 +11,11 @@ ADMIN_ADDRESSES="${ADMIN_ADDRESSES:-}" # who may use SSH, separated by spaces; e
 
 [ -s /home/ubuntu/.ssh/authorized_keys ] || { echo 'no SSH key found: stopping before anything is closed'; exit 1; }
 install -d -m 700 /root/.ssh
-install -m 600 /home/ubuntu/.ssh/authorized_keys /root/.ssh/authorized_keys
+# Ubuntu's own line for root only says to use the other account, so that file is replaced. Later runs
+# only add: Dokploy's key and any other key stay.
+if [ ! -s /root/.ssh/authorized_keys ] || grep -q 'Please login as the user' /root/.ssh/authorized_keys; then
+  install -m 600 /home/ubuntu/.ssh/authorized_keys /root/.ssh/authorized_keys
+fi
 printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' 'PermitRootLogin prohibit-password' > /etc/ssh/sshd_config.d/00-matlao.conf
 # Ubuntu 24.04 starts SSH on demand, so at the first start its run folder does not exist yet and the
 # check would fail. Stopped, SSH reads the new file when it starts.
@@ -63,6 +67,6 @@ if ! command -v docker >/dev/null; then
   # An update of Docker restarts everything: a person does it.
   apt-mark hold docker-ce docker-ce-cli containerd.io
 fi
-install -d -m 700 /etc/matlao /etc/matlao/tls /opt/matlao-prod/{build,backups,state}
-[ -d /opt/matlao-prod/src/.git ] || git clone -q https://github.com/WB-DevWorld/ContentDomains.git /opt/matlao-prod/src
+# The code and the settings come from Dokploy. Here stay two days of backups and the backup's passphrase.
+install -d -m 700 /etc/matlao /opt/matlao-prod/{backups,state}
 echo "set-up finished $(date -u)"
