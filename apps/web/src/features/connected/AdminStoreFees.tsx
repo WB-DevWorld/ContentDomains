@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { NumberBox, numbersReady } from "./number-box";
+import { readNumber } from "./number-box-rules";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import type { Session } from "./contracts";
@@ -23,10 +24,11 @@ const OUT: Record<Terms["outModel"], string> = { none: "No send-out charge", cli
 const shown = (rate: Rate) => String(rate.value / 100);
 /** A price box that goes away takes its unreadable text with it, so nothing unseen stops the save. */
 function withModel(draft: Draft, outModel: Terms["outModel"], terms: Terms | null): Draft {
+  const readable = (text: string) => !readNumber(text, { min: 0, decimals: 2 }).issue;
   const uses = (model: Terms["outModel"]) => outModel === model || outModel === "both";
   return { ...draft, outModel,
-    click: uses("click") || Number.isFinite(Number(draft.click)) ? draft.click : terms ? shown(terms.clickRate) : "0",
-    tracked: uses("tracked") || Number.isFinite(Number(draft.tracked)) ? draft.tracked : terms ? shown(terms.trackedRate) : "0" };
+    click: uses("click") || readable(draft.click) ? draft.click : terms ? shown(terms.clickRate) : "0",
+    tracked: uses("tracked") || readable(draft.tracked) ? draft.tracked : terms ? shown(terms.trackedRate) : "0" };
 }
 const stored = (kind: Rate["kind"], text: string) => ({ kind, value: Math.round(Number(text || 0) * 100) });
 const rateText = (rate: Rate) => rate.kind === "percent" ? `${rate.value / 100}%` : ghs(rate.value);

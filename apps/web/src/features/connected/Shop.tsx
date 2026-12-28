@@ -186,7 +186,7 @@ function ShopFor({ view }: { view: ShopView }) {
   useEffect(() => {
     if (view === "shelf") {
       const initial = filtersFromSearch(location.search);
-      setFilters(initial); setTyped(initial.q); setRefine(refineFromSearch(location.search));
+      setFilters(initial); setTyped(early => initial.q || early); setRefine(refineFromSearch(location.search));
     } else setFilters({ ...DEFAULT_FILTERS, inStock: false }); // A sold-out item in the bag still has a name and a photo.
     setNow(Date.now());
     setReady(true);
