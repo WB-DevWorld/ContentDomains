@@ -8,6 +8,7 @@ import { useSession } from "./session";
 import { Problem } from "./Shell";
 import { useFocusReturn } from "./focus-return";
 import { afterText, type Lasted } from "./booking-words";
+import { publicDay } from "./public-day";
 
 // Reviews of products and services (M-025). Only people who booked (M-201) or enquired (or,
 // once the shop has checkout, bought) may review. Each review says how the reviewer dealt with
@@ -56,7 +57,7 @@ export function ReviewList({ items, sellerId, onChanged, showOffering = false }:
     {showOffering && <p className="ct-field-note">{review.offeringName}{review.offeringListed ? "" : " · no longer listed"}</p>}
     <p className="ct-preserve-text">{review.body}</p>
     {review.lasted && <p className="ct-field-note"><strong>{lastedText(review.lasted)}</strong></p>}
-    <p className="ct-field-note">{new Date(review.createdAt).toLocaleDateString()}{review.editedAt ? " · edited" : ""}</p>
+    <p className="ct-field-note">{publicDay(review.createdAt)}{review.editedAt ? " · edited" : ""}</p>
     {review.sellerReply && <blockquote className="ct-review-reply"><strong>Seller’s reply</strong><p className="ct-preserve-text">{review.sellerReply.body}</p></blockquote>}
     {session?.account.id === sellerId && <ReplyForm review={review} onSaved={onChanged} />}
     <ModerationPanel kind="review" id={review.id} onChanged={onChanged} />

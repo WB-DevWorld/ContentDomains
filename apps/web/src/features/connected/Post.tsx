@@ -35,6 +35,7 @@ import "./v10-post-detail.css";
 import { PlanHint } from "./plan-hint";
 import { PostQuickQuestion } from "./QuickQuestion";
 import { styleCategories } from "./domains";
+import { publicDay } from "./public-day";
 
 // Staff tools load only for staff (M-175).
 const ModerationPanel = lazyPart(() => import("./Moderation").then(module => module.ModerationPanel), "The staff tools didn’t load.");
@@ -59,11 +60,6 @@ function detailHeading(post: Post) {
   if (!caption) return { title: postExploreTitle(post), rest: "" };
   if (first.length <= 110) return { title: first, rest: caption.slice(first.length).trim() };
   return { title: first.slice(0, 100).replace(/\s+\S*$/u, "") + "…", rest: caption };
-}
-
-function publishedOn(value?: string) {
-  if (!value) return "";
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(value));
 }
 
 /** Comments and Services side by side with the post on wide screens, after v10. */
@@ -251,7 +247,7 @@ export default function ConnectedPost({ postId }: { postId?: string }) {
                 {post.collection && <div><dt>Collection</dt><dd>{post.collection.name}</dd></div>}
                 {owner ? <PostStyle key={post.id} post={post} onSaved={result.reload} /> : post.styleCategory && <div><dt>Style</dt><dd><Link href={"/explore/?style=" + encodeURIComponent(post.styleCategory)}>{post.styleCategory}</Link></dd></div>}
                 {post.stylingCredit && <div><dt>Credit</dt><dd>{post.stylingCredit}</dd></div>}
-                {post.publishedAt && <div><dt>{post.status === "published" ? "Published" : "Submitted"}</dt><dd>{publishedOn(post.publishedAt)}</dd></div>}
+                {post.publishedAt && <div><dt>{post.status === "published" ? "Published" : "Submitted"}</dt><dd>{publicDay(post.publishedAt)}</dd></div>}
                 {post.visibility && <div><dt>Who can see it</dt><dd>{VISIBILITY_LABEL[post.visibility]}</dd></div>}
               </dl>
               {post.status === "published" && <button className="ct-text-button" type="button" onClick={() => void copy()}>Copy link</button>}
