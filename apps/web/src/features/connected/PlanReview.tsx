@@ -18,7 +18,8 @@ type Props = {
   initial: LoadedReview | null;
   /** Asks for the review again. A message means there is nothing left to confirm. */
   load: () => Promise<Reviewed | { message: string }>;
-  send: (agreed: Agreed, fromWallet: boolean) => Promise<ReviewResult>;
+  /** `paying` is false for a change with nothing to pay, such as cancelling. */
+  send: (agreed: Agreed, fromWallet: boolean, paying: boolean) => Promise<ReviewResult>;
   onClose: () => void;
   /** The wallet, when it may pay for this. */
   wallet?: { balance: string; enough: boolean } | null;
@@ -61,7 +62,7 @@ export default function PlanReviewDialog({ initial, load, send, onClose, wallet,
   async function press() {
     if (!current || busy) return;
     setBusy(true); setIssue("");
-    try { setResult(await send(current.agreed, paying && fromWallet)); }
+    try { setResult(await send(current.agreed, paying && fromWallet, paying)); }
     catch (error) {
       const failed = failure(error);
       setIssue(failed.text);

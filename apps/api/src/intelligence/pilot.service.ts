@@ -89,11 +89,11 @@ export class PilotService {
     if (!owner.rows.length) return 'Only the account owner can claim the pilot offer.';
     const business = row.kind === 'organization' || (settings.who === 'organisations_and_sellers' && Number(row.services) > 0);
     if (!business) return settings.who === 'organisations' ? 'The pilot offer is for business accounts. Switch to your business account to claim it.' : 'The pilot offer is for businesses. Switch to your business account, or list a service first.';
-    // A plan staff gave is never swapped for a smaller one (M-190).
-    if (planRank(row.plan) > planRank(settings.plan)) return `You already have ${row.plan}, which includes more than ${settings.plan}.`;
     // Claiming would change the membership under it, and money paid on the open page would then buy nothing (M-190).
     if (waiting.rows.length) return 'You have a plan payment waiting. Pay it or cancel it first.';
     if (sub.rows[0] && ['active', 'grace'].includes(sub.rows[0].status)) return 'The pilot offer is for businesses without a paid plan. Your current plan already runs.';
+    // A plan staff gave has no end date. The free month would swap it for one that ends (M-190).
+    if (planRank(row.plan) >= planRank(settings.plan)) return `You already have ${row.plan}, so the free month of ${settings.plan} would add nothing.`;
     return null;
   }
 

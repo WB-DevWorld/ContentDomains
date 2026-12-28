@@ -145,12 +145,12 @@ function MembershipContent() {
   const intervals = data.intervals.length ? data.intervals : (["monthly"] as Interval[]);
 
   // The plan changes only from the review (M-190), which hands over the stamp of what it showed.
-  async function choose(agreed: Agreed): Promise<ReviewResult> {
+  async function choose(agreed: Agreed, paying: boolean): Promise<ReviewResult> {
     if (!session || !plan) throw new Error("Sign in again before changing your plan.");
     // Stay on this choice afterwards: the button must never turn into an offer to buy another one.
     setSelection(plan); setChosenInterval(interval);
     setIssue(""); setNotice("");
-    if (quote?.action !== "schedule" && !data?.checkout.simulated && billing.valid) await billing.save();
+    if (paying && !data?.checkout.simulated && billing.valid) await billing.save();
     const result = await api<{ action: string; message?: string; paymentUrl?: string | null; simulated?: boolean }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval, agreed } });
     view.reload();
     if (result.action !== "pay") { refresh(); return { kind: result.action === "none" ? "none" : "done", message: result.message ?? "Saved." }; }
@@ -271,7 +271,7 @@ function MembershipContent() {
       {notice && !waiting?.confirming && <p className="mb-notice" role="status">{notice}</p>}
     </section>
 
-    {reviewing && <PlanReviewDialog initial={reviewing.first} load={reviewAgain} send={async (agreed, fromWallet) => { sending.current = true; try { return await (fromWallet ? payFromWallet(agreed) : choose(agreed)); } finally { sending.current = false; } }} onClose={() => setReviewing(null)}
+    {reviewing && <PlanReviewDialog initial={reviewing.first} load={reviewAgain} send={async (agreed, fromWallet, paying) => { sending.current = true; try { return await (fromWallet ? payFromWallet(agreed) : choose(agreed, paying)); } finally { sending.current = false; } }} onClose={() => setReviewing(null)}
       wallet={walletPays ? { balance: `Balance ${money(walletPays.currency, walletPays.balanceMinor / 100)}`, enough: walletCovers } : null}
       cardClosed={data.checkout.available ? null : data.checkout.reason ?? "Payments are closed right now."}
       ready={data.checkout.simulated || billing.valid}
