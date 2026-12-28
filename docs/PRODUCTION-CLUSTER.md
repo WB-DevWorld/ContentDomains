@@ -45,13 +45,13 @@ Members' files are not on the servers, so they do not move.
 
 | What happened | Pages | Saves | Confirmed saves lost |
 | --- | --- | --- | --- |
-| Server with the main database switched off | at most 0.2 s without an answer | 21 s without a save | none |
+| Server with the main database switched off | at most 0.2 s without an answer | 21 to 29 s without a save (here and on GitHub) | none |
 | Its network cut, still running | at most 0.2 s | 18 s | none; it stopped its own database |
 | A server lost for good and replaced by an empty one | at most 0.2 s | no pause | none |
 | Main database handed over on purpose | no pause | 1.5 s | none |
 | A release, one server after another | no pause | no pause | none |
 
-Everything deleted by mistake: the minute before was back beside the live database after 6 seconds, with a tiny database. A real one takes longer. The commands of [the move](#4-move-matlaocom-owner-yes-in-typed-words) (step 3 to 5) were run there too: the counts were the same before and after. On its own, the web door answered 403 to a caller whose address is not Cloudflare's, also with forged headers.
+Everything deleted by mistake: the minute before was back beside the live database after 6 to 15 seconds, with a tiny database. A real one takes longer. The commands of [the move](#4-move-matlaocom-owner-yes-in-typed-words) (step 3 to 5) were run there too: the counts were the same before and after. On its own, the web door answered 403 to a caller whose address is not Cloudflare's, also with forged headers.
 
 **Not tested:** real servers, OVHcloud's load balancer and private network, real load, `setup-server.sh`, the real release script and the backup timers on this set-up, and the way in from Cloudflare.
 
