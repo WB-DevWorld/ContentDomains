@@ -2,11 +2,13 @@
  * Keeps keyboard and screen reader users where they are (M-213). A button that switches itself off
  * while it works, or that its own press takes away, loses the focus: the browser then has nobody in
  * focus and the next Enter does nothing. One watcher for the whole app puts it back:
- *  - on the same button, once it can be used again;
+ *  - on the same button, once it can be used again and still means the same;
+ *  - on the message, when the press was answered with one ("The price has just changed");
  *  - on its new copy, when the page drew the button afresh in the same place;
  *  - otherwise, for somebody using a keyboard, on the part of the page that now stands in its place:
  *    the question that opened, the next row, or the group around a button that stays off;
  *  - at the start of the content, or at the part a link names, when the press opened another page.
+ * Somebody using a mouse is left alone: for them Space scrolls the page.
  * It never chooses a different button or link for anybody: the next Enter could then delete, pay or
  * leave the page unasked. It acts only while nothing is in focus, so a page that moves the focus
  * itself always wins.
@@ -20,6 +22,8 @@ const STAYS_OFF_MS = 2_500;
 type Lost = {
   element: HTMLElement;
   key: string;
+  /** The messages already on the page, so that a new one can be told from them. */
+  alerts: Map<Element, string>;
   page: { pathname: string; search: string; hash: string };
   /** Each ancestor, nearest first, what was in it, and where in it the element stood. */
   path: { parent: Element; children: Set<Element>; index: number }[];
@@ -30,6 +34,9 @@ const keyOf = (element: Element) => element.tagName + "|" + element.className + 
 const usable = (element: HTMLElement) => element.isConnected && !element.matches(":disabled") && element.getClientRects().length > 0;
 /** Something to stop at: it can be seen and has words or controls in it. */
 const readable = (element: Element | null | undefined): element is HTMLElement => element instanceof HTMLElement && element.getClientRects().length > 0 && Boolean(element.textContent?.trim() || element.querySelector(CONTROL));
+const alertsNow = () => [...document.querySelectorAll<HTMLElement>('[role="alert"]')].filter(readable);
+/** The same button may come back as another offer, "Pay GHS 10" as "Pay GHS 250". A switch or data-same-action may change its words. */
+const meansTheSame = ({ element, key }: Lost) => keyOf(element) === key || element.matches("[aria-pressed], [data-same-action]");
 
 function remember(element: HTMLElement): Lost {
   const path: Lost["path"] = [];
@@ -38,7 +45,7 @@ function remember(element: HTMLElement): Lost {
     path.push({ parent, children: new Set(children), index: children.indexOf(child) });
   }
   const { pathname, search, hash } = location;
-  return { element, key: keyOf(element), page: { pathname, search, hash }, path };
+  return { element, key: keyOf(element), alerts: new Map(alertsNow().map(item => [item, words(item)])), page: { pathname, search, hash }, path };
 }
 
 /** Whether the press opened another page. A button that changes only the query filters this page; a link leads on. */
@@ -67,9 +74,14 @@ function nextFocus(lost: Lost, asked: Lost | null, keyboard: boolean, waited: nu
     try { id = decodeURIComponent(id); } catch { /* not encoded: use it as it stands */ }
     return document.getElementById(id) ?? (waited < STAYS_OFF_MS ? "wait" : content);
   }
-  if (usable(element)) return element;
+  const beside = () => lost.path.find(place => readable(place.parent))?.parent as HTMLElement | undefined;
+  if (usable(element)) {
+    const message = alertsNow().find(item => lost.alerts.get(item) !== words(item));
+    if (!message && meansTheSame(lost)) return element;
+    return keyboard ? message ?? beside() ?? null : null;
+  }
   // Switched off while it works, or folded away: it may come back.
-  if (element.isConnected) return waited < STAYS_OFF_MS || !keyboard ? "wait" : lost.path.find(place => readable(place.parent))?.parent as HTMLElement ?? "wait";
+  if (element.isConnected) return waited < STAYS_OFF_MS || !keyboard ? "wait" : beside() ?? "wait";
   for (const { parent, children, index } of lost.path) {
     if (!parent.isConnected) continue;
     if (parent.querySelector('.ct-loading, [aria-busy="true"]')) return "wait";
@@ -95,6 +107,7 @@ export function startFocusKeeper(): () => void {
   let lostAt = 0;
   let goneAt = 0;
   let keyboard = true;
+  let mouse = false;
   let queued = 0;
   let recheck: ReturnType<typeof setTimeout> | undefined;
   /** What the keeper put in focus, and whether it could be focused only because the keeper made it so. */
@@ -112,7 +125,7 @@ export function startFocusKeeper(): () => void {
   const place = (target: HTMLElement, lost: Lost) => {
     takeBack();
     const moved = movedOn(lost);
-    const stillOff = !moved && target !== lost.element && lost.element.isConnected;
+    const stillOff = !moved && lost.element.isConnected && !usable(lost.element);
     const lent = target.tabIndex < 0 && !target.hasAttribute("tabindex");
     if (lent) { target.tabIndex = -1; target.setAttribute("data-kept-place", ""); }
     placed = { element: target, lent };
@@ -129,6 +142,7 @@ export function startFocusKeeper(): () => void {
   const settle = () => {
     queued = 0;
     if (!last) return;
+    if (mouse) return forget();
     if (waitingBeside()) { if (last.element.isConnected && !usable(last.element)) return; }
     else if (!nobody()) { lostAt = goneAt = 0; clearTimeout(recheck); return; }
     const now = Date.now();
@@ -152,9 +166,15 @@ export function startFocusKeeper(): () => void {
     if (element instanceof HTMLElement && element.matches("button, summary, [role=button], a[href]")) last = remember(element);
   };
   // Leaving by hand is not a loss: a press elsewhere, Tab or an arrow says where the person wants to be.
-  const pointer = (event: PointerEvent) => { keyboard = false; if (nobody() || !(event.target instanceof Element) || !last?.element.matches(CONTROL) || !last.element.contains(event.target)) forget(); };
+  const pointer = (event: PointerEvent) => {
+    keyboard = false; mouse = event.pointerType === "mouse";
+    if (nobody() || !(event.target instanceof Element) || !last?.element.matches(CONTROL) || !last.element.contains(event.target)) forget();
+    else last = remember(last.element);
+  };
   const key = (event: KeyboardEvent) => {
-    keyboard = true;
+    keyboard = true; mouse = false;
+    // What the button says and which messages stand there now, as the person presses it.
+    if (last && !event.repeat && (event.key === "Enter" || event.key === " ") && document.activeElement === last.element) last = remember(last.element);
     // A key still held down from the press before must not press what has just been put in focus.
     if (event.repeat && (event.key === "Enter" || event.key === " ") && placed && document.activeElement === placed.element) event.preventDefault();
     if ((nobody() || waitingBeside()) && !["Enter", " ", "Shift", "Control", "Alt", "Meta"].includes(event.key)) forget();

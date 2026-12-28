@@ -171,6 +171,36 @@ test('a question before something is removed is never answered by the same key',
   expect(removals).toBe(1);
 });
 
+test('a price that changed is read before anything can be paid', async ({ open }) => {
+  const page = await open(unique('Adwoa Sponsor'));
+  await page.route('**/api/wallet', async route => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...await answer.json(), balanceMinor: 90_000 } });
+  });
+  // The offers are made up here: the price rises between looking and paying.
+  let priceMinor = 1000;
+  let tries = 0;
+  await page.route('**/api/ads/sponsorships**', route => {
+    if (route.request().url().includes('/quote')) {
+      return route.fulfill({ json: { spot: { label: 'Braids' }, days: [], forecastViews: 1000, priceMinor, perThousandMinor: 100, problems: [], reach: { basis: 'none', viewsPerDay: 0 }, currency: 'GHS', checkout: { reason: null, simulated: true } } });
+    }
+    if (route.request().method() === 'POST') { tries += 1; return route.fulfill({ status: 409, json: { message: 'The price has just changed. Nothing was charged.' } }); }
+    return route.fulfill({ json: { sponsorships: [] } });
+  });
+  await page.goto('/promote/sponsor/');
+  await page.getByRole('button', { name: 'See the price' }).click();
+  await page.getByRole('button', { name: /^Book and pay GHS 10/ }).focus();
+  priceMinor = 25_000;
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: 'The price has just changed' })).toBeFocused();
+  await expect(page.getByRole('button', { name: /^Book and pay GHS 250/ })).toBeEnabled();
+  const before = tries;
+  await page.keyboard.press('Enter');
+  await page.keyboard.press(' ');
+  await expect(page.getByRole('button', { name: /^Book and pay GHS 250/ })).toBeEnabled();
+  expect(tries).toBe(before);
+});
+
 test('the keyboard never lands on the button of a row that has just arrived', async ({ open }) => {
   const staff = unique('Staff Reader');
   await (await open(staff)).context().close();
