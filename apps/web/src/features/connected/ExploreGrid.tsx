@@ -23,13 +23,14 @@ import { useDataSaver } from "./data-saver";
 import { exploreResults } from "./promotion-rules";
 import { BookButton, BookingOptions, bookingMoney, offeringDuration } from "./bookings-shared";
 import { SponsorBand, SponsoredLabel, interleave } from "./ads";
+import { widerHref, widerLabel, type WiderSearch } from "./explore-wider";
 import { promotionEvent, useViewabilityBeacon } from "./promotion-beacon";
 
 type ExplorePlace = { id: string; name: string; parentName?: string | null; countryCode: string };
 /** A paid slot (M-058): labelled "Sponsored", with a signed token for its viewability beacon. */
 type SponsoredSlot = { campaignId: string; token: string; promotedBy: { id: string; displayName: string } | null; viewability: { percent: number; ms: number }; post: Post };
-/** M-168, M-171: services that match the words, the place asked for when results come from around it, and the place that had nothing in or near it. M-173: what was changed to find something, and the filters in force, also when read from the words. */
-type ExplorePage = Page<Post> & { services?: Offering[]; nearby?: { place: string; withinKm?: number }; nothingNear?: { place: string; withinKm?: number }; note?: { corrected?: string; leftOut?: string[] }; filters?: { maxPrice: number | null; homeVisits: boolean }; people: PublicPerson[]; places?: ExplorePlace[]; styleAvailable?: boolean; sponsored?: SponsoredSlot[]; sponsoredEvery?: number };
+/** M-168, M-171: services that match the words, the place asked for when results come from around it, and the place that had nothing in or near it. EA-239: the same search in the whole country, when that finds something. M-173: what was changed to find something, and the filters in force, also when read from the words. */
+type ExplorePage = Page<Post> & { services?: Offering[]; nearby?: { place: string; withinKm?: number }; nothingNear?: { place: string; withinKm?: number }; wider?: WiderSearch; note?: { corrected?: string; leftOut?: string[] }; filters?: { maxPrice: number | null; homeVisits: boolean }; people: PublicPerson[]; places?: ExplorePlace[]; styleAvailable?: boolean; sponsored?: SponsoredSlot[]; sponsoredEvery?: number };
 /** The style category a search names, for its sponsor band (M-132): the style filter, or a search for exactly that style. */
 const categoryOf = (style: string, q: string) => styleCategories.find(name => name.toLowerCase() === style.trim().toLowerCase() || name.toLowerCase() === q.trim().replace(/^#/, "").toLowerCase()) ?? "";
 
@@ -168,6 +169,7 @@ export function ConnectedExplore() {
   const terms = [result.data?.filters?.maxPrice ? "up to GHS " + result.data.filters.maxPrice.toLocaleString("en-GB") : "", result.data?.filters?.homeVisits ? "comes to you" : ""].filter(Boolean);
   const nearby = result.data?.nearby;
   const nothingNear = result.data?.nothingNear;
+  const wider = result.data?.wider;
   // M-132: paid results sit among organic ones, never first (and not at all without organic ones).
   const tiles = interleave(organic, sponsored, result.data?.sponsoredEvery ?? 6);
   const placedSponsored = tiles.filter(tile => tile.kind === "sponsored").length;
@@ -217,7 +219,7 @@ export function ConnectedExplore() {
       {count > 0 && <h2 className="ma-social-sr">Posts</h2>}
       {count ? <div className="ct-ex-grid">{tiles.map((tile, index) => tile.kind === "organic"
         ? <ExploreTile key={tile.item.id} post={tile.item} first={index < FIRST_ROW} returnTo={returnTo} areaHref={areaHref} />
-        : <SponsoredTile key={"ad-" + tile.item.campaignId} slot={tile.item} returnTo={returnTo} areaHref={areaHref} />)}</div> : services.length ? null : <div className="ct-ex-empty"><h2>{nothingNear ? `No match in ${nothingNear.withinKm ? "or near " : ""}${nothingNear.place} yet` : filtered ? "No matching posts" : "No published posts yet"}</h2><p>{maxPrice || home ? "Few makers have added a price or home visits yet. Search without them to see more." : nothingNear?.withinKm ? `We looked up to about ${nothingNear.withinKm} km around it. Try another style or a bigger town.` : filtered ? "Try fewer words, another style or a nearby place." : "Published posts will appear here."}</p>{(maxPrice || home) && <button type="button" onClick={() => apply({ q, area, domain, maxPrice: "", home: false })}>Search without price and visits</button>}{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair", style: "", maxPrice: "", home: false })}>Show all posts</button>}</div>}
+        : <SponsoredTile key={"ad-" + tile.item.campaignId} slot={tile.item} returnTo={returnTo} areaHref={areaHref} />)}</div> : services.length ? null : <div className="ct-ex-empty"><h2>{nothingNear ? `No match in ${nothingNear.withinKm ? "or near " : ""}${nothingNear.place} yet` : filtered ? "No matching posts" : "No published posts yet"}</h2><p>{maxPrice || home ? "Few makers have added a price or home visits yet. Search without them to see more." : nothingNear?.withinKm ? `We looked up to about ${nothingNear.withinKm} km around it. Try another style or a bigger town.` : filtered ? "Try fewer words, another style or a nearby place." : "Published posts will appear here."}</p>{wider && <button type="button" className="ct-ex-wider" onClick={() => router.push(widerHref(wider, { style: chosenStyle, domain, filters: result.data?.filters }))}>{widerLabel(wider, chosenStyle)}</button>}{(maxPrice || home) && <button type="button" onClick={() => apply({ q, area, domain, maxPrice: "", home: false })}>Search without price and visits</button>}{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair", style: "", maxPrice: "", home: false })}>Show all posts</button>}</div>}
       <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={count + placedSponsored} label="Show more" />
     </>}
     {q && <ShopSearchResults query={q} />}
