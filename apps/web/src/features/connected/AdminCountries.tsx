@@ -11,7 +11,11 @@ import { Loading, Problem } from "./Shell";
 // members there see. Countries with no rule follow the Invites page's sign-up switch.
 type Access = "default" | "open" | "invite" | "closed";
 type Rule = { access: Access; currency: string | null };
-type Settings = { currencies: string[]; defaultCurrency: string; unknownAccess: Access; rules: Record<string, Rule>; rates: Record<string, number> };
+type Settings = {
+  currencies: string[]; defaultCurrency: string; unknownAccess: Access; rules: Record<string, Rule>; rates: Record<string, number>;
+  rateSetAt: Record<string, string>; rateUpdates: "manual" | "daily"; rateMarginPercent: number; rateHoldPercent: number; rateMaxAgeDays: number;
+};
+type RateCheck = { checkedAt: string; sourceUpdatedAt: string | null; proposed: Record<string, number>; applied: string[]; held: { code: string; from: number; to: number }[]; automatic: boolean; error?: string };
 type View = {
   settings: Settings;
   globalInviteOnly: boolean;
@@ -19,6 +23,9 @@ type View = {
   members: { code: string; name: string; members: number }[];
   membersWithoutCountry: number;
   updatedAt: string | null;
+  staleRates: string[];
+  rateCheck: RateCheck | null;
+  rateSource: string;
 };
 const ACCESS: { value: Access; label: string }[] = [
   { value: "default", label: "Same as Invites page" },
@@ -26,6 +33,8 @@ const ACCESS: { value: Access; label: string }[] = [
   { value: "invite", label: "By invitation" },
   { value: "closed", label: "Not open yet" },
 ];
+const days = (iso: string) => Math.floor((Date.now() - Date.parse(iso)) / 86_400_000);
+const age = (iso: string) => { const d = days(iso); return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
 const SIGNUP: Record<string, string> = { open: "Open", invite: "By invitation", closed: "Not open yet" };
 
 export default function AdminCountries() {
@@ -42,6 +51,8 @@ function AdminCountriesContent() {
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [done, setDone] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [checkIssue, setCheckIssue] = useState("");
   const data = result.data;
   useEffect(() => { if (data) { setDraft(data.settings); setCurrencies(data.settings.currencies.join(", ")); } }, [data]);
   if (!session) return <div className="ct-page"><Loading text="Checking your account…" /></div>;
@@ -57,6 +68,14 @@ function AdminCountriesContent() {
   const ruleCodes = Object.keys(draft.rules).sort((a, b) => (names.get(a) ?? a).localeCompare(names.get(b) ?? b));
   const setRule = (code: string, change: Partial<Rule>) => setDraft({ ...draft, rules: { ...draft.rules, [code]: { ...draft.rules[code]!, ...change } } });
   const removeRule = (code: string) => { const rules = { ...draft.rules }; delete rules[code]; setDraft({ ...draft, rules }); };
+  async function checkRates() {
+    if (!session || checking) return;
+    setChecking(true); setCheckIssue("");
+    try { await api("/api/admin/countries/rates/check", { method: "POST", csrfToken: session.csrfToken }); result.reload(); }
+    catch (error) { setCheckIssue(errorText(error)); }
+    finally { setChecking(false); }
+  }
+  const check = data.rateCheck;
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!session || busy || !dirty || !currenciesValid) return;
@@ -75,9 +94,25 @@ function AdminCountriesContent() {
           <label className="ct-field">Currency for other countries<select value={draft.defaultCurrency} onChange={event => setDraft({ ...draft, defaultCurrency: event.target.value })}>{next.currencies.filter(c => /^[A-Z]{3}$/.test(c)).map(c => <option key={c} value={c}>{c}</option>)}</select></label>
           <label className="ct-field">When the country is unknown<select value={draft.unknownAccess} onChange={event => setDraft({ ...draft, unknownAccess: event.target.value as Access })}>{ACCESS.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}</select></label>
         </div>
-        {next.currencies.filter(c => c !== "GHS" && /^[A-Z]{3}$/.test(c)).length > 0 && <div className="ap-rules">{next.currencies.filter(c => c !== "GHS" && /^[A-Z]{3}$/.test(c)).map(c =>
-          <label key={c} className="ct-field">Cedis for {c} 1<input type="number" min={0} step="0.000001" inputMode="decimal" value={draft.rates?.[c] ?? ""} placeholder="Not set" onChange={event => setDraft({ ...draft, rates: { ...draft.rates, [c]: Number(event.target.value) } })} /></label>)}</div>}
-        <small className="ct-field-note">Payments are always taken in cedis. A currency with a rate shows members its own prices from the Plans page, and Paystack charges the cedi equivalent at this rate; update it when the market moves. Without a rate, members see and pay cedi prices. Three-letter codes, GHS always included. Prices in each currency are set on the Plans and Promotions pages as they gain them. The country comes from the visitor’s network, and members can change theirs in their settings.</small>
+        {next.currencies.filter(c => c !== "GHS" && /^[A-Z]{3}$/.test(c)).length > 0 && <div className="ap-rules">{next.currencies.filter(c => c !== "GHS" && /^[A-Z]{3}$/.test(c)).map(c => {
+          const setAt = data.settings.rates[c] === draft.rates?.[c] ? data.settings.rateSetAt[c] : undefined;
+          const stale = data.staleRates.includes(c) && data.settings.rates[c] === draft.rates?.[c];
+          const proposed = check?.proposed[c];
+          return <div key={c}>
+            <label className="ct-field">Cedis for {c} 1<input type="number" min={0} step="0.000001" inputMode="decimal" value={draft.rates?.[c] || ""} placeholder="Not set" aria-invalid={stale} onChange={event => setDraft({ ...draft, rates: { ...draft.rates, [c]: Number(event.target.value) } })} /></label>
+            <small className={stale ? "ct-error-text" : "ct-field-note"}>{setAt ? `Set ${age(setAt)}.` : draft.rates?.[c] ? "Dated when you save." : "Members see cedi prices."}{stale ? ` Older than ${data.settings.rateMaxAgeDays} days, so members see cedi prices until it is set again.` : ""}</small>
+            {proposed && proposed !== draft.rates?.[c] && <button className="ct-text-button" type="button" onClick={() => setDraft({ ...draft, rates: { ...draft.rates, [c]: proposed } })}>Use today’s {proposed.toLocaleString(undefined, { maximumFractionDigits: 4 })}</button>}
+          </div>; })}</div>}
+        <div className="ap-rules">
+          <label className="ct-field">Rate updates<select value={draft.rateUpdates} onChange={event => setDraft({ ...draft, rateUpdates: event.target.value as Settings["rateUpdates"] })}><option value="manual">Only when staff set them</option><option value="daily">Every day, automatically</option></select></label>
+          <label className="ct-field">Margin on daily rates (%)<input type="number" min={0} max={20} step="0.01" inputMode="decimal" value={draft.rateMarginPercent} onChange={event => setDraft({ ...draft, rateMarginPercent: Number(event.target.value) })} /></label>
+          <label className="ct-field">A daily move above this waits for you (%)<input type="number" min={1} max={50} step="0.01" inputMode="decimal" value={draft.rateHoldPercent} onChange={event => setDraft({ ...draft, rateHoldPercent: Number(event.target.value) })} /></label>
+          <label className="ct-field">A rate is used for (days)<input type="number" min={1} max={90} step="1" inputMode="numeric" value={draft.rateMaxAgeDays} onChange={event => setDraft({ ...draft, rateMaxAgeDays: Number(event.target.value) })} /></label>
+        </div>
+        <div className="ap-save"><button className="ct-button ct-button-soft" type="button" disabled={checking} onClick={() => void checkRates()}>{checking ? "Reading today’s rates…" : "Read today’s rates"}</button></div>
+        {check && <p className="ct-admin-meta" role="status">{check.error ? `The last read, ${age(check.checkedAt)}, failed: ${check.error}.` : `Last read ${age(check.checkedAt)}${check.sourceUpdatedAt ? ` (rates of ${new Date(check.sourceUpdatedAt).toLocaleDateString()})` : ""}. ${check.applied.length ? `Applied: ${check.applied.join(", ")}.` : check.automatic ? "Nothing changed." : "Shown only: rate updates are set to staff."}`}{check.held.map(h => ` ${h.code} moved from ${h.from} to ${h.to}, more than ${data.settings.rateHoldPercent}%: check it and use it above if it is right.`).join("")} <a className="ct-text-link" href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">{data.rateSource}</a></p>}
+        {checkIssue && <Problem message={checkIssue} />}
+        <small className="ct-field-note">Payments are always taken in cedis. A currency with a rate shows members its own prices from the Plans page, and they are charged the cedi equivalent at this rate. Daily updates read the day’s rate once a day, add the margin (for the card fee and the day’s movement) and apply it; a bigger move than your limit waits here, and Alerts tells you. A rate older than its days is not used: members then see and pay cedi prices, so a forgotten rate never undercharges. Without a rate, members see and pay cedi prices. Three-letter codes, GHS always included. Prices in each currency are set on the Plans and Promotions pages as they gain them. The country comes from the visitor’s network, and members can change theirs in their settings.</small>
       </section>
       <section className="ap-section" aria-labelledby="co-rules"><h2 id="co-rules">Country rules</h2>
         {ruleCodes.length === 0 ? <p className="ct-muted">No country has its own rule. Everyone follows the Invites page.</p> : <div className="ct-admin-table-wrap"><table className="ct-admin-table">

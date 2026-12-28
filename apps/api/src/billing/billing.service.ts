@@ -164,6 +164,7 @@ export class BillingService {
       // M-129: prices as the member sees them, and the cedis for one unit; plans[].prices stay the GHS charged.
       shownCurrency: pricing.shown,
       rate: pricing.rate,
+      rateSource: pricing.rateSource ?? null,
       shownPrices: pricing.shownPrices,
       termsVersion: settings.plans.termsVersion,
       intervals: INTERVALS.filter((interval) => settings.billing.intervals[interval]),

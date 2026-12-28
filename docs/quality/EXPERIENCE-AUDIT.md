@@ -210,6 +210,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-184 | Account, sign out | Trust | Signing out from the Account page left the products looked at, the products compared and a started promotion on the device; signing out from the menu cleared them. | S2 | Fixed in source 27 Dec: the shared sign-out clears them, wherever it is pressed. Open: a sign-in that ends by itself, or a change of account in AccessLobby, still leaves the products looked at and compared for the next person in that browser. |
 | EA-185 | Membership, pilot month, Data & Intelligence | Trust | A plan changed at one press. Nothing told a member what they would lose, what happens to things over the new limits, or how a part-period price was made up. | S1 | Fixed in source 28 Dec (M-190): one review before every change, accepted only as shown. Unknown on staging. |
 | EA-186 | Membership | Trust | After the due date the page promised a change "on" a day already past, and members on a plan given by staff read "You are on Free". Cancelling was found only by choosing Free. | S2 | Fixed in source 28 Dec (M-190): "Cancel my plan" stands with the billing period. |
+| EA-249 | Plans (members abroad), Admin › Countries | Trust | A dollar rate typed once stayed in use however old it was: as the cedi moved, members abroad were undercharged and nobody was told. | S2 | Fixed in source 28 Dec (M-214): every rate is dated, an old one is not used and Alerts says so; daily updates can keep it fresh. |
 
 ## Design decisions recorded here
 

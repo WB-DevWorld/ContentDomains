@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, Module, Put, Req, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, Module, Post, Put, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
@@ -7,8 +7,9 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AuthService } from '../auth/auth.service.js';
 import {
   COUNTRY_CODES, countryName, currencyFor, isCountryCode, isTimeZone, loadCountrySettings, parseCountrySettings,
-  signupRule, type CountrySettings,
+  signupRule, staleRates, type CountrySettings,
 } from './country-settings.js';
+import { RATE_SOURCE_NAME, runRateCheck, storedRateCheck } from './exchange-rates.js';
 
 type Acting = { identityId: string; accountId: string };
 
@@ -76,6 +77,9 @@ export class CountriesService {
       members: counts.rows.map((row) => ({ code: row.country, name: countryName(row.country), members: row.members })),
       membersWithoutCountry: unknown.rows[0]?.members ?? 0,
       updatedAt: updated?.updated_at ?? null,
+      staleRates: staleRates(settings),
+      rateCheck: await storedRateCheck(this.db),
+      rateSource: RATE_SOURCE_NAME,
     };
   }
 
@@ -84,6 +88,11 @@ export class CountriesService {
     return this.db.transaction(async (client) => {
       await requireAdmin(client, account);
       const before = (await client.query<{ value: unknown }>("SELECT value FROM commercial_settings WHERE key='countries' FOR UPDATE")).rows[0]?.value ?? null;
+      // Rate dates are the server's (M-214): an unchanged rate keeps its date, a changed one is dated now.
+      const current = await loadCountrySettings(client);
+      const now = new Date().toISOString();
+      next.rateSetAt = Object.fromEntries(Object.entries(next.rates).map(([code, rate]) =>
+        [code, current.rates[code] === rate && current.rateSetAt[code] ? current.rateSetAt[code]! : now]));
       await client.query(
         `INSERT INTO commercial_settings(key,value,updated_by,updated_at) VALUES('countries',$1::jsonb,$2,now())
          ON CONFLICT (key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by, updated_at=now()`,
@@ -91,6 +100,12 @@ export class CountriesService {
       await audit(client, account, 'admin.country_settings', null, { before, after: next });
       return next;
     });
+  }
+
+  async checkRates(account: Acting) {
+    await requireAdmin(this.db, account);
+    await runRateCheck(this.db, { force: true, actor: account.identityId }).catch(() => undefined);
+    return storedRateCheck(this.db);
   }
 }
 
@@ -150,6 +165,10 @@ export class CountriesController {
   /** Changing who can sign up needs a recent password check, like Admin › Invites. */
   @Put('admin/countries')
   async saveAdmin(@Req() request: Request, @Body() body: unknown) { return this.countries.saveAdmin(await this.auth.assertRecentPassword(request), body); }
+
+  /** Reads the day's rates now (M-214). Applies them only when daily updates are on; else it only shows them. */
+  @Post('admin/countries/rates/check')
+  async checkRates(@Req() request: Request) { return this.countries.checkRates(await this.auth.assertMutation(request)); }
 }
 
 @Module({ imports: [AuthModule], controllers: [CountriesController], providers: [CountriesService] })

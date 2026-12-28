@@ -45,7 +45,24 @@ export type CountrySettings = {
    * rate is not charged in: its members see and pay GHS prices.
    */
   rates: Record<string, number>;
+  /**
+   * When each rate was last set (M-214), kept by the server. A rate older than rateMaxAgeDays is
+   * not used: its members see and pay GHS prices until a fresh rate is set, so a forgotten rate
+   * never undercharges.
+   */
+  rateSetAt: Record<string, string>;
+  /** 'daily': the worker reads the day's rates once a day; 'manual': only staff set them. */
+  rateUpdates: RateUpdates;
+  /** Added on top of a rate read automatically, in percent (the card fee and the day's movement). */
+  rateMarginPercent: number;
+  /** A daily rate that moved more than this, in percent, waits for staff instead. */
+  rateHoldPercent: number;
+  /** Days a rate stays usable. */
+  rateMaxAgeDays: number;
 };
+
+export const RATE_UPDATES = ['manual', 'daily'] as const;
+export type RateUpdates = (typeof RATE_UPDATES)[number];
 
 export const DEFAULT_COUNTRY_SETTINGS: CountrySettings = {
   currencies: ['GHS', 'USD'],
@@ -53,7 +70,21 @@ export const DEFAULT_COUNTRY_SETTINGS: CountrySettings = {
   unknownAccess: 'default',
   rules: { GH: { access: 'default', currency: 'GHS' } },
   rates: {},
+  rateSetAt: {},
+  rateUpdates: 'manual',
+  rateMarginPercent: 2,
+  rateHoldPercent: 10,
+  rateMaxAgeDays: 14,
 };
+
+function bounded(value: unknown, fallback: number, min: number, max: number, label: string): number {
+  if (value === undefined || value === null || value === '') return fallback;
+  const number = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(number) || number < min || number > max || Math.abs(Math.round(number * 100) - number * 100) > 1e-6) {
+    throw new BadRequestException(`${label} must be between ${min} and ${max}, with at most two decimals.`);
+  }
+  return number;
+}
 
 const CURRENCY = /^[A-Z]{3}$/;
 
@@ -102,13 +133,46 @@ export function parseCountrySettings(value: unknown): CountrySettings {
     }
     rates[code] = rate;
   }
-  return { currencies, defaultCurrency, unknownAccess, rules, rates };
+  const setInput = object(body.rateSetAt ?? {}, 'Rate dates');
+  const rateSetAt: Record<string, string> = {};
+  for (const code of Object.keys(rates)) {
+    const at = setInput[code];
+    if (typeof at === 'string' && Number.isFinite(Date.parse(at))) rateSetAt[code] = new Date(at).toISOString();
+  }
+  const rateUpdates = body.rateUpdates ?? 'manual';
+  if (typeof rateUpdates !== 'string' || !(RATE_UPDATES as readonly string[]).includes(rateUpdates)) {
+    throw new BadRequestException('Rate updates: choose manual or daily.');
+  }
+  return {
+    currencies, defaultCurrency, unknownAccess, rules, rates, rateSetAt, rateUpdates: rateUpdates as RateUpdates,
+    rateMarginPercent: bounded(body.rateMarginPercent, DEFAULT_COUNTRY_SETTINGS.rateMarginPercent, 0, 20, 'The margin on daily rates'),
+    rateHoldPercent: bounded(body.rateHoldPercent, DEFAULT_COUNTRY_SETTINGS.rateHoldPercent, 1, 50, 'The change that waits for staff'),
+    rateMaxAgeDays: bounded(body.rateMaxAgeDays, DEFAULT_COUNTRY_SETTINGS.rateMaxAgeDays, 1, 90, 'The days a rate stays usable'),
+  };
+}
+
+/** Whether a currency's rate may be used now: set, and not older than rateMaxAgeDays. */
+export function rateIsFresh(settings: CountrySettings, currency: string, now = Date.now()): boolean {
+  if (!settings.rates[currency]) return false;
+  const at = Date.parse(settings.rateSetAt[currency] ?? '');
+  return Number.isFinite(at) && now - at <= settings.rateMaxAgeDays * 86_400_000;
+}
+
+/** Rates older than rateMaxAgeDays, for staff and the watch. */
+export function staleRates(settings: CountrySettings, now = Date.now()): string[] {
+  return Object.keys(settings.rates).filter((code) => !rateIsFresh(settings, code, now)).sort();
 }
 
 export async function loadCountrySettings(client: Pick<SqlClient, 'query'>): Promise<CountrySettings> {
-  const row = (await client.query<{ value: unknown }>("SELECT value FROM commercial_settings WHERE key='countries'")).rows[0];
+  const row = (await client.query<{ value: unknown; updated_at: Date | string }>("SELECT value,updated_at FROM commercial_settings WHERE key='countries'")).rows[0];
   if (!row) return DEFAULT_COUNTRY_SETTINGS;
-  try { return parseCountrySettings(row.value); } catch { return DEFAULT_COUNTRY_SETTINGS; }
+  try {
+    const settings = parseCountrySettings(row.value);
+    // Rates saved before M-214 have no date: they count from the settings' last save.
+    const saved = new Date(row.updated_at).toISOString();
+    for (const code of Object.keys(settings.rates)) settings.rateSetAt[code] ??= saved;
+    return settings;
+  } catch { return DEFAULT_COUNTRY_SETTINGS; }
 }
 
 /** Whether a new person from this country may create a profile, needs an invite, or may not join yet. */
