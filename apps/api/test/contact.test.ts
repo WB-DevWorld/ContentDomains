@@ -210,6 +210,46 @@ test('M-215: a waiting safety message comes first whatever the plan, and the Ove
   await sql.query('DELETE FROM contact_messages WHERE reference=ANY($1::text[])', [sent]);
 });
 
+test('M-215: shop staff read and answer messages about orders, and nothing else in Contact', async () => {
+  const sena = actor('Sena Shop');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,country) VALUES($1,'personal',$2,'Free','GH')", [sena.accountId, sena.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [sena.identityId, 'https://users.example.test', sena.identityId, sena.accountId, sena.displayName, 'sena@example.test']);
+  await assert.rejects(service.inbox(sena), { status: 403 });
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'shop')", [sena.identityId]);
+  const topics = ['safety', 'privacy', 'payments', 'account', 'not_working', 'business', 'other'];
+  const closed: string[] = [];
+  for (const topic of topics) closed.push((await service.send(ama, { topic, message: `A private message about ${topic}.` })).reference);
+  const mine = (await service.send(ama, { topic: 'orders', message: 'I want to return the comb I bought.' })).reference;
+  const visitor = (await service.send(null, { topic: 'orders', message: 'Where is the parcel I paid for?', email: 'buyer@example.com' })).reference;
+  const idOf = async (reference: string) => ((await sql.query('SELECT id FROM contact_messages WHERE reference=$1', [reference])).rows[0] as any).id;
+
+  for (const status of ['open', 'answered', 'closed', 'all']) for (const sort of ['plan', 'date']) for (const who of ['all', 'first', 'returning'])
+    assert.ok((await service.inbox(sena, status, sort, who)).items.every((i: any) => i.topic === 'orders'), `${status} ${sort} ${who}`);
+  const inbox = await service.inbox(sena, 'open');
+  assert.deepEqual(inbox.items.map((i: any) => i.reference), [mine, visitor]);
+  assert.deepEqual([inbox.counts.open, inbox.topics.map((t: any) => t.key)], [2, ['orders']]);
+  const [member, guest] = inbox.items as any[];
+  assert.deepEqual([member.email, member.member.messages, member.firstMessage], [null, 1, true], 'no sign-in email, and nothing about other messages');
+  assert.equal(guest.email, 'buyer@example.com', 'a visitor is answered by email');
+  const overview: any = new AdminService(database);
+  assert.deepEqual((await overview.attentionSummary(sena)).contact, { safety: 0, total: 2 });
+
+  for (const reference of closed) for (const step of [{ status: 'closed' }, { status: 'answered', reply: 'Not mine to answer.' }])
+    await assert.rejects(service.handle(sena, await idOf(reference), step), { status: 404 });
+  assert.equal((await sql.query("SELECT 1 FROM contact_messages WHERE reference=ANY($1::text[]) AND status='open' AND reply IS NULL", [closed])).rows.length, topics.length, 'nothing changed');
+  assert.equal((await service.handle(sena, await idOf(mine), { status: 'answered', reply: 'Send it back within 7 days.' })).notified, true);
+  assert.equal((await service.mine(ama)).items.find((i: any) => i.reference === mine)!.reply, 'Send it back within 7 days.');
+
+  // Together with the moderator role everything opens; without a role nothing does.
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [sena.identityId]);
+  assert.ok((await service.inbox(sena, 'open')).items.some((i: any) => i.topic === 'safety'));
+  await sql.query("UPDATE staff_roles SET role='finance' WHERE identity_id=$1 AND role='moderator'", [sena.identityId]);
+  await sql.query("DELETE FROM staff_roles WHERE identity_id=$1 AND role='shop'", [sena.identityId]);
+  await assert.rejects(service.inbox(sena), { status: 403 });
+  await assert.rejects(service.handle(sena, await idOf(visitor), { status: 'closed' }), { status: 403 });
+  await sql.query('DELETE FROM contact_messages WHERE reference=ANY($1::text[])', [[...closed, mine, visitor]]);
+});
+
 test('old handled messages are swept; open ones wait for staff', async () => {
   await sql.query("UPDATE contact_messages SET handled_at=now()-interval '25 months', created_at=now()-interval '25 months'");
   await service.send(null, { topic: 'other', message: 'An old question nobody answered.', email: 'a@example.com' });

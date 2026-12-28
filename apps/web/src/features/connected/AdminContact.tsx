@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, errorText } from "./api";
 import { CONTACT_STATUS, MESSAGE_MAX, topicLabel } from "./contact-topics";
 import { useAdminSummary } from "./AdminNav";
+import { hasDuty } from "./admin-sections";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
@@ -32,7 +33,9 @@ export default function AdminContact() {
 
 function AdminContactContent() {
   const { session } = useSession();
-  const allowed = !!(session?.capabilities.editorialReview || session?.capabilities.platformSettings);
+  const every = !!(session?.capabilities.editorialReview || session?.capabilities.platformSettings);
+  // Shop staff answer messages about orders; the server gives them no other topic (M-215).
+  const allowed = every || hasDuty(session, "contact.orders");
   const [tab, setTab] = useState<string>("open");
   const [sort, setSort] = useState("plan");
   const [who, setWho] = useState("all");
@@ -45,7 +48,7 @@ function AdminContactContent() {
   const data = inbox.data;
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Contact</h1>
-      <p>Messages sent from <Link href="/help/contact/">Contact Matlao</Link>. Safety messages that wait come first, whatever the plan. Then higher plans, oldest message first within each plan. Members get the answer in Activity{data?.mailReady ? ", and visitors by email." : ". Matlao’s email is not set up here, so write to visitors yourself and record what you said."}</p></div>
+      <p>Messages sent from <Link href="/help/contact/">Contact Matlao</Link>. {every ? "Safety messages that wait come first, whatever the plan. Then higher plans, oldest message first within each plan." : "You see the ones about a shop order or booking. Higher plans come first, the oldest message first within each plan. Leave a message waiting if it is about a booking or something else, and tell a moderator."} Members get the answer in Activity{data?.mailReady ? ", and visitors by email." : ". Matlao’s email is not set up here, so write to visitors yourself and record what you said."}</p></div>
       <div className="ap-save"><button className="ct-button ct-button-soft" type="button" onClick={inbox.reload} disabled={inbox.loading}>Refresh</button></div></header>
     <div className="cm-tabs" role="group" aria-label="Show messages">
       {TABS.map(key => <button key={key} type="button" className={"ct-button " + (tab === key ? "" : "ct-button-soft")} aria-pressed={tab === key}
@@ -54,21 +57,21 @@ function AdminContactContent() {
     <div className="cm-sorts">
       <label className="ct-field">Order
         <select value={sort} onChange={e => { setSort(e.target.value); setOffset(0); }}>
-          <option value="plan">Safety first, then highest plan</option>
+          <option value="plan">{every ? "Safety first, then highest plan" : "Highest plan first, then oldest"}</option>
           <option value="date">Oldest first</option>
         </select>
       </label>
       <label className="ct-field">Who
         <select value={who} onChange={e => { setWho(e.target.value); setOffset(0); }}>
           <option value="all">Everyone</option>
-          <option value="first">First message to Matlao</option>
-          <option value="returning">Has written before</option>
+          <option value="first">{every ? "First message to Matlao" : "First message about an order"}</option>
+          <option value="returning">{every ? "Has written before" : "Has written about an order before"}</option>
         </select>
       </label>
     </div>
     {inbox.error ? <Problem message={inbox.error} retry={inbox.reload} /> : !data ? <Loading text="Opening the inbox…" />
       : !data.items.length ? <div className="ct-empty"><h2>{tab === "open" ? "Nothing is waiting." : "No messages here yet."}</h2></div>
-      : <ul className="cm-list">{data.items.map(item => <Message key={item.id} item={item} mailReady={!!data.mailReady} onChange={() => { inbox.reload(); recount(); }} />)}</ul>}
+      : <ul className="cm-list">{data.items.map(item => <Message key={item.id} item={item} mailReady={!!data.mailReady} every={every} onChange={() => { inbox.reload(); recount(); }} />)}</ul>}
     {data && (offset > 0 || data.next !== null) && <div className="ct-actions">
       {offset > 0 && <button className="ct-button ct-button-soft" type="button" onClick={() => setOffset(Math.max(0, offset - 50))}>Previous 50</button>}
       {data.next !== null && <button className="ct-button ct-button-soft" type="button" onClick={() => setOffset(data.next!)}>Next 50</button>}
@@ -76,7 +79,7 @@ function AdminContactContent() {
   </div>;
 }
 
-function Message({ item, mailReady, onChange }: { item: Item; mailReady: boolean; onChange: () => void }) {
+function Message({ item, mailReady, every, onChange }: { item: Item; mailReady: boolean; every: boolean; onChange: () => void }) {
   const { session } = useSession();
   const [reply, setReply] = useState(item.reply ?? "");
   const [busy, setBusy] = useState("");
@@ -96,14 +99,14 @@ function Message({ item, mailReady, onChange }: { item: Item; mailReady: boolean
   return <li className="cm-item">
     <div className="cm-row"><strong>{topicLabel(item.topic)}</strong><span className="cm-badges">
       <span className="cm-status">{item.member?.plan ? item.member.plan + " plan" : "Visitor"}</span>
-      {item.firstMessage && <span className="cm-status">First message</span>}
+      {item.firstMessage && <span className="cm-status">{every ? "First message" : "First about an order"}</span>}
       <span className={"cm-status cm-status-" + item.status}>{CONTACT_STATUS[item.status] ?? item.status}</span></span></div>
     <p className="ct-admin-meta">{item.reference} · {new Date(item.sentAt).toLocaleString()} · {item.member
       ? <>member <Link href={profilePath(item.member.id)}>{item.member.displayName ?? "account"}</Link></>
       : <>visitor{item.name ? ` ${item.name}` : ""}</>}
       {item.email && mail && <> · <a href={mail}>{item.email}</a></>}
       {item.handledBy && <> · handled by {item.handledBy}</>}</p>
-    {item.member && <MemberContext member={item.member} email={item.email} />}
+    {item.member && <MemberContext member={item.member} email={item.email} every={every} />}
     <p className="cm-text">{item.message}</p>
     {item.link && <p className="ct-admin-meta">About: {item.link.startsWith("/") ? <Link href={item.link}>{item.link}</Link> : <a href={item.link}>{item.link}</a>}</p>}
     <label className="ct-field cm-answer">{byHand ? "What you answered by email (kept with the message)" : visitor ? "Answer (Matlao emails it to the visitor)" : "Answer (the member sees it in Matlao)"}
@@ -120,7 +123,7 @@ function Message({ item, mailReady, onChange }: { item: Item; mailReady: boolean
 }
 
 /** Who wrote, for a signed-in member: enough to understand the message without leaving the inbox. */
-function MemberContext({ member, email }: { member: NonNullable<Item["member"]>; email: string | null }) {
+function MemberContext({ member, email, every }: { member: NonNullable<Item["member"]>; email: string | null; every: boolean }) {
   const { session } = useSession();
   const find = member.handle ?? email ?? member.displayName ?? "";
   const facts = [
@@ -130,7 +133,7 @@ function MemberContext({ member, email }: { member: NonNullable<Item["member"]>;
     member.country,
     member.joinedAt ? "joined " + new Date(member.joinedAt).toLocaleDateString() : null,
     `${member.posts} ${member.posts === 1 ? "post" : "posts"}`,
-    member.messages > 1 ? `${member.messages} messages to Matlao` : "first message to Matlao",
+    member.messages > 1 ? `${member.messages} messages ${every ? "to Matlao" : "about orders"}` : every ? "first message to Matlao" : "first message about an order",
   ].filter(Boolean).join(" · ");
   return <div className="cm-member">
     <p className="ct-admin-meta">{facts}{member.deactivated && <strong> · deactivated</strong>}</p>

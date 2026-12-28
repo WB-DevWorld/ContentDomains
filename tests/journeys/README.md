@@ -12,7 +12,7 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 | [remove](remove.spec.ts) | A maker deletes a wrong upload while making a post, and an older file from the library after entering the password; a password entered for something else deletes nothing |
 | [recording](recording.spec.ts) | A maker deletes a recording made in the app, and the recorder starts afresh |
 | [pack](pack.spec.ts) | The shop's staff start from the menu, send one order, pack and hand over the next, and find the list as they left it. Staff and the buyer read the day the order was promised for. Two people who press for the same order tell the member once |
-| [answer](answer.spec.ts) | Two members write to Matlao. Staff see it on the Overview, find the safety message above the one from a higher plan, and answer it |
+| [answer](answer.spec.ts) | Two members write to Matlao. Staff see it on the Overview, find the safety message above the one from a higher plan, and answer it. Shop staff answer a message about an order and see no other message |
 | [buy](buy.spec.ts) | A member puts two of a product in the bag, chooses pickup and pays once; staff hand it over and the member's order says so |
 | [seller](seller.spec.ts) | A maker sets hours and a day off and nobody can book outside them; a decline gives the fee back and a client's own cancellation does not; staff decide a no-show; of eight clients pressing at once, one gets the time |
 | [staff](staff.spec.ts) | An old plan request is not approved over what the member paid for since; a price with a comma is refused beside its box |

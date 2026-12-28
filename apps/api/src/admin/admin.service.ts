@@ -23,7 +23,7 @@ import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE
 import { dutiesOf } from '../auth/staff-duties.js';
 import { shopWork } from '../shop/shop-work.js';
 import { bookingWork } from '../bookings/booking-work.js';
-import { contactWork } from '../contact/contact.js';
+import { contactTopics, contactWork } from '../contact/contact.js';
 import { hiddenKinds, readPushSettings } from '../push/push-policy.js';
 import { linkFor } from '../push/notification-link.js';
 
@@ -64,9 +64,10 @@ export class AdminService {
       const shop = sells ? await shopWork(client) : null;
       // M-215: bookings and messages to Matlao wait for staff too, so they count here.
       const bookings = books ? await bookingWork(client) : null;
-      if ((sells || books) && !roles.some((role) => role === 'admin' || role === 'moderator')) return { review: null, moderation: null, contact: null, bookings, shop };
+      const topics = contactTopics(roles);
+      const contact = topics === undefined ? null : await contactWork(client, topics);
+      if ((sells || books) && !roles.some((role) => role === 'admin' || role === 'moderator')) return { review: null, moderation: null, contact, bookings, shop };
       await this.requireStaff(client, account);
-      const contact = await contactWork(client);
       const row = (await client.query<Record<string, number>>(
         `SELECT
            (SELECT count(*)::int FROM posts WHERE status IN ('processing','needs_review','failed')) AS posts,

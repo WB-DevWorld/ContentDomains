@@ -2683,7 +2683,8 @@ The owner asked for everything that does not need them to be finished. These are
 - **The Overview** counted posts, reports and orders, not messages to Matlao and not bookings. It could say "All clear" while a member waited for an answer or a refund. Both are counted now, in the same single request. Finance staff, who look after refunds, get a count of their own.
 - **Contact** sorted by plan only. This **narrows the owner's rule of 21 December** ("the higher the plans the faster the response should be"): a waiting message under "Safety, or someone breaking the rules" now comes before every plan, the oldest first. All other messages keep the owner's order. "Oldest first" stays exactly that.
 - **Bookings:** a refund that Paystack could not pay out was marked for staff but missing from "Needs a decision". One rule in the server now says which bookings wait, for the page and for the count.
-- **Not in it:** no notice is sent to staff about a new message. Shop staff still cannot open Contact; that changes a permission and is asked of the owner separately.
+- **Shop staff and Contact.** Members ask for a return through Contact, which the shop role could not open. The owner chose "Yes, shop order messages only" on 28 December 2026 at 13:19 UTC. A new duty, `contact.orders`, lets the shop role read and answer messages sent as "A shop order or booking". The server filters every list and count, answers 404 for any other message, and gives no member's sign-in email and nothing about their other messages. The alternative, the moderator role, would also have let them hide and delete content.
+- **Not in it:** no notice is sent to staff about a new message. Bookings share that topic, so shop staff can read those messages too; they leave them for a moderator.
 
 ## M-196 · 28 December 2026 · What people type and what they saw are never changed without a word
 

@@ -34,7 +34,7 @@ Members who send proof by 4:00 pm are promised an answer within an hour. Later p
 3. Four things must match: the transaction ID, the exact amount, that the money arrived in our account after the order was made, and that it was not used for another order.
 4. All match: **Confirm**. Something does not: **Reject**, and write a reason the member can read, such as "We received GHS 200, not GHS 250".
 
-Rejecting cancels the order. If you are not sure, contact the member first. If too little money came, reject it and [send it back](RETURNS.md#send-the-money). On a public holiday nobody is told by itself that checks are closed: tell the members who wait.
+Rejecting cancels the order. If you are not sure, contact the member first. If too little money came, reject it and [send it back](RETURNS.md#send-the-money). A rejected payment has no refund to record in Medusa, so keep the new transaction ID with the order number. On a public holiday nobody is told by itself that checks are closed: tell the members who wait.
 
 The shop team's [full MoMo guide](https://github.com/WB-DevWorld/CETECH_Medusa/blob/main/docs/handover/STAFF-GUIDE-MOMO-AND-DELIVERY.md) has the rarer cases.
 
@@ -57,6 +57,7 @@ No day is shown for a bus station, for an order that was continued after **Needs
 - **Bus fare not agreed:** bring the goods back and refund everything, delivery too.
 - **Outside Greater Accra, but a Greater Accra choice was made:** call before sending. Offer the bus and refund the difference, or cancel and refund.
 - **Nobody home:** call and message, then try once more free. After two tries keep it for 7 days. The member can pay a new delivery, collect it free, or cancel. If they cancel then, refund everything less the courier’s cost of bringing it back.
+- **Refused at the door, on time and undamaged:** the same refund. If it is damaged, wrong or late, everything goes back.
 - **Our rider was late or did not come:** try again free.
 
 ### It will be late
@@ -74,14 +75,19 @@ Tell the member as soon as you know, with the new day and the reason. Use the ph
 
 Ask for the order number and hand the parcel only to the member or somebody they sent. Let them open it at the desk. If it is wrong or damaged, take it back there and start the refund.
 
-The order's page may show **Kept until** with a date. Never give less than 14 days, and remind the member. After that, cancel it and refund the full price. Matlao sends no reminder and does not cancel by itself: look at **Waiting to be collected** once a week.
+The order's page may show **Kept until** with a date. Never give less than 14 days, and remind the member. After that, the member gets the full price back:
+
+- **Paid by card:** cancel the order in Medusa. If the packing is recorded there, cancel that fulfilment first. Cancelling refunds the money by itself.
+- **Paid by MoMo:** [send the money by hand and record it](RETURNS.md#send-the-money) **first**. Only then cancel the fulfilment and the order. Cancelling tells the member that the money was refunded, but moves none.
+
+Matlao sends no reminder and does not cancel by itself: look at **Waiting to be collected** once a week.
 
 ## Needs a decision
 
 | The page says | Do |
 | --- | --- |
 | **Look for a payment in Paystack** | Something sold out while the member paid. Payment there: refund it in Paystack, within 7 days. No payment: nothing is owed |
-| **Decide: send it or refund it** | Check in Medusa, and in Paystack, that the money is there and was not refunded, and that the goods are here. Then press **It is paid, continue the order**, or refund it in Medusa |
+| **Decide: send it or refund it** | Check in Medusa, and in Paystack, that the money is there and was not refunded, and that the goods are here. Then press **It is paid, continue the order**, or refund it in Medusa ([how](RETURNS.md#send-the-money); for MoMo the money goes first) |
 
 If a press fails and Matlao says it is not certain, load the page again before you press again.
 
