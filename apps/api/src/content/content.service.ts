@@ -1842,7 +1842,7 @@ export class ContentService {
     const limit = parseLimit(query.limit);
     const escaped = q.replace(/[\\%_]/g, '\\$&');
     const pattern = q ? `%${escaped}%` : null;
-    // M-116: words go through the posts_public_search index (migration 0067); names of
+    // M-116: words go through the posts_public_words index (migration 0149); names of
     // collections, places and people are matched first and passed in as ids, so no search
     // reads every post. Words match whole words or their start ("knot" finds "knotless").
     // "@ama" looks for people by handle only: those starting with it, and their posts.
@@ -1985,7 +1985,7 @@ export class ContentService {
       [[...new Set([...names.accounts, ...found])], viewerAccountId ?? null, domain, exactHandle, names.accounts],
     ) : { rows: [] as { id: string; display_name: string; handle: string | null }[] };
     // Places named among the newest matching posts (M-116: not every match, which read every post).
-    const placePosts = cursor || (secondTry && !ids.length) ? [] : both ? newestMatches : await this.searchPostIds({ ...match, areaPlaces: null }, null, SEARCH_PLACE_POSTS, 1);
+    const placePosts = cursor || (secondTry && !ids.length) ? [] : both ? newestMatches : await this.searchPostIds({ ...match, areaPlaces: null }, null, SEARCH_PLACE_POSTS, limit + 1);
     const places = !placePosts.length ? { rows: [] as { id: string; name: string; parent_name: string | null; country_code: string }[] } : await this.db.query<{ id: string; name: string; parent_name: string | null; country_code: string }>(
       `SELECT DISTINCT l.id, l.name, l.parent_name, l.country_code
        FROM posts p JOIN places l ON l.id=p.place_id
@@ -2018,7 +2018,8 @@ export class ContentService {
    * Ids of the newest public posts that match a search, newest first (M-116, M-198). Most searches
    * find a page among the newest posts, so those are looked through first; anything newer than the
    * last of them has been seen, so a full page from there is exact. A search that needs more is
-   * rare enough to read every match through the indexes. No search walks every post.
+   * rare enough to read every match through the indexes. Only a filter that
+   * leaves fewer posts than that window (a subject with few posts) reads them all.
    * enough: how many are needed; with a larger take, more come along when they are at hand.
    */
   private async searchPostIds(match: SearchMatch, cursor: { createdAt: string; id: string } | null, take: number, enough = take): Promise<string[]> {

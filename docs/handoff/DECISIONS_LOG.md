@@ -2572,8 +2572,8 @@ The owner asked for everything that does not need them to be finished. These are
 | Size of a search answer | 119 KB | 58 KB |
 
 - **The words of a post are kept with it.** `posts.search_words` is worked out by PostgreSQL from the caption, the article and, only when public, the transcript. Before, every check of every post worked them out again. An erased text takes its words along by itself.
-- **Search looks in the newest 2,000 posts first.** A full page from there is exact, because everything newer than its last post was seen. Otherwise every match is read through the indexes. No search walks the whole table.
-- **Accepted:** the list of places beside the results comes from the matches at hand, so a rare search on a very large Matlao offers fewer places to filter by. With fewer than 2,000 posts nothing changes.
+- **Search looks in the newest 2,000 posts first.** A full page from there is exact, because everything newer than its last post was seen. Otherwise every match is read through the indexes. Only a filter that leaves fewer than 2,000 posts, such as a subject with few posts, reads the table: about 0.13 s on the copy.
+- **Accepted:** the list of places beside the results comes from the matches at hand, so on a very large Matlao any search that fills its page but has fewer than 100 matches among the newest 2,000 posts offers fewer places to filter by ("locs osu": 33 instead of 80). Posts, services and people are the same. With fewer than 2,000 posts nothing changes.
 - **People in two steps:** first who, then what is shown about these 40. Before, everything was worked out for everybody.
 - **Lists leave the article to the post page,** and a search answer no longer carries the same posts twice (`posts` beside `items`). No page of Matlao read either.
 - **Explore and Saved load the first two photos at once,** the first row on a phone. The second one waited for the page's styles: the main picture came after 2.6 s instead of 3.4 s on a slow phone.
