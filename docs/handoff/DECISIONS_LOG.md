@@ -2559,5 +2559,5 @@ The owner asked for everything that does not need them to be finished. These are
 - **A task is finished only when it was checked** in the place where members use it. Written, merged and released are earlier states.
 - **Other teams' states are marked as their own reports.** This project reads their public records and does not open their systems.
 - **The tracker is private and has one writer.** Weak points, people's names and server addresses stay out of this public repository, so the files here only say that the tracker exists.
-- **Working date.** January 2027. The exact day is the owner's to choose.
+- **No fixed date.** The owner decided on 28 December that Matlao and its shop open as soon as they are ready, and in all of Ghana at once. The tracker lists what stands before the opening in the order it has to happen.
 - **Considered and not chosen:** a tracker in this repository (it is public, and every change would need a reviewed pull request), and widening issue 264 (it has one writer and answers another question).
