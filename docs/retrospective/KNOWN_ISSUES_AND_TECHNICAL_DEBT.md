@@ -42,13 +42,12 @@ These are gaps in evidence. The code may be right.
 
 | ID | Issue | Effect | Suggested fix | When |
 | --- | --- | --- | --- | --- |
-| TD-22 | The server does not compare the price shown with the price charged when a sponsorship is booked, and cannot recognise a repeated request | Wrong or double charge from credit | Expected price and request key (EA-078) | Before real charging |
 | TD-24 | Who bears refunds of split payments is not confirmed by the provider | Possible loss on each refund | Written answer from the provider | Before bookings with money |
 | TD-25 | The shop reads at most 1,000 products from each Medusa store | Later products would not appear | Paging and search at the source (`apps/api/src/shop/medusa.ts`) | Before a large catalogue |
 | TD-26 | Same-day delivery can be chosen after closing time | A promise that cannot be kept | Medusa says when an option is closed (EA-093) | Now |
 | TD-27 | Hiding a product waits for every connected store | Slow staff action | Hide first, refresh afterwards | Later |
 | TD-28 | Cards do not renew by themselves. Extra seats can be bought but are switched off ([PR 282](https://github.com/WB-DevWorld/ContentDomains/pull/282)) | Members must act each month | Build after plans are proven | Later |
-| TD-74 | While payments are switched off (`MATLAO_BILLING_MODE` empty), a booking that was already paid can be marked expired, and the worker does not look at it again when payments come back. A repeated message from Paystack, the payer's return page or a staff recheck through the API (`check_payment`, no button yet) can still recover it. Payments sellers owe Matlao have the same fault (`booking.service.ts`, read in the code, not tried) | Someone paid and has no booking | Treat "not connected" as "try later", with a test | Before bookings take real money |
+| TD-83 | Deleting an account closes its unpaid bookings, and a seller's unpaid payment to Matlao, without asking Paystack first (`content/account-data.ts`, read in the code, 28 December) | A payment made moments before could be missed; Paystack's own message can still recover a booking | Ask Paystack before closing | Before bookings take real money |
 
 ## Product and content
 
@@ -93,6 +92,8 @@ These are gaps in evidence. The code may be right.
 
 | ID | Fixed by |
 | --- | --- |
+| TD-22, a sponsorship was charged at a price that was not compared with the one shown, and a repeated request could pay twice | In source on 28 December (M-211): the booking carries the stamp of the price that was shown. Not yet on staging. Paying for several promoted posts at once still has no request key (EA-078) |
+| TD-74, a paid booking could be marked expired while payments were switched off | In source on 28 December (M-211), with a test for bookings and for what sellers owe Matlao. Not yet tried with the real Paystack |
 | TD-81, a started sign-in ended after 10 minutes, while AccessLobby's confirmation link works for 30 | In source on 26 December (M-188): 45 minutes for signing in and joining. Not yet tried on staging with a real email |
 | TD-82, "12,50" typed as a price was saved as GHS 1,250 | In source on 26 December (M-188): refused beside the field |
 | TD-12, GitHub did not enforce the merge rules | 26 December: the ruleset is on, seen with [PR 342](https://github.com/WB-DevWorld/ContentDomains/pull/342) ([delivery](../DELIVERY.md#switching-it-on)) |

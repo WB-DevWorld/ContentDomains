@@ -2551,6 +2551,19 @@ The owner asked for everything that does not need them to be finished. These are
 - **Considered and not chosen:** storing previews in a table (a migration and cleaning up, for no more safety) and a second confirmation tick (one more step, and it protects nobody).
 - **Not in it:** automatic card renewal (still not built), refunds for unused days when cancelling (the plan stays until the paid date), and buying extra team seats, which does not change the plan.
 
+## M-211 · 28 December 2026 · A payment is never written off unseen, and a sponsorship costs what was shown
+
+**Authority:** the owner's launch mandate of 28 December 2026 (repair the known faults before the launch). How is the agent's choice and open to change. Owner paths (bookings, promotions, billing): needs the owner's yes on the final commit. No migration; 0161 stays free.
+
+- **Bookings while payments are off (TD-74, EA-243).** The worker closed every booking whose time to pay was over, also when it had no way to ask Paystack. It now leaves out the rows it cannot check: payments switched off or simulated, or a live booking on test keys. A test booking on live keys closes, because no real money can be in it. They are chosen in the query, so many waiting rows never hold up the ones that can be checked. When payments are back, a paid one goes to the seller and an unpaid one closes. The same holds for what sellers pay Matlao.
+- **What waiting means.** A waiting booking holds no time: others can book it, and a payment for a taken time is refunded in full (M-167). The page no longer offers to pay after the time to pay is over. Cancelling an unpaid booking now asks Paystack first, too; while there is no answer it stays. The independent review of the first version found that a cancel just after payments came back still hid a payment.
+- **Left as it is:** a booking paid more than 24 hours before payments came back, or whose visit has begun by then, is declined and refunded in the same round, because the seller's time to answer counts from the payment. The client loses the visit but no money.
+- **Sponsorships (TD-22, EA-078).** The price carries the stamp of M-190 (`agreed`): id, time and checksum of the choices, the views and the price. Booking works the price out again under the locks and refuses any difference with 409 and no charge. The id is the booking's id, so pressing twice, or sending again after a lost answer, finds the first booking, before the age of the stamp is looked at. `agreed-change.ts` now takes its words from the caller; plans say what they said.
+- **The page asks less.** It read the price and the list again before each booking; now it sends one request, and reads the price again only after a refusal.
+- **No-show (EA-244).** A seller who pressed "Mark done" or "Client didn't come" first closed the client's way to report. The report now stays open for `noShowReportHours` after the booking or its closing, whichever is later. It works once: a decided report is not opened again.
+- **Considered and not chosen:** a separate request key column (the id does it without a migration), and honouring an old price for 15 minutes (the places may be sold meanwhile).
+- **Not in it:** a request key for several promoted posts paid together, and deleting an account, which still closes its unpaid bookings and payments to Matlao without asking Paystack (TD-83).
+
 ## M-200 · 28 December 2026 · A booking moves when both sides agree
 
 **Authority:** the owner's launch mandate of 28 December 2026 (build what the January launch needs); moving a booking was on the approved roadmap's list. How is the agent's choice and open to change. Owner path (bookings, migration 0151): needs the owner's yes on the final commit.
