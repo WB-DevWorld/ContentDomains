@@ -2836,15 +2836,6 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Delivery amounts such as 19.99 are accepted** when staff quote a delivery; they were refused because of how computers multiply.
 - **A placed order is found after a lost answer** also when the same things were put in the bag again on another device meanwhile. Before, the page offered to try again, which would have ordered and paid twice.
 
-## M-199 · 28 December 2026 · The API never closes a connection before the web server does
-
-**Authority:** a fault met while repeating a browser journey: one request ended in an error 500, "read ECONNRESET". A repair, no new rule. Owner path (`apps/api/src/main.ts`): needs the owner's yes on the final commit.
-
-- **Cause.** The web server uses its connections to the API again. The API announces that an idle one lasts 5 seconds; the web server leaves after 4 and Node closes after 6. An API that is busy computing for a few seconds just then sees that the time has passed and closes the connection, though a request already waits on it. Shown with a small server that computes for some seconds: every waiting request failed, and none with the repair. Whether that was also the cause in the journey is likely, not proved.
-- **Not found under ordinary load:** 2,100 requests with pauses of 3.8 to 6.1 seconds between bursts gave no error before the repair either.
-- **Decision.** The API waits 30 seconds longer than it announces (`keep-alive.ts`). What it announces is unchanged, so the web server always leaves first.
-- **Considered and not chosen:** announcing a longer time. The same gap of two seconds stays, only later. Repeating a failed request in the web server could do something twice.
-
 ## M-213 · 28 December 2026 · Keyboard and screen reader users keep their place, and pages fit when enlarged
 
 **Authority:** the owner's launch mandate of 28 December 2026. How is the agent's choice and open to change. Findings: EA-246 to EA-248.
