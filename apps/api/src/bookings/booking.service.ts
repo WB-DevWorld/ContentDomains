@@ -38,6 +38,7 @@ type BookingRow = {
   fee_minor: string | number; basis_minor: string | number; matlao_fee_minor: string | number; fee_bps: number | null; matlao_due_minor: string | number; debt_recovered_minor: string | number; people_needed: number; team_size: number; clients_at_once: number; fee_reason: string; new_client: boolean; via_seller_link: boolean;
   simulated: boolean; paystack_mode: 'test' | 'live' | null; paystack_reference: string | null; subaccount_code: string | null; payment_url: string | null;
   payment_status: string; paystack_id: string | number | null; paid_at: Date | string | null; payment_expires_at: Date | string;
+  payment_recorded_at: Date | string | null; refund_share_waived: boolean;
   refund_status: string; refund_reference: string | null; refund_note: string | null; refunded_at: Date | string | null;
   refund_claimed_at?: Date | string | null; refund_requested_at?: Date | string | null; refund_checked_at?: Date | string | null;
   cancel_reason: string | null; dispute_note: string | null; staff_note: string | null; version: number; created_at: Date | string; updated_at: Date | string;
@@ -705,8 +706,8 @@ export class BookingService {
       }
       const done = await client.query<BookingRow>(
         `UPDATE bookings SET status=CASE WHEN status IN ('awaiting_payment','expired') THEN 'requested' ELSE status END,
-           payment_status='success',paystack_id=$2,paid_at=coalesce(paid_at,$3),people_needed=$4,team_size=$5,clients_at_once=$6,version=version+1,updated_at=now()
-         WHERE id=$1 AND paid_at IS NULL RETURNING *`, [row.id, input.paystackId, input.at.toISOString(), accepted.people, accepted.team, accepted.clients]);
+           payment_status='success',paystack_id=$2,paid_at=coalesce(paid_at,$3),payment_recorded_at=$7,people_needed=$4,team_size=$5,clients_at_once=$6,version=version+1,updated_at=now()
+         WHERE id=$1 AND paid_at IS NULL RETURNING *`, [row.id, input.paystackId, input.at.toISOString(), accepted.people, accepted.team, accepted.clients, new Date(this.now()).toISOString()]);
       const paid = done.rows[0];
       if (!paid) return null;
       await this.recordOwed(client, paid);
@@ -830,8 +831,8 @@ export class BookingService {
   /**
    * A refunded booking undoes what it added to or took from the seller's debt. When the refund is the
    * seller's doing, the seller also owes back the share they were paid, because the client gets the
-   * whole fee from Matlao. A payment for a time that was already taken is nobody's fault: no share is
-   * owed. Once per booking.
+   * whole fee from Matlao. No share is owed for a payment that came after the time was taken, or for a
+   * booking Matlao told the seller of too late to answer. Once per booking.
    */
   private async reverseOwed(client: Pick<SqlClient, 'query'>, row: BookingRow) {
     const { settings } = await loadBookingSettings(client);
@@ -843,7 +844,7 @@ export class BookingService {
         ON CONFLICT (booking_id,kind) WHERE booking_id IS NOT NULL DO NOTHING`,
         [randomUUID(), row.seller_account_id, row.id, kind, -Number(entry.amount_minor), row.currency, 'Booking refunded to the client.']);
     }
-    const share = settings.sellerOwesRefunds && row.payment_status !== TIME_TAKEN ? sellerShareMinor(row) : 0;
+    const share = settings.sellerOwesRefunds && row.payment_status !== TIME_TAKEN && !row.refund_share_waived ? sellerShareMinor(row) : 0;
     if (share <= 0) return;
     const owed = await client.query(`INSERT INTO booking_seller_ledger(id,seller_account_id,booking_id,kind,amount_minor,currency,note) VALUES($1,$2,$3,'refunded_share',$4,$5,$6)
       ON CONFLICT (booking_id,kind) WHERE booking_id IS NOT NULL DO NOTHING RETURNING id`,
@@ -1100,13 +1101,14 @@ export class BookingService {
     const claimed = await this.db.transaction(async (client) => {
       const done = await client.query<BookingRow>(
         "UPDATE bookings SET refund_status='requesting',refund_claimed_at=date_trunc('milliseconds',now()),updated_at=now() WHERE id=$1 AND refund_status='due' AND paid_at IS NOT NULL RETURNING *", [id]);
+      // The booking did not happen: Matlao's fee on it is not owed, earlier debt this payment paid off is
+      // owed again, and so is the seller's share when it was their doing (the client gets the whole payment
+      // back). In the claim's own transaction, so a refund is never under way without it.
+      if (done.rows[0]) await this.reverseOwed(client, done.rows[0]);
       return done.rows[0] ?? null;
     });
     if (!claimed) return (await this.row(id)).refund_status;
     const claim = claimOf(claimed);
-    // The booking did not happen: Matlao's fee on it is not owed, earlier debt this payment paid off is
-    // owed again, and so is the seller's share when it was their doing (the client gets the whole payment back).
-    await this.db.transaction((client) => this.reverseOwed(client, claimed));
     if (claimed.simulated) {
       await this.db.query(`UPDATE bookings SET refund_status='simulated',refunded_at=now(),refund_claimed_at=NULL,refund_note='Simulated refund (staging, no money moved).',updated_at=now()
         WHERE id=$1 AND ${refundOpen([], 2)}`, [id, claim]);
@@ -1282,8 +1284,11 @@ export class BookingService {
       await this.db.query("UPDATE bookings SET status='expired',updated_at=now() WHERE id=$1 AND status='awaiting_payment' AND paid_at IS NULL", [row.id]);
     }
     const unanswered = await this.db.query<{ id: string; client_account_id: string; offering_snapshot: BookingRow['offering_snapshot'] }>(
-      `UPDATE bookings SET status='declined',refund_status='due',cancel_reason='The seller did not answer in time.',version=version+1,updated_at=now()
-       WHERE status='requested' AND (paid_at < $1 OR starts_at < $2) RETURNING id,client_account_id,offering_snapshot`,
+      // The time to answer counts from when Matlao learned of the payment. If that was over an hour late and
+      // the visit came before the seller's full time to answer, they do not owe a share of the refund.
+      `UPDATE bookings SET status='declined',refund_status='due',cancel_reason='The seller did not answer in time.',version=version+1,updated_at=now(),
+         refund_share_waived=(coalesce(payment_recorded_at,paid_at) > paid_at + interval '1 hour' AND payment_recorded_at >= $1)
+       WHERE status='requested' AND (coalesce(payment_recorded_at,paid_at) < $1 OR starts_at < $2) RETURNING id,client_account_id,offering_snapshot`,
       [new Date(this.now() - settings.sellerAnswerHours * 3_600_000).toISOString(), now]);
     for (const row of unanswered.rows) {
       await notify(this.db, row.client_account_id, `booking:declined:${row.id}`, 'Booking not confirmed', `The seller did not confirm ${row.offering_snapshot.name} in time. Your booking fee will be refunded.`);
@@ -1432,11 +1437,17 @@ export class BookingService {
     } else if (action === 'mark_refunded') {
       if (!note) throw new BadRequestException('Say how the refund was made.');
       await this.db.transaction(async (client) => {
-        const done = await client.query<BookingRow>("UPDATE bookings SET refund_status='refunded',refunded_at=now(),refund_claimed_at=NULL,refund_note=$2,updated_at=now() WHERE id=$1 AND refund_status IN ('due','requested','failed') RETURNING *", [id, note]);
+        // A payment that did not match is settled by staff in Paystack; this closes its booking (EA-253). It
+        // never became a booking of the seller's, so nothing is recorded on their balance.
+        const mismatch = row.status === 'needs_review' && row.refund_status === 'none';
+        const done = await client.query<BookingRow>(`UPDATE bookings SET refund_status='refunded',refunded_at=now(),refund_claimed_at=NULL,refund_note=$2,version=version+1,updated_at=now(),
+            status=CASE WHEN $3 THEN 'declined' ELSE status END,cancel_reason=CASE WHEN $3 THEN 'The payment did not match the booking.' ELSE cancel_reason END
+          WHERE id=$1 AND ((NOT $3 AND refund_status IN ('due','requested','failed')) OR ($3 AND status='needs_review' AND refund_status='none')) RETURNING *`, [id, note, mismatch]);
         const updated = done.rows[0];
         if (!updated) throw new ConflictException('This booking has no refund waiting.');
         await notify(client, updated.client_account_id, `booking:refunded:${id}`, 'Booking fee refunded',
-          `Your ${updated.currency} ${formatMinor(Number(updated.fee_minor))} booking fee for ${updated.offering_snapshot.name} is refunded. It can take a few working days to reach your card or Mobile Money.`);
+          mismatch ? `Your payment for ${updated.offering_snapshot.name} did not match the booking fee, so it is refunded and the booking is closed. It can take a few working days to reach your card or Mobile Money.`
+            : `Your ${updated.currency} ${formatMinor(Number(updated.fee_minor))} booking fee for ${updated.offering_snapshot.name} is refunded. It can take a few working days to reach your card or Mobile Money.`);
         await audit(client, account.identityId, account.accountId, 'admin.booking_mark_refunded', id, { note });
         // Marked before Matlao had tried the refund itself: the seller's balance is settled here instead.
         if (row.refund_status === 'due') await this.reverseOwed(client, updated);

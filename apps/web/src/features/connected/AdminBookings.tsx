@@ -119,10 +119,9 @@ function Content() {
         <div className="mb-actions">
           {b.status === "disputed" && !decides && <small>A moderator or admin decides this report.</small>}
           {b.status === "disputed" && decides && <><button type="button" className="ct-button" disabled={busy} onClick={() => void act(b.id, "seller_no_show", "Refund sent.")}>Seller didn’t show: refund</button><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "client_kept", "Report closed. Fee stays with the seller.")}>Keep fee with seller</button></>}
-          {b.status === "needs_review" && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "check_payment", "Checked with Paystack.")}>Check with Paystack</button>}
           {["requested", "requesting"].includes(b.refundStatus) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "check_payment", "Refund checked with Paystack.")}>Check refund with Paystack</button>}
           {b.refundStatus === "failed" && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "retry_refund", "Refund sent again.")}>Try refund again</button>}
-          {marksRefunds && ["due", "failed", "requested"].includes(b.refundStatus) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "mark_refunded", "Marked as refunded.")}>Refunded by hand (say how in the note)</button>}
+          {marksRefunds && (["due", "failed", "requested"].includes(b.refundStatus) || (b.status === "needs_review" && b.refundStatus === "none")) && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void act(b.id, "mark_refunded", "Marked as refunded.")}>Refunded by hand (say how in the note)</button>}
         </div>
       </li>)}</ul>}
     </section>

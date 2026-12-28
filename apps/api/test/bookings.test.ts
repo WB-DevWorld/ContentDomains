@@ -378,6 +378,13 @@ test('Paystack (test mode): subaccount, split with Matlao’s fee, verified paym
   Object.assign(txns.get(`mtl-book-${m.id}`), { status: 'success', amount: 100 });
   assert.equal((await live.paystackReturn(`mtl-book-${m.id}`)).outcome, 'needs_review');
   assert.equal((await row(m.id)).status, 'needs_review');
+  // Staff refund it in Paystack and close it here, with a note, once (EA-253). The seller's balance is not touched.
+  await assert.rejects(live.staffAct(staff, m.id, { action: 'mark_refunded' }), /how the refund was made/);
+  const closed: any = await live.staffAct(staff, m.id, { action: 'mark_refunded', note: 'Refunded in the Paystack dashboard' });
+  assert.deepEqual([closed.booking.status, closed.booking.refundStatus], ['declined', 'refunded']);
+  assert.match((await sql.query('SELECT body FROM notifications WHERE event_key=$1', [`booking:refunded:${m.id}`])).rows[0].body, /did not match the booking fee, so it is refunded/);
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM booking_seller_ledger WHERE booking_id=$1', [m.id])).rows[0].n, 0);
+  await assert.rejects(live.staffAct(staff, m.id, { action: 'mark_refunded', note: 'Again' }), /no refund waiting/);
   // Paystack down while starting: nothing charged, booking closed.
   paystackDown = true;
   await assert.rejects(book(live, fresh, twists), /did not answer/);
@@ -1345,5 +1352,44 @@ test('M-211: a refund that is tried again, or made by hand, is owed once', async
   assert.equal((await owing()).n, 2);
   await live.tick();
   assert.equal((await owing()).n, 2);
+  await setSettings({});
+});
+
+test('M-211: a payment Matlao learned of late gives the seller their whole time to answer, and costs them nothing if the visit came first', async () => {
+  clock = Date.parse('2027-11-15T08:00:00Z');
+  await setSettings({ sellerOwesRefunds: true, debtPauseDays: 365 });
+  const { seller, service } = await timedSeller('Told late salon', 60);
+  const paidUnseen = async (n: number, hours: number) => {
+    const b: any = await book(live, clients[n], service, { startsAt: later(hours) });
+    settle(b.id);
+    return b.id as string;
+  };
+  const far = await paidUnseen(0, 240);
+  const near = await paidUnseen(1, 50);
+  const ignored = await paidUnseen(2, 60);
+  const passed = await paidUnseen(3, 20);
+  // Paystack cannot be asked for 26 hours.
+  clock += 26 * HOUR;
+  await live.tick();
+  assert.deepEqual([(await row(far)).status, (await row(near)).status], ['requested', 'requested'], 'the seller can still answer');
+  assert.equal((await row(passed)).status, 'declined');
+  assert.deepEqual(await entriesOf(passed), {}, 'the visit was over before the seller heard of it');
+  await sim.act(seller, near, { action: 'confirm' });
+  clock += 25 * HOUR;
+  await live.tick();
+  // They then had their whole day and did not answer.
+  assert.equal((await row(far)).status, 'declined');
+  assert.ok((await entriesOf(far)).refunded_share > 0);
+  assert.ok((await entriesOf(ignored)).refunded_share > 0);
+  assert.equal((await row(near)).status, 'confirmed');
+  // Told late, and the visit came before the day was over.
+  const short = await paidUnseen(4, 30);
+  clock += 10 * HOUR;
+  await live.tick();
+  assert.equal((await row(short)).status, 'requested');
+  clock += 21 * HOUR;
+  await live.tick();
+  assert.equal((await row(short)).status, 'declined');
+  assert.equal((await entriesOf(short)).refunded_share, undefined);
   await setSettings({});
 });

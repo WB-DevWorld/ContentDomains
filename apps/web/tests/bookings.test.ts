@@ -87,6 +87,7 @@ test("a seller reads what a refund will cost them before they decline or cancel 
   const all = "The client gets the whole booking fee back.";
   const share = `${all} Your share, GHS 45.00, is added to what you owe Matlao and taken from your next bookings.`;
   assert.equal(sellerRefundWords({ ...b, owesIfRefundedMinor: 0 }, balance, money), all, "switched off by staff");
+  assert.equal(sellerRefundWords({ ...b, owesIfRefundedMinor: 0, matlaoFeeMinor: 1700, debtRecoveredMinor: 1200 }, balance, money), `${all} The GHS 12.00 of your debt to Matlao that this payment paid off is owed again.`);
   assert.equal(sellerRefundWords(b, balance, money), share);
   assert.equal(sellerRefundWords(b, { ...balance, owedMinor: 1000 }, money), `${share} You will then owe GHS 55.00 in all.`);
   assert.equal(sellerRefundWords({ ...b, matlaoFeeMinor: 1700, debtRecoveredMinor: 1200 }, balance, money), `${share} You will then owe GHS 57.00 in all.`, "debt this payment had paid off is owed again");

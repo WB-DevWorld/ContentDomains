@@ -2,8 +2,14 @@
 -- cancelled, did not answer or did not show, the seller's share of the booking fee is recorded as
 -- owed to Matlao. The share went to the seller in the split; the whole fee goes back to the client.
 -- refunded_share: that share, once per booking (booking_seller_ledger_booking_kind).
--- Additive: the previous API release adds up every entry and never writes this kind. Re-running is harmless.
+-- payment_recorded_at: when Matlao learned of the payment (paid_at is the provider's time). The seller's time
+-- to answer counts from it, because an outage or a lost message can keep a booking from them for days.
+-- refund_share_waived: the seller never had their full time to answer such a late booking, so they owe no share.
+-- Additive: the previous API release adds up every entry, never writes this kind and ignores the columns
+-- (empty means paid_at). Re-running is harmless.
 -- Rollback: turn off "Sellers owe back their share" in Admin > Bookings. Keep the constraint while such entries exist.
 ALTER TABLE booking_seller_ledger DROP CONSTRAINT IF EXISTS booking_seller_ledger_kind_check;
 ALTER TABLE booking_seller_ledger ADD CONSTRAINT booking_seller_ledger_kind_check
   CHECK (kind IN ('shortfall','recovered','reversed_shortfall','reversed_recovered','refunded_share','paid','adjusted'));
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment_recorded_at timestamptz;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_share_waived boolean NOT NULL DEFAULT false;

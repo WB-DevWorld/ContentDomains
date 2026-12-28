@@ -61,13 +61,13 @@ type SellerBalance = { owedMinor: number; creditMinor: number; limitMinor: numbe
 export function sellerRefundWords(b: RefundableBooking, balance: SellerBalance | undefined, money: (currency: string, minor: number) => string): string {
   const share = b.owesIfRefundedMinor ?? 0;
   const base = "The client gets the whole booking fee back.";
-  if (share <= 0) return base;
-  const words = `${base} Your share, ${money(b.currency, share)}, is added to what you owe Matlao and taken from your next bookings.`;
-  if (!balance) return words;
   const recovered = b.debtRecoveredMinor ?? 0;
+  const words = share > 0 ? `${base} Your share, ${money(b.currency, share)}, is added to what you owe Matlao and taken from your next bookings.`
+    : recovered > 0 ? `${base} The ${money(b.currency, recovered)} of your debt to Matlao that this payment paid off is owed again.` : base;
+  if (!balance || words === base) return words;
   const shortfall = Math.max(0, (b.matlaoDueMinor ?? 0) - Math.max(0, (b.matlaoFeeMinor ?? 0) - recovered));
   const after = balance.owedMinor - balance.creditMinor + share + recovered - shortfall;
   const pauses = !balance.paused && after > balance.limitMinor;
-  if (after <= 0 || (after === share && !pauses)) return words;
+  if (after <= 0 || (after === (share || recovered) && !pauses)) return words;
   return `${words} You will then owe ${money(b.currency, after)} in all${pauses ? ", and new bookings pause until you pay it" : ""}.`;
 }
