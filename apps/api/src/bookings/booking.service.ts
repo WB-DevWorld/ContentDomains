@@ -43,7 +43,7 @@ type BookingRow = {
   fee_minor: string | number; basis_minor: string | number; matlao_fee_minor: string | number; fee_bps: number | null; matlao_due_minor: string | number; debt_recovered_minor: string | number; people_needed: number; team_size: number; clients_at_once: number; fee_reason: string; new_client: boolean; via_seller_link: boolean;
   simulated: boolean; paystack_mode: 'test' | 'live' | null; paystack_reference: string | null; subaccount_code: string | null; payment_url: string | null;
   payment_status: string; paystack_id: string | number | null; paid_at: Date | string | null; payment_expires_at: Date | string;
-  payment_recorded_at: Date | string | null; refund_share_waived: boolean;
+  payment_recorded_at: Date | string | null;
   refund_status: string; refund_reference: string | null; refund_note: string | null; refunded_at: Date | string | null;
   refund_claimed_at?: Date | string | null; refund_requested_at?: Date | string | null; refund_checked_at?: Date | string | null;
   cancel_reason: string | null; dispute_note: string | null; staff_note: string | null; version: number; created_at: Date | string; updated_at: Date | string;
@@ -831,14 +831,10 @@ export class BookingService {
           return late;
         }
       }
-      // Paid, or told to Matlao, after the time to pay, and the visit is closer than the seller's time to
-      // answer: they may turn it down, or miss it, without owing a share. Confirming it ends that.
-      const visit = new Date(own.starts_at).getTime();
-      const waived = (!stillHeld || visit <= this.now()) && visit < this.now() + settings.sellerAnswerHours * 3_600_000;
       const done = await client.query<BookingRow>(
         `UPDATE bookings SET status=CASE WHEN status IN ('awaiting_payment','expired') THEN 'requested' ELSE status END,
-           payment_status='success',paystack_id=$2,paid_at=coalesce(paid_at,$3),payment_recorded_at=$7,refund_share_waived=$8,people_needed=$4,team_size=$5,clients_at_once=$6,version=version+1,updated_at=now()
-         WHERE id=$1 AND paid_at IS NULL RETURNING *`, [row.id, input.paystackId, input.at.toISOString(), accepted.people, accepted.team, accepted.clients, new Date(this.now()).toISOString(), waived]);
+           payment_status='success',paystack_id=$2,paid_at=coalesce(paid_at,$3),payment_recorded_at=$7,people_needed=$4,team_size=$5,clients_at_once=$6,version=version+1,updated_at=now()
+         WHERE id=$1 AND paid_at IS NULL RETURNING *`, [row.id, input.paystackId, input.at.toISOString(), accepted.people, accepted.team, accepted.clients, new Date(this.now()).toISOString()]);
       const paid = done.rows[0];
       if (!paid) return null;
       await this.recordOwed(client, paid);
@@ -960,10 +956,10 @@ export class BookingService {
   }
 
   /**
-   * A refunded booking undoes what it added to or took from the seller's debt. When the refund is the
-   * seller's doing, the seller also owes back the share they were paid, because the client gets the
-   * whole fee from Matlao. No share is owed for a payment that came after the time was taken, or for a
-   * booking Matlao told the seller of too late to answer. Once per booking.
+   * A refunded booking undoes what it added to or took from the seller's debt, and the seller owes back
+   * the share they were paid, because the client gets the whole fee from Matlao and the visit does not
+   * happen. That counts whoever caused it, a client who paid too late included (the owner's two
+   * decisions of 28 December 2026). Once per booking.
    */
   private async reverseOwed(client: Pick<SqlClient, 'query'>, row: BookingRow) {
     const { settings } = await loadBookingSettings(client);
@@ -975,14 +971,14 @@ export class BookingService {
         ON CONFLICT (booking_id,kind) WHERE booking_id IS NOT NULL DO NOTHING`,
         [randomUUID(), row.seller_account_id, row.id, kind, -Number(entry.amount_minor), row.currency, 'Booking refunded to the client.']);
     }
-    const share = settings.sellerOwesRefunds && row.payment_status !== TIME_TAKEN && !row.refund_share_waived ? sellerShareMinor(row) : 0;
+    const share = settings.sellerOwesRefunds ? sellerShareMinor(row) : 0;
     if (share <= 0) return;
     const owed = await client.query(`INSERT INTO booking_seller_ledger(id,seller_account_id,booking_id,kind,amount_minor,currency,note) VALUES($1,$2,$3,'refunded_share',$4,$5,$6)
       ON CONFLICT (booking_id,kind) WHERE booking_id IS NOT NULL DO NOTHING RETURNING id`,
       [randomUUID(), row.seller_account_id, row.id, share, row.currency, 'Your share of a booking fee that was refunded to the client.']);
     if (!owed.rows.length) return;
     await notify(client, row.seller_account_id, `booking:refund_owed:${row.id}`, 'Your share of a refund',
-      `The client gets back the whole booking fee for ${row.offering_snapshot.name}. Your share, ${row.currency} ${formatMinor(share)}, is added to what you owe Matlao and taken from your next bookings. You can also pay it in Bookings.${row.simulated ? ' Simulated (staging, no money moved).' : ''}`);
+      `${row.payment_status === TIME_TAKEN ? `A client paid for ${row.offering_snapshot.name} after their time to pay, and someone else had the time by then. They get` : 'The client gets'} back the whole booking fee${row.payment_status === TIME_TAKEN ? '' : ` for ${row.offering_snapshot.name}`}. Your share, ${row.currency} ${formatMinor(share)}, is added to what you owe Matlao and taken from your next bookings. You can also pay it in Bookings.${row.simulated ? ' Simulated (staging, no money moved).' : ''}`);
     await audit(client, null, row.seller_account_id, 'booking.refund_share_owed', row.id, { amountMinor: share, simulated: row.simulated });
   }
 
@@ -1098,8 +1094,8 @@ export class BookingService {
     return { ...this.baseView(row), role: 'seller' as const, clientAccountId: row.client_account_id, matlaoFeeMinor: Number(row.matlao_fee_minor), matlaoDueMinor: Number(row.matlao_due_minor),
       debtRecoveredMinor: Number(row.debt_recovered_minor), feeBps: row.fee_bps, feeReason: row.fee_reason,
       sellerGetsMinor: sellerShareMinor(row),
-      // What the seller will owe back if this booking is refunded through their doing; 0 when staff switched that off or it came too late to answer.
-      owesIfRefundedMinor: settings.sellerOwesRefunds && !row.refund_share_waived ? sellerShareMinor(row) : 0, actions: this.actions(row, 'seller') };
+      // What the seller will owe back if this booking is refunded through their doing; 0 when staff switched that off.
+      owesIfRefundedMinor: settings.sellerOwesRefunds ? sellerShareMinor(row) : 0, actions: this.actions(row, 'seller') };
   }
 
   private actions(row: BookingRow, side: 'client' | 'seller', settings?: BookingSettings): string[] {
@@ -1189,7 +1185,6 @@ export class BookingService {
         `UPDATE bookings SET status=$3,cancel_reason=CASE WHEN $4::text <> '' AND $3 IN ('declined','cancelled_by_seller','cancelled_by_client') THEN $4 ELSE cancel_reason END,
            dispute_note=CASE WHEN $3='disputed' THEN $4 ELSE dispute_note END,
            refund_status=CASE WHEN $3 IN ('declined','cancelled_by_seller') AND paid_at IS NOT NULL THEN 'due' ELSE refund_status END,
-           refund_share_waived=refund_share_waived AND $3 <> 'confirmed',
            version=version+1,updated_at=now() WHERE id=$1 AND version=$2 RETURNING *`, [id, row.version, status, reason]);
       const updated = done.rows[0];
       if (!updated) throw new ConflictException('This booking changed meanwhile. Refresh and try again.');
@@ -1232,8 +1227,7 @@ export class BookingService {
       const done = await client.query<BookingRow>(
         "UPDATE bookings SET refund_status='requesting',refund_claimed_at=date_trunc('milliseconds',now()),updated_at=now() WHERE id=$1 AND refund_status='due' AND paid_at IS NOT NULL RETURNING *", [id]);
       // The booking did not happen: Matlao's fee on it is not owed, earlier debt this payment paid off is
-      // owed again, and so is the seller's share when it was their doing (the client gets the whole payment
-      // back). In the claim's own transaction, so a refund is never under way without it.
+      // owed again, and the seller owes their share (the client gets the whole payment back). In the claim's own transaction, so a refund is never under way without it.
       if (done.rows[0]) await this.reverseOwed(client, done.rows[0]);
       return done.rows[0] ?? null;
     });

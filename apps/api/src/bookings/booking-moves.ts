@@ -118,7 +118,7 @@ export class BookingMoves {
       if (time(move.expires_at) <= this.now()) throw new ConflictException('This suggestion was not answered in time. The booking stays as it is.');
       if (status === 'accepted') await this.move(client, booking, move, settings);
       confirms = status === 'declined' && side === 'seller' && booking.status === 'requested';
-      if (confirms) await client.query("UPDATE bookings SET status='confirmed',refund_share_waived=false,version=version+1,updated_at=now() WHERE id=$1", [bookingId]);
+      if (confirms) await client.query("UPDATE bookings SET status='confirmed',version=version+1,updated_at=now() WHERE id=$1", [bookingId]);
       await client.query('UPDATE booking_moves SET status=$2,answered_at=$3 WHERE id=$1', [moveId, status, this.at()]);
       const name = booking.offering_snapshot.name;
       if (status === 'accepted') {
@@ -139,7 +139,7 @@ export class BookingMoves {
     const slot = await this.times.slot(client, booking, 'seller', time(move.starts_at), settings);
     if (!slot.open) throw new ConflictException(GONE);
     const capacity = await this.times.capacity(client, booking, settings);
-    await client.query(`UPDATE bookings SET starts_at=$2,ends_at=$3,status='confirmed',refund_share_waived=false,people_needed=$4,team_size=$5,clients_at_once=$6,version=version+1,updated_at=now() WHERE id=$1`,
+    await client.query(`UPDATE bookings SET starts_at=$2,ends_at=$3,status='confirmed',people_needed=$4,team_size=$5,clients_at_once=$6,version=version+1,updated_at=now() WHERE id=$1`,
       [booking.id, iso(move.starts_at), iso(move.ends_at), capacity.people, capacity.team, capacity.clients]);
   }
 

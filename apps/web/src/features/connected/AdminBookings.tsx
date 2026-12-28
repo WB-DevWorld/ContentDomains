@@ -145,7 +145,7 @@ function Content() {
       {!admin ? <p className="ct-muted">Only admins change these.</p> : <>
         <label className="ap-switch"><input type="checkbox" checked={draft.enabled === true} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} /> Bookings on</label>
         <label className="ap-switch"><input type="checkbox" checked={draft.homeMustExceedSalon === true} onChange={e => setDraft({ ...draft, homeMustExceedSalon: e.target.checked })} /> Home service fee must be higher than the salon fee (owner rule)</label>
-        <label className="ap-switch"><input type="checkbox" checked={draft.sellerOwesRefunds === true} onChange={e => setDraft({ ...draft, sellerOwesRefunds: e.target.checked })} /> A seller who declines, cancels, doesn’t answer or doesn’t show owes Matlao their share of the refund (owner rule). Turn it off only if Paystack already takes that share from the seller.</label>
+        <label className="ap-switch"><input type="checkbox" checked={draft.sellerOwesRefunds === true} onChange={e => setDraft({ ...draft, sellerOwesRefunds: e.target.checked })} /> When a paid booking is refunded, the seller owes Matlao their share, also when the client paid too late (owner rule). Turn it off only if Paystack already takes that share from the seller.</label>
         <div className="ap-grid">
           {FIELDS.map(([key, label, hint]) => <label className="ct-field" key={key}>{label}{key === "currency" ? <input value={String(draft[key] ?? "")} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />
             : <NumberBox decimals={MONEY_KEYS.includes(key) ? 2 : 0} value={String(draft[key] ?? "")} onText={value => setDraft({ ...draft, [key]: value })} />}{hint && <small className="ap-hint">{hint}</small>}</label>)}

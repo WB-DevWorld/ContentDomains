@@ -37,8 +37,8 @@ export type BookingSettings = {
   debtPauseMinor: number;
   /** …or has owed anything for longer than this many days. */
   debtPauseDays: number;
-  /** A refund that is the seller's doing (declined, cancelled, no answer, no-show): the seller owes Matlao
-   *  their share of the booking fee (owner, 28 Dec 2026). Off if Paystack takes it from the seller itself. */
+  /** When a paid booking is refunded, the seller owes Matlao their share of the booking fee (owner, 28 Dec
+   *  2026). Off if Paystack takes it from the seller itself. */
   sellerOwesRefunds: boolean;
   /** When the seller pays Paystack's charge, Matlao leaves this share of the booking fee
    *  (basis points) to the seller so Paystack can take its charge from it. */

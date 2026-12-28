@@ -41,7 +41,7 @@ These are gaps in evidence. The code may be right.
 
 | ID | Issue | Effect | Suggested fix | When |
 | --- | --- | --- | --- | --- |
-| TD-24 | Whose balance a refund of a split payment comes from is not confirmed by the provider. Matlao assumes its own, so a seller who gives a booking up owes back their share (M-211 addendum); a payment for a time already taken is still Matlao's loss | If Paystack takes it from the seller itself, they would pay twice until the switch in Admin › Bookings is turned off | Written answer from the provider | Before bookings with money |
+| TD-24 | Whose balance a refund of a split payment comes from is not confirmed by the provider. Matlao assumes its own, so a seller owes back their share of every refunded booking (M-211 addendum) | If Paystack takes it from the seller itself, they would pay twice until the switch in Admin › Bookings is turned off | Written answer from the provider | Before bookings with money |
 | TD-25 | The shop reads at most 1,000 products from each Medusa store | Later products would not appear | Paging and search at the source (`apps/api/src/shop/medusa.ts`) | Before a large catalogue |
 | TD-26 | Same-day delivery can be chosen after closing time | A promise that cannot be kept | Medusa says when an option is closed (EA-093) | Now |
 | TD-27 | Hiding a product waits for every connected store | Slow staff action | Hide first, refresh afterwards | Later |
