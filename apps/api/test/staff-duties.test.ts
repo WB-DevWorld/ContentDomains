@@ -93,7 +93,7 @@ test('each staff action answers only the roles that cover it; prices, switches a
 test('the pages are told the same duties, and the database refuses an unknown role', async () => {
   assert.deepEqual(dutiesOf([]), []);
   assert.deepEqual(dutiesOf(['account_manager']), []);
-  assert.deepEqual(dutiesOf(['shop']), ['shop.orders']);
+  assert.deepEqual(dutiesOf(['shop']), ['shop.orders', 'contact.orders']);
   assert.deepEqual(dutiesOf(['campaigns']), ['promotions.view', 'promotions.review', 'ads.review']);
   assert.ok(dutiesOf(['admin']).length > dutiesOf(['finance', 'campaigns', 'moderator']).length);
   await assert.rejects(() => sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'owner')", [people.nobody!.identityId]), /staff_roles_role_check/);

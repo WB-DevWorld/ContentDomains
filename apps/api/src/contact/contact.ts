@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService, type SqlClient } from '../database.js';
 import type { AccountContext } from '../auth/auth.service.js';
+import { dutiesOf } from '../auth/staff-duties.js';
 import { escapeHtml, type MailSender } from '../mailer.js';
 
 // Contact Matlao (M-137, migration 0100). The owner asked whether contact must be an email.
@@ -12,7 +13,8 @@ import { escapeHtml, type MailSender } from '../mailer.js';
 // - every message gets a reference (MT-XXXXXX) to quote, shown at once and kept in "Your messages";
 // - staff with a review or admin role answer from Admin > Contact, higher plans first (owner,
 //   21 Dec 2026: "the higher the plans the faster the response should be"), after waiting safety
-//   messages, which come first whatever the plan (M-215); a member's answer also
+//   messages, which come first whatever the plan (M-215); shop staff see and answer only the
+//   messages about a shop order or booking (owner, 28 Dec 2026); a member's answer also
 //   arrives in Activity > Updates, and a visitor's is emailed by the worker (M-146);
 // - messages leave with the account and are deleted 24 months after they were handled.
 
@@ -136,37 +138,39 @@ export class ContactService {
    * "first" is a member's or visitor's first message to Matlao; "returning" has written before.
    */
   async inbox(account: AccountContext, statusValue?: string, sortValue?: string, whoValue?: string, offsetValue?: string) {
-    await requireStaff(this.db, account);
+    const topics = await staffTopics(this.db, account);
     const status: Status | 'all' = statusValue === 'all' ? 'all' : (STATUSES as readonly unknown[]).includes(statusValue) ? statusValue as Status : 'open';
     const sort: Sort = (SORTS as readonly unknown[]).includes(sortValue) ? sortValue as Sort : 'plan';
     const who: Who = (WHO as readonly unknown[]).includes(whoValue) ? whoValue as Who : 'all';
     const offset = Math.min(Math.max(Number.parseInt(offsetValue ?? '0', 10) || 0, 0), 100000);
     const rank = `CASE WHEN m.status='open' AND m.topic='safety' THEN 7 ELSE CASE a.plan WHEN 'Ultra' THEN 6 WHEN 'Max' THEN 5 WHEN 'Pro' THEN 4 WHEN 'Plus' THEN 3 WHEN 'Basic' THEN 2 WHEN 'Free' THEN 1 ELSE 0 END END`;
-    const earlier = `(SELECT count(*) FROM contact_messages o WHERE o.created_at < m.created_at AND
+    // Staff who answer one topic learn nothing about a person's other messages, not even how many.
+    const inScope = (row: string) => `($4::text[] IS NULL OR ${row}.topic=ANY($4))`;
+    const earlier = `(SELECT count(*) FROM contact_messages o WHERE o.created_at < m.created_at AND ${inScope('o')} AND
       ((m.account_id IS NOT NULL AND o.account_id=m.account_id) OR (m.account_id IS NULL AND o.account_id IS NULL AND o.email=m.email)))`;
     const rows = (await this.db.query<Row & { member: string | null; member_email: string | null; handler: string | null;
       handle: string | null; plan: string | null; kind: string | null; country: string | null; joined: Date | null; deactivated: Date | null;
       posts: number | null; messages: number | null; earlier: number }>(
       `SELECT m.*, a.display_name AS member, a.handle, a.plan, a.kind, a.country, a.created_at AS joined, a.deactivated_at AS deactivated,
          CASE WHEN m.account_id IS NULL THEN NULL ELSE (SELECT count(*)::int FROM posts p WHERE p.account_id=m.account_id AND p.status NOT IN ('failed','removed','deleted')) END AS posts,
-         CASE WHEN m.account_id IS NULL THEN NULL ELSE (SELECT count(*)::int FROM contact_messages o WHERE o.account_id=m.account_id) END AS messages,
+         CASE WHEN m.account_id IS NULL THEN NULL ELSE (SELECT count(*)::int FROM contact_messages o WHERE o.account_id=m.account_id AND ${inScope('o')}) END AS messages,
          ${earlier}::int AS earlier,
          (SELECT i.email FROM identities i WHERE i.account_id=m.account_id ORDER BY i.created_at LIMIT 1) AS member_email,
          h.display_name AS handler
        FROM contact_messages m
        LEFT JOIN accounts a ON a.id=m.account_id
        LEFT JOIN identities h ON h.id=m.handled_by
-       WHERE ($1='all' OR m.status=$1)
+       WHERE ($1='all' OR m.status=$1) AND ${inScope('m')}
          AND ($2='all' OR ($2='first' AND ${earlier}=0) OR ($2='returning' AND ${earlier}>0))
        ORDER BY ${sort === 'plan' ? rank + ' DESC, ' : ''}m.created_at ASC, m.id
-       LIMIT ${PAGE + 1} OFFSET $3`, [status, who, offset])).rows;
-    const counts = (await this.db.query<{ status: Status; n: number }>('SELECT status, count(*)::int AS n FROM contact_messages GROUP BY status')).rows;
+       LIMIT ${PAGE + 1} OFFSET $3`, [status, who, offset, topics])).rows;
+    const counts = (await this.db.query<{ status: Status; n: number }>('SELECT status, count(*)::int AS n FROM contact_messages WHERE ($1::text[] IS NULL OR topic=ANY($1)) GROUP BY status', [topics])).rows;
     const page = rows.slice(0, PAGE);
     return {
       status,
       counts: Object.fromEntries(STATUSES.map(s => [s, Number(counts.find(c => c.status === s)?.n ?? 0)])),
       items: page.map(r => ({
-        id: r.id, ...own(r), name: r.name, email: r.email ?? r.member_email, member: r.account_id ? {
+        id: r.id, ...own(r), name: r.name, email: r.email ?? (topics ? null : r.member_email), member: r.account_id ? {
           id: r.account_id, displayName: r.member, handle: r.handle, plan: r.plan, kind: r.kind, country: r.country,
           joinedAt: r.joined, deactivated: !!r.deactivated, posts: Number(r.posts ?? 0), messages: Number(r.messages ?? 0),
         } : null,
@@ -174,7 +178,7 @@ export class ContactService {
       })),
       mailReady: await mailReady(this.db), sort, who,
       next: rows.length > PAGE ? offset + PAGE : null,
-      topics: CONTACT_TOPICS.map(key => ({ key, label: TOPIC_LABELS[key] })),
+      topics: (topics ?? CONTACT_TOPICS).map(key => ({ key, label: TOPIC_LABELS[key] })),
     };
   }
 
@@ -193,8 +197,8 @@ export class ContactService {
     if (reply && reply.length > MESSAGE_MAX) throw new BadRequestException(`Keep the answer under ${MESSAGE_MAX} characters.`);
     if (status === 'answered' && !reply) throw new BadRequestException('Write the answer before marking it answered.');
     return this.db.transaction(async (client) => {
-      await requireStaff(client, account);
-      const before = (await client.query<Row>('SELECT * FROM contact_messages WHERE id=$1 FOR UPDATE', [id])).rows[0];
+      const topics = await staffTopics(client, account);
+      const before = (await client.query<Row>('SELECT * FROM contact_messages WHERE id=$1 AND ($2::text[] IS NULL OR topic=ANY($2)) FOR UPDATE', [id, topics])).rows[0];
       if (!before) throw new NotFoundException('This message does not exist.');
       // Two people can have the same message open. The second is told, instead of replacing the
       // first one's answer and writing to the member twice (M-196).
@@ -301,14 +305,25 @@ export async function pruneContactMessages(db: Pick<SqlClient, 'query'>, limit =
 }
 
 /** Messages that wait for an answer, for the Overview's counts (M-215); "safety" is part of "total". */
-export async function contactWork(client: Pick<SqlClient, 'query'>): Promise<{ safety: number; total: number }> {
+export async function contactWork(client: Pick<SqlClient, 'query'>, topics: Topic[] | null = null): Promise<{ safety: number; total: number }> {
   const row = (await client.query<{ safety: number; total: number }>(
-    "SELECT count(*) FILTER (WHERE topic='safety')::int AS safety, count(*)::int AS total FROM contact_messages WHERE status='open'")).rows[0];
+    "SELECT count(*) FILTER (WHERE topic='safety')::int AS safety, count(*)::int AS total FROM contact_messages WHERE status='open' AND ($1::text[] IS NULL OR topic=ANY($1))", [topics])).rows[0];
   return { safety: Number(row?.safety ?? 0), total: Number(row?.total ?? 0) };
 }
 
-/** Admins and moderators answer; account managers do not see members' messages. */
-async function requireStaff(client: Pick<SqlClient, 'query'>, account: AccountContext) {
-  const role = await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role IN ('admin','moderator')", [account.identityId]);
-  if (!role.rows.length) throw new ForbiddenException('A Matlao admin or moderator role is required.');
+/**
+ * What these staff roles may read and answer: null is every topic (admins and moderators), a list is
+ * only those topics (shop staff), undefined is nothing. Account managers do not see members' messages.
+ */
+export function contactTopics(roles: readonly string[]): Topic[] | null | undefined {
+  if (roles.some((role) => role === 'admin' || role === 'moderator')) return null;
+  return dutiesOf(roles).includes('contact.orders') ? ['orders'] : undefined;
+}
+
+/** Checked on every request, so removing a role takes effect at once. */
+async function staffTopics(client: Pick<SqlClient, 'query'>, account: AccountContext): Promise<Topic[] | null> {
+  const roles = (await client.query<{ role: string }>('SELECT role FROM staff_roles WHERE identity_id=$1', [account.identityId])).rows.map((held) => held.role);
+  const topics = contactTopics(roles);
+  if (topics === undefined) throw new ForbiddenException('A Matlao admin or moderator role is required.');
+  return topics;
 }

@@ -36,7 +36,7 @@ test("roles see only their pages; empty groups disappear", () => {
   assert.ok(!moderator.includes("system"));
   // M-146: finance, campaigns and shop staff see only the pages their duties cover.
   const pages = (...staffDuties: string[]) => visibleGroups(session({ staffDuties } as any)).flatMap(group => group.pages.map(page => page.href));
-  assert.deepEqual(pages("shop.orders"), ["/admin/shop/"]);
+  assert.deepEqual(pages("shop.orders", "contact.orders"), ["/admin/contact/", "/admin/shop/"]);
   assert.deepEqual(pages("promotions.view", "promotions.review", "ads.review"), ["/admin/promotions/", "/admin/ads/"]);
   assert.deepEqual(pages("revenue.view", "wallet.view", "bookings.view", "promotions.view"), ["/admin/wallet/", "/admin/bookings/", "/admin/promotions/", "/admin/revenue/"]);
   assert.deepEqual(pages(), []);

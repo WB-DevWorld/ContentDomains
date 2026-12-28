@@ -32,12 +32,12 @@ An operator gives roles on the owner's word. No page in Matlao can do it. One pe
 
 | Role | Can open |
 | --- | --- |
-| Shop | Orders, what members ask for, hidden products |
+| Shop | Orders, what members ask for, hidden products, and in Contact only messages about a shop order or booking |
 | Moderator | Editorial review, Moderation, Contact, Bookings (decides no-show reports), Promotions, Ads |
 | Finance | Revenue, Wallet, Bookings (refunds), Promotions (settling) |
 | Admin | Everything, also Users, Alerts and Settings |
 
-- **Returns need Shop and Moderator together.** The Shop role alone cannot open Contact, where members ask for a return.
+- **Returns need the Shop role and a Medusa login.** In Contact, shop staff see only messages sent as "A shop order or booking". A member who chose another topic is answered by a moderator, who passes it on.
 - **Refunds and MoMo checks also need a Medusa login.** Every Medusa admin can do everything there, so give it to few people and never share one.
 - **At least two people are needed.** Members are promised that an appeal is looked at by somebody who did not make the first decision, and a member's plan change waits for a second admin.
 
@@ -49,9 +49,9 @@ The owner has not named people yet. Names are kept outside this public repositor
 | --- | --- | --- |
 | Pack, send and hand over orders | Shop | Delivery and pickup days |
 | Check MoMo payments | Shop, Medusa login | 8:30 am to 5:00 pm, Monday to Saturday |
-| Decide returns, send refunds | Shop, Moderator, Medusa login | Working days |
+| Decide returns, send refunds | Shop, Medusa login | Working days |
 | Look again at an appeal | Same as the first decision, another person | Within 10 working days |
-| Answer Contact, WhatsApp and support email | Moderator | 9:00 am to 4:00 pm, Monday to Friday |
+| Answer Contact, WhatsApp and support email | Moderator; Shop for messages about orders | 9:00 am to 4:00 pm, Monday to Friday |
 | Look at reports | Moderator | Every day: members read that we aim for 24 hours |
 | Hear alerts and watch the first days | Admin | Every day |
 

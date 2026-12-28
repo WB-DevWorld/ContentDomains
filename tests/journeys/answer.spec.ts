@@ -35,3 +35,29 @@ test('staff see on the Overview that somebody wrote, and answer the safety messa
   await expect(waiting.filter({ hasText: /^\d+Messages to answer/ })).toBeVisible();
   await expect(waiting.filter({ hasText: 'Safety messages' })).toHaveCount(0);
 });
+
+test('shop staff answer a message about an order, and see no other message', async ({ open }) => {
+  const [buyer, asks, secret] = [unique('Kofi Buyer'), unique('I want to return the comb.'), unique('A private question for Matlao.')];
+  const page = await open(buyer, '/help/contact/');
+  for (const [topic, words] of [['orders', asks], ['privacy', secret]]) {
+    await page.getByLabel('What is it about?').selectOption(topic);
+    await page.getByLabel('What happened?').fill(words);
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await page.getByRole('button', { name: 'Send another message' }).click();
+  }
+  const staff = unique('Sena Returns');
+  const desk = await open(staff);
+  await giveRole(staff, 'shop');
+  await desk.goto('/admin/');
+  await desk.getByRole('region', { name: 'Needs a decision' }).getByRole('link', { name: /Messages to answer/ }).click();
+  const message = desk.getByRole('listitem').filter({ hasText: asks });
+  await expect(message).toBeVisible();
+  await desk.getByRole('button', { name: 'All', exact: true }).click();
+  await expect(message).toBeVisible();
+  await expect(desk.getByText(secret)).toHaveCount(0);
+  await message.getByRole('textbox').fill('Send it back within 7 days.');
+  await message.getByRole('button', { name: 'Send answer' }).click();
+  await expect(message.getByText('Answered', { exact: true })).toBeVisible();
+  await page.goto('/help/contact/');
+  await expect(page.getByText('Send it back within 7 days.')).toBeVisible();
+});
