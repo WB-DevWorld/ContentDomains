@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 28 Dec 2026, 13:52 Ghana time (UTC)
+**Last updated:** 28 Dec 2026, 14:27 Ghana time (UTC)
 **Other teams' repositories last read:** 27 Dec 2026, 01:55
 **Overall: not ready yet.** On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -50,9 +50,8 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| **Release 7** ([346](https://github.com/WB-DevWorld/ContentDomains/pull/346), commit `c88c0a6`): robots not counted or charged (345), every plan change shown and confirmed first (348), old links forward (347), signing out from the Account page clears the device | Tested, reviewed, all of GitHub's checks passed, approved by the owner on 28 December, 09:15 UTC. The shared server is free since 13:22 UTC. Order: DonLoft (building since 13:49), AccessLobby's small install, then this release |
-| **Release 8:** the shop's opening path and pull requests 349 to 362, with 355 at its newest commit | Finished at `46b30b9`. 970 API and 461 web tests and 40 browser journeys pass on one machine; independent reviewers approved that commit. The browser journeys found one fault while joining: a public profile with a review was drawn twice, because the server and the phone wrote the date differently. Repaired. Not merged: its pull request opens once release 7 is in, then come GitHub's checks and the owner's yes |
-| **Release 9:** asking purchasing again, wallet top-ups through Medusa (353, switched off), invites on WhatsApp | First part joined: 997 API and 465 web tests and 42 browser journeys pass on one machine. Not reviewed as a whole yet. The newest commit of 354 (booking refunds) joins it later |
+| **Release 7** ([346](https://github.com/WB-DevWorld/ContentDomains/pull/346), commit `c88c0a6`): robots not counted or charged (345), every plan change shown and confirmed first (348), old links forward (347), signing out from the Account page clears the device | Tested, reviewed, all of GitHub's checks passed, approved by the owner on 28 December, 09:15 UTC. The shared server is free since 13:22 UTC. DonLoft is done since 14:05; AccessLobby's small install runs, then this release |
+| **Release 8:** the shop's opening path, pull requests 349 to 362, and what was planned as release 9: asking purchasing again, booking refunds (354), wallet top-ups through Medusa (353, switched off), invites on WhatsApp, search in all of Ghana | Finished at `8cad0bf`, as one release so that the shared server builds once. 1,003 API, 467 web and 57 script tests and 44 browser journeys pass on one machine, and nine migrations ran on top of `d4d79da`'s in a real PostgreSQL. Independent reviewers approved it after repairs. Not merged: its pull request opens once release 7 is in, then come GitHub's checks and the owner's yes |
 | matlao.com | Runs `d4d79da` since 27 December, 20:32 UTC, approved by the owner in typed words. Shop and payments closed |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
 
@@ -180,6 +179,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **28 Dec, 14:27.** 28 Dec, 14:30 UTC: releases 8 and 9 are finished and go as one. Release 7 waits for AccessLobby's install, expected done at about 14:45 UTC. Both our sites are healthy on d4d79da.
 - **28 Dec, 13:52.** 28 Dec, 13:54 UTC: the shared staging server is free until 23:15 UTC. DonLoft builds now, then AccessLobby, then our release 7. Release 8 is finished at 46b30b9; release 9 is half joined. Both our sites are healthy on d4d79da.
 - **28 Dec, 13:18.** **The owner moved the launch to Thursday 31 December, 15:00 UTC.** We read this as the opening of the two WooCommerce shops; Matlao's own shop has no date yet. We asked whether release 7 can go to staging now instead of after today's quiet hours. Our releases stay clear of Thursday's opening
 - **28 Dec, 12:48.** Both sites healthy on `d4d79da`. For the release after 8: staff can ask purchasing again for goods that were sold to somebody else (built, tested, reviewed), and the nightly backup tries its download four times
