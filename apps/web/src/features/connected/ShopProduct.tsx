@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { api } from "./api";
 import { notAddedText } from "./shop-bag";
 import { useResource } from "./resource";
@@ -276,9 +277,23 @@ function BuyBar({ watch, children }: { watch: RefObject<HTMLDivElement | null>; 
   useEffect(() => {
     if (!watch.current || typeof IntersectionObserver === "undefined") return;
     // The phone's bottom bar and the install card cover the lowest part of the screen: buttons under them count as away.
-    const observer = new IntersectionObserver(entries => setAway(entries[entries.length - 1].intersectionRatio < 1), { rootMargin: "0px 0px -190px 0px", threshold: [0, .5, 1] });
+    // Never while a finger is down: the bar would slide in over the button being pressed, and the press would count for neither.
+    let down = false, next = false, lifted: ReturnType<typeof setTimeout>;
+    const press = () => { clearTimeout(lifted); down = true; };
+    const lift = () => { clearTimeout(lifted); lifted = setTimeout(() => { down = false; setAway(next); }); };
+    const observer = new IntersectionObserver(entries => {
+      next = entries[entries.length - 1].intersectionRatio < 1;
+      // At once: drawn a moment later, it could still come after the finger.
+      if (!down) flushSync(() => setAway(next));
+    }, { rootMargin: "0px 0px -190px 0px", threshold: [0, .5, 1] });
     observer.observe(watch.current);
-    return () => observer.disconnect();
+    document.addEventListener("pointerdown", press, true);
+    for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, lift, true);
+    return () => {
+      observer.disconnect(); clearTimeout(lifted);
+      document.removeEventListener("pointerdown", press, true);
+      for (const end of ["pointerup", "pointercancel"]) document.removeEventListener(end, lift, true);
+    };
   }, [watch]);
   return away ? <div className="shp-buybar" role="group" aria-label="Buy this product">{children}</div> : null;
 }

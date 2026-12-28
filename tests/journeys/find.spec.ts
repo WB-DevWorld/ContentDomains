@@ -1,4 +1,4 @@
-import { expect, expectPhoto, test } from './fixtures.ts';
+import { expect, expectPhoto, settled, test } from './fixtures.ts';
 
 // Find: someone with no account looks for a braider in their area and reaches the maker.
 test('a guest finds a maker by style and place, and opens their work', async ({ page, maker }) => {
@@ -46,6 +46,20 @@ test('words typed before the page is ready are still searched for', async ({ pag
   await expect(search).toHaveValue('braider osu');
   await search.press('Enter');
   await expect(main.getByRole('link', { name: maker.service })).toBeVisible();
+});
+
+// Only visitors see buttons that early: a member's page is drawn once the server has said who is there.
+test('a button pressed before the page is ready still counts, once', async ({ page }) => {
+  let arrive = () => {};
+  const scripts = new Promise<void>(resolve => { arrive = resolve; });
+  await page.route('**/_next/static/**/*.js', async route => { await scripts; await route.continue(); });
+  await page.goto('/shop/product/?id=sample-comb', { waitUntil: 'commit' });
+  await page.getByRole('button', { name: 'Add to bag', exact: true }).first().click();
+  arrive();
+  const bag = page.getByRole('link', { name: 'Bag, 1 item' }).first();
+  await expect(bag).toBeVisible();
+  await settled(page);
+  await expect(bag).toBeVisible();
 });
 
 // Someone who comes back has the app's own worker, which passes on every page they open. The other journeys block it.

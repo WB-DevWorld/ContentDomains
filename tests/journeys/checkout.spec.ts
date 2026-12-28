@@ -38,6 +38,8 @@ test('a refresh in checkout keeps the typed address, and the next person on the 
   const [ama, kofi] = [unique('Ama Buyer'), unique('Kofi Next')];
   // A visitor chooses first; the bag goes with them into the account.
   await page.goto('/shop/product/?id=' + COMB);
+  // The bar at the bottom comes a moment after the page. A press in that very moment is find.spec.ts's subject.
+  await settled(page);
   await page.getByRole('button', { name: /^Add to bag/ }).first().click();
   await expect(page.getByRole('link', { name: 'Bag, 1 item' }).first()).toBeVisible();
   await signIn(page, ama, '/shop/bag/');
@@ -137,6 +139,10 @@ test('what the next person picks while the page still asks who they are stays wi
   expect(rows).toEqual([{ product_id: COMB, quantity: 1 }]);
 });
 
+// EA-192: the page cuts off what sticks out, so the page's own width no longer tells.
+const cutOff = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.shp-shop :is(button, input, select, textarea, a)')]
+  .filter(part => !part.closest('.shp-rail') && part.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map(part => part.outerHTML.slice(0, 80)));
+
 // EA-190, EA-191 and EA-192: the real shop here takes simulated payments, so nothing stands in but the cut connection.
 test('adding adds, pickup says what it costs, and an order whose answer was lost is found', async ({ page }) => {
   const who = unique('Esi Buyer');
@@ -155,6 +161,7 @@ test('adding adds, pickup says what it costs, and an order whose answer was lost
   await expect(page.getByText('Quoted after')).toHaveCount(0);
   await expect(page.getByText(/By paying, you agree/).filter({ visible: true })).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing sticks out of the phone').toBeLessThanOrEqual(0);
+  expect(await cutOff(page), 'no control is cut off').toEqual([]);
   await page.getByRole('checkbox', { name: /I’ll collect at/ }).check();
 
   // Matlao places the order, but the phone hears neither that nor what the bag holds now.

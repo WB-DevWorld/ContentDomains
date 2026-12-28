@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useContext, type ReactNode } from "react";
+import { EarlyPresses } from "./EarlyPresses";
 
 /**
  * The first answers a page needs, sent inside the page itself (M-175), so a visitor sees the
@@ -14,7 +15,7 @@ const Context = createContext<FirstParts>([]);
 const firstSeen = new WeakMap<FirstParts, number>();
 
 export function FirstData({ parts, children }: { parts: FirstParts; children: ReactNode }) {
-  return <Context.Provider value={parts}>{children}</Context.Provider>;
+  return <Context.Provider value={parts}>{children}<EarlyPresses /></Context.Provider>;
 }
 
 /** The part sent for exactly this address, if there is one. */
