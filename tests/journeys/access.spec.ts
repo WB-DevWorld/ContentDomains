@@ -48,6 +48,9 @@ async function check(page: Page, paths: string[]) {
   }
 }
 
+/** The page knows who is there, so a press does what it does for a member. */
+const known = (page: Page, person: string) => expect(page.getByLabel(new RegExp(`^${person}, account menu`))).toBeVisible();
+
 const post = (maker: Maker) => `/post/?id=${maker.postId}`;
 
 test('a guest’s pages have no known accessibility fault and fit when enlarged', async ({ page, maker }) => {
@@ -67,8 +70,7 @@ test('a maker’s pages have no known accessibility fault and fit when enlarged'
 test('a member keeps their place on the keyboard after every press', async ({ open, maker }) => {
   const member = unique('Kofi Member');
   const page = await open(member, post(maker));
-  /** The page knows who is there, so a press does what it does for a member. */
-  const ready = () => expect(page.getByLabel(new RegExp(`^${member}, account menu`))).toBeVisible();
+  const ready = () => known(page, member);
   const press = async (name: RegExp | string) => {
     const button = page.getByRole('main').getByRole('button', { name }).first();
     await button.focus();
@@ -111,6 +113,82 @@ test('a member keeps their place on the keyboard after every press', async ({ op
   await press('Remove Plum satin scrunchie');
   await expect(page.getByRole('heading', { name: 'Your bag is empty' })).toBeVisible();
   await expect(page.getByRole('main').locator(':focus')).toHaveCount(1);
+});
+
+test('a slow answer brings the keyboard back to the button that was pressed', async ({ open, maker }) => {
+  const member = unique('Yaw Member');
+  const page = await open(member, post(maker));
+  await known(page, member);
+  let answer = () => {};
+  const held = new Promise<void>(resolve => { answer = resolve; });
+  await page.route(`**/api/posts/${maker.postId}/like*`, async route => { await held; await route.continue(); });
+  const like = page.getByRole('main').getByRole('button', { name: /^Like / }).first();
+  await like.focus();
+  await page.keyboard.press('Enter');
+  await expect(like).toBeDisabled();
+  // Longer than the keeper waits before it stops beside a button that stays off.
+  await expect(page.locator('[data-kept-place]')).toBeFocused({ timeout: 10_000 });
+  await page.keyboard.press('Enter');
+  expect(new URL(page.url()).hash).toBe('');
+  answer();
+  await expect(like).toHaveAttribute('aria-pressed', 'true');
+  await expect(like).toBeFocused();
+});
+
+test('a question before something is removed is never answered by the same key', async ({ open, maker }) => {
+  const member = unique('Efua Member');
+  const page = await open(member, post(maker));
+  await known(page, member);
+  const main = page.getByRole('main');
+  await main.getByRole('textbox', { name: /comment/i }).first().fill('Which braiding hair is this?');
+  await main.getByRole('button', { name: 'Post comment' }).click();
+  const remove = main.getByRole('button', { name: /^Remove your comment/ });
+  await expect(remove).toBeVisible();
+  let removals = 0;
+  page.on('request', request => { if (request.method() === 'DELETE') removals += 1; });
+
+  // The key is held down: the browser repeats it while the question opens.
+  await remove.focus();
+  await page.keyboard.down('Enter');
+  const question = main.getByRole('group', { name: 'Remove your comment' });
+  await expect(question).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await page.keyboard.press('Enter');
+  await expect(question).toBeFocused();
+  expect(removals).toBe(0);
+
+  // Keeping it closes the question and leads back to the button that asked it.
+  await question.getByRole('button', { name: 'Keep it' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(remove).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(question).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(question.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(main.getByText('Which braiding hair is this?')).toHaveCount(0);
+  expect(removals).toBe(1);
+});
+
+test('a link to another product or to the comments leads the keyboard there', async ({ page, open, maker }) => {
+  for (const id of ['sample-comb', 'sample-scrunchie']) await visit(page, `/shop/product/?id=${id}`);
+  const seen = page.getByRole('main').getByRole('region', { name: 'Recently viewed' });
+  await seen.getByRole('link').first().focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/id=sample-comb/);
+  await expect(page.locator('#content')).toBeFocused();
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeInViewport();
+
+  const member = unique('Akua Member');
+  const feed = await open(member, `/profile/?id=${maker.accountId}`);
+  await known(feed, member);
+  await feed.goto('/');
+  await known(feed, member);
+  await feed.getByRole('link', { name: /^Open comments on/ }).first().focus();
+  await feed.keyboard.press('Enter');
+  await expect(feed).toHaveURL(/#comments$/);
+  await expect(feed.locator('#comments')).toBeFocused();
 });
 
 test('tabs and plans work with the arrow keys', async ({ open }) => {

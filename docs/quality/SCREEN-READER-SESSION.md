@@ -15,6 +15,7 @@ Programs find missing names and lost focus. Only a person can say whether Matlao
 | Like, save, follow, then undo each one | The state is said once ("Like, pressed"), and you are still on the same button |
 | Play a narration, stop it, open the transcript | Whether Matlao's voice and the screen reader talk over each other |
 | Comment and answer a comment | Whether it is clear whom you answer, and that it was sent |
+| Remove your comment: keep it once, then remove it | Whether the question itself is read when it opens, before any button |
 | Make a post: photo, recording, place, review | Upload progress, the running time while recording, and the list of places |
 | Add a product to the bag, change the number, remove it, go to payment without paying | The new number, the total, and which field is wrong when one is |
 | Ask for a booking: date and time | Whether the date and time boxes work, and whether "that time is free" is heard |
