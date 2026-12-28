@@ -83,9 +83,8 @@ export class BookingMoves {
       await this.refuseBlocked(client, booking);
       const requested = booking.status === 'requested';
       const deadline = requested ? confirmBy(booking, [...moves, { asked_by: side }], settings) : Infinity;
-      // Before the seller has confirmed, the client answers in time to leave the seller half an answer time to confirm after all.
-      const answerBy = side === 'seller' ? deadline - settings.moveAnswerHours * HOUR / 2 : deadline;
-      if (answerBy <= this.now()) throw new ConflictException(side === 'seller' ? 'There is no time left to ask the client. Confirm or decline this booking.' : 'The seller’s time to answer this booking is over. If they don’t confirm it, you get the whole fee back.');
+      const answerBy = this.answerBy(booking, moves, side, settings);
+      if (answerBy <= this.now()) throw new ConflictException(side === 'seller' ? 'Confirm or decline this booking first: there is no time left to wait for the client’s answer. Once it is confirmed you can suggest another time.' : 'The seller’s time to answer this booking is over. If they don’t confirm it, you get the whole fee back.');
       const slot = await this.times.slot(client, booking, side, startsAt, settings);
       if (!slot.open) throw new ConflictException(`${slot.reason} Choose another time.`);
       const id = randomUUID();
@@ -189,7 +188,7 @@ export class BookingMoves {
       const last = moves.filter((move) => move.status === 'accepted').sort((a, b) => time(a.answered_at!) - time(b.answered_at!)).pop();
       return [booking.id, {
         move: open ? { id: open.id, mine: open.asked_by === side, startsAt: iso(open.starts_at), expiresAt: iso(open.expires_at), confirmBy: booking.status === 'requested' ? new Date(confirmBy(booking, moves, settings)).toISOString() : null } : null,
-        canMove: !open && !blocked.has(booking.id) && this.mayMove(booking, moves, side, settings),
+        canMove: !open && !blocked.has(booking.id) && this.mayMove(booking, moves, side, settings) && this.answerBy(booking, moves, side, settings) > this.now(),
         moved: last ? { from: iso(last.from_starts_at), at: iso(last.answered_at!) } : null,
       }];
     }));
@@ -203,6 +202,15 @@ export class BookingMoves {
     const booking = (await client.query<MoveBooking>('SELECT * FROM bookings WHERE id=$1 FOR UPDATE', [id])).rows[0];
     if (!booking) throw new NotFoundException('Booking not found.');
     return booking;
+  }
+
+  /**
+   * Until when a suggestion made now can be answered. Before the seller has confirmed, the client answers
+   * early enough to leave the seller half an answer time to confirm after all.
+   */
+  private answerBy(booking: MoveBooking, moves: MoveRow[], side: Side, settings: BookingSettings): number {
+    if (booking.status !== 'requested') return Infinity;
+    return confirmBy(booking, [...moves, { asked_by: side }], settings) - (side === 'seller' ? settings.moveAnswerHours * HOUR / 2 : 0);
   }
 
   private mayMove(booking: MoveBooking, moves: MoveRow[], side: Side, settings: BookingSettings) {

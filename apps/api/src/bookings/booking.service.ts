@@ -126,8 +126,10 @@ export const BOOKING_RULES = [
   'You get the whole fee back if the seller declines, cancels or does not show.',
   'Unpaid, your time is held for a short while only. If someone else takes it before your payment arrives, you get the whole fee back.',
   'The booking fee comes off the price: pay the rest to the seller at the appointment.',
-  'You or the seller can suggest another time before the appointment. It moves only when the other side accepts, and the fee stays the same.',
 ];
+const MOVE_RULE = 'You or the seller can suggest another time before the appointment. It moves only when the other side accepts, and the fee stays the same.';
+/** The rules a client reads before paying: moving is promised only while staff have it switched on. */
+const bookingRules = (settings: BookingSettings) => (settings.movesPerSide ? [...BOOKING_RULES, MOVE_RULE] : BOOKING_RULES);
 
 /**
  * Whether the client of booking b may write to seller a on WhatsApp (M-178): the fee is paid and the booking
@@ -213,6 +215,7 @@ export class BookingService {
       // Several clients at once (M-169): the numbers saved; on a plan without it they wait and one client at a time counts.
       capacity: { allowed: planHas(team?.plan ?? 'Free', settings.capacityFromPlan), plans: plansFrom(settings.capacityFromPlan), maximum: settings.maximumTeam, teamSize: team?.people ?? 1, defaultMinutes: DEFAULT_BOOKING_MINUTES },
       schedule: { allowed: planHas(team?.plan ?? 'Free', settings.hoursFromPlan), plans: plansFrom(settings.hoursFromPlan), ...scheduleView(await this.schedule(this.db, account.accountId)), ...await this.ownDaysOff(account.accountId, settings) },
+      moving: settings.movesPerSide > 0,
       // M-178: clients can confirm on WhatsApp once the seller has added a number.
       whatsapp: { allowed: planHas(team?.plan ?? 'Free', settings.whatsappFromPlan), plans: plansFrom(settings.whatsappFromPlan) },
       owed: await this.owedView(this.db, account.accountId, settings),
@@ -456,14 +459,14 @@ export class BookingService {
     const ids = Array.from(new Set(raw.filter((v): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)).map((v) => v.toLowerCase()))).slice(0, 50);
     const { settings } = await loadBookingSettings(this.db);
     const percentRange = { minimumBps: settings.minimumFeeBps, maximumBps: settings.maximumFeeBps, minimumMinor: settings.minimumFeeMinor, homeMustExceedSalon: settings.homeMustExceedSalon };
-    if (!ids.length || !settings.enabled) return { enabled: settings.enabled, currency: settings.currency, rules: BOOKING_RULES, percentRange, services: {} };
+    if (!ids.length || !settings.enabled) return { enabled: settings.enabled, currency: settings.currency, rules: bookingRules(settings), percentRange, services: {} };
     const rows = await this.db.query<FeeRow & { account_id: string; price_minor: string | number }>(
       `SELECT f.*,o.account_id,o.price_minor FROM offering_booking_fees f JOIN content_offerings o ON o.id=f.offering_id
        JOIN booking_payouts p ON p.account_id=o.account_id
        WHERE f.offering_id = ANY($1::uuid[]) AND f.enabled AND o.status='active' AND o.kind='service' AND o.price_minor > 0`, [ids]);
     const services: Record<string, ReturnType<typeof feeView>> = {};
     for (const row of rows.rows) services[row.offering_id] = feeView(row, Number(row.price_minor), settings);
-    return { enabled: true, currency: settings.currency, rules: BOOKING_RULES, percentRange, services };
+    return { enabled: true, currency: settings.currency, rules: bookingRules(settings), percentRange, services };
   }
 
   /** A seller's own booking link: which services it covers. The key is checked again when booking. */
@@ -476,7 +479,7 @@ export class BookingService {
       `SELECT o.id,o.name,o.description,o.price_minor,o.price_currency,o.duration_minutes,f.* FROM content_offerings o JOIN offering_booking_fees f ON f.offering_id=o.id
        WHERE o.account_id=$1 AND o.status='active' AND o.kind='service' AND f.enabled AND o.price_minor > 0 ORDER BY o.created_at DESC LIMIT 50`, [sellerId]);
     return {
-      seller: { accountId: sellerId, displayName: payout.display_name }, rules: BOOKING_RULES,
+      seller: { accountId: sellerId, displayName: payout.display_name }, rules: bookingRules(settings),
       services: services.rows.map((row) => ({ offeringId: row.id, name: row.name, description: row.description, durationMinutes: row.duration_minutes,
         price: row.price_minor === null ? null : { minor: Number(row.price_minor), currency: row.price_currency ?? 'GHS' },
         ...feeView(row, Number(row.price_minor), settings) })),
@@ -1052,7 +1055,7 @@ export class BookingService {
     ]);
     const moves = await this.moves.views([...asClient.rows, ...asSeller.rows], account.accountId, settings);
     return {
-      rules: BOOKING_RULES,
+      rules: bookingRules(settings),
       asClient: asClient.rows.map((row) => ({ ...this.clientView(row, settings), ...moves.get(row.id), sellerName: row.seller_name, ...(row.whatsapp ? { whatsapp: true } : {}) })),
       asSeller: asSeller.rows.map((row) => ({ ...this.sellerView_(row), ...moves.get(row.id), clientName: row.client_name })),
     };

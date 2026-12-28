@@ -35,7 +35,7 @@ type Seller = {
   payout: { businessName: string; settlementKind: "bank" | "mobile_money"; bankName: string | null; bankCode: string; accountLast4: string; simulated: boolean; linkPath: string } | null;
   payoutSetup: { available: boolean; simulated: boolean; reason: string | null };
   fees: { minimumMinor: number; maximumMinor: number; minimumBps: number; maximumBps: number; homeMustExceedSalon: boolean };
-  capacity: CapacityInfo; schedule: ScheduleInfo; whatsapp: { allowed: boolean; plans: string[] };
+  capacity: CapacityInfo; schedule: ScheduleInfo; /** Bookings can be moved by agreement (M-200). */ moving: boolean; whatsapp: { allowed: boolean; plans: string[] };
   owed: Owed;
   matlaoFee: { introFree: number; monthlyFree: number; rateBps: number; thresholdMinor: number; upperRateBps: number; minimumMinor: number; maximumMinor: number; introLeft: number; monthlyLeft: number };
   services: Service[];
@@ -220,7 +220,7 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
       <ul className="bk-how">
         <li>For each service you choose a booking fee as a share of its price, for example 20%. Clients see the amount before they book and pay it by card or Mobile Money, straight to your account through Paystack. It comes off the price, so they pay you the rest at the appointment.</li>
         <li>The fee is not refundable if the client cancels or doesn’t come. If you decline, cancel or don’t show, the client gets it back.</li>
-        <li>If a time doesn’t suit one of you, either side can suggest another. The booking moves only when the other accepts, and the fee stays the same.</li>
+        {view.moving && <li>If a time doesn’t suit one of you, either side can suggest another. The booking moves only when the other accepts, and the fee stays the same.</li>}
         <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the service price on the first booking with each new client{f.upperRateBps !== f.rateBps ? ` (${f.upperRateBps / 100}% on the part above ${bookingMoney(view.currency, f.thresholdMinor)})` : ""}, at least {bookingMoney(view.currency, f.minimumMinor)}{f.maximumMinor > 0 ? ` and at most ${bookingMoney(view.currency, f.maximumMinor)}` : ""}. It is taken from that booking fee. If the booking fee is smaller, the rest is added to what you owe Matlao and taken from your next bookings.</li>
         <li>A booking holds your time for as long as the service takes. One client can book at a time{view.capacity.allowed ? ", unless you set below that you can take more" : ""}. A second client is refused before paying, and a payment that arrives after the time has gone is refunded in full.</li>
         <li>Returning clients, and clients who book through your own link, never cost you a Matlao fee.</li>

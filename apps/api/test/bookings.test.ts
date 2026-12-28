@@ -1222,7 +1222,10 @@ test('agreeing on a time confirms a booking the seller had not answered, and the
   await assert.rejects(answer(clients[2], third, late.move.id, 'accept'), /not answered in time/);
   await live.tick();
   assert.equal((await row(third)).status, 'requested');
-  await assert.rejects(suggest(seller, third, '2027-07-28T16:00:00.000Z'), /Confirm or decline this booking/);
+  const canMove = async (who: typeof salon, id: string) => { const all: any = await live.mine(who); return [...all.asClient, ...all.asSeller].find((b: any) => b.id === id).canMove; };
+  assert.equal(await canMove(seller, third), false, 'nothing is offered that would be refused');
+  await assert.rejects(suggest(seller, third, '2027-07-28T16:00:00.000Z'), /Confirm or decline this booking first/);
+  assert.equal(await canMove(clients[2], third), true);
   clock = paidAt + 48 * HOUR + 1000;
   await live.tick();
   assert.equal((await row(third)).status, 'declined', 'nobody agreed: the fee goes back');
@@ -1309,7 +1312,10 @@ test('suggestions are limited, lapse unanswered, end with the booking, and can b
   const off = await confirmed(seller, service, clients[5], '2027-08-18T10:00:00.000Z');
   await setSettings({ movesPerSide: 0 });
   await assert.rejects(suggest(clients[5], off, '2027-08-19T10:00:00.000Z'), /switched off/);
+  const promised = async () => [((await sim.mine(clients[5])) as any).rules.some((rule: string) => /another time/.test(rule)), ((await sim.sellerView(seller)) as any).moving];
+  assert.deepEqual(await promised(), [false, false]);
   await setSettings({});
+  assert.deepEqual(await promised(), [true, true]);
   assert.equal(parseBookingSettings({ ...DEFAULT_BOOKING_SETTINGS, movesPerSide: undefined, moveAnswerHours: undefined }).movesPerSide, 3);
 });
 
