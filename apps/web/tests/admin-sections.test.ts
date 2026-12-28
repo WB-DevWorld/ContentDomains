@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ADMIN_GROUPS, currentPage, isAdminPath, visibleGroups } from "../src/features/connected/admin-sections.ts";
+import { ADMIN_GROUPS, currentPage, hasQueue, isAdminPath, visibleGroups } from "../src/features/connected/admin-sections.ts";
 
 // M-101: one list of admin pages, grouped by job, filtered by role.
 const session = (caps: Record<string, boolean>, managed = false) => ({
@@ -74,4 +74,17 @@ test("combined pages keep every old URL as a tab, and the switch lives with the 
   const keys = readFileSync(new URL("../src/features/connected/AiKeys.tsx", import.meta.url), "utf8");
   assert.match(articles, /<AutoArticlesSwitch \/>/);
   assert.doesNotMatch(keys, /auto-articles/);
+});
+
+test("M-215: messages and bookings that wait are counted, safety above everything", () => {
+  const counted = ADMIN_GROUPS.flatMap(group => group.pages).filter(page => page.count).map(page => page.href);
+  assert.deepEqual(counted, ["/review-queue/", "/moderation/", "/admin/contact/", "/admin/shop/", "/admin/bookings/"]);
+  // The summary is asked for exactly by staff the API answers.
+  assert.equal(hasQueue(null), false);
+  assert.equal(hasQueue(session({})), false);
+  assert.equal(hasQueue(session({ staffDuties: ["promotions.view", "ads.review"] } as any)), false);
+  assert.equal(hasQueue(session({ editorialReview: true })), true);
+  for (const duty of ["shop.orders", "bookings.view"]) assert.equal(hasQueue(session({ staffDuties: [duty] } as any)), true, duty);
+  const home = readFileSync(new URL("../src/features/connected/AdminHome.tsx", import.meta.url), "utf8");
+  assert.ok(home.indexOf("Safety messages to answer") > 0 && home.indexOf("Safety messages to answer") < home.indexOf("ordersPath({ show: task })"));
 });

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
+import { useAdminSummary } from "./AdminNav";
 import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
@@ -19,7 +20,7 @@ const PLAN_KEYS = ["capacityFromPlan", "hoursFromPlan", "whatsappFromPlan"];
 type Row = {
   id: string; service: { name: string }; mode: string; startsAt: string; status: string; statusLabel: string; currency: string; feeMinor: number; matlaoFeeMinor: number; feeReason: string;
   matlaoDueMinor?: number; debtRecoveredMinor?: number; feeBps?: number | null;
-  simulated: boolean; refundStatus: string; refundNote: string | null; disputeNote: string | null; staffNote: string | null; clientName: string; sellerName: string; paystackReference: string | null; createdAt: string;
+  simulated: boolean; refundStatus: string; refundNote: string | null; needsStaff: boolean; disputeNote: string | null; staffNote: string | null; clientName: string; sellerName: string; paystackReference: string | null; createdAt: string;
 };
 type View = {
   settings: Settings; updated: { by: string | null; at: string } | null; paymentsClosed: string | null; simulated: boolean; sellers: number;
@@ -56,6 +57,7 @@ function Content() {
   const decides = hasDuty(session, "bookings.decide");
   const marksRefunds = hasDuty(session, "bookings.mark-refunded");
   const admin = session?.capabilities.platformSettings === true;
+  const { reload: recount } = useAdminSummary();
   const result = useResource<View>(allowed ? "/api/admin/bookings" : null, viewerScope(session));
   const [draft, setDraft] = useState<Record<string, string | boolean> | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -79,7 +81,7 @@ function Content() {
   async function run(path: string, method: "PUT" | "POST", body: unknown, done: string) {
     if (!session) return;
     setBusy(true); setIssue(""); setReceipt("");
-    try { await api(path, { method, csrfToken: session.csrfToken, body }); setReceipt(done); result.reload(); }
+    try { await api(path, { method, csrfToken: session.csrfToken, body }); setReceipt(done); result.reload(); recount(); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -95,7 +97,7 @@ function Content() {
     void run("/api/admin/bookings/settings", "PUT", body, "Booking settings saved.");
   }
   const act = (id: string, action: string, done: string) => run(`/api/admin/bookings/${encodeURIComponent(id)}/steps`, "POST", { action, note: notes[id] ?? "" }, done);
-  const attention = view.bookings.filter(b => ["disputed", "needs_review"].includes(b.status) || ["due", "failed"].includes(b.refundStatus));
+  const attention = view.bookings.filter(b => b.needsStaff);
 
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Bookings</h1>

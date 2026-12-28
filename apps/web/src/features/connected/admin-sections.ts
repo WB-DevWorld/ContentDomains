@@ -20,13 +20,17 @@ export type AdminPage = {
   /** Other paths that belong to this entry: the tabs of a combined page (AdminHub.tsx). */
   also?: string[];
   /** Which attention count (from /api/admin/summary) belongs on this page's link. */
-  count?: "review" | "moderation" | "shop";
+  count?: "review" | "moderation" | "contact" | "bookings" | "shop";
 };
 export type AdminGroup = { id: string; label: string; pages: AdminPage[] };
 
 /** Does this person's staff role cover the work? The server checks again on every request (M-146). */
 export function hasDuty(session: Session | null | undefined, duty: string) {
   return !!session?.capabilities.staffDuties?.includes(duty);
+}
+/** Staff whose role covers at least one queue counted by GET /api/admin/summary. */
+export function hasQueue(session: Session | null | undefined) {
+  return !!session?.capabilities.editorialReview || hasDuty(session, "shop.orders") || hasDuty(session, "bookings.view");
 }
 const duty = (name: string) => ({ caps }: Ctx) => !!caps.staffDuties?.includes(name);
 const staff = ({ caps }: Ctx) => !!caps.editorialReview;
@@ -39,7 +43,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "Posts waiting for review, reports, place requests and live posts that need an article." },
     { href: "/moderation/", label: "Moderation", count: "moderation", show: staff,
       text: "Flagged and reported posts, products, services, comments, profiles and messages." },
-    { href: "/admin/contact/", label: "Contact", show: staffOrAdmin,
+    { href: "/admin/contact/", label: "Contact", count: "contact", show: staffOrAdmin,
       text: "Messages people send from Contact Matlao: answer members in Matlao, record email answers to visitors." },
   ] },
   { id: "people", label: "People", pages: [
@@ -67,7 +71,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "What to do with each order, what members ask for and hidden products. Admins also set where the shop sells, delivery and store fees." },
     { href: "/admin/wallet/", label: "Wallet", show: duty("wallet.view"),
       text: "Member credit for plans and promotions: balances and what Matlao owes as service." },
-    { href: "/admin/bookings/", label: "Bookings", show: duty("bookings.view"),
+    { href: "/admin/bookings/", label: "Bookings", count: "bookings", show: duty("bookings.view"),
       text: "Booking fees, Matlao’s new-client fee, no-show reports and refunds." },
     { href: "/admin/promotions/", label: "Promotions", show: duty("promotions.view"),
       text: "Paid post promotion: review campaigns, suspend, settle and refund." },

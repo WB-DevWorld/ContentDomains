@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
+import { AdminService } from '../dist/admin/admin.service.js';
 import { ContactService, parseContact, newReference, pruneContactMessages, sendDueContactAnswers } from '../dist/contact/contact.js';
 
 // M-137: Contact Matlao (migration 0100).
@@ -161,6 +162,33 @@ test('the inbox puts higher plans first, oldest first within each plan, and can 
     const id = (await sql.query('SELECT id FROM contact_messages WHERE reference=$1', [ref.reference])).rows[0] as any;
     await service.handle(admin, id.id, { status: 'closed' });
   }
+});
+
+test('M-215: a waiting safety message comes first whatever the plan, and the Overview counts what waits', async () => {
+  const overview: any = new AdminService(database);
+  const count = async (who = moderator) => (await overview.attentionSummary(who)).contact;
+  const before = await count();
+  const ultra = actor('Ultra Member');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,country) VALUES($1,'personal',$2,'Ultra','GH')", [ultra.accountId, ultra.displayName]);
+  const top = await service.send(ultra, { topic: 'payments', message: 'Ultra member asks about a payment.' });
+  const topSafety = await service.send(ultra, { topic: 'safety', message: 'Ultra member reports somebody.' });
+  const freeSafety = await service.send(ama, { topic: 'safety', message: 'Free member reports a threat.' });
+  const visitorSafety = await service.send(null, { topic: 'safety', message: 'A visitor reports a stolen photo.', email: 's@example.com' });
+  const sent = [top, topSafety, freeSafety, visitorSafety].map((m) => m.reference);
+  for (const [index, reference] of [visitorSafety, freeSafety, topSafety, top].map((m) => m.reference).entries())
+    await sql.query('UPDATE contact_messages SET created_at=now() - make_interval(mins => $2::int) WHERE reference=$1', [reference, 10 - index]);
+  const listed = async (status: string, sort?: string) => (await service.inbox(moderator, status, sort)).items.map((i: any) => i.reference).filter((r: string) => sent.includes(r));
+  assert.deepEqual(await listed('open'), [visitorSafety.reference, freeSafety.reference, topSafety.reference, top.reference], 'the oldest safety message first, never the plan');
+  assert.deepEqual(await count(), { safety: before.safety + 3, total: before.total + 4 });
+  assert.deepEqual(await count(admin), await count());
+  await assert.rejects(count(ama), { status: 403 });
+  for (const reference of sent) {
+    const id = ((await sql.query('SELECT id FROM contact_messages WHERE reference=$1', [reference])).rows[0] as any).id;
+    await service.handle(admin, id, { status: 'closed' });
+  }
+  assert.deepEqual(await count(), before, 'handled messages no longer count');
+  assert.deepEqual((await listed('closed')).slice(0, 2), [topSafety.reference, top.reference], 'once handled, the plan orders them as before');
+  await sql.query('DELETE FROM contact_messages WHERE reference=ANY($1::text[])', [sent]);
 });
 
 test('old handled messages are swept; open ones wait for staff', async () => {

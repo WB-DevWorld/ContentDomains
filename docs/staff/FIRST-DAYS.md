@@ -26,7 +26,7 @@ At night only the phone alert watches. It works only when somebody is named in *
 | 2 | Admin › Alerts | "Nothing is wrong." | Any line under Now |
 | 3 | **Paystack's payments beside Medusa's orders** | Every payment has one order with the same amount | A payment without an order, or twice |
 | 4 | Admin › Shop | Nothing waits longer than its promise | MoMo proof over an hour old, an order to send past its day |
-| 5 | Admin › Contact, oldest first | Nothing about money or safety unread | The same complaint twice |
+| 5 | Admin › Contact, all topics | Nothing about money or safety unread | The same complaint twice |
 | 6 | Moderation and Editorial review | No report older than a day | |
 | 7 | Admin › Bookings, once bookings are open | Nothing under Needs a decision | A refund that failed |
 | 8 | Once a day: Admin › Insights and Revenue | New members, searches with no results, payments | A sudden drop to zero |

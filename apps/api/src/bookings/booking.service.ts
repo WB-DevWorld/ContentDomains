@@ -10,6 +10,7 @@ import { COUNTED_STATUSES, REFUNDED_STATUSES, bookingFeeFor, formatMinor, format
 import { loadBookingSettings, parseBookingSettings, type BookingSettings } from './booking-settings.js';
 import { ONE_AT_A_TIME, effectiveCapacity, parseCapacity, placesLeft, planHas, plansFrom, type Capacity, type Held } from './booking-capacity.js';
 import { DEFAULT_TIME_ZONE, clock, closedReason, isDay, localTime, openings, parseDayOff, parseSchedule, type DayHours, type Schedule } from './booking-schedule.js';
+import { REFUND_NEEDS_ATTENTION_NOTE, needsStaff } from './booking-work.js';
 import { requireDuty } from '../auth/staff-duties.js';
 
 // Bookings (M-133). Owner, 21 Dec 2026:
@@ -67,8 +68,6 @@ const refundOpen = (states: string[], n: number) =>
   `(${states.length ? `refund_status IN (${states.map((s) => `'${s}'`).join(',')}) OR ` : ''}(refund_status='requesting' AND date_trunc('milliseconds',refund_claimed_at)=$${n}::timestamptz))`;
 const claimOf = (row: Pick<BookingRow, 'refund_status' | 'refund_claimed_at'>) =>
   (row.refund_status !== 'requesting' || row.refund_claimed_at == null ? null : new Date(row.refund_claimed_at).toISOString());
-/** Staff note for Paystack's refund.needs-attention; such bookings are listed first in Admin › Bookings. */
-export const REFUND_NEEDS_ATTENTION_NOTE = 'Needs staff: Paystack could not pay this refund out. In the Paystack dashboard open the refund and use Retry Refund with the client’s bank or Mobile Money account details (ask the client for them).';
 /** A service whose seller gave no length holds this much of their time (migration 0127 uses the same number). */
 export const DEFAULT_BOOKING_MINUTES = 60;
 /** Minutes a time stays held after its payment window, so a payment made in time but reported late keeps it. */
@@ -1319,12 +1318,12 @@ export class BookingService {
   async adminView(account: ActingAccount) {
     await requireDuty(this.db, account.identityId, 'bookings.view');
     const { settings, updated } = await loadBookingSettings(this.db);
-    const rows = await this.db.query<BookingRow & { client_name: string; seller_name: string }>(
-      `SELECT b.*,c.display_name AS client_name,s.display_name AS seller_name FROM bookings b
+    const rows = await this.db.query<BookingRow & { client_name: string; seller_name: string; needs_staff: boolean }>(
+      `SELECT b.*,${needsStaff(1)} AS needs_staff,c.display_name AS client_name,s.display_name AS seller_name FROM bookings b
        JOIN accounts c ON c.id=b.client_account_id JOIN accounts s ON s.id=b.seller_account_id
        WHERE b.paid_at IS NOT NULL OR b.status='needs_review'
        ORDER BY (b.refund_status='requested' AND b.refund_note=$1) DESC,
-         (b.status IN ('disputed','needs_review') OR b.refund_status IN ('due','failed','requesting')) DESC, b.updated_at DESC LIMIT 200`, [REFUND_NEEDS_ATTENTION_NOTE]);
+         needs_staff DESC, (b.refund_status='requesting') DESC, b.updated_at DESC LIMIT 200`, [REFUND_NEEDS_ATTENTION_NOTE]);
     const totals = await this.db.query<{ currency: string; simulated: boolean; bookings: string; fees: string; matlao: string; refunded: string; charged: string; free: string }>(
       `SELECT currency,simulated,count(*)::text AS bookings,coalesce(sum(fee_minor),0)::text AS fees,
          coalesce(sum(matlao_fee_minor) FILTER (WHERE status <> ALL($1::text[])),0)::text AS matlao,
@@ -1343,7 +1342,7 @@ export class BookingService {
         refundedMinor: Number(t.refunded), charged: Number(t.charged), free: Number(t.free) })),
       bookings: rows.rows.map((row) => ({ ...this.baseView(row), clientName: row.client_name, sellerName: row.seller_name, clientAccountId: row.client_account_id,
         sellerAccountId: row.seller_account_id, matlaoFeeMinor: Number(row.matlao_fee_minor), matlaoDueMinor: Number(row.matlao_due_minor), debtRecoveredMinor: Number(row.debt_recovered_minor), feeBps: row.fee_bps, feeReason: row.fee_reason, paystackReference: row.paystack_reference,
-        refundNote: row.refund_note, disputeNote: row.dispute_note, staffNote: row.staff_note })),
+        refundNote: row.refund_note, disputeNote: row.dispute_note, staffNote: row.staff_note, needsStaff: row.needs_staff })),
     };
   }
 

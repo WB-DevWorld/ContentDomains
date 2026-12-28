@@ -15,16 +15,13 @@ The refund, return and delivery rules and the MoMo and WhatsApp hours are the ow
 
 ## The daily round
 
-Open **Admin** in Matlao. The Overview lists what waits under **Needs a decision**. It does **not** count two things, and sends staff no notice about them, so open them yourself:
-
-- **Contact:** messages from members and visitors.
-- **Bookings:** no-show reports and refunds that need a hand.
+Open **Admin** in Matlao. The Overview lists what waits under **Needs a decision**, safety messages first. Matlao sends staff no notice about new work, so open it yourself at these times.
 
 | When | Look at |
 | --- | --- |
-| Start of the day | Overview, Contact, Bookings, and Alerts (admins) |
+| Start of the day | Overview, and Alerts (admins) |
 | At least every 30 minutes, 8:30 am to 5:00 pm, Monday to Saturday | MoMo payments to check |
-| Midday | Orders to send or pack, and Contact |
+| Midday | Overview, and orders to send or pack |
 | Before you stop | Overview again. Anything promised for today is done, or the member has been told |
 
 All times are Ghana time.

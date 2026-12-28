@@ -2516,3 +2516,13 @@ The owner asked for everything that does not need them to be finished. These are
 - **Prices, what was wrong.** Three fields removed every comma: the price of a member's service or product, the promotion budgets and the floor price of an ad place. "12,50" became 1,250. The wallet already refused it.
 - **Decision.** All three use `typedMinor`. A comma may only separate thousands. Anything else is refused with an example, beside the field for members and at the top of the page for staff; Matlao does not guess what was meant. In a member's price a space follows the same rule ("1 250" is right, "12 50" is refused). An ad floor now takes two decimals at most, as the page shows it.
 - **Not in it:** prices saved wrongly before this are not searched for or changed.
+
+## M-215 · 28 December 2026 · Everything that waits for staff is on the Overview, and danger comes first
+
+**Authority:** the owner's launch mandate of 28 December 2026 (build what the opening needs). How is the agent's choice and open to change.
+
+- **How it was found:** the staff guides were written against the code of the staff pages. Three things did not lead staff to work that waits.
+- **The Overview** counted posts, reports and orders, not messages to Matlao and not bookings. It could say "All clear" while a member waited for an answer or a refund. Both are counted now, in the same single request. Finance staff, who look after refunds, get a count of their own.
+- **Contact** sorted by plan only. This **narrows the owner's rule of 21 December** ("the higher the plans the faster the response should be"): a waiting message under "Safety, or someone breaking the rules" now comes before every plan, the oldest first. All other messages keep the owner's order. "Oldest first" stays exactly that.
+- **Bookings:** a refund that Paystack could not pay out was marked for staff but missing from "Needs a decision". One rule in the server now says which bookings wait, for the page and for the count.
+- **Not in it:** no notice is sent to staff about a new message. Shop staff still cannot open Contact; that changes a permission and is asked of the owner separately.

@@ -2,7 +2,7 @@
 
 ## Answer messages
 
-Open **Admin › Contact**. The list puts higher plans first, so a safety message from a Free member or a visitor can stand far down. **Set Order to "Oldest first" once in every round and read all the topics.** Take them in this order:
+Open **Admin › Contact**. Safety messages stand first, whatever the plan. After them the list puts higher plans first, so a message about money from a Free member or a visitor can stand far down. **Read all the topics in every round**, and take them in this order:
 
 1. **Safety, or someone breaking the rules**
 2. **A shop order or booking**, and **Plans, payments or refunds**
