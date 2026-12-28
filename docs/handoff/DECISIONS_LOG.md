@@ -2581,11 +2581,13 @@ The owner asked for everything that does not need them to be finished. These are
 - **Tried and not kept:** asking the ten small questions about a list at the same time. It gave no gain and one visitor could take half of the database connections.
 - **Not done:** the rare tag filter in the feed (0.9 s at this size) and sign-in read twice per request (owner path). A second API process (`API_PROCESSES=2`) is a server setting for the owner to decide after the server is measured.
 
-## M-199 · 28 December 2026 · The API never closes a connection before the web server does
+## M-199 · 28 December 2026 · The API keeps idle connections of the web server
 
 **Authority:** a fault met while repeating a browser journey: one request ended in an error 500, "read ECONNRESET". A repair, no new rule. Owner path (`apps/api/src/main.ts`): needs the owner's yes on the final commit.
 
-- **Cause.** The web server uses its connections to the API again. The API announces that an idle one lasts 5 seconds; the web server leaves after 4 and Node closes after 6. An API that is busy computing for a few seconds just then sees that the time has passed and closes the connection, though a request already waits on it. Shown with a small server that computes for some seconds: every waiting request failed, and none with the repair. Whether that was also the cause in the journey is likely, not proved.
-- **Not found under ordinary load:** 2,100 requests with pauses of 3.8 to 6.1 seconds between bursts gave no error before the repair either.
-- **Decision.** The API waits 30 seconds longer than it announces (`keep-alive.ts`). What it announces is unchanged, so the web server always leaves first.
-- **Considered and not chosen:** announcing a longer time. The same gap of two seconds stays, only later. Repeating a failed request in the web server could do something twice.
+- **Cause.** The web server's proxy keeps up to 64 idle connections to the API without a time limit of its own, and it cannot be given one in Next.js. So the API closed them, after about 6 seconds. An API that is busy computing for a few seconds just then sees that the time has passed and closes the connection, though a request already waits on it. Shown with a small server that computes for some seconds: every waiting request failed, and none with the repair. Whether that was also the cause in the journey is likely, not proved.
+- **Not met under ordinary load:** 2,100 requests with pauses of 3.8 to 6.1 seconds between bursts gave no error before the repair either.
+- **Decision.** An idle connection stays for an hour (`keep-alive.ts`). The fault then needs a connection that nobody used for an hour and a busy API at that very moment: very rare, not impossible. What the API announces is unchanged.
+- **Stopping is not slower.** Once asked to stop, the API closes each connection as soon as its answer is out.
+- **Found by the independent review:** a first version waited 30 seconds. That only moved the moment, and it held up a restart by half a minute.
+- **Considered and not chosen:** repeating a failed request in the web server, which could do something twice.

@@ -214,7 +214,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-214 | People | Speed | People by style or place took 1.5 to 1.7 seconds on the same copy, and two such requests a second kept the server busy. | S2 | Fixed in source 28 Dec (M-198): about 0.1 to 0.2 seconds. |
 | EA-215 | Explore, Saved | Speed | The second photo of the first row waited until the styles were read, so the main picture came after 3.4 seconds on a slow phone. | S3 | Fixed in source 28 Dec (M-198): 2.6 seconds on a local copy. Real photos on staging: Unknown. |
 | EA-216 | Search, feeds | Data use | A search answer carried every post twice, and lists carried whole articles that no list shows. | S3 | Fixed in source 28 Dec (M-198): 119 to 58 KB before compression. |
-| EA-217 | Every page | Reliability | A request could end in an error when the API had been busy for a few seconds and closed a connection on which the request was waiting. | S2 | Fixed in source 28 Dec (M-199), with a test that fails without the repair. Unknown on staging. |
+| EA-217 | Every page | Reliability | A request could end in an error when the API had been busy for a few seconds and closed a connection on which the request was waiting. | S2 | Made very rare in source 28 Dec (M-199), with tests that fail without the repair. Unknown on staging. |
 
 ## Design decisions recorded here
 
