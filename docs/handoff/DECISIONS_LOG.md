@@ -2555,4 +2555,4 @@ The owner asked for everything that does not need them to be finished. These are
 
 - **The gap.** Choosing Medusa for plans would have closed wallet top-ups on staging, and with them Promote, Ads and extra team seats, which are paid from the wallet.
 - **Now** Matlao's own Paystack key still takes top-ups with Medusa chosen, in test mode only. Agent's choice, open to change.
-- **Real top-ups stay closed with Medusa chosen,** even if a live key is set. How they are paid is the owner's decision, and the legal review of the wallet (Act 987, `docs/commerce/WALLET.md`) is still open.
+- **Real top-ups through Matlao's own Paystack key stay closed with Medusa chosen,** even if a live key is set. A connected WooCommerce would still take them, as before. How they are paid is the owner's decision, and the legal review of the wallet (Act 987, `docs/commerce/WALLET.md`) is still open.
