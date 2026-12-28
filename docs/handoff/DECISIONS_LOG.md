@@ -2550,3 +2550,14 @@ The owner asked for everything that does not need them to be finished. These are
 - **Found by the independent review of the first version and repaired:** starting by card and then confirming the same review from the wallet said "active" though nothing was paid. A repeated confirmation from another source of money is now refused and shown afresh, and only the answer "paid" says a plan started.
 - **Considered and not chosen:** storing previews in a table (a migration and cleaning up, for no more safety) and a second confirmation tick (one more step, and it protects nobody).
 - **Not in it:** automatic card renewal (still not built), refunds for unused days when cancelling (the plan stays until the paid date), and buying extra team seats, which does not change the plan.
+
+## M-210 · 28 December 2026 · One tracker for the January launch
+
+**Authority:** the owner's launch brief of 28 December 2026 asks for one central place for every task of the launch. How is the agent's choice and open to change.
+
+- **Two records, no overlap.** The owner's private launch tracker holds tasks: priority, who does it, what it waits for, how it is checked, and whether a person is needed. [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) stays the record of what is merged, on staging and on matlao.com, and of news from other teams. The owner's own list of what waits for them stays separate; the tracker points to its item numbers.
+- **A task is finished only when it was checked** in the place where members use it. Written, merged and released are earlier states.
+- **Other teams' states are marked as their own reports.** This project reads their public records and does not open their systems.
+- **The tracker is private and has one writer.** Weak points, people's names and server addresses stay out of this public repository, so the files here only say that the tracker exists.
+- **Working date.** January 2027. The exact day is the owner's to choose.
+- **Considered and not chosen:** a tracker in this repository (it is public, and every change would need a reviewed pull request), and widening issue 264 (it has one writer and answers another question).
