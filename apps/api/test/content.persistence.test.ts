@@ -1255,7 +1255,7 @@ test('a profile keeps its handle, portrait and plan-limited biography on the act
   const handle = 'maker' + owner.accountId.replaceAll('-', '').slice(0, 8);
   await assert.rejects(() => content.updateProfile(other, { bio: 'A free account cannot publish this.' }), /Plus and above/);
   await assert.rejects(() => content.updateProfile(owner, { handle: 'ab' }), /3–30/);
-  await assert.rejects(() => content.updateProfile(owner, { handle: 'matlao' }), /3–30/);
+  await assert.rejects(() => content.updateProfile(owner, { handle: 'matlao' }), /kept for Matlao/);
   const saved = await content.updateProfile(owner, { handle: '@' + handle.toUpperCase(), bio: 'See https://example.com/studio for the method.' });
   assert.equal(saved.account.handle, handle);
   assert.equal(saved.editable?.bioLimit, 3000);

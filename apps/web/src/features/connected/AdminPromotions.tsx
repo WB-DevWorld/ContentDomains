@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
+import { SavedNote } from "./saved-note";
+import { NumberBox, numbersReady } from "./number-box";
 import { useResource } from "./resource";
 import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
@@ -65,7 +67,7 @@ function AdminPromotionsContent() {
     const s = result.data?.settings;
     if (!s) return;
     setDraft({
-      ...Object.fromEntries(NUMBERS.map(([key]) => [key, String(s[key])])), enabled: s.enabled, currency: s.currency, basePriceApproved: s.basePriceApproved,
+      ...Object.fromEntries(NUMBERS.map(([key]) => [key, String(s[key] ?? "")])), enabled: s.enabled, currency: s.currency, basePriceApproved: s.basePriceApproved,
       requireMeasuredAudience: s.requireMeasuredAudience, base: microsInput(s.baseImpressionMicros), minimumBudget: formatMinor("", s.minimumBudgetMinor).trim(),
       maximumBudget: formatMinor("", s.maximumBudgetMinor).trim().replace(/,/g, ""), fallbackCountry: s.fallbackCountry,
       countries: Object.entries(s.countries).map(([code, name]) => `${code}=${name}`).join("\n"),
@@ -86,6 +88,7 @@ function AdminPromotionsContent() {
     finally { setBusy(false); }
   }
   function save() {
+    if (!numbersReady()) return;
     const d = draft!;
     const base = parseMicros(String(d.base));
     const minimum = typedMinor(String(d.minimumBudget), "");
@@ -115,8 +118,7 @@ function AdminPromotionsContent() {
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Promotions</h1>
       <p>Paid post promotion. Review campaigns before delivery, suspend suspicious ones and settle. Nothing is refunded as cash: a declined campaign is credited to the payer’s wallet; settings changes need the admin role, ask you to confirm it’s you and are recorded under your name.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
-    {receipt && <p className="mb-notice" role="status">{receipt}</p>}
+    <SavedNote issue={issue} receipt={receipt} />
 
     <section className="ap-section"><h2>Payments and revenue</h2>
       <dl className="ap-facts">
@@ -140,7 +142,7 @@ function AdminPromotionsContent() {
           <td>{!reviews ? <small>Someone who reviews campaigns decides this.</small> : <div className="ct-admin-plan-form">
             {reason(c, "Reason shown to the member")}
             {c.status === "in_review" && <button className="ct-button" type="button" disabled={busy} onClick={() => void step(c, "approve", "Campaign approved; delivery has started.")}>Approve</button>}
-            <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void step(c, "decline", "Campaign declined; a full refund is recorded.")}>Decline and refund</button>
+            <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void step(c, "decline", "Declined. The full amount is back in the payer’s wallet.")}>Decline and pay back to wallet</button>
           </div>}</td>
         </tr>)}</tbody>
       </table></div>}
@@ -181,7 +183,7 @@ function AdminPromotionsContent() {
         {field("base", "Base impression price b", "In the currency, up to six decimals, for example 0.015")}
         {field("minimumBudget", "Minimum budget")}
         {field("maximumBudget", "Maximum budget")}
-        {NUMBERS.map(([key, label, hint]) => field(key, label, hint))}
+        {NUMBERS.map(([key, label, hint]) => <label className="ct-field" key={key}>{label}<NumberBox value={String(draft[key])} onText={value => setDraft({ ...draft, [key]: value })} />{hint && <small className="ap-hint">{hint}</small>}</label>)}
         {field("fallbackCountry", "Country when unknown", "Used when neither the network edge nor the searched place gives a country; empty for none")}
       </div>
       {toggle("requireMeasuredAudience", "Refuse campaigns where too few people search (otherwise best effort, with the full refund)")}

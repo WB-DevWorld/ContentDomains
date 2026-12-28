@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { SavedNote } from "./saved-note";
+import { NumberBox, numbersReady } from "./number-box";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -21,7 +23,7 @@ type Billing = { reminderDays: number[]; graceDays: number; cleanupDays: number;
 type Business = { currency: string; promoteCreditMinor: Record<"Pro" | "Max" | "Ultra", number>; extraSeatMinor: number; extraSeatsOnSale: boolean };
 const CREDIT_PLANS = ["Pro", "Max", "Ultra"] as const;
 const cedis = (minor: number) => String(minor / 100);
-const pesewas = (value: string) => Math.round(Number(value) * 100);
+const pesewas = (value: number) => Math.round(value * 100);
 type View = {
   business?: Business; businessUpdated?: { by: string | null; at: string } | null;
   plans: PlanSettings; billing: Billing; updated: Record<"plans" | "billing", { by: string | null; at: string } | null>;
@@ -76,10 +78,10 @@ function AdminPlansContent() {
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(""); }
   }
-  const setPrice = (plan: string, interval: Interval, value: string) => setPlans(current => current && ({ ...current, plans: { ...current.plans, [plan]: { ...current.plans[plan], prices: { ...current.plans[plan].prices, [interval]: Number(value) } } } }));
-  const setAllowance = (plan: string, key: string, value: string) => setPlans(current => current && ({ ...current, plans: { ...current.plans, [plan]: { ...current.plans[plan], allowances: { ...current.plans[plan].allowances, [key]: Number(value) } } } }));
+  const setPrice = (plan: string, interval: Interval, value: number) => setPlans(current => current && ({ ...current, plans: { ...current.plans, [plan]: { ...current.plans[plan], prices: { ...current.plans[plan].prices, [interval]: value } } } }));
+  const setAllowance = (plan: string, key: string, value: number) => setPlans(current => current && ({ ...current, plans: { ...current.plans, [plan]: { ...current.plans[plan], allowances: { ...current.plans[plan].allowances, [key]: value } } } }));
   const setSummary = (plan: string, value: string) => setPlans(current => current && ({ ...current, plans: { ...current.plans, [plan]: { ...current.plans[plan], summary: value } } }));
-  const setLocal = (currency: string, plan: string, interval: Interval, value: string) => setPlans(current => current && ({ ...current, localPrices: { ...current.localPrices, [currency]: { ...current.localPrices?.[currency], [plan]: { ...current.localPrices?.[currency]?.[plan]!, [interval]: Number(value) } } } }));
+  const setLocal = (currency: string, plan: string, interval: Interval, value: number) => setPlans(current => current && ({ ...current, localPrices: { ...current.localPrices, [currency]: { ...current.localPrices?.[currency], [plan]: { ...current.localPrices?.[currency]?.[plan]!, [interval]: value } } } }));
   const plansDirty = JSON.stringify(plans.plans) !== JSON.stringify(view.plans.plans) || JSON.stringify(plans.localPrices ?? {}) !== JSON.stringify(view.plans.localPrices ?? {});
   const parsedReminders = reminders.split(/[\s,]+/).filter(Boolean).map(Number);
   const billingDraft = { ...billing, reminderDays: parsedReminders };
@@ -91,8 +93,7 @@ function AdminPlansContent() {
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Plans and billing</h1>
       <p>Prices, allowances and renewal rules. Changes need you to confirm it’s you, are recorded under your name and apply to new payments; a payment already started keeps its price. Featured members has its own settings.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
-    {receipt && <p className="mb-notice" role="status">{receipt}</p>}
+    <SavedNote issue={issue} receipt={receipt} />
 
     <section className="ap-section" aria-labelledby="ap-payments">
       <h2 id="ap-payments">Payments</h2>
@@ -121,7 +122,7 @@ function AdminPlansContent() {
       <div className="ct-admin-table-wrap"><table className="ct-admin-table ap-grid">
         <thead><tr><th scope="col">Plan</th>{INTERVALS.map(interval => <th key={interval} scope="col">{interval}</th>)}<th scope="col">Summary members see</th></tr></thead>
         <tbody>{PLANS.map(plan => <tr key={plan}><th scope="row">{plan}</th>
-          {INTERVALS.map(interval => <td key={interval}><input type="number" min={0} step="0.01" aria-label={`${plan} ${interval} price`} value={plans.plans[plan].prices[interval]} disabled={plan === "Free"} onChange={event => setPrice(plan, interval, event.target.value)} /></td>)}
+          {INTERVALS.map(interval => <td key={interval}><NumberBox min={0} decimals={2} aria-label={`${plan} ${interval} price`} value={plans.plans[plan].prices[interval]} disabled={plan === "Free"} onNumber={value => setPrice(plan, interval, value)} /></td>)}
           <td><input className="ap-wide" aria-label={`${plan} summary`} value={plans.plans[plan].summary} maxLength={300} onChange={event => setSummary(plan, event.target.value)} /></td>
         </tr>)}</tbody>
       </table></div>
@@ -133,7 +134,7 @@ function AdminPlansContent() {
       <div className="ct-admin-table-wrap"><table className="ct-admin-table ap-grid">
         <thead><tr><th scope="col">Plan</th>{INTERVALS.map(interval => <th key={interval} scope="col">{interval}</th>)}</tr></thead>
         <tbody>{PLANS.filter(plan => plan !== "Free").map(plan => <tr key={plan}><th scope="row">{plan}</th>
-          {INTERVALS.map(interval => <td key={interval}><input type="number" min={0} step="0.01" aria-label={`${plan} ${interval} price in ${currency}`} value={plans.localPrices?.[currency]?.[plan]?.[interval] ?? ""} onChange={event => setLocal(currency, plan, interval, event.target.value)} /></td>)}
+          {INTERVALS.map(interval => <td key={interval}><NumberBox min={0} decimals={2} aria-label={`${plan} ${interval} price in ${currency}`} value={plans.localPrices?.[currency]?.[plan]?.[interval] ?? ""} onNumber={value => setLocal(currency, plan, interval, value)} /></td>)}
         </tr>)}</tbody>
       </table></div>
     </section>)}
@@ -143,11 +144,11 @@ function AdminPlansContent() {
       <div className="ct-admin-table-wrap"><table className="ct-admin-table ap-grid">
         <thead><tr><th scope="col">Allowance</th>{PLANS.map(plan => <th key={plan} scope="col">{plan}</th>)}</tr></thead>
         <tbody>{view.allowances.map(row => <tr key={row.key}><th scope="row">{row.label}{!row.enforced && <small>Shown to members, not yet enforced</small>}</th>
-          {PLANS.map(plan => <td key={plan}><input type="number" min={0} step={1} aria-label={`${plan} ${row.label}`} value={plans.plans[plan].allowances[row.key]} onChange={event => setAllowance(plan, row.key, event.target.value)} /></td>)}
+          {PLANS.map(plan => <td key={plan}><NumberBox min={0} aria-label={`${plan} ${row.label}`} value={plans.plans[plan].allowances[row.key]} onNumber={value => setAllowance(plan, row.key, value)} /></td>)}
         </tr>)}</tbody>
       </table></div>
       <div className="ap-save">
-        <button className="ct-button" type="button" disabled={!plansDirty || busy !== ""} onClick={() => void run("plans", "/api/admin/billing/plans", "PUT", { plans: plans.plans, localPrices: plans.localPrices }, "Prices and allowances saved.")}>{busy === "plans" ? "Saving…" : "Save prices and allowances"}</button>
+        <button className="ct-button" type="button" disabled={!plansDirty || busy !== ""} onClick={() => numbersReady() && void run("plans", "/api/admin/billing/plans", "PUT", { plans: plans.plans, localPrices: plans.localPrices }, "Prices and allowances saved.")}>{busy === "plans" ? "Saving…" : "Save prices and allowances"}</button>
         {plansDirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setPlans(structuredClone(view.plans))}>Undo changes</button>}
         <small>Terms version {view.plans.termsVersion}{view.updated.plans ? ` · last changed ${day(view.updated.plans.at)}` : " · owner-approved defaults (12 December 2026)"}</small>
       </div>
@@ -157,13 +158,13 @@ function AdminPlansContent() {
       <h2 id="ap-business">Business extras ({business.currency})</h2>
       <p className="ap-hint">Monthly Promote credit comes with a paid Pro, Max or Ultra plan. It pays for Promote only, is not wallet money, and ends with each calendar month. A plan given by staff without payment gets none.</p>
       <div className="ap-rules">
-        {CREDIT_PLANS.map(plan => <label key={plan} className="ct-field">{plan} Promote credit a month<input type="number" min={0} step="0.01" value={cedis(business.promoteCreditMinor[plan])} onChange={event => setBusiness({ ...business, promoteCreditMinor: { ...business.promoteCreditMinor, [plan]: pesewas(event.target.value) } })} /></label>)}
-        <label className="ct-field">Extra team seat a month<input type="number" min={0} step="0.01" value={cedis(business.extraSeatMinor)} onChange={event => setBusiness({ ...business, extraSeatMinor: pesewas(event.target.value) })} /></label>
+        {CREDIT_PLANS.map(plan => <label key={plan} className="ct-field">{plan} Promote credit a month<NumberBox min={0} decimals={2} value={cedis(business.promoteCreditMinor[plan])} onNumber={value => setBusiness({ ...business, promoteCreditMinor: { ...business.promoteCreditMinor, [plan]: pesewas(value) } })} /></label>)}
+        <label className="ct-field">Extra team seat a month<NumberBox min={0} decimals={2} value={cedis(business.extraSeatMinor)} onNumber={value => setBusiness({ ...business, extraSeatMinor: pesewas(value) })} /></label>
       </div>
       <label className="ap-switch"><input type="checkbox" checked={business.extraSeatsOnSale} onChange={event => setBusiness({ ...business, extraSeatsOnSale: event.target.checked })} /> Sell extra team seats</label>
       <small className="ap-hint">The seat price is shown on the plans page. While this is on, an organisation’s owner can buy seats for 1, 3 or 12 months from the organisation’s wallet, in Account. Turning it off stops new purchases; seats already paid for stay until they end.</small>
       <div className="ap-save">
-        <button className="ct-button" type="button" disabled={!businessDirty || busy !== ""} onClick={() => void run("business", "/api/admin/billing/business", "PUT", business, "Business extras saved.")}>{busy === "business" ? "Saving…" : "Save business extras"}</button>
+        <button className="ct-button" type="button" disabled={!businessDirty || busy !== ""} onClick={() => numbersReady() && void run("business", "/api/admin/billing/business", "PUT", business, "Business extras saved.")}>{busy === "business" ? "Saving…" : "Save business extras"}</button>
         {businessDirty && <button className="ct-button ct-button-soft" type="button" onClick={() => setBusiness(structuredClone(view.business!))}>Undo changes</button>}
         <small>{view.businessUpdated ? `Last changed ${day(view.businessUpdated.at)}` : "Owner-approved defaults (21 December 2026)"}</small>
       </div>
@@ -173,13 +174,13 @@ function AdminPlansContent() {
       <h2 id="ap-rules">Renewal rules</h2>
       <div className="ap-rules">
         <label className="ct-field">Reminder days (negative before, positive after)<input value={reminders} onChange={event => setReminders(event.target.value)} /></label>
-        <label className="ct-field">Grace days<input type="number" min={0} max={60} value={billing.graceDays} onChange={event => setBilling({ ...billing, graceDays: Number(event.target.value) })} /></label>
-        <label className="ct-field">Cleanup after (days)<input type="number" min={1} max={365} value={billing.cleanupDays} onChange={event => setBilling({ ...billing, cleanupDays: Number(event.target.value) })} /></label>
+        <label className="ct-field">Grace days<NumberBox min={0} max={60} value={billing.graceDays} onNumber={value => setBilling({ ...billing, graceDays: value })} /></label>
+        <label className="ct-field">Cleanup after (days)<NumberBox min={1} max={365} value={billing.cleanupDays} onNumber={value => setBilling({ ...billing, cleanupDays: value })} /></label>
         <fieldset className="ap-intervals"><legend>Intervals offered</legend>{INTERVALS.map(interval => <label key={interval}><input type="checkbox" checked={billing.intervals[interval]} onChange={event => setBilling({ ...billing, intervals: { ...billing.intervals, [interval]: event.target.checked } })} /> {interval}</label>)}</fieldset>
       </div>
       <small className="ap-hint">Cleanup is recorded when due; nothing is deleted automatically yet.</small>
       <div className="ap-save">
-        <button className="ct-button" type="button" disabled={!billingDirty || busy !== ""} onClick={() => void run("billing", "/api/admin/billing/settings", "PUT", billingDraft, "Renewal rules saved.")}>{busy === "billing" ? "Saving…" : "Save rules and checkout switch"}</button>
+        <button className="ct-button" type="button" disabled={!billingDirty || busy !== ""} onClick={() => numbersReady() && void run("billing", "/api/admin/billing/settings", "PUT", billingDraft, "Renewal rules saved.")}>{busy === "billing" ? "Saving…" : "Save rules and checkout switch"}</button>
       </div>
     </section>
 

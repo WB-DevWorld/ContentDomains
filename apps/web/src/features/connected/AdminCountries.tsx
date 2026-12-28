@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { NumberBox } from "./number-box";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -76,7 +77,7 @@ function AdminCountriesContent() {
           <label className="ct-field">When the country is unknown<select value={draft.unknownAccess} onChange={event => setDraft({ ...draft, unknownAccess: event.target.value as Access })}>{ACCESS.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}</select></label>
         </div>
         {next.currencies.filter(c => c !== "GHS" && /^[A-Z]{3}$/.test(c)).length > 0 && <div className="ap-rules">{next.currencies.filter(c => c !== "GHS" && /^[A-Z]{3}$/.test(c)).map(c =>
-          <label key={c} className="ct-field">Cedis for {c} 1<input type="number" min={0} step="0.000001" inputMode="decimal" value={draft.rates?.[c] ?? ""} placeholder="Not set" onChange={event => setDraft({ ...draft, rates: { ...draft.rates, [c]: Number(event.target.value) } })} /></label>)}</div>}
+          <label key={c} className="ct-field">Cedis for {c} 1<NumberBox min={0} decimals={6} value={draft.rates?.[c] ?? ""} placeholder="Not set" onLimit={value => setDraft({ ...draft, rates: { ...draft.rates, [c]: value ?? NaN } })} /></label>)}</div>}
         <small className="ct-field-note">Payments are always taken in cedis. A currency with a rate shows members its own prices from the Plans page, and Paystack charges the cedi equivalent at this rate; update it when the market moves. Without a rate, members see and pay cedi prices. Three-letter codes, GHS always included. Prices in each currency are set on the Plans and Promotions pages as they gain them. The country comes from the visitor’s network, and members can change theirs in their settings.</small>
       </section>
       <section className="ap-section" aria-labelledby="co-rules"><h2 id="co-rules">Country rules</h2>

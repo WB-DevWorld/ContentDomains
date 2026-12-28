@@ -1,4 +1,5 @@
 "use client";
+import { NumberBox } from "./number-box";
 import { idFromAddress } from "./readable-path";
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -69,7 +70,7 @@ function Featured() {
     <form className="ct-admin-toolbar" onSubmit={event => void feature(event)}>
       <label className="ct-field">Post link or ID<input value={post} onChange={event => setPost(event.target.value)} maxLength={300} required placeholder="https://…/post/?id=…" /></label>
       <label className="ct-field">For<select style={{ width: "auto" }} value={days} onChange={event => setDays(event.target.value)}>{[1, 3, 7, 14, 30].map(n => <option key={n} value={n}>{n === 1 ? "1 day" : `${n} days`}</option>)}</select></label>
-      <label className="ct-field">Country (optional)<input value={country} onChange={event => setCountry(event.target.value.toUpperCase())} maxLength={2} pattern="[A-Za-z]{2}" placeholder="GH" style={{ width: "5em" }} /></label>
+      <label className="ct-field">Country code (optional)<input value={country} onChange={event => setCountry(event.target.value.toUpperCase())} pattern="[A-Za-z]{2}" title="Two letters, such as GH for Ghana or NG for Nigeria" placeholder="GH" style={{ width: "5em" }} /></label>
       <button className="ct-button" type="submit" disabled={Boolean(busy)}>{busy === "new" ? "Featuring…" : "Feature member"}</button>
     </form>
     {done && <p role="status" className="ct-admin-meta">{done}</p>}
@@ -105,10 +106,10 @@ function SettingsForm({ initial, onSaved }: { initial: FeaturedSettings; onSaved
   const [issue, setIssue] = useState("");
   const [done, setDone] = useState("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
-  const setPlan = (field: "monthly" | "daily" | "postsBehind", plan: (typeof PLANS)[number], value: string) =>
-    setDraft(current => ({ ...current, [field]: { ...current[field], [plan]: Number(value) } }));
-  const setNumber = (field: "windowHours" | "claimHours" | "railSize" | "appearancesPerViewerPerDay", value: string) =>
-    setDraft(current => ({ ...current, [field]: Number(value) }));
+  const setPlan = (field: "monthly" | "daily" | "postsBehind", plan: (typeof PLANS)[number], value: number) =>
+    setDraft(current => ({ ...current, [field]: { ...current[field], [plan]: value } }));
+  const setNumber = (field: "windowHours" | "claimHours" | "railSize" | "appearancesPerViewerPerDay", value: number) =>
+    setDraft(current => ({ ...current, [field]: value }));
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!session || busy || !dirty) return;
@@ -124,16 +125,16 @@ function SettingsForm({ initial, onSaved }: { initial: FeaturedSettings; onSaved
         <thead><tr><th scope="col">Plan</th><th scope="col">Activations a month</th><th scope="col">A day</th><th scope="col">Posts behind the circle</th></tr></thead>
         <tbody>{PLANS.map(plan => <tr key={plan}>
           <th scope="row">{plan}</th>
-          <td><input aria-label={`Activations a month on ${plan}`} type="number" min={0} max={1000} value={draft.monthly[plan]} onChange={event => setPlan("monthly", plan, event.target.value)} /></td>
-          <td><input aria-label={`Activations a day on ${plan}`} type="number" min={0} max={50} value={draft.daily[plan]} onChange={event => setPlan("daily", plan, event.target.value)} /></td>
-          <td><select aria-label={`Posts behind the circle on ${plan}`} value={draft.postsBehind[plan]} onChange={event => setPlan("postsBehind", plan, event.target.value)}><option value={1}>1</option><option value={2}>2</option></select></td>
+          <td><NumberBox aria-label={`Activations a month on ${plan}`} min={0} max={1000} value={draft.monthly[plan]} onNumber={value => setPlan("monthly", plan, value)} /></td>
+          <td><NumberBox aria-label={`Activations a day on ${plan}`} min={0} max={50} value={draft.daily[plan]} onNumber={value => setPlan("daily", plan, value)} /></td>
+          <td><select aria-label={`Posts behind the circle on ${plan}`} value={draft.postsBehind[plan]} onChange={event => setPlan("postsBehind", plan, Number(event.target.value))}><option value={1}>1</option><option value={2}>2</option></select></td>
         </tr>)}</tbody>
       </table></div>
       <div className="ct-admin-toolbar">
-        <label className="ct-field">Featured window (hours)<input type="number" min={1} max={720} value={draft.windowHours} onChange={event => setNumber("windowHours", event.target.value)} /></label>
-        <label className="ct-field">Claim within (hours of publishing)<input type="number" min={1} max={168} value={draft.claimHours} onChange={event => setNumber("claimHours", event.target.value)} /></label>
-        <label className="ct-field">Members in the rail<input type="number" min={1} max={20} value={draft.railSize} onChange={event => setNumber("railSize", event.target.value)} /></label>
-        <label className="ct-field">Counted views per viewer a day<input type="number" min={1} max={20} value={draft.appearancesPerViewerPerDay} onChange={event => setNumber("appearancesPerViewerPerDay", event.target.value)} /></label>
+        <label className="ct-field">Featured window (hours)<NumberBox min={1} max={720} value={draft.windowHours} onNumber={value => setNumber("windowHours", value)} /></label>
+        <label className="ct-field">Claim within (hours of publishing)<NumberBox min={1} max={168} value={draft.claimHours} onNumber={value => setNumber("claimHours", value)} /></label>
+        <label className="ct-field">Members in the rail<NumberBox min={1} max={20} value={draft.railSize} onNumber={value => setNumber("railSize", value)} /></label>
+        <label className="ct-field">Counted views per viewer a day<NumberBox min={1} max={20} value={draft.appearancesPerViewerPerDay} onNumber={value => setNumber("appearancesPerViewerPerDay", value)} /></label>
       </div>
       <p className="ct-admin-meta">Saving asks you to confirm it’s you if you haven’t done so recently. Months and days are counted in UTC.</p>
       <button className="ct-button" type="submit" disabled={busy || !dirty}>{busy ? "Saving…" : "Save allowances"}</button>

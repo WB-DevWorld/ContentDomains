@@ -11,6 +11,10 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 | [remove](remove.spec.ts) | A maker deletes a wrong upload while making a post, and an older file from the library after entering the password; a password entered for something else deletes nothing |
 | [recording](recording.spec.ts) | A maker deletes a recording made in the app, and the recorder starts afresh |
 | [pack](pack.spec.ts) | The shop's staff start from the menu, send one order, pack and hand over the next, and find the list as they left it. Two people who press for the same order tell the member once |
+| [buy](buy.spec.ts) | A member puts two of a product in the bag, chooses pickup and pays once; staff hand it over and the member's order says so |
+| [seller](seller.spec.ts) | A maker sets hours and a day off and nobody can book outside them; a decline gives the fee back and a client's own cancellation does not; staff decide a no-show; of eight clients pressing at once, one gets the time |
+| [staff](staff.spec.ts) | An old plan request is not approved over what the member paid for since; a price with a comma is refused beside its box |
+| [link](link.spec.ts) | A look inside a collection shared by link opens for the person who has the link |
 | [delete](delete.spec.ts) | A maker deletes a look, then the account, and nothing public is left |
 | [plan](plan.spec.ts) | A member looks at a plan change and leaves it, upgrades, steps down and cancels; a change that moved while they were reading is refused and shown again |
 
@@ -38,9 +42,13 @@ INTERNAL_API_ORIGIN=http://127.0.0.1:3001 pnpm build
 DATABASE_URL=<runtime address> pnpm test:journeys --trace off
 ```
 
-The `pack` journey gives somebody a staff role, which the app's own login may not do. If your migrator password is not the one in `verify.yml`, set `MATLAO_JOURNEYS_OPERATOR_URL` to the migrator address.
+The `pack`, `buy`, `seller` and `staff` journeys give somebody a staff role, which the app's own login may not do. If your migrator password is not the one in `verify.yml`, set `MATLAO_JOURNEYS_OPERATOR_URL` to the migrator address.
 
 Add a name to run one, such as `pnpm test:journeys --trace off book`. After changing the app, build again: the tests open the built app. Ports 3001, 3010, 3100 and 3110 must be free. Deleting takes about a minute, because it waits for the real worker.
+
+## Safari's engine
+
+Safari, and every browser on an iPhone, runs WebKit. The workflow [Safari journeys](../../.github/workflows/safari-journeys.yml) runs the same journeys in it when a journey changes, each Monday and by hand. It is not a required check. On your computer, install it with `playwright install webkit` and set `MATLAO_JOURNEYS_BROWSER=webkit`. WebKit on Linux is close to Safari but is not an iPhone: microphone, keyboard and installing still need a real one.
 
 ## When a journey fails
 

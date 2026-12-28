@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { NumberBox } from "./number-box";
 import "./v10-featured.css";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
@@ -79,7 +80,7 @@ function PlacesBody({ data, reload }: { data: Page; reload: () => void }) {
     </section>
     <form className="ct-form-section" onSubmit={save}><h2>Settings</h2>
       <label className="ct-field">Countries to import<input value={countries} onChange={event => setCountries(event.target.value)} placeholder="GH, NG" /><small className="ct-field-note">Two-letter codes, separated by commas. A large country such as US adds hundreds of thousands of places and takes longer.</small></label>
-      <label className="ct-field">A place this big or bigger counts as a city to search within<input type="number" min={100000} max={50000000} step={100000} value={broad} onChange={event => setBroad(event.target.value)} /><small className="ct-field-note">People. Such a city narrows a search but cannot be chosen for a post.</small></label>
+      <label className="ct-field">A place this big or bigger counts as a city to search within<NumberBox min={100000} max={50000000} value={broad} onText={setBroad} /><small className="ct-field-note">People. Such a city narrows a search but cannot be chosen for a post.</small></label>
       <label className="ct-check"><input type="checkbox" checked={worldwide} onChange={event => setWorldwide(event.target.checked)} /><span>Also add towns of 1,000 people or more in every other country<small className="ct-field-note"> About 150,000 places from GeoNames, so members anywhere can post from their town. The countries above keep every village and neighbourhood.</small></span></label>
       <label className="ct-check"><input type="checkbox" checked={weekly} onChange={event => setWeekly(event.target.checked)} /><span>Check for updates every week</span></label>
       <button type="submit" className="ct-button ct-button-soft" disabled={Boolean(busy)}>{busy === "save" ? "Saving…" : "Save settings"}</button>

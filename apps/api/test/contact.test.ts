@@ -138,6 +138,24 @@ test('a visitor is emailed the answer once, with retries, and reopening cancels 
   await sql.query('DELETE FROM contact_messages WHERE id=ANY($1::uuid[])', [[id, memberId]]);
 });
 
+test('sending again after a lost answer finds the same message, and only for the person who wrote it (M-196)', async () => {
+  const value = { topic: 'other', message: 'The answer never came back to my phone.', clientRequestId: randomUUID() };
+  const first = await service.send(ama, value);
+  assert.deepEqual(await service.send(ama, value), first);
+  await assert.rejects(service.send(null, { ...value, email: 'someone@example.com' }), /already sent/);
+  await assert.rejects(service.send(ama, { ...value, clientRequestId: 'x' }), /out of date/);
+  assert.equal((await sql.query('SELECT 1 FROM contact_messages WHERE id=$1', [value.clientRequestId])).rows.length, 1);
+  // Two staff have it open. The first answers; the second is told, and the answer stays.
+  const seen = { seenHandledAt: null };
+  await service.handle(moderator, value.clientRequestId, { status: 'answered', reply: 'Here is the first answer.', ...seen });
+  await assert.rejects(service.handle(admin, value.clientRequestId, { status: 'answered', reply: 'A second answer.', ...seen }), /Someone else on the team/);
+  const row = (await service.inbox(admin, 'answered')).items.find((i: any) => i.id === value.clientRequestId)!;
+  assert.equal(row.reply, 'Here is the first answer.');
+  // As the page sends it back: a date in JSON.
+  await service.handle(admin, value.clientRequestId, { status: 'answered', reply: 'A corrected answer.', seenHandledAt: new Date(row.answeredAt!).toISOString() });
+  await sql.query('DELETE FROM contact_messages WHERE id=$1', [value.clientRequestId]);
+});
+
 test('the inbox puts higher plans first, oldest first within each plan, and can show first messages only', async () => {
   const pro = actor('Pro Member');
   await sql.query("INSERT INTO accounts(id,kind,display_name,plan,country) VALUES($1,'personal',$2,'Pro','GH')", [pro.accountId, pro.displayName]);

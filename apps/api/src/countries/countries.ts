@@ -5,6 +5,8 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { AuthService } from '../auth/auth.service.js';
+import { loadSettings } from '../billing/plan-settings.js';
+import { pricingFor } from '../billing/pricing.js';
 import {
   COUNTRY_CODES, countryName, currencyFor, isCountryCode, isTimeZone, loadCountrySettings, parseCountrySettings,
   signupRule, type CountrySettings,
@@ -33,7 +35,7 @@ export class CountriesService {
       this.db.query<{ country: string | null; country_source: string | null; currency: string | null; time_zone: string | null }>(
         'SELECT country,country_source,currency,time_zone FROM accounts WHERE id=$1', [account.accountId]),
     ]);
-    return view(settings, row.rows[0] ?? { country: null, country_source: null, currency: null, time_zone: null });
+    return view(this.db, settings, row.rows[0] ?? { country: null, country_source: null, currency: null, time_zone: null });
   }
 
   async saveMine(account: Acting, value: unknown) {
@@ -54,7 +56,7 @@ export class CountriesService {
          WHERE id=$1 RETURNING country,country_source,currency,time_zone`,
         [account.accountId, country, currency, timeZone]);
       await audit(client, account, 'account.locale', account.accountId, { before: before ?? null, after: { country, currency, timeZone } });
-      return view(settings, saved.rows[0]!);
+      return view(client, settings, saved.rows[0]!);
     });
   }
 
@@ -94,16 +96,17 @@ export class CountriesService {
   }
 }
 
-function view(settings: CountrySettings, row: { country: string | null; country_source: string | null; currency: string | null; time_zone: string | null }) {
+async function view(client: Pick<SqlClient, 'query'>, settings: CountrySettings, row: { country: string | null; country_source: string | null; currency: string | null; time_zone: string | null }) {
   const own = row.currency && settings.currencies.includes(row.currency) ? row.currency : null;
+  const wanted = own ?? currencyFor(settings, row.country);
   return {
     country: row.country,
     countryName: row.country ? countryName(row.country) : null,
     countrySource: row.country_source,
     /** The member's own choice, or null to follow the country. */
     currency: own,
-    /** What prices are shown in. */
-    shownCurrency: own ?? currencyFor(settings, row.country),
+    /** What plan prices are really shown in: a currency without prices and a rate still shows cedis. */
+    shownCurrency: wanted === 'GHS' ? wanted : pricingFor((await loadSettings(client)).plans, settings, wanted).shown,
     timeZone: row.time_zone,
     currencies: settings.currencies,
   };

@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
+import { SavedNote } from "./saved-note";
+import { NumberBox, numbersReady } from "./number-box";
 import { useResource } from "./resource";
 import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
@@ -70,6 +72,7 @@ function AdminAdsContent() {
     finally { setBusy(false); }
   }
   function saveSettings() {
+    if (!numbersReady()) return;
     const d = draft!;
     const seasons = String(d.seasons).split("\n").map(line => line.trim()).filter(Boolean).map(line => {
       const [name, from, to, percent] = line.split("|").map(part => part.trim());
@@ -78,6 +81,7 @@ function AdminAdsContent() {
     void run("/api/admin/ads/settings", "PUT", { enabled: d.enabled, seasons, ...Object.fromEntries(NUMBERS.map(([key]) => [key, Number(d[key])])) }, "Ads settings saved.");
   }
   function saveSpot(key: string) {
+    if (!numbersReady()) return;
     const s = spots[key] ?? { label: key, maxSponsors: "3", floor: "37.50", fallback: "200", biddingEnabled: false, active: true };
     const floor = typedMinor(String(s.floor), "");
     if (!floor) { setIssue("Enter the floor in cedis per 1,000 views, for example 37.50. A comma may only separate thousands."); return; }
@@ -99,8 +103,7 @@ function AdminAdsContent() {
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin settings</span><h1>Ads and sponsorships</h1>
       <p>Sponsor spots on Rankings, hub and category pages, paid from the wallet and reviewed here before they show. Sponsors sit beside lists, never in them; nothing here can change a ranking. Settings need the admin role, and you confirm it’s you first.</p></div>
       <button className="ct-button ct-button-soft" type="button" onClick={result.reload} disabled={result.loading}>Refresh</button></header>
-    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
-    {receipt && <p className="mb-notice" role="status">{receipt}</p>}
+    <SavedNote issue={issue} receipt={receipt} />
 
     <section className="ap-section"><h2>Waiting for review ({queue.length})</h2>
       {!queue.length ? <p className="ct-muted">Nothing to review.</p> : <ul className="ap-list">{queue.map(s => <li key={s.id}>
@@ -126,9 +129,9 @@ function AdminAdsContent() {
         <tbody>{view.spots.map(spot => { const s = spots[spot.key] ?? {}; return <tr key={spot.key}>
           <td><code>{spot.key}</code></td>
           <td><input aria-label="Label" value={String(s.label ?? "")} onChange={event => setSpot(spot.key, "label", event.target.value)} disabled={!admin} /></td>
-          <td><input aria-label="Most sponsors" inputMode="numeric" size={2} value={String(s.maxSponsors ?? "")} onChange={event => setSpot(spot.key, "maxSponsors", event.target.value)} disabled={!admin} /></td>
+          <td><NumberBox aria-label="Most sponsors" min={1} max={3} size={2} value={String(s.maxSponsors ?? "")} onText={value => setSpot(spot.key, "maxSponsors", value)} disabled={!admin} /></td>
           <td><input aria-label="Floor per 1,000 views" inputMode="decimal" size={6} value={String(s.floor ?? "")} onChange={event => setSpot(spot.key, "floor", event.target.value)} disabled={!admin} /></td>
-          <td><input aria-label="Starting views a day" inputMode="numeric" size={5} value={String(s.fallback ?? "")} onChange={event => setSpot(spot.key, "fallback", event.target.value)} disabled={!admin} /></td>
+          <td><NumberBox aria-label="Starting views a day" size={5} value={String(s.fallback ?? "")} onText={value => setSpot(spot.key, "fallback", value)} disabled={!admin} /></td>
           <td><input type="checkbox" aria-label="Bidding on" checked={s.biddingEnabled === true} onChange={event => setSpot(spot.key, "biddingEnabled", event.target.checked)} disabled={!admin} /></td>
           <td><input type="checkbox" aria-label="Sold" checked={s.active === true} onChange={event => setSpot(spot.key, "active", event.target.checked)} disabled={!admin} /></td>
           <td>{admin && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => saveSpot(spot.key)}>Save</button>}</td>
@@ -141,7 +144,7 @@ function AdminAdsContent() {
     <section className="ap-section"><h2>Prices and rules</h2>
       {view.updated && <p className="ct-muted">Last changed {new Date(view.updated.at).toLocaleString("en-GB")}.</p>}
       <label className="ap-switch"><input type="checkbox" checked={draft.enabled === true} disabled={!admin} onChange={event => setDraft({ ...draft, enabled: event.target.checked })} /> Sponsorships on</label>
-      <div className="ap-grid">{NUMBERS.map(([key, label]) => <label className="ct-field" key={key}>{label}<input inputMode="numeric" value={String(draft[key])} disabled={!admin} onChange={event => setDraft({ ...draft, [key]: event.target.value })} /></label>)}</div>
+      <div className="ap-grid">{NUMBERS.map(([key, label]) => <label className="ct-field" key={key}>{label}<NumberBox value={String(draft[key])} disabled={!admin} onText={value => setDraft({ ...draft, [key]: value })} /></label>)}</div>
       <label className="ct-field">Seasons, one a line: name | from MM-DD | to MM-DD | percent<textarea rows={6} value={String(draft.seasons)} disabled={!admin} onChange={event => setDraft({ ...draft, seasons: event.target.value })} />
         <small className="ap-hint">The highest season covering a day applies. A season may cross the new year (12-20 | 01-05). Easter moves each year: update its dates.</small></label>
       {admin && <button type="button" className="ct-button" disabled={busy} onClick={saveSettings}>Save prices and rules</button>}

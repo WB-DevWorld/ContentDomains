@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { NumberBox } from "./number-box";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -118,16 +119,16 @@ function InviteSettings() {
       <fieldset><legend>Waitlist invites by email</legend>
         <label className="ct-check"><input type="checkbox" checked={autoInvite} onChange={event => setAutoInvite(event.target.checked)} /> <span><strong>Email each person an invite code automatically</strong><small>Each person gets their own random time in the range below, counted from when they joined the waitlist. Turning this on gives everyone already waiting a time too.</small></span></label>
         <div className="ct-invite-hours">
-          <label className="ct-field">Earliest<input type="number" inputMode="numeric" min={0} value={minHours} onChange={event => setMinHours(event.target.value)} aria-invalid={!amountText(minHours, minUnit)} disabled={!autoInvite} /></label>
+          <label className="ct-field">Earliest<NumberBox min={0} value={minHours} onText={setMinHours} aria-invalid={!amountText(minHours, minUnit)} disabled={!autoInvite} /></label>
           <label className="ct-field"><span className="ct-invite-sr">Earliest, unit</span><select value={minUnit} onChange={event => setMinUnit(event.target.value as Unit)} disabled={!autoInvite}>{UNITS.map(u => <option key={u.value} value={u.value}>{u.label}</option>)}</select></label>
-          <label className="ct-field">Latest<input type="number" inputMode="numeric" min={0} value={maxHours} onChange={event => setMaxHours(event.target.value)} aria-invalid={!amountText(maxHours, maxUnit) || loHours > hiHours} disabled={!autoInvite} /></label>
+          <label className="ct-field">Latest<NumberBox min={0} value={maxHours} onText={setMaxHours} aria-invalid={!amountText(maxHours, maxUnit) || loHours > hiHours} disabled={!autoInvite} /></label>
           <label className="ct-field"><span className="ct-invite-sr">Latest, unit</span><select value={maxUnit} onChange={event => setMaxUnit(event.target.value as Unit)} disabled={!autoInvite}>{UNITS.map(u => <option key={u.value} value={u.value}>{u.label}</option>)}</select></label>
         </div>
         <small className="ct-field-note">After the person joins the list. Up to 1 year; a month counts as 30 days. Changing the range applies to people who join from now on.</small>
         {!data.mailReady && <p className="ct-invite-warning" role="note">Email isn’t set up on the server yet, so invites are held until it is. They go out at each person’s time once it’s working; anyone whose time has passed gets theirs within a minute. You can still make a code below and send it yourself.</p>}
       </fieldset>
       <div className="ct-invite-hours">
-        <label className="ct-field">Invites per member<input type="number" inputMode="numeric" min={0} max={50} value={perMonth} onChange={event => setPerMonth(event.target.value)} aria-invalid={!/^\d{1,2}$/.test(perMonth) || count > 50} /></label>
+        <label className="ct-field">Invites per member<NumberBox min={0} max={50} value={perMonth} onText={setPerMonth} aria-invalid={!/^\d{1,2}$/.test(perMonth) || count > 50} /></label>
         <label className="ct-field">How often<select value={period} onChange={event => setPeriod(event.target.value as Period)}>{PERIODS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}</select></label>
       </div>
       <small className="ct-field-note">0 to 50. New codes arrive at the start of each day, week (Monday), month or year, in UTC. Unused codes stay valid and count towards the number, so they never pile up. Only used while sign-up is by invitation.</small>

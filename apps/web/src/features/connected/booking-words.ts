@@ -49,3 +49,12 @@ export function dayText(day: string) {
   return new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 export const daysText = (from: string, to: string) => from === to ? dayText(from) : `${dayText(from)} to ${dayText(to)}`;
+
+/**
+ * Whether staff must do something about a booking (Admin > Bookings). A refund on its normal way
+ * to the client waits for Paystack, not for staff, unless Paystack said it could not pay it out:
+ * the server then writes a note that starts with "Needs staff".
+ */
+export const needsDecision = (booking: { status: string; refundStatus: string; refundNote: string | null }): boolean =>
+  ["disputed", "needs_review"].includes(booking.status) || ["due", "failed"].includes(booking.refundStatus)
+  || (booking.refundStatus === "requested" && Boolean(booking.refundNote?.startsWith("Needs staff")));

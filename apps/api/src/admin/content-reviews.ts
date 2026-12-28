@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { record, reviewId, reviewText } from './admin.policy.js';
-import { TARGETS, reasonLabel, type ModerationAction, type ModerationTarget } from './moderation.policy.js';
+import { TARGETS, memberReasonLabel, reasonLabel, type ModerationAction, type ModerationTarget } from './moderation.policy.js';
 
 /**
  * Another look at a staff decision, for the person whose content it was (M-146, migration 0109).
@@ -64,7 +64,7 @@ export class ContentReviewsService {
     const now = Date.now();
     return { days: REVIEW_DAYS, items: rows.rows.map(row => ({
       id: row.id, kind: row.target_kind, noun: TARGETS[row.target_kind].noun, label: row.current_status === 'deleted' ? '' : row.label ?? '',
-      action: row.action, reason: reasonLabel(row.reason), note: row.note, decidedAt: iso(row.created_at),
+      action: row.action, reason: memberReasonLabel(row.reason), note: row.note, decidedAt: iso(row.created_at),
       stands: row.latest && row.current_status === row.new_status,
       postId: row.current_status === 'deleted' ? null : row.post_id,
       canAsk: !row.review_status && open(row, now),

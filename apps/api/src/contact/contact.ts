@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService, type SqlClient } from '../database.js';
 import type { AccountContext } from '../auth/auth.service.js';
 import { escapeHtml, type MailSender } from '../mailer.js';
@@ -100,13 +100,23 @@ export class ContactService {
   /** POST /api/contact: saves the message and returns its reference. */
   async send(account: AccountContext | null, value: unknown) {
     const input = parseContact(value, !!account);
+    // The form's own id for this message (M-196): pressing Send again after a lost answer finds
+    // the message that was saved instead of adding a second one. Older pages send none.
+    const requestId = (value as Record<string, unknown>).clientRequestId;
+    if (requestId !== undefined && (typeof requestId !== 'string' || !UUID.test(requestId))) throw new BadRequestException('This form is out of date. Reload the page and try again.');
     for (let attempt = 0; attempt < 5; attempt++) {
       const reference = this.reference();
       const saved = await this.db.query<{ reference: string }>(
         `INSERT INTO contact_messages(id,reference,topic,message,account_id,name,email,link)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (reference) DO NOTHING RETURNING reference`,
-        [randomUUID(), reference, input.topic, input.message, account?.accountId ?? null, input.name, input.email, input.link]);
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING reference`,
+        [requestId ?? randomUUID(), reference, input.topic, input.message, account?.accountId ?? null, input.name, input.email, input.link]);
       if (saved.rows[0]) return { reference, answerIn: account ? 'matlao' : 'email' };
+      if (!requestId) continue;
+      // Only the same person with the same words gets the earlier reference back.
+      const earlier = (await this.db.query<Pick<Row, 'reference' | 'account_id' | 'email' | 'message'>>('SELECT reference,account_id,email,message FROM contact_messages WHERE id=$1', [requestId])).rows[0];
+      if (!earlier) continue;
+      if (earlier.account_id === (account?.accountId ?? null) && earlier.email === input.email && earlier.message === input.message) return { reference: earlier.reference, answerIn: account ? 'matlao' : 'email' };
+      throw new ConflictException('This message was already sent. Reload the page to send another one.');
     }
     throw new Error('Could not pick a free contact reference.');
   }
@@ -184,6 +194,13 @@ export class ContactService {
       await requireStaff(client, account);
       const before = (await client.query<Row>('SELECT * FROM contact_messages WHERE id=$1 FOR UPDATE', [id])).rows[0];
       if (!before) throw new NotFoundException('This message does not exist.');
+      // Two people can have the same message open. The second is told, instead of replacing the
+      // first one's answer and writing to the member twice (M-196).
+      if (body.seenHandledAt !== undefined) {
+        const seen = typeof body.seenHandledAt === 'string' ? new Date(body.seenHandledAt).getTime() : null;
+        const now = before.handled_at ? new Date(before.handled_at).getTime() : null;
+        if (seen !== now) throw new ConflictException('Someone else on the team handled this message after you opened it. Copy your text if you need it, then refresh the page to see their answer.');
+      }
       await client.query(
         `UPDATE contact_messages SET status=$2, reply=coalesce($3,reply), handled_by=CASE WHEN $2='open' THEN NULL ELSE $4::uuid END,
            handled_at=CASE WHEN $2='open' THEN NULL ELSE now() END WHERE id=$1`, [id, status, reply, account.identityId]);

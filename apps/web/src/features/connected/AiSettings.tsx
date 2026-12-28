@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { NumberBox } from "./number-box";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -90,15 +91,15 @@ function AiSettingsContent({ embedded }: { embedded: boolean }) {
       </fieldset>
 
       <fieldset className="ct-form-section"><legend><h2>Monthly budget</h2></legend>
-        <label>Limit in US dollars, for all AI features together <input type="number" min="0" step="1" inputMode="decimal" placeholder="No limit" value={budgetText} onChange={event => setBudgetText(event.target.value)} /></label>
+        <label>Limit in US dollars, for all AI features together <NumberBox optional decimals={2} placeholder="No limit" value={budgetText} onText={setBudgetText} /></label>
         <p className="ct-field-note">Months start on the 1st (UTC). Leave it empty for no limit.</p>
       </fieldset>
 
       <fieldset className="ct-form-section"><legend><h2>Photos made with AI</h2></legend>
         <label>Image model <select value={draft.imageModel} onChange={event => setDraft({ ...draft, imageModel: event.target.value })}>{view.imageModels.map(model => <option key={model} value={model}>{model}</option>)}</select></label>
         <div className="ct-inline-fields">
-          <label>Text input, per million tokens <input type="number" min="0" step="0.01" value={price.textInputPerMillion} onChange={event => setDraft({ ...draft, imagePrices: { ...draft.imagePrices, [draft.imageModel]: { ...price, textInputPerMillion: Number(event.target.value) } } })} /></label>
-          <label>Image output, per million tokens <input type="number" min="0" step="0.01" value={price.imageOutputPerMillion} onChange={event => setDraft({ ...draft, imagePrices: { ...draft.imagePrices, [draft.imageModel]: { ...price, imageOutputPerMillion: Number(event.target.value) } } })} /></label>
+          <label>Text input, per million tokens <NumberBox min={0} decimals={4} value={price.textInputPerMillion} onNumber={value => setDraft({ ...draft, imagePrices: { ...draft.imagePrices, [draft.imageModel]: { ...price, textInputPerMillion: value } } })} /></label>
+          <label>Image output, per million tokens <NumberBox min={0} decimals={4} value={price.imageOutputPerMillion} onNumber={value => setDraft({ ...draft, imagePrices: { ...draft.imagePrices, [draft.imageModel]: { ...price, imageOutputPerMillion: value } } })} /></label>
         </div>
         <p className="ct-field-note">Article writer prices are on <Link className="ct-text-link" href="/admin/settings/articles/">Automatic articles</Link>.</p>
       </fieldset>

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { NumberBox } from "./number-box";
 import "./install.css";
 import "./v10-featured.css";
 import { api, errorText } from "./api";
@@ -67,8 +68,8 @@ function RulesForm({ initial, canEdit, onSaved }: { initial: PushRules; canEdit:
         <HourField label="Followers and likes summary at" value={draft.digestHour} disabled={off} onChange={digestHour => set({ digestHour })} />
       </div>
       <div className="ct-admin-toolbar">
-        <label className="ct-field">Most messages a day per member<input type="number" min={1} max={50} value={draft.dailyLimit} disabled={off} onChange={event => set({ dailyLimit: Number(event.target.value) })} /></label>
-        <label className="ct-field">Don’t send notices older than (hours)<input type="number" min={1} max={72} value={draft.maxAgeHours} disabled={off} onChange={event => set({ maxAgeHours: Number(event.target.value) })} /></label>
+        <label className="ct-field">Most messages a day per member<NumberBox min={1} max={50} value={draft.dailyLimit} disabled={off} onNumber={value => set({ dailyLimit: value })} /></label>
+        <label className="ct-field">Don’t send notices older than (hours)<NumberBox min={1} max={72} value={draft.maxAgeHours} disabled={off} onNumber={value => set({ maxAgeHours: value })} /></label>
       </div>
       <p className="ct-admin-meta">Defaults: on, quiet 10 PM to 7 AM, summary at 7 PM, 5 a day, nothing older than 24 hours. Choosing the same quiet start and end means no quiet hours. Turning devices off drops waiting notices rather than saving them up; they still show in Activity. {canEdit ? "Saving asks you to confirm it’s you if you haven’t done so recently, and is recorded under your name." : "Only admins can change these."}</p>
       {canEdit && <button className="ct-button" type="submit" disabled={busy || !dirty}>{busy ? "Saving…" : "Save rules"}</button>}

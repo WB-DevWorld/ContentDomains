@@ -94,7 +94,14 @@ test('a member sets their own country, currency and time zone; an editor may not
   assert.equal(saved.countrySource, 'member');
   assert.equal(saved.shownCurrency, 'GHS');
   const chosen = await service.saveMine(member, { country: 'GH', currency: 'USD', timeZone: 'Africa/Accra' });
-  assert.equal(chosen.shownCurrency, 'USD');
+  // The page must not promise dollars before there is a rate to charge them at (M-196).
+  assert.equal(chosen.currency, 'USD');
+  assert.equal(chosen.shownCurrency, 'GHS');
+  const before = (await sql.query("SELECT value FROM commercial_settings WHERE key='countries'")).rows[0] as any;
+  await sql.query("INSERT INTO commercial_settings(key,value) VALUES('countries',$1::jsonb) ON CONFLICT (key) DO UPDATE SET value=excluded.value", [JSON.stringify({ ...DEFAULT_COUNTRY_SETTINGS, rates: { USD: 15.5 } })]);
+  assert.equal((await service.mine(member)).shownCurrency, 'USD');
+  if (before) await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='countries'", [JSON.stringify(before.value)]);
+  else await sql.query("DELETE FROM commercial_settings WHERE key='countries'");
   await assert.rejects(service.saveMine(member, { country: 'GH', currency: 'EUR' }), /Matlao’s currencies/);
   await assert.rejects(service.saveMine(member, { country: 'ZZ' }), /Choose a country/);
   await assert.rejects(service.saveMine(editor, { country: 'GB' }), /owner/);

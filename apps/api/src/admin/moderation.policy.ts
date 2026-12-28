@@ -54,6 +54,9 @@ export function parseModeration(value: unknown): ModerationInput {
   return { action: body.action as ModerationAction, reason: body.reason as ModerationReason, note, version: body.version };
 }
 
+/** The same for the member: "Other (explain in the note)" is a direction to staff. */
+export const memberReasonLabel = (code: string) => code === 'other' ? 'Something else' : reasonLabel(code);
+
 export function reasonLabel(code: string) {
   return MODERATION_REASONS.find(reason => reason.code === code)?.label ?? code;
 }

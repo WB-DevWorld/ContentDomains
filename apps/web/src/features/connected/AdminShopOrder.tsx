@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { NumberBox } from "./number-box";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useAdminSummary } from "./AdminNav";
@@ -72,7 +73,7 @@ function Order() {
       {work.how.map(line => <p key={line}>{line}</p>)}
       {outside && <a className="ct-button" href={outside} target="_blank" rel="noreferrer">{work.open === "momo" ? "Open MoMo payments in Medusa" : "Open the order in Medusa"} ↗</a>}
       {work.act && <form onSubmit={event => { event.preventDefault(); void press(work.act!); }}>
-        {work.act.amount && <label className="ct-field">Delivery price in GHS<input type="number" inputMode="decimal" min={0} step="0.01" required value={amount} onChange={event => setAmount(event.target.value)} /></label>}
+        {work.act.amount && <label className="ct-field">Delivery price in GHS<NumberBox min={0} decimals={2} required value={amount} onText={setAmount} /></label>}
         <button className={"ct-button" + (outside ? " ct-button-soft" : "")} type="submit" disabled={waiting} aria-describedby="as-effect">{busy ? "Saving…" : work.act.label}</button>
         <small id="as-effect">{work.act.effect}</small>
       </form>}

@@ -9,7 +9,7 @@ import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
 import { SafeErrorFilter } from '../dist/errors.js';
 import {
-  DEFAULT_WRITE_LIMITS, RATE_LIMITED_MESSAGE, RateLimitedException, WriteLimitsService, enforceWriteLimit, nextUtcDay,
+  DAY_LIMITED_MESSAGE, DEFAULT_WRITE_LIMITS, RATE_LIMITED_MESSAGE, RateLimitedException, WriteLimitsService, enforceWriteLimit, nextUtcDay,
   parseWriteLimits, pruneWriteLimits, reserveAiArticle, unlimitedWrites, windowStart,
 } from '../dist/content/write-limits.js';
 import { DailyAiCapReached, failJob, writeLiveArticle } from '../dist/worker.js';
@@ -144,6 +144,17 @@ test('over the limit a comment is refused with 429 rate_limited, nothing is save
   new SafeErrorFilter().catch(refused, host as any);
   assert.equal(status, 429);
   assert.deepEqual(body, { error: 'rate_limited', message: RATE_LIMITED_MESSAGE });
+});
+
+test('a daily limit says tomorrow, not a few minutes (M-196)', async () => {
+  const settings = unlimitedWrites();
+  settings.standard.comment.day = 1;
+  await setLimits(settings);
+  const member = await person('Daily commenter', 100);
+  await enforceWriteLimit(sql, member, 'comment');
+  const refused: any = await enforceWriteLimit(sql, member, 'comment').catch(error => error);
+  assert.deepEqual(refused.getResponse(), { error: 'rate_limited', message: DAY_LIMITED_MESSAGE, period: 'day' });
+  assert.doesNotMatch(DAY_LIMITED_MESSAGE, /\d/);
 });
 
 test('follows, likes, saves and reports each count against their own kind', async () => {

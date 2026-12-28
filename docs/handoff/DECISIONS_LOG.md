@@ -2550,3 +2550,14 @@ The owner asked for everything that does not need them to be finished. These are
 - **Found by the independent review of the first version and repaired:** starting by card and then confirming the same review from the wallet said "active" though nothing was paid. A repeated confirmation from another source of money is now refused and shown afresh, and only the answer "paid" says a plan started.
 - **Considered and not chosen:** storing previews in a table (a migration and cleaning up, for no more safety) and a second confirmation tick (one more step, and it protects nobody).
 - **Not in it:** automatic card renewal (still not built), refunds for unused days when cancelling (the plan stays until the paid date), and buying extra team seats, which does not change the plan.
+
+## M-196 · 28 December 2026 · What people type and what they saw are never changed without a word
+
+**Authority:** the owner's launch mandate of 28 December 2026: try the signed-in journeys, repair what is wrong and test the important ones by machine. How is the agent's choice and open to change. Owner path (`apps/api/src/admin/`, one sentence in `promotions/`, one workflow): needs the owner's yes on the final commit. No migration. M-197 is not used here.
+
+- **One box for numbers.** The browser's own number field drops "12,50" or reads it as another number, and hands the page an empty value without saying so. `NumberBox` is a text box with the number keyboard. It keeps what was typed, says under the box what is wrong, and the form does not save until it is right. A comma only separates thousands: "1,250" is 1250, and "12,50" is refused with "Use a point: 12.50" (as in M-188). New pages use it instead of `type="number"`.
+- **A request is approved only for the state it was made in.** A staff request for a plan keeps the plan the account had. If that has changed, approving is refused (409) and staff decline and ask again. Before, an old request could replace a plan the member had just paid for.
+- **A member is told when staff change their plan,** with the old and the new plan and where to ask. The staff reason stays with staff.
+- **Contact messages act once.** The form sends its own id, which becomes the message's id, so a second press returns the first reference. An answer by staff carries the state they saw, and the second of two answers is refused.
+- **Safari's engine is tried by machine, outside the required checks.** The same journeys run in WebKit when a journey changes, each Monday and by hand. It is not required yet, because nobody knows how steady it is; making it required is a later choice.
+- **Considered and not chosen:** letting "12,50" mean 12.5 (the same text means 1250 to others, and money must not be guessed), and closing old requests by themselves (a request that vanishes needs explaining too).

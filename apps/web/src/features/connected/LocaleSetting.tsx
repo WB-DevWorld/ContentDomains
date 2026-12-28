@@ -47,7 +47,7 @@ function LocaleForm({ close }: { close: () => void }) {
     setBusy(true); setIssue(""); setDone("");
     try {
       const saved = await api<Locale>("/api/account/locale", { method: "PUT", csrfToken: session.csrfToken, body: { country: country || null, currency: currency || null, timeZone: timeZone || null } });
-      setDone(`Saved. Prices show in ${saved.shownCurrency}.`); mine.reload();
+      setDone(`Saved. Plan prices show in ${saved.shownCurrency}.${currency && currency !== saved.shownCurrency ? ` Matlao has no ${currency} prices yet; you’ll see them once it does.` : ""}`); mine.reload();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { NumberBox, numbersReady } from "./number-box";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import type { Session } from "./contracts";
@@ -45,6 +46,7 @@ export function AdminStoreFees({ session }: { session: Session }) {
   }
   const path = (key: string) => `/api/admin/shop/stores/${encodeURIComponent(key)}`;
   async function save(store: Store) {
+    if (!numbersReady()) return;
     const d = draft!;
     const ok = await run(path(store.key), "PUT", {
       ownerAccountId: d.owner.trim() || null, monthlyFeeMinor: Math.round(Number(d.fee || 0) * 100),
@@ -65,7 +67,7 @@ export function AdminStoreFees({ session }: { session: Session }) {
   const rate = (label: string, kindKey: "saleKind" | "clickKind" | "trackedKind", valueKey: "sale" | "click" | "tracked") => <label className="ct-field">{label}
     <span className="ct-admin-plan-form">
       <select aria-label={`${label}: kind`} value={draft![kindKey]} onChange={e => setDraft({ ...draft!, [kindKey]: e.target.value as Rate["kind"] })}><option value="percent">Percent of the price</option><option value="fixed">Fixed amount (GHS)</option></select>
-      <input aria-label={`${label}: amount`} type="number" min={0} step="0.01" value={draft![valueKey]} onChange={e => setDraft({ ...draft!, [valueKey]: e.target.value })} />
+      <NumberBox aria-label={`${label}: amount`} min={0} decimals={2} value={draft![valueKey]} onText={value => setDraft({ ...draft!, [valueKey]: value })} />
     </span></label>;
 
   return <>
@@ -98,8 +100,8 @@ export function AdminStoreFees({ session }: { session: Session }) {
     {open && draft && (() => { const store = stores.find(s => s.key === open)!; return <div className="ap-section" aria-label={`Terms for ${store.label}`}>
       <h3>Terms for {store.label}</h3>
       <div className="ap-rules">
-        <label className="ct-field">Owner account id<input value={draft.owner} onChange={e => setDraft({ ...draft, owner: e.target.value })} placeholder="Account id from Admin › People" /><small className="ap-hint">Fees are taken from this account’s Matlao wallet, in advance.</small></label>
-        <label className="ct-field">Monthly connection fee (GHS)<input type="number" min={0} step="0.01" value={draft.fee} onChange={e => setDraft({ ...draft, fee: e.target.value })} /></label>
+        <label className="ct-field">Owner account id<input value={draft.owner} onChange={e => setDraft({ ...draft, owner: e.target.value })} placeholder="Account id from Admin › Users" /><small className="ap-hint">Fees are taken from this account’s Matlao wallet, in advance.</small></label>
+        <label className="ct-field">Monthly connection fee (GHS)<NumberBox min={0} decimals={2} value={draft.fee} onText={value => setDraft({ ...draft, fee: value })} /></label>
         {store.mode === "sell" ? rate("Commission on each sale here", "saleKind", "sale") : <>
           <label className="ct-field">How the store pays for buyers sent to it<select value={draft.outModel} onChange={e => setDraft({ ...draft, outModel: e.target.value as Terms["outModel"] })}>{Object.entries(OUT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           {(draft.outModel === "click" || draft.outModel === "both") && rate("Fee per click (percent is of the listed price)", "clickKind", "click")}

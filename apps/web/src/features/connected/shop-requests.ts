@@ -1,4 +1,6 @@
 // Asking the shop for something it doesn't have (M-182), apart from React so tests import it.
+import { readNumber } from "./number-box-rules.ts";
+
 export type RequestStatus = "open" | "sourcing" | "available" | "declined";
 export type ShopRequest = {
   id: string; productId: string | null; title: string; details: string | null; quantity: number; forBusiness: boolean; area: string | null;
@@ -18,11 +20,10 @@ export function requestPath({ productId, title, quantity, business }: { productI
   const text = query.toString();
   return "/shop/request/" + (text ? "?" + text : "");
 }
-/** Digits only, so "1,000" and " 20 " are read as they are meant. Null when it is not a number the shop can take. */
+/** "1,000" and " 20 " are read as they are meant; "1,5" is refused, never read as 15. Null when it is not a number the shop can take. */
 export function readQuantity(typed: string): number | null {
-  const plain = typed.replace(/[\s,]/g, "");
-  const value = /^\d{1,6}$/.test(plain) ? Number(plain) : NaN;
-  return value >= 1 && value <= MAX_REQUEST_QUANTITY ? value : null;
+  const { value, issue } = readNumber(typed, { min: 1, max: MAX_REQUEST_QUANTITY });
+  return issue ? null : value;
 }
 const day = (value: string) => new Date(value.length === 10 ? value + "T00:00:00Z" : value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", ...(value.length === 10 ? { timeZone: "UTC" } : {}) });
 /** "20 · for a business · Osu · by 10 Jan 2027". */

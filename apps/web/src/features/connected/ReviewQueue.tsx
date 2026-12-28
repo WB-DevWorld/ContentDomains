@@ -93,10 +93,10 @@ function ReviewContent() {
     <div className="ct-review-layout"><section className="ct-review-list"><h2>Posts to review</h2>{queue.loading && <Loading text="Checking the current review queue…" />}<Activity mode={queue.ready ? "visible" : "hidden"}>{!queue.data?.posts.length ? <p className="ct-muted">No posts are waiting in this queue.</p> : queue.data.posts.map(post => <Link key={post.id} href={"/review-queue/?post=" + encodeURIComponent(post.id)} className={"ct-thread-row" + (selected === post.id ? " selected" : "")}><strong>{post.author.displayName}</strong><span>{post.caption || "Post awaiting review"}</span><small>{post.place?.name} · {post.status.replaceAll("_", " ")}</small></Link>)}</Activity></section>
       <section className="ct-review-detail">{!selected && <Empty title="Make the details count."><p>Choose a post to review its source recording and prepare the article.</p></Empty>}{detail.loading && <Loading text="Checking current private review material…" />}{detail.error && <Problem message={detail.error} retry={detail.reload} />}<Activity mode={detail.ready ? "visible" : "hidden"}>{detail.data && <ReviewEditor key={detail.data.post.id} post={detail.data.post} ready={detail.ready} recheck={() => { queue.reload(); detail.reload(); }} onChanged={message => { setReceipt(message); queue.reload(); detail.reload(); }} />}</Activity></section>
     </div>
-    <Activity mode={queue.ready ? "visible" : "hidden"}>{Boolean(queue.data?.reports.length) && <section className="ct-form-section"><h2>Reports awaiting attention</h2>{queue.data!.reports.map(report => <ReportDecision key={report.id} report={report} ready={queue.ready} onChanged={() => decided("The report is closed and your note is recorded.")} />)}</section>}
+    <Activity mode={queue.ready ? "visible" : "hidden"}>{Boolean(queue.data?.reports.length) && <section className="ct-form-section"><h2>Reports awaiting attention</h2>{queue.data!.reports.map(report => <ReportDecision key={report.id} report={report} ready={queue.ready} recheck={queue.reload} onChanged={() => decided("The report is closed and your note is recorded.")} />)}</section>}
     {Boolean(queue.data?.articlesNeeded?.length) && <section className="ct-form-section"><h2>Live posts that need an article</h2><p className="ct-field-note">The AI writer could not ground these articles. Open each post and write it in the staff article panel.</p><ul>{queue.data!.articlesNeeded!.map(item => <li key={item.id}><Link className="ct-text-link" href={postPath(item.id)}>{item.title}</Link> <span className="ct-field-note">by {item.owner}</span></li>)}</ul></section>}
-    {Boolean(queue.data?.serviceAttachments?.length) && <section className="ct-form-section"><h2>Services added to other people’s posts</h2><p className="ct-field-note">Requests from before services went live without approval. Approve only when the service and its examples really relate to the post.</p>{queue.data!.serviceAttachments!.map(item => <ServiceDecision key={item.id} item={item} ready={queue.ready} onChanged={() => decided("Your decision on the service is recorded.")} />)}</section>}
-    {Boolean(queue.data?.placeRequests.length) && <section className="ct-form-section"><h2>Place requests awaiting attention</h2>{queue.data!.placeRequests.map(place => <PlaceDecision key={place.id} place={place} ready={queue.ready} onChanged={() => decided("Your decision on the place is recorded.")} />)}</section>}</Activity>
+    {Boolean(queue.data?.serviceAttachments?.length) && <section className="ct-form-section"><h2>Services added to other people’s posts</h2><p className="ct-field-note">Requests from before services went live without approval. Approve only when the service and its examples really relate to the post.</p>{queue.data!.serviceAttachments!.map(item => <ServiceDecision key={item.id} item={item} ready={queue.ready} recheck={queue.reload} onChanged={() => decided("Your decision on the service is recorded.")} />)}</section>}
+    {Boolean(queue.data?.placeRequests.length) && <section className="ct-form-section"><h2>Place requests awaiting attention</h2>{queue.data!.placeRequests.map(place => <PlaceDecision key={place.id} place={place} ready={queue.ready} recheck={queue.reload} onChanged={() => decided("Your decision on the place is recorded.")} />)}</section>}</Activity>
   </div>;
 }
 
@@ -140,9 +140,9 @@ function ReviewEditor({ post, ready, recheck, onChanged }: { post: ReviewPost; r
   </div>;
 }
 
-function ReportDecision({ report, ready, onChanged }: { report: ReviewQueueData["reports"][number]; ready: boolean; onChanged(): void }) {
+function ReportDecision({ report, ready, recheck, onChanged }: { report: ReviewQueueData["reports"][number]; ready: boolean; recheck(): void; onChanged(): void }) {
   const [note, setNote] = useState("");
-  const { busy, issue, clearIssue, run } = useReviewAction(ready, onChanged);
+  const { busy, issue, clearIssue, run } = useReviewAction(ready, recheck);
   async function resolve(resolution: "resolved" | "dismissed") {
     if (busy || !note.trim()) return;
     clearIssue();
@@ -163,7 +163,7 @@ function ReportDecision({ report, ready, onChanged }: { report: ReviewQueueData[
  * A member-added place (M-088). Members may already be posting with it, so staff approve it as it
  * is (posts keep it), say it is the same as a place we have (posts move there) or turn it down.
  */
-function PlaceDecision({ place, ready, onChanged }: { place: ReviewQueueData["placeRequests"][number]; ready: boolean; onChanged(): void }) {
+function PlaceDecision({ place, ready, recheck, onChanged }: { place: ReviewQueueData["placeRequests"][number]; ready: boolean; recheck(): void; onChanged(): void }) {
   const [kind, setKind] = useState("locality");
   const [evidence, setEvidence] = useState("");
   const [source, setSource] = useState("");
@@ -171,7 +171,7 @@ function PlaceDecision({ place, ready, onChanged }: { place: ReviewQueueData["pl
   const [sameQuery, setSameQuery] = useState("");
   const [same, setSame] = useState<Place[]>([]);
   const [note, setNote] = useState("");
-  const { busy, issue, clearIssue, run } = useReviewAction(ready, onChanged);
+  const { busy, issue, clearIssue, run } = useReviewAction(ready, recheck);
   const evidenceBody = () => ({ confirmedFine: true, kind, evidence: evidence.trim(), ...(source.trim() ? { sourceUrl: source.trim() } : {}) });
   async function approve(event: FormEvent) {
     event.preventDefault();
@@ -219,9 +219,9 @@ function PlaceDecision({ place, ready, onChanged }: { place: ReviewQueueData["pl
   </details>;
 }
 
-function ServiceDecision({ item, ready, onChanged }: { item: NonNullable<ReviewQueueData["serviceAttachments"]>[number]; ready: boolean; onChanged(): void }) {
+function ServiceDecision({ item, ready, recheck, onChanged }: { item: NonNullable<ReviewQueueData["serviceAttachments"]>[number]; ready: boolean; recheck(): void; onChanged(): void }) {
   const [note, setNote] = useState("");
-  const { busy, issue, clearIssue, run } = useReviewAction(ready, onChanged);
+  const { busy, issue, clearIssue, run } = useReviewAction(ready, recheck);
   async function decide(decision: "approve" | "decline") {
     if (busy) return;
     clearIssue();

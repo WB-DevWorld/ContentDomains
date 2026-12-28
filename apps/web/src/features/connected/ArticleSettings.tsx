@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { NumberBox } from "./number-box";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -52,8 +53,8 @@ function ArticleSettingsContent({ embedded }: { embedded: boolean }) {
   if (result.error) return <div className="ct-page"><Problem message={result.error} retry={result.reload} /></div>;
   if (!view || !draft) return <div className="ct-page"><Loading text="Opening article settings…" /></div>;
 
-  function setPrice(model: string, field: keyof Price, value: string) {
-    setDraft(current => current && { ...current, prices: { ...current.prices, [model]: { ...current.prices[model], [field]: Number(value) } } });
+  function setPrice(model: string, field: keyof Price, value: number) {
+    setDraft(current => current && { ...current, prices: { ...current.prices, [model]: { ...current.prices[model], [field]: value } } });
   }
   async function save() {
     if (!session || !draft || !view) return;
@@ -107,15 +108,15 @@ function ArticleSettingsContent({ embedded }: { embedded: boolean }) {
 
       <fieldset className="ct-form-section"><legend><h2>Prices</h2></legend>
         <p className="ct-field-note">US dollars per million tokens. List prices were checked on {view.pricesCheckedOn}; providers change them, so correct any figure here. Estimates assume a {typical.audioMinutes}-minute narration, {typical.inputTokens.toLocaleString()} input tokens and {typical.outputTokens.toLocaleString()} output tokens (output includes the model’s reasoning). Your provider’s bill is the real charge.</p>
-        <label>Transcription, per minute of narration <input type="number" min="0" step="0.0001" value={draft.transcriptionPerMinute} onChange={event => setDraft({ ...draft, transcriptionPerMinute: Number(event.target.value) })} /></label>
+        <label>Transcription, per minute of narration <NumberBox min={0} decimals={4} value={draft.transcriptionPerMinute} onNumber={value => setDraft({ ...draft, transcriptionPerMinute: value })} /></label>
         <div className="ct-table-scroll"><table className="ct-settings-prices"><thead><tr><th scope="col">Model</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Per article</th></tr></thead><tbody>
           {view.options.flatMap(option => option.models.map(model => {
             const price = draft.prices[model.model] ?? model.listPrice;
             const estimate = typical.audioMinutes * draft.transcriptionPerMinute + typical.inputTokens / 1e6 * price.inputPerMillion + typical.outputTokens / 1e6 * price.outputPerMillion;
             return <tr key={model.model} className={draft.models[option.provider] === model.model && draft.writer === option.provider ? "selected" : ""}>
               <th scope="row">{model.label}<small> {option.name}</small></th>
-              <td><input aria-label={model.label + " input price"} type="number" min="0" step="0.01" value={price.inputPerMillion} onChange={event => setPrice(model.model, "inputPerMillion", event.target.value)} /></td>
-              <td><input aria-label={model.label + " output price"} type="number" min="0" step="0.01" value={price.outputPerMillion} onChange={event => setPrice(model.model, "outputPerMillion", event.target.value)} /></td>
+              <td><NumberBox aria-label={model.label + " input price"} min={0} decimals={4} value={price.inputPerMillion} onNumber={value => setPrice(model.model, "inputPerMillion", value)} /></td>
+              <td><NumberBox aria-label={model.label + " output price"} min={0} decimals={4} value={price.outputPerMillion} onNumber={value => setPrice(model.model, "outputPerMillion", value)} /></td>
               <td>{money(estimate)}<small> · {money(estimate * 1000)} per 1,000</small></td>
             </tr>;
           }))}

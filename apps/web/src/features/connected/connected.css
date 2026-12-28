@@ -241,7 +241,7 @@ body.ct-app {
 .ct-offering-list { display: grid; gap: 18px; }
 .ct-offering-card { display: flex; align-items: flex-start; gap: 20px; padding: 22px; background: #fff; border: 1px solid var(--line); border-radius: 11px; }
 .ct-offering-card > img { width: 125px; height: 150px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
-.ct-offering-copy { min-width: 0; flex: 1; }
+.ct-offering-copy { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .ct-offering-copy > h3 { font-size: 1.08rem; margin: 9px 0; }
 .ct-offering-copy > p { font-size: .86rem; line-height: 1.7; }
 .ct-offering-provider { color: var(--muted); font-size: 0.75rem !important; }
@@ -413,7 +413,11 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ap-facts dt { color: var(--muted); font-size: .75rem; } .ap-facts dd { margin: 0; font-weight: 620; }
 .ap-switch { display: flex; gap: 8px; align-items: center; font-size: .85rem; font-weight: 620; }
 .ap-hint { display: block; color: var(--muted); font-size: .75rem; margin-top: 4px; }
-.ap-grid input[type="number"] { width: 84px; }
+.ap-grid td input[data-number-box] { width: 84px; }
+input[data-number-box] { scroll-margin-block: 160px 100px; }
+.ct-box-issue { display: block; max-width: 220px; margin-top: 4px; color: var(--color-danger); font-size: .8rem; line-height: 1.4; }
+/* M-196: what a save did stays in view on long settings pages. */
+.ap-said { position: sticky; top: calc(var(--mast-height, 64px) + 58px); z-index: 4; padding: var(--space-3); border: 1px solid var(--line); border-radius: 10px; background: var(--color-bg-surface); box-shadow: var(--shadow-raised); }
 .ap-grid input.ap-wide { width: 100%; min-width: 260px; }
 .ap-grid th[scope="row"] { text-transform: none; letter-spacing: 0; font-size: .78rem; color: var(--ink); background: none; }
 .ap-save { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
