@@ -11,14 +11,23 @@ test("a date and a time field become one moment, and nothing while either is mis
 });
 
 test("a suggestion says who asked, until when, and that the booked time stays", () => {
-  const move = { id: "m", startsAt: "NEW", expiresAt: "END" };
+  const move = { id: "m", startsAt: "NEW", expiresAt: "END", confirmBy: null };
   const same = (iso: string) => iso;
-  const mine = moveText({ ...move, mine: true }, "Ama", "OLD", same);
+  const mine = moveText({ ...move, mine: true }, "Ama", "OLD", same, "client");
   assert.equal(mine.title, "You suggested NEW");
   assert.match(mine.body, /Ama can accept until END.*stays on OLD.*isn’t held/);
-  const theirs = moveText({ ...move, mine: false }, "Ama", "OLD", same);
+  const theirs = moveText({ ...move, mine: false }, "Ama", "OLD", same, "client");
   assert.equal(theirs.title, "Ama suggests NEW");
   assert.match(theirs.body, /stays on OLD unless you accept by END.*fee stays the same/);
+});
+
+test("while the seller has not confirmed, nobody is told that the booked time is settled", () => {
+  const move = { id: "m", startsAt: "NEW", expiresAt: "END", confirmBy: "LATEST" };
+  const text = (mine: boolean, role: "client" | "seller") => moveText({ ...move, mine }, "Ama", "OLD", iso => iso, role).body;
+  assert.match(text(false, "client"), /If you keep OLD, the seller still has to confirm it by LATEST, or you get the whole fee back/);
+  assert.match(text(true, "client"), /The seller still has to confirm/);
+  assert.match(text(true, "seller"), /You still have to confirm.*LATEST.*the client gets/);
+  assert.match(text(false, "seller"), /Either answer confirms the booking\. Without one by LATEST, it is declined/);
 });
 
 test("a client is told which fee is lost before a paid booking is cancelled", () => {

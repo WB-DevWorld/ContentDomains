@@ -61,9 +61,18 @@ export function instantText(date: string, time: string) {
 }
 
 /** M-200: a suggested new time, as the booking's card has it. */
-export type BookingMoveInfo = { id: string; mine: boolean; startsAt: string; expiresAt: string };
+export type BookingMoveInfo = { id: string; mine: boolean; startsAt: string; expiresAt: string; /** Set while the seller has not confirmed the booked time. */ confirmBy: string | null };
 /** What the card says about a waiting suggestion. */
-export function moveText(move: BookingMoveInfo, other: string, booked: string, when: (iso: string) => string) {
+export function moveText(move: BookingMoveInfo, other: string, booked: string, when: (iso: string) => string, role: "client" | "seller") {
+  if (move.confirmBy) {
+    const refund = role === "client" ? "you get the whole fee back" : "the client gets the whole fee back";
+    const confirm = role === "client" ? `The seller still has to confirm the booked time, ${booked}` : `You still have to confirm the booked time, ${booked}`;
+    return move.mine
+      ? { title: `You suggested ${when(move.startsAt)}`, body: `${other} can accept until ${when(move.expiresAt)}. The new time isn’t held. ${confirm}, by ${when(move.confirmBy)} if the new one isn’t accepted, or ${refund}.` }
+      : { title: `${other} suggests ${when(move.startsAt)}`, body: role === "client"
+        ? `Accept by ${when(move.expiresAt)} and the booking is confirmed for that time. If you keep ${booked}, the seller still has to confirm it by ${when(move.confirmBy)}, or ${refund}.`
+        : `Either answer confirms the booking. Without one by ${when(move.confirmBy)}, it is declined and ${refund}.` };
+  }
   return move.mine
     ? { title: `You suggested ${when(move.startsAt)}`, body: `${other} can accept until ${when(move.expiresAt)}. Until then your booking stays on ${booked}. The new time isn’t held for you.` }
     : { title: `${other} suggests ${when(move.startsAt)}`, body: `Your booking stays on ${booked} unless you accept by ${when(move.expiresAt)}. The booking fee stays the same.` };

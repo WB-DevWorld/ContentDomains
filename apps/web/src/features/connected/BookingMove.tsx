@@ -8,9 +8,10 @@ import { viewerScope } from "./social-scope";
 
 // Moving a paid booking (M-200): one side suggests a time, the other accepts it or keeps the
 // booked one. Nothing moves before that.
-type Movable = { id: string; startsAt: string; move?: BookingMoveInfo | null };
-type Slot = { open: boolean; reason: string | null; outsideHours: boolean; endsAt: string; nextOpenAt: string | null };
+type Movable = { id: string; role: "client" | "seller"; startsAt: string; move?: BookingMoveInfo | null };
+type Slot = { open: boolean; reason: string | null; outsideHours: boolean; timeZone: string; endsAt: string; nextOpenAt: string | null };
 
+const otherClock = (timeZone: string) => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone !== timeZone; } catch { return false; } };
 const path = (id: string) => `/api/bookings/${encodeURIComponent(id)}/move`;
 
 /** The suggestion waiting for an answer, with the answer beside it. */
@@ -27,13 +28,13 @@ export function WaitingMove({ booking: b, other, when, onChanged }: { booking: M
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  const words = moveText(move, other, when(b.startsAt), when);
+  const words = moveText(move, other, when(b.startsAt), when, b.role);
   return <div className="bk-move" role="group" aria-label="New time suggested">
     <strong>{words.title}</strong><p>{words.body}</p>
     <div className="mb-actions">{move.mine
       ? <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void answer("withdraw")}>Take it back</button>
       : <><button type="button" className="ct-button" disabled={busy} onClick={() => void answer("accept")}>Accept new time</button>
-        <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void answer("decline")}>Keep the booked time</button></>}</div>
+        <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void answer("decline")}>{move.confirmBy && b.role === "seller" ? "Confirm the booked time" : "Keep the booked time"}</button></>}</div>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
   </div>;
 }
@@ -66,6 +67,7 @@ export function SuggestTime({ booking: b, other, when, onSent, onClose }: { book
       {startsAt && check.loading && !slot && <p className="ct-muted">Checking that time…</p>}
       {startsAt && check.error && <p className="ct-error-text">{check.error}</p>}
       {slot?.open && <p className="bk-note">That time is free. It ends about {localClock(new Date(slot.endsAt))}.{slot.outsideHours ? " It is outside your opening hours or on a day off, but you can still suggest it." : ""}</p>}
+      {slot && otherClock(slot.timeZone) && <p className="ct-field-note">The time you choose is on your own clock. {b.role === "client" ? `${other}’s` : "Your"} hours are in {slot.timeZone.replace(/_/g, " ")} time.</p>}
       {slot && !slot.open && <div className="mb-test"><p>{slot.reason}</p>{slot.nextOpenAt
         ? <button type="button" className="ct-button ct-button-soft" onClick={() => { const next = new Date(slot.nextOpenAt!); setDate(localDay(next)); setTime(localClock(next)); }}>Use the next free time: {when(slot.nextOpenAt)}</button>
         : <p>Nothing is free in the month after it. Try another date.</p>}</div>}

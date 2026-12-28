@@ -660,18 +660,18 @@ export class BookingService {
   }
 
   /** One time with a seller: the places left, whether the seller is closed, and the next time that is open and free. */
-  private async slotAt(client: Pick<SqlClient, 'query'>, want: { sellerId: string; clientId: string; offeringId: string; startsAt: number; length: number; exceptId?: string }, schedule: Schedule, settings: BookingSettings) {
+  private async slotAt(client: Pick<SqlClient, 'query'>, want: { sellerId: string; clientId: string; offeringId: string; startsAt: number; length: number; except?: { id: string; startsAt: number } }, schedule: Schedule, settings: BookingSettings) {
     const { startsAt, length, offeringId } = want;
     const last = Math.min(startsAt + NEXT_OPEN_DAYS * 86_400_000, this.now() + settings.maxDaysAhead * 86_400_000);
     const capacity = await this.capacity(client, want.sellerId, offeringId, settings);
-    const rows = await this.heldTimes(client, { sellerId: want.sellerId, startsAt: new Date(startsAt), endsAt: new Date(last + length), exceptId: want.exceptId });
+    const rows = await this.heldTimes(client, { sellerId: want.sellerId, startsAt: new Date(startsAt), endsAt: new Date(last + length), exceptId: want.except?.id });
     const held = rows.map(asHeld);
     const own = (at: number) => rows.some((b) => b.client_account_id === want.clientId && new Date(b.starts_at).getTime() < at + length && new Date(b.ends_at).getTime() > at);
     const left = (at: number) => (own(at) ? 0 : placesLeft({ offeringId, startsAt: at, endsAt: at + length }, capacity, held));
     const closed = (at: number) => closedReason(at, at + length, schedule, settings.publicHolidays);
-    // A time opens again when a booking ends or the seller opens.
-    const next = [...held.map((b) => b.endsAt), ...openings(startsAt, NEXT_OPEN_DAYS, schedule)]
-      .filter((at) => at > startsAt && at <= last).sort((a, b) => a - b).find((at) => !closed(at) && left(at) > 0);
+    // A time opens again when a booking ends or the seller opens. A booking being moved is never offered its own time.
+    const next = [...held.map((b) => b.endsAt), ...(want.except ? [want.except.startsAt + length] : []), ...openings(startsAt, NEXT_OPEN_DAYS, schedule)]
+      .filter((at) => at > startsAt && at <= last && at !== want.except?.startsAt).sort((a, b) => a - b).find((at) => !closed(at) && left(at) > 0);
     return { yours: own(startsAt), places: left(startsAt), closed: closed(startsAt), endsAt: new Date(startsAt + length).toISOString(), nextOpenAt: next === undefined ? null : new Date(next).toISOString() };
   }
 
@@ -692,12 +692,12 @@ export class BookingService {
     const schedule = await this.schedule(client, booking.seller_account_id);
     const { yours, places, closed, endsAt, nextOpenAt } = await this.slotAt(client, {
       sellerId: booking.seller_account_id, clientId: booking.client_account_id, offeringId: booking.offering_id, startsAt,
-      length: new Date(booking.ends_at).getTime() - new Date(booking.starts_at).getTime(), exceptId: booking.id,
+      length: new Date(booking.ends_at).getTime() - new Date(booking.starts_at).getTime(), except: { id: booking.id, startsAt: new Date(booking.starts_at).getTime() },
     }, schedule, settings);
     const reason = yours ? (side === 'client' ? 'You have another booking with this seller at that time.' : 'This client has another booking with you at that time.')
       : closed && side === 'client' ? closed
       : places > 0 ? null : side === 'client' ? 'That time is fully booked.' : 'You are fully booked at that time.';
-    return { open: reason === null, reason, outsideHours: side === 'seller' && closed !== null, endsAt, nextOpenAt: reason === null ? null : nextOpenAt };
+    return { open: reason === null, reason, outsideHours: side === 'seller' && closed !== null, timeZone: schedule.timeZone, endsAt, nextOpenAt: reason === null ? null : nextOpenAt };
   }
 
   /** Whether another time is free for a booking, before it is suggested. */
@@ -1293,8 +1293,7 @@ export class BookingService {
   /**
    * Worker, every few minutes: closes unpaid bookings (checking Paystack first, so a late
    * payment is never lost), cancels and refunds bookings the seller never answered, and
-   * retries refunds Paystack did not take. A seller who suggested another time has answered: the
-   * booking waits for the client while that suggestion is open (M-200).
+   * retries refunds Paystack did not take.
    */
   async tick() {
     const { settings } = await loadBookingSettings(this.db);
@@ -1309,15 +1308,23 @@ export class BookingService {
       // Paystack pages stay payable for a while; a late payment still arrives by webhook and is recorded.
       await this.db.query("UPDATE bookings SET status='expired',updated_at=now() WHERE id=$1 AND status='awaiting_payment' AND paid_at IS NULL", [row.id]);
     }
-    const unanswered = await this.db.query<{ id: string; client_account_id: string; offering_snapshot: BookingRow['offering_snapshot'] }>(
-      `UPDATE bookings SET status='declined',refund_status='due',cancel_reason='The seller did not answer in time.',version=version+1,updated_at=now()
-       WHERE status='requested' AND (starts_at < $2 OR (paid_at < $1
-         AND NOT EXISTS (SELECT 1 FROM booking_moves m WHERE m.booking_id=bookings.id AND m.status='open' AND m.asked_by='seller' AND m.expires_at > $2))) RETURNING id,client_account_id,offering_snapshot`,
-      [new Date(this.now() - settings.sellerAnswerHours * 3_600_000).toISOString(), now]);
-    for (const row of unanswered.rows) {
-      await notify(this.db, row.client_account_id, `booking:declined:${row.id}`, 'Booking not confirmed', `The seller did not confirm ${row.offering_snapshot.name} in time. Your booking fee will be refunded.`);
-    }
-    const movesLapsed = await this.moves.lapse();
+    // Bookings the seller never answered. A seller who suggested another time gets one more answer time
+    // (M-200, confirmBy). The rows are locked first, so a suggestion being saved at that moment counts.
+    const unanswered = await this.db.transaction(async (client) => {
+      const answerBy = new Date(this.now() - settings.sellerAnswerHours * 3_600_000).toISOString();
+      const late = await client.query<{ id: string }>("SELECT id FROM bookings WHERE status='requested' AND (paid_at < $1 OR starts_at < $2) ORDER BY id FOR UPDATE SKIP LOCKED", [answerBy, now]);
+      if (!late.rows.length) return late.rows;
+      const declined = await client.query<{ id: string; client_account_id: string; offering_snapshot: BookingRow['offering_snapshot'] }>(
+        `UPDATE bookings SET status='declined',refund_status='due',cancel_reason='The seller did not answer in time.',version=version+1,updated_at=now()
+         WHERE id = ANY($1::uuid[]) AND (starts_at < $2 OR paid_at < $3
+           OR NOT EXISTS (SELECT 1 FROM booking_moves m WHERE m.booking_id=bookings.id AND m.asked_by='seller')) RETURNING id,client_account_id,offering_snapshot`,
+        [late.rows.map((row) => row.id), now, new Date(this.now() - (settings.sellerAnswerHours + settings.moveAnswerHours) * 3_600_000).toISOString()]);
+      for (const row of declined.rows) {
+        await notify(client, row.client_account_id, `booking:declined:${row.id}`, 'Booking not confirmed', `The seller did not confirm ${row.offering_snapshot.name} in time. Your booking fee will be refunded.`);
+      }
+      return declined.rows;
+    });
+    const movesLapsed = await this.moves.lapse(settings);
     const reminders = await this.remind(settings);
     const owedPayments = await this.db.query<DebtPaymentRow>("SELECT * FROM booking_debt_payments WHERE status='pending' AND expires_at < $1 ORDER BY expires_at LIMIT 50", [now]);
     for (const row of owedPayments.rows) {
@@ -1339,7 +1346,7 @@ export class BookingService {
        ORDER BY updated_at LIMIT 20`,
       [REFUND_CLAIM_STALE_MS / 1000, REFUND_CHECK_AFTER_HOURS * 3600, REFUND_CHECK_EVERY_MS / 1000]);
     for (const row of stuck.rows) await this.reconcileRefund(row).catch(() => undefined);
-    return { expired: unpaid.rows.length, unanswered: unanswered.rows.length, movesLapsed, reminders, refunds: due.rows.length, refundsChecked: stuck.rows.length };
+    return { expired: unpaid.rows.length, unanswered: unanswered.length, movesLapsed, reminders, refunds: due.rows.length, refundsChecked: stuck.rows.length };
   }
 
   /**

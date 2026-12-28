@@ -2,7 +2,7 @@
 import { WhatsappNumberForm } from "./WhatsappNumber";
 import { bookingMessage, whatsappLink } from "./whatsapp";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
@@ -111,6 +111,9 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
+  // The pressed button goes away with its question, so focus returns to the booking's card.
+  const card = useRef<HTMLElement>(null);
+  const back = () => card.current?.focus();
   // The client's fee stays with the seller when they cancel, so that is said before it happens.
   const losesFee = b.role === "client" && b.status !== "awaiting_payment";
   async function step(action: string) {
@@ -137,7 +140,7 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
   const other = (b.role === "client" ? b.sellerName : b.clientName) ?? (b.role === "client" ? "The seller" : "The client");
   // A seller answers a suggested time first; "Confirm" beside it would leave two meanings.
   const actions = b.actions.filter(a => !(a === "confirm" && b.move && !b.move.mine));
-  return <article className="mb-card bk-card">
+  return <article className="mb-card bk-card" ref={card} tabIndex={-1} aria-label={`${b.service.name}, ${when(b.startsAt)}`}>
     <div className="bk-card-head"><div><strong>{b.service.name}</strong><small>{b.mode === "home" ? "Home service" : "Salon visit"} · {when(b.startsAt)} · {b.role === "client" ? "with" : "for"} {other}</small></div><span className={"bk-status bk-" + b.status}>{b.statusLabel}</span></div>
     <p className="bk-money">Booking fee {bookingMoney(b.currency, b.feeMinor)}{b.simulated ? " · simulated" : ""}
       {b.feeBps ? ` (${bookingPercent(b.feeBps)} of the price)` : ""}
@@ -147,10 +150,10 @@ function BookingCard({ booking: b, onChanged }: { booking: Booking; onChanged():
     {b.note && <p className="ct-preserve-text bk-note">{b.note}</p>}
     {b.cancelReason && <p className="ct-muted">Reason: {b.cancelReason}</p>}
     {b.moved && <p className="ct-muted">Moved by agreement. It was booked for {when(b.moved.from)}.</p>}
-    <WaitingMove booking={b} other={other} when={when} onChanged={onChanged} />
-    {moving && b.canMove && <SuggestTime booking={b} other={other} when={when} onSent={() => { setMoving(false); onChanged(); }} onClose={() => setMoving(false)} />}
+    <WaitingMove booking={b} other={other} when={when} onChanged={() => { back(); onChanged(); }} />
+    {moving && b.canMove && <SuggestTime booking={b} other={other} when={when} onSent={() => { setMoving(false); back(); onChanged(); }} onClose={() => { setMoving(false); back(); }} />}
     {asking === "cancel" && losesFee && <div className="mb-test bk-cancel" role="alert"><p>If you cancel, you don’t get the {bookingMoney(b.currency, b.feeMinor)} booking fee back.{b.canMove ? " If only the time doesn’t suit you, suggest another one instead." : ""}</p>
-      <div className="mb-actions"><button type="button" className="ct-button" onClick={() => setAsking("")}>Keep my booking</button></div></div>}
+      <div className="mb-actions"><button type="button" className="ct-button" onClick={() => { setAsking(""); back(); }}>Keep my booking</button></div></div>}
     {asking && !(asking === "cancel" && losesFee) && <label className="ct-field">{asking === "report_no_show" ? "What happened?" : "Tell the client why"}<input autoFocus maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>}
     {b.whatsapp && <p className="ct-muted">You can also tell {other} on WhatsApp. They will see your number.</p>}
     {(actions.length > 0 || b.canMove || b.paymentUrl || b.whatsapp) && <div className="mb-actions">
