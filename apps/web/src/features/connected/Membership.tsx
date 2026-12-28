@@ -228,7 +228,8 @@ function MembershipContent() {
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
     const cards = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')].filter(card => card.getClientRects().length > 0);
     const at = cards.indexOf(event.target as HTMLButtonElement);
-    if (!step || at < 0) return;
+    // With another key held down it is the browser's own shortcut, such as going back.
+    if (!step || at < 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     const next = cards[(at + step + cards.length) % cards.length];
     next.focus(); next.click();
@@ -241,7 +242,7 @@ function MembershipContent() {
       <strong>{PLAN_GOAL[name]}</strong>{" "}
       <span className="mb-goal-price">{money(shownCurrency, shownPrice(item, interval))}<small> {name === "Free" ? "" : INTERVAL_LABEL[interval].toLowerCase()}</small></span>{" "}
       {intervalSaving(item.prices, interval) > 0 && <small className="mb-saving">Save {intervalSaving(item.prices, interval)}%</small>}
-      <span className="mb-goal-points">{planPoints(PLAN_ORDER, data, name).map(point => <span key={point}>{point}{" "}</span>)}</span>
+      <span className="mb-goal-points">{planPoints(PLAN_ORDER, data, name, session.account.kind === "organization").map(point => <span key={point}>{point}{" "}</span>)}</span>
     </button>;
   };
 
@@ -323,7 +324,7 @@ function MembershipContent() {
       <p className="ct-muted">Prices are {INTERVAL_LABEL[interval].toLowerCase()}. Choose a column to see that plan above.<span className="mb-compare-swipe"> Swipe the table to see every plan.</span></p>
       <div className="ct-table-scroll"><table>
         <thead><tr><th scope="col"><span className="sf-sr">Allowance</span></th>{choices.map(item => <th key={item.plan} scope="col" aria-current={item.plan === data.plan ? "true" : undefined} className={item.plan === plan ? "mb-compare-selected" : undefined}>
-          {item.plan === "Free" && data.plan !== "Free" ? item.plan : <button type="button" className="mb-compare-plan" onClick={() => setSelection(item.plan)}>{item.plan}</button>}
+          {item.plan === "Free" && data.plan !== "Free" ? item.plan : <button type="button" className="mb-compare-plan" onClick={() => { setSelection(item.plan); if (others.includes(item.plan)) setOthersOpen(true); }}>{item.plan}</button>}
           {item.plan === data.plan && <small>Your plan</small>}
         </th>)}</tr></thead>
         <tbody>

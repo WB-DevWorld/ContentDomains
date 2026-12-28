@@ -34,6 +34,8 @@ Before it is switched on, for real money:
 1. The owner decides, after legal advice, that a member may give up paid-in money.
 2. In the same step, change the published texts that say otherwise. In the [wallet rules](../legal/matlao/wallet-rules.md), "If you want to leave Matlao", the first sentence becomes: "To delete an account with money in its wallet, spend the money first or give up what is left. Money you give up is not paid out." Check the wallet paragraph of the [terms](../legal/matlao/terms-of-service.md) too, then run `node apps/web/scripts/sync-legal.mjs`. The rules on the Wallet page follow the switch by themselves.
 
+If it is switched off again while requests are waiting, those members still read that they give the money up, but on the day the money stays and the account is deactivated. Tell them first. After a restore, the amount booked out is what the older backup held, which can be more than was left on the day: the files do not say how much.
+
 ## Spending a balance down (M-108)
 
 An account with a balance can't be deleted (M-100). The member is told why and how to reach zero: pay for a plan, or promote posts. **Promote several at once** (Promote page, any member) pays for up to 20 campaigns in one payment, from the wallet or by card or mobile money in one WooCommerce checkout: up to 10 posts (own or other members' where allowed) in up to 5 places, one budget each, all or nothing.

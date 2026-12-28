@@ -2555,8 +2555,9 @@ The owner asked for everything that does not need them to be finished. These are
 
 **Authority:** the owner's launch mandate of 28 December 2026, roadmap item P2-5 ("Three clear plans", "existing members keep theirs"). No price, allowance or right changes, and all six plans stay on sale. Which three, their words and the layout are the agent's choice, after the roadmap's own table, and open to change. Owner path (migration, account deletion).
 
-- **Basic, Pro and Max lead,** as "Show more of what I do", "Work with clients full time" and "Run a business with a team". Plus and Ultra stand under "Other plans". For a paying member their own plan is always among the first, and Free is under "Other plans"; "Cancel my plan" stays with the billing period.
+- **Basic, Pro and Max lead,** as "Show more of what I do", "Work with clients full time" and "Run a busy business". Plus and Ultra stand under "Other plans". For a paying member their own plan is always among the first, and Free is under "Other plans"; "Cancel my plan" stays with the billing period.
 - **Words in code, facts from the settings.** `plan-goals.ts` holds the goals and which lines matter to each. Every number, price and feature is read from the plan settings; what a plan does not have is left out. So a changed setting changes the card, and a card cannot promise more than the plan gives.
+- **Team seats** are named only to an organisation, because a personal account cannot give any out (found by the independent review).
 - **What is chosen is never hidden.** A waiting payment, a planned change or a press in the table opens "Other plans" when the plan is there.
 - **The suggested plan** is the next of the three above the member's own (a Basic or Plus member sees Pro). Above Max it is still Ultra.
 - **The comparison table is folded.** A link from a selling page (`?for=businesses`) opens it.

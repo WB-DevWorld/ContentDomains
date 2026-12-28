@@ -13,7 +13,7 @@ export const PLAN_GOAL: Record<string, string> = {
   Basic: "Show more of what I do",
   Plus: "Show my services on other people’s posts",
   Pro: "Work with clients full time",
-  Max: "Run a business with a team",
+  Max: "Run a busy business",
   Ultra: "Have the most of everything",
 };
 
@@ -23,7 +23,7 @@ const POINTS: Record<string, readonly string[]> = {
   Basic: ["activeServices", "activeProducts", "privatePosts"],
   Plus: ["attachmentsOnOthers", "activeServices", "bookingHours"],
   Pro: ["activeServices", "bookingCapacity", "insightsAudience", "offeringVideo"],
-  Max: ["organizationSeats", "activeServices", "promoteCredit", "bookingWhatsapp"],
+  Max: ["organizationSeats", "activeServices", "promoteCredit", "bookingWhatsapp", "insightsAudience"],
   Ultra: ["organizationSeats", "activeServices", "promoteCredit", "storageGb"],
 };
 const COUNT: Record<string, (n: string, one: boolean) => string> = {
@@ -40,10 +40,14 @@ type Source<P extends string> = {
   business?: { currency: string; promoteCreditMinor: Partial<Record<P, number>> };
 };
 
-/** The lines under a goal. Anything the settings do not give this plan is left out. */
-export function planPoints<P extends string>(order: readonly P[], data: Source<P>, plan: P): string[] {
+/**
+ * The lines under a goal. Anything the settings do not give this plan is left out, and so are team
+ * seats for a personal account: only an organisation can give them out.
+ */
+export function planPoints<P extends string>(order: readonly P[], data: Source<P>, plan: P, organisation: boolean): string[] {
   const allowances = data.plans.find(entry => entry.plan === plan)?.allowances ?? {};
   return (POINTS[plan] ?? []).flatMap(key => {
+    if (key === "organizationSeats" && !organisation) return [];
     if (key === "promoteCredit") {
       const credit = data.business?.promoteCreditMinor[plan] ?? 0;
       return credit > 0 ? [`${planMoney(data.business!.currency, credit / 100)} of Promote credit each month`] : [];

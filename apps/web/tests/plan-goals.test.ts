@@ -28,10 +28,11 @@ test("the lines under a goal come from the plan settings and never promise more 
     features: [{ key: "privatePosts", label: "Private collections and posts", from: "Plus" as P }, { key: "bookingCapacity", label: "Several clients", from: "Pro" as P }, { key: "insightsAudience", label: "Viewers", from: null }],
     business: { currency: "GHS", promoteCreditMinor: { Pro: 3000, Max: 10050 } },
   };
-  assert.deepEqual(planPoints<P>(ORDER, data, "Basic"), ["10 active services", "1 active product"], "a feature that starts higher up is left out");
-  assert.deepEqual(planPoints<P>(ORDER, data, "Pro"), ["Several clients"], "nothing is said about a limit of 0 or a feature no plan has");
-  assert.deepEqual(planPoints<P>(ORDER, data, "Max"), ["10 team seats", "1,500 active services", "GHS 100.50 of Promote credit each month"]);
-  assert.deepEqual(planPoints<P>(ORDER, { plans: [] }, "Ultra"), []);
+  assert.deepEqual(planPoints<P>(ORDER, data, "Basic", false), ["10 active services", "1 active product"], "a feature that starts higher up is left out");
+  assert.deepEqual(planPoints<P>(ORDER, data, "Pro", true), ["Several clients"], "nothing is said about a limit of 0 or a feature no plan has");
+  assert.deepEqual(planPoints<P>(ORDER, data, "Max", true), ["10 team seats", "1,500 active services", "GHS 100.50 of Promote credit each month"]);
+  assert.deepEqual(planPoints<P>(ORDER, data, "Max", false), ["1,500 active services", "GHS 100.50 of Promote credit each month"], "a personal account has no team to seat");
+  assert.deepEqual(planPoints<P>(ORDER, { plans: [] }, "Ultra", true), []);
 });
 
 test("a chosen plan is never hidden, and the page suggests one of the three (M-203)", () => {
