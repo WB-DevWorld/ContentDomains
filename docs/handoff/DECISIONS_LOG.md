@@ -2553,7 +2553,7 @@ The owner asked for everything that does not need them to be finished. These are
 
 ## M-211 · 28 December 2026 · A payment is never written off unseen, and a sponsorship costs what was shown
 
-**Authority:** the owner's launch mandate of 28 December 2026 (repair the known faults before the launch). How is the agent's choice and open to change. Owner paths (bookings, promotions, billing): needs the owner's yes on the final commit. No migration; 0161 stays free.
+**Authority:** the owner's launch mandate of 28 December 2026 (repair the known faults before the launch). How is the agent's choice and open to change. Owner paths (bookings, promotions, billing): needs the owner's yes on the final commit. No migration for this part; 0161 is used by the addendum below.
 
 - **Bookings while payments are off (TD-74, EA-243).** The worker closed every booking whose time to pay was over, also when it had no way to ask Paystack. It now leaves out the rows it cannot check: payments switched off or simulated, or a live booking on test keys. A test booking on live keys closes, because no real money can be in it. They are chosen in the query, so many waiting rows never hold up the ones that can be checked. When payments are back, a paid one goes to the seller and an unpaid one closes. The same holds for what sellers pay Matlao.
 - **What waiting means.** A waiting booking holds no time: others can book it, and a payment for a taken time is refunded in full (M-167). The page no longer offers to pay after the time to pay is over. Cancelling an unpaid booking now asks Paystack first, too; while there is no answer it stays. The independent review of the first version found that a cancel just after payments came back still hid a payment.
@@ -2563,3 +2563,15 @@ The owner asked for everything that does not need them to be finished. These are
 - **No-show (EA-244).** A seller who pressed "Mark done" or "Client didn't come" first closed the client's way to report. The report now stays open for `noShowReportHours` after the booking or its closing, whichever is later. It works once: a decided report is not opened again.
 - **Considered and not chosen:** a separate request key column (the id does it without a migration), and honouring an old price for 15 minutes (the places may be sold meanwhile).
 - **Not in it:** a request key for several promoted posts paid together, and deleting an account, which still closes its unpaid bookings and payments to Matlao without asking Paystack (TD-83).
+
+### M-211 addendum · 28 December 2026 · When the seller gives a booking up, the seller owes back their share
+
+**Authority:** the owner, on a decision card on 28 December 2026 ("Decide who pays when a seller cancels and the client is refunded"): "The seller owes it back". The card said that Matlao records the seller's share as owed, takes it from later bookings, pauses new bookings above GHS 200 or after 30 days, and gets a switch in case Paystack already takes it from the seller. Migration 0161. Not in use with real money yet.
+
+- **Why.** The split pays the seller their share at once; the refund returns the whole booking fee to the client. Until now nobody asked the seller for that share.
+- **What is owed.** The booking fee minus what Matlao took in the split, once per booking, as `refunded_share` in `booking_seller_ledger`. The entries that undo Matlao's fee and give back earlier debt stay as they were, so in all the seller owes exactly what Matlao is out. Paystack's own charge on the first payment stays with whoever paid it.
+- **When.** The seller declines or cancels, does not answer in time, deletes their account, or staff uphold a no-show. Reading "cancels" this wide is the agent's choice: in each the client is refunded because of the seller, as the booking rules have said since M-133.
+- **Not when** a payment arrives after the time went to someone else. That is nobody's doing, so no share is recorded; Matlao bears it for now, and it is an open question for the owner (TD-24).
+- **Told first.** Before the seller sends a decline or a cancel, the page says what will be owed, the new total, and whether new bookings will pause. A notice follows, and the booking and the balance say it too.
+- **The switch.** Admin › Bookings, `sellerOwesRefunds`, on to start. It counts when Matlao first tries the refund; earlier entries stay, and staff can correct a balance with a reason.
+- **Considered and not chosen:** recording it only after Paystack has finished the refund (days later, when the seller has forgotten and may have closed), and holding seller money back (needs a licence or Paystack's agreement).

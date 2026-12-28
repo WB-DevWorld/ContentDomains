@@ -128,7 +128,7 @@ function Content() {
     </section>
 
     <section className="ap-section"><h2>Owed to Matlao</h2>
-      <p className="ct-muted">Matlao’s new-client fee that a seller’s booking fee didn’t cover. It is taken from the seller’s next bookings automatically, or they pay it from Bookings. A negative amount is credit Matlao owes the seller.</p>
+      <p className="ct-muted">Matlao’s new-client fee that a seller’s booking fee didn’t cover, and the seller’s share of booking fees refunded to clients. It is taken from the seller’s next bookings automatically, or they pay it from Bookings. A negative amount is credit Matlao owes the seller.</p>
       {!view.owing.length ? <p className="ct-muted">No seller owes anything.</p> : <ul className="ap-list">{view.owing.map(o => <li key={o.sellerAccountId}>
         <strong>{o.sellerName}</strong> · {bookingMoney(String(view.settings.currency ?? "GHS"), Math.abs(o.owedMinor))}{o.owedMinor < 0 ? " credit" : " owed"}
         {admin && <OwedAdjust sellerId={o.sellerAccountId} busy={busy} onSave={(amountMinor, note) => run(`/api/admin/bookings/sellers/${encodeURIComponent(o.sellerAccountId)}/owed`, "POST", { amountMinor, note }, "Balance changed.")} />}
@@ -139,6 +139,7 @@ function Content() {
       {!admin ? <p className="ct-muted">Only admins change these.</p> : <>
         <label className="ap-switch"><input type="checkbox" checked={draft.enabled === true} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} /> Bookings on</label>
         <label className="ap-switch"><input type="checkbox" checked={draft.homeMustExceedSalon === true} onChange={e => setDraft({ ...draft, homeMustExceedSalon: e.target.checked })} /> Home service fee must be higher than the salon fee (owner rule)</label>
+        <label className="ap-switch"><input type="checkbox" checked={draft.sellerOwesRefunds === true} onChange={e => setDraft({ ...draft, sellerOwesRefunds: e.target.checked })} /> A seller who declines, cancels, doesn’t answer or doesn’t show owes Matlao their share of the refund (owner rule). Turn it off only if Paystack already takes that share from the seller.</label>
         <div className="ap-grid">
           {FIELDS.map(([key, label, hint]) => <label className="ct-field" key={key}>{label}<input value={String(draft[key] ?? "")} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />{hint && <small className="ap-hint">{hint}</small>}</label>)}
           <label className="ct-field">Who pays Paystack’s charge<select value={String(draft.paystackFeeBearer)} onChange={e => setDraft({ ...draft, paystackFeeBearer: e.target.value })}><option value="subaccount">The seller</option><option value="account">Matlao</option></select></label>
