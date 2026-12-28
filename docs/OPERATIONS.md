@@ -430,20 +430,23 @@ write that they run, and whichever comes first looks for faults:
 | Background work waits | A job has been ready for 20 minutes |
 | A regular payment check, or the hourly erasing of deleted text, fails | From the second time in a row |
 | A payment needs a person, or a shop order or Promote campaign waits for a refund | When one appears, and again when there are more |
-| A booking refund failed, or has waited an hour for the payment provider | The same |
+| A booking refund failed, has waited an hour for the payment provider, or was accepted there 14 days ago and is still not paid out | The same |
+| The other site (matlao.com or staging) does not answer, is not ready, has stopped watching itself, or has a fault that reached nobody | At the fourth look in a row, so after three to four minutes. A release takes less |
 | An address or phone did not take the last message | Through the ones that work |
 
 Each fault is told once, again when it grows and once a day while it lasts, and once when it is
 over. Who is told is set in **Admin › Alerts**: up to five email addresses and a phone topic of
 the free app ntfy. "Send a test" there goes the whole way a real fault goes. A topic works like
-a password. Alerts never hold names, amounts or references. The page also shows what each part
+a password. **While nobody is named** and the server has no webhook, every admin is told at their own
+email address, so a fault is not lost before someone fills in the form. The page says so. Alerts never hold names, amounts or references. The page also shows what each part
 last said. The code is `apps/api/src/alerts/`; the tables are `ops_signals` and `ops_faults`.
 
 The release, backup and file copy scripts report through [scripts/signal.sh](../scripts/signal.sh),
 which writes one row in the database. Those scripts are installed on the server by hand, so
-**install them again once after M-172** (the commands are in the sections on
+install them again when they change (the commands are in the sections on
 [staging](#automatic-staging-deployment-and-nightly-backup-m-038) and in the
-[production runbook](PRODUCTION-RUNBOOK.md)). Until then these three say nothing.
+[production runbook](PRODUCTION-RUNBOOK.md)). The versions of M-172 are on staging since 26 December
+and on matlao.com since 27 December 2026.
 
 `MATLAO_ALERT_WEBHOOK_URL` in the protected environment file is one more channel: an https
 incoming-webhook address (Slack, Mattermost, Discord, or an `ntfy` host). It gets the same
@@ -453,19 +456,25 @@ phone at most 20 of these an hour. Delivery never holds a request and gives up a
 seconds. An address that is not https is ignored (`alert_webhook_ignored`). Keep it out of the
 repository and chat.
 
-**The check from outside.** Matlao cannot tell anyone when its whole server is down.
+**The two sites look at each other.** Matlao cannot tell anyone when its own server is down, so
+staging reads the public `/api/health/ready` and `/api/health/watch` of matlao.com every minute, and
+matlao.com reads staging's (`apps/api/src/alerts/neighbour.ts`). They are on different servers, and
+the one that still runs tells its own people. The addresses are fixed in the code: any other
+`APP_ORIGIN` looks at nobody. An answer of 403 or 429 is told as "something in front of it refuses
+this look", because the site may be up. Not covered: both servers down at once, or a fault at
+Cloudflare that stops both; the check below is for that.
+
+**The check from outside.**
 `.github/workflows/outside-check.yml` runs [scripts/outside-check.mjs](../scripts/outside-check.mjs)
-every 30 minutes. It reads the home page, `/api/health/ready` and `/api/health/watch` of
+is planned every 30 minutes. It reads the home page, `/api/health/ready` and `/api/health/watch` of
 matlao.com and staging, and compares staging with the newest green commit of `main`. A fault it
 sees twice opens one issue, "Matlao needs attention: outside check", assigned to the owner, which
 GitHub mails; the issue closes by itself. With the repository secret `ALERT_PHONE_TOPIC` (an ntfy
 topic) it also rings the phone. **GitHub often starts scheduled runs late or not at all**: in the
-first 12 hours on `main` it ran once instead of about 24 times (26 December 2026). Do not count on
-it to hear about a dead server. GitHub also stops them after 60 days without activity in the repository. Every scheduled run also
-hangs on `main`'s newest commit, where the release scripts from before M-172 count checks; once the
-new ones are installed on both servers, change the schedule to five minutes. RECOMMENDED: let the
-owner's existing monitoring read `https://matlao.com/api/health/ready` every minute (TD-80); that
-waits for the owner's yes.
+first 56 hours on `main` it ran 10 times instead of about 110 (counted on 28 December 2026). Do not
+count on it alone to hear about a dead server. GitHub also stops them after 60 days without activity in the repository. A shorter
+schedule would not help, because GitHub does not keep to this one. The owner's existing monitoring
+could be a third pair of eyes; that is optional now and needs the owner's yes.
 
 `/api/health/watch` answers `ok`, `attention` or `not_watching`, and `unheard: true` when a fault
 has reached nobody for five minutes. `not_watching` also means that the rounds start but break. It says nothing about what is wrong.

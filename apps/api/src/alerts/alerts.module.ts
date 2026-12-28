@@ -6,7 +6,7 @@ import { AuthService, type AccountContext } from '../auth/auth.service.js';
 import { DatabaseService, type SqlClient } from '../database.js';
 import { mailerReady } from '../mailer.js';
 import { alertWebhookUrl } from '../observability.js';
-import { CHANNELS_KEY, loadChannels, parseChannels } from './channels.js';
+import { CHANNELS_KEY, loadChannels, parseChannels, whoIsTold } from './channels.js';
 import { partName, signal, type Signal } from './watch.js';
 
 type Actor = Pick<AccountContext, 'identityId' | 'accountId'>;
@@ -23,16 +23,20 @@ export class AlertsService {
 
   async overview(actor: Actor) {
     await this.requireAdmin(this.db, actor);
-    const [faults, signals, channels] = await Promise.all([
+    const webhook = alertWebhookUrl(this.env.MATLAO_ALERT_WEBHOOK_URL ?? '');
+    const [faults, signals, channels, told] = await Promise.all([
       this.db.query<{ key: string; message: string; opened_at: string; told_at: string | null; closed_at: string | null }>(
         'SELECT key,message,opened_at,told_at,closed_at FROM ops_faults ORDER BY closed_at IS NOT NULL,opened_at DESC LIMIT 50'),
       this.db.query<Signal>("SELECT * FROM ops_signals WHERE name NOT IN('watch','test') ORDER BY name"),
       loadChannels(this.db),
+      whoIsTold(this.db, webhook),
     ]);
     return {
       faults: faults.rows.map((row) => ({ key: row.key, message: row.message, since: row.opened_at, toldAt: row.told_at, overAt: row.closed_at })),
       parts: signals.rows.map((row) => ({ name: row.name, label: partName(row.name), state: row.state, detail: row.detail, heardAt: row.heard_at, okAt: row.ok_at })),
-      channels, emailReady: mailerReady(this.env), webhook: alertWebhookUrl(this.env.MATLAO_ALERT_WEBHOOK_URL ?? '') !== null,
+      channels, emailReady: mailerReady(this.env), webhook: webhook !== null,
+      // How many admins are told at their own address, because nobody is named yet.
+      admins: channels.emails.length || channels.phoneTopic ? 0 : told.emails.length,
     };
   }
 
@@ -53,8 +57,9 @@ export class AlertsService {
   /** Goes the whole way a real failure goes, so it proves the watch and the channels together. */
   async test(actor: Actor) {
     await this.requireAdmin(this.db, actor);
-    const channels = await loadChannels(this.db);
-    if (!channels.emails.length && !channels.phoneTopic && !alertWebhookUrl(this.env.MATLAO_ALERT_WEBHOOK_URL ?? '')) throw new ConflictException('Save an email address or a phone topic first.');
+    const webhook = alertWebhookUrl(this.env.MATLAO_ALERT_WEBHOOK_URL ?? '');
+    const channels = await whoIsTold(this.db, webhook);
+    if (!channels.emails.length && !channels.phoneTopic && !webhook) throw new ConflictException('Save an email address or a phone topic first.');
     await signal(this.db, 'test', 'failed');
     return { started: true };
   }

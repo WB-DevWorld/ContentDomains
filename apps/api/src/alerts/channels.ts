@@ -27,6 +27,19 @@ export async function loadChannels(db: Query): Promise<AlertChannels> {
   return storedChannels((await db.query<{ value: unknown }>('SELECT value FROM platform_settings WHERE key=$1', [CHANNELS_KEY])).rows[0]?.value);
 }
 
+/**
+ * The people a message goes to. While nobody is named and the server has no address of its own, it
+ * goes to the admins' own email addresses: a failure must not wait until someone fills in a form.
+ */
+export async function whoIsTold(db: Query, webhook: string | null = alertWebhookUrl()): Promise<AlertChannels> {
+  const named = await loadChannels(db);
+  if (named.emails.length || named.phoneTopic || webhook) return named;
+  const admins = await db.query<{ email: string }>(`SELECT DISTINCT lower(i.email) AS email FROM staff_roles s
+    JOIN identities i ON i.id=s.identity_id JOIN accounts a ON a.id=i.account_id
+    WHERE s.role='admin' AND a.deactivated_at IS NULL AND i.email IS NOT NULL ORDER BY 1`);
+  return storedChannels({ emails: admins.rows.map((row) => row.email) });
+}
+
 /** What an admin typed, checked. Returns the settings or the sentence to show. */
 export function parseChannels(body: unknown): AlertChannels | string {
   const raw = body && typeof body === 'object' ? body as Record<string, unknown> : {};
@@ -90,7 +103,7 @@ export function alertRelay(db: Query, options: TellOptions & { now?: () => numbe
     count++;
     try {
       // The webhook is told by `Alerts` itself.
-      return (await tell(await loadChannels(db), `${siteName()} needs attention`, message, { ...options, webhook: null })).told > 0;
+      return (await tell(await whoIsTold(db), `${siteName()} needs attention`, message, { ...options, webhook: null })).told > 0;
     } catch { return false; }
   };
 }

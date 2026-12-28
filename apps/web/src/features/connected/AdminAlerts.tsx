@@ -12,7 +12,7 @@ import { Loading, Problem } from "./Shell";
 // who is told when something fails, and a test that goes the same way a real failure goes.
 type Channels = { emails: string[]; phoneTopic: string | null };
 type Fault = { key: string; message: string; since: string; toldAt: string | null; overAt: string | null };
-type Page = { faults: Fault[]; parts: AlertPart[]; channels: Channels; emailReady: boolean; webhook: boolean };
+type Page = { faults: Fault[]; parts: AlertPart[]; channels: Channels; emailReady: boolean; webhook: boolean; admins: number };
 
 // Accra time, as every admin page shows it.
 const when = (value: string) => new Date(value).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Accra" });
@@ -55,6 +55,8 @@ function ChannelsForm({ data, onSaved }: { data: Page; onSaved: () => void }) {
   const [done, setDone] = useState("");
   const dirty = splitEmails(emails).join() !== data.channels.emails.join() || topic.trim() !== (data.channels.phoneTopic ?? "");
   const anyone = data.channels.emails.length > 0 || data.channels.phoneTopic !== null || data.webhook;
+  // Until someone is named, admins are told at their own email address, if this server can send email.
+  const admins = data.emailReady ? data.admins : 0;
   // The test is told by the next check, within about a minute: read the page again then.
   const [testing, setTesting] = useState(false);
   useEffect(() => {
@@ -76,7 +78,9 @@ function ChannelsForm({ data, onSaved }: { data: Page; onSaved: () => void }) {
   const test = () => void run("test", csrfToken => api("/api/admin/alerts/test", { method: "POST", csrfToken }).then(() => setTesting(true)), "The test is on its way. It should arrive within two minutes, and a second message says that it is over.");
   return <section aria-labelledby="alerts-who">
     <h2 id="alerts-who" className="ct-admin-subheading">Who is told</h2>
-    {!anyone && <p role="note"><strong>Nobody is told yet.</strong> Add an email address or a phone.</p>}
+    {!anyone && (admins > 0
+      ? <p role="note"><strong>Nobody is named yet, so {admins === 1 ? "the admin is" : `${admins} admins are`} told by email.</strong> Add a phone to hear within seconds. Once you save someone here, only the people below are told.</p>
+      : <p role="note"><strong>Nobody is told yet.</strong> Add an email address or a phone.</p>)}
     <form onSubmit={save} className="ct-featured-settings">
       <label className="ct-field">Email addresses, one on each line (at most 5)
         <textarea rows={3} value={emails} onChange={event => setEmails(event.target.value)} autoComplete="off" spellCheck={false} aria-describedby={data.emailReady ? undefined : "alerts-mail"} /></label>
@@ -87,7 +91,7 @@ function ChannelsForm({ data, onSaved }: { data: Page; onSaved: () => void }) {
       <div className="ct-actions">
         <button className="ct-button" type="submit" disabled={!!busy || !dirty}>{busy === "save" ? "Saving…" : "Save"}</button>
         {!topic.trim() && <button className="ct-button ct-button-soft" type="button" onClick={() => setTopic(newPhoneTopic())}>Make a phone topic</button>}
-        <button className="ct-button ct-button-soft" type="button" onClick={test} disabled={!!busy || dirty || !anyone || testing}>{busy === "test" ? "Sending…" : "Send a test"}</button>
+        <button className="ct-button ct-button-soft" type="button" onClick={test} disabled={!!busy || dirty || (!anyone && !admins) || testing}>{busy === "test" ? "Sending…" : "Send a test"}</button>
       </div>
       <p className="ct-admin-meta">Saving asks you to confirm it’s you if you haven’t done so recently, and is recorded under your name.{data.webhook ? " This server also tells the address in its own settings." : ""}</p>
       {done && <p role="status">{done}</p>}

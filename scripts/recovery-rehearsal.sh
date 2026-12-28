@@ -9,8 +9,10 @@
 # passwords made on the spot: it never touches another project and needs no secrets.
 # Ends with "RECOVERY REHEARSAL PASS ..." or "RECOVERY REHEARSAL FAIL ...".
 #
+# Then it runs recovery-practice.sh, the owner's command for a real backup, against a made-up store.
+#
 # What it does not prove: that the real backup bucket, the real passphrase and a real server are
-# at hand. That needs the owner's keys; INCIDENT_AND_RECOVERY.md has the steps.
+# at hand. That needs the owner's keys and recovery-practice.sh; INCIDENT_AND_RECOVERY.md has the steps.
 set -euo pipefail
 umask 077
 api_image="${1:?Pass the API image}"; web_image="${2:?Pass the web image}"; accounts="${3:-5000}"
@@ -21,7 +23,8 @@ work="$(mktemp -d)"; result=FAIL; detail="did not finish"
 secret() { openssl rand -hex 24; }
 clean() { compose down -v --timeout 5 </dev/null >/dev/null 2>&1 || true; }
 finish() {
-  clean; docker network rm "$project-proxy" >/dev/null 2>&1 || true; rm -rf -- "$work"
+  clean; docker rm -f -v "$project-store" >/dev/null 2>&1 || true
+  docker network rm "$project-proxy" "$project-store" >/dev/null 2>&1 || true; rm -rf -- "$work"
   printf 'RECOVERY REHEARSAL %s %s\n' "$result" "$detail"
 }
 trap finish EXIT
@@ -99,4 +102,26 @@ fingerprint > "$work/after"
 diff "$work/before" "$work/after" || { detail="the data differs"; exit 1; }
 if MATLAO_BACKUP_PASSPHRASE_FILE="$work/passphrase" bash "$release/scripts/recover.sh" --env-file "$work/env" --project "$project" \
   --override ops/compose.rehearsal.yml --skip-removals "$dump.gpg" >/dev/null 2>&1; then detail="recover.sh ran over a site that was there"; exit 1; fi
+
+echo "6. Practising the command for a real backup (recovery-practice.sh), with a made-up backup store."
+clean
+store_key="$(openssl rand -hex 8)"; store_secret="$(secret)"
+mkdir -p "$work/store/backups/matlao-production"; cp "$dump.gpg" "$dump.gpg.sha256" "$work/store/backups/matlao-production/"
+printf 'x' > "$work/store/backups/matlao-production/matlao-20200101T000000Z.dump.gpg"
+docker network create "$project-store" >/dev/null
+docker run -d --name "$project-store" --network "$project-store" -v "$work/store:/store:ro" rclone/rclone:1.69 \
+  serve s3 --addr :8333 --auth-key "$store_key,$store_secret" /store >/dev/null
+for _ in $(seq 1 20); do docker logs "$project-store" 2>&1 | grep -q 'Starting s3 server' && break; sleep 0.5; done
+practise() { # the backup password
+  printf '%s\n' "http://$project-store:8333" "" backups "$store_key" "$store_secret" "$1" | env MATLAO_PRACTICE_TEST=1 MATLAO_PRACTICE_NETWORK="$project-store" \
+    MATLAO_PRACTICE_RELEASE_DIR="$release" MATLAO_PRACTICE_API_IMAGE="$api_image" MATLAO_PRACTICE_WEB_IMAGE="$web_image" bash "$release/scripts/recovery-practice.sh" 2>&1
+}
+if practise wrong-password > "$work/practice"; then detail="the practice went on with a wrong password"; exit 1; fi
+grep -q 'could not be decrypted' "$work/practice" || { cat "$work/practice"; detail="the practice did not say that the password is wrong"; exit 1; }
+practise "$(cat "$work/passphrase")" > "$work/practice" || { cat "$work/practice"; detail="recovery-practice.sh stopped"; exit 1; }
+grep 'RECOVERY PRACTICE PASS' "$work/practice"
+grep -q "accounts=$accounts posts=$accounts " "$work/practice" || { detail="the practice brought back other data"; exit 1; }
+if grep -qF -e "$store_secret" -e "$(cat "$work/passphrase")" "$work/practice"; then detail="the practice printed a secret"; exit 1; fi
+[ -z "$(docker ps -aq --filter label=com.docker.compose.project=matlao-practice)$(docker volume ls -q --filter name=^matlao-practice_)$(docker network ls -q --filter name=^matlao-practice)" ] \
+  || { detail="the practice left something behind"; exit 1; }
 result=PASS; detail="seconds=$seconds tables=$(wc -l < "$work/after") accounts=$accounts backup_bytes=$(stat -c %s "$dump.gpg")"

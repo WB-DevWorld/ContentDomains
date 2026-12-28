@@ -227,8 +227,22 @@ from the bucket (M-121). Record the elapsed seconds in the tracker.
 
 Rollback: `systemctl disable --now matlao-prod-backup.timer matlao-prod-backup-drill.timer`.
 
-**The second copy of members' files (M-172)** starts once `MATLAO_MEDIA_COPY_S3_*` are set
-([what it does](STORAGE.md#the-second-copy-of-members-files)):
+**The second copy of members' files (M-172)** ([what it does](STORAGE.md#the-second-copy-of-members-files)) — **OWNER YES**
+
+The owner makes one private bucket at another provider than the original (chosen on 25 December
+2026: Cloudflare R2), with a key that can read and write objects in that bucket only, and keeps the
+five values in their password manager: address, region (`auto` at R2), bucket name, key id and secret
+key. At R2 the first 10 GB are free and more costs $0.0185 per GB a month (read on 25 December 2026).
+Then, as root on the server, from the folder of the running release (`src-<first 7 of the commit>`):
+
+```bash
+bash scripts/media-copy-setup.sh
+```
+
+It asks for the five values without showing the secret, so they never pass through a chat. It writes
+the settings, makes the first copy, installs the nightly job and ends with `SECOND COPY ON`. If the
+key or the first copy fails, it puts the settings file back. It restarts nothing. By hand, once
+`MATLAO_MEDIA_COPY_S3_*` are set, the same steps are:
 
 ```bash
 install -m 0750 scripts/media-copy.sh /usr/local/sbin/matlao-media-copy

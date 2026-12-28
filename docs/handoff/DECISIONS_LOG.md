@@ -2516,3 +2516,14 @@ The owner asked for everything that does not need them to be finished. These are
 - **Prices, what was wrong.** Three fields removed every comma: the price of a member's service or product, the promotion budgets and the floor price of an ad place. "12,50" became 1,250. The wallet already refused it.
 - **Decision.** All three use `typedMinor`. A comma may only separate thousands. Anything else is refused with an example, beside the field for members and at the top of the page for staff; Matlao does not guess what was meant. In a member's price a space follows the same rule ("1 250" is right, "12 50" is refused). An ad floor now takes two decimals at most, as the page shows it.
 - **Not in it:** prices saved wrongly before this are not searched for or changed.
+
+### M-172 addendum · 28 December 2026 · Ready for the January launch: the sites watch each other
+
+**Authority:** the owner's launch mandate of 28 December 2026 (build what the January launch needs and bring only what needs the owner). How is the agent's choice and open to change.
+
+- **matlao.com and staging look at each other every minute** and tell their own people when the other is down. GitHub started the check from outside 10 times in 56 hours instead of about 110, so it cannot be the only one. No new service, key or cost. Alternatives: the owner's monitoring server (possible later, needs a yes there) and a paid uptime service (not needed). Told at the fourth look in a row, so that a release is not a fault. A fault of the other site is never "unheard" here, because two sites with nobody named would keep each other's fault open for ever.
+- **While nobody is named, the admins are told at their own email address.** Since 25 December nobody had been named, so every fault would have gone unheard. Naming anyone replaces this.
+- **Refunds:** a booking refund that Paystack accepted 14 days ago and has not paid out is told; Paystack may take ten working days. Practice orders in the shop no longer count as refunds that wait.
+- **The recovery practice is one command** on a rented server that is deleted afterwards. The copy holds members' real data, so it has no way out to the internet, no worker and no service keys, and is wiped at the end. It uses the key and password from the owner's password manager on purpose: whether they are there is part of the test. A real backup never goes to a public GitHub runner.
+- **The second file copy is one command** that asks for the bucket's key on the server itself. RECOMMENDED: only for matlao.com, because staging holds test data.
+- **Evidence.** `apps/api/test/alerts.test.ts`, `scripts/test/operations.test.mjs`, and the whole rehearsal with real containers on one computer. Nothing was run on a server.
