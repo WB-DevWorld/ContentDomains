@@ -68,10 +68,10 @@ export class BillingController {
   @HttpCode(200)
   medusaWebhook(@Req() request: Request & { rawBody?: Buffer }) { return this.billing.medusaWebhook(request.rawBody ?? (Buffer.isBuffer(request.body) ? request.body : undefined), request.headers); }
 
-  /** Paystack sends the member back here after a plan payment through Medusa (M-150). Like Paystack's own return, it proves nothing. */
+  /** Paystack sends the member back here after a plan payment or wallet top-up through Medusa (M-150). Like Paystack's own return, it proves nothing. */
   @Get('billing/medusa/return')
   async medusaReturn(@Query('reference') reference: unknown, @Query('trxref') trxref: unknown, @Res() res: Response) {
-    res.redirect(303, this.billing.returnUrl(await this.billing.medusaReturn(typeof reference === 'string' ? reference : trxref)));
+    res.redirect(303, await this.billing.medusaReturnUrl(typeof reference === 'string' ? reference : trxref));
   }
 
   @Get('admin/billing')

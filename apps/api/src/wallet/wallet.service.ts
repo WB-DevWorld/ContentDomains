@@ -4,17 +4,19 @@ import { DatabaseService, type SqlClient } from '../database.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
 import type { ActingAccount } from '../content/content.service.js';
 import type { BillingService } from '../billing/billing.service.js';
+import { MedusaPlansClient, MedusaPlansUnavailable, WALLET_PAYMENT, medusaPlansConfig, paymentModeFits, walletThroughMedusa, type PlanPayment } from '../billing/medusa-plans.js';
+import { logEvent } from '../observability.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder } from '../billing/woocommerce.js';
-import { PaystackClient, PaystackUnavailable, billingProvider, isPaystackReference, paystackConfig, type PaystackTransaction } from '../billing/paystack.js';
+import { PaystackClient, PaystackUnavailable, billingProvider, isPaystackCheckoutUrl, isPaystackReference, paystackConfig, type PaystackTransaction } from '../billing/paystack.js';
 import { formatMinor, loadWalletSettings, parseWalletSettings, walletBalance, walletCredit, type WalletSettings } from './wallet-ledger.js';
 import { requireDuty } from '../auth/staff-duties.js';
 import { refuseOwnCase } from '../admin/admin.policy.js';
 
-// Matlao wallet (M-100). Members top up through WooCommerce, or Paystack's hosted page when
-// MATLAO_BILLING_PROVIDER=paystack (M-119, M-142; test money also with medusa, M-150), or a labelled simulated payment on staging
-// (M-056), and spend the balance on plans, Promote and Matlao Ads. Nothing is withdrawn or
+// Matlao wallet (M-100). Members top up through CETECH's Medusa when MATLAO_WALLET_TOPUPS is set
+// (M-150), through WooCommerce, through Paystack's hosted page when MATLAO_BILLING_PROVIDER=paystack
+// (M-119, M-142; test money also with medusa), or by a labelled simulated payment on staging (M-056), and spend the balance on plans, Promote and Matlao Ads. Nothing is withdrawn or
 // refunded. A top-up becomes credit only after Matlao has read the WooCommerce order back as
-// paid, or verified the Paystack transaction itself with a matching amount and currency; a
+// paid, or verified the Medusa payment or Paystack transaction itself with a matching amount and currency; a
 // frontend success or an unverified webhook body is never proof of payment.
 
 /** Paystack reference of a top-up: derived from its id, so no extra column is needed. */
@@ -22,11 +24,17 @@ export const WALLET_REFERENCE_PREFIX = 'mtl-wallet-';
 export const WALLET_CALLBACK_PATH = '/api/wallet/paystack/callback';
 /** A Paystack top-up nobody paid is closed after this long (Paystack pages expire well before). */
 const PAYSTACK_ABANDON_MS = 24 * 60 * 60 * 1000;
+/** After this many payments in a row without an answer, Medusa is down: leave the rest for later. */
+const MEDUSA_GIVE_UP = 3;
+const CONFIRMING = 'We are confirming your earlier top-up. Please do not pay again. Your balance updates within a few minutes.';
+/** Paystack has the money, but the order is not finished: the payment page is gone, the top-up still waits. */
+const isConfirming = (row: TopUpRow) => row.provider === 'medusa' && row.status === 'awaiting_payment' && !row.payment_url;
 
 type TopUpRow = {
   id: string; account_id: string; amount_minor: string | number; currency: string; status: 'open' | 'awaiting_payment' | 'paid' | 'void' | 'needs_review';
   simulated: boolean; woo_order_id: string | number | null; payment_url: string | null; payment_method: string | null; note: string | null;
   paid_at: Date | string | null; created_at: Date | string;
+  provider?: 'medusa' | null; payment_reference?: string | null; medusa_display_id?: string | number | null;
 };
 type EntryRow = { id: string; kind: string; amount_minor: string | number; currency: string; reference_type: string; reference_id: string; simulated: boolean; note: string | null; created_at: Date | string };
 
@@ -71,6 +79,7 @@ export class WalletService {
     this.now = options?.now ?? Date.now;
     billing?.onOtherOrder((orderId) => this.reconcileWooOrder(orderId));
     billing?.onPaystackReference((reference) => this.paystackReference(reference));
+    billing?.onMedusaPayment({ message: (id) => this.medusaMessage(id), returned: (reference) => this.medusaReturned(reference) });
   }
 
   private mode() { return billingMode(this.env); }
@@ -78,8 +87,8 @@ export class WalletService {
   private simulated() { return this.mode() === 'simulate' && !this.woo(); }
   /**
    * Paystack for new top-ups: when it is the chosen provider and its keys fit the mode. While plans go through
-   * Medusa (M-150) it still takes test money, so Promote and Ads can be tried on staging. Real top-ups by this
-   * key stay closed until the owner has decided how they are paid.
+   * Medusa (M-150) it still takes test money, so Promote and Ads can be tried on staging. Real top-ups then
+   * go through Medusa, never by this key.
    */
   private paystack(): PaystackClient | null {
     const provider = billingProvider(this.env);
@@ -92,6 +101,11 @@ export class WalletService {
     const config = paystackConfig(this.env);
     return config ? new PaystackClient(config, this.fetcher) : null;
   }
+  /** Medusa, for new top-ups and for checking those already started. */
+  private medusa(): MedusaPlansClient | null {
+    const config = medusaPlansConfig(this.env);
+    return config ? new MedusaPlansClient(config, this.fetcher) : null;
+  }
   private origin() { try { return new URL(this.env.APP_ORIGIN ?? '').origin; } catch { return ''; } }
   private environment() { try { return new URL(this.env.APP_ORIGIN ?? '').host || 'unknown'; } catch { return 'unknown'; } }
 
@@ -100,6 +114,8 @@ export class WalletService {
     if (!settings.enabled) return 'The wallet is paused by an admin.';
     if (this.simulated()) return null;
     if (this.mode() === 'off') return 'Top-ups need payments, which are not switched on for this server yet.';
+    const medusa = walletThroughMedusa(this.env);
+    if (medusa !== 'off') return medusa === 'open' ? null : 'Top-ups are not open yet.';
     if (this.paystack()) return null;
     if (!this.woo()) return 'The payment service is not connected yet.';
     return null;
@@ -137,7 +153,7 @@ export class WalletService {
 
   private topUpView(row: TopUpRow) {
     return { id: row.id, amountMinor: Number(row.amount_minor), currency: row.currency, status: row.status, simulated: row.simulated,
-      paymentUrl: row.status === 'awaiting_payment' ? row.payment_url : null, note: row.note, createdAt: iso(row.created_at), paidAt: iso(row.paid_at) };
+      paymentUrl: row.status === 'awaiting_payment' ? row.payment_url : null, confirming: isConfirming(row), note: row.note, createdAt: iso(row.created_at), paidAt: iso(row.paid_at) };
   }
 
   /** Starts a top-up. The member must accept the wallet rules (no withdrawal, no refund). */
@@ -152,6 +168,7 @@ export class WalletService {
       throw new BadRequestException(`Top up between ${settings.currency} ${formatMinor(settings.minimumTopUpMinor)} and ${settings.currency} ${formatMinor(settings.maximumTopUpMinor)}.`);
     }
     const simulated = this.simulated();
+    if (await this.role(this.db, account) === 'owner') await this.settleMedusaFirst(account.accountId);
     const prepared = await this.db.transaction(async (client) => {
       const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,display_name FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
       if (!acc.rows[0]) throw new NotFoundException('Account not found.');
@@ -175,6 +192,7 @@ export class WalletService {
       return { id, stale: stale.rows, name: acc.rows[0].display_name, email: email.rows[0]?.email ?? null };
     });
     if (simulated) return this.topUpOf(account, prepared.id);
+    if (walletThroughMedusa(this.env) === 'open') return this.startMedusa(account, prepared, amount, settings.currency);
     const paystack = this.paystack();
     if (paystack) return this.startPaystack(account, paystack, prepared, amount, settings.currency);
     const woo = this.woo()!;
@@ -220,6 +238,7 @@ export class WalletService {
     const found = await this.db.query<TopUpRow>('SELECT * FROM wallet_topups WHERE id=$1 AND account_id=$2', [id, account.accountId]);
     if (!found.rows[0]) throw new NotFoundException('Top-up not found.');
     if (found.rows[0].status === 'awaiting_payment' && found.rows[0].woo_order_id) await this.reconcileWooOrder(Number(found.rows[0].woo_order_id)).catch(() => undefined);
+    else if (found.rows[0].provider === 'medusa') { if (['awaiting_payment', 'void'].includes(found.rows[0].status)) await this.reconcileMedusa(found.rows[0]).catch(() => undefined); }
     else if (isPaystackTopUp(found.rows[0])) await this.reconcilePaystack(found.rows[0]).catch(() => undefined);
     const fresh = await this.db.query<TopUpRow>('SELECT * FROM wallet_topups WHERE id=$1', [id]);
     return this.topUpView(fresh.rows[0]);
@@ -240,6 +259,7 @@ export class WalletService {
 
   async cancelTopUp(account: ActingAccount, idValue: unknown) {
     const id = uuid(idValue, 'Top-up');
+    await this.settleMedusaFirst(account.accountId, id);
     const found = await this.db.query<TopUpRow>("UPDATE wallet_topups SET status='void',note='Cancelled by the member.',updated_at=now() WHERE id=$1 AND account_id=$2 AND status IN ('open','awaiting_payment') RETURNING *", [id, account.accountId]);
     const row = found.rows[0];
     if (!row) throw new ConflictException('This top-up can no longer be cancelled.');
@@ -357,15 +377,186 @@ export class WalletService {
     });
   }
 
+  // ---------- Medusa (M-150) ----------
+
+  /** Asks Medusa to take the top-up's exact amount and returns Paystack's page for it. */
+  private async startMedusa(account: ActingAccount, prepared: { id: string; name: string; stale: { woo_order_id: string | null }[]; email: string | null }, amount: number, currency: string) {
+    const medusa = this.medusa()!;
+    const close = (note: string) => this.db.query("UPDATE wallet_topups SET status='void',note=$2,updated_at=now() WHERE id=$1 AND status='open'", [prepared.id, note]);
+    if (!prepared.email) {
+      await close('No email address for the payment receipt.');
+      throw new ConflictException('Paying by card or Mobile Money needs an email address for your receipt. Add one to your AccessLobby account, then try again.');
+    }
+    const woo = this.woo();
+    for (const old of prepared.stale) if (old.woo_order_id && woo) await woo.cancelOrder(Number(old.woo_order_id)).catch(() => undefined);
+    await this.db.query("UPDATE wallet_topups SET provider='medusa' WHERE id=$1", [prepared.id]);
+    const ask = { invoiceId: prepared.id, ...WALLET_PAYMENT, amountMinor: amount, currency, email: prepared.email, name: prepared.name };
+    let started: PlanPayment;
+    try {
+      // Asking twice for one top-up is safe: Medusa answers with the payment it already has.
+      started = await medusa.start(ask).catch((error) => { if (error instanceof MedusaPlansUnavailable) return medusa.start(ask); throw error; });
+      if (started.status !== 'awaiting_payment' || started.amountMinor !== amount || started.currency !== currency || !isPaystackReference(started.reference)) throw new Error('Medusa answered with another payment.');
+      if (!paymentModeFits(started.paymentMode, medusa.mode)) throw new Error(`Medusa's payment is ${started.paymentMode ?? 'of unknown mode'}, but Matlao is in ${medusa.mode} mode.`);
+      if (!isPaystackCheckoutUrl(started.paymentUrl)) throw new Error('Medusa sent an unexpected checkout address.');
+    } catch (error) {
+      // The member never saw a payment page, so nothing can have been charged.
+      logEvent({ level: 'error', event: 'medusa_wallet_payment_not_started', topUp: prepared.id, reason: (error as Error).message });
+      await close('The payment service could not start the payment.');
+      throw new ServiceUnavailableException('The payment service did not answer. Nothing was charged. Please try again shortly.');
+    }
+    // Kept even when a second tap has replaced this top-up, so its payment can still be recognised.
+    await this.db.query('UPDATE wallet_topups SET payment_reference=$2,payment_url=$3,updated_at=now() WHERE id=$1', [prepared.id, started.reference, started.paymentUrl]);
+    const moved = await this.db.query("UPDATE wallet_topups SET status='awaiting_payment',updated_at=now() WHERE id=$1 AND status='open' RETURNING id", [prepared.id]);
+    if (!moved.rows[0]) throw new ConflictException('A newer top-up replaced this one.');
+    const fresh = await this.db.query<TopUpRow>('SELECT * FROM wallet_topups WHERE id=$1 AND account_id=$2', [prepared.id, account.accountId]);
+    return this.topUpView(fresh.rows[0]);
+  }
+
+  /** Before a waiting top-up is cancelled or replaced, asks whether it was just paid, so nobody pays twice. */
+  private async settleMedusaFirst(accountId: string, id: string | null = null) {
+    const row = (await this.db.query<TopUpRow>("SELECT * FROM wallet_topups WHERE account_id=$1 AND ($2::uuid IS NULL OR id=$2::uuid) AND provider='medusa' AND status='awaiting_payment'", [accountId, id])).rows[0];
+    if (!row) return;
+    const outcome = await this.reconcileMedusa(row);
+    const now = (await this.db.query<TopUpRow>('SELECT * FROM wallet_topups WHERE id=$1', [row.id])).rows[0];
+    if (isConfirming(now)) throw new ConflictException(CONFIRMING);
+    if (now.status === 'paid') throw new ConflictException('Your earlier top-up has arrived and is in your wallet. Refresh this page before adding more.');
+    if (now.status === 'needs_review') throw new ConflictException('Your earlier top-up is being checked by Matlao staff. Please do not pay for it again.');
+    // Not knowing is not the same as unpaid.
+    if (outcome === 'unavailable' || outcome === 'not_connected') throw new ServiceUnavailableException('We cannot check your earlier top-up right now, so nothing was changed. If you have paid, please do not pay again. Try again in a few minutes.');
+  }
+
+  /** Reads a top-up back from Medusa and credits it once, only when the exact amount was paid. */
+  private async reconcileMedusa(row: TopUpRow): Promise<string> {
+    const outcome = await this.readMedusa(row);
+    if (outcome === 'unavailable' || outcome === 'not_connected' || outcome === 'confirming') {
+      // A closed one counts only when Paystack has its money: an outage says nothing about it.
+      await this.db.query("UPDATE wallet_topups SET provider_unsettled_since=now() WHERE id=$1 AND (status='awaiting_payment' OR (status='void' AND $2)) AND provider_unsettled_since IS NULL", [row.id, outcome === 'confirming']);
+    } else {
+      await this.db.query("UPDATE wallet_topups SET provider_unsettled_since=NULL WHERE id=$1 AND status='awaiting_payment' AND payment_url IS NOT NULL AND provider_unsettled_since IS NOT NULL", [row.id]);
+    }
+    return outcome;
+  }
+
+  private async readMedusa(row: TopUpRow): Promise<string> {
+    const medusa = this.medusa();
+    if (!medusa) return 'not_connected';
+    let payment: PlanPayment | null;
+    try { payment = await medusa.check(row.id); } catch (error) {
+      if (error instanceof MedusaPlansUnavailable) return 'unavailable';
+      throw error;
+    }
+    if (!payment) return 'not_found';
+    if (payment.order) await this.db.query('UPDATE wallet_topups SET medusa_order_id=$2,medusa_display_id=$3 WHERE id=$1 AND medusa_order_id IS DISTINCT FROM $2', [row.id, payment.order.id, payment.order.displayId]);
+    const { status, refundedMinor, currency, capturedMinor, amountMinor: asked, paymentMode } = payment;
+    return this.db.transaction(async (client) => {
+      const current = (await client.query<TopUpRow>('SELECT * FROM wallet_topups WHERE id=$1 FOR UPDATE', [row.id])).rows[0];
+      if (!current || current.status === 'needs_review') return 'already_handled';
+      const credited = current.status === 'paid';
+      const review = async (note: string) => {
+        await client.query("UPDATE wallet_topups SET status='needs_review',paid_at=coalesce(paid_at,now()),note=$2,updated_at=now() WHERE id=$1", [row.id, note]);
+        return 'needs_review';
+      };
+      switch (status) {
+        case 'awaiting_payment': return status;
+        case 'confirming':
+          // Paystack has the money: take the payment link away so nobody pays again.
+          await client.query("UPDATE wallet_topups SET payment_url=NULL WHERE id=$1 AND status='awaiting_payment'", [row.id]);
+          return status;
+        case 'refused': return review('Paystack charged another amount or currency than the top-up. Medusa made no order. Refund it in Paystack.');
+        // Medusa says cancelled only when nothing was refunded, so the member's money may still be with Paystack.
+        case 'cancelled': return review(credited ? 'The Medusa order was cancelled after the wallet was credited. Review the balance.'
+          : 'The Medusa order was cancelled without a refund. Nothing was added to the wallet. Check in Paystack whether the money must go back.');
+        case 'refunded': case 'partially_refunded': {
+          const what = `Refunded in Medusa (${currency} ${formatMinor(refundedMinor)})`;
+          if (credited) return review(`${what} after the wallet was credited. Review the balance.`);
+          if (status === 'partially_refunded') return review(`${what} before the wallet was credited. Credit the rest by hand.`);
+          // Never credited and the money is back: nothing is left to do.
+          await client.query("UPDATE wallet_topups SET status='void',note=$2,updated_at=now() WHERE id=$1 AND status<>'void'", [row.id, `${what}. Nothing was added to the wallet.`]);
+          return status;
+        }
+        case 'paid':
+          // A credit already given is questioned only when it was clearly test money on a live server.
+          if (credited) return medusa.mode === 'live' && paymentMode === 'test' ? review('This was a test payment, but the wallet was credited. Review the balance.') : 'already_handled';
+          if (!paymentModeFits(paymentMode, medusa.mode)) {
+            return review(paymentMode === 'test' ? 'This was a test payment, so no real money arrived. Nothing was added to the wallet.'
+              : paymentMode === 'live' ? 'This was real money, but Matlao is in test mode. Refund it in Medusa.'
+                : 'Medusa cannot say whether this was real money. Check it in Paystack before crediting or refunding it.');
+          }
+          if (asked !== Number(current.amount_minor) || capturedMinor !== Number(current.amount_minor) || currency !== current.currency) {
+            return review(`Medusa took ${currency} ${formatMinor(capturedMinor)}, which does not match the top-up. Refund or settle it in Medusa.`);
+          }
+          if (current.status === 'void') return review('Paid after it was replaced or cancelled. Credit it by hand.');
+          await this.applyTopUp(client, current, 'Paystack (Medusa)');
+          return 'paid';
+      }
+    });
+  }
+
+  /** Medusa's signed message named this id. Null when it is not a top-up. */
+  private async medusaMessage(id: string): Promise<string | null> {
+    const row = (await this.db.query<TopUpRow>("SELECT * FROM wallet_topups WHERE id=$1 AND provider='medusa'", [id])).rows[0];
+    return row ? this.reconcileMedusa(row) : null;
+  }
+
+  /** Paystack sent the member back after a Medusa top-up. Null when the reference is not a top-up's. */
+  private async medusaReturned(reference: string): Promise<string | null> {
+    const row = (await this.db.query<TopUpRow>("SELECT * FROM wallet_topups WHERE payment_reference=$1 AND provider='medusa'", [reference])).rows[0];
+    if (!row) return null;
+    if (row.status === 'awaiting_payment' || row.status === 'void') await this.reconcileMedusa(row).catch(() => 'unavailable');
+    // The member is told what the top-up says now, not what this one check did.
+    return this.returnUrl((await this.db.query<{ status: string }>('SELECT status FROM wallet_topups WHERE id=$1', [row.id])).rows[0].status);
+  }
+
+  /** Worker: reads back waiting top-ups, hands ones without a final answer for a day to staff, and rechecks closed and paid ones. */
+  private async tickMedusa(limit: number) {
+    const waiting = await this.db.query<TopUpRow>("SELECT * FROM wallet_topups WHERE provider='medusa' AND status='awaiting_payment' AND updated_at < now() - interval '2 minutes' ORDER BY updated_at LIMIT $1", [limit]);
+    let reconciled = 0;
+    let failures = 0;
+    for (const row of waiting.rows) {
+      if (failures >= MEDUSA_GIVE_UP) break;
+      const outcome = await this.reconcileMedusa(row).catch(() => 'error');
+      failures = outcome === 'unavailable' ? failures + 1 : 0;
+      if (outcome === 'paid') { reconciled++; continue; }
+      const flagged = await this.db.query(
+        `UPDATE wallet_topups SET status='needs_review',updated_at=now(),
+           note=CASE WHEN payment_url IS NULL THEN 'Paystack has the money, but Medusa has not finished the order for a day. Check it in Medusa and Paystack.'
+             ELSE 'Medusa has not been able to say for a day whether this was paid. Check it in Paystack.' END
+         WHERE id=$1 AND status='awaiting_payment' AND provider_unsettled_since < now() - interval '24 hours' RETURNING id`, [row.id]);
+      if (flagged.rows[0]) continue;
+      if ((outcome === 'awaiting_payment' || outcome === 'not_found') && this.now() - new Date(row.created_at).getTime() > PAYSTACK_ABANDON_MS) {
+        // The page cannot be cancelled. If it is paid later, the recheck below finds it.
+        await this.db.query("UPDATE wallet_topups SET status='void',note='Not paid within a day. Nothing was charged.',updated_at=now() WHERE id=$1 AND status='awaiting_payment' AND payment_url IS NOT NULL", [row.id]);
+      } else await this.db.query('UPDATE wallet_topups SET updated_at=now() WHERE id=$1', [row.id]);
+    }
+    if (!this.medusa() || failures >= MEDUSA_GIVE_UP) return reconciled;
+    // A lost message must not lose money: for 30 days, look for a late payment or a refund.
+    const due = await this.db.query<TopUpRow>(
+      `SELECT * FROM wallet_topups WHERE provider='medusa' AND status IN ('paid','void') AND payment_reference IS NOT NULL AND created_at > now() - interval '30 days'
+         AND updated_at < now() - interval '10 minutes' AND (provider_checked_at IS NULL OR provider_checked_at < now() - interval '6 hours')
+       ORDER BY provider_checked_at NULLS FIRST LIMIT $1`, [limit]);
+    for (const row of due.rows) {
+      const outcome = await this.reconcileMedusa(row).catch(() => 'error');
+      failures = outcome === 'unavailable' ? failures + 1 : 0;
+      await this.db.query('UPDATE wallet_topups SET provider_checked_at=now() WHERE id=$1', [row.id]);
+      if (outcome === 'confirming') {
+        await this.db.query(`UPDATE wallet_topups SET status='needs_review',paid_at=coalesce(paid_at,now()),updated_at=now(),
+            note='Paid after it was closed, but Medusa has not finished the order for a day. Check it in Medusa and Paystack.'
+          WHERE id=$1 AND status='void' AND provider_unsettled_since < now() - interval '24 hours'`, [row.id]);
+      }
+      if (failures >= MEDUSA_GIVE_UP) break;
+    }
+    return reconciled;
+  }
+
   private async needsReview(id: string, note: string) {
     await this.db.query("UPDATE wallet_topups SET status='needs_review',note=$2,updated_at=now() WHERE id=$1 AND status<>'needs_review'", [id, note]);
     return 'needs_review';
   }
 
-  /** Worker: reads back top-ups still waiting on WooCommerce. */
+  /** Worker: reads back top-ups still waiting on Paystack, Medusa or WooCommerce. */
   async tick(limit = 20) {
-    const fromPaystack = await this.tickPaystack(limit);
-    if (!this.woo()) return { reconciled: fromPaystack };
+    const others = await this.tickPaystack(limit) + await this.tickMedusa(limit);
+    if (!this.woo()) return { reconciled: others };
     const waiting = await this.db.query<{ woo_order_id: string }>("SELECT woo_order_id FROM wallet_topups WHERE status='awaiting_payment' AND woo_order_id IS NOT NULL AND updated_at < now() - interval '2 minutes' ORDER BY updated_at LIMIT $1", [limit]);
     let reconciled = 0;
     for (const row of waiting.rows) {
@@ -373,7 +564,7 @@ export class WalletService {
       if (outcome === 'paid') reconciled++;
       else await this.db.query('UPDATE wallet_topups SET updated_at=now() WHERE woo_order_id=$1', [Number(row.woo_order_id)]);
     }
-    return { reconciled: reconciled + fromPaystack };
+    return { reconciled: reconciled + others };
   }
 
   /** Worker: verifies Paystack top-ups still waiting, and closes ones nobody paid after a day. */
@@ -418,7 +609,7 @@ export class WalletService {
       topUp: { reason: this.topUpClosed(settings), simulated: this.simulated(), mode: this.mode() },
       totals: totals.rows.map((row) => ({ currency: row.currency, simulated: row.simulated, accounts: Number(row.accounts), balanceMinor: Number(row.balance), toppedUpMinor: Number(row.topped_up), spentMinor: Number(row.spent), otherMinor: Number(row.credited) })),
       recent: recent.rows.map((row) => ({ id: row.id, account: { id: row.account_id, displayName: row.display_name }, kind: row.kind, label: ENTRY_LABEL[row.kind] ?? row.kind, amountMinor: Number(row.amount_minor), currency: row.currency, simulated: row.simulated, note: row.note, createdAt: iso(row.created_at) })),
-      review: review.rows.map((row) => ({ ...this.topUpView(row), account: { id: row.account_id, displayName: row.display_name }, wooOrderId: row.woo_order_id === null ? null : Number(row.woo_order_id) })),
+      review: review.rows.map((row) => ({ ...this.topUpView(row), account: { id: row.account_id, displayName: row.display_name }, wooOrderId: row.woo_order_id === null ? null : Number(row.woo_order_id), medusaOrder: row.medusa_display_id == null ? null : Number(row.medusa_display_id) })),
     };
   }
 
@@ -466,7 +657,7 @@ export class WalletService {
 }
 
 /** A top-up paid through Paystack: started there (marked before payment) and not a WooCommerce order. */
-function isPaystackTopUp(row: TopUpRow) { return row.payment_method !== null && /paystack/i.test(row.payment_method) && row.woo_order_id === null && !row.simulated; }
+function isPaystackTopUp(row: TopUpRow) { return row.provider !== 'medusa' && row.payment_method !== null && /paystack/i.test(row.payment_method) && row.woo_order_id === null && !row.simulated; }
 
 async function audit(client: Pick<SqlClient, 'query'>, actor: string | null, accountId: string, action: string, resourceId: string | null, metadata: unknown) {
   await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',

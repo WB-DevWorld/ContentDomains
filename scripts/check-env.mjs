@@ -92,6 +92,14 @@ function checkProduction(){
   if(set('MATLAO_PLANS_MEDUSA_URL')){try{const u=new URL(env.MATLAO_PLANS_MEDUSA_URL);if(u.protocol!=='https:')throw 0;if(/staging/i.test(u.hostname))problems.push('MATLAO_PLANS_MEDUSA_URL points at staging');}catch{problems.push('MATLAO_PLANS_MEDUSA_URL must be an https URL');}}
   if(set('MATLAO_PLANS_SECRET')&&env.MATLAO_PLANS_SECRET.length<32)problems.push('MATLAO_PLANS_SECRET must be at least 32 characters');
  }
+ // Wallet top-ups through Medusa (M-150): real money only, and only once the owner has opened them.
+ const topUps=env.MATLAO_WALLET_TOPUPS||'';
+ if(topUps&&topUps!=='live')problems.push('MATLAO_WALLET_TOPUPS must be empty or live in production');
+ if(topUps==='live'){
+  if(mode!=='live')problems.push('MATLAO_WALLET_TOPUPS=live needs MATLAO_BILLING_MODE=live');
+  need('MATLAO_PLANS_MEDUSA_URL');need('MATLAO_PLANS_SECRET');
+  console.warn("Note: wallet top-ups take real money. This needs the wallet's legal check and the owner's yes.");
+ }
  // Mail (M-104, M-120): SMTP, or Forward Email's HTTPS API where mail ports are blocked.
  if(!set('MATLAO_SMTP_URL')&&!set('FORWARDEMAIL_API_TOKEN'))problems.push('MATLAO_SMTP_URL is missing (or set FORWARDEMAIL_API_TOKEN)');
  if(set('MATLAO_SMTP_URL')){try{if(!['smtp:','smtps:'].includes(new URL(env.MATLAO_SMTP_URL).protocol))throw 0;}catch{problems.push('MATLAO_SMTP_URL must be an smtp:// or smtps:// address');}}

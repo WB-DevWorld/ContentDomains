@@ -84,6 +84,7 @@ Every setting the app or its Compose files read, with the note beside it in [.en
 | `MATLAO_TRANSCRIBE_LANGUAGE` | Voice notes to text: provider, spoken language (empty lets the provider detect it). | [openai.ts](../../apps/api/src/enrichment/openai.ts), [compose.yml](../../ops/compose.yml) |
 | `MATLAO_TRANSCRIBE_MODEL` | Optional overrides; empty uses the defaults in apps/api/src/enrichment/. | [openai.ts](../../apps/api/src/enrichment/openai.ts), [compose.yml](../../ops/compose.yml) |
 | `MATLAO_TRANSCRIBE_PROVIDER` | Voice notes to text: provider, spoken language (empty lets the provider detect it). | [enrichment.ts](../../apps/api/src/enrichment/enrichment.ts), [compose.yml](../../ops/compose.yml) |
+| `MATLAO_WALLET_TOPUPS` | Wallet top-ups through the same Medusa connection (M-150): test or live, equal to MATLAO_BILLING_MODE. Empty keeps the older routes. live only after the legal check of the wallet and the owner's yes. | [medusa-plans.ts](../../apps/api/src/billing/medusa-plans.ts), [compose.yml](../../ops/compose.yml) |
 | `MATLAO_WEB_IMAGE` | The images to run, as image@sha256 references. The deploy scripts set the first two. | [compose.yml](../../ops/compose.yml) |
 | `MATLAO_WWW_HOST` | The addresses the production proxy answers on (ops/compose.production.yml). | [compose.production.yml](../../ops/compose.production.yml) |
 | `MEDIA_STORAGE_QUOTA_BYTES` | Optional server-wide storage ceiling; plan storage is set in Admin > Plans (M-052). | [media.ts](../../apps/api/src/media.ts), [compose.yml](../../ops/compose.yml) |
