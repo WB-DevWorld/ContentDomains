@@ -7,6 +7,7 @@ const browserName = process.env.MATLAO_JOURNEYS_BROWSER === 'webkit' ? 'webkit' 
 // The journeys Matlao must never break (M-176); README.md lists them.
 export default defineConfig({
   testDir: '.',
+  testIgnore: 'staging/**', // Needs real accounts; it has a config of its own.
   outputDir: '../../test-results',
   fullyParallel: true,
   workers: 3,

@@ -50,6 +50,10 @@ Add a name to run one, such as `pnpm test:journeys --trace off book`. After chan
 
 Safari, and every browser on an iPhone, runs WebKit. The workflow [Safari journeys](../../.github/workflows/safari-journeys.yml) runs the same journeys in it when a journey changes, each Monday and by hand. It is not a required check. On your computer, install it with `playwright install webkit` and set `MATLAO_JOURNEYS_BROWSER=webkit`. WebKit has no pretend microphone, so the `recording` journey is left out there. WebKit on Linux is close to Safari but is not an iPhone: microphone, keyboard and installing still need a real one.
 
+## On staging, signed in
+
+[staging/](staging/signed-in.spec.ts) is a separate, smaller check with real accounts and the real AccessLobby (M-197). It reads pages and writes nothing. It runs only from `main`, in [Staging journeys](../../.github/workflows/staging-journeys.yml); [operations](../../docs/OPERATIONS.md#signed-in-check-of-staging-m-197) says how it is switched on.
+
 ## When a journey fails
 
 1. Open the failed check. The artifact `failed-journeys` holds a picture of each open page. On your computer it is in `test-results/`.

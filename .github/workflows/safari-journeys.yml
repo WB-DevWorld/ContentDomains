@@ -17,6 +17,8 @@ jobs:
   safari:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    outputs:
+      result: ${{ steps.journeys.outcome }}
     services:
       postgres:
         image: postgres:17-bookworm
@@ -57,12 +59,32 @@ jobs:
           docker exec --user postgres -e MATLAO_MIGRATOR_PASSWORD -e MATLAO_RUNTIME_PASSWORD "$POSTGRES_CONTAINER" bash /tmp/matlao-init-database.sh
           DATABASE_URL="postgresql://matlao_migrator:$MATLAO_MIGRATOR_PASSWORD@127.0.0.1:5432/matlao_test" node ops/migrate-and-grant.mjs
       - name: Every journey in Safari's engine
+        id: journeys
+        # On the schedule it hangs on main's newest commit: a failure is told below and stops no release.
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
         run: pnpm test:journeys --trace off
       - name: Keep the pictures of a failed journey
-        if: failure()
+        if: always() && steps.journeys.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failed-safari-journeys
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
+  tell:
+    name: Open an issue when it fails
+    needs: safari
+    if: always() && github.event_name != 'pull_request' && needs.safari.outputs.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    steps:
+      - name: One open issue at a time
+        run: |
+          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '[.[]|select(.title==env.TITLE)]|length')
+          [ "$open" != 0 ] || gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$TITLE" -f body="See $RUN_URL. Close this when a run passes again."
+        env:
+          TITLE: Safari journeys failed
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
