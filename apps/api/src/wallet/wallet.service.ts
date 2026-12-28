@@ -83,8 +83,8 @@ export class WalletService {
   private simulated() { return this.mode() === 'simulate' && !this.woo(); }
   /**
    * Paystack for new top-ups: when it is the chosen provider and its keys fit the mode. While plans go through
-   * Medusa (M-150) it still takes test money, so Promote and Ads can be tried on staging. Real top-ups by this
-   * key stay closed until the owner has decided how they are paid.
+   * Medusa (M-150) it still takes test money, so Promote and Ads can be tried on staging. Real top-ups then
+   * go through Medusa, never by this key.
    */
   private paystack(): PaystackClient | null {
     const provider = billingProvider(this.env);
@@ -425,7 +425,8 @@ export class WalletService {
   private async reconcileMedusa(row: TopUpRow): Promise<string> {
     const outcome = await this.readMedusa(row);
     if (outcome === 'unavailable' || outcome === 'not_connected' || outcome === 'confirming') {
-      await this.db.query("UPDATE wallet_topups SET provider_unsettled_since=now() WHERE id=$1 AND status='awaiting_payment' AND provider_unsettled_since IS NULL", [row.id]);
+      // A closed one counts only when Paystack has its money: an outage says nothing about it.
+      await this.db.query("UPDATE wallet_topups SET provider_unsettled_since=now() WHERE id=$1 AND (status='awaiting_payment' OR (status='void' AND $2)) AND provider_unsettled_since IS NULL", [row.id, outcome === 'confirming']);
     } else {
       await this.db.query("UPDATE wallet_topups SET provider_unsettled_since=NULL WHERE id=$1 AND status='awaiting_payment' AND payment_url IS NOT NULL AND provider_unsettled_since IS NOT NULL", [row.id]);
     }
@@ -458,8 +459,11 @@ export class WalletService {
           await client.query("UPDATE wallet_topups SET payment_url=NULL WHERE id=$1 AND status='awaiting_payment'", [row.id]);
           return status;
         case 'refused': return review('Paystack charged another amount or currency than the top-up. Medusa made no order. Refund it in Paystack.');
-        case 'refunded': case 'cancelled': case 'partially_refunded': {
-          const what = status === 'cancelled' ? 'The Medusa order was cancelled' : `Refunded in Medusa (${currency} ${formatMinor(refundedMinor)})`;
+        // Medusa says cancelled only when nothing was refunded, so the member's money may still be with Paystack.
+        case 'cancelled': return review(credited ? 'The Medusa order was cancelled after the wallet was credited. Review the balance.'
+          : 'The Medusa order was cancelled without a refund. Nothing was added to the wallet. Check in Paystack whether the money must go back.');
+        case 'refunded': case 'partially_refunded': {
+          const what = `Refunded in Medusa (${currency} ${formatMinor(refundedMinor)})`;
           if (credited) return review(`${what} after the wallet was credited. Review the balance.`);
           if (status === 'partially_refunded') return review(`${what} before the wallet was credited. Credit the rest by hand.`);
           // Never credited and the money is back: nothing is left to do.
@@ -467,7 +471,8 @@ export class WalletService {
           return status;
         }
         case 'paid':
-          if (credited) return 'already_handled';
+          // A credit already given is questioned only when it was clearly test money on a live server.
+          if (credited) return medusa.mode === 'live' && paymentMode === 'test' ? review('This was a test payment, but the wallet was credited. Review the balance.') : 'already_handled';
           if (!paymentModeFits(paymentMode, medusa.mode)) {
             return review(paymentMode === 'test' ? 'This was a test payment, so no real money arrived. Nothing was added to the wallet.'
               : paymentMode === 'live' ? 'This was real money, but Matlao is in test mode. Refund it in Medusa.'
@@ -529,6 +534,11 @@ export class WalletService {
       const outcome = await this.reconcileMedusa(row).catch(() => 'error');
       failures = outcome === 'unavailable' ? failures + 1 : 0;
       await this.db.query('UPDATE wallet_topups SET provider_checked_at=now() WHERE id=$1', [row.id]);
+      if (outcome === 'confirming') {
+        await this.db.query(`UPDATE wallet_topups SET status='needs_review',paid_at=coalesce(paid_at,now()),updated_at=now(),
+            note='Paid after it was closed, but Medusa has not finished the order for a day. Check it in Medusa and Paystack.'
+          WHERE id=$1 AND status='void' AND provider_unsettled_since < now() - interval '24 hours'`, [row.id]);
+      }
       if (failures >= MEDUSA_GIVE_UP) break;
     }
     return reconciled;

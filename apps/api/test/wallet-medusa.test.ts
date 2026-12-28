@@ -204,3 +204,38 @@ test('live billing does not open real top-ups by itself, and a mistyped setting 
   assert.equal(walletThroughMedusa({ ...env, MATLAO_BILLING_MODE: 'live', MATLAO_WALLET_TOPUPS: 'live' } as any), 'open');
   assert.equal(walletThroughMedusa({ ...env, MATLAO_WALLET_TOPUPS: '' } as any), 'off');
 });
+
+test('an order cancelled without a refund always goes to staff, also after the top-up was closed', async () => {
+  for (const step of ['waiting', 'closed', 'credited']) {
+    who = await newMember(`${randomUUID()}@example.test`);
+    const started = await top();
+    if (step === 'closed') await wallet.cancelTopUp(who, started.id);
+    if (step === 'credited') { pay(started.id); await message(started.id); }
+    pay(started.id, { status: 'cancelled' });
+    await message(started.id, 'plan.cancelled');
+    const now = await row(started.id);
+    assert.equal(now.status, 'needs_review', step);
+    assert.match(now.note, step === 'credited' ? /cancelled after the wallet was credited/ : /cancelled without a refund/);
+  }
+});
+
+test('money that arrives for a closed top-up and is never finished reaches staff after a day', async () => {
+  const started = await top();
+  await wallet.cancelTopUp(who, started.id);
+  set(started.id, { status: 'confirming' });
+  await age(started.id, '20 minutes');
+  await wallet.tick();
+  assert.equal((await row(started.id)).status, 'void');
+  await sql.query("UPDATE wallet_topups SET provider_checked_at=NULL,provider_unsettled_since=now()-interval '25 hours' WHERE id=$1", [started.id]);
+  await wallet.tick();
+  assert.match((await row(started.id)).note, /has not finished the order for a day/);
+});
+
+test('a test credit is questioned once the server takes real money', async () => {
+  const started = await top();
+  pay(started.id);
+  await message(started.id);
+  await age(started.id, '20 minutes');
+  await make({ MATLAO_BILLING_MODE: 'live', MATLAO_WALLET_TOPUPS: 'live' }).wallet.tick();
+  assert.match((await row(started.id)).note, /test payment, but the wallet was credited/);
+});

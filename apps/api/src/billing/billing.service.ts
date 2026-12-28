@@ -723,9 +723,9 @@ export class BillingService {
         return payment.status;
       case 'refused': return this.flagPaid(invoice.id, 'Paystack charged another amount or currency than the invoice. Medusa made no order. Refund it in Paystack.');
       case 'refunded': case 'cancelled':
-        // Never applied and the money is back: only an applied plan needs a person.
-        if (current.status === 'void') return payment.status;
-        return this.flagPaid(invoice.id, payment.status === 'cancelled' ? 'The Medusa order was cancelled. Review the plan.' : `Refunded in Medusa (${refunded}). Review the plan.`);
+        // Never applied and the money is back: only an applied plan needs a person. Cancelled means nothing was refunded.
+        if (current.status === 'void' && payment.status === 'refunded') return payment.status;
+        return this.flagPaid(invoice.id, payment.status === 'cancelled' ? 'The Medusa order was cancelled without a refund. Review the plan, and check in Paystack whether the money must go back.' : `Refunded in Medusa (${refunded}). Review the plan.`);
       case 'partially_refunded': return this.flagPaid(invoice.id, `Partly refunded in Medusa (${refunded}). Review the plan.`);
       case 'paid':
         // A plan that already started is questioned only when it was clearly test money, never because
