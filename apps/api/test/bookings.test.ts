@@ -382,6 +382,7 @@ test('Paystack (test mode): subaccount, split with Matlao’s fee, verified paym
   await assert.rejects(live.staffAct(staff, m.id, { action: 'mark_refunded' }), /how the refund was made/);
   const closed: any = await live.staffAct(staff, m.id, { action: 'mark_refunded', note: 'Refunded in the Paystack dashboard' });
   assert.deepEqual([closed.booking.status, closed.booking.refundStatus], ['declined', 'refunded']);
+  assert.equal(closed.booking.statusLabel, 'Payment did not match (refunded)');
   assert.match((await sql.query('SELECT body FROM notifications WHERE event_key=$1', [`booking:refunded:${m.id}`])).rows[0].body, /did not match the booking fee, so it is refunded/);
   assert.equal((await sql.query('SELECT count(*)::int AS n FROM booking_seller_ledger WHERE booking_id=$1', [m.id])).rows[0].n, 0);
   await assert.rejects(live.staffAct(staff, m.id, { action: 'mark_refunded', note: 'Again' }), /no refund waiting/);
@@ -1391,5 +1392,27 @@ test('M-211: a payment Matlao learned of late gives the seller their whole time 
   await live.tick();
   assert.equal((await row(short)).status, 'declined');
   assert.equal((await entriesOf(short)).refunded_share, undefined);
+  // The client pays late, on a page that still opens: before the visit, or after it began.
+  for (const wait of [2.9, 3.1]) {
+    const late: any = await book(live, clients[5], service, { startsAt: later(3) });
+    clock += HOUR; await live.tick();
+    assert.equal((await row(late.id)).status, 'expired');
+    clock += (wait - 1) * HOUR;
+    settle(late.id);
+    assert.equal((await live.paystackReturn('mtl-book-' + late.id)).outcome, 'paid');
+    clock += HOUR; await live.tick();
+    assert.equal((await row(late.id)).status, 'declined');
+    assert.equal((await entriesOf(late.id)).refunded_share, undefined);
+  }
+  // Answering is never worse than silence: they may decline it freely. Once confirmed, it is a booking like any other.
+  for (const [n, confirms] of [false, true].entries()) {
+    const id = await paidUnseen(6 + n, 20);
+    clock += 5 * HOUR; await live.tick();
+    const mine = async () => ((await live.mine(seller)) as any).asSeller.find((b: any) => b.id === id);
+    assert.equal((await mine()).owesIfRefundedMinor, 0);
+    if (confirms) { await live.act(seller, id, { action: 'confirm' }); assert.ok((await mine()).owesIfRefundedMinor > 0); }
+    await live.act(seller, id, { action: confirms ? 'cancel' : 'decline', reason: 'Too late for me' });
+    assert.equal((await entriesOf(id)).refunded_share !== undefined, confirms);
+  }
   await setSettings({});
 });

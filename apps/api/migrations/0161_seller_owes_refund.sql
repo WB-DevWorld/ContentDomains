@@ -4,7 +4,8 @@
 -- refunded_share: that share, once per booking (booking_seller_ledger_booking_kind).
 -- payment_recorded_at: when Matlao learned of the payment (paid_at is the provider's time). The seller's time
 -- to answer counts from it, because an outage or a lost message can keep a booking from them for days.
--- refund_share_waived: the seller never had their full time to answer such a late booking, so they owe no share.
+-- refund_share_waived: paid or reported after the time to pay, with the visit closer than the seller's time to
+-- answer. They owe no share for turning it down or missing it; confirming it clears the mark.
 -- Additive: the previous API release adds up every entry, never writes this kind and ignores the columns
 -- (empty means paid_at). Re-running is harmless.
 -- Rollback: turn off "Sellers owe back their share" in Admin > Bookings. Keep the constraint while such entries exist.
