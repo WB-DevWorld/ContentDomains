@@ -100,8 +100,10 @@ export class CountriesService {
       const rateSetAt: Record<string, string> = {};
       for (const [code, rate] of Object.entries(next.rates)) {
         const untouched = !renew.has(code) && (loaded ? loaded[code] === rate : current.rates[code] === rate);
-        if (untouched && current.rates[code]) { rates[code] = current.rates[code]!; rateSetAt[code] = current.rateSetAt[code] ?? now; }
-        else { rates[code] = rate; rateSetAt[code] = now; }
+        if (untouched) {
+          // Not touched by staff: the server's rate stands, and one removed meanwhile stays removed.
+          if (current.rates[code]) { rates[code] = current.rates[code]!; rateSetAt[code] = current.rateSetAt[code] ?? now; }
+        } else { rates[code] = rate; rateSetAt[code] = now; }
       }
       next.rates = rates;
       next.rateSetAt = rateSetAt;

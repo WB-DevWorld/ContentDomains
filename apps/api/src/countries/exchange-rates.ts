@@ -148,7 +148,7 @@ export async function dailyRateCheck(db: Database, request?: typeof fetch, now =
   const last = await storedRateCheck(db);
   if (!last || settings.rateUpdates !== 'daily') return;
   // A held move counts only while staff have not set that rate since.
-  const waiting = waitingRates(settings, last);
+  const waiting = last.automatic ? waitingRates(settings, last) : [];
   if (waiting.length) throw new RateProblem(`the ${waiting.map((item) => item.code).join(', ')} rate moved more than ${settings.rateHoldPercent}% and waits in Admin › Countries`);
   if (last.error && now.getTime() - Date.parse(last.failingSince ?? last.checkedAt) > SOURCE_AWAY_DAYS * DAY) {
     throw new RateProblem(`the daily rates could not be read for more than ${SOURCE_AWAY_DAYS} days (${last.error})`);

@@ -178,3 +178,11 @@ test('review fixes: an accepted held move stops waiting; a source away for two d
   await assert.rejects(dailyRateCheck(database as any, down, later(73.5)), /did not answer/, 'tried again each hour');
   await assert.rejects(dailyRateCheck(database as any, down, later(73.7)), (error: Error) => /could not be read for more than 2 days/.test(error.name));
 });
+
+test('second review: an untouched rate removed meanwhile is not brought back', async () => {
+  await setCountries({ currencies: ['GHS', 'USD'], defaultCurrency: 'USD', rates: {}, rateUpdates: 'manual' });
+  const saved = await service.saveAdmin(admin as any, { currencies: ['GHS', 'USD'], defaultCurrency: 'USD', rates: { USD: 15 }, loadedRates: { USD: 15 } });
+  assert.deepEqual(saved.rates, {});
+  const typed = await service.saveAdmin(admin as any, { currencies: ['GHS', 'USD'], defaultCurrency: 'USD', rates: { USD: 16 }, loadedRates: {} });
+  assert.equal(typed.rates.USD, 16);
+});

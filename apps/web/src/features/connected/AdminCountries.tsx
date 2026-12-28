@@ -59,9 +59,18 @@ function AdminCountriesContent() {
   const shown = useRef<Settings | null>(null);
   useEffect(() => {
     if (!data) return;
-    const untouched = !draft || JSON.stringify(draft) === JSON.stringify(shown.current);
+    const before = shown.current;
+    const untouched = !draft || (JSON.stringify(draft) === JSON.stringify(before) && currencies === before?.currencies.join(", "));
     shown.current = data.settings;
-    if (untouched) { setDraft(data.settings); setCurrencies(data.settings.currencies.join(", ")); setRenew([]); }
+    if (untouched) { setDraft(data.settings); setCurrencies(data.settings.currencies.join(", ")); setRenew([]); return; }
+    // Edits are kept, but a rate staff did not touch takes the server's newer value and date, so
+    // saving never puts back the older rate (M-214 review).
+    const rates = { ...draft.rates };
+    for (const code of new Set([...Object.keys(before?.rates ?? {}), ...Object.keys(data.settings.rates)])) {
+      if (draft.rates?.[code] !== before?.rates[code]) continue;
+      if (data.settings.rates[code]) rates[code] = data.settings.rates[code]; else delete rates[code];
+    }
+    setDraft({ ...draft, rates, rateSetAt: data.settings.rateSetAt });
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!session) return <div className="ct-page"><Loading text="Checking your account…" /></div>;
   if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
