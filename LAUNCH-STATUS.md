@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 28 Dec 2026, 14:59 Ghana time (UTC)
+**Last updated:** 28 Dec 2026, 16:55 Ghana time (UTC)
 **Other teams' repositories last read:** 27 Dec 2026, 01:55
 **Overall: not ready yet.** The owner said on 28 December: no fixed date, Matlao and its shop open as soon as they are ready. On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -50,8 +50,8 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 
 | What | State |
 |---|---|
-| **Release 7** ([346](https://github.com/WB-DevWorld/ContentDomains/pull/346), commit `c88c0a6`): robots not counted or charged (345), every plan change shown and confirmed first (348), old links forward (347), signing out from the Account page clears the device | **Merged 28 December, 14:53 UTC (`280e4e8`), on the owner's yes.** Being built on staging |
-| **Release 8:** the shop's opening path, pull requests 349 to 362, and what was planned as release 9: asking purchasing again, booking refunds (354), wallet top-ups through Medusa (353, switched off), invites on WhatsApp, search in all of Ghana | Finished at `8cad0bf`, as one release so that the shared server builds once. 1,003 API, 467 web and 57 script tests and 44 browser journeys pass on one machine, and nine migrations ran on top of `d4d79da`'s in a real PostgreSQL. Independent reviewers approved it after repairs. Pull request [363](https://github.com/WB-DevWorld/ContentDomains/pull/363) at `7b6e10b`; GitHub's checks run, then the owner's yes |
+| **Release 7** ([346](https://github.com/WB-DevWorld/ContentDomains/pull/346), commit `c88c0a6`): robots not counted or charged (345), every plan change shown and confirmed first (348), old links forward (347), signing out from the Account page clears the device | **On staging since 28 December, 15:10 UTC (`280e4e8`),** on the owner's yes. Public pages, the shop and an old link checked signed out |
+| **Release 8** ([363](https://github.com/WB-DevWorld/ContentDomains/pull/363), commit `8475e9d`): the shop's opening path, pull requests 349 to 362, asking purchasing again, booking refunds (354), wallet top-ups through Medusa (353, switched off), invites on WhatsApp, search in all of Ghana; nine migrations | Reviewed and approved at this commit. 1,003 API and 469 web tests pass on one machine, with 46 browser journeys in Chromium and 45 in Safari's engine. Waits for GitHub's checks, the owner's yes and our turn on the shared server, Tuesday from 01:00 UTC. The set-up for matlao.com's own servers (364, prepared, nothing bought) comes after it |
 | matlao.com | Runs `d4d79da` since 27 December, 20:32 UTC, approved by the owner in typed words. Shop and payments closed |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
 
@@ -179,6 +179,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **28 Dec, 16:55.** Release 7 is on staging. Release 8 (363) has a new final commit, `8475e9d`: Safari's engine now runs the journeys too and showed presses that were lost on product pages, and a review found cards that added too many items. All repaired before staging. Our turn on the shared server is Tuesday from 01:00 UTC. Staging Medusa runs its January release since 16:21
 - **28 Dec, 14:59.** 28 Dec, 15:00 UTC: release 7 is merged and builds on staging. Release 8 is pull request 363. The owner: no fixed date, Matlao opens as soon as it is ready.
 - **28 Dec, 14:27.** 28 Dec, 14:30 UTC: releases 8 and 9 are finished and go as one. Release 7 waits for AccessLobby's install, expected done at about 14:45 UTC. Both our sites are healthy on d4d79da.
 - **28 Dec, 13:52.** 28 Dec, 13:54 UTC: the shared staging server is free until 23:15 UTC. DonLoft builds now, then AccessLobby, then our release 7. Release 8 is finished at 46b30b9; release 9 is half joined. Both our sites are healthy on d4d79da.
