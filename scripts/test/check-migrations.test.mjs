@@ -27,6 +27,9 @@ test('statements that hold a table with rows are found, each with its line', () 
     'UPDATE posts SET a = 1',
     'DELETE FROM posts',
     'LOCK TABLE posts',
+    'TRUNCATE posts',
+    'UPDATE posts SET a = (SELECT b FROM accounts WHERE id = 1)',
+    'ALTER TABLE posts ADD COLUMN a int NOT NULL DEFAULT 0 CHECK (a >= 0)',
   ]) assert.deepEqual(tables(`-- a note; with a semicolon\nSELECT 'it''s; fine';\n${sql};`), ['posts:3'], sql);
 });
 
@@ -39,6 +42,7 @@ test('quick changes, empty new tables and a stated reason pass', () => {
     'ALTER TABLE posts DROP CONSTRAINT IF EXISTS c',
     'CREATE TABLE IF NOT EXISTS t (a int); CREATE INDEX t_a ON t(a); ALTER TABLE t ALTER a SET NOT NULL; UPDATE t SET a = 1',
     'UPDATE posts SET a = 1 WHERE b IS NULL',
+    'UPDATE posts SET a = (SELECT max(b) FROM accounts) WHERE a IS NULL',
     'CREATE INDEX posts_a ON posts(a) -- lock-ok: a few hundred rows at most\n',
     'CREATE INDEX posts_a ON posts(a); -- lock-ok: a few hundred rows at most\n',
     '-- lock-ok: a few hundred rows at most\nCREATE INDEX posts_a ON posts(a)',

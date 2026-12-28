@@ -294,6 +294,14 @@ test('refunds: seller decline or cancel refunds; client cancel keeps the fee; no
   const reported: any = await sim.act(clients[3], noShow, { action: 'report_no_show', reason: 'Nobody was at the salon' });
   assert.equal(reported.status, 'disputed');
   await assert.rejects(sim.staffAct(clients[3], noShow, { action: 'seller_no_show' }), /staff role/);
+  // Staff never decide about their own booking (M-193).
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [clients[3].identityId]);
+  await assert.rejects(sim.staffAct(clients[3], noShow, { action: 'seller_no_show' }), /another staff member/);
+  await sql.query('DELETE FROM staff_roles WHERE identity_id=$1', [clients[3].identityId]);
+  // An account Matlao deactivated books nobody.
+  await sql.query("UPDATE accounts SET deactivated_at=now(),deactivated_by='moderation' WHERE id=$1", [clients[1].accountId]);
+  await assert.rejects(book(sim, clients[1], braids), /cannot contact other members/);
+  await sql.query('UPDATE accounts SET deactivated_at=NULL,deactivated_by=NULL WHERE id=$1', [clients[1].accountId]);
   const decided: any = await sim.staffAct(staff, noShow, { action: 'seller_no_show', note: 'Seller confirmed absence' });
   assert.equal(decided.booking.status, 'seller_no_show');
   assert.equal(decided.booking.refundStatus, 'simulated');

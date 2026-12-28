@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, Injectable, Param, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
+import { trustCloudflareClientIp } from '../content/client-address.js';
 import { installSourceKey } from '../content/install.controller.js';
 import { CountBudget } from '../content/install.service.js';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -14,7 +15,7 @@ import { readWaitlistSettings, scheduleWaiting, validWaitlistSettings, waitlistD
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const WAITLIST_PER_HOUR = 500;
 /** From one address: enough for a shop or a phone network that shares one, not for a script. */
-export const WAITLIST_PER_ADDRESS = 20;
+export const WAITLIST_PER_ADDRESS = 60;
 /** ama+one@ and ama+two@ reach the same mailbox, so they are one person on the list. */
 const MAILBOX = (value: string) => `regexp_replace(lower(${value}),'\\+[^@]*@','@')`;
 
@@ -228,7 +229,7 @@ export class InvitesController {
   @HttpCode(202)
   async join(@Req() request: Request, @Body() body: unknown) {
     await this.auth.spendSignInBudget(request, 'Too many tries. Please wait a minute and try again.', 'waitlist');
-    if (!this.waitlistBudget.allow(installSourceKey(request))) throw new HttpException('Too many people joined from this connection. Please try again in an hour.', 429);
+    if (trustCloudflareClientIp() && !this.waitlistBudget.allow(installSourceKey(request))) throw new HttpException('Too many people joined from this connection. Please try again in an hour.', 429);
     return this.invites.joinWaitlist(body);
   }
 

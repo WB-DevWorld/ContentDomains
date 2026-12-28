@@ -410,9 +410,10 @@ in GET /admin/moderation; acting on the item or closing the report tells each
 reporter that it was reviewed (notification kind report_reviewed).
 POST or DELETE /accounts/:id/block controls new contact without erasing
 participants' existing enquiry records. Comments follow a block with the post's owner too (M-193).
-While staff keep an account deactivated it cannot follow, like, comment, message or review (403, M-193);
-an account its own member deactivated is not held back. Staff decide neither their own case nor, for a
-moderator, that of an admin (403, M-193).
+While staff keep an account deactivated it cannot follow, like, comment, message, review, book
+or share a file (403, M-193); an account its own member deactivated is not held back. Staff cannot restore, flag or
+unflag their own content, close a report about it or decide a report on their own booking, and only an admin
+deactivates or restores the account of someone on staff (403, M-193).
 GET /me/export returns the member's own data as JSON (M-063): account, collections,
 posts (with private notes), media list, comments, likes, saved, following (names),
 followerCount, blocked, offerings, enquiryMessages, reports, notifications, and
@@ -1299,7 +1300,7 @@ Only while `MATLAO_SIGNUP_MODE=invite`. Existing members sign in as before.
 - `GET /api/invites/from/:token` (public) → `{ inviterName }` for an unused member invite code or a member key, otherwise null (M-090).
 - `GET /api/admin/invite-settings` (admin) → `{ inviteOnly, perMonth, fromAdmin: { inviteOnly, perMonth }, updatedAt, waitlist: { autoInvite, minHours, maxHours }, mailReady, mailCheckedAt }`; `PUT /api/admin/invite-settings` `{ inviteOnly: boolean, perMonth: 0–50, period?: 'day'|'week'|'month'|'year', waitlist?: { autoInvite: boolean, minHours: 0–8760, maxHours: 0–8760, minUnit?, maxUnit? } }` (M-106: `perMonth` counts per `period`; units are hour/day/week/month/year and only shape the display) (admin, recent password check, audited). Overrides `MATLAO_SIGNUP_MODE` / `MATLAO_INVITES_PER_MEMBER` (M-090).
 - `GET /api/admin/referrals?days=7|30|90|365` (admin) → sign-ups by source, inviters, campaigns and the latest sign-ups (M-090).
-- `POST /api/waitlist` (public) `{ email }` → 202 `{ listed: true }`, the same answer whether or not the email was already listed; 400 for a malformed email; 429 when more than 500 people joined in the last hour, or when one connection adds more than 20 in an hour (M-193; it has a budget of its own, apart from signing in). `name+anything@` is the same mailbox as `name@`, for joining and for the code.
+- `POST /api/waitlist` (public) `{ email }` → 202 `{ listed: true }`, the same answer whether or not the email was already listed; 400 for a malformed email; 429 when more than 500 people joined in the last hour, or when one connection sends more than 60 in an hour (M-193; joining has a budget of its own, apart from signing in). `name+anything@` joins as the same mailbox as `name@`.
 - `GET /api/admin/waitlist` (admin role) lists entries with any code made for them; `POST /api/admin/waitlist/:id/invite` (admin, CSRF) makes one code for an entry, or returns the one already made. With M-104, entries list `dueAt`, `sentAt` and `issue`; the worker emails each person's code at their random due time when `waitlist.autoInvite` is on and the worker has mail settings. `POST /api/admin/waitlist/:id/send-now` (admin, CSRF) moves an unsent invite to now (400 when already sent). **Make code** still lets an admin send a code themselves.
 
 ## Public media addresses (M-118)

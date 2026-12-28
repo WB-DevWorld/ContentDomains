@@ -91,10 +91,11 @@ export async function probeFile(path:string) {
 }
 
 const renderBudget=new RenderBudget();
-/** Another account's file, or a post, is due now. */
-async function othersWaiting(db:WorkerDatabase,job:Job,accountId:string):Promise<boolean> {
- const due=await db.query(`SELECT 1 FROM jobs j LEFT JOIN media_assets m ON j.kind='process-media' AND m.id::text=j.payload->>'assetId'
-  WHERE j.status='pending' AND j.available_at<=now() AND j.id<>$1 AND j.kind IN('process-media','publish-post') AND m.account_id IS DISTINCT FROM $2::uuid LIMIT 1`,[job.id,accountId]);
+/** Another account's file is due now, and this one has not waited long: a post gives its files 30 minutes. */
+export async function othersWaiting(db:WorkerDatabase,job:Job,accountId:string):Promise<boolean> {
+ const due=await db.query(`SELECT 1 FROM jobs j JOIN media_assets m ON m.id::text=j.payload->>'assetId'
+  WHERE j.kind='process-media' AND j.status='pending' AND j.available_at<=now() AND j.id<>$1 AND m.account_id<>$2::uuid
+   AND EXISTS(SELECT 1 FROM jobs mine WHERE mine.id=$1 AND mine.created_at>now()-interval '10 minutes') LIMIT 1`,[job.id,accountId]);
  return due.rows.length>0;
 }
 
@@ -127,9 +128,9 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   else args.push('-vn','-c:a','libmp3lame','-b:a','96k');
   args.push('-y',output);
   const started=Date.now();
-  // Out of time once is out of time again: trying the same file three times only keeps others waiting.
+  // Out of time twice is out of time: a third try only keeps others waiting.
   try{await exec('ffmpeg',args,{timeout:150000,maxBuffer:128*1024});}
-  catch(error){if((error as {killed?:boolean}).killed)throw new PermanentProcessingFailure('This file takes too long to prepare. Save it smaller or shorter and upload it again.');throw error;}
+  catch(error){if((error as {killed?:boolean}).killed&&job.attempts>1)throw new PermanentProcessingFailure('This file takes too long to prepare. Save it smaller or shorter and upload it again.');throw error;}
   finally{renderBudget.add(asset.account_id,Date.now()-started);}
   // Every size of a photo made with AI keeps that one word of its metadata (M-162).
   const mark=asset.kind==='image'?aiMarkFor(asset.source,bytes):null;

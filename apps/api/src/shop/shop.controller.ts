@@ -39,7 +39,7 @@ export class ShopController {
     // that tracks sales gets the click id as ?matlao_click= so it can report the order.
     let url = found.url;
     const click = await this.shop.storeBilling.click({ storeKey: found.storeKey, productId: found.productId, priceMinor: found.priceMinor, accountId, visitorHash,
-      chargeable: () => this.paidClicks.allow(`${found.storeKey}|${installSourceKey(request)}`) && (!accountId || this.paidClicks.allow(`${found.storeKey}|${accountId}`)) }).catch(() => null);
+      chargeable: () => (!trustCloudflareClientIp() || this.paidClicks.allow(`${found.storeKey}|${installSourceKey(request)}`)) && (!accountId || this.paidClicks.allow(`${found.storeKey}|${accountId}`)) }).catch(() => null);
     if (click?.tracked) { const next = new URL(url); next.searchParams.set('matlao_click', click.clickId); url = next.toString(); }
     return response.redirect(302, url);
   }

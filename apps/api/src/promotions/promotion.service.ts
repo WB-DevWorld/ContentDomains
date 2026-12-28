@@ -13,7 +13,7 @@ import { DEFAULT_PROMOTION_SETTINGS, loadPromotionSettings, parsePromotionSettin
 import { loadAdsSettings } from './ads-settings.js';
 import { parseHours, parseInterests } from './ads-math.js';
 import { CountBudget } from '../content/install.service.js';
-import { addressGroup } from '../content/client-address.js';
+import { addressGroup, trustCloudflareClientIp } from '../content/client-address.js';
 import { measuredReach, recordTraffic, viewerInterests, viewerKeyFor, type Surface } from './ad-traffic.js';
 import {
   MICROS_PER_MINOR, balance, canAdmit, formatMinor, guaranteedImpressions, issueToken, maxMultiple, parseMoneyMinor, readToken, settle,
@@ -280,7 +280,7 @@ export class PromotionService {
       if (!canAdmit(balance(Number(row.budget_minor), s.spent, s.openImpressions, s.openCharged, base, mult), base, mult)) return 'budget_exhausted';
       // Signed-out viewers are told apart by their browser's name, which anyone can change, so one
       // connection pays for a few a day at most (M-193). Asked last: only counted ones use it up.
-      if (!viewer.accountId && !this.guestViews.allow(`${row.id}|${addressGroup(viewer.context?.address ?? '')}|${day}`, now)) return 'too_many_from_address';
+      if (!viewer.accountId && trustCloudflareClientIp() && !this.guestViews.allow(`${row.id}|${addressGroup(viewer.context?.address ?? '')}|${day}`, now)) return 'too_many_from_address';
       const at = new Date(now);
       await client.query('INSERT INTO promotion_impressions(id,campaign_id,viewer_key,viewer_account_id,day,at,window_ends_at) VALUES($1,$2,$3,$4,$5,$6,$7)',
         [token.serveId, row.id, key, viewer.accountId, day, at.toISOString(), new Date(now + row.attribution_hours * HOUR).toISOString()]);

@@ -7,6 +7,8 @@ import type { LoginBudgetRequest } from '../auth/login-budget.js';
  * AUTH_TRUST_CF_CONNECTING_IP=true, because Cloudflare overwrites that header and every
  * request then arrives through it. Otherwise the socket address is used. X-Forwarded-For
  * is never read: any client can set it, so it cannot key a per-address budget.
+ * Without the opt-in all visitors share the web container's address, so the tighter limits per
+ * connection (M-193: waitlist, paid clicks, guest views) are left out rather than shared by everyone.
  */
 export function trustCloudflareClientIp(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.AUTH_TRUST_CF_CONNECTING_IP === 'true';

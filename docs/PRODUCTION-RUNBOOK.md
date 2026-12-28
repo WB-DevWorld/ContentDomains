@@ -265,7 +265,8 @@ the migration URL only.
    ```
 2. Point DNS for `matlao.com` and `www.matlao.com` at the production server (the owner's DNS
    account). If Cloudflare proxies the records, set SSL mode to Full (strict); set
-   `AUTH_TRUST_CF_CONNECTING_IP=true` only if every request arrives through Cloudflare.
+   `AUTH_TRUST_CF_CONNECTING_IP=true` only if every request arrives through Cloudflare. It also switches on the limits per connection
+   for the waitlist, paid clicks and guest views of Promote (M-193).
 3. Wait for the certificate, then from any machine:
    ```bash
    node scripts/smoke.mjs https://matlao.com --expect-revision "$SHA"

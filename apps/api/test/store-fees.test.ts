@@ -174,8 +174,10 @@ test('pay per click: charged once per visitor and product in 30 minutes; a short
   // One connection costs a store a few clicks an hour, whatever browser it says it is; the rest are kept free (M-193).
   const beforeMany = await balance(wigOwner.accountId);
   await topUp(wigOwner.accountId, 50000);
+  process.env.AUTH_TRUST_CF_CONNECTING_IP = 'true';
   for (let i = 0; i < 25; i++) assert.equal((await follow(`Mozilla/5.0 (Linux; Android 10; K) Chrome/${100 + i}.0.0.0 Mobile Safari/537.36`))[0], 302);
-  assert.equal(await balance(wigOwner.accountId), beforeMany + 50000 - (PAID_CLICKS_PER_SOURCE - 1) * 1250);
+  assert.equal(await balance(wigOwner.accountId), beforeMany + 50000 - PAID_CLICKS_PER_SOURCE * 1250);
+  delete process.env.AUTH_TRUST_CF_CONNECTING_IP;
   assert.equal(await kept(), clicksBefore + 26);
   await topUp(wigOwner.accountId, beforeMany - await balance(wigOwner.accountId));
   // Spend the rest; the next click is owed and the store disappears until settled.

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { randomUUID } from 'node:crypto';
 import type { DatabaseService, SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
+import { refuseWhileHeld } from '../content/deactivation.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
 import { parseReviewInput } from '../content/content.reviews.js';
 import { forMembers, type Product, type ShopService } from './shop.service.js';
@@ -56,6 +57,7 @@ export class ProductReviews {
     await this.db.transaction(async (client) => {
       // One at a time for this account, so two quick taps make one review.
       await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      await refuseWhileHeld(client, account.accountId);
       const existing = (await client.query<{ id: string; status: string }>('SELECT id,status FROM shop_product_reviews WHERE product_id=$1 AND reviewer_account_id=$2 FOR UPDATE', [id, account.accountId])).rows[0];
       if (existing && existing.status !== 'visible') throw new ConflictException('Matlao moderated your review, so it can no longer be changed.');
       const order = existing ? null : await receivedOrder(client, account.accountId, id);

@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
+import { refuseOwnCase } from '../admin/admin.policy.js';
+import { refuseWhileHeld } from '../content/deactivation.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
 import type { BillingService } from '../billing/billing.service.js';
 import { billingMode, type Fetcher } from '../billing/woocommerce.js';
@@ -515,6 +517,7 @@ export class BookingService {
       if (!fees || !fees.enabled) throw new ConflictException('This service is not taking bookings. Send an enquiry instead.');
       const feeBps = mode === 'home' ? fees.home_fee_bps : fees.salon_fee_bps;
       if (!feeBps) throw new BadRequestException(mode === 'home' ? 'This service is not offered at home.' : 'This service is not offered at the salon.');
+      await refuseWhileHeld(client, account.accountId);
       const blocked = await client.query(`SELECT 1 FROM account_blocks WHERE (blocker_account_id=$1 AND blocked_account_id=$2) OR (blocker_account_id=$2 AND blocked_account_id=$1)`, [account.accountId, offering.account_id]);
       if (blocked.rows.length) throw new ForbiddenException('You cannot book with this account.');
       const endsAt = startsAt + (offering.duration_minutes ?? DEFAULT_BOOKING_MINUTES) * 60_000;
@@ -1375,6 +1378,7 @@ export class BookingService {
       else if (row.refund_status === 'requested' || row.refund_status === 'requesting') await this.reconcileRefund(row).catch(() => 'unavailable');
     } else if (action === 'seller_no_show' || action === 'client_kept') {
       if (row.status !== 'disputed') throw new ConflictException('Only reported bookings can be decided here.');
+      for (const side of [row.client_account_id, row.seller_account_id]) if (side) await refuseOwnCase(this.db, account.identityId, side);
       const status = action === 'seller_no_show' ? 'seller_no_show' : 'completed';
       await this.db.transaction(async (client) => {
         const done = await client.query<BookingRow>(`UPDATE bookings SET status=$2,staff_note=$3,refund_status=CASE WHEN $2='seller_no_show' THEN 'due' ELSE refund_status END,version=version+1,updated_at=now()

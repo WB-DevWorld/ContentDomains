@@ -339,7 +339,7 @@ export class AdminService {
       // Private messages stay private unless a participant reported them.
       if (kind === 'message' && !(await client.query('SELECT 1 FROM message_reports WHERE message_id=$1 LIMIT 1', [id])).rows.length) throw new NotFoundException('Content not found.');
       if (row.version !== input.version) throw new ConflictException('This content changed. Reload before moderating it.');
-      if (input.action === 'restore' || input.action === 'unflag') await refuseOwnCase(client, account.identityId, row.account_id);
+      if (['restore', 'unflag', 'flag'].includes(input.action)) await refuseOwnCase(client, account.identityId, row.account_id);
       const status = nextStatus(kind, input.action, row.status);
       if (status === null) throw new ConflictException('That action does not apply to this content now.');
       if (input.action === 'flag' && row.flagged_at) throw new ConflictException('This content is already flagged.');
@@ -382,6 +382,7 @@ export class AdminService {
       const closed = await client.query<{ account_id: string }>(
         "UPDATE message_reports r SET status='resolved' FROM enquiry_messages m WHERE r.message_id=$1 AND m.id=r.message_id AND r.status='pending' RETURNING m.account_id", [id]);
       if (!closed.rows.length) throw new NotFoundException('No open report for this message.');
+      await refuseOwnCase(client, account.identityId, closed.rows[0].account_id);
       await this.audit(client, account.identityId, closed.rows[0].account_id, 'moderation.report_dismissed', id, { kind: 'message', reports: closed.rows.length, note });
       return { dismissed: closed.rows.length };
     });
@@ -396,6 +397,7 @@ export class AdminService {
     return this.db.transaction(async (client) => {
       await this.requireStaff(client, account);
       const owner = await client.query<{ account_id: string }>(kind === 'comment' ? 'SELECT account_id FROM post_comments WHERE id=$1' : 'SELECT id AS account_id FROM accounts WHERE id=$1', [id]);
+      if (owner.rows[0]) await refuseOwnCase(client, account.identityId, owner.rows[0].account_id);
       const closed = await this.closeMemberReports(client, account, kind, id);
       if (!closed) throw new NotFoundException(`No open report for this ${kind}.`);
       await this.audit(client, account.identityId, owner.rows[0]!.account_id, 'moderation.report_dismissed', id, { kind, reports: closed, note });
@@ -792,6 +794,8 @@ export class AdminService {
       const report = result.rows[0];
       if (!report) throw new NotFoundException('Report not found.');
       if (!['pending','reviewing'].includes(report.status)) throw new ConflictException('This report has already been reviewed.');
+      const about = (await client.query<{ account_id: string }>('SELECT account_id FROM posts WHERE id=$1', [report.post_id])).rows[0];
+      if (about) await refuseOwnCase(client, account.identityId, about.account_id);
       await client.query('UPDATE content_reports SET status=$2,resolved_by=$3,resolved_at=now(),resolution_note=$4 WHERE id=$1', [id, body.resolution, account.identityId, note]);
       await this.audit(client, account.identityId, report.account_id, 'admin.report_resolved', id, { postId: report.post_id, resolution: body.resolution, note });
       await this.notify(client, report.account_id, `report:${id}:resolved`, 'report_reviewed', 'Your report was reviewed', 'A Matlao moderator reviewed your report. Thank you for helping us review content.', report.post_id);

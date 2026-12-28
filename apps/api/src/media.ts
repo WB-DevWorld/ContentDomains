@@ -1,5 +1,5 @@
 import {deleteStoredObjects} from './storage-deletions.js';
-import {deactivatedAmong} from './content/deactivation.js';
+import {deactivatedAmong,refuseWhileHeld} from './content/deactivation.js';
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpException, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -304,6 +304,7 @@ export class MediaService {
   const visibility=parseVisibility(input.visibility);
   const ids=parseSharedIds(input);
   return this.db.transaction(async c=>{
+   if(visibility!=='private')await refuseWhileHeld(c,actor.accountId);
    await requirePlanFor(c,actor.accountId,visibility);
    const current=(await c.query<{link_token:string|null}>("SELECT link_token FROM media_assets WHERE id=$1 AND account_id=$2 AND status<>'deleted' FOR UPDATE",[id,actor.accountId])).rows[0];
    if(!current)throw new NotFoundException();

@@ -65,6 +65,9 @@ test('only someone who received the product can review it, once, and may change 
   assert.deepEqual([after.items[0]!.rating, after.items[0]!.mine, Boolean(after.items[0]!.editedAt), after.summary], [5, true, true, { count: 1, average: 5 }]);
   await assert.rejects(reviews.write(ama as any, 'woo-1', { rating: 6, body: 'x' }), /1 to 5/);
   await assert.rejects(reviews.write(ama as any, '../x', text), /Choose a product/);
+  await sql.query("UPDATE accounts SET deactivated_at=now(),deactivated_by='moderation' WHERE id=$1", [ama.accountId]);
+  await assert.rejects(reviews.write(ama as any, 'woo-1', text), /cannot contact other members/);
+  await sql.query('UPDATE accounts SET deactivated_at=NULL,deactivated_by=NULL WHERE id=$1', [ama.accountId]);
 });
 
 test('a connected store’s order counts once it has arrived, also when refunded later', async () => {

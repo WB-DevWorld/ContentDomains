@@ -59,6 +59,9 @@ function clauses(text) {
   return parts.map(part => part.trim());
 }
 
+/** The text without anything in brackets: a WHERE inside a subquery is not the statement's own. */
+const outside = text => { let depth = 0; return [...text].filter(letter => { if (letter === '(') depth++; const keep = depth === 0; if (letter === ')') depth--; return keep; }).join(''); };
+
 function alterProblem(clause) {
   if (/^add constraint\b|^add (check|foreign key|unique|primary key|exclude)\b/i.test(clause)) {
     if (/\busing index\b/i.test(clause)) return null;
@@ -69,6 +72,7 @@ function alterProblem(clause) {
     if (/\b(small|big)?serial\b|\bgenerated\b/i.test(clause)) return 'writes the whole table again';
     if (/\bdefault\b[^,]*\b(gen_random_uuid|uuid_generate_v4|random|clock_timestamp|timeofday|nextval)\s*\(/i.test(clause)) return 'writes the whole table again for a default that differs for each row';
     if (/\b(unique|primary key)\b/i.test(clause)) return 'builds an index while nobody can use the table';
+    if (/\bcheck\s*\(/i.test(clause)) return 'checks every row while the table is held; add the rule apart, NOT VALID';
     return null;
   }
   if (/^alter\b.*\btype\b/i.test(clause)) return 'can write the whole table again';
@@ -82,7 +86,7 @@ export function lockProblems(sql) {
   const problems = [], fresh = new Set();
   for (const { text, notes, line } of statements(sql)) {
     // Inside a DO block a statement can follow BEGIN, THEN, ELSE or LOOP.
-    const body = text.replace(/^(?:.*\b(?:begin|then|else|loop)\s+)(?=(?:alter|create|update|delete|lock|cluster|reindex)\b)/i, '');
+    const body = text.replace(/^(?:.*\b(?:begin|then|else|loop)\s+)(?=(?:alter|create|update|delete|lock|truncate|cluster|reindex)\b)/i, '');
     const created = body.match(new RegExp(String.raw`^create\s+(?:temp(?:orary)?\s+|unlogged\s+)*table\s+(?:if\s+not\s+exists\s+)?${NAME}`, 'i'));
     if (created) { fresh.add(bare(created[1])); continue; }
     const report = (table, problem) => {
@@ -95,8 +99,8 @@ export function lockProblems(sql) {
     } else if ((match = body.match(new RegExp(String.raw`^alter\s+table\s+(?:if\s+exists\s+)?${NAME}\s+(.*)$`, 'i')))) {
       for (const clause of clauses(match[2])) { const problem = alterProblem(clause); if (problem) report(match[1], problem); }
     } else if ((match = body.match(new RegExp(String.raw`^(?:update|delete\s+from)\s+${NAME}`, 'i')))) {
-      if (!/\bwhere\b/i.test(body)) report(match[1], 'changes every row and holds each one until the migration ends');
-    } else if ((match = body.match(new RegExp(String.raw`^(?:lock(?:\s+table)?|cluster|reindex(?:\s+\w+)?|refresh\s+materialized\s+view)\s+${NAME}`, 'i')))) {
+      if (!/\bwhere\b(?!\s+true\s*$)/i.test(outside(body))) report(match[1], 'changes every row and holds each one until the migration ends');
+    } else if ((match = body.match(new RegExp(String.raw`^(?:lock(?:\s+table)?|truncate(?:\s+table)?|cluster|reindex(?:\s+\w+)?|refresh\s+materialized\s+view)\s+${NAME}`, 'i')))) {
       report(match[1], 'holds the whole table');
     }
   }

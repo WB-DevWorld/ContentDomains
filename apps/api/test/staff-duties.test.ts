@@ -114,5 +114,8 @@ test('nobody on staff lifts a decision about themselves, and only an admin decid
   const version = async () => Number((await sql.query('SELECT profile_version FROM accounts WHERE id=$1', [moderator.accountId])).rows[0].profile_version);
   await service.moderate(admin as any, 'profile', moderator.accountId, { action: 'hide', reason: 'spam', version: await version() });
   await assert.rejects(service.moderate(moderator as any, 'profile', moderator.accountId, { action: 'restore', reason: 'spam', version: await version() }), /another staff member/);
+  await sql.query("INSERT INTO member_reports(id,account_id,target_kind,target_id,reason) VALUES($1,$2,'profile',$3,'spam')", [randomUUID(), nobody.accountId, moderator.accountId]);
+  await assert.rejects(service.dismissMemberReports(moderator as any, 'profile', moderator.accountId, {}), /another staff member/);
+  await service.dismissMemberReports(admin as any, 'profile', moderator.accountId, {});
   await service.moderate(admin as any, 'profile', moderator.accountId, { action: 'restore', reason: 'spam', version: await version() });
 });

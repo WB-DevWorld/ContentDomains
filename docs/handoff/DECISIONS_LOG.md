@@ -2556,11 +2556,11 @@ The owner asked for everything that does not need them to be finished. These are
 **Authority:** the owner's launch brief of 28 December 2026 asks for a security review and its repairs. The numbers are the agent's choice and open to change. Owner paths (sign-in, staff rights, shop, Promote, worker, member data): needs the owner's yes on the final commit.
 
 - **How much is said here.** This repository is public. The rules are written down; what each one closed is told to the owner and added after matlao.com has it.
-- **One connection counts as one.** For limits, an IPv6 connection is its first 64 bits, which is what a home or phone is given. Joining the waitlist has its own limit (20 an hour), apart from signing in.
-- **An account that staff deactivated cannot contact members** until staff restore it. A member who deactivated their own account is not affected.
-- **Staff do not decide their own case,** and a moderator does not decide an admin's.
+- **One connection counts as one.** For limits, an IPv6 connection is its first 64 bits, which is what a home or phone is given. Joining the waitlist has its own limit (60 an hour), apart from signing in. The limits per connection count only where the visitor's own address is known (`AUTH_TRUST_CF_CONNECTING_IP=true`); without it all visitors share one address, so they are left out.
+- **An account that staff deactivated cannot contact members** until staff restore it: no message, comment, review, like, follow, booking or shared file. A member who deactivated their own account is not affected.
+- **Staff do not decide their own case:** not restoring or flagging their own content, closing a report about it, or deciding a report on their own booking. Only an admin deactivates or restores the account of someone on staff.
 - **Paid placements.** At most 10 charged clicks an hour from one connection, or from one member, at one store; the link still opens. At most 20 guest views a day from one connection for one campaign. A shared office or campus network can reach these; then the payer pays less, never more.
-- **Uploads.** A photo or video is measured before and after it is prepared. One account's files may use 8 minutes of preparation an hour while others wait; after that its files wait their turn and are not refused.
+- **Uploads.** A photo or video is measured before and after it is prepared. One account's files may use 8 minutes of preparation an hour while others wait; after that its files let others go first, for 10 minutes at most each, and are not refused.
 - **The download holds everything Matlao keeps about a member** that is theirs to see. A test names each table left out, with the reason. Shop views and clicks stay out, as before (M-063), and the download says so.
 - **Considered and not chosen:** limits kept in the database (one more write on every request; the limits here are per running API process, as the earlier ones) and a puzzle for visitors (a step for everyone).
 

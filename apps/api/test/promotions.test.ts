@@ -367,6 +367,7 @@ test('the hard cap refuses impressions it cannot fund, and a met guarantee refun
 test('one connection costs a campaign a few signed-out views a day, whatever browser it says it is (M-193)', async () => {
   const campaign = await activeCampaign(payer, { postId: crownPost, beneficiaryOfferingId: crownOffering });
   const address = '198.51.100.77';
+  process.env.AUTH_TRUST_CF_CONNECTING_IP = 'true';
   const see = async (n: number, from = address) => {
     const context = { ...ctx, address: from, userAgent: `Mozilla/5.0 test ${n}` };
     const slot = ((await content.searchPublic({ q: 'braids' }, undefined, context)) as any).sponsored.find((one: any) => one.post.id === crownPost);
@@ -375,6 +376,9 @@ test('one connection costs a campaign a few signed-out views a day, whatever bro
   for (let n = 0; n < GUEST_VIEWS_PER_ADDRESS; n++) assert.equal((await see(n)).counted, true);
   assert.deepEqual(await see(900), { counted: false, reason: 'too_many_from_address' });
   assert.equal((await see(900, '198.51.100.78')).counted, true, 'someone elsewhere still counts');
+  // Where the visitor's own address is not known, all share one: no limit then.
+  delete process.env.AUTH_TRUST_CF_CONNECTING_IP;
+  assert.equal((await see(901)).counted, true);
   await sql.query("UPDATE promotion_campaigns SET status='ended' WHERE id=$1", [campaign.id]);
 });
 
