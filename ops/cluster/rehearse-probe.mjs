@@ -2,16 +2,15 @@
 //   read <load balancer>             opens the home page and the API's ready address by https
 //   save <password> <server,server,server>   saves a row in the main database, wherever it is,
 //                                    and writes down each id that the database confirmed
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { request } from 'node:https';
 import { createRequire } from 'node:module';
 
 const [, , what, first, second] = process.argv;
 const write = (file, row) => appendFileSync(file, JSON.stringify(row) + '\n');
 if (what === 'read') {
-  const ca = readFileSync('/origin.pem'); // the pretend servers' certificate, made by rehearse.sh
   const get = (path) => new Promise((resolve) => {
-    const req = request({ host: first, servername: 'matlao.com', path, ca, agent: false, timeout: 5000, headers: { host: 'matlao.com' } },
+    const req = request({ host: first, servername: 'matlao.com', path, agent: false, timeout: 5000, headers: { host: 'matlao.com' } },
       (res) => { res.resume(); res.on('end', () => resolve(res.statusCode < 400 || `${res.statusCode}`)); });
     req.on('timeout', () => req.destroy(new Error('no answer')));
     req.on('error', (error) => resolve(error.message)); req.end();

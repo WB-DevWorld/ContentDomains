@@ -52,7 +52,7 @@ mark() { date +%s%3N > "$dir/mark"; }
 probes() {
   # Saves through the servers' own way to the main database, from a place that is not one of them.
   docker run -d --name mxr-saver --network "$net" --entrypoint node -v "$root/ops/cluster:/ops:ro" -w /app/apps/api "$1" /ops/rehearse-probe.mjs save "$2" "$sub.11,$sub.12,$sub.13" >/dev/null
-  docker run -d --name mxr-visitor --network "$net" --entrypoint node -v "$dir/origin.pem:/origin.pem:ro" -v "$root/ops/cluster:/ops:ro" -w /app/apps/api "$1" /ops/rehearse-probe.mjs read "$sub.10" >/dev/null
+  docker run -d --name mxr-visitor --network "$net" --entrypoint node -v "$dir/origin.pem:/origin.pem:ro" -e NODE_EXTRA_CA_CERTS=/origin.pem -v "$root/ops/cluster:/ops:ro" -w /app/apps/api "$1" /ops/rehearse-probe.mjs read "$sub.10" >/dev/null
 }
 case "${1:-}" in
 up)
