@@ -46,6 +46,13 @@ test('a member invites somebody by name and number, in their own words, and find
   await expect(page.getByLabel('Their WhatsApp number')).toHaveValue('+233240000001');
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(friend.getByRole('button', { name: 'Invite again' })).toBeFocused();
+  // Holding Enter opens the question and does not answer it.
+  await friend.getByRole('button', { name: 'Remove' }).focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(friend.getByText('Remove Sample Friend?')).toBeFocused();
+  await friend.getByRole('button', { name: 'Keep' }).click();
+  await expect(friend.getByRole('button', { name: 'Remove' })).toBeFocused();
   await friend.getByRole('button', { name: 'Remove' }).click();
   await friend.getByRole('button', { name: 'Yes, remove' }).click();
   await expect(page.getByText('Sample Friend was removed.')).toBeVisible();

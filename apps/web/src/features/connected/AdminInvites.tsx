@@ -9,7 +9,7 @@ import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { useCopy } from "./InviteFriends";
 import { WhatsAppInviteForm } from "./InviteWhatsApp";
-import { joinLink } from "./referral";
+import { joinLink, unusedCodeText } from "./referral";
 
 // Admin › Invites (M-090): where new members came from and who brought them. Counts only:
 // nothing is paid or granted for an invite until the owner sets reward rules.
@@ -216,7 +216,7 @@ function Waitlist({ settings }: { settings: Settings | null | undefined }) {
   </section>;
 }
 
-type StaffCode = { code: string; sentTo?: string | null; createdAt: string; usedAt: string | null; member: { accountId: string; displayName: string } | null; deleted: boolean; posted: boolean };
+type StaffCode = { code: string; sent?: boolean; sentTo?: string | null; createdAt: string; usedAt: string | null; member: { accountId: string; displayName: string } | null; deleted: boolean; posted: boolean };
 
 /** Codes staff send to people they choose, such as the first makers (M-212). No email address is needed. */
 function StaffCodes({ settings }: { settings: Settings | null | undefined }) {
@@ -262,7 +262,7 @@ function StaffCodes({ settings }: { settings: Settings | null | undefined }) {
         const sentTo = sentNow[item.code] ?? item.sentTo;
         return <li key={item.code} data-status={item.usedAt ? "used" : "available"}>
           <code>{item.code}</code>
-          <span className="ct-invite-status">{!item.usedAt ? (sentTo ? `Sent to ${sentTo}, not used yet` : "Not used yet") : item.member ? <><Link href={"/profile/?id=" + item.member.accountId}>{item.member.displayName}</Link> {item.posted ? "joined and has posted" : "joined, no post yet"}</> : item.deleted ? "Joined, then deleted the account" : "Joined"}</span>
+          <span className="ct-invite-status">{!item.usedAt ? unusedCodeText({ sent: item.sent, sentTo }) : item.member ? <><Link href={"/profile/?id=" + item.member.accountId}>{item.member.displayName}</Link> {item.posted ? "joined and has posted" : "joined, no post yet"}</> : item.deleted ? "Joined, then deleted the account" : "Joined"}</span>
           {!item.usedAt && origin && <span className="ct-invite-row-actions">
             <button type="button" className="ct-text-button" aria-expanded={sending === item.code} onClick={event => { opener.current = event.currentTarget; setSending(item.code); }}>WhatsApp<span className="ct-invite-sr"> invite {item.code}</span></button>
             <button type="button" className="ct-text-button" onClick={() => void copy(link)}>{copied === link ? "Copied" : "Copy link"}<span className="ct-invite-sr"> for {item.code}</span></button>

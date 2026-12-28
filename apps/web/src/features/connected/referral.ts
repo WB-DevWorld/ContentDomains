@@ -75,9 +75,14 @@ export function personalInvite(name: string, link: string, single: boolean) {
   return who ? `Hi ${who}, j${words.slice(1)}` : words;
 }
 
-type SentCode = { code: string; status: string; sentTo?: string | null };
+type SentCode = { code: string; status: string; sent?: boolean; sentTo?: string | null };
 /** Codes the member can still give to somebody: unused, and not already sent to a contact (M-216). */
-export function freeCodes<T extends SentCode>(codes: T[]): T[] { return codes.filter(item => item.status === "available" && !item.sentTo); }
+export function freeCodes<T extends SentCode>(codes: T[]): T[] { return codes.filter(item => item.status === "available" && !item.sent && !item.sentTo); }
+
+/** An unused code in words. It names somebody only to the account that sent it. */
+export function unusedCodeText(item: { sent?: boolean; sentTo?: string | null }) {
+  return item.sentTo ? `Sent to ${item.sentTo}, not used yet` : item.sent ? "Already sent, not used yet" : "Not used yet";
+}
 
 export function postInviteMessage(postUrl: string, link: string | null) {
   return "I just posted this on Matlao: " + postUrl + (link ? "\n\nJoin me there with my invite: " + link : "");

@@ -8,10 +8,11 @@ CREATE TABLE IF NOT EXISTS account_contacts (
   account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 80),
   whatsapp_number text NOT NULL CHECK (whatsapp_number ~ '^[1-9][0-9]{7,14}$'),
-  -- The single-use invite this person was last sent, so that it is not offered to somebody else.
-  invite_code text CHECK (invite_code ~ '^[A-Z2-9]{10}$'),
+  -- The single-use invites this person was sent, newest first, so that none is offered to somebody else.
+  invite_codes text[] NOT NULL DEFAULT '{}' CHECK (cardinality(invite_codes) <= 50),
   created_at timestamptz NOT NULL DEFAULT now(),
   last_invited_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (account_id, whatsapp_number)
 );
 CREATE INDEX IF NOT EXISTS account_contacts_newest ON account_contacts(account_id, last_invited_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS account_contacts_codes ON account_contacts USING gin (invite_codes);

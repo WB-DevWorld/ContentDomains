@@ -53,7 +53,9 @@ export async function insertCode(client: SqlClient, inviter: string | null): Pro
 }
 
 /** M-216: who the asking account sent an unused code to, from its own contacts ($1 = that account). */
-const SENT_TO = `CASE WHEN c.used_at IS NULL AND c.revoked_at IS NULL THEN (SELECT k.name FROM account_contacts k WHERE k.account_id=$1 AND k.invite_code=c.code ORDER BY k.last_invited_at DESC LIMIT 1) END`;
+const SENT_TO = `CASE WHEN c.used_at IS NULL AND c.revoked_at IS NULL THEN (SELECT k.name FROM account_contacts k WHERE k.account_id=$1 AND k.invite_codes @> ARRAY[c.code] ORDER BY k.last_invited_at DESC LIMIT 1) END`;
+/** Sent to a contact of any account: the same person acting for another one, or another admin. Whom is not told. */
+const SENT = 'c.used_at IS NULL AND c.revoked_at IS NULL AND EXISTS(SELECT 1 FROM account_contacts k WHERE k.invite_codes @> ARRAY[c.code])';
 
 @Injectable()
 export class InvitesService {
@@ -89,14 +91,14 @@ export class InvitesService {
       const held = (await client.query("SELECT 1 FROM identities i JOIN accounts a ON a.id=i.account_id WHERE i.id=$1 AND a.deactivated_by='moderation'", [identityId])).rows.length > 0;
       const add = held ? 0 : Math.max(0, Math.min(settings.invitesPerMember - counts.made, settings.invitesPerMember - counts.unused));
       for (let i = 0; i < add; i++) await insertCode(client, identityId);
-      const codes = (await client.query<{ code: string; used_at: Date | null; revoked_at: Date | null; sent_to: string | null }>(
-        `SELECT c.code,c.used_at,c.revoked_at,${SENT_TO} AS sent_to FROM invite_codes c WHERE c.inviter_identity_id=$3
+      const codes = (await client.query<{ code: string; used_at: Date | null; revoked_at: Date | null; sent_to: string | null; sent: boolean }>(
+        `SELECT c.code,c.used_at,c.revoked_at,${SENT_TO} AS sent_to,${SENT} AS sent FROM invite_codes c WHERE c.inviter_identity_id=$3
            AND ((c.used_at IS NULL AND c.revoked_at IS NULL) OR c.created_at >= ${start})
          ORDER BY c.created_at,c.code`, [accountId, period, identityId])).rows;
       const next = (await client.query<{ at: Date }>(`SELECT (date_trunc($1, now() AT TIME ZONE 'UTC') + ('1 ' || $1)::interval) AT TIME ZONE 'UTC' AS at`, [period])).rows[0]!.at;
       return {
         inviteOnly: true, perMonth: settings.invitesPerMember, period, nextInvitesAt: new Date(next).toISOString(),
-        codes: codes.map((c) => ({ code: c.code, status: c.revoked_at ? 'revoked' : c.used_at ? 'used' : 'available', sentTo: c.sent_to })),
+        codes: codes.map((c) => ({ code: c.code, status: c.revoked_at ? 'revoked' : c.used_at ? 'used' : 'available', sent: c.sent, sentTo: c.sent_to })),
       };
     });
   }
@@ -232,16 +234,16 @@ export class InvitesService {
   async staffCodes(account: { identityId: string; accountId: string }) {
     return this.db.transaction(async (client) => {
       await requireAdmin(client, account.identityId);
-      type Row = { code: string; created_at: Date; used_at: Date | null; account_id: string | null; display_name: string | null; posted: boolean; deleted: boolean; sent_to: string | null; made: number; joined: number; have_posted: number };
+      type Row = { code: string; created_at: Date; used_at: Date | null; account_id: string | null; display_name: string | null; posted: boolean; deleted: boolean; sent_to: string | null; sent: boolean; made: number; joined: number; have_posted: number };
       const rows = (await client.query<Row>(
         `SELECT x.*,(count(*) OVER ())::int AS made,(count(x.used_at) OVER ())::int AS joined,(count(*) FILTER (WHERE x.posted) OVER ())::int AS have_posted FROM (
-         SELECT c.code,c.created_at,c.used_at,${SENT_TO} AS sent_to,a.id AS account_id,a.display_name,
+         SELECT c.code,c.created_at,c.used_at,${SENT_TO} AS sent_to,${SENT} AS sent,a.id AS account_id,a.display_name,
                 EXISTS(SELECT 1 FROM posts p WHERE p.account_id=a.id AND p.published_at IS NOT NULL) AS posted,
                 EXISTS(SELECT 1 FROM account_deletions d WHERE d.account_id=a.id AND d.completed_at IS NOT NULL) AS deleted
            FROM audit_events e JOIN invite_codes c ON c.id::text=e.resource_id
            LEFT JOIN signup_sources s ON s.invite_code_id=c.id LEFT JOIN accounts a ON a.id=s.account_id
           WHERE e.action='invite.staff_made') x ORDER BY (x.used_at IS NOT NULL),x.created_at DESC,x.code LIMIT 200`, [await onlyLooks(client, account) ? null : account.accountId])).rows;
-      return { made: rows[0]?.made ?? 0, joined: rows[0]?.joined ?? 0, posted: rows[0]?.have_posted ?? 0, codes: rows.map((r) => ({ code: r.code, createdAt: r.created_at, usedAt: r.used_at, sentTo: r.sent_to, member: r.account_id && !r.deleted ? { accountId: r.account_id, displayName: r.display_name ?? 'Member' } : null, deleted: r.deleted, posted: r.posted })) };
+      return { made: rows[0]?.made ?? 0, joined: rows[0]?.joined ?? 0, posted: rows[0]?.have_posted ?? 0, codes: rows.map((r) => ({ code: r.code, createdAt: r.created_at, usedAt: r.used_at, sent: r.sent, sentTo: r.sent_to, member: r.account_id && !r.deleted ? { accountId: r.account_id, displayName: r.display_name ?? 'Member' } : null, deleted: r.deleted, posted: r.posted })) };
     });
   }
 

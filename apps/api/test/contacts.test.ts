@@ -79,13 +79,21 @@ test('a code sent to someone is marked with their name until it is used, and onl
   const code = codes[1]!.code;
   assert.equal((await saveContact(db, ama, { name: 'Sample', number: '0240000004', code })).code, code);
   assert.equal((await saveContact(db, ama, { name: 'Sample', number: '0240000004' })).code, code, 'a later save without a code keeps it');
-  assert.deepEqual((await invites.mine(ama.identityId, settings, ama.accountId)).codes.map((one: any) => one.sentTo), [null, 'Sample', null]);
+  // A second code to the same number does not free the first: that person still holds both.
+  const second = codes[2]!.code;
+  assert.equal((await saveContact(db, ama, { name: 'Sample', number: '0240000004', code: second })).code, second);
+  assert.deepEqual((await invites.mine(ama.identityId, settings, ama.accountId)).codes.map((one: any) => one.sentTo), [null, 'Sample', 'Sample']);
+  assert.equal((await saveContact(db, ama, { name: 'Sample', number: '0240000004', code })).code, code, 'the one sent last comes first');
+  assert.deepEqual((await sql.query('SELECT invite_codes FROM account_contacts WHERE account_id=$1', [ama.accountId])).rows[0].invite_codes, [code, second]);
+  // The same person acting for another account sees that both are taken, not by whom.
+  assert.deepEqual((await invites.mine(ama.identityId, settings, org.accountId)).codes.map((one: any) => [one.sent, one.sentTo]), [[false, null], [true, null], [true, null]]);
+  assert.deepEqual((await invites.mine(ama.identityId, settings, ama.accountId)).codes.map((one: any) => one.sentTo), [null, 'Sample', 'Sample']);
   assert.deepEqual((await invites.mine(ama.identityId, settings)).codes.map((one: any) => one.sentTo), [null, null, null], 'without an account nobody is named');
   // Somebody else's code is not marked, so nobody learns whether it exists.
   assert.equal((await saveContact(db, kofi, { name: 'Sample', number: '0240000005', code })).code, null);
   await sql.query('UPDATE invite_codes SET used_at=now(),used_by=$2 WHERE code=$1', [code, kofi.identityId]);
-  assert.deepEqual((await invites.mine(ama.identityId, settings, ama.accountId)).codes.map((one: any) => [one.status, one.sentTo]), [['available', null], ['used', null], ['available', null]], 'who joined is not told');
-  assert.equal((await listContacts(db, ama, {})).contacts[0]!.code, null);
+  assert.deepEqual((await invites.mine(ama.identityId, settings, ama.accountId)).codes.map((one: any) => [one.status, one.sentTo]), [['available', null], ['used', null], ['available', 'Sample']], 'who joined is not told');
+  assert.equal((await listContacts(db, ama, {})).contacts[0]!.code, second, 'the other one can still be used');
 });
 
 test('a member keeps at most the limit, reads them a page at a time, and all go with the account', async () => {

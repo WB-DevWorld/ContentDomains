@@ -929,6 +929,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     await saveContact(db as any, memberCtx, { name: 'Sample maker', number: '0240000001', code: staffMade[1] });
     assert.equal((await invites.staffCodes(memberCtx)).codes[0]!.sentTo, 'Sample maker');
     assert.equal((await invites.staffCodes({ ...memberCtx, accountId: newId() })).codes[0]!.sentTo, null);
+    assert.equal((await invites.staffCodes({ ...memberCtx, accountId: newId() })).codes[0]!.sent, true, 'another admin sees that it went out');
     assert.deepEqual([staffList.made, staffList.joined, staffList.posted], [2, 1, 0]);
     // A first post is counted, and an account deleted later leaves no name or link.
     const joinedId = listed[1]!.member!.accountId;

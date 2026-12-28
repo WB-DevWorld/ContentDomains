@@ -18,7 +18,9 @@ export type Contact = { id: string; name: string; number: string; lastInvitedAt:
 
 const view = (row: Row): Contact => ({ id: row.id, name: row.name, number: row.whatsapp_number, lastInvitedAt: new Date(row.last_invited_at).toISOString(), code: row.code });
 /** Only while nobody has joined with it: who joined is that person's own business. */
-const OPEN_CODE = '(SELECT i.code FROM invite_codes i WHERE i.code=k.invite_code AND i.used_at IS NULL AND i.revoked_at IS NULL)';
+const OPEN_CODE = '(SELECT i.code FROM unnest(k.invite_codes) WITH ORDINALITY sent(code,n) JOIN invite_codes i ON i.code=sent.code WHERE i.used_at IS NULL AND i.revoked_at IS NULL ORDER BY sent.n LIMIT 1)';
+/** What a contact was sent, the new code first, once each and the latest 50. */
+const ALL_CODES = '(excluded.invite_codes || array_remove(k.invite_codes, excluded.invite_codes[1]))[1:50]';
 
 export function contactName(value: unknown): string {
   const name = typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '';
@@ -58,10 +60,10 @@ export async function saveContact(db: Db, account: Actor, value: unknown): Promi
   if (!known || known.managed) throw new ForbiddenException('Matlao-managed accounts have no contacts.');
   if (known.full && !known.saved) throw new ConflictException(`You have ${CONTACTS_MAX} contacts, which is the most. Remove one to save another.`);
   const row = (await db.query<Row>(
-    `INSERT INTO account_contacts AS k (id,account_id,name,whatsapp_number,invite_code)
-     VALUES($1,$2,$3,$4,(SELECT i.code FROM invite_codes i WHERE i.code=$5 AND i.used_at IS NULL AND i.revoked_at IS NULL
+    `INSERT INTO account_contacts AS k (id,account_id,name,whatsapp_number,invite_codes)
+     VALUES($1,$2,$3,$4,ARRAY(SELECT i.code FROM invite_codes i WHERE i.code=$5 AND i.used_at IS NULL AND i.revoked_at IS NULL
        AND (i.inviter_identity_id=$6 OR EXISTS(SELECT 1 FROM staff_roles s WHERE s.identity_id=$6 AND s.role='admin'))))
-     ON CONFLICT (account_id,whatsapp_number) DO UPDATE SET name=excluded.name,last_invited_at=now(),invite_code=coalesce(excluded.invite_code,k.invite_code)
+     ON CONFLICT (account_id,whatsapp_number) DO UPDATE SET name=excluded.name,last_invited_at=now(),invite_codes=CASE WHEN cardinality(excluded.invite_codes)=0 THEN k.invite_codes ELSE ${ALL_CODES} END
      RETURNING k.id,k.name,k.whatsapp_number,k.last_invited_at,${OPEN_CODE} AS code`, [randomUUID(), account.accountId, name, number, code, account.identityId])).rows[0]!;
   return view(row);
 }

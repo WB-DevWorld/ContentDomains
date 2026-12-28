@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { freeCodes, inviteMessage, personalInvite } from "../src/features/connected/referral.ts";
+import { freeCodes, inviteMessage, personalInvite, unusedCodeText } from "../src/features/connected/referral.ts";
 import { whatsappDigits, whatsappLink } from "../src/features/connected/whatsapp.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/features/connected/" + path, import.meta.url), "utf8");
@@ -22,8 +22,9 @@ test("M-216: a typed number becomes WhatsApp's own address, the way the server r
 });
 
 test("M-216: an invite already sent to somebody is not offered to the next person", () => {
-  const codes = [{ code: "A", status: "available", sentTo: "Sample" }, { code: "B", status: "used" }, { code: "C", status: "available", sentTo: null }, { code: "D", status: "available" }];
+  const codes = [{ code: "A", status: "available", sentTo: "Sample" }, { code: "B", status: "used" }, { code: "C", status: "available", sentTo: null }, { code: "D", status: "available" }, { code: "E", status: "available", sent: true, sentTo: null }];
   assert.deepEqual(freeCodes(codes).map(item => item.code), ["C", "D"]);
+  assert.deepEqual(codes.filter(item => item.status === "available").map(unusedCodeText), ["Sent to Sample, not used yet", "Not used yet", "Not used yet", "Already sent, not used yet"]);
 });
 
 test("M-216: WhatsApp opens in the press itself, saving outlives the page, and numbers stay out of addresses", () => {

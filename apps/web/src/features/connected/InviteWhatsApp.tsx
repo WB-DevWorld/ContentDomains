@@ -19,6 +19,9 @@ export type Contact = { id: string; name: string; number: string; lastInvitedAt:
 /** What is being sent: the link, its single-use code if it has one, and whom to when already known. */
 export type InviteDraft = { link: string; code: string | null; person?: { name: string; number: string } };
 
+/** Matlao-managed accounts keep no contacts, and someone who only looks at an organisation saves none for it. */
+export function keepsContacts(account: { managed?: boolean; role?: string }) { return account.managed !== true && account.role !== "viewer"; }
+
 type Sent = { name: string; number: string; url: string };
 
 export function WhatsAppInviteForm({ draft, onSent, onSaved, onClose, onAnother }: { draft: InviteDraft; onSent(name: string): void; onSaved?(): void; onClose(): void; onAnother?(): void }) {
@@ -35,12 +38,12 @@ export function WhatsAppInviteForm({ draft, onSent, onSaved, onClose, onAnother 
   const [issue, setIssue] = useState("");
   useEffect(() => { first.current?.focus(); }, []);
   useEffect(() => { if (sent) after.current?.focus(); }, [sent]);
-  const managed = session?.account.managed === true;
+  const keeps = session !== null && session !== undefined && keepsContacts(session.account);
   const message = own ?? personalInvite(name, draft.link, draft.code !== null);
   const hasLink = message.includes(draft.link);
 
   async function save(person: Sent) {
-    if (!session || managed) return;
+    if (!session || !keeps) return;
     setSaving("busy"); setIssue("");
     // keepalive: on a phone WhatsApp comes to the front at once and the page behind it may stop.
     try { await api<Contact>(CONTACTS_PATH, { method: "POST", csrfToken: session.csrfToken, keepalive: true, body: { name: person.name, number: person.number, ...(draft.code ? { code: draft.code } : {}) } }); setSaving("done"); onSaved?.(); }
@@ -64,7 +67,7 @@ export function WhatsAppInviteForm({ draft, onSent, onSaved, onClose, onAnother 
 
   if (sent) return <div className="iw-form">
     <p ref={after} tabIndex={-1} className="iw-after"><strong>WhatsApp opens with your message for {sent.name}.</strong> Press send there: Matlao can’t send it for you. If it didn’t open, <a className="ct-text-link" href={sent.url} target="_blank" rel="noopener noreferrer">open WhatsApp</a>.</p>
-    {!managed && <p role="status" className="ct-field-note">{saving === "busy" ? "Saving to your contacts…" : saving === "done" ? `${sent.name} is in your contacts.` : ""}</p>}
+    {keeps && <p role="status" className="ct-field-note">{saving === "busy" ? "Saving to your contacts…" : saving === "done" ? `${sent.name} is in your contacts.` : ""}</p>}
     {saving === "failed" && <Problem message={`${sent.name} was not saved to your contacts. ${issue}`} retry={() => void save(sent)} />}
     <div className="iw-actions">
       {onAnother && <button type="button" className="ct-button" onClick={onAnother}>Invite another person</button>}
@@ -84,7 +87,7 @@ export function WhatsAppInviteForm({ draft, onSent, onSaved, onClose, onAnother 
       <button type="submit" className="ct-button ct-invite-whatsapp">Open WhatsApp to send</button>
       <button type="button" className="ct-button ct-button-soft" onClick={onClose}>Cancel</button>
     </div>
-    <p className="ct-field-note">{managed ? "This account keeps no contacts, so the name and number are not saved." : session?.account.kind === "organization" ? "The name and number are saved to this organisation’s contacts. Only its owners and editors see them." : "The name and number are saved to your contacts, which only you see."}</p>
+    <p className="ct-field-note">{!keeps ? "You can’t save contacts for this account, so the name and number are not saved." : session?.account.kind === "organization" ? "The name and number are saved to this organisation’s contacts. Only its owners and editors see them." : "The name and number are saved to your contacts, which only you see."}</p>
     <a className="ct-text-link" href={whatsAppUrl(message)} target="_blank" rel="noopener noreferrer">Choose the person in WhatsApp instead<span className="sf-sr"> (opens WhatsApp, saves nobody)</span></a>
   </form>;
 }
@@ -111,6 +114,10 @@ function ContactList({ onInvite, onRemoved }: { onInvite?(contact: Contact, from
   const [issue, setIssue] = useState("");
   const [said, setSaid] = useState("");
   const status = useRef<HTMLParagraphElement>(null);
+  const question = useRef<HTMLElement>(null);
+  // The question takes the focus, not a button, so a held Enter cannot answer it (M-213).
+  useEffect(() => { if (asking) question.current?.focus(); }, [asking]);
+  function keep() { const id = asking; setAsking(""); requestAnimationFrame(() => document.getElementById("remove-" + id)?.focus()); }
   if (result.error) return <Problem message={result.error} retry={result.reload} />;
   if (!result.data) return <Loading text="Opening your contacts…" />;
   const pages = [result.data, ...more];
@@ -140,11 +147,12 @@ function ContactList({ onInvite, onRemoved }: { onInvite?(contact: Contact, from
     {people.length > 0 && <ul className="iw-people" aria-label="Your contacts">{people.map(contact => <li key={contact.id}>
       <div><strong>{contact.name}</strong><small>+{contact.number} · Invited {dayText(contact.lastInvitedAt)}</small></div>
       <span className="ct-invite-row-actions">{asking === contact.id ? <>
-        <button type="button" className="ct-text-button" autoFocus disabled={busy} onClick={() => void remove(contact)}>{busy ? "Removing…" : "Yes, remove"}<span className="sf-sr"> {contact.name}</span></button>
-        <button type="button" className="ct-text-button" disabled={busy} onClick={() => setAsking("")}>Keep</button>
+        <strong ref={question} tabIndex={-1}>Remove {contact.name}?</strong>
+        <button type="button" className="ct-text-button" disabled={busy} onClick={() => void remove(contact)}>{busy ? "Removing…" : "Yes, remove"}<span className="sf-sr"> {contact.name}</span></button>
+        <button type="button" className="ct-text-button" disabled={busy} onClick={keep}>Keep</button>
       </> : <>
         {onInvite && <button type="button" className="ct-text-button" onClick={event => onInvite(contact, event.currentTarget)}>Invite again<span className="sf-sr">: {contact.name}</span></button>}
-        <button type="button" className="ct-text-button" onClick={() => { setSaid(""); setAsking(contact.id); }}>Remove<span className="sf-sr"> {contact.name}</span></button>
+        <button type="button" id={"remove-" + contact.id} className="ct-text-button" onClick={() => { setSaid(""); setAsking(contact.id); }}>Remove<span className="sf-sr"> {contact.name}</span></button>
       </>}</span>
     </li>)}</ul>}
     {next && <button type="button" className="ct-text-button" disabled={busy} onClick={() => void showMore()}>{busy ? "Opening…" : "Show more"}</button>}

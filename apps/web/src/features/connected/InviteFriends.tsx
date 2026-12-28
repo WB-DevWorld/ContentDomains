@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import { api } from "./api";
 import { useSession } from "./session";
-import { InviteContacts, WhatsAppInviteForm, type Contact, type InviteDraft } from "./InviteWhatsApp";
-import { CODES_SHOWN, freeCodes, hideNudge, invitePanelText, orderedCodes, type InvitePeriod, inviteMessage, joinLink, nudgeHidden, postInviteMessage, setReferralKey, whatsAppUrl, withReferral } from "./referral";
+import { InviteContacts, WhatsAppInviteForm, type Contact, keepsContacts, type InviteDraft } from "./InviteWhatsApp";
+import { CODES_SHOWN, freeCodes, hideNudge, unusedCodeText, invitePanelText, orderedCodes, type InvitePeriod, inviteMessage, joinLink, nudgeHidden, postInviteMessage, setReferralKey, whatsAppUrl, withReferral } from "./referral";
 
 /**
  * Invites made easy to find and send (M-090). The same data drives the account page panel,
@@ -13,7 +13,7 @@ import { CODES_SHOWN, freeCodes, hideNudge, invitePanelText, orderedCodes, type 
  * While Matlao is invite-only (M-066) each code lets one person join; when sign-up is open,
  * the member's own link is the invite.
  */
-export type Invites = { inviteOnly: boolean; codes: { code: string; status: "available" | "used" | "revoked"; sentTo?: string | null }[]; referralKey: string | null; brought: number; perMonth?: number; period?: InvitePeriod; nextInvitesAt?: string | null };
+export type Invites = { inviteOnly: boolean; codes: { code: string; status: "available" | "used" | "revoked"; sent?: boolean; sentTo?: string | null }[]; referralKey: string | null; brought: number; perMonth?: number; period?: InvitePeriod; nextInvitesAt?: string | null };
 
 const dayMonth = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" });
 
@@ -117,7 +117,7 @@ export function InvitePanel() {
   if (!data || !origin) return null;
   const next = nextInvite(data, origin);
   const left = data.inviteOnly ? freeCodes(data.codes).length : null;
-  const waiting = data.inviteOnly && data.codes.some(item => item.status === "available" && item.sentTo);
+  const waiting = data.inviteOnly && data.codes.some(item => item.status === "available" && (item.sent || item.sentTo));
   function write(draft: InviteDraft, from?: HTMLElement) {
     if (from) opener.current = from;
     setNone(""); setSending(current => ({ n: (current?.n ?? 0) + 1, draft }));
@@ -152,16 +152,16 @@ export function InvitePanel() {
     : next ? <SendButtons link={next.link} message={inviteMessage(next.link, next.single)} label="Send an invite" primary onWhatsApp={from => write({ link: next.link, code: next.code }, from)} />
     : <p className="ct-muted">{waiting ? "Every invite you have is with someone. Remove a contact below to give theirs to somebody else." : "You have used all your invites for now. Thank you for bringing people in."}{data.nextInvitesAt ? ` New invites arrive ${data.period === "day" ? "tomorrow" : "on " + dayMonth(data.nextInvitesAt)}.` : ""}</p>}
     <p role="status" className="ct-field-note">{none}</p>
-    <InviteContacts key={session?.account.id} revision={contacts} onInvite={again} onRemoved={() => { if (session) void loadInvites(session.account.id); }} />
+    {session && keepsContacts(session.account) && <InviteContacts key={session?.account.id} revision={contacts} onInvite={again} onRemoved={() => { if (session) void loadInvites(session.account.id); }} />}
     {data.inviteOnly && data.codes.length > 0 && <ul className="ct-invite-codes" id="invite-codes" aria-label="Your invite codes">
       {(allCodes ? orderedCodes(data.codes) : orderedCodes(data.codes).slice(0, CODES_SHOWN)).map(item => {
         const link = joinLink(origin, { code: item.code });
-        const sentTo = item.status === "available" ? item.sentTo : null;
+        const sent = item.sent || Boolean(item.sentTo);
         return <li key={item.code} data-status={item.status}>
           <code>{item.code}</code>
-          <span className="ct-invite-status">{sentTo ? `Sent to ${sentTo}, not used yet` : item.status === "available" ? "Not used yet" : item.status === "used" ? "Joined" : "Withdrawn"}</span>
+          <span className="ct-invite-status">{item.status === "available" ? unusedCodeText(item) : item.status === "used" ? "Joined" : "Withdrawn"}</span>
           {item.status === "available" && <span className="ct-invite-row-actions">
-            {!sentTo && <button type="button" className="ct-text-button" onClick={event => write({ link, code: item.code }, event.currentTarget)}>WhatsApp<span className="sf-sr"> invite {item.code}</span></button>}
+            {!sent && <button type="button" className="ct-text-button" onClick={event => write({ link, code: item.code }, event.currentTarget)}>WhatsApp<span className="sf-sr"> invite {item.code}</span></button>}
             <button type="button" className="ct-text-button" onClick={() => void copy(link)}>{copied === link ? "Copied" : "Copy link"}<span className="sf-sr"> for {item.code}</span></button>
           </span>}
         </li>;
