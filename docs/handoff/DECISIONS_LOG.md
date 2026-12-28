@@ -2556,6 +2556,5 @@ The owner asked for everything that does not need them to be finished. These are
 **Authority:** found in the daily look at other teams' lessons. Within M-172, no new rule. Owner paths (`database.ts`, `migrate.ts`, `recover.sh`, `restore-check.sh`): needs the owner's yes on the final commit.
 
 - **A lost database connection** is thrown away, and its request fails with the first error. Nothing is tried again by itself.
-- **A failed restore or migration** says what kind of failure it was, and where, in fixed words. More can be seen by running it by hand on a machine that may hold the data.
+- **A failed restore** says what kind of failure it was, and usually the table, in fixed words. **A failed migration** prints fewer fields of the database's error. More can be seen by running it by hand on a machine that may hold the data.
 - **Tried** on PostgreSQL 16 with invented data, and in the recovery rehearsal. **Not tried:** a real server.
-- The full reasoning is added here after the next matlao.com release.
