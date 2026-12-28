@@ -13,7 +13,11 @@ ADMIN_ADDRESSES="${ADMIN_ADDRESSES:-}" # who may use SSH, separated by spaces; e
 install -d -m 700 /root/.ssh
 install -m 600 /home/ubuntu/.ssh/authorized_keys /root/.ssh/authorized_keys
 printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' 'PermitRootLogin prohibit-password' > /etc/ssh/sshd_config.d/00-matlao.conf
-sshd -t && systemctl reload ssh
+# Ubuntu 24.04 starts SSH on demand, so at the first start its run folder does not exist yet and the
+# check would fail. Stopped, SSH reads the new file when it starts.
+install -d -m 755 /run/sshd
+sshd -t
+! systemctl -q is-active ssh || systemctl reload ssh
 
 # The public card stays the way out: the load balancer's gateway may announce itself on the private
 # one and make the server unreachable (CETECH Medusa, 24 December 2026).

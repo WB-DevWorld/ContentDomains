@@ -111,7 +111,7 @@ type Query = (sql: string) => Promise<{ rows: Record<string, unknown>[] }>;
 export async function databaseLines(query: Query): Promise<string[]> {
   try {
     const { rows } = await query(`SELECT status, count(*)::int AS n,
-        coalesce(extract(epoch FROM now() - min(available_at)) FILTER (WHERE status='pending' AND available_at <= now()), 0)::float AS oldest
+        coalesce(extract(epoch FROM now() - min(available_at) FILTER (WHERE status='pending' AND available_at <= now())), 0)::float AS oldest
       FROM jobs WHERE status IN ('pending','running','failed','blocked') GROUP BY status`);
     const counts = new Map(rows.map(r => [String(r.status), Number(r.n)]));
     const oldest = Math.max(0, ...rows.map(r => Number(r.oldest) || 0));

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
 import { Metrics, bearerMatches, databaseLines, metricsHandler, metricsToken, routeLabel, statusClass } from '../dist/metrics.js';
 import { ErrorReporter, environmentName, frames, parseDsn } from '../dist/error-reporting.js';
 
@@ -56,6 +58,22 @@ test('GET /api/metrics: 404 without a token setting, 401 with a wrong token, tex
   assert.match(String(r.out.body), /matlao_jobs\{status="running"\} 0/);
   assert.match(String(r.out.body), /matlao_jobs_oldest_ready_seconds 90/);
   assert.deepEqual(await databaseLines(async () => { throw new Error('down'); }), ['# TYPE matlao_database_up gauge', 'matlao_database_up 0']);
+});
+
+test('the database figures come from a real PostgreSQL, not only a pretend answer (M-217)', async () => {
+  const pg = new PGlite();
+  const migrations = new URL('../migrations/', import.meta.url);
+  for (const file of (await readdir(migrations)).filter(name => /^\d+.*\.sql$/.test(name)).sort()) await pg.exec(await readFile(new URL(file, migrations), 'utf8'));
+  const query = async (sql: string) => ({ rows: (await pg.query(sql)).rows as any[] });
+  assert.ok((await databaseLines(query)).includes('matlao_database_up 1'));
+  await pg.exec(`INSERT INTO jobs(kind,payload,status,available_at) VALUES
+    ('metrics_test','{}','pending',now()-interval '90 seconds'),
+    ('metrics_test','{}','pending',now()+interval '1 hour'),
+    ('metrics_test','{}','failed',now()-interval '1 day')`);
+  const lines = await databaseLines(query);
+  assert.ok(lines.includes('matlao_jobs{status="pending"} 2'), lines.join('\n'));
+  assert.match(lines.at(-1)!, /^matlao_jobs_oldest_ready_seconds (90|91|92|93)$/);
+  await pg.close();
 });
 
 test('a GlitchTip DSN is read safely', () => {
