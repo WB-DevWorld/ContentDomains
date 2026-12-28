@@ -56,12 +56,14 @@ function withoutAccents(word: string): string | undefined {
 export const typedWords = (q: string): string[] =>
   q.replace(/\p{Extended_Pictographic}/gu, ' ').normalize('NFKC').toLowerCase().replace(/[\uFE00-\uFE0F\u20E3]/g, '').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [];
 
+/** A search reads this many telling words; more are ignored. */
+export const MAX_SEARCH_WORDS = 8;
 /** The words of a search, at most eight. */
 export function searchWords(q: string): SearchWord[] {
   const all = typedWords(q);
   const telling = all.filter((word) => !FILLER.has(word));
   const wanted = telling.filter((word) => !ASIDES.has(word));
-  return [...new Set(wanted.length ? wanted : telling.length ? telling : all)].slice(0, 8)
+  return [...new Set(wanted.length ? wanted : telling.length ? telling : all)].slice(0, MAX_SEARCH_WORDS)
     .map((typed) => {
       const plain = withoutAccents(typed);
       const forms = RELATED.find(([pattern]) => pattern.test(plain ?? typed))?.[1] ?? [...(plain ? [stem(plain) + '*'] : []), stem(typed) + '*'];

@@ -337,7 +337,10 @@ also means the places within its reach; a region ("ashanti"), a country ("ghana"
 When nothing matches in the place that was named, results come from around it: the same town or about 10 km, then 30, then 100 km,
 measured from the edge of a city. `nearby: { place, withinKm? }` names the place that had nothing; `withinKm` is left out for
 the first step. When there is nothing there either, `nothingNear: { place, withinKm? }` says what was looked at, without
-`withinKm` for a region, country, part of the world or a place without a map position. Only places with a public post or an active service are looked at.
+`withinKm` for a region, country, part of the world or a place without a map position. When a search with a place, typed or in `area`,
+finds nothing, `wider: { place, look, q }` offers the same look in that place's whole country: `look` is the words without the place and `q`
+the search to open without `area`, with the style, subject and `filters` of the answer. The words are spelled right, or fewer, when only those find something.
+It is given only when the first page of that search holds something from that country (EA-239). Only places with a public post or an active service are looked at.
 `maxPrice` (cedis) and `home=1` (M-173) keep the services, and the posts with an attached service, that
 cost that much or less or come to the client. Both are also read from the words ("home service braids
 under 500 cedis"); `filters: { maxPrice, homeVisits }` names what is in force. A search that finds nothing

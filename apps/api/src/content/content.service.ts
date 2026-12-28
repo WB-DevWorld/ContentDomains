@@ -1,5 +1,5 @@
-import { exactQuery, isTradeWord, searchWords, wordQuery, wordStyles } from './search-words.js';
-import { SearchPlaces, type SearchArea } from './search-places.js';
+import { MAX_SEARCH_WORDS, exactQuery, isTradeWord, searchWords, wordQuery, wordStyles } from './search-words.js';
+import { SearchPlaces, countryLabel, type SearchArea } from './search-places.js';
 import { lookName, parseAskSettings } from './asks.js';
 import { HAIR_WORDS, closestWord, otherSearches, readSearch, type OfferTerms, type ReadSearch, type SearchNote } from './search-help.js';
 import { deactivatedAmong, deactivationNotice, refuseWhileHeld } from './deactivation.js';
@@ -169,7 +169,10 @@ const takesAsks = (managed?: boolean, open?: boolean) => (managed || !open ? {} 
 const SPELLING_WORDS = 20_000;
 const SPELLING_MS = 10 * 60_000;
 /** What a second try of a search takes over from the first: the visitor's country, and the place meant when its words are still there. */
-type SecondTry = { home: string | null; meant: (typed: string[]) => SearchArea | null };
+/** check: only which posts and services are found, without reading what it is. */
+type SecondTry = { home: string | null; meant: (typed: string[]) => SearchArea | null; check?: boolean };
+/** How many other wordings are tried in the whole country (EA-239). */
+const WIDER_TRIES = 2;
 const hasTerms = (terms: OfferTerms) => terms.maxPriceMinor !== null || terms.homeVisits;
 /** SQL for services within the price and visit filters. The price is a checked whole number, so it is written in place. */
 const withinTerms = (terms: OfferTerms) => [
@@ -1813,22 +1816,77 @@ export class ContentService {
    * match nothing, then without a price or home visit read from its words; `note` says what changed (M-173).
    */
   async searchPublic(query: Record<string, unknown>, viewerAccountId?: string, context?: SearchContext) {
-    const { answer, help } = await this.runSearch(query, viewerAccountId, context);
+    const { answer, help, areaPlaces } = await this.runSearch(query, viewerAccountId, context);
     // A paid match is a match too: only a search that finds nothing at all is tried another way.
-    if (!help || answer.posts.length || answer.sponsored.length || answer.services.length) return { ...answer, note: undefined as SearchNote | undefined };
+    if (answer.posts.length || answer.sponsored.length || answer.services.length) return { ...answer, note: undefined as SearchNote | undefined };
+    const nothing = async (others: string[] = []) => ({ ...answer, wider: await this.widerSearch(query, help, areaPlaces, others, viewerAccountId, context), note: undefined as SearchNote | undefined });
+    if (!help) return nothing();
     const { maxPrice, home, ...rest } = query;
     // M-171: a place typed in full is never left out, so a try that finds nothing leaves `nothingNear` as
     // the answer; one that finds something says in `note` what it changed. A page never says both.
     const { meant, home: country } = help;
     const kept = meant?.sure ? meant.words.map((index) => help.typed[index]!) : [];
     const again: SecondTry = { home: country, meant: (typed) => (kept.length && kept.every((word) => typed.includes(word)) ? { ...meant!, words: kept.map((word) => typed.indexOf(word)) } : null) };
-    for (const attempt of await this.otherSearches(help.q, help.typed, help.named, help.said, new Set(kept))) {
+    const attempts = await this.otherSearches(help.q, help.typed, help.named, help.said, new Set(kept));
+    for (const attempt of attempts) {
       const price = attempt.drop.includes('price') ? help.chosen.maxPriceMinor : help.terms.maxPriceMinor;
       const visits = attempt.drop.includes('home') ? help.chosen.homeVisits : help.terms.homeVisits;
       const found = (await this.runSearch({ ...rest, q: attempt.q, ...(price === null ? {} : { maxPrice: String(price / 100) }), ...(visits ? { home: '1' } : {}) }, viewerAccountId, context, again)).answer;
       if (found.posts.length || found.services.length) return { ...found, note: attempt.note as SearchNote | undefined };
     }
-    return { ...answer, note: undefined as SearchNote | undefined };
+    return nothing(attempts.filter((attempt) => !attempt.drop.length).map((attempt) => attempt.q));
+  }
+
+  /**
+   * EA-239: the same look in the whole country, for a town or region that has nothing in or near it.
+   * Offered only when that search's first page holds something from that country, so the button keeps its promise.
+   * others: the search spelled right or with fewer words, best first; the first that finds something is offered.
+   * `look` is what is left of the words without the place; `q` is the search to open, with no place filter.
+   */
+  private async widerSearch(query: Record<string, unknown>, help: { q: string; meant: SearchArea | null; typed: string[]; terms: OfferTerms; home: string | null } | null,
+    areaPlaces: string[], others: string[], viewerAccountId?: string, context?: SearchContext) {
+    // Without words read for a place, a typed handle is a person: nobody else is an answer to that.
+    if (query.cursor || (!help && textInput(query.q, 'Search', 120, false).trim())) return undefined;
+    const meant = help?.meant?.sure ? help.meant : null;
+    if (!meant?.country && !areaPlaces.length) return undefined;
+    const home = help?.home ?? await this.homeCountry(viewerAccountId, context);
+    const country = meant?.country ?? await this.countryOf(areaPlaces, home);
+    if (!country) return undefined;
+    const terms = help?.terms ?? parseOfferTerms(query);
+    const place = countryLabel(country);
+    const placeWords = new Set(meant?.words.map((index) => help!.typed[index]));
+    const lookOf = (q: string) => searchWords(q).map((word) => word.typed).filter((word) => !placeWords.has(word));
+    const looks = [...new Map([help?.q ?? '', ...others.slice(0, WIDER_TRIES)].map((q) => [lookOf(q).join(' '), lookOf(q)])).entries()];
+    const { area: _area, maxPrice: _price, home: _visits, ...rest } = query;
+    const countryWords = new Set(searchWords(place).map((word) => word.typed));
+    for (const [look, words] of looks) {
+      // The place alone is worth it only for a chosen style, price or visit, never as what is left of a look.
+      if (!look && (looks[0][0] || (!parseFeedStyle(query.style) && !hasTerms(terms)))) continue;
+      const q = look ? `${look} in ${place}` : place;
+      // The page must read these words as they were checked: the country not cut off, nothing taken for a price or a visit.
+      if (q.length > 120 || words.length + countryWords.size > MAX_SEARCH_WORDS || readSearch(q).q !== q) continue;
+      // "ghana" left of "ghana weaving", or "cheap", which a search with other words leaves out, is no look.
+      if (look && !searchWords(q).some((word) => words.includes(word.typed) && !countryWords.has(word.typed))) continue;
+      const { ids, serviceIds } = await this.runSearch({ ...rest, q, ...(terms.maxPriceMinor === null ? {} : { maxPrice: String(terms.maxPriceMinor / 100) }), ...(terms.homeVisits ? { home: '1' } : {}) },
+        viewerAccountId, context, { home, meant: () => null, check: true });
+      if (await this.someIn(country, ids, serviceIds)) return { place, look, q };
+    }
+    return undefined;
+  }
+
+  /** Whether one of these posts or services is in a country: a text may only name it ("trained in Ghana"). */
+  private async someIn(country: string, postIds: string[], serviceIds: string[]) {
+    if (!postIds.length && !serviceIds.length) return false;
+    return (await this.db.query<{ some: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM places l WHERE l.country_code=$1 AND l.id IN (
+         SELECT place_id FROM posts WHERE id = ANY($2::uuid[]) UNION SELECT place_id FROM content_offerings WHERE id = ANY($3::uuid[])
+         UNION SELECT place_id FROM offering_areas WHERE offering_id = ANY($3::uuid[]))) AS some`, [country, postIds, serviceIds])).rows[0].some;
+  }
+
+  /** The country of these places. Of namesakes in several countries, the visitor's own, then Ghana, or none. */
+  private async countryOf(placeIds: string[], home: string | null) {
+    const codes = (await this.db.query<{ country_code: string }>('SELECT DISTINCT country_code FROM places WHERE id = ANY($1::uuid[])', [placeIds])).rows.map((row) => row.country_code.trim());
+    return codes.length === 1 ? codes[0] : [home, 'GH'].find((code) => code && codes.includes(code)) ?? null;
   }
 
   /** One search. A second try of the same search is not counted again and carries no paid posts. */
@@ -1947,6 +2005,9 @@ export class ContentService {
         if (!nearby && !cursor && around.sure) nothingNear = { place: around.label, ...(around.lookedKm ? { withinKm: around.lookedKm } : {}) };
       }
     }
+    const found = { ids: ids.slice(0, limit), serviceIds };
+    const check = Boolean(again?.check);
+    if (check) { ids = []; serviceIds = []; }
     const posts = ids.length ? await this.db.query<PostRow>(
       `${POST_SELECT} WHERE p.id = ANY($1::uuid[]) ORDER BY p.published_at DESC NULLS LAST, p.id DESC`, [ids],
     ) : { rows: [] as PostRow[] };
@@ -1977,8 +2038,8 @@ export class ContentService {
     const projected = (await this.projectPosts(this.db, selected, undefined, viewerAccountId, null, true)).filter((post) => !sponsoredIds.has(post.id));
     const services = await this.searchServices(serviceIds, viewerAccountId);
     // A search for a kind of work in a place names nobody: show who does it there.
-    const found = handle || q.includes('_') || !named.length ? [] : [...new Set([...services.map((service) => service.owner.id), ...selected.map((row) => row.account_id)])];
-    const people = pattern && !cursor && names.accounts.length + found.length ? await this.db.query<{ id: string; display_name: string; handle: string | null }>(
+    const makers = handle || q.includes('_') || !named.length ? [] : [...new Set([...services.map((service) => service.owner.id), ...selected.map((row) => row.account_id)])];
+    const people = !check && pattern && !cursor && names.accounts.length + makers.length ? await this.db.query<{ id: string; display_name: string; handle: string | null }>(
       `SELECT a.id, a.display_name, CASE WHEN coalesce(a.profile_status,'visible')<>'hidden' THEN a.handle END AS handle
        FROM accounts a
        WHERE a.id = ANY($1::uuid[])
@@ -1988,10 +2049,10 @@ export class ContentService {
            WHERE (b.blocker_account_id=a.id AND b.blocked_account_id=$2)
               OR (b.blocker_account_id=$2 AND b.blocked_account_id=a.id)))
        ORDER BY coalesce(lower(a.handle) = $4 AND coalesce(a.profile_status,'visible')<>'hidden', false) DESC, (a.id = ANY($5::uuid[])) DESC, lower(a.display_name), a.id LIMIT 20`,
-      [[...new Set([...names.accounts, ...found])], viewerAccountId ?? null, domain, exactHandle, names.accounts],
+      [[...new Set([...names.accounts, ...makers])], viewerAccountId ?? null, domain, exactHandle, names.accounts],
     ) : { rows: [] as { id: string; display_name: string; handle: string | null }[] };
     // Places named among the newest matching posts (M-116: not every match, which read every post).
-    const placePosts = cursor || (secondTry && !ids.length) ? [] : both ? newestMatches : await this.searchPostIds({ ...match, areaPlaces: null }, null, SEARCH_PLACE_POSTS, limit + 1);
+    const placePosts = check || cursor || (secondTry && !ids.length) ? [] : both ? newestMatches : await this.searchPostIds({ ...match, areaPlaces: null }, null, SEARCH_PLACE_POSTS, limit + 1);
     const places = !placePosts.length ? { rows: [] as { id: string; name: string; parent_name: string | null; country_code: string }[] } : await this.db.query<{ id: string; name: string; parent_name: string | null; country_code: string }>(
       `SELECT DISTINCT l.id, l.name, l.parent_name, l.country_code
        FROM posts p JOIN places l ON l.id=p.place_id
@@ -2017,7 +2078,7 @@ export class ContentService {
       styleAvailable: !style || (STYLE_CATEGORIES as readonly string[]).includes(style),
       nextCursor: posts.rows.length > limit && last?.published_at ? encodeCursor(last.published_at, last.id) : null,
     };
-    return { answer, help: handle || !(named.length || read.said.price || read.said.home) ? null : { q, typed: words.map((word) => word.typed), named, said: read.said, terms, chosen, meant, home } };
+    return { answer, ...found, areaPlaces: names.area_places, help: handle || !(named.length || read.said.price || read.said.home) ? null : { q, typed: words.map((word) => word.typed), named, said: read.said, terms, chosen, meant, home } };
   }
 
   /**

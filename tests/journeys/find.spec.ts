@@ -21,6 +21,16 @@ test('a guest finds a maker by style and place, and opens their work', async ({ 
   await expect(page.getByRole('main').getByText(maker.service)).toBeVisible();
 });
 
+// EA-239: Matlao opens in all of Ghana, so many towns have nobody yet. The way on keeps the look.
+test('a town with nobody near it leads to the same look in all of Ghana', async ({ page, maker }) => {
+  await page.goto('/explore/?q=' + encodeURIComponent('braider tamale'));
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'No match in Tamale yet' })).toBeVisible();
+  await main.getByRole('button', { name: 'See “braider” in all of Ghana' }).click();
+  await expect(main.getByRole('link', { name: maker.service })).toBeVisible();
+  await expect(main.getByRole('searchbox')).toHaveValue('braider in Ghana');
+});
+
 // On slow data the page can be read and typed in before its scripts arrive.
 test('words typed before the page is ready are still searched for', async ({ page, maker }) => {
   let arrive = () => {};

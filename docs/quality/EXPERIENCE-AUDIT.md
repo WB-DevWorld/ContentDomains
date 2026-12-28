@@ -258,6 +258,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-254 | Account, Admin › Invites | Journey | An invite on WhatsApp could not be addressed: no name, no number, no way to change the words first, and no list of who was invited. | S2 | Fixed in source 28 Dec (M-216, migration 0166). A real phone with WhatsApp: Unknown. |
 | EA-255 | Account | Trust | A single-use invite just sent to one person was offered again for the next, so the second person met a used code. | S2 | Fixed in source 28 Dec (M-216) for invites sent by name and number. One sent through “Choose the person in WhatsApp”, Share or Copy link is still offered, because Matlao cannot know who got it. |
 | EA-256 | Home page, search results and shared links | Clarity | The title and description said Accra, while Matlao opens in all of Ghana. | S3 | Fixed in source 28 Dec (M-212 addendum). |
+| EA-239 | Explore | Journey | A search for a look in a town with nothing in or near it ended at "Show all posts", which drops the look. Matlao opens in all of Ghana at once, so this will happen often. | S2 | Fixed in source 28 Dec: "See “braids” in all of Ghana" opens the same search for the whole country, and is offered only when that search finds something. |
 
 ## Design decisions recorded here
 

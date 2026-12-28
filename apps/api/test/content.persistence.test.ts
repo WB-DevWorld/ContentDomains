@@ -1763,6 +1763,84 @@ test('a place is found anywhere in the world, by its city, region, country or pa
   await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.post.id]);
 });
 
+test('EA-239: a town with nothing in or near it offers the same look in the whole country, only when there is some', async () => {
+  const add = async (name: string, region: string, country: string, latitude: number, longitude: number) => {
+    const id = randomUUID();
+    await sql.query(`INSERT INTO places(id,name,aliases,parent_name,region_name,country_code,kind,is_fine,status,source,latitude,longitude,population)
+      VALUES($1,$2,'{}',$3,$3,$4,'neighbourhood',true,'approved','test-fixture',$5,$6,5000)`, [id, name, region, country, latitude, longitude]);
+    return id;
+  };
+  const south = await add('Widersouth', 'Wider Coast', 'GH', 5.2, -1.2);
+  await add('Widernorth', 'Wider North', 'GH', 10.7, -1.0);
+  await add('Widerabroad', 'Wider Abroad', 'SH', -15.9, -5.7);
+  const service = new ContentService(database as any);
+  const post = await publishedPost(viewer, { caption: 'Quillotwist feathers, knotless, waist length, golden beads, swirls, home service' });
+  await sql.query("UPDATE posts SET style_category='Locs', place_id=$2 WHERE id=$1", [post.post.id, south]);
+  const search = async (query: Record<string, string>) => await service.searchPublic(query, outsider.accountId) as any;
+  const wider = async (query: Record<string, string>) => (await search(query)).wider;
+
+  const empty = await search({ q: 'quillotwist widernorth' });
+  assert.deepEqual([empty.posts.length, empty.nothingNear.place, empty.wider], [0, 'Widernorth', { place: 'Ghana', look: 'quillotwist', q: 'quillotwist in Ghana' }]);
+  // What the button opens really holds the post.
+  assert.deepEqual((await search({ q: empty.wider.q })).posts.map((item: any) => item.id), [post.post.id]);
+  // The place chosen as a filter instead of typed, with words or with a style alone.
+  assert.deepEqual(await wider({ q: 'quillotwist', area: 'Widernorth' }), { place: 'Ghana', look: 'quillotwist', q: 'quillotwist in Ghana' });
+  assert.deepEqual(await wider({ style: 'Locs', area: 'Widernorth' }), { place: 'Ghana', look: '', q: 'Ghana' });
+  assert.ok((await search({ q: 'Ghana', style: 'Locs' })).posts.some((item: any) => item.id === post.post.id));
+  // Nothing is offered that would be empty too, or that repeats what was asked.
+  for (const query of [{ q: 'quillotwist widerabroad' }, { q: 'qqwwxxzz widernorth' }, { q: 'qqwwxxzz in ghana' }, { q: 'widernorth' }, { area: 'Widernorth' }, { q: 'qqwwxxzz' }] as Record<string, string>[]) assert.equal(await wider(query), undefined, JSON.stringify(query));
+  // Spelled right or with fewer words, as the search itself would be; and a country typed beside a town chosen as the filter.
+  assert.deepEqual(await wider({ q: 'knotlss widernorth' }), { place: 'Ghana', look: 'knotless', q: 'knotless in Ghana' });
+  assert.deepEqual(await wider({ q: 'quillotwist qqwwxxzz widernorth' }), { place: 'Ghana', look: 'quillotwist', q: 'quillotwist in Ghana' });
+  assert.deepEqual(await wider({ q: 'quillotwist in Ghana', area: 'Widernorth' }), { place: 'Ghana', look: 'quillotwist', q: 'quillotwist in Ghana' });
+  // What is left must still be a look, and what is found must be in the country, not only name it.
+  for (const q of ['ghana qqwwxxzz widernorth', 'cheap widernorth']) assert.equal(await wider({ q }), undefined, q);
+  assert.equal(await wider({ q: 'cheap', area: 'Widernorth' }), undefined);
+  const abroad = await publishedPost(viewer, { caption: 'Zebrabun, trained in Ghana' });
+  await sql.query('UPDATE posts SET style_category=NULL, place_id=(SELECT id FROM places WHERE name=$2) WHERE id=$1', [abroad.post.id, 'Widerabroad']);
+  assert.equal((await search({ q: 'zebrabun in ghana' })).posts.length, 1);
+  assert.equal(await wider({ q: 'zebrabun widernorth' }), undefined);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [abroad.post.id]);
+  // The page reads only eight words, and may read a price or a visit that the town kept apart.
+  const eight = 'quillotwist feathers knotless waist length golden beads swirls';
+  assert.equal((await search({ q: eight })).posts.length, 1);
+  assert.notEqual((await wider({ q: eight, area: 'Widernorth' }))?.look, eight);
+  assert.notEqual((await wider({ q: 'quillotwist home widernorth service' }))?.look, 'quillotwist home service');
+  // An unknown word is not dropped to offer a style alone.
+  assert.equal(await wider({ q: 'qqwwxxzz widernorth', style: 'Locs' }), undefined);
+  // A visitor from abroad is offered the country the page will read for them: "georgia" in the US is the state.
+  await add('Widergeorgia', 'Wider Caucasus', 'GE', 41.7, 44.8); await add('Widerstate', 'Georgia', 'US', 32.8, -83.6);
+  await sql.query('UPDATE posts SET place_id=$2 WHERE id=$1', [post.post.id, await add('Widercaucasus', 'Wider Far', 'GE', 43.4, 40.1)]);
+  assert.equal((await service.searchPublic({ q: 'quillotwist widergeorgia' }, undefined, { edgeCountry: 'US' } as any) as any).wider, undefined);
+  await sql.query('UPDATE posts SET place_id=$2 WHERE id=$1', [post.post.id, south]);
+  // A style and a home visit stay in force; a person's handle is not dropped; a later page offers nothing.
+  assert.deepEqual(await wider({ q: 'quillotwist widernorth', style: 'Locs' }), { place: 'Ghana', look: 'quillotwist', q: 'quillotwist in Ghana' });
+  for (const query of [{ q: 'quillotwist widernorth', style: 'Braids' }, { q: 'quillotwist widernorth', domain: 'nails' }, { q: 'quillotwist widernorth', home: '1' }, { q: '@nobodyhere', area: 'Widernorth', style: 'Locs' },
+    { q: 'quillotwist widernorth', cursor: Buffer.from(JSON.stringify({ createdAt: new Date().toISOString(), id: post.post.id })).toString('base64url') }] as Record<string, string>[]) assert.equal(await wider(query), undefined, JSON.stringify(query));
+  // A plan shows only its number of services, and this account may have some from other tests.
+  const plan = (await sql.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1', [viewer.accountId])).rows[0].plan;
+  await sql.query("UPDATE accounts SET plan='Ultra' WHERE id=$1", [viewer.accountId]);
+  const terms = await sql.query<{ id: string }>(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,price_minor,price_currency,duration_minutes,home_visits)
+    VALUES($1,$2,gen_random_uuid()::text,'test','service','Quillotwist set','Feathers at your home.',$3,15000,'GHS',60,true) RETURNING id`, [randomUUID(), viewer.accountId, south]);
+  const priced = await search({ q: 'quillotwist home service widernorth under 200 cedis' });
+  assert.deepEqual([priced.wider, priced.filters], [{ place: 'Ghana', look: 'quillotwist', q: 'quillotwist in Ghana' }, { maxPrice: 200, homeVisits: true }]);
+  assert.equal((await search({ q: priced.wider.q, maxPrice: '200', home: '1' })).services[0].id, terms.rows[0].id);
+  await sql.query('DELETE FROM content_offerings WHERE id=$1', [terms.rows[0].id]);
+  await sql.query('UPDATE accounts SET plan=$2 WHERE id=$1', [viewer.accountId, plan]);
+  // A chosen town whose name is found in two countries is read as the visitor's own.
+  await add('Widertwin', 'Wider North', 'GH', 10.6, -1.0); await add('Widertwin', 'Wider Abroad', 'SH', -15.8, -5.6);
+  assert.equal((await wider({ style: 'Locs', area: 'Widertwin' }))?.place, 'Ghana');
+  assert.equal((await service.searchPublic({ style: 'Locs', area: 'Widertwin' }, outsider.accountId, { edgeCountry: 'SH' } as any) as any).wider, undefined);
+  // Nor when there is something to show, and a price in force stays in force.
+  assert.equal(await wider({ q: 'quillotwist widersouth' }), undefined);
+  assert.equal(await wider({ q: 'quillotwist widernorth under 200 cedis' }), undefined);
+  // Somebody the visitor blocked is not offered.
+  await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [outsider.accountId, viewer.accountId]);
+  assert.equal(await wider({ q: 'quillotwist widernorth' }), undefined);
+  await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [outsider.accountId, viewer.accountId]);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.post.id]);
+});
+
 test('a search for work in a place finds the posts, services and people there, or nearby (M-168)', async () => {
   const place = async (name: string, parent: string, region = 'Searchregion') => {
     const id = randomUUID();
