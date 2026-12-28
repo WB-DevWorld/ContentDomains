@@ -339,6 +339,24 @@ Numbers are never reused. New lessons are added at the end of the main list.
 - *What happened:* on 27 December GitHub refused our API requests for at least 15 minutes: the limit counts for the account, and the sessions of all projects share it. Its own page still showed requests left. `git fetch` kept working, so the lesson files could be read. Why the limit was reached is not known.
 - *Do this:* use `git fetch` for reading files and history, keep the API for issues and pull requests, and never ask it in a loop.
 
+### L-56
+
+**Take the database away while somebody is saving, and see whether the program is still there.**
+- *What happened:* DonLoft wrote that a broken connection had ended their whole API. Ours listened for that on waiting connections, not on one that a transaction had borrowed. We cut such a connection on a real PostgreSQL: the program ended, both between two steps and during one. Docker starts it again, but every other request of that moment is lost. No test had ever taken the database away (M-172 addendum).
+- *Do this:* with node-postgres, listen for `error` on the pool **and** on every connection you check out, and throw a broken one away. Then end one connection by hand (`pg_terminate_backend`) in the middle of a transaction.
+
+### L-57
+
+**Make a restore fail with invented people, and search every log for one of them.**
+- *What happened:* PostgreSQL repeats the row it refuses. AccessLobby warned everybody, and it was true here: our two restore scripts passed the message on, although one of them promised to print counts only. A failed migration could do the same. In four trials with invented rows, three showed a person on the screen and three in the server's own log (M-172 addendum).
+- *Do this:* let the table and the line through, never the message. Run the restore with `PGOPTIONS='-c log_min_messages=fatal'` for the server's log. In a Node program, take `detail` and `where` out of a database error before it is printed.
+
+### L-58
+
+**A choice box is as wide as its longest option.**
+- *What happened:* on phones the delivery step was wider than the screen, and the pay button was cut off, because one option had a long name. Reported by the thread that prepares the release: it was found in Safari's engine, and no Chromium test had shown it. Repaired in release 8.
+- *Do this:* give every `select` a largest width of its box, try it with the longest real option, and look at the page in a second browser engine.
+
 ## Lessons thread by thread
 
 What each thread set out to do, the main difficulty, and the advice that follows. How fully each was read is in the [coverage table](README.md#threads). The last column names the main lesson it supports.

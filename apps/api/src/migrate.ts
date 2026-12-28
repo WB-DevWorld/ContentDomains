@@ -23,6 +23,10 @@ try {
       process.stdout.write('Applied '+name+'\n');
     } catch(e) { await c.query('ROLLBACK'); throw e; }
   }
+} catch(e) {
+  // Node prints every field of the error into the release's log, and these two can hold a member's row.
+  if (e instanceof pg.DatabaseError) { delete e.detail; delete e.where; }
+  throw e;
 } finally {
   await c.query('SELECT pg_advisory_unlock(1835627631)').catch(()=>{});
   c.release(); await pool.end();

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync, readdirSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -129,4 +129,33 @@ case "$1 $2" in "ps -aq") echo "\${FAKE_CONTAINER:-}";; "volume inspect") exit \
   r = recover({});
   assert.equal(r.code, 1); assert.match(r.out, /does not match its checksum/);
   assert.doesNotMatch(readFileSync(join(dir, 'calls'), 'utf8'), /^compose /m, 'nothing was started');
+});
+
+test('a failed restore names the table and the line, never the row', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'matlao-restore-'));
+  // What PostgreSQL says when it refuses a row, with an invented person.
+  writeFileSync(join(dir, 'said'), `pg_restore: error: COPY failed for table "accounts": ERROR:  invalid input syntax for type uuid: "Ama Invented"
+CONTEXT:  COPY accounts, line 3, column id: "Ama Invented"
+DETAIL:  Key (email)=(ama.invented@example.test) already exists.
+`);
+  program(join(dir, 'docker'), `#!/usr/bin/env bash
+echo "$*" >> '${dir}/calls'
+case "$*" in
+  *pg_restore*) cat > /dev/null; cat '${dir}/said' >&2; exit 1;;
+  "ps -aq"*) ;; "volume inspect"*) exit 1;; *"psql -h 127.0.0.1"*) echo 2;; *) echo abc;;
+esac
+`);
+  writeFileSync(join(dir, 'env'), 'APP_REVISION=x\n'); writeFileSync(join(dir, 'b.dump'), 'data');
+  // A copy, because recover.sh changes the rights of a file in its release folder.
+  for (const folder of ['scripts', 'ops']) cpSync(join(root, folder), join(dir, 'release', folder), { recursive: true });
+  const run = (script, ...args) => { const r = spawnSync('bash', [join(dir, 'release/scripts', script), ...args, join(dir, 'b.dump')],
+    { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}` } }); return { code: r.status, out: r.stdout + r.stderr }; };
+  for (const [r, end] of [[run('restore-check.sh'), /RESTORE DRILL FAIL .* pg_restore failed/],
+    [run('recover.sh', '--env-file', join(dir, 'env'), '--project', 'matlao'), /RECOVERY STOPPED while restoring the data/]]) {
+    assert.equal(r.code, 1, r.out); assert.match(r.out, end);
+    assert.match(r.out, /table "accounts"/); assert.match(r.out, /COPY accounts, line 3/);
+    assert.doesNotMatch(r.out, /invented/i, 'no person in the output');
+  }
+  for (const call of readFileSync(join(dir, 'calls'), 'utf8').split('\n').filter((line) => line.includes('pg_restore')))
+    assert.match(call, /PGOPTIONS=-c log_min_messages=fatal/, 'nor in the database\'s own log');
 });

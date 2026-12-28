@@ -2550,3 +2550,12 @@ The owner asked for everything that does not need them to be finished. These are
 - **Found by the independent review of the first version and repaired:** starting by card and then confirming the same review from the wallet said "active" though nothing was paid. A repeated confirmation from another source of money is now refused and shown afresh, and only the answer "paid" says a plan started.
 - **Considered and not chosen:** storing previews in a table (a migration and cleaning up, for no more safety) and a second confirmation tick (one more step, and it protects nobody).
 - **Not in it:** automatic card renewal (still not built), refunds for unused days when cancelling (the plan stays until the paid date), and buying extra team seats, which does not change the plan.
+
+### M-172 addendum · 28 December 2026 · A database that goes away, and a restore that fails
+
+**Authority:** faults found in the daily look at other teams' lessons. Repairs within M-172, no new rule. Owner paths (`database.ts`, `migrate.ts`, `recover.sh`, `restore-check.sh`): needs the owner's yes on the final commit.
+
+- **A lost connection fails one request, not the program.** The pool stops listening for errors while a transaction has a connection, and Node ends a program on an error that nobody hears. Each transaction now listens itself. A connection that is lost, or can't roll back, is thrown away, and the caller gets the first error. Nothing is tried again by itself: whether a lost COMMIT was kept is not known, and the repeat numbers that creating requests carry are the answer to that.
+- **A failed restore names the table and the line, never the row.** The rest of the message is dropped, and the database's own log stays silent during a restore. Less to go on when something fails is the price; run the restore by hand on a machine that may hold the data to see more.
+- **A failed migration no longer prints `detail` and `where`** of the database's error. The short message, the code and the names of table and rule stay.
+- **Tried** on PostgreSQL 16 with invented people: a row that is there twice and a value of the wrong type, each in both kinds of backup. **Not tried:** a real server, Docker's log, and a restart of staging's database.

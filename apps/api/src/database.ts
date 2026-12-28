@@ -21,6 +21,11 @@ export class DatabaseService implements OnModuleDestroy, SqlClient {
   }
   async transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T> {
     const connection = await this.pool.connect();
+    // The pool stops listening while a transaction has the connection, and Node ends the whole
+    // program on an error that nobody hears. The query that was running still fails as usual.
+    let lost = false;
+    const onLost = () => { lost = true; process.stderr.write('Database connection error\n'); };
+    connection.on('error', onLost);
     try {
       await connection.query('BEGIN');
       const result = await fn({ query: async <R>(sql: string, params: unknown[] = []) => {
@@ -30,9 +35,14 @@ export class DatabaseService implements OnModuleDestroy, SqlClient {
       await connection.query('COMMIT');
       return result;
     } catch (error) {
-      await connection.query('ROLLBACK');
+      // A connection that can't roll back is thrown away; the first error is the one to tell.
+      await connection.query('ROLLBACK').catch(() => { lost = true; });
       throw error;
-    } finally { connection.release(); }
+    } finally {
+      // A lost one keeps its listener: it can still speak while it is being closed.
+      if (!lost) connection.removeListener('error', onLost);
+      connection.release(lost);
+    }
   }
   async onModuleDestroy() { await this.pool.end(); }
 }
