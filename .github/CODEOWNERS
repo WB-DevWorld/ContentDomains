@@ -50,7 +50,6 @@ docs/handoff/history-rule.mjs @wbdevworld
 ops/ @wbdevworld
 scripts/deploy-staging.sh @wbdevworld
 scripts/deploy-production.sh @wbdevworld
-scripts/cluster.sh @wbdevworld
 scripts/backup.sh @wbdevworld
 scripts/backup-nightly.sh @wbdevworld
 scripts/restore-check.sh @wbdevworld

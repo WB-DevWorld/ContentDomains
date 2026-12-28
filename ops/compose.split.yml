@@ -1,0 +1,99 @@
+# matlao.com with its work split over servers of its own, for speed (M-217). Used with compose.yml:
+#
+#   docker compose -p matlao-prod --env-file /etc/matlao/production.env \
+#     -f ops/compose.yml -f ops/compose.split.yml <command>
+#
+#   server "app"       web, api, caddy      visitors only
+#   server "database"  postgres             all its memory for the database
+#   server "workers"   worker               pictures, video, sound, AI; also releases and backups
+#
+# scripts/deploy-production.sh starts each part on its own server when MATLAO_APP_DOCKER and
+# MATLAO_DATABASE_DOCKER name them; see docs/PRODUCTION-SPLIT.md. There is no second copy of the
+# database and no automatic takeover, by the owner's choice: the hourly backup is the way back.
+#
+# - Ports are opened only on private addresses, except https. Docker opens ports around the server's
+#   own firewall, so OVHcloud's security group must keep the public side closed.
+# - The parts are on different machines, so none waits for another through depends_on.
+name: matlao-prod
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "20m", max-file: "5"}
+# `postgres` leads to the database server, so the database addresses in the settings stay the same.
+x-database: &database ["postgres:${DATABASE_IP:?the database server's private address}"]
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE to a pinned postgres:17 digest}
+    logging: *logging
+    # Sized for a server of 8 GB and 4 processors that does nothing else.
+    command: !override
+      - |
+        if [ -s "$${PGDATA}/PG_VERSION" ] && [ ! -s "$${PGDATA}/matlao-role-isolation-v1" ]; then
+          printf '%s\n' 'Existing PostgreSQL volume requires an operator-reviewed role migration; automatic startup refused.' >&2
+          exit 1
+        fi
+        # Encrypts what goes between the servers. The private network and the passwords, not this
+        # certificate, say who is at the other end.
+        openssl req -new -x509 -days 3650 -nodes -subj /CN=matlao-database -keyout /tmp/server.key -out /tmp/server.crt 2>/dev/null
+        chown postgres /tmp/server.key /tmp/server.crt
+        chmod 600 /tmp/server.key
+        exec /usr/local/bin/docker-entrypoint.sh postgres \
+          -c ssl=on -c ssl_cert_file=/tmp/server.crt -c ssl_key_file=/tmp/server.key \
+          -c max_connections=200 \
+          -c shared_buffers=${DATABASE_SHARED_BUFFERS:-2GB} \
+          -c effective_cache_size=${DATABASE_CACHE_SIZE:-6GB} \
+          -c work_mem=16MB -c maintenance_work_mem=512MB \
+          -c random_page_cost=1.1 -c effective_io_concurrency=200 \
+          -c wal_compression=lz4 -c max_wal_size=4GB -c checkpoint_timeout=15min
+    ports: ["${DATABASE_IP}:5432:5432"]
+    shm_size: 1g
+    stop_grace_period: 2m
+    deploy: {resources: {limits: {memory: "${DATABASE_MEMORY:-7168M}"}}}
+
+  # Runs on the app server, once for each release.
+  migrate:
+    logging: *logging
+    extra_hosts: *database
+    depends_on: !reset {}
+    deploy: {resources: {limits: {cpus: "2", memory: 1G}}}
+  api:
+    logging: *logging
+    extra_hosts: *database
+    depends_on: !reset {}
+    environment:
+      # One for each processor but one, which is left for the web and caddy.
+      API_PROCESSES: ${API_PROCESSES:-3}
+      MATLAO_SIGNUP_MODE: ${MATLAO_SIGNUP_MODE:-invite}
+    deploy: {resources: {limits: {memory: 3G}}}
+  web:
+    logging: *logging
+    depends_on: !reset {}
+    networks: !override [internal]
+    deploy: {resources: {limits: {memory: 2G}}}
+  # https for matlao.com, straight from Cloudflare: one door, so no load balancer in between.
+  caddy:
+    image: ${CADDY_IMAGE:?pin caddy:2-alpine to its digest}
+    restart: always
+    networks: [internal]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+    environment:
+      MATLAO_PUBLIC_HOST: ${MATLAO_PUBLIC_HOST:-matlao.com}
+      MATLAO_WWW_HOST: ${MATLAO_WWW_HOST:-www.matlao.com}
+      CLOUDFLARE_NETS: ${CLOUDFLARE_NETS:-103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 104.16.0.0/13 104.24.0.0/14 108.162.192.0/18 131.0.72.0/22 141.101.64.0/18 162.158.0.0/15 172.64.0.0/13 173.245.48.0/20 188.114.96.0/20 190.93.240.0/20 197.234.240.0/22 198.41.128.0/17 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32}
+    volumes:
+      - ./split/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${MATLAO_TLS_DIR:-/etc/matlao/tls}:/tls:ro
+    ports: ["443:443"]
+    deploy: {resources: {limits: {memory: 512M}}}
+
+  worker:
+    logging: *logging
+    extra_hosts: *database
+    depends_on: !reset {}
+    environment:
+      WORKER_MEDIA_CONCURRENCY: ${WORKER_MEDIA_CONCURRENCY:-2}
+    # Room is left for the hourly backup and its practice restore.
+    deploy: {resources: {limits: {cpus: "2", memory: 2560M}}}
+volumes:
+  postgres_data:
+    name: matlao-split-postgres-data

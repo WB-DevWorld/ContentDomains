@@ -2551,15 +2551,16 @@ The owner asked for everything that does not need them to be finished. These are
 - **Considered and not chosen:** storing previews in a table (a migration and cleaning up, for no more safety) and a second confirmation tick (one more step, and it protects nobody).
 - **Not in it:** automatic card renewal (still not built), refunds for unused days when cancelling (the plan stays until the paid date), and buying extra team seats, which does not change the plan.
 
-## M-217 · 28 December 2026 · Three equal servers for matlao.com, prepared and not live
+## M-217 · 28 December 2026 · matlao.com on servers of its own, the work split for speed; prepared and not live
 
-**Authority:** the owner asked on 28 December 2026 how matlao.com should run on two to four OVHcloud d2-8 servers of its own, without Medusa and ERPNext, and to prepare what needs no approval. **Not approved yet:** buying servers, moving matlao.com. The choices below are the agent's proposal until the owner answers.
+**Authority:** the owner asked on 28 December 2026 for matlao.com's final servers at OVHcloud, without Medusa and ERPNext. At 19:23 that day the owner decided: servers are for performance and splitting the work, not for spare copies. No replication, no takeover; downtime is acceptable and hourly backups are enough. The owner approved two d2-8 and one d2-4, by the hour. **Not approved yet:** moving matlao.com.
 
-- **Three, not two or four.** A database can only take over by itself when two of three agree. With two servers a person must decide, or a database run by OVHcloud must be bought, which costs more. A fourth would add room that is not needed yet. Each server runs all of Matlao, so any one can be lost, and they are the same to set up and repair.
-- **Compose and our own scripts, no Kubernetes and no Dokploy.** The release script, backups and checks that exist go on working through one more Compose file. The database is run by Patroni with etcd, as CETECH Medusa and AccessLobby already do.
-- **A save counts only when a second server has it.** It costs a moment for each save and means that a lost server loses no confirmed order or payment.
-- **One worker works at a time.** Several timed payment checks were never proved with two. The other two wait and take over. No application code changes.
-- **Two kinds of backup.** Every change goes encrypted to another region, so a chosen minute of the last seven days can be made again beside the live database. The encrypted backup stays too, because it does not depend on the same tools. On the three servers it runs every hour instead of every six and is kept outside OVHcloud (Backblaze), so a lost OVHcloud account costs at most about an hour. The owner decided on 28 December that every active project with a production server of its own backs up hourly to Backblaze (reported by the AccessLobby team; projects on a shared server wait until they have their own, so matlao.com keeps every six hours until it moves). Copies are kept for 35 days, that team's suggestion.
-- **Releases go one server after another.** So a migration may only add. One that removes or renames needs two releases or a short stop.
-- **`DATABASE_POOL_MAX` now reaches the containers** (TD-75). Left empty, nothing changes on staging or the present server.
-- **Evidence and limits.** Rehearsed on three pretend servers with made-up data; the times and what is untested are in [Three servers](../PRODUCTION-CLUSTER.md). Nothing was tried at OVHcloud.
+- **Web and API together, the database alone, the worker alone.** Web and API talk to each other for every page. The database gains most from memory of its own. The worker's pictures and videos are the only heavy work that comes in bursts, so it gets the small server.
+- **No load balancer.** There is one way in, so Cloudflare calls the app server directly and only Cloudflare may.
+- **Releases and backups run from the workers server** and reach the other two over SSH on the private network. `deploy-production.sh` and `backup-nightly.sh` do this only when `MATLAO_APP_DOCKER` and `MATLAO_DATABASE_DOCKER` name another server; the present server and staging work as before.
+- **What this costs, accepted by the owner:** one lost server stops matlao.com, and a lost database server loses what was saved since the last hourly backup, confirmed orders and payments too.
+- **The hourly backup goes to Backblaze** and is kept 35 days. The owner decided on 28 December that every active project with a production server of its own backs up hourly (reported by the AccessLobby team); matlao.com keeps every six hours until it moves.
+- **One worker.** Several timed payment checks were never proved with two.
+- **`DATABASE_POOL_MAX` now reaches the containers** (TD-75). Left empty, nothing changes.
+- **Considered first and replaced:** three equal servers with a database that takes over by itself (Patroni, etcd, load balancer). It was built and rehearsed the same day in commits of this pull request up to 39d4e9b. It would have lost no confirmed save, but spends processors and memory on copies.
+- **Evidence and limits.** Tried on three pretend servers; what is untested is in [the operator page](../PRODUCTION-SPLIT.md). The three real servers are set up and empty.

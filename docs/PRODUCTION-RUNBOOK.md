@@ -12,7 +12,7 @@ Refer to "the production server".
 **State, 27 December 2026.** Production was installed on 18 December 2026 and released again on 19, 24
 and 27 December ([releases](knowledge/RELEASES.md)). Steps 1 to 9 are kept for a rebuild. For normal use
 go to [later releases](#later-releases). See also [what is untested](#what-is-untested). A set-up on
-[three servers of its own](PRODUCTION-CLUSTER.md) (M-217) is prepared; until the owner approves the move,
+[servers of its own, the work split](PRODUCTION-SPLIT.md) (M-217) is prepared; until the owner approves the move,
 this page is the live one.
 
 **Owner yes.** Steps marked **OWNER YES** change something users or other apps can see,

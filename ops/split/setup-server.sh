@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# First set-up of one of matlao.com's three servers (Ubuntu 24.04, new and empty; M-217). Paste it
-# as the instance's start script, the same for all three, or run it once as root. Safe to run again.
+# First set-up of one of matlao.com's servers (Ubuntu 24.04, new and empty; M-217). Paste it
+# as the instance's start script, the same for all of them, or run it once as root. Safe to run again.
 # Keys only for SSH, both cards right, nothing public but SSH, swap, clock, Docker, Matlao's folders.
 # Holds no address and no secret: fill in ADMIN_ADDRESSES when pasting, never in this public file.
 # Its log: /var/log/matlao-setup.log
@@ -19,7 +19,7 @@ install -d -m 755 /run/sshd
 sshd -t
 ! systemctl -q is-active ssh || systemctl reload ssh
 
-# The public card stays the way out: the load balancer's gateway may announce itself on the private
+# The public card stays the way out: a gateway may announce itself on the private
 # one and make the server unreachable (CETECH Medusa, 24 December 2026).
 prefix="${PRIVATE_NET%.*}."
 private="$(ip -4 -o addr show | awk -v p="$prefix" 'index($4,p)==1{print $2;exit}')"
@@ -60,11 +60,9 @@ if ! command -v docker >/dev/null; then
   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
   apt-get update
   apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-  # An update of Docker restarts everything: a person does it, one server at a time.
+  # An update of Docker restarts everything: a person does it.
   apt-mark hold docker-ce docker-ce-cli containerd.io
 fi
-install -d -m 700 /etc/matlao /etc/matlao/cluster /etc/matlao/cluster/tls /opt/matlao-prod/{build,backups,state}
-# The health container reads this folder as an ordinary user.
-install -d -m 755 /etc/matlao/cluster/state
+install -d -m 700 /etc/matlao /etc/matlao/tls /opt/matlao-prod/{build,backups,state}
 [ -d /opt/matlao-prod/src/.git ] || git clone -q https://github.com/WB-DevWorld/ContentDomains.git /opt/matlao-prod/src
 echo "set-up finished $(date -u)"
