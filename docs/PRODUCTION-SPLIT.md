@@ -122,14 +122,28 @@ Deploy database, app, workers, in that order; an empty database needs no backup.
 2. Sign-in as far as it goes: `/api/auth/login` must send to AccessLobby with matlao.com's return address, and AccessLobby's address must answer from the app server. **A whole sign-in can only be tried in the move**, because AccessLobby sends people back to matlao.com, which is still the old server.
 3. A read of the shop system, and that the file storage and the mail service answer from the app **and** the workers server.
 4. Pages and searches under load. Write the numbers here.
-5. A rehearsal with a recent backup of matlao.com, with its time: step 3 below, then only the change of the database, by hand in the app part's folder on the app server:
+5. A rehearsal with a recent backup of matlao.com, with its time. First remove the app's containers on the app server; one that is only stopped would start on real data after a restart of the server:
+
+   ```bash
+   for s in api web; do docker rm -f $(docker ps -aq --filter label=com.docker.compose.service=$s); done
+   ```
+
+   Then step 3 of the move below, and only the change of the database, by hand in the app part's folder on the app server:
 
    ```bash
    cd /etc/dokploy/compose/<name of the app service>/code
    docker compose --env-file ops/split/base.env --env-file ops/.env run --rm migrate
    ```
 
-   Count and compare. **Start no app and no worker on this copy**, and leave the schedules off: the app would send alerts to the real people named in it. Afterwards remove the copy and rename `matlao_empty` back to `matlao`.
+   Count and compare. **Start no app and no worker on this copy**, and leave the schedules off: the app would send alerts to the real people named in it. Afterwards, on the database server, with `db` from step 3 below:
+
+   ```bash
+   db psql -U matlao_admin -d postgres -c 'DROP DATABASE matlao'
+   db psql -U matlao_admin -d postgres -c 'ALTER DATABASE matlao_empty RENAME TO matlao'
+   rm -f <the backup>.dump*
+   ```
+
+   The copied file holds real data, so it goes too. Look twice that `matlao` is the copy and not the site's only database. Then deploy app again. **A second attempt at the move needs the same three commands first**, or the rename in step 3 fails.
 
 ## 5. Move matlao.com (owner yes, in typed words)
 
@@ -157,19 +171,19 @@ About 15 minutes without saving. Before that day the owner gives the new outgoin
 
    The administrator is the `POSTGRES_USER` of the settings. The backup brings its owners and rights with it.
 4. Run the schedule "Matlao backup". Compare the counts of members, posts, orders and payments with the old server.
-5. Deploy app, which sets the rights again and brings the database up to date.
+5. Deploy app, which sets the rights again and brings the database up to date. An alert that the worker has not been heard is expected from here until step 8.
 6. In Cloudflare point matlao.com and www to the app server. Leave every other record alone, `_accesslobby-verify` too.
 7. Check what needs no worker, and save nothing yet: sign in, for the first time on these servers; signed in and signed out home, explore, a profile, shop and bag. The public addresses stay the same, so AccessLobby's return address and Paystack's webhook need no change. **When something is wrong, this is the last moment for the simple way back.**
 8. Check once more that no worker runs on the old server. Set `MATLAO_WORKERS=1` on the workers part and deploy it: it starts at once with reminders, notices and payment checks. Switch both backup schedules on.
 9. Check what needs the worker: a post, an upload, one notice, and that Paystack's and Medusa's messages arrive.
 10. Make sure that the next hourly backup arrives in the bucket.
 
-**Way back, as long as nobody has saved, no payment message has arrived and the new worker has not run:**
+**Way back, as long as nobody has saved, no payment message has arrived and the new worker has not run:** to see it, compare the counts of step 4 again and look for new payment messages at Paystack and Medusa.
 
-1. In Dokploy switch both backup schedules off, set `MATLAO_WORKERS=0` and deploy workers, which removes a worker, and stop the part app. A container that is only stopped starts again with its server, so on the app server also:
+1. In Dokploy switch both backup schedules off, set `MATLAO_WORKERS=0` and deploy workers, which removes a worker, and stop the part app. A container that is only stopped starts again with its server, so remove the app's on the app server. The next deploy makes them again:
 
    ```bash
-   for s in api web; do docker update --restart=no $(docker ps -aq --filter label=com.docker.compose.service=$s); done
+   for s in api web; do docker rm -f $(docker ps -aq --filter label=com.docker.compose.service=$s); done
    ```
 
    Check on both servers that nothing of Matlao runs, so that there are never two workers.
