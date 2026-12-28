@@ -2550,3 +2550,16 @@ The owner asked for everything that does not need them to be finished. These are
 - **Found by the independent review of the first version and repaired:** starting by card and then confirming the same review from the wallet said "active" though nothing was paid. A repeated confirmation from another source of money is now refused and shown afresh, and only the answer "paid" says a plan started.
 - **Considered and not chosen:** storing previews in a table (a migration and cleaning up, for no more safety) and a second confirmation tick (one more step, and it protects nobody).
 - **Not in it:** automatic card renewal (still not built), refunds for unused days when cancelling (the plan stays until the paid date), and buying extra team seats, which does not change the plan.
+
+## M-212 · 28 December 2026 · Staff can invite people they choose, and see whether an email really left
+
+The owner's January launch mandate asked for everything needed to bring in the first makers. Matlao opens by invitation, and four things stood in the way of inviting anyone.
+
+- **Codes for people staff choose.** An admin could only use their own few invites a month, or wait for somebody to join the waitlist. Admin › Invites now makes up to 20 codes at a time, to send on WhatsApp or as a link, and shows who joined and who has posted. The codes belong to no member. At most 100 wait unused, so a slip or a stolen session cannot open sign-up quietly. Each one is recorded under the name of the admin who made it.
+- **“Send now” sends now.** While automatic emails were off, or mail was not set up, the page said “Sending now” and nothing left. The server now sends at once and shows the provider's answer.
+- **A stopped invite says so.** After five failed tries nothing more was sent and nothing told staff.
+- **A code that was already used is never emailed.** This happened when staff gave somebody a code by hand and the email came later.
+- **A test email to the admin's own address.** It is the only way to prove arrival without contacting a real person. The page says “the email provider took it”, never “it arrived”.
+- **No migration.** Staff codes are the existing codes without an inviter, found through the staff record.
+- **Considered and not chosen:** a name beside each code. It would store personal details of people who have not joined and have not been asked.
+- **Not in it:** withdrawing a code that was sent to the wrong person, and choosing who is invited. The people, the messages and the first content are the owner's choice; nobody has been contacted.

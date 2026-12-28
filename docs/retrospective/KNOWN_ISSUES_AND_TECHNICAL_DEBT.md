@@ -14,7 +14,7 @@ These are gaps in evidence. The code may be right.
 | TD-02 | A plan paid through Medusa | Plans cannot open that way before it passes | M-150 | Now |
 | TD-03 | Manual Mobile Money, including a rejected payment and a large screenshot through the web server | A size limit could refuse real proof | M-151 | Now |
 | TD-04 | Bookings, ads, surveys and data plans used by a signed-in person | They were tested by code only | EA-039, M-132 to M-135 | Before each is promoted |
-| TD-05 | A real waitlist email from request to arrival, and mail after the library upgrade ([PR 245](https://github.com/WB-DevWorld/ContentDomains/pull/245)) | Invitations depend on it | M-104 | Now |
+| TD-05 | A real waitlist email from request to arrival, and mail after the library upgrade ([PR 245](https://github.com/WB-DevWorld/ContentDomains/pull/245)) | Invitations depend on it. Admin › Invites › “Send me a test email” is the way to try it (M-212); still to be seen in a real inbox | M-104, M-212 | Now |
 | TD-06 | A real suspension arriving from AccessLobby | Safety | [PR 262](https://github.com/WB-DevWorld/ContentDomains/pull/262) | Now |
 | TD-07 | A first-time person, a cheap phone, a screen reader, 200% text | The standard asks for it | EA-029, EA-030, EA-045, EA-047 | Now |
 | TD-08 | Capacity on the real server | Figures are from a local copy | M-116 | Before opening sign-up |

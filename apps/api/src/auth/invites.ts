@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, Injectable, Param, Post, Put, Req } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, HttpException, Injectable, Param, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { randomInt, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
@@ -6,11 +6,16 @@ import type { SqlClient } from '../database.js';
 import { AuthService } from './auth.service.js';
 import { ReferralsService } from './referrals.js';
 import { isInvitePeriod, type InvitePeriod } from './invite-period.js';
-import { readWaitlistSettings, scheduleWaiting, validWaitlistSettings, waitlistDueSql, type WaitlistSettings } from './waitlist.js';
+import { smtpSender, type MailSender } from '../mailer.js';
+import { deliverInvite, MAX_ATTEMPTS, readWaitlistSettings, scheduleWaiting, sendIssue, validWaitlistSettings, waitlistDueSql, waitlistTestMail, type WaitlistSettings } from './waitlist.js';
 
 /** Invite codes and the waitlist for an invite-only opening (M-066). */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const WAITLIST_PER_HOUR = 500;
+/** Codes staff make themselves (M-212): at most this many at once, and this many waiting unused. */
+const STAFF_CODES_AT_ONCE = 20;
+const STAFF_CODES_UNUSED = 100;
+const NO_MAIL = 'Email isn’t set up on the server yet, so nothing was sent. Make a code and send it yourself.';
 
 export function newInviteCode(): string {
   let code = '';
@@ -42,6 +47,15 @@ export async function insertCode(client: SqlClient, inviter: string | null): Pro
 @Injectable()
 export class InvitesService {
   constructor(private readonly db: DatabaseService) {}
+
+  /** Set by tests; otherwise this server's own mail settings, read once. */
+  mail: MailSender | null | undefined;
+  origin: string | undefined = process.env.APP_ORIGIN;
+  private outgoing(): { send: MailSender; origin: string } {
+    if (this.mail === undefined) this.mail = smtpSender();
+    if (!this.mail || !this.origin) throw new ConflictException(NO_MAIL);
+    return { send: this.mail, origin: this.origin };
+  }
 
   /**
    * A member's own codes (M-066, M-090, M-106). Each period (day, week or month, set by an admin)
@@ -135,10 +149,10 @@ export class InvitesService {
   async waitlist(identityId: string) {
     return this.db.transaction(async (client) => {
       await requireAdmin(client, identityId);
-      const rows = (await client.query<{ id: string; email: string; created_at: Date; code: string | null; used_at: Date | null; invite_due_at: Date | null; invite_sent_at: Date | null; last_error: string | null }>(
-        `SELECT w.id,w.email,w.created_at,c.code,c.used_at,w.invite_due_at,w.invite_sent_at,w.last_error FROM waitlist_entries w
+      const rows = (await client.query<{ id: string; email: string; created_at: Date; code: string | null; used_at: Date | null; invite_due_at: Date | null; invite_sent_at: Date | null; last_error: string | null; send_attempts: number }>(
+        `SELECT w.id,w.email,w.created_at,c.code,c.used_at,w.invite_due_at,w.invite_sent_at,w.last_error,w.send_attempts FROM waitlist_entries w
            LEFT JOIN invite_codes c ON c.id=w.invite_code_id ORDER BY w.created_at DESC LIMIT 500`)).rows;
-      return { entries: rows.map((r) => ({ id: r.id, email: r.email, createdAt: r.created_at, code: r.code, joined: !!r.used_at, dueAt: r.invite_due_at, sentAt: r.invite_sent_at, issue: r.last_error })) };
+      return { entries: rows.map((r) => ({ id: r.id, email: r.email, createdAt: r.created_at, code: r.code, joined: !!r.used_at, dueAt: r.invite_due_at, sentAt: r.invite_sent_at, issue: r.last_error, stopped: !r.invite_sent_at && r.send_attempts >= MAX_ATTEMPTS })) };
     });
   }
 
@@ -160,17 +174,72 @@ export class InvitesService {
     });
   }
 
-  /** Moves one person's emailed invite to now; the worker sends it within a minute (M-104). */
+  /**
+   * Emails one person their invite now and answers with what happened (M-104, M-212). It does not
+   * wait for the worker or for the automatic switch: an admin asked for this one.
+   */
   async sendNow(account: { identityId: string; accountId: string }, entryId: string) {
     if (!/^[0-9a-f-]{36}$/i.test(entryId)) throw new BadRequestException('Unknown waitlist entry.');
-    return this.db.transaction(async (client) => {
-      await requireAdmin(client, account.identityId);
-      const moved = await client.query<{ invite_due_at: Date }>(
-        'UPDATE waitlist_entries SET invite_due_at=now(), send_attempts=0, last_error=NULL WHERE id=$1 AND invite_sent_at IS NULL RETURNING invite_due_at', [entryId]);
+    await this.db.transaction((client) => requireAdmin(client, account.identityId));
+    const outgoing = this.outgoing();
+    await this.db.transaction(async (client) => {
+      const moved = await client.query(
+        'UPDATE waitlist_entries SET invite_due_at=now(), send_attempts=0, last_error=NULL WHERE id=$1 AND invite_sent_at IS NULL RETURNING id', [entryId]);
       if (!moved.rows[0]) throw new BadRequestException('This person was already sent an invite, or is not on the waitlist.');
       await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id) VALUES($1,$2,$3,$4,$5)',
         [randomUUID(), account.identityId, account.accountId, 'waitlist.send_now', entryId]);
-      return { dueAt: moved.rows[0].invite_due_at };
+    });
+    return deliverInvite(this.db, entryId, outgoing);
+  }
+
+  /** Sends the waitlist email, marked as a test, to the admin's own address: the way to see that mail arrives (M-212). */
+  async sendTest(identityId: string) {
+    const email = await this.db.transaction(async (client) => {
+      await requireAdmin(client, identityId);
+      return (await client.query<{ email: string | null }>('SELECT email FROM identities WHERE id=$1', [identityId])).rows[0]?.email ?? null;
+    });
+    if (!email) throw new ConflictException('Your account has no email address, so there is nowhere to send a test.');
+    const { send, origin } = this.outgoing();
+    try { await send({ to: email, ...waitlistTestMail(origin) }); }
+    catch (error) { return { sent: false, to: email, issue: sendIssue(error) }; }
+    return { sent: true, to: email, issue: null };
+  }
+
+  /**
+   * Codes staff made to invite people themselves (M-212). They belong to no member, so they leave
+   * everyone's own allowance alone and the Join page names nobody. The staff record says which they are.
+   */
+  async staffCodes(identityId: string) {
+    return this.db.transaction(async (client) => {
+      await requireAdmin(client, identityId);
+      const rows = (await client.query<{ code: string; created_at: Date; used_at: Date | null; account_id: string | null; display_name: string | null; posted: boolean }>(
+        `SELECT c.code,c.created_at,c.used_at,a.id AS account_id,a.display_name,
+                EXISTS(SELECT 1 FROM posts p WHERE p.account_id=a.id AND p.status='published') AS posted
+           FROM audit_events e JOIN invite_codes c ON c.id::text=e.resource_id
+           LEFT JOIN signup_sources s ON s.invite_code_id=c.id LEFT JOIN accounts a ON a.id=s.account_id
+          WHERE e.action='invite.staff_made' ORDER BY (c.used_at IS NOT NULL),c.created_at DESC,c.code LIMIT 200`)).rows;
+      return { codes: rows.map((r) => ({ code: r.code, createdAt: r.created_at, usedAt: r.used_at, member: r.account_id ? { accountId: r.account_id, displayName: r.display_name ?? 'Deleted account' } : null, posted: r.posted })) };
+    });
+  }
+
+  async makeStaffCodes(account: { identityId: string; accountId: string }, value: unknown) {
+    const count = (value as { count?: unknown } | null)?.count;
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > STAFF_CODES_AT_ONCE) throw new BadRequestException(`Make from 1 to ${STAFF_CODES_AT_ONCE} codes at a time.`);
+    return this.db.transaction(async (client) => {
+      await requireAdmin(client, account.identityId);
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,1))', ['staff-invites']);
+      const unused = (await client.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM audit_events e JOIN invite_codes c ON c.id::text=e.resource_id
+          WHERE e.action='invite.staff_made' AND c.used_at IS NULL AND c.revoked_at IS NULL`)).rows[0]!.n;
+      if (unused + count > STAFF_CODES_UNUSED) throw new ConflictException(`There are already ${unused} unused codes. Send those first; at most ${STAFF_CODES_UNUSED} can wait.`);
+      const codes: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const made = await insertCode(client, null);
+        await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id) VALUES($1,$2,$3,$4,$5)',
+          [randomUUID(), account.identityId, account.accountId, 'invite.staff_made', made.id]);
+        codes.push(made.code);
+      }
+      return { codes };
     });
   }
 }
@@ -223,6 +292,17 @@ export class InvitesController {
 
   @Get('admin/waitlist')
   async list(@Req() request: Request) { return this.invites.waitlist((await this.auth.requireAccount(request)).identityId); }
+
+  /** Sends the caller a test of the waitlist email. */
+  @Post('admin/waitlist/test-email')
+  @HttpCode(200)
+  async test(@Req() request: Request) { return this.invites.sendTest((await this.auth.assertMutation(request)).identityId); }
+
+  @Get('admin/invite-codes')
+  async staffCodes(@Req() request: Request) { return this.invites.staffCodes((await this.auth.requireAccount(request)).identityId); }
+
+  @Post('admin/invite-codes')
+  async makeStaffCodes(@Req() request: Request, @Body() body: unknown) { return this.invites.makeStaffCodes(await this.auth.assertMutation(request), body); }
 
   @Post('admin/waitlist/:id/send-now')
   async sendNow(@Req() request: Request, @Param('id') id: string) {
