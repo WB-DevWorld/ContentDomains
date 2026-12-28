@@ -117,6 +117,7 @@ export function InvitePanel() {
   if (!data || !origin) return null;
   const next = nextInvite(data, origin);
   const left = data.inviteOnly ? freeCodes(data.codes).length : null;
+  const listed = session !== null && keepsContacts(session.account);
   const waiting = data.inviteOnly && data.codes.some(item => item.status === "available" && (item.sent || item.sentTo));
   function write(draft: InviteDraft, from?: HTMLElement) {
     if (from) opener.current = from;
@@ -150,9 +151,9 @@ export function InvitePanel() {
       onSent={name => { if (sending.draft.code) markSent(sending.draft.code, name); }} onSaved={() => setContacts(n => n + 1)}
       onAnother={next ? () => write({ link: next.link, code: next.code }) : undefined} />
     : next ? <SendButtons link={next.link} message={inviteMessage(next.link, next.single)} label="Send an invite" primary onWhatsApp={from => write({ link: next.link, code: next.code }, from)} />
-    : <p className="ct-muted">{waiting ? "Every invite you have is with someone. Remove a contact below to give theirs to somebody else." : "You have used all your invites for now. Thank you for bringing people in."}{data.nextInvitesAt ? ` New invites arrive ${data.period === "day" ? "tomorrow" : "on " + dayMonth(data.nextInvitesAt)}.` : ""}</p>}
+    : <p className="ct-muted">{waiting ? "Every invite you have is with someone." + (listed && data.codes.some(item => item.status === "available" && item.sentTo) ? " Remove a contact below to give theirs to somebody else." : "") : "You have used all your invites for now. Thank you for bringing people in."}{data.nextInvitesAt ? ` New invites arrive ${data.period === "day" ? "tomorrow" : "on " + dayMonth(data.nextInvitesAt)}.` : ""}</p>}
     <p role="status" className="ct-field-note">{none}</p>
-    {session && keepsContacts(session.account) && <InviteContacts key={session?.account.id} revision={contacts} onInvite={again} onRemoved={() => { if (session) void loadInvites(session.account.id); }} />}
+    {session && listed && <InviteContacts key={session?.account.id} revision={contacts} onInvite={again} onRemoved={() => { if (session) void loadInvites(session.account.id); }} />}
     {data.inviteOnly && data.codes.length > 0 && <ul className="ct-invite-codes" id="invite-codes" aria-label="Your invite codes">
       {(allCodes ? orderedCodes(data.codes) : orderedCodes(data.codes).slice(0, CODES_SHOWN)).map(item => {
         const link = joinLink(origin, { code: item.code });
