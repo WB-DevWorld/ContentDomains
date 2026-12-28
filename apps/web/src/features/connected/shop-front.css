@@ -25,6 +25,8 @@
 .ms-shop .shp-country { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text-secondary); }
 .shp-choose { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .shp-shop select { min-height: var(--target-min); max-width: 100%; }
+/* Safari lets a long choice widen the whole page, though it cuts the words off in the box. */
+@media (max-width: 760px) { .ms-shop.shp-shop { overflow-x: clip; } }
 /* Not as wide as their longest choice, which pushed the page and its pay button off a phone (EA-192). */
 .shp-checkout select { width: 100%; min-width: 0; }
 .shp-nudge { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: center; justify-content: space-between; margin: 0 0 var(--space-4); padding: var(--space-2) var(--space-4); border: 1px solid var(--warning-line); border-radius: var(--radius-lg); background: var(--warning-surface); color: var(--color-warning); font-size: var(--text-md); }

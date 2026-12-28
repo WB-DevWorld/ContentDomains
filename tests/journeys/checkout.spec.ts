@@ -1,5 +1,5 @@
 import type { Page } from 'playwright/test';
-import { accountOf, db, expect, signIn, test, unique } from './fixtures.ts';
+import { accountOf, db, expect, settled, signIn, test, unique } from './fixtures.ts';
 
 const COMB = 'sample-comb';
 const choices = {
@@ -142,6 +142,7 @@ test('adding adds, pickup says what it costs, and an order whose answer was lost
   const who = unique('Esi Buyer');
   await signIn(page, who, '/shop/product/?id=' + COMB);
   await expect(page.getByRole('link', { name: 'Bag, 0 items' }).first()).toBeVisible();
+  await settled(page);
   const account = await accountOf(who);
   // Another device put three in the bag after this page was opened.
   await db.query('INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,$2,3)', [account, COMB]);

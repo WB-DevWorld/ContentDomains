@@ -8,7 +8,10 @@ test('a maker copies the link to their page, and a client books a free time from
 
   const making = await open(maker.name, '/me/');
   const card = making.getByRole('complementary', { name: 'Your page for clients' });
-  await making.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  // Safari's engine has no such permission to give, so there the test listens to what the page copies.
+  const chromium = making.context().browser()!.browserType().name() === 'chromium';
+  if (chromium) await making.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  else await making.evaluate(() => { let copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => { copied = text; }, readText: async () => copied } }); });
   await card.getByRole('button', { name: 'Copy link' }).click();
   await expect(card.getByText('Link copied.')).toBeVisible();
   const link = await making.evaluate(() => navigator.clipboard.readText());

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { Page } from 'playwright/test';
-import { expect, giveRole, test, unique, type Maker } from './fixtures.ts';
+import { expect, giveRole, settled, test, unique, type Maker } from './fixtures.ts';
 
 // Access: Matlao without a mouse, without sight of the screen, or with the screen enlarged (M-213).
 // These find what a machine can find. Hearing the pages with a real screen reader stays a person's work.
@@ -12,6 +12,7 @@ async function visit(page: Page, path: string) {
   await page.goto(path);
   await expect(page.getByRole('main').getByRole('heading').first()).toBeVisible();
   await expect(page.locator('.ct-loading')).toHaveCount(0);
+  await settled(page);
 }
 
 /** The rules of WCAG 2.2 A and AA that can be checked by a program. */
@@ -70,7 +71,7 @@ test('a maker’s pages have no known accessibility fault and fit when enlarged'
 test('a member keeps their place on the keyboard after every press', async ({ open, maker }) => {
   const member = unique('Kofi Member');
   const page = await open(member, post(maker));
-  const ready = () => known(page, member);
+  const ready = async () => { await known(page, member); await settled(page); };
   const press = async (name: RegExp | string) => {
     const button = page.getByRole('main').getByRole('button', { name }).first();
     await button.focus();
@@ -119,6 +120,7 @@ test('a slow answer brings the keyboard back to the button that was pressed', as
   const member = unique('Yaw Member');
   const page = await open(member, post(maker));
   await known(page, member);
+  await settled(page);
   let answer = () => {};
   const held = new Promise<void>(resolve => { answer = resolve; });
   await page.route(`**/api/posts/${maker.postId}/like*`, async route => { await held; await route.continue(); });

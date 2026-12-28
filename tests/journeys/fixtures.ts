@@ -127,3 +127,12 @@ function watch(context: BrowserContext, faults: string[]) {
   context.on('response', response => { if (response.status() >= 500) faults.push(`${response.status()} ${new URL(response.url()).pathname}`); });
 }
 export { expect };
+
+/** The page has read all it needs. Before that a button can still be drawn afresh under the finger, or a visit not be noted yet. */
+export const settled = (page: Page) => page.evaluate(() => new Promise<void>(resolve => {
+  const watcher = new MutationObserver(() => { clearTimeout(quiet); quiet = setTimeout(done, 300); });
+  const done = () => { watcher.disconnect(); clearTimeout(longest); resolve(); };
+  let quiet = setTimeout(done, 300);
+  const longest = setTimeout(done, 5_000);
+  watcher.observe(document.documentElement, { subtree: true, childList: true, attributes: true });
+}));

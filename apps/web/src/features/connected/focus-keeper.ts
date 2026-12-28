@@ -17,6 +17,8 @@ import { shown } from "./shown";
  * itself always wins.
  */
 const CONTROL = 'a[href], button, input, select, textarea, summary, [role="button"]';
+/** What Enter presses. */
+const PRESSED = 'button, summary, [role="button"], a[href]';
 /** This long after the button has gone the person has moved on, and a late move would only confuse. */
 const KEEP_FOR_MS = 15_000;
 /** A button still off after this has probably nothing left to do. If it does come back, so does the focus. */
@@ -116,9 +118,11 @@ export function startFocusKeeper(): () => void {
   /** The placed element is a stop beside a button that is still off. */
   let beside = false;
   let placing = false;
+  /** The button in focus was switched off and on again before the browser drew the page, so it was never dropped. */
+  let blinked = false;
   const nobody = () => !document.activeElement || document.activeElement === document.body;
   const waitingBeside = () => beside && placed !== null && document.activeElement === placed.element;
-  const forget = () => { last = null; lostAt = goneAt = 0; looks = 0; beside = false; clearTimeout(recheck); };
+  const forget = () => { last = null; lostAt = goneAt = 0; looks = 0; beside = false; blinked = false; clearTimeout(recheck); };
   const takeBack = () => {
     if (placed?.lent) { placed.element.removeAttribute("tabindex"); placed.element.removeAttribute("data-kept-place"); }
     placed = null;
@@ -148,6 +152,13 @@ export function startFocusKeeper(): () => void {
     if (waitingBeside()) { if (last.element.isConnected && !usable(last.element)) return; }
     else if (!nobody()) {
       lostAt = goneAt = 0; clearTimeout(recheck);
+      // An answer that quick still has to be read before the same button, now perhaps another price, is pressed again.
+      if (blinked && document.activeElement === last.element && !gone(last)) {
+        const target = nextFocus(last, keyboard, 0);
+        if (target instanceof HTMLElement) place(target, last);
+        else blinked = false;
+        return;
+      }
       // Switched off but not yet dropped by the browser: look again shortly. Some browsers never drop it.
       if (document.activeElement === last.element && gone(last) && looks < 20) { looks += 1; recheck = setTimeout(queue, 100); }
       return;
@@ -164,13 +175,13 @@ export function startFocusKeeper(): () => void {
   // Two frames later, so that a page which moves the focus itself has done so. The browser drops the
   // focus of a button only when it draws the page, so at this moment it may still be in focus.
   const gone = ({ element }: Lost) => !element.isConnected || element.matches(":disabled") || element.closest("[hidden]") !== null;
-  const queue = () => { if (last && !queued && (lostAt || nobody() || gone(last))) queued = requestAnimationFrame(() => { queued = requestAnimationFrame(settle); }); };
+  const queue = () => { if (last && !queued && (blinked || lostAt || nobody() || gone(last))) queued = requestAnimationFrame(() => { queued = requestAnimationFrame(settle); }); };
   const took = (event: FocusEvent) => {
     const element = event.target;
     // Coming back to this window is not a move.
     if (placing || element === placed?.element) return;
     forget(); takeBack();
-    if (element instanceof HTMLElement && element.matches("button, summary, [role=button], a[href]")) last = remember(element);
+    if (element instanceof HTMLElement && element.matches(PRESSED)) last = remember(element);
   };
   // Leaving by hand is not a loss: a press elsewhere, Tab or an arrow says where the person wants to be.
   const pointer = (event: PointerEvent) => {
@@ -181,14 +192,21 @@ export function startFocusKeeper(): () => void {
   const key = (event: KeyboardEvent) => {
     keyboard = true; mouse = false;
     // What the button says and which messages stand there now, as the person presses it.
-    if (last && !event.repeat && (event.key === "Enter" || event.key === " ") && document.activeElement === last.element) last = remember(last.element);
+    // After a mouse click nothing is kept, so a key pressed on the button that was clicked starts afresh.
+    if (!event.repeat && (event.key === "Enter" || event.key === " ") && document.activeElement instanceof HTMLElement && document.activeElement.matches(PRESSED)) {
+      if (!placed || document.activeElement !== placed.element) last = remember(document.activeElement);
+      else if (last?.element === document.activeElement) last = remember(last.element);
+    }
     // A key still held down from the press before must not press what has just been put in focus.
     if (event.repeat && (event.key === "Enter" || event.key === " ") && placed && document.activeElement === placed.element) event.preventDefault();
     if ((nobody() || waitingBeside()) && !["Enter", " ", "Shift", "Control", "Alt", "Meta"].includes(event.key)) forget();
   };
   // Scrolling away is moving on too, and it says nothing about keyboard or mouse.
   const scrolled = () => { if (nobody() || waitingBeside()) forget(); };
-  const watcher = new MutationObserver(queue);
+  const watcher = new MutationObserver(changes => {
+    if (last && changes.some(change => change.attributeName === "disabled" && change.target === last!.element)) blinked = true;
+    queue();
+  });
   document.addEventListener("focusin", took);
   document.addEventListener("pointerdown", pointer, true);
   document.addEventListener("keydown", key, true);
