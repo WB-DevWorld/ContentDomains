@@ -250,6 +250,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-216 | Search, feeds | Data use | A search answer carried every post twice, and lists carried whole articles that no list shows. | S3 | Fixed in source 28 Dec (M-198): 119 to 58 KB before compression. |
 | EA-227 | Reviews, Bookings | Trust | A client who booked and paid through Matlao could not review the service. Only people who had sent an enquiry could. | S1 | Fixed in source 28 Dec (M-201): "Booked through Matlao" reviews. Unknown on staging. |
 | EA-228 | Bookings, Activity | Journey | A visit ended in silence: nobody was asked how it went, and no review said whether the work lasted. | S2 | Fixed in source 28 Dec (M-201): one question after the visit and one after two weeks, on one page. Unknown on staging. |
+| EA-217 | Every page | Reliability | A request could end in an error when the API had been busy for a few seconds and closed a connection on which the request was waiting. | S2 | Fixed in source 28 Dec (M-199), with a test that fails without the repair. Unknown on staging. |
 
 ## Design decisions recorded here
 
