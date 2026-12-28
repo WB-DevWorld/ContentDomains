@@ -195,7 +195,7 @@ export function ConnectedExplore() {
       }}>
         <button type="submit" aria-label="Search posts"><Icon name="search" size={20} /></button>
         <input ref={box} id="explore-search" type="search" name="q" aria-label="Search posts, services and people" placeholder="Style and place, name or @handle" value={draftQ} onChange={event => setDraftQ(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setDraftQ(""); apply({ q: "", area, domain }); } }} />
-        {(q || draftQ) && <button type="button" aria-label="Clear search" onClick={() => { setDraftQ(""); apply({ q: "", area, domain }); }}><Icon name="x" size={18} /></button>}
+        {(q || draftQ) && <button type="button" aria-label="Clear search" onClick={() => { setDraftQ(""); box.current?.focus(); apply({ q: "", area, domain }); }}><Icon name="x" size={18} /></button>}
       </form>
       <button type="button" className="ct-ex-filter" aria-haspopup="dialog" onClick={() => { setDraftArea(area); setDraftDomain(domain); setDraftPrice(maxPrice); setDraftHome(home); dialog.current?.showModal(); }}>
         <Icon name="filter" size={18} /> Filters{filterCount > 0 && <span>{filterCount}</span>}

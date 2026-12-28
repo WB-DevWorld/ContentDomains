@@ -19,36 +19,26 @@ const STAYS_OFF_MS = 2_500;
 
 type Lost = {
   element: HTMLElement;
-  /** Buttons that looked the same already: none of them is its new copy. */
-  others: Set<Element>;
   key: string;
   page: { pathname: string; search: string; hash: string };
   /** Each ancestor, nearest first, what was in it, and where in it the element stood. */
-  path: { parent: Element; children: Set<Element>; index: number; tags: string }[];
+  path: { parent: Element; children: Set<Element>; index: number }[];
 };
 
 const words = (element: Element) => (element.getAttribute("aria-label") ?? element.textContent ?? "").replace(/\s+/g, " ").trim();
 const keyOf = (element: Element) => element.tagName + "|" + element.className + "|" + words(element);
-const copiesOf = (key: string, tag: string, within: ParentNode) => [...within.querySelectorAll<HTMLElement>(tag)].filter(item => keyOf(item) === key);
 const usable = (element: HTMLElement) => element.isConnected && !element.matches(":disabled") && element.getClientRects().length > 0;
 /** Something to stop at: it can be seen and has words or controls in it. */
 const readable = (element: Element | null | undefined): element is HTMLElement => element instanceof HTMLElement && element.getClientRects().length > 0 && Boolean(element.textContent?.trim() || element.querySelector(CONTROL));
-/** The tags from an ancestor down to the element. A confirmation puts its button deeper than the one that asked. */
-function tagsBetween(parent: Element, element: Element) {
-  const tags = [];
-  for (let step: Element | null = element; step && step !== parent; step = step.parentElement) tags.push(step.tagName);
-  return tags.join(" ");
-}
 
 function remember(element: HTMLElement): Lost {
   const path: Lost["path"] = [];
   for (let child: Element = element, parent = element.parentElement; parent && parent !== document.body; child = parent, parent = parent.parentElement) {
     const children = [...parent.children];
-    path.push({ parent, children: new Set(children), index: children.indexOf(child), tags: tagsBetween(parent, element) });
+    path.push({ parent, children: new Set(children), index: children.indexOf(child) });
   }
-  const key = keyOf(element);
   const { pathname, search, hash } = location;
-  return { element, others: new Set(copiesOf(key, element.tagName, document)), key, page: { pathname, search, hash }, path };
+  return { element, key: keyOf(element), page: { pathname, search, hash }, path };
 }
 
 /** Whether the press opened another page. A button that changes only the query filters this page; a link leads on. */
@@ -58,12 +48,13 @@ function movedOn({ element, page }: Lost) {
   return page.search !== location.search || page.hash !== location.hash || (Boolean(location.hash) && element.href === location.href);
 }
 
-/** The button drawn afresh where the old one stood. */
-function newCopy(lost: Lost): HTMLElement | null {
-  const place = lost.path.find(({ parent }) => parent.isConnected);
-  if (!place) return null;
-  const copies = copiesOf(lost.key, lost.element.tagName, place.parent).filter(item => !lost.others.has(item) && usable(item) && tagsBetween(place.parent, item) === place.tags);
-  return copies.length === 1 ? copies[0]! : null;
+/**
+ * The button drawn afresh exactly where the old one stood. When the part around it was drawn afresh too, nothing
+ * shows whose button it is: a list may have put another person's "Approve" there.
+ */
+function newCopy({ key, path: [place] }: Lost): HTMLElement | null {
+  const copy = place?.parent.isConnected ? place.parent.children[place.index] : null;
+  return copy instanceof HTMLElement && !place!.children.has(copy) && keyOf(copy) === key && usable(copy) ? copy : null;
 }
 
 /** The element to focus now, "wait" while the page is still working, or null when there is none. */
@@ -128,7 +119,7 @@ export function startFocusKeeper(): () => void {
     // A new page scrolls itself, and a part already in sight must not jump.
     const top = target.getBoundingClientRect().top;
     placing = true;
-    target.focus({ preventScroll: moved || target === lost.element || (top >= 0 && top < innerHeight) });
+    target.focus({ preventScroll: moved || stillOff || target === lost.element || (top >= 0 && top < innerHeight) });
     placing = false;
     if (stillOff) { beside = true; return; }
     asked = lent && !moved ? lost : null;
@@ -168,15 +159,19 @@ export function startFocusKeeper(): () => void {
     if (event.repeat && (event.key === "Enter" || event.key === " ") && placed && document.activeElement === placed.element) event.preventDefault();
     if ((nobody() || waitingBeside()) && !["Enter", " ", "Shift", "Control", "Alt", "Meta"].includes(event.key)) forget();
   };
+  // Scrolling away is moving on too, and it says nothing about keyboard or mouse.
+  const scrolled = () => { if (nobody() || waitingBeside()) forget(); };
   const watcher = new MutationObserver(queue);
   document.addEventListener("focusin", took);
   document.addEventListener("pointerdown", pointer, true);
   document.addEventListener("keydown", key, true);
+  document.addEventListener("wheel", scrolled, { capture: true, passive: true });
   watcher.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled", "aria-busy", "hidden"] });
   return () => {
     forget(); takeBack(); cancelAnimationFrame(queued); watcher.disconnect();
     document.removeEventListener("focusin", took);
     document.removeEventListener("pointerdown", pointer, true);
     document.removeEventListener("keydown", key, true);
+    document.removeEventListener("wheel", scrolled, true);
   };
 }

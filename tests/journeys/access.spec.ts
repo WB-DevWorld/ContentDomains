@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { Page } from 'playwright/test';
-import { expect, test, unique, type Maker } from './fixtures.ts';
+import { expect, giveRole, test, unique, type Maker } from './fixtures.ts';
 
 // Access: Matlao without a mouse, without sight of the screen, or with the screen enlarged (M-213).
 // These find what a machine can find. Hearing the pages with a real screen reader stays a person's work.
@@ -169,6 +169,32 @@ test('a question before something is removed is never answered by the same key',
   await page.keyboard.press('Enter');
   await expect(main.getByText('Which braiding hair is this?')).toHaveCount(0);
   expect(removals).toBe(1);
+});
+
+test('the keyboard never lands on the button of a row that has just arrived', async ({ open }) => {
+  const staff = unique('Staff Reader');
+  await (await open(staff)).context().close();
+  await giveRole(staff, 'admin');
+  const page = await open(staff);
+  const request = (id: string, name: string) => ({ id, kind: 'member_plan', status: 'pending', account: { id, displayName: name, plan: 'Free' }, change: { plan: 'Ultra' }, requestedBy: 'A colleague', requestedById: 'colleague', requestedAt: new Date().toISOString(), reason: 'Journey' });
+  let pending = [request('first', 'Ama First')];
+  const approved: string[] = [];
+  // The list is made up here; the page and the staff rights are the real ones.
+  await page.route('**/api/admin/requests**', async route => {
+    const [, id] = new URL(route.request().url()).pathname.match(/requests\/([^/]+)\/approve/) ?? [];
+    if (!id) return route.fulfill({ json: { pending, decided: [], me: 'me', canDecide: true, onlyAdmin: false } });
+    approved.push(id);
+    pending = [request('second', 'Kojo Second')];
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/admin/requests/');
+  await page.getByRole('button', { name: 'Approve' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Kojo Second')).toBeVisible();
+  await expect(page.getByRole('main').locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  expect(approved).toEqual(['first']);
 });
 
 test('a link to another product or to the comments leads the keyboard there', async ({ page, open, maker }) => {
