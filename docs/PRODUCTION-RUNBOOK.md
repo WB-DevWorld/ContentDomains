@@ -241,7 +241,7 @@ bash scripts/media-copy-setup.sh
 
 It asks for the five values without showing the secret, so they never pass through a chat. It writes
 the settings, makes the first copy, installs the nightly job and ends with `SECOND COPY ON`. If the
-key or the first copy fails, it puts the settings file back. It restarts nothing. By hand, once
+key or the first copy fails, it puts the settings file back. It restarts nothing, and no release can start until it is done. By hand, once
 `MATLAO_MEDIA_COPY_S3_*` are set, the same steps are:
 
 ```bash

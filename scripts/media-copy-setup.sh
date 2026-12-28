@@ -8,7 +8,7 @@
 # the new bucket, so that they never pass through a chat or a command line. Then it tries the key,
 # writes the five MATLAO_MEDIA_COPY_S3_* settings, makes the first copy and starts the nightly one.
 # When the key or the first copy does not work, the settings file is put back as it was.
-# It restarts nothing and does not touch the original files.
+# It restarts nothing and does not touch the original files. No release can start until it is done.
 set -euo pipefail
 umask 077
 where="${1:-production}"
@@ -23,6 +23,7 @@ stop() { echo "$*" >&2; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd)"
 [ -r "$conf" ] || stop "$conf is not here. Is this the $where server?"
 settings="$(set -a; . "$conf"; printf '%s' "${MATLAO_ENV_FILE:?}")"
+state="$(set -a; . "$conf"; printf '%s' "${MATLAO_STATE_DIR:?}")"
 [ -w "$settings" ] || stop "The settings file cannot be written."
 envval() { sed -n "s/^$1=//p" "$settings" | tail -1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
 [ -z "$(envval MATLAO_MEDIA_COPY_S3_BUCKET)" ] || stop "A second store is already set. Nothing was changed."
@@ -49,6 +50,8 @@ for other in B2_ACCESS_KEY_ID R2_ACCESS_KEY_ID; do
   [ "$key" != "$(envval "$other")" ] || stop "That key is already used for something else ($other). Nothing was changed."
 done
 
+# A release rewrites the same settings file. Neither may run during the other, or one would undo it.
+exec 9>"$state/deploy.lock"; flock -n 9 || stop "A release is running. Nothing was changed. Try again in a few minutes."
 before="$(mktemp "$settings.before-media-copy.XXXXXX")"
 cat "$settings" > "$before"
 done=0
@@ -70,7 +73,7 @@ unset secret
 echo "Counting what there is to copy." >&2
 MATLAO_DEPLOY_CONF="$conf" bash "$here/media-copy.sh" --check
 echo "Making the first copy. This can take a while." >&2
-MATLAO_DEPLOY_CONF="$conf" bash "$here/media-copy.sh"
+MATLAO_MEDIA_COPY_FIRST=1 MATLAO_DEPLOY_CONF="$conf" bash "$here/media-copy.sh"
 sbin="${MATLAO_SETUP_SBIN:-/usr/local/sbin}"; units="${MATLAO_SETUP_UNITS:-/etc/systemd/system}"
 install -m 0750 "$here/media-copy.sh" "$sbin/matlao-media-copy"
 install -m 0644 "$here/../ops/systemd/$unit.service" "$here/../ops/systemd/$unit.timer" "$units/"

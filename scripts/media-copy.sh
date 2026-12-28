@@ -39,7 +39,9 @@ work="$(mktemp -d)"
 on_exit() {
   local rc=$?
   rm -rf -- "$work"
-  [ "$check" = 1 ] || [ "$rc" = 0 ] || { log "File copy FAILED: $reason"; tell file-copy failed "$reason" 1560; }
+  [ "$rc" = 0 ] || { log "File copy FAILED: $reason"
+    # Looking, or the first try of media-copy-setup.sh: whoever runs it reads this, nobody else needs to hear.
+    [ "$check" = 1 ] || [ -n "${MATLAO_MEDIA_COPY_FIRST:-}" ] || tell file-copy failed "$reason" 1560; }
 }
 trap on_exit EXIT
 fail() { reason="$1"; exit 1; }

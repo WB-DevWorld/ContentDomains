@@ -437,8 +437,8 @@ write that they run, and whichever comes first looks for faults:
 Each fault is told once, again when it grows and once a day while it lasts, and once when it is
 over. Who is told is set in **Admin › Alerts**: up to five email addresses and a phone topic of
 the free app ntfy. "Send a test" there goes the whole way a real fault goes. A topic works like
-a password. **While nobody is named** and the server has no webhook, every admin is told at their own
-email address, so a fault is not lost before someone fills in the form. The page says so. Alerts never hold names, amounts or references. The page also shows what each part
+a password. **While nobody is named** and the server has no webhook, the admins (at most five) are told at their
+own email address if this server can send email, so a fault is not lost before someone fills in the form. The page says so. Alerts never hold names, amounts or references. The page also shows what each part
 last said. The code is `apps/api/src/alerts/`; the tables are `ops_signals` and `ops_faults`.
 
 The release, backup and file copy scripts report through [scripts/signal.sh](../scripts/signal.sh),
@@ -466,7 +466,7 @@ Cloudflare that stops both; the check below is for that.
 
 **The check from outside.**
 `.github/workflows/outside-check.yml` runs [scripts/outside-check.mjs](../scripts/outside-check.mjs)
-is planned every 30 minutes. It reads the home page, `/api/health/ready` and `/api/health/watch` of
+and is planned every 30 minutes. It reads the home page, `/api/health/ready` and `/api/health/watch` of
 matlao.com and staging, and compares staging with the newest green commit of `main`. A fault it
 sees twice opens one issue, "Matlao needs attention: outside check", assigned to the owner, which
 GitHub mails; the issue closes by itself. With the repository secret `ALERT_PHONE_TOPIC` (an ntfy

@@ -11,7 +11,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const patterns = ownerPaths(readFileSync(join(root, '.github', 'CODEOWNERS'), 'utf8'));
 const sha = 'a'.repeat(40);
 const old = 'b'.repeat(40);
-const said = (marker, s, who = 'OWNER') => ({ author_association: who, body: `Looks good.\n${marker}: ${s}\n` });
+const owners = new Set(['x']);
+const said = (marker, s, who = 'NONE', login = 'x') => ({ user: { login }, author_association: who, body: `Looks good.\n${marker}: ${s}\n` });
 
 test('CODEOWNERS covers migrations, money, sign-in and staff rights, CI and deployment', () => {
   const sensitive = ['apps/api/migrations/0101_x.sql', 'apps/api/src/migrate.ts', 'apps/api/src/billing/paystack.ts', 'apps/api/src/bookings/booking.service.ts',
@@ -23,11 +24,15 @@ test('CODEOWNERS covers migrations, money, sign-in and staff rights, CI and depl
 });
 
 test('an approval counts only for the exact commit, from a trusted commenter, with its label', () => {
-  assert.equal(approvedFor('owner', sha, [said('Approved-SHA', sha)]), true);
-  assert.equal(approvedFor('owner', sha, [said('Approved-SHA', old)]), false, 'an approval of an older commit does not carry over');
-  assert.equal(approvedFor('owner', sha, [said('Approved-SHA', sha, 'NONE')]), false, 'a stranger cannot approve on a public repository');
-  assert.equal(approvedFor('owner', sha, [said('Reviewed-SHA', sha)]), false, 'a review is not an owner approval');
-  const base = { author: 'wbdevworld', patterns, sha };
+  assert.equal(approvedFor('owner', sha, [said('Approved-SHA', sha)], owners), true);
+  assert.equal(approvedFor('owner', sha, [said('Approved-SHA', old)], owners), false, 'an approval of an older commit does not carry over');
+  assert.equal(approvedFor('owner', sha, [said('Approved-SHA', sha, 'NONE', 'y')], owners), false, 'a stranger cannot approve on a public repository');
+  for (const who of ['OWNER', 'MEMBER', 'COLLABORATOR']) {
+    assert.equal(approvedFor('owner', sha, [said('Approved-SHA', sha, who, 'y')], owners), false, 'only an account named on main speaks for the owner');
+    assert.equal(approvedFor('review', sha, [said('Reviewed-SHA', sha, who, 'y')], owners), true);
+  }
+  assert.equal(approvedFor('owner', sha, [said('Reviewed-SHA', sha)], owners), false, 'a review is not an owner approval');
+  const base = { author: 'wbdevworld', patterns, sha, owners };
   const path = ['apps/api/migrations/0101_x.sql'];
   assert.equal(decide('owner', { ...base, labels: [], paths: ['apps/web/src/a.tsx'], comments: [] }).ok, true);
   assert.equal(decide('owner', { ...base, labels: [OWNER_LABEL], paths: path, comments: [said('Approved-SHA', old)] }).ok, false);
@@ -49,12 +54,26 @@ test('the owner named on main counts when GitHub hides the membership; nobody el
 });
 
 test('every agent change needs the second review; dependency bots are exempt from it but not from owner paths', () => {
-  const review = [said('Reviewed-SHA', sha, 'OWNER')];
+  const bot = { sha, author: { login: 'dependabot[bot]' }, commit: { verification: { verified: true } } };
+  const review = [said('Reviewed-SHA', sha)];
   assert.equal(decide('review', { author: 'wbdevworld', labels: [REVIEW_LABEL], paths: ['docs/a.md'], patterns, sha, comments: [] }).ok, false);
-  assert.equal(decide('review', { author: 'wbdevworld', labels: [REVIEW_LABEL], paths: ['docs/a.md'], patterns, sha, comments: review }).ok, true);
-  assert.equal(decide('review', { author: 'dependabot[bot]', labels: [], paths: ['apps/web/package.json'], patterns, sha, comments: [] }).ok, true);
+  assert.equal(decide('review', { author: 'wbdevworld', labels: [REVIEW_LABEL], paths: ['docs/a.md'], patterns, sha, owners, comments: review }).ok, true);
+  assert.equal(decide('review', { author: 'dependabot[bot]', labels: [], paths: ['apps/web/package.json'], patterns, sha, comments: [], commits: [bot] }).ok, true);
+  for (const commits of [[], [bot, { ...bot, author: { login: 'y' } }], [{ ...bot, author: null }], [{ ...bot, commit: { verification: { verified: false } } }]])
+    assert.equal(decide('review', { author: 'dependabot[bot]', labels: [], paths: ['apps/web/package.json'], patterns, sha, comments: [], commits }).ok, false, 'someone else wrote part of it');
   assert.equal(decide('review', { author: 'github-actions[bot]', labels: [], paths: ['docs/a.md'], patterns, sha, comments: [] }).ok, false);
   assert.equal(decide('owner', { author: 'dependabot[bot]', labels: [], paths: ['.github/workflows/verify.yml'], patterns, sha, comments: [] }).ok, false);
+});
+
+test('the commits of a dependency bot are read from GitHub, all of them', () => {
+  const bot = { sha, author: { login: 'dependabot[bot]' }, commit: { verification: { verified: true } } };
+  const answer = (commits, count = commits.length) => judge(github({
+    'repos/o/r/pulls/7': { state: 'open', changed_files: 1, commits: count, user: { login: 'dependabot[bot]' }, head: { sha }, base: { ref: 'main' } },
+    'repos/o/r/pulls/7/commits?per_page=100&page=1': commits }), 'o/r', 7).answers.review.ok;
+  assert.equal(answer([bot]), true);
+  assert.equal(answer([{ ...bot, author: { login: 'y' } }]), false);
+  assert.equal(answer([bot], 2), false, 'a list cut short');
+  assert.equal(answer([{ ...bot, sha: old }]), false, 'another last commit');
 });
 
 /** GitHub's answers for one pull request, from a table of addresses. */

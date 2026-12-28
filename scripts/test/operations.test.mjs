@@ -177,6 +177,22 @@ test('a wrong answer or a first copy that fails leaves the settings as they were
   }
 });
 
+test('the second copy is not switched on while a release runs', () => {
+  const b = bench(empty); b.file('a.jpg');
+  const before = readFileSync(join(b.dir, 'env'), 'utf8');
+  const lock = spawnSync('bash', ['-c', `exec 9>'${b.dir}/state/deploy.lock'; flock -n 9; printf '%s\\n' ${answers.map((a) => `'${a}'`).join(' ')} | bash '${join(root, 'scripts/media-copy-setup.sh')}' 9>&-`],
+    { encoding: 'utf8', env: { PATH: process.env.PATH, MATLAO_DEPLOY_CONF: join(b.dir, 'conf'), MATLAO_SETUP_TEST: '1' } });
+  assert.notEqual(lock.status, 0);
+  assert.match(lock.stderr, /A release is running\. Nothing was changed/);
+  assert.equal(readFileSync(join(b.dir, 'env'), 'utf8'), before);
+});
+
+test('the backup never puts its keys on a command line', () => {
+  const script = readFileSync(join(root, 'scripts/backup-nightly.sh'), 'utf8');
+  assert.doesNotMatch(script, /-e [A-Z_]*(KEY|SECRET)/);
+  assert.match(script, /--env-file "\$store_env"/);
+});
+
 test('the recovery practice refuses a server that is in use, before it asks for any key', () => {
   const dir = mkdtempSync(join(tmpdir(), 'matlao-practice-'));
   program(join(dir, 'docker'), `#!/usr/bin/env bash\n[ "$1 $2" = "ps -aq" ] && echo abc; exit 0\n`);
@@ -184,4 +200,6 @@ test('the recovery practice refuses a server that is in use, before it asks for 
   assert.equal(r.status, 1);
   assert.match(r.stdout + r.stderr, /already has containers or data/);
   assert.doesNotMatch(r.stdout + r.stderr, /password manager/);
+  assert.match(r.stdout, /REFUSED.*Nothing was changed\. Do NOT delete this server/);
+  assert.doesNotMatch(r.stdout, /You can run it once more|Delete this server now/);
 });

@@ -110,6 +110,8 @@ function checkProduction(){
  // Public media on R2 (M-118) is all or nothing.
  const r2=['R2_ENDPOINT','R2_BUCKET','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','MATLAO_MEDIA_PUBLIC_BASE_URL'];
  if(r2.some(k=>env[k])&&!r2.every(set))problems.push('Set all of '+r2.join(', ')+' or none');
+ // Without these two a photo that was removed or made private stays in Cloudflare's cache.
+ if(set('R2_BUCKET')){need('CLOUDFLARE_API_TOKEN');need('CLOUDFLARE_ZONE_ID');}
  if(set('MATLAO_MEDIA_PUBLIC_BASE_URL')){try{if(new URL(env.MATLAO_MEDIA_PUBLIC_BASE_URL).protocol!=='https:')throw 0;}catch{problems.push('MATLAO_MEDIA_PUBLIC_BASE_URL must be an https URL');}}
  // Sending members' requests to purchasing (M-184) needs both the address and the login.
  if(Boolean(env.MATLAO_PURCHASING_URL)!==Boolean(env.MATLAO_PURCHASING_LOGIN))problems.push('Set both MATLAO_PURCHASING_URL and MATLAO_PURCHASING_LOGIN, or neither');

@@ -8,6 +8,7 @@
 # should come from the owner's password manager: that they are there is half of what this proves.
 # Then it installs Docker when it is missing, downloads the newest backup and the release that
 # matlao.com runs, brings the site back with recover.sh, looks at it, and wipes everything it made.
+# On a server that is not empty it changes nothing and says REFUSED.
 #   --release   the commit to bring back, when matlao.com cannot say which one it runs
 #
 # The practice copy holds members' real data, so it is kept in: it has no way out to the internet,
@@ -22,11 +23,12 @@ set -euo pipefail
 umask 077
 release=""
 while [ $# -gt 0 ]; do case "$1" in --release) release="${2:-}"; shift;; *) echo "Unknown option $1" >&2; exit 2;; esac; shift; done
+[[ -z "$release" || "$release" =~ ^[0-9a-f]{40}$ ]] || { echo "--release needs the full 40-character commit." >&2; exit 2; }
 project=matlao-practice; proxy=matlao-practice-proxy
 repository=https://github.com/WB-DevWorld/ContentDomains.git
 images=ghcr.io/wb-devworld; site=https://matlao.com
 testing="${MATLAO_PRACTICE_TEST:-0}"
-step="checking this server"; work=""; mine=0; begun="$(date +%s)"
+step="checking this server"; work=""; mine=0; empty=0; begun="$(date +%s)"
 stop() { echo "$*" >&2; exit 1; }
 say() { printf '%s +%ss %s\n' "$(date -u +%T)" "$(( $(date +%s) - begun ))" "$*"; }
 wipe() {
@@ -37,12 +39,18 @@ wipe() {
   [ -z "$left" ] || docker rm -f -v $left >/dev/null 2>&1 || true
   docker volume rm "${project}_postgres_data" >/dev/null 2>&1 || true
   docker network rm "${project}_internal" "$proxy" >/dev/null 2>&1 || true
+  # Members' data: say that it is gone only when it is.
+  [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$project")$(docker volume ls -q --filter "name=^${project}_")" ]
 }
 finish() {
-  local rc=$?
-  wipe
+  local rc=$? left=""
+  wipe || left=1
   [ -z "$work" ] || rm -rf -- "$work"
-  [ "$rc" = 0 ] || printf 'RECOVERY PRACTICE STOPPED while %s, seconds=%s\nWhat it made here is gone again. Delete this server when you are done.\n' "$step" "$(( $(date +%s) - begun ))"
+  [ "$rc" != 0 ] || return 0
+  if [ "$empty" = 0 ]; then echo "RECOVERY PRACTICE REFUSED. This is not an empty practice server. Nothing was changed. Do NOT delete this server."; return 0; fi
+  printf 'RECOVERY PRACTICE STOPPED while %s, seconds=%s\n' "$step" "$(( $(date +%s) - begun ))"
+  if [ -n "$left" ]; then echo "Some of the practice copy may still be here, with members' data in it. Delete this server now."
+  else echo "What it made here is gone again. You can run it once more, or delete this server."; fi
 }
 trap finish EXIT
 
@@ -52,9 +60,9 @@ if command -v docker >/dev/null 2>&1; then
   [ "$testing" = 1 ] || [ -z "$(docker ps -aq)$(docker volume ls -q)" ] || stop "This server already has containers or data. The practice needs a new, empty server."
   [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$project")$(docker volume ls -q --filter "name=^${project}_")" ] || stop "An earlier practice is still here. Use a new server."
 fi
-[ "$(id -u)" = 0 ] || stop "Run this as root."
+[ "$testing" = 1 ] || [ "$(id -u)" = 0 ] || stop "Run this as root."
 [ "$(df -Pk / | awk 'NR==2 {print $4}')" -gt 10000000 ] || stop "The practice needs at least 10 GB of free disk."
-[[ -z "$release" || "$release" =~ ^[0-9a-f]{40}$ ]] || stop "--release needs the full 40-character commit."
+empty=1
 
 # 2. What the owner has to bring. Nothing typed here is shown, kept or put on a command line.
 step="reading the answers"
@@ -62,6 +70,8 @@ ask() { # name, question, hidden?, default
   local answer=""
   printf '%s' "$2" >&2
   if [ "$3" = hidden ]; then IFS= read -rs answer || true; echo >&2; else IFS= read -r answer || true; fi
+  # A space or line end that came along with the paste is not part of the answer.
+  answer="${answer#"${answer%%[![:space:]]*}"}"; answer="${answer%"${answer##*[![:space:]]}"}"
   answer="${answer:-${4:-}}"
   [ -n "$answer" ] || stop "This answer is needed."
   printf -v "$1" '%s' "$answer"
@@ -89,7 +99,8 @@ docker compose version >/dev/null 2>&1 || need+=(docker.io docker-compose-v2)
 if [ "${#need[@]}" -gt 0 ]; then
   command -v apt-get >/dev/null 2>&1 || stop "Choose Ubuntu 24.04 for the server."
   export DEBIAN_FRONTEND=noninteractive
-  apt-get -qq update </dev/null >/dev/null; apt-get -qq install -y "${need[@]}" </dev/null >/dev/null
+  # A new server is often still updating itself; wait for that.
+  apt-get -qq -o DPkg::Lock::Timeout=300 update </dev/null >/dev/null; apt-get -qq -o DPkg::Lock::Timeout=300 install -y "${need[@]}" </dev/null >/dev/null
 fi
 docker info >/dev/null 2>&1 || stop "Docker is not running."
 say "Tools ready."
@@ -188,6 +199,7 @@ SELECT coalesce(to_char(max(created_at) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI
 SQL
 )"
 step="wiping the practice copy"
-wipe; mine=0
+wipe || { echo "The recovery worked, but the practice copy could not be wiped." >&2; exit 1; }
+mine=0
 printf 'RECOVERY PRACTICE PASS backup=%s age_hours=%s release=%s %s newest_member=%s seconds=%s\n' "$name" "$age" "${release:0:7}" "$counts" "$newest" "$(( $(date +%s) - begun ))"
 echo "The practice copy is wiped. Send the line above, then delete this server at the provider: it costs money until it is deleted."
