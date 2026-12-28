@@ -21,7 +21,7 @@ export class IntelligenceController {
 
   @Post('intelligence/checkout')
   @HttpCode(200)
-  async checkout(@Req() request: Request, @Body() body: unknown) { return this.intelligence.checkout(await this.auth.assertMutation(request), body); }
+  async checkout(@Req() request: Request, @Body() body: unknown) { return this.intelligence.checkout(await this.auth.assertMutation(request), body, true); }
 
   @Get('intelligence/invoices/:id')
   async invoice(@Req() request: Request, @Param('id') id: string) { return this.intelligence.invoice(await this.auth.requireAccount(request), id); }

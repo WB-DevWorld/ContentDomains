@@ -24,9 +24,14 @@ export async function profilePageMetadata(id: string | undefined): Promise<Metad
   return profileMetadata(await sharedAccount(id), await siteOrigin(), indexingOn());
 }
 
-/** Opening a page, not moving between pages inside the app: that keeps its place without a second request. */
+/**
+ * Opening a page, not moving between pages inside the app: that keeps its place without a second request.
+ * From the second visit on, the app's own worker (app-sw.js) passes an opened page on. Its request says
+ * "empty" too, but still "navigate" (seen in Chromium).
+ */
 async function openedDirectly() {
-  return (await headers()).get("sec-fetch-dest") !== "empty";
+  const sent = await headers();
+  return sent.get("sec-fetch-dest") !== "empty" || sent.get("sec-fetch-mode") === "navigate";
 }
 function withQuery(path: string, query: Query) {
   const params = new URLSearchParams();

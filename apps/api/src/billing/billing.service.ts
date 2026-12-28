@@ -10,11 +10,11 @@ import {
 } from './plan-settings.js';
 import { monthlyUse } from './monthly-use.js';
 import { buyExtraSeats, extraSeatsTick, sale } from './extra-seats.js';
-import { loadBookingSettings } from '../bookings/booking-settings.js';
-import { planFeatures } from './plan-features.js';
+import { changedSince, readAgreed, requireSame, stamp } from './agreed-change.js';
+import { lossEffects, loadPlanParts, planReview, type PlanParts } from './plan-review.js';
 import { loadWalletSettings, walletDebit } from '../wallet/wallet-ledger.js';
 import { memberPricing, shownAmount, visitorPricing, type Pricing } from './pricing.js';
-import { DAY, changeOutcome, effectivePlan, paidThrough, type Quote, type Term } from './terms.js';
+import { DAY, changeOutcome, effectivePlan, paidThrough, type ChangeOutcome, type Quote, type Term } from './terms.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, WooUnavailable, billingMode, metaValue, verifyWebhook, wooConfig, type Fetcher, type WooOrder } from './woocommerce.js';
 import { MEDUSA_RETURN_PATH, MEDUSA_WEBHOOK_PATH, MedusaPlansClient, MedusaPlansUnavailable, medusaPlansConfig, medusaPlansProblem, paymentModeFits, verifyMedusaSignature, type PlanPayment } from './medusa-plans.js';
 import { logEvent } from '../observability.js';
@@ -141,7 +141,8 @@ export class BillingService {
   async catalog(country: string | null = null) {
     const loaded = await loadSettings(this.db);
     const pricing = await visitorPricing(this.db, loaded.plans, country);
-    return { ...this.catalogView({ ...loaded, plans: pricing.plans }, pricing), features: await this.features(), business: await this.businessView() };
+    const parts = await loadPlanParts(this.db);
+    return { ...this.catalogView({ ...loaded, plans: pricing.plans }, pricing), features: parts.features, business: await this.businessView(parts) };
   }
 
   /** The settings with this member's charged prices (M-129), and how they are shown. */
@@ -152,17 +153,8 @@ export class BillingService {
   }
 
   /** M-131: Promote credit and the extra-seat price, for the plans page. seatsCharged: extra seats can be bought (M-156). */
-  private async businessView() {
-    const business = (await loadBusinessSettings(this.db).catch(() => ({ settings: DEFAULT_BUSINESS_SETTINGS }))).settings;
+  private async businessView({ business }: PlanParts) {
     return { currency: business.currency, promoteCreditMinor: business.promoteCreditMinor, extraSeatMinor: business.extraSeatMinor, seatsCharged: await sale(this.db).then((offer) => offer.closed === null, () => false) };
-  }
-
-  /** What each plan unlocks beyond its numbers, from the rules that enforce it (M-095). */
-  private async features() {
-    const rows = (await this.db.query<{ key: string; value: unknown }>("SELECT key, value FROM commercial_settings WHERE key IN ('featured','insights')").catch(() => ({ rows: [] as { key: string; value: unknown }[] }))).rows;
-    const setting = (key: string) => rows.find(row => row.key === key)?.value;
-    const bookings = await loadBookingSettings(this.db).then((loaded) => loaded.settings, () => undefined);
-    return planFeatures(setting('featured'), setting('insights'), bookings);
   }
 
   private catalogView(settings: LoadedSettings, pricing: Pricing) {
@@ -193,10 +185,11 @@ export class BillingService {
     const invoices = await this.db.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE account_id=$1 ORDER BY created_at DESC LIMIT 10', [account.accountId]);
     const owner = await this.isOwner(this.db, account);
     const term = row.plan ? termOf(row) : null;
+    const parts = await loadPlanParts(this.db);
     return {
       ...this.catalogView(settings, pricing),
-      features: await this.features(),
-      business: await this.businessView(),
+      features: parts.features,
+      business: await this.businessView(parts),
       use: await monthlyUse(this.db, account.accountId),
       plan: row.account_plan,
       canManage: owner && !row.managed,
@@ -233,30 +226,55 @@ export class BillingService {
     return role.rows.length > 0;
   }
 
-  /** Shows what choosing a plan costs now, without changing anything. */
+  /** What the account has now, as both the preview and the change read it. */
+  private async standing(client: Pick<SqlClient, 'query'>, accountId: string, lock = false) {
+    const found = await client.query<SubscriptionRow>(`SELECT * FROM account_subscriptions WHERE account_id=$1${lock ? ' FOR UPDATE' : ''}`, [accountId]);
+    const row = found.rows[0] && found.rows[0].status !== 'ended' ? found.rows[0] : null;
+    const accountPlan = (await client.query<{ plan: Plan }>('SELECT plan FROM accounts WHERE id=$1', [accountId])).rows[0]?.plan ?? 'Free';
+    const waiting = (await client.query<{ plan: string; amount: string | number }>(
+      "SELECT plan,amount FROM billing_invoices WHERE account_id=$1 AND status IN ('open','awaiting_payment') ORDER BY created_at DESC LIMIT 1", [accountId])).rows[0];
+    return { row, term: row ? termOf(row) : null, accountPlan, waiting: waiting ? { plan: waiting.plan, amount: Number(waiting.amount) } : null };
+  }
+
+  /** The change in the member's terms. The preview shows it and `choose` compares it, so the two can't drift apart (M-190). */
+  private review(standing: Awaited<ReturnType<BillingService['standing']>>, outcome: Exclude<ChangeOutcome, { action: 'none' }>, chosen: { plan: Plan; interval: Interval }, settings: LoadedSettings, pricing: Pricing, parts: PlanParts, now: number) {
+    const { row, term, accountPlan, waiting } = standing;
+    return planReview({ outcome, ...chosen, accountPlan, term, live: row !== null && row.status !== 'lapsed', settings, pricing, parts, waiting, now });
+  }
+
+  /** Shows what choosing a plan means and costs now, without changing anything. */
   async quote(account: ActingAccount, value: unknown) {
     const { plan, interval } = choice(value);
     const { settings, pricing } = await this.priced(this.db, account.accountId);
-    const found = await this.db.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1', [account.accountId]);
-    const term = found.rows[0] && found.rows[0].status !== 'ended' ? termOf(found.rows[0]) : null;
     if (!settings.billing.intervals[interval] && plan !== 'Free') throw new BadRequestException('That billing interval is not offered.');
-    const current = await this.db.query<{ plan: Plan }>('SELECT plan FROM accounts WHERE id=$1', [account.accountId]);
-    const unpaidDowngrade = staffSetDowngrade(term, current.rows[0]?.plan, plan);
-    if (unpaidDowngrade) return { action: 'none', message: unpaidDowngrade };
-    const outcome = changeOutcome(term, plan, interval, this.now(), settings.plans, earlyDays(settings.billing));
+    const now = this.now();
+    const standing = await this.standing(this.db, account.accountId);
+    const byStaff = staffSetRefusal(standing.row, standing.accountPlan, plan);
+    if (byStaff) return { action: 'none', message: byStaff };
+    const outcome = changeOutcome(standing.term, plan, interval, now, settings.plans, earlyDays(settings.billing));
+    if (outcome.action === 'none') return { action: 'none', message: outcome.message };
+    const review = this.review(standing, outcome, { plan, interval }, settings, pricing, await loadPlanParts(this.db), now);
+    const told = { review, effects: await lossEffects(this.db, account.accountId, review), agreed: stamp(review, now) };
     if (outcome.action === 'pay') return { action: 'pay', kind: outcome.quote.kind, plan, interval, amount: outcome.quote.amount, currency: settings.plans.currency, periodEnd: iso(outcome.quote.periodEnd),
-      shownAmount: shownAmount(pricing, outcome.quote.amount), shownCurrency: pricing.shown };
-    if (outcome.action === 'schedule') return { action: 'schedule', message: outcome.message, effectiveAt: term ? iso(paidThrough(term)) : null };
-    return { action: 'none', message: outcome.message };
+      shownAmount: shownAmount(pricing, outcome.quote.amount), shownCurrency: pricing.shown, ...told };
+    // Null when it starts on confirming: a due date that has passed is not a date to wait for.
+    return { action: 'schedule', message: outcome.message, effectiveAt: review.startsAt, ...told };
   }
 
   /**
    * Applies a member's choice. Downgrades and interval changes are scheduled for the
    * end of the paid period. Anything that costs money creates an invoice and one
    * WooCommerce order, and returns its payment page.
+   *
+   * `value.agreed` is the stamp of the preview the member confirmed (M-190). The change is worked
+   * out again for the moment of that preview and must come out the same, so the member is charged
+   * exactly what they saw. Its id becomes the invoice's id: sending it twice finds the first one.
+   * The site always requires it; without it (staff tools and tests) the change is made as it is now.
    */
-  async choose(account: ActingAccount, value: unknown) {
+  async choose(account: ActingAccount, value: unknown, mustAgree = false) {
     const { plan, interval } = choice(value);
+    const agreed = readAgreed(value, mustAgree, this.now());
+    const now = agreed ? Date.parse(agreed.at) : this.now();
     const { settings, pricing } = await this.priced(this.db, account.accountId);
     if (plan !== 'Free' && !settings.billing.intervals[interval]) throw new BadRequestException('That billing interval is not offered.');
     // M-100: pay from the Matlao wallet instead of WooCommerce. Spending needs no payment
@@ -265,7 +283,9 @@ export class BillingService {
     const wallet = viaWallet ? (await loadWalletSettings(this.db)).settings : null;
     if (wallet && !(wallet.enabled && wallet.payPlans)) throw new ServiceUnavailableException('Paying for plans from the wallet is paused by an admin.');
     if (wallet && wallet.currency !== settings.plans.currency) throw new ConflictException('The wallet and plan prices use different currencies.');
-    if (plan !== 'Free') await this.settleMedusaFirst('account_id', account.accountId);
+    // Every change closes a waiting payment, so first ask whether that one was just paid.
+    await this.settleMedusaFirst('account_id', account.accountId);
+    const parts = await loadPlanParts(this.db);
     const prepared = await this.db.transaction(async (client) => {
       const owner = await this.isOwner(client, account);
       const acc = await client.query<{ managed: boolean; display_name: string }>('SELECT managed,coalesce(billing_name,display_name) AS display_name FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
@@ -273,30 +293,39 @@ export class BillingService {
       if (acc.rows[0].managed) throw new ForbiddenException('Curated accounts do not buy plans; an account manager sets them.');
       if (!owner) throw new ForbiddenException('Only the account owner can change its plan.');
       if (plan !== 'Free' && await this.deletionPending(client, account.accountId)) throw new ConflictException('This account is being deleted. Cancel the deletion request before choosing a plan.');
-      const found = await client.query<SubscriptionRow>('SELECT * FROM account_subscriptions WHERE account_id=$1 FOR UPDATE', [account.accountId]);
       // Checked again under the account lock: a payment whose money has arrived is never replaced, and the plan it buys is not changed under it (M-150).
       const arrived = await client.query(`SELECT 1 FROM billing_invoices WHERE account_id=$1 AND ${CONFIRMING_SQL}`, [account.accountId]);
       if (arrived.rows[0]) throw new ConflictException(CONFIRMING);
-      const row = found.rows[0] && found.rows[0].status !== 'ended' ? found.rows[0] : null;
-      const term = row ? termOf(row) : null;
-      const current = await client.query<{ plan: Plan }>('SELECT plan FROM accounts WHERE id=$1', [account.accountId]);
-      const unpaidDowngrade = staffSetDowngrade(term, current.rows[0]?.plan, plan);
-      if (unpaidDowngrade) return { done: { action: 'none' as const, message: unpaidDowngrade } };
-      const outcome = changeOutcome(term, plan, interval, this.now(), settings.plans, earlyDays(settings.billing));
+      // The same confirmation sent twice: answer with what the first one did, before any money moves.
+      const earlier = agreed ? await this.earlier(client, account.accountId, agreed.id, plan, interval, viaWallet) : null;
+      if (earlier) return { done: earlier };
+      const standing = await this.standing(client, account.accountId, true);
+      const { row, term } = standing;
+      const byStaff = staffSetRefusal(row, standing.accountPlan, plan);
+      if (byStaff) return { done: { action: 'none' as const, message: byStaff } };
+      const outcome = changeOutcome(term, plan, interval, now, settings.plans, earlyDays(settings.billing));
       if (outcome.action === 'none') return { done: { action: 'none' as const, message: outcome.message } };
+      if (agreed) {
+        // The paid period, or the one being paid for, ended between looking and confirming, so other rules apply now.
+        if (term && now < paidThrough(term) && this.now() >= paidThrough(term)) throw changedSince();
+        if (outcome.action === 'pay' && outcome.quote.periodEnd <= this.now()) throw changedSince();
+        requireSame(agreed, this.review(standing, outcome, { plan, interval }, settings, pricing, parts, now));
+      }
+      // Any new choice replaces an unpaid one. Its WooCommerce order is cancelled below.
+      const replace = async () => (await client.query<{ id: string; woo_order_id: string | null }>(
+        "UPDATE billing_invoices SET status='void',note='Replaced by a newer choice.',updated_at=now() WHERE account_id=$1 AND status IN ('open','awaiting_payment') RETURNING id,woo_order_id", [account.accountId])).rows;
       if (outcome.action === 'schedule') {
+        const stale = await replace();
         await client.query('UPDATE account_subscriptions SET scheduled_plan=$2,scheduled_interval=$3,version=version+1,updated_at=now() WHERE account_id=$1',
           [account.accountId, outcome.term.scheduledPlan, outcome.term.scheduledInterval]);
         await audit(client, account.identityId, account.accountId, 'billing.change_scheduled', { plan, interval });
-        return { done: { action: 'schedule' as const, message: outcome.message } };
+        return { done: { action: 'schedule' as const, message: outcome.message }, stale };
       }
       const closed = viaWallet ? null : this.checkoutClosed(settings);
       if (closed) throw new ServiceUnavailableException(closed);
       await enforceWriteLimit(client, account, 'checkout');
-      // A new choice replaces an unpaid one. Its WooCommerce order is cancelled below.
-      const stale = await client.query<{ id: string; woo_order_id: string | null }>(
-        "UPDATE billing_invoices SET status='void',note='Replaced by a newer choice.',updated_at=now() WHERE account_id=$1 AND status IN ('open','awaiting_payment') RETURNING id,woo_order_id", [account.accountId]);
-      const id = randomUUID();
+      const stale = await replace();
+      const id = agreed?.id ?? randomUUID();
       const q = outcome.quote;
       await client.query(
         `INSERT INTO billing_invoices(id,account_id,kind,plan,billing_interval,amount,currency,period_start,period_end,next_term,term_version,terms_version,status,created_by,shown_currency,shown_amount,fx_rate)
@@ -310,13 +339,13 @@ export class BillingService {
         await client.query("UPDATE billing_invoices SET simulated=$2,provider='wallet' WHERE id=$1", [id, paid.simulated]);
         const outcome = await this.applyPaymentWith(client, id, { id: 0, status: 'processing', currency: settings.plans.currency, total: Number(q.amount).toFixed(2), payment_method_title: WALLET_METHOD });
         if (outcome !== 'paid') throw new ConflictException('The membership changed. Review the current terms and try again.');
-        return { done: { action: 'paid' as const, invoice: id, amount: q.amount, currency: settings.plans.currency, paidFrom: 'wallet' as const, message: `${q.plan} is active, paid from your wallet.` }, stale: stale.rows };
+        return { done: { action: 'paid' as const, invoice: id, amount: q.amount, currency: settings.plans.currency, paidFrom: 'wallet' as const, message: `${q.plan} is active, paid from your wallet.` }, stale };
       }
       const email = await client.query<{ email: string | null }>('SELECT email FROM identities WHERE id=$1', [account.identityId]);
-      return { invoice: { id, quote: q, name: acc.rows[0].display_name, email: email.rows[0]?.email ?? null }, stale: stale.rows };
+      return { invoice: { id, quote: q, name: acc.rows[0].display_name, email: email.rows[0]?.email ?? null }, stale };
     });
     if ('done' in prepared && prepared.done) {
-      if ('paidFrom' in prepared.done && 'stale' in prepared) for (const old of (prepared.stale as { woo_order_id: string | null }[])) if (old.woo_order_id) await this.woo()?.cancelOrder(Number(old.woo_order_id)).catch(() => undefined);
+      if ('stale' in prepared) for (const old of prepared.stale ?? []) if (old.woo_order_id) await this.woo()?.cancelOrder(Number(old.woo_order_id)).catch(() => undefined);
       return prepared.done;
     }
     const { invoice, stale } = prepared as { invoice: { id: string; quote: Quote; name: string; email: string | null }; stale: { id: string; woo_order_id: string | null }[] };
@@ -355,6 +384,21 @@ export class BillingService {
     }
     await audit(this.db, account.identityId, account.accountId, 'billing.invoice_created', { invoice: invoice.id, plan: invoice.quote.plan, interval: invoice.quote.interval, amount: invoice.quote.amount, order: order.id });
     return { action: 'pay' as const, invoice: invoice.id, amount: invoice.quote.amount, currency: settings.plans.currency, paymentUrl };
+  }
+
+  /** What an earlier request with the same confirmation did, or null when this is the first. */
+  private async earlier(client: Pick<SqlClient, 'query'>, accountId: string, id: string, plan: Plan, interval: Interval, viaWallet: boolean) {
+    const invoice = (await client.query<InvoiceRow>('SELECT * FROM billing_invoices WHERE id=$1', [id])).rows[0];
+    if (!invoice) return null;
+    if (invoice.account_id !== accountId || invoice.plan !== plan || invoice.billing_interval !== interval) throw new BadRequestException('Refresh this page, then try again.');
+    const answer = { invoice: invoice.id, amount: Number(invoice.amount), currency: invoice.currency };
+    if (invoice.status === 'paid') return { action: 'paid' as const, ...answer, message: `${invoice.plan} is active. This payment was already made, so you were not charged again.` };
+    // The first press started a card payment and this one is from the wallet: that is another choice, shown afresh.
+    if (viaWallet) throw changedSince('You already started paying for this another way. Nothing was taken from your wallet. Check the change again before you confirm.');
+    if (invoice.status === 'open') throw new ConflictException({ message: 'Your payment is being prepared. Try again in a moment.', error: 'plan_payment_preparing' });
+    if (invoice.status === 'awaiting_payment') return { action: 'pay' as const, ...answer, paymentUrl: invoice.payment_url, ...(invoice.simulated ? { simulated: true } : {}) };
+    // Closed or with staff: it is never opened again under the same confirmation.
+    throw changedSince();
   }
 
   /** The member's view of one invoice. Asks WooCommerce when it is still waiting. */
@@ -1183,12 +1227,13 @@ async function notify(client: Pick<SqlClient, 'query'>, accountId: string, key: 
 }
 
 /**
- * A plan staff set (no paid term) is never "downgraded" by paying for a lower plan: that
- * would charge the member to lose features. They keep it until staff change it, or move to
- * Free. A higher plan is still bought normally.
+ * A plan staff set is not the plan the member pays for, so billing leaves it alone (M-040). It is
+ * never "downgraded" by paying for a lower plan, which would charge the member to lose features,
+ * and stopping a paid term would not end it. They keep it until staff change it. A higher plan,
+ * or paying for the same one, is still bought normally.
  */
-export function staffSetDowngrade(term: unknown, current: Plan | undefined, chosen: Plan): string | null {
-  if (term || !current || chosen === 'Free' || current === chosen) return null;
-  if (PLANS.indexOf(chosen) >= PLANS.indexOf(current)) return null;
+export function staffSetRefusal(row: Pick<SubscriptionRow, 'plan' | 'status' | 'scheduled_plan'> | null, current: Plan, chosen: Plan): string | null {
+  const byStaff = !row || row.status === 'lapsed' ? current !== 'Free' : current !== row.plan && current !== row.scheduled_plan;
+  if (!byStaff || PLANS.indexOf(chosen) >= PLANS.indexOf(current)) return null;
   return `Your ${current} plan was set by Matlao staff, so it has nothing to pay for. To move to ${chosen}, ask Matlao staff; there is no charge.`;
 }

@@ -294,7 +294,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-46
 
 **Run the partner's real program on your own machine and go through the bad cases.**
-- *What happened:* before the first real sale, the shop was run against the production version of Medusa with a pretend Paystack. Sixteen cases were tried and fifteen were right. In the sixteenth the last piece was sold while somebody was paying: the member kept a working Pay button for a day and staff saw nothing. The same work showed that a card that is declined and then accepted can end without an order ([Medusa issue 98](https://github.com/WB-DevWorld/CETECH_Medusa/issues/98), M-187, [PR 337](https://github.com/WB-DevWorld/ContentDomains/pull/337)).
+- *What happened:* before the first real sale, the shop was run against the production version of Medusa with a pretend Paystack. Sixteen cases were tried and fifteen were right. In the sixteenth the last piece was sold while somebody was paying: the member kept a working Pay button for a day and staff saw nothing. The same work showed that a card that is declined and then accepted can end without an order ([Medusa issue 98](https://github.com/WB-DevWorld/CETECH_Medusa/issues/98), repaired there on 26 December; M-187, [PR 337](https://github.com/WB-DevWorld/ContentDomains/pull/337)).
 - *Do this:* write the list of bad cases first: page closed, message missing or sent twice, too little paid, sold out, declined and then paid. A stand-in of your own only knows what you already thought of.
 
 ### L-47
@@ -320,6 +320,24 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **When a server is shared, a merge is a turn on it.**
 - *What happened:* each merge to `main` builds on the server that nine teams share. On 26 December one thread merged its own finished change while another team had the turn. Nothing broke. It used the last build of the evening, and the release that was waiting had to be joined, reviewed and approved again ([PR 340](https://github.com/WB-DevWorld/ContentDomains/pull/340), [shared rules](https://github.com/WB-DevWorld/AccessLobby/issues/367)).
 - *Do this:* let one thread give the word for every merge, and say so in each thread's first instructions. A rule that only the release thread knows is not a rule.
+
+### L-51
+
+**Test the second visit, with the app's own worker running.**
+- *What happened:* an old post link opens at its readable address. From the second visit on it did not, because the app's background worker passes the page on and the browser then marks the request differently. The page itself still opened. Every browser test starts as a first visit, and our journeys even switch the worker off. A lesson of AccessLobby made us try it (M-175 addendum).
+- *Do this:* open the page, wait until the worker is in charge, and open it again. If the server reads `Sec-Fetch-…` headers, print them for both visits.
+
+### L-52
+
+**A practice copy must have the same settings as the server, or it leaves something out without a word.**
+- *What happened:* the browser journeys ran the real web app without the API's address, which the server's Compose file gives it. The app then simply left the content out of the page and loaded it later, as it should when the API is away. So for two days no journey saw the pages that the server makes, and all were green. A new test that failed on its first step showed it.
+- *Do this:* compare the settings of the test set-up with the Compose file, name by name. Where the app has a quiet way out, let one test prove that the main way was taken.
+
+### L-53
+
+**Read the other teams' files with git, not through GitHub's API.**
+- *What happened:* on 27 December GitHub refused our API requests for at least 15 minutes: the limit counts for the account, and the sessions of all projects share it. Its own page still showed requests left. `git fetch` kept working, so the lesson files could be read. Why the limit was reached is not known.
+- *Do this:* use `git fetch` for reading files and history, keep the API for issues and pull requests, and never ask it in a loop.
 
 ## Lessons thread by thread
 

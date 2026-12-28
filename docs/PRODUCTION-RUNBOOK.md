@@ -9,8 +9,8 @@ This repository is public. **Never write the server's address, SSH key names, da
 links, keys or secrets into this file, a commit, a pull request or a chat log** (M-013).
 Refer to "the production server".
 
-**State, 24 December 2026.** Production was installed on 18 December 2026 and released once more on
-19 December ([releases](knowledge/RELEASES.md)). Steps 1 to 9 are kept for a rebuild. For normal use
+**State, 27 December 2026.** Production was installed on 18 December 2026 and released again on 19, 24
+and 27 December ([releases](knowledge/RELEASES.md)). Steps 1 to 9 are kept for a rebuild. For normal use
 go to [later releases](#later-releases). See also [what is untested](#what-is-untested).
 
 **Owner yes.** Steps marked **OWNER YES** change something users or other apps can see,

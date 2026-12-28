@@ -4,6 +4,7 @@ import { AuthService } from '../auth/auth.service.js';
 import { ShopService } from './shop.service.js';
 import { CommerceEvents, surfaceOf } from '../commerce/commerce-events.js';
 import { installSourceKey } from '../content/install.controller.js';
+import { knownRobot } from '../content/known-robots.js';
 import { clientAddress, trustCloudflareClientIp } from '../content/client-address.js';
 
 // The official Matlao shop (M-057). The catalogue is public; the bag, checkout and
@@ -23,6 +24,8 @@ export class ShopController {
     let accountId: string | null = null;
     try { accountId = (await this.auth.requireAccount(request)).accountId; } catch { accountId = null; }
     const agent = typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : '';
+    // A robot following the link gets the page, but it is no visit: nothing is counted or charged.
+    if (!accountId && knownRobot(agent)) return response.redirect(302, found.url);
     const visitorHash = this.events.salt.hash(clientAddress(request as any, trustCloudflareClientIp()), agent);
     if (this.events.budget.allow(installSourceKey(request))) {
       await this.events.record({ kind: 'store_outbound', surface: surfaceOf(src), product: id }, { accountId, visitorHash }).catch(() => false);

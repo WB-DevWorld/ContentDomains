@@ -1,3 +1,4 @@
+import { knownRobot } from '../content/known-robots.js';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
@@ -52,8 +53,9 @@ export class AnalyticsEvents {
     this.salt = new DailySalt(options.now);
   }
 
+  /** A signed-out robot is nobody: with neither value set, nothing about it is recorded. */
   visitor(accountId: string | null, address: string, userAgent: string): Visitor {
-    return accountId ? { accountId, visitorHash: null } : { accountId: null, visitorHash: this.salt.hash(address, userAgent) };
+    return accountId ? { accountId, visitorHash: null } : { accountId: null, visitorHash: knownRobot(userAgent) ? null : this.salt.hash(address, userAgent) };
   }
 
   /**

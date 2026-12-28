@@ -2516,3 +2516,37 @@ The owner asked for everything that does not need them to be finished. These are
 - **Prices, what was wrong.** Three fields removed every comma: the price of a member's service or product, the promotion budgets and the floor price of an ad place. "12,50" became 1,250. The wallet already refused it.
 - **Decision.** All three use `typedMinor`. A comma may only separate thousands. Anything else is refused with an example, beside the field for members and at the top of the page for staff; Matlao does not guess what was meant. In a member's price a space follows the same rule ("1 250" is right, "12 50" is refused). An ad floor now takes two decimals at most, as the page shows it.
 - **Not in it:** prices saved wrongly before this are not searched for or changed.
+
+### M-117 and M-125 addendum · 26 December 2026 · Known robots are not visitors
+
+**Authority:** the owner, 26 December 2026, chose to stop counting and charging for known robots. How it is done is the agent's choice and can be changed.
+
+- **Decision.** A signed-out request whose user agent names a robot, a link preview or a script, or names nothing, is not recorded: no store click, FLAIROC click, product event, view, search, quick question, install step or advert view, and so no charge to a store or advertiser. It may open the same pages, without adverts or questions, and is still sent on. A signed-in member always counts.
+- **One short list, no package.** Robots name themselves in few ways, and a wrong match would lose a real person: CUBOT phones and the browsers inside Facebook, Instagram and TikTok are tested as people. A robot posing as a browser is not recognised: it still counts, once per visitor and product in 30 minutes.
+- **Asked to stay off.** `robots.txt` closes only `/api/out/`, and those links carry `nofollow`. Pages stay open so that a crawler can read their noindex (M-146).
+- **Not changed.** Numbers already recorded are kept as they are. No limit on page visits was added; the owner left that out for now.
+
+### M-175 addendum · 27 December 2026 · Old links also forward for people who come back
+
+**Authority:** a fault found in the daily look at other teams' lessons. A repair within M-175, no new rule.
+
+- **What was wrong.** `/post/?id=` and `/profile/?id=` send a public page on to its readable address when somebody opens it, not when they move inside the app. The two were told apart by the header `Sec-Fetch-Dest`. From the second visit on, the app's own worker passes an opened page on, and Chromium then sends the same value for both. The page opened, at its old address.
+- **Decision.** `Sec-Fetch-Mode: navigate` also counts as opening a page. Moves inside the app never send it.
+- **The journeys now give the web app the API's address, as `ops/compose.yml` does.** Without it no journey saw the pages that the server makes. One new journey opens an old link twice, the second time with the worker in charge. It failed on the second visit before the repair.
+- **Not looked at:** Safari and Firefox.
+
+## M-190 · 28 December 2026 · A plan changes only as the member saw it
+
+**Authority:** the owner's brief of 27 December 2026: before every plan change show what the member gets, gives up and pays, and when; never change a plan silently; preview and change use the same information. How is the agent's choice and open to change. Owner path (billing): needs the owner's yes on the final commit. M-189 is not used here; it was left free for a parallel thread.
+
+- **One calculation.** `planReview` turns the outcome that the change itself applies (`changeOutcome`) into the review: type of change, both plans, price now with the part-period sum, dates, next payment, a year either way, gains, losses and what it replaces. Limits come from the admin's plan settings, features from the constants that enforce them (M-095). There is no second list of benefits.
+- **A stamp, not a stored preview.** The preview carries an id, its time and a checksum of the review. The change sends the stamp back; under the account lock the server works the review out again **for that moment** and compares. So the member pays exactly the amount shown, though a part-period price falls with every minute. Anything different (price, plan, exchange rate, another tab, a payment that arrived) answers 409 `plan_preview_changed` and changes nothing. A preview lasts 15 minutes.
+- **Why the checksum is not signed.** The server compares it with what it works out itself. A made-up checksum is refused, or agrees to exactly what the server would do anyway.
+- **One confirmation acts once.** The stamp's id becomes the invoice's id. A double press or a repeated request after a lost answer finds the first invoice, before any wallet money moves. A closed invoice is never opened again under its id.
+- **Every change closes a waiting payment,** also a scheduled one and a move to Free. Before, a payment left open could still be paid and went to staff. Matlao first asks Medusa whether that payment has just arrived (M-150); while Medusa cannot say, nothing changes, cancelling included. The free pilot month cannot be claimed while a plan payment waits; the member pays or cancels it first. An account that staff gave the pilot plan or a higher one cannot claim it, because the month would replace a plan without an end by one that ends.
+- **What happens to what a member already has** is told with their own numbers (files, listings, services on other people's posts, team, profile text, videos, bookings). Each sentence says what the enforcing code does today. Nothing is deleted by a change of plan; the 30-day rule (M-052) is unchanged and its date is shown when cancelling.
+- **Said wrongly before, repaired:** a change after the due date was announced for a day already past; a member on a plan given by staff read "You are on Free" when choosing Free, and a paying member whom staff gave a higher plan could pay to lose it. Both are now told to ask staff, at no charge.
+- **Everywhere a plan changes:** Membership, the free pilot month and Data & Intelligence use the same review and the same rule. Their addresses refuse a request without a stamp, so a page opened before the release asks the member to refresh.
+- **Found by the independent review of the first version and repaired:** starting by card and then confirming the same review from the wallet said "active" though nothing was paid. A repeated confirmation from another source of money is now refused and shown afresh, and only the answer "paid" says a plan started.
+- **Considered and not chosen:** storing previews in a table (a migration and cleaning up, for no more safety) and a second confirmation tick (one more step, and it protects nobody).
+- **Not in it:** automatic card renewal (still not built), refunds for unused days when cancelling (the plan stays until the paid date), and buying extra team seats, which does not change the plan.

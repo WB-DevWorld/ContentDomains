@@ -1,13 +1,15 @@
 "use client";
 import Link from "next/link";
 import { nextPlanUp, openingTerm, paymentChoice } from "./plan-default";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import type { MonthlyUse } from "./monthly-use";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { BillingNameField, useBillingName } from "./BillingName";
+import PlanReviewDialog, { type LoadedReview, type ReviewResult } from "./PlanReview";
+import { ALLOWANCE_LABEL, openLabel, planDate as date, planMoney as money, whenText, type Agreed, type Reviewed } from "./plan-review";
 import { Loading, Problem } from "./Shell";
 import PilotOffer, { usePilotOffer } from "./PilotOffer";
 import "./v10-promote.css";
@@ -36,7 +38,7 @@ type View = {
   term: null | { plan: PlanName; interval: Interval; status: string; anchorAt: string; paidThrough: string; graceEndsAt: string; scheduledPlan: PlanName | null; scheduledInterval: Interval | null; cleanupDueAt: string | null };
   invoices: Invoice[]; use?: MonthlyUse | null;
 };
-type Quote = { action: "pay"; kind: string; amount: number; currency: string; periodEnd: string; shownAmount?: number; shownCurrency?: string } | { action: "schedule" | "none"; message: string; effectiveAt?: string | null };
+type Quote = ({ action: "pay"; kind: string; amount: number; currency: string; periodEnd: string; shownAmount?: number; shownCurrency?: string } & LoadedReview) | ({ action: "schedule"; message: string } & LoadedReview) | { action: "none"; message: string };
 
 const INTERVAL_LABEL: Record<Interval, string> = { monthly: "Monthly", quarterly: "Quarterly", annual: "Annual" };
 const INTERVAL_UNIT: Record<Interval, string> = { monthly: "month", quarterly: "quarter", annual: "year" };
@@ -50,17 +52,13 @@ export function intervalSaving(prices: Record<Interval, number>, interval: Inter
 // M-131: the plans page switch. One ladder; each view shows the rows that matter to that audience.
 type Audience = "creators" | "businesses";
 const AUDIENCE_ROWS: Record<Audience, Set<string>> = {
-  creators: new Set(["storageGb", "articleGenerations", "narrationMinutes", "videoPublications", "bioCharacters", "privatePosts", "chosenPeople", "privateLink", "privateNarration", "shortNarration", "featured", "insights", "insightsTrends"]),
-  businesses: new Set(["activeServices", "activeProducts", "attachmentsOnOthers", "organizationSeats", "storageGb", "attachOthers", "controlAttachments", "bookingHours", "bookingCapacity", "bookingWhatsapp", "featured", "insights", "insightsTrends", "insightsAudience", "insightsHistory"]),
+  creators: new Set(["storageGb", "articleGenerations", "narrationMinutes", "videoPublications", "bioCharacters", "profileLinks", "privatePosts", "chosenPeople", "privateLink", "privateNarration", "shortNarration", "featured", "insights", "insightsTrends"]),
+  businesses: new Set(["activeServices", "activeProducts", "attachmentsOnOthers", "organizationSeats", "storageGb", "attachOthers", "attachSameArea", "controlAttachments", "offeringVideo", "profileLinks", "bookingHours", "bookingCapacity", "bookingWhatsapp", "featured", "insights", "insightsTrends", "insightsAudience", "insightsHistory"]),
 };
-/** The same words as "This month" above, so a member can match what they used to what a plan gives. */
-const ALLOWANCE_LABEL: Record<string, string> = { articleGenerations: "AI-written articles per month", videoPublications: "Videos in posts per month" };
 const AUDIENCE_TEXT: Record<Audience, string> = {
   creators: "Post, narrate, write articles and grow an audience.",
   businesses: "List services and products, get enquiries, see who is interested and promote your work.",
 };
-const date = (value: string) => new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
-const money = (currency: string, amount: number) => `${currency} ${amount.toLocaleString(undefined, { minimumFractionDigits: amount % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** The money has arrived but the order is not finished (M-150): the one thing to prevent is paying twice. */
 const CONFIRMING = "Your payment has arrived and we are confirming it. Please do not pay again. This page updates by itself.";
@@ -80,6 +78,10 @@ function MembershipContent() {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteIssue, setQuoteIssue] = useState("");
   const [quoteTry, setQuoteTry] = useState(0);
+  /** The change being looked at, held still while the page behind it reloads. */
+  const [reviewing, setReviewing] = useState<{ first: LoadedReview | null } | null>(null);
+  /** A confirmation is on its way: nothing may take its answer from the screen. */
+  const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
@@ -120,17 +122,17 @@ function MembershipContent() {
     let live = true;
     setQuote(null); setQuoteIssue("");
     api<Quote>("/api/billing/quote", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval } })
-      .then(result => { if (live) setQuote(result); })
+      .then(result => { if (live) setQuote(result.action === "none" ? result : { ...result, at: Date.now() }); })
       .catch(error => { if (live) { setQuote(null); setQuoteIssue(errorText(error)); } });
     return () => { live = false; };
-  }, [session, plan, interval, data?.canManage, data?.term?.paidThrough, data?.term?.scheduledPlan, quoteTry]);
+  }, [session, plan, interval, data?.canManage, data?.term?.paidThrough, data?.term?.scheduledPlan, waiting?.id, quoteTry]);
 
   // While a payment is open, check with the server every 15 seconds.
   useEffect(() => {
     if (!waiting || !session) return;
     const timer = window.setInterval(() => {
       api<Invoice>(`/api/billing/invoices/${encodeURIComponent(waiting.id)}`).then(invoice => {
-        if (invoice.status !== "awaiting_payment" || Boolean(invoice.confirming) !== Boolean(waiting.confirming)) { view.reload(); refresh(); if (invoice.status === "paid") setNotice(`Payment received. ${invoice.plan} is active.`); }
+        if (invoice.status !== "awaiting_payment" || Boolean(invoice.confirming) !== Boolean(waiting.confirming)) { if (invoice.status === "paid" && !sending.current) setReviewing(null); view.reload(); refresh(); if (invoice.status === "paid") setNotice(`Payment received. ${invoice.plan} is active.`); }
       }).catch(() => undefined);
     }, 15000);
     return () => window.clearInterval(timer);
@@ -142,35 +144,36 @@ function MembershipContent() {
   const entry = data.plans.find(item => item.plan === plan)!;
   const intervals = data.intervals.length ? data.intervals : (["monthly"] as Interval[]);
 
-  async function choose() {
-    if (!session || busy || !plan) return;
+  // The plan changes only from the review (M-190), which hands over the stamp of what it showed.
+  async function choose(agreed: Agreed, paying: boolean): Promise<ReviewResult> {
+    if (!session || !plan) throw new Error("Sign in again before changing your plan.");
     // Stay on this choice afterwards: the button must never turn into an offer to buy another one.
     setSelection(plan); setChosenInterval(interval);
-    setBusy(true); setIssue(""); setNotice("");
-    try {
-      if (quote?.action === "pay" && !data?.checkout.simulated) await billing.save();
-      const result = await api<{ action: string; message?: string; paymentUrl?: string | null; simulated?: boolean }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval } });
-      if (result.action === "pay" && result.simulated) {
-        setNotice("Review the simulated payment below.");
-      } else if (result.action === "pay" && result.paymentUrl) {
-        // A new tab opened after a network wait is often blocked, so the member opens it.
-        setNotice(onPaystack ? "Your checkout is ready. Choose Open checkout below to pay by card or Mobile Money on Paystack. This page updates once the payment is confirmed."
-          : "Your checkout is ready. Choose Open checkout below. This page updates once the payment is confirmed. Mobile money sent by hand is confirmed by staff, which can take a few hours.");
-      } else setNotice(result.message ?? "Saved.");
-      view.reload();
-    } catch (error) { setIssue(errorText(error)); }
-    finally { setBusy(false); }
+    setIssue(""); setNotice("");
+    if (paying && !data?.checkout.simulated && billing.valid) await billing.save();
+    const result = await api<{ action: string; message?: string; paymentUrl?: string | null; simulated?: boolean }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval, agreed } });
+    view.reload();
+    if (result.action !== "pay") { refresh(); return { kind: result.action === "none" ? "none" : "done", message: result.message ?? "Saved." }; }
+    // A new tab opened after a network wait is often blocked, so the member opens it.
+    return { kind: "pay", paymentUrl: result.paymentUrl, message: result.simulated ? `Your plan has not changed yet. ${plan} starts once the simulated payment on this page is made.`
+      : `Your plan has not changed yet. ${plan} starts once your payment is confirmed. ${onPaystack ? "You pay by card or Mobile Money on Paystack." : "Mobile money sent by hand is confirmed by staff, which can take a few hours."} This page updates by itself.` };
   }
-  async function payFromWallet() {
-    if (!session || busy || !plan) return;
+  async function payFromWallet(agreed: Agreed): Promise<ReviewResult> {
+    if (!session || !plan) throw new Error("Sign in again before changing your plan.");
     // Stay on this choice afterwards: the button must never turn into an offer to buy another one.
     setSelection(plan); setChosenInterval(interval);
-    setBusy(true); setIssue(""); setNotice("");
-    try {
-      const result = await api<{ message?: string }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval, payWith: "wallet" } });
-      setNotice(result.message ?? `${plan} is active.`); view.reload(); wallet.reload(); refresh();
-    } catch (error) { setIssue(errorText(error)); }
-    finally { setBusy(false); }
+    setIssue(""); setNotice("");
+    const result = await api<{ action: string; message?: string }>("/api/billing/choose", { method: "POST", csrfToken: session.csrfToken, body: { plan, interval, agreed, payWith: "wallet" } });
+    view.reload(); wallet.reload(); refresh();
+    // Only the server's "paid" means the plan started.
+    if (result.action !== "paid") return { kind: "none", message: result.message ?? "Nothing was taken from your wallet and your plan has not changed." };
+    return { kind: "done", message: result.message ?? `${plan} is active.` };
+  }
+  async function reviewAgain(): Promise<Reviewed | { message: string }> {
+    const fresh = await api<Quote>("/api/billing/quote", { method: "POST", csrfToken: session!.csrfToken, body: { plan, interval } });
+    setQuote(fresh.action === "none" ? fresh : { ...fresh, at: Date.now() });
+    view.reload();
+    return fresh;
   }
   async function simulatePayment(invoice: Invoice) {
     if (!session) return;
@@ -184,7 +187,7 @@ function MembershipContent() {
   async function cancelPayment(invoice: Invoice) {
     if (!session) return;
     setBusy(true); setIssue("");
-    try { await api(`/api/billing/invoices/${encodeURIComponent(invoice.id)}`, { method: "DELETE", csrfToken: session.csrfToken }); setNotice("Payment cancelled. Nothing was charged."); view.reload(); }
+    try { await api(`/api/billing/invoices/${encodeURIComponent(invoice.id)}`, { method: "DELETE", csrfToken: session.csrfToken }); setNotice("Payment cancelled. Nothing was charged."); view.reload(); pilot.reload(); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -195,8 +198,8 @@ function MembershipContent() {
   const foreign = shownCurrency !== data.currency;
   const shownPrice = (item: PlanEntry, value: Interval) => data.shownPrices?.[item.plan]?.[value] ?? item.prices[value];
   const quoted = (q: { amount: number; shownAmount?: number }) => foreign && q.shownAmount !== undefined ? `${money(shownCurrency, q.shownAmount)} (${money(data.currency, q.amount)})` : money(data.currency, q.amount);
-  const action = quote?.action === "pay" ? `${quote.kind === "renewal" && plan === data.plan ? "Renew for" : "Pay"} ${quoted(quote)}${quote.kind === "upgrade" ? " for the upgrade" : ""}`
-    : quote?.action === "schedule" ? (plan === "Free" ? "Don’t renew" : quote.message.startsWith("Scheduled change cancelled") ? "Keep my current plan" : `Switch to ${plan} at period end`) : null;
+  const walletPays = quote?.action === "pay" && wallet.data?.payPlans ? wallet.data : null;
+  const walletCovers = Boolean(walletPays && quote?.action === "pay" && walletPays.balanceMinor >= Math.round(quote.amount * 100));
 
   // The payment in progress shows at the top and again right under "Choose a plan", where
   // the member has just pressed the button (owner, 19 Dec 2026). Only the top copy is a
@@ -222,7 +225,9 @@ function MembershipContent() {
       <h2 id="mb-term">Billing period</h2>
       <p>{term.plan}, {INTERVAL_LABEL[term.interval].toLowerCase()}. {term.status === "active" ? <>Paid through <strong>{date(term.paidThrough)}</strong>.</> : term.status === "grace" ? <>Renewal was due {date(term.paidThrough)}. Benefits stay until <strong>{date(term.graceEndsAt)}</strong>.</> : <>Not renewed. Renew by <strong>{term.cleanupDueAt ? date(term.cleanupDueAt) : "soon"}</strong> to keep what the plan added.</>}</p>
       {term.scheduledPlan && <p>{term.scheduledPlan === "Free" ? "Your plan will not renew." : `${term.scheduledPlan} (${INTERVAL_LABEL[term.scheduledInterval ?? term.interval].toLowerCase()}) starts when this period ends.`}</p>}
-      <small>{term.status === "active" ? <>Renews on {date(term.paidThrough)}, then every {INTERVAL_UNIT[term.interval]} on the same date. </> : null}A late payment covers the period that was due, so your renewal date never moves.</small>
+      {data.canManage && !waiting?.confirming && term.status === "active" && data.plan === term.plan && <button type="button" className="ct-text-button" aria-haspopup="dialog" disabled={busy}
+        onClick={() => { setSelection(term.scheduledPlan ? term.plan : "Free"); setChosenInterval(term.interval); setReviewing({ first: null }); }}>{term.scheduledPlan ? `Keep ${term.plan}` : "Cancel my plan"}</button>}
+      <small className="mb-fine">{term.status === "active" ? <>Renews on {date(term.paidThrough)}, then every {INTERVAL_UNIT[term.interval]} on the same date. </> : null}A late payment covers the period that was due, so your renewal date never moves.</small>
     </section>}
 
     {data.use && <section className="mb-card" aria-labelledby="mb-use">
@@ -252,24 +257,28 @@ function MembershipContent() {
         <dl className="mb-rows">{data.allowances.map(row => <div key={row.key}><dt>{ALLOWANCE_LABEL[row.key] ?? row.label}</dt><dd>{(entry.allowances[row.key] ?? 0).toLocaleString()}</dd></div>)}</dl>
       </details>
       {data.canManage && !waiting?.confirming && checking && quote?.action === "pay" && <p className="mb-checking" role="note"><strong>Matlao staff are checking your {checking.plan} payment of {date(checking.createdAt)}.</strong> Please do not pay for it again. <Link href="/help/contact/">Ask about this payment</Link></p>}
-      {data.canManage && !waiting?.confirming && quote?.action === "pay" && wallet.data?.payPlans && <div className="mb-wallet-pay">
-        <button type="button" className="ct-button" onClick={() => void payFromWallet()} disabled={busy || wallet.data.balanceMinor < Math.round(quote.amount * 100)}>Pay {money(data.currency, quote.amount)} from wallet</button>
-        <small className="mb-fine">Wallet balance {money(wallet.data.currency, wallet.data.balanceMinor / 100)}{wallet.data.balanceMinor < Math.round(quote.amount * 100) ? <> · <Link href="/wallet/">Top up your wallet</Link></> : " · the plan starts at once"}</small>
-      </div>}
       {!data.canManage ? <p className="ct-muted">{data.manageReason}</p>
         : waiting?.confirming ? <p className="ct-muted">You can change your plan once this payment is confirmed.</p>
-        : quote?.action === "pay" && !data.checkout.available ? <p className="ct-muted">{data.checkout.reason}</p>
-        : action ? <>
-          {quote?.action === "pay" && <p>{quote.kind === "upgrade" ? `The difference for the rest of this period. ${plan} starts as soon as the payment is confirmed.` : quote.kind === "reactivation" ? `The rest of the current period, through ${date(quote.periodEnd)}. No missed periods are charged.` : `Access through ${date(quote.periodEnd)}.`}</p>}
-          {quote?.action === "schedule" && term && <p>No charge today. The change applies on {date(term.paidThrough)}.</p>}
-          {quote?.action === "pay" && !data.checkout.simulated && <BillingNameField billing={billing} disabled={busy} />}
-          <button type="button" className="ct-button" onClick={() => void choose()} disabled={busy || (quote?.action === "pay" && !data.checkout.simulated && !billing.valid)}>{busy ? "Working…" : action}</button>
-          {quote?.action === "pay" && <small className="mb-fine">{data.checkout.simulated ? "On staging the next step simulates the payment, as in the v10 prototype." : onPaystack ? "You pay on Paystack’s secure page by card or mobile money. The plan starts once the payment is confirmed." : "You pay on Matlao’s secure checkout by card or mobile money. If you send mobile money by hand, staff confirm it and the plan starts then."}</small>}
+        : quote?.action === "pay" && !data.checkout.available && !walletPays ? <p className="ct-muted">{data.checkout.reason}</p>
+        : quote && quote.action !== "none" ? <>
+          {quote.action === "pay" && <p><strong>{quoted(quote)}</strong> to pay{quote.kind === "upgrade" ? ", the difference for the rest of this period" : quote.kind === "reactivation" ? " for the rest of the current period. No missed periods are charged" : ""}.</p>}
+          <p>{whenText(quote.review)}</p>
+          <button type="button" className="ct-button" aria-haspopup="dialog" onClick={() => { setSelection(plan); setChosenInterval(interval); setReviewing({ first: quote }); }} disabled={busy}>{openLabel(quote.review)}</button>
+          <small className="mb-fine">You see what changes first, and nothing happens until you confirm.</small>
         </> : quoteIssue ? <p className="ct-error-text" role="alert">{quoteIssue} <button type="button" className="ct-button ct-button-soft" onClick={() => setQuoteTry(value => value + 1)}>Try again</button></p>
         : <p className="ct-muted">{quote?.action === "none" ? quote.message : "Checking the price…"}</p>}
       {issue && <p className="ct-error-text" role="alert">{issue}</p>}
       {notice && !waiting?.confirming && <p className="mb-notice" role="status">{notice}</p>}
     </section>
+
+    {reviewing && <PlanReviewDialog initial={reviewing.first} load={reviewAgain} send={async (agreed, fromWallet, paying) => { sending.current = true; try { return await (fromWallet ? payFromWallet(agreed) : choose(agreed, paying)); } finally { sending.current = false; } }} onClose={() => setReviewing(null)}
+      wallet={walletPays ? { balance: `Balance ${money(walletPays.currency, walletPays.balanceMinor / 100)}`, enough: walletCovers } : null}
+      cardClosed={data.checkout.available ? null : data.checkout.reason ?? "Payments are closed right now."}
+      ready={data.checkout.simulated || billing.valid}
+      warning={checking && quote?.action === "pay" ? <p className="mb-checking" role="note">Matlao staff are checking your {checking.plan} payment of {date(checking.createdAt)}. Please do not pay for it again.</p> : null}
+      payNote={data.checkout.simulated ? "On staging the next step simulates the payment. No money moves." : onPaystack ? "Next, you pay on Paystack’s secure page by card or Mobile Money." : "Next, you pay on Matlao’s secure checkout by card or Mobile Money."}>
+      {!data.checkout.simulated && <BillingNameField billing={billing} />}
+    </PlanReviewDialog>}
 
     {waitingCard(false)}
 
