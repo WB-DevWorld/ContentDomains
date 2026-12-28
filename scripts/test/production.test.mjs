@@ -315,7 +315,7 @@ test('a release on split servers stops without a fresh backup; an empty database
 test('a database on another server is backed up encrypted, without its password on a command line (M-217)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'matlao-remote-'));
   writeFileSync(join(dir, 'docker'), `#!/bin/sh\necho "$@" >> ${dir}/log\ncat >/dev/null </dev/null\necho dump\n`); chmodSync(join(dir, 'docker'), 0o755);
-  const env = { PATH: `${dir}:${process.env.PATH}`, MATLAO_REMOTE_URL: 'postgresql://matlao_migrator:secret-word@postgres:5432/matlao', MATLAO_REMOTE_IP: '192.0.2.12', MATLAO_REMOTE_IMAGE: 'postgres:17' };
+  const env = { PATH: `${dir}:${process.env.PATH}`, MATLAO_REMOTE_URL: `postgresql://matlao_migrator:${pw('m')}@postgres:5432/matlao`, MATLAO_REMOTE_IP: '192.0.2.12', MATLAO_REMOTE_IMAGE: 'postgres:17' };
   writeFileSync(join(dir, 'env'), '');
   for (const args of [['scripts/backup.sh', dir], ['scripts/signal.sh', 'backup', 'ok', '', '150']]) {
     const r = spawnSync('bash', args, { cwd: root, env: { ...env, MATLAO_ENV_FILE: join(dir, 'env') }, encoding: 'utf8' });
@@ -326,7 +326,7 @@ test('a database on another server is backed up encrypted, without its password 
   for (const l of log) {
     assert.match(l, /--add-host postgres:192\.0\.2\.12/);
     assert.match(l, /PGSSLMODE=require/);
-    assert.ok(!l.includes('secret-word'), l);
+    assert.ok(!l.includes(pw('m')), l);
   }
 });
 
