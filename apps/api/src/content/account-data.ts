@@ -22,7 +22,7 @@ import { holdHandle } from './handle-holds.js';
 export const DELETION_GRACE_DAYS = 30;
 export { DELETED_NAME };
 export const EXPORT_NOTE = 'Everything you added to Matlao. Photos, videos and recordings are listed here; open them in your library to save copies. '
-  + 'Your shop orders and the Promote campaigns you paid for are included with their amounts, stages and dates; membership payments are on the receipts WooCommerce sent you. '
+  + 'Your shop orders and the Promote campaigns you paid for are included with their amounts, stages and dates. Your plan, its invoices and your wallet top-ups are under membership and walletTopUps. '
   + 'Campaign money is in minor units (pesewas for GHS) and charges in millionths of the currency. '
   + 'Shop views, impressions and clicks are used only as counts in Matlao\'s reports, so they are not part of this download; deleting your account removes their link to you. '
   + 'The post and profile views and searches Matlao measured while you were signed in are under measuredActivity; they are kept 5 years and 3 months. '
@@ -169,6 +169,33 @@ export class AccountDataService {
     // M-146: this person's sign-ins to Matlao that are still kept; old ones are deleted about a day after they run out.
     const signIns = await q(`SELECT s.device,s.created_at AS "signedInAt",s.last_verified_at AS "lastUsedAt",s.revoked_at AS "endedAt"
       FROM auth_sessions s JOIN identities i ON i.id=s.identity_id WHERE i.account_id=$1 ORDER BY s.created_at`);
+    // M-193: the rest of what a member wrote, chose or paid for. A test names every table with an
+    // account in it, so a new one is either here or left out for a stated reason.
+    const [draft] = await q(`SELECT caption,private_context AS "privateContext",narration_visibility AS "narrationVisibility",details,updated_at AS "updatedAt" FROM post_drafts WHERE account_id=$1`);
+    const [subscription] = await q(`SELECT plan,billing_interval AS "interval",status,paid_through AS "paidThrough",scheduled_plan AS "nextPlan",scheduled_interval AS "nextInterval",created_at AS "since"
+      FROM account_subscriptions WHERE account_id=$1`);
+    const planInvoices = await q(`SELECT id,kind,plan,billing_interval AS "interval",amount::float8 AS amount,currency,period_start AS "periodStart",period_end AS "periodEnd",status,payment_method AS "paymentMethod",
+        provider,simulated,created_at AS "createdAt",paid_at AS "paidAt" FROM billing_invoices WHERE account_id=$1 ORDER BY created_at`);
+    const extraSeats = await q(`SELECT seats,months,total_minor::float8 AS "totalMinor",currency,simulated,starts_at AS "startsAt",ends_at AS "endsAt",created_at AS "createdAt" FROM extra_team_seats WHERE account_id=$1 ORDER BY created_at`);
+    const [pilotOffer] = await q(`SELECT plan,months,granted_through AS "grantedThrough",claimed_at AS "claimedAt" FROM business_pilot_claims WHERE account_id=$1`);
+    const walletTopUps = await q(`SELECT amount_minor::float8 AS "amountMinor",currency,status,simulated,payment_method AS "paymentMethod",terms_accepted_at AS "termsAcceptedAt",created_at AS "createdAt",paid_at AS "paidAt"
+      FROM wallet_topups WHERE account_id=$1 ORDER BY created_at`);
+    const promotionPayments = await q(`SELECT campaigns,total_minor::float8 AS "totalMinor",currency,method,status,simulated,created_at AS "createdAt",paid_at AS "paidAt" FROM promotion_bundles WHERE payer_account_id=$1 ORDER BY created_at`);
+    const storeCharges = await q(`SELECT store_key AS "store",kind,amount_minor::float8 AS "amountMinor",currency,status,simulated,created_at AS "createdAt",settled_at AS "settledAt" FROM shop_store_charges WHERE account_id=$1 ORDER BY created_at`);
+    const bag = await q(`SELECT product_id AS "productId",quantity,updated_at AS "updatedAt" FROM shop_bag_items WHERE account_id=$1 ORDER BY updated_at`);
+    const conversations = await q(`SELECT id,CASE WHEN sender_account_id=$1 THEN 'you asked' ELSE 'you were asked' END AS side,offering_snapshot->>'name' AS about,status,created_at AS "startedAt"
+      FROM enquiries WHERE sender_account_id=$1 OR recipient_account_id=$1 ORDER BY created_at`);
+    const servicesOnPosts = await q(`SELECT a.post_id AS "postId",o.name AS service,a.relevance_note AS "note",a.status,a.created_at AS "createdAt" FROM post_attachments a JOIN content_offerings o ON o.id=a.offering_id
+      WHERE a.provider_account_id=$1 ORDER BY a.created_at`);
+    // Who this account chose to share something with; what others share with it is theirs.
+    const sharedWith = await q(`SELECT 'post' AS kind,s.post_id AS "itemId",a.display_name AS "displayName",s.added_at AS "since" FROM post_shares s JOIN posts p ON p.id=s.post_id JOIN accounts a ON a.id=s.account_id WHERE p.account_id=$1
+      UNION ALL SELECT 'collection',s.collection_id,a.display_name,s.added_at FROM collection_shares s JOIN collections c ON c.id=s.collection_id JOIN accounts a ON a.id=s.account_id WHERE c.account_id=$1
+      UNION ALL SELECT 'file',s.asset_id,a.display_name,s.added_at FROM media_shares s JOIN media_assets m ON m.id=s.asset_id JOIN accounts a ON a.id=s.account_id WHERE m.account_id=$1 ORDER BY 4`);
+    const placesSuggested = await q(`SELECT name,parent_name AS "parentName",country_code AS country,status,pin_latitude AS latitude,pin_longitude AS longitude,created_at AS "createdAt" FROM place_requests WHERE account_id=$1 ORDER BY created_at`);
+    const [notificationSettings] = await q<{ value: unknown }>(`SELECT value FROM notification_settings WHERE account_id=$1`);
+    const devicesNotified = await q(`SELECT created_at AS "since",last_sent_at AS "lastSentAt" FROM push_subscriptions WHERE account_id=$1 ORDER BY created_at`);
+    const featured = await q(`SELECT post_id AS "postId",starts_at AS "startsAt",ends_at AS "endsAt",ended_at AS "endedAt" FROM featured_members WHERE account_id=$1 ORDER BY starts_at`);
+    const [inviteLink] = await q<{ key: string }>(`SELECT key FROM referral_keys WHERE account_id=$1`);
     // Only a count of the people this account brought in: who they are is their own data.
     const [invited] = await q<{ count: number }>(`SELECT count(*)::int AS count FROM signup_sources WHERE referrer_account_id=$1`);
     return {
@@ -183,6 +210,8 @@ export class AccountDataService {
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
       signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, productRequests, reviews, signIns,
       bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, payout: bookingPayout ?? null, team: bookingTeam ?? null, clientsAtOnce: bookingCapacity, hours: bookingHours ?? null, daysOff: bookingDaysOff, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
+      draft: draft ?? null, membership: { subscription: subscription ?? null, invoices: planInvoices, extraSeats, pilotOffer: pilotOffer ?? null }, walletTopUps, promotionPayments, storeCharges,
+      bag, conversations, servicesOnPosts, sharedWith, placesSuggested, notificationSettings: notificationSettings?.value ?? null, devicesNotified, featured, inviteLinkKey: inviteLink?.key ?? null,
       adSponsorships, intelligence: { subscription: intelSubscription ?? null, invoices: intelInvoices },
     };
   }

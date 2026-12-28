@@ -69,6 +69,49 @@ test('members download their own data', async () => {
   assert.equal(exported.posts.some((p: any) => p.id === friendPost), false);
 });
 
+/** Tables that name an account but are not in the download, each for a reason. */
+const NOT_IN_DOWNLOAD: Record<string, string[]> = {
+  'counters and switches Matlao works with, holding nothing a member wrote or chose': ['account_follow_grace', 'usage_events', 'write_limit_counts', 'push_sends', 'promote_plan_credits', 'featured_activations'],
+  'who saw or opened something, used only as counts (the download says so)': ['commerce_events', 'ad_sponsor_views', 'featured_appearances', 'shop_store_clicks'],
+  'the same payment is in the download from its own list': ['paystack_transactions'],
+  'copies of files that are listed under media': ['media_placements'],
+  'names in a comment, which holds them already': ['comment_mentions'],
+  'a name kept free for its owner; the current one is in account': ['handle_holds'],
+  'who brought whom: the other person is not theirs to download, the count is': ['invite_codes'],
+  'terms of a connected store, agreed with staff': ['shop_store_terms'],
+  'work of staff': ['article_versions', 'content_domains', 'keyword_batches', 'place_duplicate_dismissals', 'place_reviews', 'platform_secrets', 'platform_settings', 'post_reviews', 'ranking_lists', 'staff_requests', 'staff_roles'],
+  'the security record, answered by support on request': ['audit_events'],
+};
+
+test('every table that names an account is in the download, or left out for a stated reason (M-193)', async () => {
+  const asked: string[] = [];
+  const watching = { ...database, query: (statement: string, params?: unknown[]) => { asked.push(statement); return sql.query(statement, params); } };
+  await new AccountDataService(watching as any).exportData(member);
+  const read = new Set(Array.from(asked.join(' ').matchAll(/(?:FROM|JOIN)\s+([a-z_]+)/g), (found) => found[1]));
+  const naming = (await sql.query(`SELECT DISTINCT c.relname AS name FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+    WHERE c.relkind='r' AND c.relnamespace='public'::regnamespace AND (a.attname ~ '(account_id|identity_id)$'
+      OR EXISTS(SELECT 1 FROM pg_constraint k WHERE k.contype='f' AND k.conrelid=c.oid AND a.attnum=ANY(k.conkey) AND k.confrelid IN ('accounts'::regclass,'identities'::regclass)))`)).rows.map((row: any) => row.name as string);
+  assert.ok(naming.length > 60, String(naming.length));
+  const left = new Set(Object.values(NOT_IN_DOWNLOAD).flat());
+  assert.deepEqual(naming.filter((name) => !read.has(name) && !left.has(name)).sort(), [], 'add the table to exportData, or to NOT_IN_DOWNLOAD with the reason');
+  assert.deepEqual([...left].filter((name) => read.has(name) || !naming.includes(name)).sort(), [], 'no longer left out');
+});
+
+test('the download holds the draft, plan and people a member shares with, and nothing of theirs (M-193)', async () => {
+  await sql.query("INSERT INTO post_drafts(account_id,generation,version,caption,private_context) VALUES($1,$2,1,'Half written','For me')", [member.accountId, randomUUID()]);
+  await sql.query("UPDATE posts SET visibility='person' WHERE id=$1", [ownPost]);
+  await sql.query('INSERT INTO post_shares(post_id,account_id) VALUES($1,$2)', [ownPost, friend.accountId]);
+  const exported: any = await data.exportData(member);
+  assert.deepEqual([exported.draft.caption, exported.draft.privateContext], ['Half written', 'For me']);
+  assert.deepEqual(exported.sharedWith.map((one: any) => [one.kind, one.itemId, one.displayName]), [['post', ownPost, friend.displayName]]);
+  assert.deepEqual(exported.membership, { subscription: null, invoices: [], extraSeats: [], pilotOffer: null });
+  const theirs: any = await data.exportData(friend);
+  assert.deepEqual([theirs.draft, theirs.sharedWith], [null, []]);
+  await sql.query('DELETE FROM post_shares WHERE post_id=$1', [ownPost]);
+  await sql.query("UPDATE posts SET visibility='public' WHERE id=$1", [ownPost]);
+  await sql.query('DELETE FROM post_drafts WHERE account_id=$1', [member.accountId]);
+});
+
 test('deleting waits 30 days, can be cancelled, then removes the member and nothing else (M-063)', async () => {
   await assert.rejects(data.requestDeletion(member, { confirm: 'delete' }), /Type DELETE/);
   await assert.rejects(data.requestDeletion(org, { confirm: 'DELETE' }), /Organisation accounts/);
