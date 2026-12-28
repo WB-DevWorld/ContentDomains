@@ -84,6 +84,7 @@ ask() { # name, question, hidden?, default
   printf -v "$1" '%s' "$answer"
 }
 plain() { [[ "$1" =~ ^[A-Za-z0-9._:/+=@-]+$ ]] || stop "That $2 has a character that does not belong in it. Copy it again."; }
+endpoint="" region="" bucket="" key="" secret="" password=""
 echo "Six answers from your password manager. The last two are not shown while you paste them." >&2
 ask endpoint "1. Address of the backup store (https://...): " shown
 ask region "2. Its region (Enter for auto): " shown auto

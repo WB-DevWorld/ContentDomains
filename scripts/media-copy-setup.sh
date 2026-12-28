@@ -22,7 +22,9 @@ stop() { echo "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || [ -n "${MATLAO_SETUP_TEST:-}" ] || stop "Run this as root."
 here="$(cd "$(dirname "$0")" && pwd)"
 [ -r "$conf" ] || stop "$conf is not here. Is this the $where server?"
+# shellcheck disable=SC1090
 settings="$(set -a; . "$conf"; printf '%s' "${MATLAO_ENV_FILE:?}")"
+# shellcheck disable=SC1090
 state="$(set -a; . "$conf"; printf '%s' "${MATLAO_STATE_DIR:?}")"
 [ -w "$settings" ] || stop "The settings file cannot be written."
 envval() { sed -n "s/^$1=//p" "$settings" | tail -1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
@@ -36,6 +38,7 @@ ask() { # name, question, hidden?, default
   [[ "$answer" =~ ^[A-Za-z0-9._:/+=@-]+$ ]] || stop "That is empty or has a character that does not belong in it. Nothing was changed."
   printf -v "$1" '%s' "$answer"
 }
+endpoint="" region="" bucket="" key="" secret=""
 echo "The second store for $where. The secret key is not shown while you paste it." >&2
 ask endpoint "1. Address (https://...): " shown
 ask region "2. Region (Enter for auto): " shown auto

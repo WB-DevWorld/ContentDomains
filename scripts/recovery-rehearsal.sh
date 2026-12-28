@@ -111,7 +111,7 @@ printf 'x' > "$work/store/backups/matlao-production/matlao-20200101T000000Z.dump
 docker network create "$project-store" >/dev/null
 docker run -d --name "$project-store" --network "$project-store" -v "$work/store:/store:ro" rclone/rclone:1.69 \
   serve s3 --addr :8333 --auth-key "$store_key,$store_secret" /store >/dev/null
-for _ in $(seq 1 20); do docker logs "$project-store" 2>&1 | grep -q 'Starting s3 server' && break; sleep 0.5; done
+for _ in $(seq 1 20); do [[ "$(docker logs "$project-store" 2>&1)" != *'Starting s3 server'* ]] || break; sleep 0.5; done
 practise() { # the backup password
   printf '%s\n' "http://$project-store:8333" "" backups "$store_key" "$store_secret" "$1" | env MATLAO_PRACTICE_TEST=1 MATLAO_PRACTICE_NETWORK="$project-store" \
     MATLAO_PRACTICE_RELEASE_DIR="$release" MATLAO_PRACTICE_API_IMAGE="$api_image" MATLAO_PRACTICE_WEB_IMAGE="$web_image" bash "$release/scripts/recovery-practice.sh" 2>&1
