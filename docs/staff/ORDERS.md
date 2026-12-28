@@ -52,7 +52,8 @@ Matlao's order page does not show the promised day. Read it as the Delivery Date
 - **The member never owes the rider anything.**
 - **Bus fare not agreed:** bring the goods back and refund everything, delivery too.
 - **Outside Greater Accra, but a Greater Accra choice was made:** call before sending. Offer the bus and refund the difference, or cancel and refund.
-- **Nobody home:** call and message, then try once more free. After two tries keep it for 7 days. The member can pay a new delivery, collect it free, or cancel.
+- **Nobody home:** call and message, then try once more free. After two tries keep it for 7 days. The member can pay a new delivery, collect it free, or cancel. If they cancel, refund everything less the courier's cost of bringing it back.
+- **Refused at the door, on time and undamaged:** the same refund. If it is damaged, wrong or late, everything goes back.
 - **Our rider was late or did not come:** try again free.
 
 ### It will be late
@@ -70,7 +71,7 @@ Tell the member as soon as you know, with the new day and the reason. Use the ph
 
 Ask for the order number and hand the parcel only to the member or somebody they sent. Let them open it at the desk. If it is wrong or damaged, take it back there and start the refund.
 
-The order's page may show **Kept until** with a date. Never give less than 14 days, and remind the member. After that, cancel it and refund the full price. Matlao sends no reminder and does not cancel by itself: look at **Waiting to be collected** once a week.
+The order's page may show **Kept until** with a date. Never give less than 14 days, and remind the member. After that, cancel it so that the member gets the full price back: if the packing is recorded in Medusa, cancel that fulfilment first, then the order. For a card, cancelling refunds the money by itself. For MoMo, [send it back by hand](RETURNS.md#send-the-money). Matlao sends no reminder and does not cancel by itself: look at **Waiting to be collected** once a week.
 
 ## Needs a decision
 

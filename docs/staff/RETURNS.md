@@ -9,11 +9,12 @@ Matlao has no returns screen. A request comes through **Admin › Contact**, the
 | Reason | Told us within | What the member gets | Who pays the return |
 | --- | --- | --- | --- |
 | Changed their mind, unused | 14 days of delivery | The price of the item. The whole order returned: the standard delivery fee too | The member. Free at the pickup desk |
-| Damaged, wrong or missing part | 48 hours if they can. **Later is not refused for that alone** | Their choice: replacement or full refund | We do |
-| Not as described | 14 days | Replacement, full refund, or keep it for an agreed part refund | We do |
-| Fault shows later | 30 days for hair, haircare and beauty. 90 days for hair tools and other goods | Replacement or full refund | We do |
-| Not genuine | Any time | Full refund. Hide the product | We do. They wait until we ask for it |
+| Damaged, wrong or missing part | 48 hours if they can. **Later is not refused for that alone** | Their choice: replacement, or the item's price **and its delivery fee** back | We do |
+| Not as described | 14 days | Replacement, the item's price **and its delivery fee** back, or keep it for an agreed part refund | We do |
+| Fault shows later | 30 days for hair, haircare and beauty. 90 days for hair tools and other goods | Replacement, or the item's price **and its delivery fee** back | We do |
+| Not genuine | Any time | The item's price **and its delivery fee** back. Hide the product | We do. They wait until we ask for it |
 | Arrived late, not wanted | 14 days | Everything back | We do |
+| Refused at the door, on time and undamaged | At delivery | Everything back, less the courier's cost of bringing it back | The member, that way |
 | Not sent yet | Any time before it leaves | Everything back, for any reason. Made-to-order goods only until work starts | Nothing to return |
 
 **Hair and beauty:** for a change of mind the product's own pack must still be sealed. For a fault, a wrong item or late hair, an opened pack is fine; late hair must be unused. **If the item came without a seal, do not refuse it for that.**
@@ -33,7 +34,7 @@ A return without a reference is held and checked like any other.
 
 ## Send the money
 
-Money goes back the way it was paid. **Never cash, never Matlao wallet credit, never a fee.** Open the order in Medusa from its page in Matlao.
+Money goes back the way it was paid. **Never cash, never Matlao wallet credit, never a fee for refunding.** Only the courier's cost can be taken off, and only where the table above or [Nobody home](ORDERS.md#delivery) says so. Open the order in Medusa from its page in Matlao.
 
 | Case | Do |
 | --- | --- |
@@ -43,7 +44,8 @@ Money goes back the way it was paid. **Never cash, never Matlao wallet credit, n
 | Paid in Paystack, but Medusa has no order | Refund it in Paystack |
 
 - **Read the amount twice.** A refund cannot be taken back.
-- **An error?** Do not press again. Look in Paystack first.
+- **Cancel is refused?** The packing is recorded in Medusa. If the goods are here, cancel the fulfilment there first, then the order. If they have left, use **Refund**.
+- **Any other error?** Do not press again. Look in Paystack first.
 - **Matlao follows Medusa.** An open order changes within about ten minutes; a finished one is read twice a day. A part refund shows as "refunded so far".
 - **Already in ERPNext?** Tell the person who keeps the books: the sales order needs a correction there.
 - The bank or MoMo provider can take up to 10 working days to show the money. Say so.
@@ -74,4 +76,5 @@ Suspected fraud is never decided on one odd thing. Follow the [fraud rules](../l
 | --- | --- |
 | Booking: the client says the seller did not come | **Admin › Bookings**, Needs a decision. A moderator refunds, or keeps the fee with the seller |
 | Booking refund failed | Same place: **Try refund again**. Finance marks it by hand only after the money was really sent |
+| Booking: the payment did not match | Same place. Look in Paystack and refund it there if money came. The booking stays in the list afterwards, because Matlao has no button to close it yet |
 | Plan, wallet or Promote | Ask an admin. Members are promised money back for a double or wrong charge, not for a change of mind |

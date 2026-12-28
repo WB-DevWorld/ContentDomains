@@ -55,7 +55,7 @@ Members read that we **aim to look at every report within 24 hours**. Children a
    | Delete | It clearly breaks the rules. You cannot undo it here. Only a member's request for another look can bring it back, and a deleted profile photo and bio never come back |
 
 3. **A post has two steps.** Act on the post, then go back to the report, write a note and press **Mark resolved**, or **Dismiss report** if no rule was broken. For a comment, profile or message, applying any action, a flag too, closes the report.
-4. The person who reported is told that it was reviewed. The owner of the content is told what was done, with the reason **and your note**. Never write in the note who reported it.
+4. The person who reported is told that it was reviewed, except for a private message: Matlao sends no notice there. The owner of the content is told what was done, with the reason **and your note**. Never write in the note who reported it.
 
 **An account that breaks the rules seriously or again:** an admin opens **Admin › Users**, finds it and presses **Deactivate for breaking rules**. The member sees the reason. **Restore after review** undoes it.
 
