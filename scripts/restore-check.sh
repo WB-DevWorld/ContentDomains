@@ -30,7 +30,7 @@ fail() { task_reason="$1"; exit 1; }
 restore_words() {
   local all said; all="$(cat)"; [ -n "$all" ] || return 0
   said="$(grep -oE '^pg_restore: error: (COPY failed for table "[A-Za-z0-9_]+"|could not (execute query|read from input file|open input file)|input file does not appear to be a valid archive|input file is too short|unsupported version)|^CONTEXT: +COPY [A-Za-z0-9_]+, line [0-9]+' <<< "$all" || true)"
-  printf '%s\n' "${said:-The restore said something that is kept back here, because it can hold a member's details.}" >&2
+  printf '%s\n' "${said:-The restore said something that is kept back here, because it can hold details of a member.}" >&2
 }
 
 test -s "$task_input" || fail "input is missing or empty"
