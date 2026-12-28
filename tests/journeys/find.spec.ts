@@ -64,7 +64,7 @@ test('a post stays when an extra part of the page does not load', async ({ page,
   await page.goto('/post/?id=' + maker.postId);
   const title = page.getByRole('heading', { name: maker.title, level: 1 });
   await expect(title).toBeVisible();
-  await page.mouse.wheel(0, 5000);
+  await page.evaluate(() => window.scrollTo(0, 5000)); // A pretend mouse wheel does not exist in WebKit.
   await expect.poll(() => lost).toBeGreaterThan(0);
   await page.waitForTimeout(1000);
   await expect(title).toBeVisible();
