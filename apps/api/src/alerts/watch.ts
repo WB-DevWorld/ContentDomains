@@ -1,11 +1,12 @@
-import { loadChannels, siteName, tell, type TellOptions } from './channels.js';
+import { whoIsTold, siteName, tell, type TellOptions } from './channels.js';
+import { lookAt, neighbourOf } from './neighbour.js';
 
 /**
  * The watch (M-172). Every minute the API and the worker each say that they run, and whichever
  * comes first looks for what is wrong: a part that failed or went quiet, background work that
  * stands still, and payments or refunds that need a person. Each fault is told once, again when
  * it grows and once a day while it lasts, and once when it is over. Either process can tell that
- * the other has stopped; an outside check (scripts/outside-check.mjs) notices when both have.
+ * the other has stopped. When both have, the other site tells (neighbour.ts).
  */
 type Database = { query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[]; rowCount?: number | null }> };
 export type Signal = { name: string; state: 'ok' | 'failed'; detail: string; expect_minutes: number | null; failures: number; heard_at: Date | string; ok_at: Date | string | null };
@@ -13,14 +14,17 @@ export type Fault = { key: string; message: string; level: number };
 
 export const HEARTBEAT_MINUTES = 3;
 /** A payment check runs every 5 minutes and a provider can be away for a moment, so one miss is not told. */
-const TOLERATED: Record<string, number> = { money: 1, 'erase-text': 1, /* An hour: people only hear a little later. */ shop: 12 };
+const TOLERATED: Record<string, number> = { money: 1, 'erase-text': 1, /* An hour: people only hear a little later. */ shop: 12, /* A release restarts a site for a minute or two. */ site: 3 };
 const JOBS_WAIT_MINUTES = 20;
+/** Paystack can take ten working days to pay a refund out, so only a longer wait is told. */
+const REFUND_ACCEPTED_DAYS = 14;
 
 const NAMES: Record<string, string> = {
   api: 'The API', worker: 'The worker (photos, posts, payment checks, emails)', 'worker-loop': 'The worker’s regular round',
   backup: 'The database backup', 'file-copy': 'The second copy of members’ files', release: 'The release',
   'shop:purchasing': 'The sending of members’ requests to purchasing', 'erase-text': 'The erasing of deleted text (every hour)', test: 'The test alert', channels: 'Telling everyone who is named', 'money:plans': 'The check of plan payments', 'money:shop': 'The check of shop payments',
   'money:promote': 'The check of Promote payments', 'money:ads': 'The check of ads', 'money:wallet': 'The check of wallet top-ups',
+  'site:live': 'matlao.com, looked at every minute from staging,', 'site:staging': 'Staging, looked at every minute from matlao.com,',
   'money:data-plans': 'The check of data plan payments', 'money:bookings': 'The check of booking payments and refunds',
   'money:rates': 'The exchange rates for prices in other currencies',
 };
@@ -67,9 +71,10 @@ async function paymentFaults(db: Database): Promise<Fault[]> {
     (SELECT count(*) FROM intel_invoices WHERE status='needs_review')::int AS data_plans,
     (SELECT count(*) FROM bookings WHERE status='needs_review')::int + (SELECT count(*) FROM booking_debt_payments WHERE status='needs_review')::int AS bookings,
     (SELECT count(*) FROM bookings WHERE NOT simulated AND (refund_status='failed'
-      OR refund_waiting_since < now()-interval '1 hour'))::int AS refunds,
-    (SELECT count(*) FROM shop_orders WHERE stage='refund-pending')::int AS shop_refunds,
-    (SELECT count(*) FROM promotion_campaigns WHERE refund_status='due')::int AS promote_refunds`)).rows[0];
+      OR refund_waiting_since < now()-interval '1 hour'
+      OR (refund_status='requested' AND coalesce(refund_requested_at,updated_at) < now()-make_interval(days => $1))))::int AS refunds,
+    (SELECT count(*) FROM shop_orders WHERE stage='refund-pending' AND NOT simulated)::int AS shop_refunds,
+    (SELECT count(*) FROM promotion_campaigns WHERE refund_status='due')::int AS promote_refunds`, [REFUND_ACCEPTED_DAYS])).rows[0];
   if (!row) return [];
   const faults: Fault[] = [];
   const parts = ([['plans', 'plan payment', 'plan payments', 'Admin › Plans'], ['shop', 'shop order', 'shop orders', 'Admin › Shop'],
@@ -116,6 +121,14 @@ async function record(db: Database, faults: Fault[]) {
 
 type FaultRow = { key: string; message: string; level: number; opened_at: string };
 
+/** Looks at the other site and notes the answer. A look never breaks the round. */
+async function lookOver(db: Database, options: TellOptions) {
+  const neighbour = neighbourOf();
+  if (!neighbour) return;
+  const wrong = await lookAt(neighbour, options.fetch ?? ((input, init) => fetch(input, init)));
+  await signal(db, neighbour.signal, wrong ? 'failed' : 'ok', { detail: wrong ?? '' });
+}
+
 /**
  * One round. Only one process does it in any 45 seconds; the others return null.
  * A message that reached nobody stays untold, so the next round tries again.
@@ -124,9 +137,10 @@ export async function watchRound(db: Database, options: TellOptions = {}): Promi
   const claimed = await db.query(`INSERT INTO ops_signals(name,state) VALUES('watch','ok')
     ON CONFLICT(name) DO UPDATE SET heard_at=now() WHERE ops_signals.heard_at<now()-interval '45 seconds' RETURNING name`);
   if (!claimed.rows.length) return null;
+  await lookOver(db, options);
   const faults = await findFaults(db);
   await record(db, faults);
-  const channels = await loadChannels(db);
+  const channels = await whoIsTold(db, options.webhook);
   const site = siteName();
   let told = 0;
 
@@ -159,13 +173,16 @@ export async function watchRound(db: Database, options: TellOptions = {}): Promi
 
 /**
  * For the outside check, which has no sign-in: is the watch running, and did its news reach
- * someone? No detail of what is wrong, because anyone can read this address.
+ * someone? No detail of what is wrong, because anyone can read this address. A fault of the other
+ * site does not count as unheard here: two sites with nobody named would keep each other's fault
+ * open for ever.
  */
 export async function watchState(db: Database): Promise<{ status: 'ok' | 'attention' | 'not_watching'; unheard: boolean }> {
   const row = (await db.query<{ watching: boolean; open: number; unheard: number }>(`SELECT
     coalesce((SELECT ok_at>now()-interval '5 minutes' FROM ops_signals WHERE name='watch'),false) AS watching,
     (SELECT count(*) FROM ops_faults WHERE closed_at IS NULL)::int AS open,
-    (SELECT count(*) FROM ops_faults WHERE closed_at IS NULL AND told_at IS NULL AND opened_at<now()-interval '5 minutes')::int AS unheard`)).rows[0];
+    (SELECT count(*) FROM ops_faults WHERE closed_at IS NULL AND told_at IS NULL AND key NOT LIKE 'signal:site:%'
+      AND opened_at<now()-interval '5 minutes')::int AS unheard`)).rows[0];
   if (!row?.watching) return { status: 'not_watching', unheard: false };
   return { status: Number(row.open) ? 'attention' : 'ok', unheard: Number(row.unheard) > 0 };
 }

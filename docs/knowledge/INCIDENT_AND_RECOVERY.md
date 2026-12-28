@@ -72,7 +72,7 @@ Stop it, keep the evidence, and tell the owner immediately. Our [privacy notice]
 | --- | --- | --- | --- |
 | Database, production | Encrypted, in a separate storage bucket | About six hours | VERIFIED in the scripts; the nightly restore test was recorded as passing on 19 December |
 | Database, staging | Only on that server | Everything, if the server is lost | VERIFIED (TD-16) |
-| Original uploads | The storage provider. A second copy once [media-copy.sh](../../scripts/media-copy.sh) is switched on (M-172) | Everything, if the bucket is lost before that; after it, one day | VERIFIED: built and tried between two local stores. **Not switched on:** it needs a second bucket and its key |
+| Original uploads | The storage provider. A second copy once [media-copy.sh](../../scripts/media-copy.sh) is switched on (M-172) | Everything, if the bucket is lost before that; after it, one day | VERIFIED: built and tried between two local stores. **Not switched on:** it needs a second bucket and its key ([what to bring](../PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers)) |
 | Public copies on R2 | Can be made again from the cleaned files on B2 | Nothing for good | INFERRED. It does not happen by itself: the database still lists the lost copies as made, so an operator must clear that list, and the record that the first copying is finished. Never tried |
 | Code and images | GitHub, and every clone | Nothing | VERIFIED |
 | Settings and keys | The server and the owner's private record | | UNKNOWN: the private record was not checked |
@@ -84,7 +84,32 @@ An unencrypted copy of recent production backups also stays on the server for so
 
 **Time, VERIFIED on 25 December 2026:** 17 seconds from "everything is gone" to a working site with the same rows in all 119 tables. This was on one computer, with 5,000 made-up members and a 1.4 MB backup, and with the images already there. The workflow **Recovery rehearsal** repeats it every Monday and when these scripts change.
 
-**UNKNOWN until it is practised with the real things:** getting a server, installing Docker and the proxy, downloading the images and the backup, changing the address (DNS), and signing in through AccessLobby. Expect those to take most of the time. RECOMMENDED: practise once on an empty rented server with a real backup and the owner's keys, before the shop opens to everyone, and write the time here.
+**UNKNOWN until it is practised with the real things:** getting a server, installing Docker and the proxy, downloading the images and the backup, changing the address (DNS), and signing in through AccessLobby. Expect those to take most of the time. RECOMMENDED: practise once as below before the shop opens to everyone, and write the time here.
+
+### Practise with a real backup
+
+[scripts/recovery-practice.sh](../../scripts/recovery-practice.sh) does the whole practice on a new, empty, rented server. It installs Docker, downloads the newest backup and the release that matlao.com runs, brings the site back, looks at it, prints the time and wipes the copy. The copy is closed off: no way out to the internet, no address, no worker and no key of any service, so it cannot reach a member, a payment, an inbox or a phone. It only reads from the backup bucket. **matlao.com is not touched.**
+
+*What the owner brings:*
+
+- **A server for about an hour:** Ubuntu 24.04, 2 processors, 4 GB memory, 40 GB disk, with a public IPv4 address. At Hetzner that is a CX23: €0.0088 an hour before VAT (a price list read on 28 December 2026; look at the provider's own page when ordering), so under €1 for the practice. It is billed by the started hour until it is **deleted**; switching it off does not stop the cost.
+- **From the password manager:** the address, region and name of the backup bucket, its key id and secret key, and the backup password. If one is missing there, the practice has already found the most important thing: copy it from the server's protected settings into the password manager first.
+
+*Steps, about 30 minutes, most of it waiting (an estimate until it is done once):*
+
+1. Make the server and sign in to it as root.
+2. Paste this one line, then paste the six answers it asks for. The secret key and the password are not shown.
+
+   ```bash
+   until apt-get -qq update; do sleep 10; done; apt-get -qq -o DPkg::Lock::Timeout=300 install -y git && git clone -q --depth 1 https://github.com/WB-DevWorld/ContentDomains.git m && bash m/scripts/recovery-practice.sh
+   ```
+
+3. It ends with `RECOVERY PRACTICE PASS backup=… seconds=…`, or with `RECOVERY PRACTICE STOPPED while …`. Give that line to the operator privately, because it counts members. When it stopped, the lines above it can hold a member's data too: do not put them in a public place. To try again: `bash m/scripts/recovery-practice.sh`. On a server with Matlao's settings, containers, or something that answers on a web or database port it says `REFUSED` and changes nothing: **do not delete that server**, it is the wrong one. Before deleting, check the name at the provider: it must be the one you made for this practice.
+4. **Delete the server** at the provider.
+
+*What it still leaves out:* the address (DNS), signing in through AccessLobby, the file storage, and taking away again what was removed after the backup. If matlao.com is down, name the release with `--release <commit>`.
+
+The Recovery rehearsal workflow runs this same command against a made-up backup store, with a wrong password first. VERIFIED on 28 December 2026 on one computer: 23 seconds with 500 made-up members and the images already there.
 
 What to do:
 

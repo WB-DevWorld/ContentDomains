@@ -29,6 +29,7 @@ case "$verb" in
   sync) mkdir -p "\${paths[1]}"; cd "\${paths[1]}"
     find . -type f -printf '%P\\n' | while read -r f; do cmp -s "$f" "\${paths[0]}/$f" || { mkdir -p "$backup/$(dirname "$f")"; mv "$f" "$backup/$f"; }; done
     cp -R "\${paths[0]}/." .;;
+  copy) cp -R "\${paths[0]}/." "\${paths[1]}";;
   purge) rm -r "\${paths[0]}";;
   check) cd "\${paths[0]}"; find . -type f | while read -r f; do cmp -s "$f" "\${paths[1]}/$f" || exit 1; done;;
 esac
@@ -129,4 +130,80 @@ case "$1 $2" in "ps -aq") echo "\${FAKE_CONTAINER:-}";; "volume inspect") exit \
   r = recover({});
   assert.equal(r.code, 1); assert.match(r.out, /does not match its checksum/);
   assert.doesNotMatch(readFileSync(join(dir, 'calls'), 'utf8'), /^compose /m, 'nothing was started');
+});
+
+/** media-copy-setup.sh on a bench: the answers go in as typed; systemctl is a stand-in. */
+function setup(b, answers) {
+  for (const name of ['sbin', 'units']) mkdirSync(join(b.dir, name), { recursive: true });
+  program(join(b.dir, 'bin/systemctl'), `#!/usr/bin/env bash\necho "$*" >> '${b.dir}/systemctl'\n`);
+  const r = spawnSync('bash', [join(root, 'scripts/media-copy-setup.sh')], { encoding: 'utf8', input: answers.join('\n') + '\n',
+    env: { PATH: `${b.dir}/bin:${process.env.PATH}`, MATLAO_DEPLOY_CONF: join(b.dir, 'conf'), MATLAO_RCLONE: join(b.dir, 'bin/rclone'), MATLAO_SETUP_TEST: '1',
+      MATLAO_SETUP_SBIN: join(b.dir, 'sbin'), MATLAO_SETUP_UNITS: join(b.dir, 'units') } });
+  return { code: r.status, out: r.stdout + r.stderr };
+}
+const empty = { MATLAO_MEDIA_COPY_S3_ENDPOINT: '', MATLAO_MEDIA_COPY_S3_BUCKET: '', MATLAO_MEDIA_COPY_S3_ACCESS_KEY_ID: '', MATLAO_MEDIA_COPY_S3_SECRET_ACCESS_KEY: '' };
+const answers = ['https://b.example.test', '', 'copy', 'two', 'top-secret'];
+
+test('one command switches the second copy on, and shows no secret', () => {
+  const b = bench(empty); b.file('a.jpg');
+  const r = setup(b, answers);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /SECOND COPY ON for production/);
+  assert.doesNotMatch(r.out, /top-secret/);
+  assert.equal(existsSync(b.copy('current/a.jpg')), true);
+  const settings = readFileSync(join(b.dir, 'env'), 'utf8');
+  assert.match(settings, /^B2_BUCKET=media$/m, 'the other settings stay');
+  assert.equal(settings.match(/^MATLAO_MEDIA_COPY_S3_/gm).length, 5);
+  assert.match(settings, /^MATLAO_MEDIA_COPY_S3_REGION=auto$/m);
+  assert.match(readFileSync(join(b.dir, 'systemctl'), 'utf8'), /enable --now matlao-prod-media-copy\.timer/);
+  assert.deepEqual(readdirSync(join(b.dir, 'units')).sort(), ['matlao-prod-media-copy.service', 'matlao-prod-media-copy.timer']);
+  assert.deepEqual(readdirSync(b.dir).filter((name) => name.startsWith('env')), ['env'], 'no copy of the settings stays behind');
+  assert.match(setup(b, answers).out, /already set\. Nothing was changed/);
+});
+
+test('a wrong answer or a first copy that fails leaves the settings as they were', () => {
+  for (const [change, words, files] of [
+    [{ 0: 'http://b.example.test' }, /must begin with https/, true], [{ 2: 'media' }, /already used for something else/, true],
+    [{ 3: 'one' }, /key is already used/, true], [{ 4: '' }, /empty or has a character/, true], [{ 4: 'a b' }, /does not belong/, true],
+    [{}, /The second copy is NOT on/, false]]) {
+    const b = bench(empty); if (files) b.file('a.jpg'); else rmSync(join(b.dir, 'from/media'), { recursive: true });
+    const before = readFileSync(join(b.dir, 'env'), 'utf8');
+    const r = setup(b, Object.assign([...answers], change));
+    assert.notEqual(r.code, 0, r.out);
+    assert.match(r.out, words);
+    assert.equal(readFileSync(join(b.dir, 'env'), 'utf8'), before);
+    assert.equal(existsSync(join(b.dir, 'systemctl')), false);
+    assert.deepEqual(readdirSync(b.dir).filter((name) => name.startsWith('env')), ['env']);
+  }
+});
+
+test('the second copy is not switched on while a release runs', () => {
+  const b = bench(empty); b.file('a.jpg');
+  const before = readFileSync(join(b.dir, 'env'), 'utf8');
+  const lock = spawnSync('bash', ['-c', `exec 9>'${b.dir}/state/deploy.lock'; flock -n 9; printf '%s\\n' ${answers.map((a) => `'${a}'`).join(' ')} | bash '${join(root, 'scripts/media-copy-setup.sh')}' 9>&-`],
+    { encoding: 'utf8', env: { PATH: process.env.PATH, MATLAO_DEPLOY_CONF: join(b.dir, 'conf'), MATLAO_SETUP_TEST: '1' } });
+  assert.notEqual(lock.status, 0);
+  assert.match(lock.stderr, /A release is running\. Nothing was changed/);
+  assert.equal(readFileSync(join(b.dir, 'env'), 'utf8'), before);
+});
+
+test('the backup never puts its keys on a command line', () => {
+  const script = readFileSync(join(root, 'scripts/backup-nightly.sh'), 'utf8');
+  assert.doesNotMatch(script, /-e [A-Z_]*(KEY|SECRET)/);
+  assert.match(script, /--env-file "\$store_env"/);
+});
+
+test('the recovery practice refuses a server that is in use, before it asks for any key', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'matlao-practice-'));
+  program(join(dir, 'docker'), `#!/usr/bin/env bash\n[ "$1 $2" = "ps -aq" ] && echo abc; exit 0\n`);
+  const r = spawnSync('bash', [join(root, 'scripts/recovery-practice.sh')], { encoding: 'utf8', input: '', env: { PATH: `${dir}:${process.env.PATH}` } });
+  program(join(dir, 'docker'), '#!/usr/bin/env bash\nexit 1\n');
+  const silent = spawnSync('bash', [join(root, 'scripts/recovery-practice.sh')], { encoding: 'utf8', input: '', env: { PATH: `${dir}:${process.env.PATH}` } });
+  assert.match(silent.stderr, /Docker is here but does not answer/);
+  assert.match(silent.stdout, /REFUSED.*Do NOT delete this server/);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout + r.stderr, /already has containers or data/);
+  assert.doesNotMatch(r.stdout + r.stderr, /password manager/);
+  assert.match(r.stdout, /REFUSED.*Nothing was changed\. Do NOT delete this server/);
+  assert.doesNotMatch(r.stdout, /You can run it once more|Delete this server now/);
 });

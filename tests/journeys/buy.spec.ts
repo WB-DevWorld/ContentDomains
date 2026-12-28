@@ -19,7 +19,7 @@ test('a member buys a comb in the shop, collects it, and finds the order as it i
   await main.getByRole('combobox', { name: 'Receive your order' }).selectOption('pickup');
   await main.getByRole('checkbox').check();
   // With the keyboard, because the delivery step is wider than the phone (EA-203) and shifts under a tap.
-  await main.getByRole('button', { name: 'Simulate payment' }).press('Enter');
+  await main.getByRole('button', { name: 'Simulate payment' }).click();
   await expect(main.getByText('Paid · being prepared for pickup').first()).toBeVisible();
   // One press, one order, and the bag is empty again.
   const { rows } = await db.query('SELECT id,goods_total FROM shop_orders WHERE account_id=$1', [await accountOf(buyer)]);

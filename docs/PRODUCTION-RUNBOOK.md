@@ -40,7 +40,7 @@ or only affect Matlao's own, not-yet-public project.
 | P4 | Forward Email alias for matlao.com (M-120) | Owner | SMTP URL stored |
 | P5 | The release commit is merged to main and CI's `verify`, `containers` and `publish` jobs are green | Agent | Check-runs page is green |
 | P6 | Paystack: leave `MATLAO_BILLING_MODE` empty for the first install. Live keys only after the staging test-mode steps pass (M-119) | Owner | Decision noted in the thread |
-| P7 | Optional now, needed for R2 media (M-118): production R2 bucket, token and public media host | Owner | Values stored, or left empty (media then served from B2 + disk copy) |
+| P7 | Optional now, needed for R2 media (M-118): production R2 bucket, token and public media host, and `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ZONE_ID` to clear removed photos from the cache (a release stops without them) | Owner | Values stored, or left empty (media then served from B2 + disk copy) |
 
 ## Saturday, in order
 
@@ -227,8 +227,22 @@ from the bucket (M-121). Record the elapsed seconds in the tracker.
 
 Rollback: `systemctl disable --now matlao-prod-backup.timer matlao-prod-backup-drill.timer`.
 
-**The second copy of members' files (M-172)** starts once `MATLAO_MEDIA_COPY_S3_*` are set
-([what it does](STORAGE.md#the-second-copy-of-members-files)):
+**The second copy of members' files (M-172)** ([what it does](STORAGE.md#the-second-copy-of-members-files)) — **OWNER YES**
+
+The owner makes one private bucket at another provider than the original (chosen on 25 December
+2026: Cloudflare R2), with a key that can read and write objects in that bucket only, and keeps the
+five values in their password manager: address, region (`auto` at R2), bucket name, key id and secret
+key. At R2 the first 10 GB are free and more costs $0.0185 per GB a month (read on 25 December 2026).
+Then, as root on the server, from the folder of the running release (`src-<first 7 of the commit>`):
+
+```bash
+bash scripts/media-copy-setup.sh
+```
+
+It asks for the five values without showing the secret, so they never pass through a chat. It writes
+the settings, makes the first copy, installs the nightly job and ends with `SECOND COPY ON`. If the
+key or the first copy fails, it puts the settings file back. It restarts nothing, and no release can start until it is done. By hand, once
+`MATLAO_MEDIA_COPY_S3_*` are set, the same steps are:
 
 ```bash
 install -m 0750 scripts/media-copy.sh /usr/local/sbin/matlao-media-copy

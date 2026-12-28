@@ -245,7 +245,7 @@ function StaffCodes({ settings }: { settings: Settings | null | undefined }) {
     <p className="ct-muted">Make a code for each person you want to bring in, then send it on WhatsApp or copy the link. Each code lets one person join, so note who you gave it to. It doesn’t use up anyone’s own invites, and the Join page doesn’t name you.</p>
     {settings && !settings.inviteOnly && <p className="ct-muted">Sign-up is open now, so people can join without a code, and theirs then stays “Not used yet” here.</p>}
     <form className="ct-invite-hours" onSubmit={event => void make(event)}>
-      <label className="ct-field">How many codes, 1 to 20<input type="number" inputMode="numeric" min={1} max={20} value={count} onChange={event => setCount(event.target.value)} aria-invalid={!valid} /></label>
+      <label className="ct-field">How many codes, 1 to 20<NumberBox min={1} max={20} value={count} onText={value => setCount(value)} aria-invalid={!valid} /></label>
       <button className="ct-button" type="submit" disabled={busy || !valid}>{busy ? "Making…" : count === "1" ? "Make a code" : "Make codes"}</button>
     </form>
     {done && <p className="ct-success-text" role="status">{done}</p>}

@@ -2753,3 +2753,15 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **No migration.** Staff codes are the existing codes without an inviter, found through the staff record. That record has no index on the kind of action; fine for a pilot, to be added with a later migration.
 - **Considered and not chosen:** a name beside each code. It would store personal details of people who have not joined and have not been asked.
 - **Not in it:** withdrawing a code that was sent to the wrong person, and choosing who is invited. The people, the messages and the first content are the owner's choice; nobody has been contacted.
+
+### M-172 addendum · 28 December 2026 · Ready for the January launch: the sites watch each other
+
+**Authority:** the owner's launch mandate of 28 December 2026 (build what the January launch needs and bring only what needs the owner). How is the agent's choice and open to change.
+
+- **matlao.com and staging look at each other every minute** and tell their own people when the other is down. GitHub started the check from outside 10 times in 56 hours instead of about 110, so it cannot be the only one. No new service, key or cost. Alternatives: the owner's monitoring server (possible later, needs a yes there) and a paid uptime service (not needed). Told at the fourth look in a row, so that a release is not a fault. A fault of the other site is never "unheard" here, because two sites with nobody named would keep each other's fault open for ever.
+- **While nobody is named, the admins are told at their own email address.** Since 25 December nobody had been named, so every fault would have gone unheard. Naming anyone replaces this.
+- **Refunds:** a booking refund that Paystack accepted 14 days ago and has not paid out is told; Paystack may take ten working days. Practice orders in the shop no longer count as refunds that wait.
+- **The recovery practice is one command** on a rented server that is deleted afterwards. The copy holds members' real data, so it has no way out to the internet, no worker and no service keys, and is wiped at the end. It uses the key and password from the owner's password manager on purpose: whether they are there is part of the test. A real backup never goes to a public GitHub runner.
+- **The second file copy is one command** that asks for the bucket's key on the server itself. RECOMMENDED: only for matlao.com, because staging holds test data.
+- **Small repairs from a security review the same day:** only an account named in main's `CODEOWNERS` gives the owner's approval; a dependency bot skips the second review only while every commit is its own and signed; the backup script keeps the store's keys in a root-only file; and `check-env --production` asks for the two Cloudflare values when R2 is used, so that a removed photo also leaves the cache. A release of matlao.com stops at that check when one is missing.
+- **Evidence.** `apps/api/test/alerts.test.ts`, `scripts/test/operations.test.mjs`, `governance.test.mjs`, `production.test.mjs`, and the whole rehearsal with real containers on one computer. Nothing was run on a server.
