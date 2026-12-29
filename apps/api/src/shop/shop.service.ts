@@ -10,8 +10,9 @@ import { loadShopSettings, parseShopSettings, type ShopSettings } from './shop-s
 import { FlairocCatalog, stampProducts } from '../commerce/flairoc.js';
 import type { CommerceEvents } from '../commerce/commerce-events.js';
 import { plainText } from './plain-text.js';
-import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaLineAmounts, medusaStoreKey, medusaVariantId, momoRefusal, isWarning, goodsGone, notSoldHere, productFromMedusa, type ShippingOption } from './medusa.js';
+import { MEDUSA_PRODUCT_ID, MedusaClient, MedusaError, medusaOrderState, medusaLineAmounts, medusaStoreKey, medusaVariantId, momoRefusal, isWarning, goodsGone, notSoldHere, paymentRefusal, productFromMedusa, type ShippingOption } from './medusa.js';
 import { DELIVERY_OPTION, deliveryKind, deliveryOptions, hasNamedDelivery, type DeliveryOption } from './delivery-options.js';
+import { dueDay } from './promised-day.js';
 import { MOMO_PROVIDER, momoView, parseMomoProof, type MedusaMomo, type MomoView } from './momo.js';
 import { StoreBilling } from './store-billing.js';
 import { parseDeliveryContact, parsePickupPhone, parseStationContact } from './delivery-contact.js';
@@ -115,7 +116,7 @@ type OrderRow = {
   contact_phone?: string | null; contact_whatsapp?: string | null; delivery_address?: string | null; ready_at?: Date | string | null; collect_by?: Date | string | null; delivered_at?: Date | string | null;
   refunded_total?: string | number; payment_refusal?: string | null; backend_checked_at?: Date | string | null;
   /** M-151 (migration 0119). */
-  delivery_option?: string | null; delivery_option_name?: string | null; payment_method?: 'paystack' | 'momo' | null; momo_expires_at?: Date | string | null; momo_submitted_at?: Date | string | null;
+  delivery_option?: string | null; delivery_option_name?: string | null; /** Migration 0142. */ delivery_terms?: unknown; payment_method?: 'paystack' | 'momo' | null; momo_expires_at?: Date | string | null; momo_submitted_at?: Date | string | null;
 };
 type StageEvent = { action?: string; to?: string; staff?: boolean; change?: string | null };
 type AdminOrderRow = OrderRow & { display_name: string; task: ShopTask | null };
@@ -687,6 +688,42 @@ export class ShopService implements OnApplicationBootstrap {
       await this.db.query('DELETE FROM shop_bag_items WHERE account_id=$1 AND product_id=$2', [account.accountId, productId]);
       return this.bag(account);
     }
+    const product = await this.bagItem(productId);
+    if (quantity > product.stock) throw new ConflictException(tooMany(product));
+    await this.db.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,$2,$3)
+      ON CONFLICT (account_id,product_id) DO UPDATE SET quantity=excluded.quantity,updated_at=now()`, [account.accountId, productId, quantity]);
+    return this.bagAdded(account, productId);
+  }
+
+  /**
+   * M-144: "Add to bag" adds to what the bag holds now, not to what the page showed when it was opened.
+   * One statement, so the row is locked while it counts and two presses at once are both counted. More
+   * than the shop has adds nothing.
+   */
+  async addToBag(account: ActingAccount, productId: unknown, value: unknown) {
+    if (typeof productId !== 'string' || !PRODUCT_ID.test(productId)) throw new BadRequestException('Choose a product.');
+    const add = (value && typeof value === 'object' ? value as Record<string, unknown> : {}).add;
+    if (typeof add !== 'number' || !Number.isSafeInteger(add) || add < 1 || add > 99) throw new BadRequestException('Add 1 to 99.');
+    const product = await this.bagItem(productId);
+    const most = Math.min(99, product.stock);
+    if (add > most) throw new ConflictException(tooMany(product));
+    const added = await this.db.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,$2,$3)
+      ON CONFLICT (account_id,product_id) DO UPDATE SET quantity=shop_bag_items.quantity+excluded.quantity,updated_at=now()
+      WHERE shop_bag_items.quantity+excluded.quantity <= $4 RETURNING quantity`, [account.accountId, productId, add, most]);
+    if (!added.rows.length) {
+      const held = Number((await this.db.query<{ quantity: number }>('SELECT quantity FROM shop_bag_items WHERE account_id=$1 AND product_id=$2', [account.accountId, productId])).rows[0]?.quantity ?? 0);
+      throw new ConflictException(`${product.stock > 99 ? 'A bag holds up to 99 of one item' : `Only ${product.stock} left${product.options ? ` in ${product.options}` : ''}`}, and your bag already has ${held}. Nothing was added.`);
+    }
+    return this.bagAdded(account, productId);
+  }
+
+  private async bagAdded(account: ActingAccount, productId: string) {
+    await this.events?.record({ kind: 'bag_add', surface: 'shop', product: productId }, { accountId: account.accountId, visitorHash: null });
+    return this.bag(account);
+  }
+
+  /** Something that can go into a bag today; otherwise says why not. */
+  private async bagItem(productId: string) {
     const { settings } = await loadShopSettings(this.db);
     if (!settings.officialEnabled) throw new ConflictException('The official shop is closed.');
     const products = (await this.products()).products;
@@ -697,11 +734,7 @@ export class ShopService implements OnApplicationBootstrap {
     }
     if (product.product.store?.mode === 'redirect') throw new BadRequestException(`Buy this on ${product.product.store.label}.`);
     if (product.product.askFirst) throw new ConflictException(ASK_FIRST(product.title));
-    if (quantity > product.stock) throw new ConflictException(product.stock > 0 ? `Only ${product.stock} left${product.options ? ` in ${product.options}` : ''}.` : `${product.options || 'This item'} is out of stock.`);
-    await this.db.query(`INSERT INTO shop_bag_items(account_id,product_id,quantity) VALUES($1,$2,$3)
-      ON CONFLICT (account_id,product_id) DO UPDATE SET quantity=excluded.quantity,updated_at=now()`, [account.accountId, productId, quantity]);
-    await this.events?.record({ kind: 'bag_add', surface: 'shop', product: productId }, { accountId: account.accountId, visitorHash: null });
-    return this.bag(account);
+    return product;
   }
 
   // ---------- Checkout ----------
@@ -1002,8 +1035,10 @@ export class ShopService implements OnApplicationBootstrap {
       // Medusa's prices win and are shown before payment, never hidden.
       const amounts = medusaLineAmounts(priced, prepared.lines.map((line) => ({ variantId: medusaVariantId(line.productId)!, quantity: line.quantity })), total - shipping);
       const lines = amounts ? prepared.lines.map((line) => { const amount = amounts.get(medusaVariantId(line.productId)!)!; return { ...line, unitPrice: round(amount / line.quantity), amount }; }) : prepared.lines;
-      await this.db.query('UPDATE shop_orders SET goods_total=$2,delivery_quote=$3,goods_payment_url=$4,delivery_option_name=$5,lines=$6::jsonb,updated_at=now() WHERE id=$1',
-        [prepared.id, round(total - shipping), round(shipping), momo ? null : url, delivery?.title ?? null, JSON.stringify(lines)]);
+      await this.db.query('UPDATE shop_orders SET goods_total=$2,delivery_quote=$3,goods_payment_url=$4,delivery_option_name=$5,lines=$6::jsonb,delivery_terms=$7::jsonb,updated_at=now() WHERE id=$1',
+        [prepared.id, round(total - shipping), round(shipping), momo ? null : url, delivery?.title ?? null, JSON.stringify(lines),
+          // Kept only when a day was named, so that the order can say the same day later.
+          delivery?.day ? JSON.stringify(option.terms) : null]);
       if (momo) {
         // M-151: the order is placed at once, so its goods are held; its payment is only promised,
         // never paid, until staff confirm it in Medusa.
@@ -1031,6 +1066,21 @@ export class ShopService implements OnApplicationBootstrap {
         this.storeCache.delete(store.key);
         await cancelBeforePayment('An item is no longer sold in this shop (Medusa).');
         throw new ConflictException('An item in your bag is no longer sold here. Nothing was charged. Your items are back in your bag: remove the one marked no longer offered, then check out again.');
+      }
+      if (error instanceof MedusaError && error.status === 400 && goodsGone(error.message)) {
+        const listed = this.storeCache.get(store.key);
+        if (listed) listed.at = 0;
+        return await chooseAgain('Something in the bag is sold out.', 'Something in your bag has just sold out, or there are fewer left than you chose. Nothing was charged and your items are back in your bag: check it, then try again.');
+      }
+      // CETECH_Medusa CM-052: Medusa looks at the basket once more when the payment starts.
+      const refused = paymentRefusal(error);
+      if (refused) {
+        const listed = this.storeCache.get(store.key);
+        if (listed) listed.at = 0;
+        const back = 'Nothing was charged and your items are back in your bag';
+        if (refused.code === 'total_changed') return await chooseAgain('The price of an item changed.', `The price of an item in your bag has just changed. ${back}: check the new total, then continue.`);
+        if (refused.code === 'no_delivery') return await chooseAgain('Medusa no longer offers the chosen delivery.', `The delivery choices changed. ${back}: reload the page and choose again.`);
+        if (refused.message) return await chooseAgain('Medusa refused the basket.', `${refused.message} ${back}.`);
       }
       await fail(`The commerce service could not create the order${cartId ? ` (cart ${cartId})` : ''}.`, SHOP_UNAVAILABLE);
     }
@@ -1446,7 +1496,7 @@ export class ShopService implements OnApplicationBootstrap {
       // M-124: the order number the member quotes: Medusa's display_id once the order is placed.
       orderNumber: row.medusa_display_id ? String(row.medusa_display_id) : null,
       // M-151: the delivery choice by name, and how a MoMo payment stands. Empty on older orders.
-      deliveryOption: row.delivery_option_name ? { code: row.delivery_option ?? row.method, name: row.delivery_option_name } : null,
+      deliveryOption: row.delivery_option_name ? { code: row.delivery_option ?? row.method, name: row.delivery_option_name } : null, due: dueDay(row),
       payment: row.payment_method ?? null, momoExpiresAt: iso(row.momo_expires_at ?? null), momoSubmittedAt: iso(row.momo_submitted_at ?? null),
       amountDue: row.backend === 'medusa' ? round(Number(row.goods_total) + Number(row.delivery_quote ?? 0)) : Number(row.goods_total),
     };
@@ -1623,8 +1673,9 @@ export class ShopService implements OnApplicationBootstrap {
     const goods = round(Number(order.total) - Number(row.delivery_quote ?? 0));
     if ((order.currency_code ?? '').toLowerCase() !== 'ghs' || !Number.isFinite(goods) || goods <= 0) throw new ConflictException('The amount in Medusa cannot be used here. Refund this order in Medusa.');
     const to: Stage = row.method === 'pickup' ? 'pickup' : 'ready-to-dispatch';
+    // Staff continue it long after the member paid, and when that was is not known here: no day is counted from now.
     await this.db.transaction(async (client) => {
-      const moved = await client.query(`UPDATE shop_orders SET stage=$2,goods_total=$3,goods_paid_at=now()${to === 'ready-to-dispatch' ? ',delivery_paid_at=now()' : ''}${row.payment_method === 'momo' ? ',momo_captured_at=now()' : ''},note=NULL,version=version+1,updated_at=now()
+      const moved = await client.query(`UPDATE shop_orders SET stage=$2,goods_total=$3,goods_paid_at=now()${to === 'ready-to-dispatch' ? ',delivery_paid_at=now()' : ''}${row.payment_method === 'momo' ? ',momo_captured_at=now()' : ''},note=NULL,delivery_terms=NULL,version=version+1,updated_at=now()
         WHERE id=$1 AND stage='needs-review' AND version=$4 RETURNING id`, [row.id, to, goods, row.version]);
       if (!moved.rows.length) throw new ConflictException('The order has already moved to another stage.');
       await audit(client, account.identityId, row.account_id, 'shop.order_stage', { order: row.id, from: row.stage, to, action: 'resume', staff: true, goods, shown: Number(row.goods_total) });
@@ -2004,7 +2055,7 @@ function uuid(value: unknown): string {
   return value.toLowerCase();
 }
 function money(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100000 || Math.round(value * 100) !== value * 100) throw new BadRequestException('Enter a delivery amount in GHS with at most two decimals.');
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100000 || Math.abs(Math.round(value * 100) - value * 100) > 1e-6) throw new BadRequestException('Enter a delivery amount in GHS with at most two decimals.');
   return value;
 }
 async function requireAdmin(client: Pick<SqlClient, 'query'>, account: ActingAccount) {
@@ -2034,6 +2085,8 @@ const DOUBT_MS = 4 * 60_000;
 
 /** What the member reads when the shop's order service fails before payment. Nothing was charged and the bag is kept. */
 const SHOP_UNAVAILABLE = 'The shop did not answer. Nothing was charged and your items are still in your bag. Please try again in a few minutes.';
+
+const tooMany = (item: { stock: number; options: string }) => item.stock > 0 ? `Only ${item.stock} left${item.options ? ` in ${item.options}` : ''}.` : `${item.options || 'This item'} is out of stock.`;
 
 /** Puts an unpaid order's items back in the bag. Items the member added again meanwhile keep the quantity they chose. */
 async function restoreBagItems(client: Pick<SqlClient, 'query'>, accountId: string, lines: { productId: string; quantity: number }[]) {

@@ -7,8 +7,8 @@ import type { SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { ContentValidationError, minimumNarrationSeconds, mayKeepNarrationPrivate, parseDisplayName } from '../content/content.policy.js';
 import { applyChange, CURATED_DEFAULT_PLAN, curatedSettings, openRequest, planInput, staffRoles } from './staff-requests.js';
-import { parseReview, record, reviewId, reviewText, reviewVersion } from './admin.policy.js';
-import { MODERATION_REASONS, MODERATION_TARGETS, OWNER_NOTICE, TARGETS, nextStatus, parseModeration, reasonLabel, type ModerationTarget } from './moderation.policy.js';
+import { parseReview, record, refuseOwnCase, reviewId, reviewText, reviewVersion } from './admin.policy.js';
+import { MODERATION_REASONS, MODERATION_TARGETS, OWNER_NOTICE, TARGETS, memberReasonLabel, nextStatus, parseModeration, reasonLabel, type ModerationTarget } from './moderation.policy.js';
 import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/enrichment.js';
 import { cleanKeywords } from '../enrichment/prompt.js';
 import { articleSuggestions, type ProviderLimit, type WorkerStatus } from './article-health.js';
@@ -22,6 +22,8 @@ import { IMAGE_MODELS } from '../enrichment/images.js';
 import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE, articleEstimates, parseArticleSettings, storedArticleSettings } from '../enrichment/settings.js';
 import { dutiesOf } from '../auth/staff-duties.js';
 import { shopWork } from '../shop/shop-work.js';
+import { bookingWork } from '../bookings/booking-work.js';
+import { contactTopics, contactWork } from '../contact/contact.js';
 import { hiddenKinds, readPushSettings } from '../push/push-policy.js';
 import { linkFor } from '../push/notification-link.js';
 
@@ -55,10 +57,16 @@ export class AdminService {
   async attentionSummary(account: ActingAccount) {
     return this.db.transaction(async (client) => {
       const roles = (await client.query<{ role: string }>('SELECT role FROM staff_roles WHERE identity_id=$1', [account.identityId])).rows.map((held) => held.role);
-      const sells = dutiesOf(roles).includes('shop.orders');
+      const duties = dutiesOf(roles);
+      const sells = duties.includes('shop.orders');
+      const books = duties.includes('bookings.view');
       // M-185: the shop's staff start on the same Overview, with their own work and nothing else.
       const shop = sells ? await shopWork(client) : null;
-      if (sells && !roles.some((role) => role === 'admin' || role === 'moderator')) return { review: null, moderation: null, shop };
+      // M-215: bookings and messages to Matlao wait for staff too, so they count here.
+      const bookings = books ? await bookingWork(client) : null;
+      const topics = contactTopics(roles);
+      const contact = topics === undefined ? null : await contactWork(client, topics);
+      if ((sells || books) && !roles.some((role) => role === 'admin' || role === 'moderator')) return { review: null, moderation: null, contact, bookings, shop };
       await this.requireStaff(client, account);
       const row = (await client.query<Record<string, number>>(
         `SELECT
@@ -83,6 +91,8 @@ export class AdminService {
         review: { posts: n('posts'), reports: n('reports'), places: n('places'), articles: n('articles'), services: n('services'), appeals: n('appeals'),
           total: n('posts') + n('reports') + n('places') + n('articles') + n('services') + n('appeals') },
         moderation: { total: n('moderation') },
+        contact,
+        bookings,
         shop,
       };
     });
@@ -153,6 +163,7 @@ export class AdminService {
          WHERE pa.id=$1 AND pa.kind='third_party_service' FOR UPDATE OF pa`, [id]);
       const row = found.rows[0];
       if (!row) throw new NotFoundException('Service attachment not found.');
+      await refuseOwnCase(client, account.identityId, row.provider_account_id);
       const current = (await client.query<{ status: string }>('SELECT status FROM post_attachments WHERE id=$1', [id])).rows[0]!.status;
       if (body.decision === 'remove') {
         // M-037: services go live without approval; after a report staff can take one down.
@@ -222,6 +233,7 @@ export class AdminService {
       await this.lockPublicationJobs(client, id);
       const owner = await client.query<{ account_id: string }>('SELECT account_id FROM posts WHERE id=$1', [id]);
       if (!owner.rows[0]) throw new NotFoundException('Post not found.');
+      await refuseOwnCase(client, account.identityId, owner.rows[0].account_id);
       // Match the account-before-post ordering used by content writes.
       const currentAccount = await client.query<{ plan: string; managed: boolean }>('SELECT plan,managed FROM accounts WHERE id=$1 FOR UPDATE', [owner.rows[0].account_id]);
       const rows = await client.query<ReviewPost>('SELECT * FROM posts WHERE id=$1 FOR UPDATE', [id]);
@@ -303,6 +315,7 @@ export class AdminService {
       const posts = await client.query<{ account_id: string; version: number; status: string }>('SELECT account_id,version,status FROM posts WHERE id=$1 FOR UPDATE', [id]);
       const post = posts.rows[0];
       if (!post) throw new NotFoundException('Post not found.');
+      await refuseOwnCase(client, account.identityId, post.account_id);
       if (post.version !== version || post.status === 'removed' || post.status === 'deleted') throw new ConflictException('This post changed. Reload before removing it.');
       await client.query("UPDATE posts SET status='removed',version=version+1,processing_message=$2,updated_at=now() WHERE id=$1", [id, reason]);
       await client.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE post_id=$1", [id]);
@@ -339,6 +352,10 @@ export class AdminService {
       // Private messages stay private unless a participant reported them.
       if (kind === 'message' && !(await client.query('SELECT 1 FROM message_reports WHERE message_id=$1 LIMIT 1', [id])).rows.length) throw new NotFoundException('Content not found.');
       if (row.version !== input.version) throw new ConflictException('This content changed. Reload before moderating it.');
+      await refuseOwnCase(client, account.identityId, row.account_id);
+      // A review is also about the one who offers the service.
+      const offeredBy = kind === 'review' ? (await client.query<{ account_id: string }>('SELECT seller_account_id AS account_id FROM offering_reviews WHERE id=$1', [id])).rows[0] : undefined;
+      if (offeredBy) await refuseOwnCase(client, account.identityId, offeredBy.account_id);
       const status = nextStatus(kind, input.action, row.status);
       if (status === null) throw new ConflictException('That action does not apply to this content now.');
       if (input.action === 'flag' && row.flagged_at) throw new ConflictException('This content is already flagged.');
@@ -358,7 +375,7 @@ export class AdminService {
       }
       if (kind === 'message') await client.query("UPDATE message_reports SET status='resolved' WHERE message_id=$1 AND status='pending'", [id]);
       if (kind === 'comment' || kind === 'profile') await this.closeMemberReports(client, account, kind, id);
-      const reason = reasonLabel(input.reason);
+      const reason = memberReasonLabel(input.reason);
       const message = input.note ? `${reason}. ${input.note}` : reason;
       if (kind === 'post' && ['hide', 'return_to_draft', 'delete'].includes(input.action)) {
         await client.query('UPDATE posts SET processing_message=$2 WHERE id=$1', [id, message]);
@@ -381,6 +398,7 @@ export class AdminService {
       const closed = await client.query<{ account_id: string }>(
         "UPDATE message_reports r SET status='resolved' FROM enquiry_messages m WHERE r.message_id=$1 AND m.id=r.message_id AND r.status='pending' RETURNING m.account_id", [id]);
       if (!closed.rows.length) throw new NotFoundException('No open report for this message.');
+      await refuseOwnCase(client, account.identityId, closed.rows[0].account_id);
       await this.audit(client, account.identityId, closed.rows[0].account_id, 'moderation.report_dismissed', id, { kind: 'message', reports: closed.rows.length, note });
       return { dismissed: closed.rows.length };
     });
@@ -395,6 +413,7 @@ export class AdminService {
     return this.db.transaction(async (client) => {
       await this.requireStaff(client, account);
       const owner = await client.query<{ account_id: string }>(kind === 'comment' ? 'SELECT account_id FROM post_comments WHERE id=$1' : 'SELECT id AS account_id FROM accounts WHERE id=$1', [id]);
+      if (owner.rows[0]) await refuseOwnCase(client, account.identityId, owner.rows[0].account_id);
       const closed = await this.closeMemberReports(client, account, kind, id);
       if (!closed) throw new NotFoundException(`No open report for this ${kind}.`);
       await this.audit(client, account.identityId, owner.rows[0]!.account_id, 'moderation.report_dismissed', id, { kind, reports: closed, note });
@@ -772,6 +791,14 @@ export class AdminService {
       const appeal = found.rows[0];
       if (!appeal) throw new NotFoundException('Appeal not found.');
       if (appeal.status !== 'pending') throw new ConflictException('This appeal has already been decided.');
+      // Neither the member who asks again nor the one the report was about.
+      const about = await client.query<{ account_id: string }>(
+        `SELECT p.account_id FROM content_reports r JOIN posts p ON p.id=r.post_id WHERE $1='content' AND r.id=$2
+         UNION SELECT pa.provider_account_id FROM content_reports r JOIN post_attachments pa ON pa.id=r.attachment_id WHERE $1='content' AND r.id=$2
+         UNION SELECT c.account_id FROM member_reports r JOIN post_comments c ON r.target_kind='comment' AND c.id=r.target_id WHERE $1='member' AND r.id=$2
+         UNION SELECT r.target_id FROM member_reports r WHERE $1='member' AND r.target_kind='profile' AND r.id=$2
+         UNION SELECT m.account_id FROM message_reports r JOIN enquiry_messages m ON m.id=r.message_id WHERE $1='message' AND r.id=$2`, [appeal.source, appeal.report_id]);
+      for (const side of [appeal, ...about.rows]) await refuseOwnCase(client, account.identityId, side.account_id);
       await client.query('UPDATE report_appeals SET status=$2,decided_by=$3,decided_at=now(),decision_note=$4 WHERE id=$1', [id, body.outcome, account.identityId, note]);
       await this.audit(client, account.identityId, appeal.account_id, 'admin.report_appeal_decided', id, { source: appeal.source, reportId: appeal.report_id, outcome: body.outcome, note });
       await this.notify(client, appeal.account_id, `report-appeal:${id}`, 'report_reviewed',
@@ -787,10 +814,12 @@ export class AdminService {
       const body = record(value);
       if (body.resolution !== 'resolved' && body.resolution !== 'dismissed') throw new BadRequestException('Choose resolved or dismissed.');
       const note = reviewText(body.note, 'Review note', 3000);
-      const result = await client.query<{ post_id: string; account_id: string; status: string }>('SELECT post_id,account_id,status FROM content_reports WHERE id=$1 FOR UPDATE', [id]);
+      const result = await client.query<{ post_id: string; account_id: string; status: string; attachment_id: string | null }>('SELECT post_id,account_id,status,attachment_id FROM content_reports WHERE id=$1 FOR UPDATE', [id]);
       const report = result.rows[0];
       if (!report) throw new NotFoundException('Report not found.');
       if (!['pending','reviewing'].includes(report.status)) throw new ConflictException('This report has already been reviewed.');
+      const about = await client.query<{ account_id: string }>('SELECT account_id FROM posts WHERE id=$1 UNION SELECT provider_account_id FROM post_attachments WHERE id=$2', [report.post_id, report.attachment_id]);
+      for (const side of about.rows) await refuseOwnCase(client, account.identityId, side.account_id);
       await client.query('UPDATE content_reports SET status=$2,resolved_by=$3,resolved_at=now(),resolution_note=$4 WHERE id=$1', [id, body.resolution, account.identityId, note]);
       await this.audit(client, account.identityId, report.account_id, 'admin.report_resolved', id, { postId: report.post_id, resolution: body.resolution, note });
       await this.notify(client, report.account_id, `report:${id}:resolved`, 'report_reviewed', 'Your report was reviewed', 'A Matlao moderator reviewed your report. Thank you for helping us review content.', report.post_id);
@@ -839,7 +868,7 @@ export class AdminService {
           "SELECT id FROM places WHERE country_code=$1 AND split_part(name_keys,'|',2)=$2 AND lower(coalesce(parent_name,''))=lower($3) AND status='approved' AND is_fine AND id<>coalesce($4::uuid,'00000000-0000-0000-0000-000000000000') LIMIT 1",
           [request.country_code, placeKey(name), parentName, provisional],
         );
-        if (duplicate.rows.length) throw new ConflictException('A matching locality already exists. Review it and use existingPlaceId to merge this request.');
+        if (duplicate.rows.length) throw new ConflictException('A matching locality already exists. Find it under “Same as a place we have” to merge this request.');
         if (provisional) {
           // Approve the provisional place itself, so posts already using it keep their place.
           placeId = provisional;

@@ -216,7 +216,7 @@ body.ct-app {
 .ct-dialog::backdrop { background: #27182488; }
 .ct-dialog h2 { font-family: var(--display); font-size: 2rem; font-weight: 550; margin: 0 0 10px; }
 .ct-dialog > form > p { color: var(--muted); font-size: .88rem; }
-.ct-tabs { display: flex; gap: 25px; border-bottom: 1px solid var(--line); margin: 0 0 28px; }
+.ct-tabs { display: flex; flex-wrap: wrap; gap: 0 25px; border-bottom: 1px solid var(--line); margin: 0 0 28px; }
 .ct-tabs a { padding: 13px 3px; font-size: .9rem; color: var(--muted); border-bottom: 3px solid transparent; }
 .ct-tabs a[aria-current="page"] { color: var(--plum); border-color: var(--plum); font-weight: 650; }
 .ct-updates { max-width: 780px; }
@@ -241,7 +241,7 @@ body.ct-app {
 .ct-offering-list { display: grid; gap: 18px; }
 .ct-offering-card { display: flex; align-items: flex-start; gap: 20px; padding: 22px; background: #fff; border: 1px solid var(--line); border-radius: 11px; }
 .ct-offering-card > img { width: 125px; height: 150px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
-.ct-offering-copy { min-width: 0; flex: 1; }
+.ct-offering-copy { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .ct-offering-copy > h3 { font-size: 1.08rem; margin: 9px 0; }
 .ct-offering-copy > p { font-size: .86rem; line-height: 1.7; }
 .ct-offering-provider { color: var(--muted); font-size: 0.75rem !important; }
@@ -362,8 +362,8 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ct-library-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
 .ct-library-kinds button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: white; color: var(--ink); font: 600 .88rem var(--sans); cursor: pointer; }
 .ct-library-kinds button[aria-pressed="true"] { background: var(--plum); border-color: var(--plum); color: white; }
-.ct-library-tools form { display: flex; gap: 6px; flex: 1 1 240px; }
-.ct-library-tools form input { flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid #b8aab1; border-radius: 10px; font: inherit; }
+.ct-library-tools form { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 240px; min-width: 0; }
+.ct-library-tools form input { flex: 1 1 8rem; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--color-border-field); border-radius: 10px; font: inherit; }
 .ct-library-select { margin: 0; }
 .ct-library-select select { min-height: 40px; }
 .ct-media-use { color: var(--muted); }
@@ -391,7 +391,7 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .mb-test { padding: 8px 12px; border-radius: 8px; background: var(--soft-plum); color: var(--plum); font-size: .85rem; font-weight: 620; }
 .mb-waiting { border-color: var(--plum); }
 .mb-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.mb-intervals { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 99px; margin: 4px 0 14px; }
+.mb-intervals { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 99px; margin: 4px 0 14px; }
 .mb-intervals button { border: 0; background: none; padding: 6px 14px; border-radius: 99px; font: inherit; font-size: .85rem; color: var(--muted); cursor: pointer; }
 .mb-intervals button[aria-pressed="true"] { background: var(--plum); color: #fff; }
 .mb-plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
@@ -413,7 +413,11 @@ fieldset.ct-form-section > legend + * { clear: both; }
 .ap-facts dt { color: var(--muted); font-size: .75rem; } .ap-facts dd { margin: 0; font-weight: 620; }
 .ap-switch { display: flex; gap: 8px; align-items: center; font-size: .85rem; font-weight: 620; }
 .ap-hint { display: block; color: var(--muted); font-size: .75rem; margin-top: 4px; }
-.ap-grid input[type="number"] { width: 84px; }
+.ap-grid td input[data-number-box] { width: 84px; }
+input[data-number-box] { scroll-margin-block: 160px 100px; }
+.ct-box-issue { display: block; max-width: 220px; margin-top: 4px; color: var(--color-danger); font-size: .8rem; line-height: 1.4; }
+/* M-196: what a save did stays in view on long settings pages. */
+.ap-said { position: sticky; top: calc(var(--mast-height, 64px) + 58px); z-index: 4; padding: var(--space-3); border: 1px solid var(--line); border-radius: 10px; background: var(--color-bg-surface); box-shadow: var(--shadow-raised); }
 .ap-grid input.ap-wide { width: 100%; min-width: 260px; }
 .ap-grid th[scope="row"] { text-transform: none; letter-spacing: 0; font-size: .78rem; color: var(--ink); background: none; }
 .ap-save { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
@@ -794,9 +798,6 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 /* Featured members stay on one row on phones and scroll sideways. */
 /* "‹ Back to feed": inline-flex drops the space, so the gap supplies it. */
 .ct-portfolio-back { gap: 5px; }
-/* Products and services on a member's profile reads as a pill, as in v10. */
-.ct-portfolio-place .ct-products-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 999px; background: #f4eff2; color: var(--plum); font-weight: 650; text-decoration: none; }
-.ct-portfolio-place .ct-products-pill:hover { background: #ebe1e7; }
 
 /* ••• menus (staging audit, 13 Dec): profile actions and staff moderation on comments open in place. */
 .ct-more-button { min-width: 40px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--muted, #626669); font: 700 1rem/1 var(--sans); letter-spacing: 0.08em; cursor: pointer; }
@@ -954,7 +955,8 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 .ct-invite-codes li[data-status="used"] code,
 .ct-invite-codes li[data-status="revoked"] code { color: var(--color-text-secondary); text-decoration: line-through; text-decoration-thickness: 1px; }
 .ct-invite-row-actions { display: inline-flex; align-items: center; gap: var(--space-4); }
-.ct-invite-row-actions > * { line-height: 1.3; }
+.ct-invite-row-actions > * { display: inline-flex; align-items: center; min-height: 32px; line-height: 1.3; }
+.ct-invite-status a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 520px) {
   .ct-invite-panel { padding: var(--space-4); }
   .ct-invite-intro h2 { font-size: 1.4rem; }
@@ -1003,6 +1005,20 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 /* M-098: saving of a longer interval, and the comparison table on phones. */
 .mb-plan .mb-saving { display: inline-block; align-self: flex-start; margin-top: 4px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--color-bg-accent-soft); color: var(--color-accent); font-weight: 650; font-size: 0.75rem; }
 .mb-compare-swipe { display: none; }
+/* M-203: three plans first, each by its goal; the rest and the long table are folded under them. */
+.mb-goals { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-3); }
+.mb-goal { align-content: start; gap: var(--space-1-5); padding: var(--space-4); }
+.mb-goal strong { font-size: var(--text-base); line-height: 1.3; }
+.mb-goal .mb-goal-name { color: var(--color-accent); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.mb-goal-points { display: grid; gap: var(--space-1); margin-top: var(--space-1-5); color: var(--color-text-secondary); }
+.mb-goal .mb-goal-points > span { position: relative; padding-left: var(--space-4); font-size: var(--text-sm); line-height: 1.4; }
+.mb-goal-points > span::before { content: "✓" / ""; position: absolute; left: 0; color: var(--color-accent); }
+.mb-others { margin-top: var(--space-3); }
+.mb-others > summary { padding: var(--space-2) 0; }
+.mb-others > .mb-goals { margin-top: var(--space-2); }
+.mb-compare > summary h2 { display: inline; margin: 0; color: inherit; }
+.mb-compare > summary small { display: block; margin-top: var(--space-1); font-weight: 400; color: var(--color-text-secondary); }
+.mb-compare[open] > summary { margin-bottom: var(--space-3); }
 @media (max-width: 560px) {
   .mb-compare-swipe { display: inline; }
   .mb-compare tbody th[scope="row"] { min-width: 112px; max-width: 132px; font-size: 0.8rem; line-height: 1.3; padding-left: 4px; }
@@ -1044,6 +1060,7 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 .dz-deactivated-moderation { border-color: #e9c46a; background: #fffaf0; }
 .dz-deactivated-moderation .dz-deactivated-mark { background: #f6e3b4; color: #7a5200; }
 .ct-invite-hours { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
+.ct-invite-hours > .ct-button { margin-bottom: 8px; }
 .ct-invite-hours select { min-width: 110px; }
 .ct-invite-warning { margin: 0; padding: var(--space-3); border: 1px solid var(--warning-line); border-radius: var(--radius-md); background: var(--warning-surface); color: var(--warning-ink); font-size: .85rem; }
 .ct-invite-actions { white-space: nowrap; }

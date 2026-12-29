@@ -110,8 +110,9 @@ function text(value: unknown, label: string, max: number, required = true): stri
   if (clean.length > max || /<\/?[a-z!][^>]*>/iu.test(clean)) throw new BadRequestException(`${label} must be plain text of up to ${max} characters.`);
   return clean;
 }
+/** A tolerance, because 19.99 * 100 is 1998.9999999999998 (M-196). */
 function money(value: unknown, label: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 10_000_000 || Math.round(value * 100) !== value * 100) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 10_000_000 || Math.abs(Math.round(value * 100) - value * 100) > 1e-6) {
     throw new BadRequestException(`${label} must be an amount above 0 and up to 10,000,000 with at most two decimals.`);
   }
   return value;

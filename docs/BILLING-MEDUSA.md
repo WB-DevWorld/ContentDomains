@@ -2,7 +2,7 @@
 
 **23 December 2026 · M-150.** The owner decided that members pay for Matlao plans through CETECH's Medusa, like the shop. BPA CETECH GLOBAL LTD sells the plans, and the money goes into the same Paystack account as the shop's. Medusa's side and the full contract are in [`docs/handover/MATLAO-PLAN-PAYMENTS.md`](https://github.com/WB-DevWorld/CETECH_Medusa) of `WB-DevWorld/CETECH_Medusa` (CM-032).
 
-Matlao still decides who is on which plan, what it costs, when it ends and when to remind. Medusa takes one exact amount and keeps the order. It is **off** until `MATLAO_BILLING_PROVIDER=medusa`. Plans only: with this provider wallet top-ups by card are closed, unless WooCommerce is still connected (`WOOCOMMERCE_*`), which then takes them. Bookings and Data & Intelligence plans charge Paystack directly whenever Matlao has its own Paystack key, so **leave `PAYSTACK_SECRET_KEY` empty on production**.
+Matlao still decides who is on which plan, what it costs, when it ends and when to remind. Medusa takes one exact amount and keeps the order. It is **off** until `MATLAO_BILLING_PROVIDER=medusa`. Wallet top-ups can go the same way: see [Wallet top-ups](#wallet-top-ups). Bookings and Data & Intelligence plans charge Paystack directly whenever Matlao has its own Paystack key, so **leave `PAYSTACK_SECRET_KEY` empty on production**.
 
 ## How it works
 
@@ -43,9 +43,22 @@ If Medusa's message is lost, the worker still finds it: closed invoices are aske
 | `MATLAO_BILLING_PROVIDER=medusa` | New plan payments go through Medusa. Payments already started with another provider are still finished. |
 | `MATLAO_PLANS_MEDUSA_URL` | Medusa's https address. |
 | `MATLAO_PLANS_SECRET` | At least 32 characters (`openssl rand -hex 32`). The same value in Medusa. Never in the repository or the browser. |
+| `MATLAO_WALLET_TOPUPS` | `test` or `live`, equal to the mode: wallet top-ups go through Medusa too. Empty: they do not. |
 | `MATLAO_BILLING_MODE` | `test` or `live`. Set it to match Medusa's Paystack key: `test` while Medusa has a test key. If they differ, no payment page is shown. |
 
 A missing or wrong setting keeps plan checkout closed, logs `medusa_plans_refused` once at startup, and is named on Admin › Plans. Never the secret.
+
+## Wallet top-ups
+
+The owner chose on 28 December 2026 that wallet top-ups, which pay for Promote, sponsorships and extra team seats, are paid through Medusa like plans. `MATLAO_WALLET_TOPUPS` opens it and names the money allowed: `test` or `live`. It must equal `MATLAO_BILLING_MODE`, so opening plans for real money never opens the wallet. **Leave it empty on production until a lawyer has checked the wallet rules ([WALLET.md](commerce/WALLET.md)) and the owner has said yes.**
+
+- One top-up is one Medusa payment: the plan calls above, with the top-up's id as `invoice_id`, `plan` "Wallet", `interval` "once" and `kind` "top_up". The return and message addresses are the same; Matlao finds out by the id or reference whether it is a plan or a top-up.
+- The wallet is credited once, only for `paid`, the exact amount and the right kind of money. Anything else goes to Admin › Wallet, with the Medusa order's number. Staff credit or refund it by hand.
+- Matlao asks Medusa before a waiting top-up is cancelled or replaced. The worker finds lost messages, late payments and refunds for 30 days. An unpaid top-up closes after a day.
+- **Medusa needs** those three values accepted and a "Wallet" item (`MATLAO-PLAN-WALLET`). Until then it refuses, nothing is charged, and the member is asked to try later.
+- **Open with ERPNext and the accountant:** a top-up is money held, not yet income, so its item must not be booked as a sale, and whether tax is due at the top-up or when it is spent.
+
+Empty `MATLAO_WALLET_TOPUPS` keeps the older routes: WooCommerce if connected, and in test mode Matlao's own Paystack test key.
 
 ## Switching it on (staging first)
 
@@ -72,4 +85,4 @@ Pass needs every line:
 
 ## Tests
 
-`apps/api/test/medusa-plans.test.ts` plays Medusa. On 23 December Matlao was also run against the Medusa team's own code (`72ff383`) on one machine, with a pretend Paystack: purchase, upgrade, renewal with every message lost, wrong amount, late payment, part and full refund, wrong secret. The whole run was repeated on the reviewed commit `b956fb0`; Medusa's plan code has not changed since (its PR 34 is merged as `18c88d1`). On 24 December it was repeated with Matlao's PR 275 and Medusa's `6a3b246`, which says test or live: all passed, and Matlao in live mode refused Medusa's test key before any payment page. A real-money purchase was not run end to end, because Medusa refuses a live key outside production; `medusa-plans.test.ts` covers it. **No plan has been paid through the real Paystack yet, not even in test mode.**
+`apps/api/test/medusa-plans.test.ts` plays Medusa. On 23 December Matlao was also run against the Medusa team's own code (`72ff383`) on one machine, with a pretend Paystack: purchase, upgrade, renewal with every message lost, wrong amount, late payment, part and full refund, wrong secret. The whole run was repeated on the reviewed commit `b956fb0`; Medusa's plan code has not changed since (its PR 34 is merged as `18c88d1`). On 24 December it was repeated with Matlao's PR 275 and Medusa's `6a3b246`, which says test or live: all passed, and Matlao in live mode refused Medusa's test key before any payment page. A real-money purchase was not run end to end, because Medusa refuses a live key outside production; `medusa-plans.test.ts` covers it. On 28 December it was run again with Matlao's `c88c0a64` (the confirmation before every change, M-190) and Medusa's `80c54d5`, now also with a declined card followed by a good one on the same page, the same confirmation pressed three times, and a move to Free just after paying an upgrade: all passed. Top-ups were run the same day against `80c54d5` with the small addition proposed to the Medusa team, also with a pretend Paystack: a declined then a good card, lost messages, wrong amount, late payment and refund all passed. **No plan has been paid through the real Paystack yet, not even in test mode.**

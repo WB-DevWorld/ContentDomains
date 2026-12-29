@@ -72,6 +72,11 @@ export function splitCharge(input: { feeMinor: number; dueMinor: number; debtMin
   return { chargeMinor: coveredMinor + recoveredMinor, coveredMinor, recoveredMinor, shortfallMinor: input.dueMinor - coveredMinor };
 }
 
+/** What the seller is paid from a booking fee: all of it except what Matlao takes in the split. */
+export function sellerShareMinor(row: { fee_minor: string | number; matlao_fee_minor: string | number }): number {
+  return Math.max(0, Number(row.fee_minor) - Number(row.matlao_fee_minor));
+}
+
 /**
  * The seller's balance with Matlao from their ledger, oldest first: what they owe now and
  * since when (the moment the balance last went above zero). Credit shows as a negative balance.

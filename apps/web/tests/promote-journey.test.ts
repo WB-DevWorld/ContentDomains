@@ -82,6 +82,6 @@ test("promotions bought together are paid and cancelled together", () => {
 
 test("choices are cleared at sign-out and offered again on the wallet page", () => {
   const read = (file: string) => readFileSync(new URL("../src/features/connected/" + file, import.meta.url), "utf8");
-  assert.match(read("signout.ts"), /clearShopLocal\(\); clearProgress\(\);/);
+  assert.match(read("signout.ts"), /forgetMember\(\);/); // What that clears is tried in member-device.test.ts.
   assert.match(read("Wallet.tsx"), /promoteHref\(promoting\.postId, "pay"\)/);
 });

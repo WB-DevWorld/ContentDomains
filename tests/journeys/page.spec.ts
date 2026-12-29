@@ -1,0 +1,48 @@
+import { db, expect, expectPhoto, test, unique } from './fixtures.ts';
+
+// Page: a stylist shares one page, and a client who has never used Matlao books from it (M-202).
+test('a maker copies the link to their page, and a client books a free time from it', async ({ open, page, maker }) => {
+  const day = { opens: 480, closes: 1080 };
+  await db.query("INSERT INTO booking_schedules(account_id,time_zone,days,finish_by_close,closed_on_holidays) VALUES($1,'Africa/Accra',$2::jsonb,true,false)",
+    [maker.accountId, JSON.stringify(Object.fromEntries(Array.from({ length: 7 }, (_, weekday) => [weekday, day])))]);
+
+  const making = await open(maker.name, '/me/');
+  const card = making.getByRole('complementary', { name: 'Your page for clients' });
+  // Safari's engine has no such permission to give, so there the test listens to what the page copies.
+  const chromium = making.context().browser()!.browserType().name() === 'chromium';
+  if (chromium) await making.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  else await making.evaluate(() => { let copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => { copied = text; }, readText: async () => copied } }); });
+  await card.getByRole('button', { name: 'Copy link' }).click();
+  await expect(card.getByText('Link copied.')).toBeVisible();
+  const link = await making.evaluate(() => navigator.clipboard.readText());
+  expect(link).toMatch(/\/people\/efua-maker-[^/]+\/\?book=/);
+
+  // The client has no account yet: looks, prices, free times and the maker's name are there at once.
+  await page.goto(link);
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: maker.name, level: 1 })).toBeVisible();
+  await expect(main.getByText(/^Next free time/).first()).toBeVisible();
+  await expectPhoto(main.getByRole('img', { name: 'Knotless braids from the back' }).first());
+  await expect(main.getByText('GH₵400', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'See prices and book' }).click();
+  const times = main.getByRole('group', { name: 'Next free times for ' + maker.service });
+  const booking = await times.getByRole('link').first().getAttribute('href');
+
+  // Signed in, the chosen time is already filled in, and the booking counts as the maker's own client.
+  const client = await open(unique('Abena Client'), booking!);
+  await expect(client.getByText(/^that time is free/i)).toBeVisible();
+  await client.getByRole('checkbox', { name: /not refundable/i }).check();
+  await client.getByRole('button', { name: /^pay .*fee/i }).click();
+  await client.getByRole('button', { name: /simulate paying/i }).click();
+  await expect(client.getByRole('heading', { name: /booking sent/i })).toBeVisible();
+  const { rows } = await db.query('SELECT via_seller_link,starts_at FROM bookings WHERE seller_account_id=$1', [maker.accountId]);
+  expect(rows).toHaveLength(1);
+  expect(rows[0].via_seller_link).toBe(true);
+  expect(rows[0].starts_at.toISOString()).toBe(new URL(booking!, 'http://matlao').searchParams.get('at'));
+
+  // That time is gone from the page for the next visitor, and the maker's share was counted.
+  await page.goto(link);
+  await expect(times.getByRole('link').first()).toBeVisible();
+  expect(await times.getByRole('link').first().getAttribute('href')).not.toBe(booking);
+  await expect.poll(async () => (await db.query("SELECT 1 FROM analytics_events WHERE name='profile_shared' AND account_id=$1", [maker.accountId])).rows.length).toBe(1);
+});

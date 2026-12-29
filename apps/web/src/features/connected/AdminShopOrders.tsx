@@ -8,7 +8,7 @@ import { hasDuty } from "./admin-sections";
 import { AccountRequired, useSession } from "./session";
 import { Problem } from "./Shell";
 import { NotForYou } from "./AdminShop";
-import { SHOWS, TASKS, orderName, orderPath, ordersPath, standing, when, type AdminOrder, type ShopTask } from "./shop-work";
+import { SHOWS, TASKS, dueWords, orderName, orderPath, ordersPath, standing, when, type AdminOrder, type ShopTask } from "./shop-work";
 import { viewerScope } from "./social-scope";
 
 // Admin > Shop > Orders (M-185): what waits for the shop's staff, longest waiting first. A row opens the order.
@@ -53,7 +53,7 @@ function Orders() {
             <span className={"as-task" + (order.task ? "" : " is-quiet")}>{standing(order)}</span>
             <strong>{orderName(order)} · {order.displayName}</strong>
             <span>{order.lines.map(line => `${line.quantity} × ${line.title}`).join(", ")}</span>
-            <small>{order.method === "pickup" ? "Pickup" : `${order.deliveryOption?.name ?? "Delivery"}, ${order.area}`} · ordered {when(order.createdAt)}{order.simulated ? " · practice order" : ""}</small>
+            <small>{order.due && <><b>{dueWords(order)}</b> · </>}{order.method === "pickup" ? "Pickup" : `${order.deliveryOption?.name ?? "Delivery"}, ${order.area}`} · ordered {when(order.createdAt)}{order.simulated ? " · practice order" : ""}</small>
           </Link></li>)}</ul>}
     {orders?.length === 100 && <p className="ct-muted">The first 100 are shown. Find an order by its number or name.</p>}
   </div>;

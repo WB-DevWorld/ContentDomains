@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, errorText } from "./api";
+import { ApiError, api, errorText } from "./api";
 import { CONTACT_STATUS, CONTACT_TOPICS, MESSAGE_MAX, MESSAGE_MIN, topicLabel } from "./contact-topics";
 import { useResource } from "./resource";
 import { useSession } from "./session";
@@ -30,6 +30,8 @@ export default function ContactMatlao() {
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [sent, setSent] = useState<Sent | null>(null);
+  // One id for one message, so sending again after a lost answer never sends it twice.
+  const request = useRef<{ payload: string; id: string } | null>(null);
   const done = useRef<HTMLHeadingElement>(null);
   const mine = useResource<Mine>(session ? "/api/contact/mine" : null, viewerScope(session));
   const { reload } = mine;
@@ -48,17 +50,21 @@ export default function ContactMatlao() {
     event.preventDefault();
     if (busy) return;
     setBusy(true); setIssue("");
-    const body = { topic, message, name: session ? undefined : name, email: session ? undefined : email, link: link || undefined };
+    const value = { topic, message, name: session ? undefined : name, email: session ? undefined : email, link: link || undefined };
+    const payload = JSON.stringify(value);
+    if (request.current?.payload !== payload) request.current = { payload, id: crypto.randomUUID() };
+    const body = { ...value, clientRequestId: request.current.id };
     try {
       let answer: Sent;
       if (session) answer = await api<Sent>("/api/contact", { method: "POST", csrfToken: session.csrfToken, body });
       else {
-        const response = await fetch("/api/contact", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
+        const response = await fetch("/api/contact", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) })
+          .catch(() => { throw new ApiError("We could not reach Matlao. Check your connection and try again.", 0, "connection_failed"); });
         const data = await response.json().catch(() => null) as (Sent & { message?: string | string[] }) | null;
         if (!response.ok) throw new Error(Array.isArray(data?.message) ? data!.message[0] : data?.message || "Your message could not be sent. Please try again.");
         answer = data as Sent;
       }
-      setSent(answer); setMessage(""); setLink("");
+      setSent(answer); request.current = null; setMessage(""); setLink("");
       if (session) reload();
     } catch (error) { setIssue(error instanceof Error && !session ? error.message : errorText(error)); }
     finally { setBusy(false); }

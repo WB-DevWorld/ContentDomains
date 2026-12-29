@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { NumberBox } from "./number-box";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -121,7 +122,7 @@ function QuestionForm({ bank, id, initial, locked = false, onDone, onCancel }: {
     </div></fieldset>
     <label>Who sees it<select value={draft.audience} onChange={e => set("audience", e.target.value)}>{bank.audiences.map(a => <option key={a.key} value={a.key}>{a.label}</option>)}</select></label>
     <label>Topic, for reports<input value={draft.topic} maxLength={60} placeholder="for example style_cost" onChange={e => set("topic", e.target.value)} /></label>
-    <label>Order (lower shows first)<input type="number" min={0} max={1000} value={draft.sort} onChange={e => set("sort", Number(e.target.value))} /></label>
+    <label>Order (lower shows first)<NumberBox min={0} max={1000} value={draft.sort} onNumber={value => set("sort", value)} /></label>
     <div className="qq-checks">
       <label><input type="checkbox" checked={draft.showResults} onChange={e => set("showResults", e.target.checked)} /> Show the results to members</label>
       <label><input type="checkbox" checked={draft.sensitive} onChange={e => set("sensitive", e.target.checked)} /> Sensitive: only members who agreed</label>

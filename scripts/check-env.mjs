@@ -85,11 +85,20 @@ function checkProduction(){
   if(publicKey&&!/^pk_live_[A-Za-z0-9]+$/.test(publicKey))problems.push('PAYSTACK_PUBLIC_KEY must be a live public key (pk_live_...) in live mode');
  }
  if(provider==='paystack'&&mode==='test')console.warn('Note: production is set to Paystack test mode; no real money moves until the owner sets live keys.');
+ if(provider==='medusa'&&mode==='test'&&secretKey)console.warn('Note: members can top up wallets with test money while PAYSTACK_SECRET_KEY is set; leave it empty in production.');
  // Plan payments through Medusa (M-150): its address and the shared secret, right whenever either is set.
  if(provider==='medusa'||env.MATLAO_PLANS_SECRET||env.MATLAO_PLANS_MEDUSA_URL){
   need('MATLAO_PLANS_MEDUSA_URL');need('MATLAO_PLANS_SECRET');
   if(set('MATLAO_PLANS_MEDUSA_URL')){try{const u=new URL(env.MATLAO_PLANS_MEDUSA_URL);if(u.protocol!=='https:')throw 0;if(/staging/i.test(u.hostname))problems.push('MATLAO_PLANS_MEDUSA_URL points at staging');}catch{problems.push('MATLAO_PLANS_MEDUSA_URL must be an https URL');}}
   if(set('MATLAO_PLANS_SECRET')&&env.MATLAO_PLANS_SECRET.length<32)problems.push('MATLAO_PLANS_SECRET must be at least 32 characters');
+ }
+ // Wallet top-ups through Medusa (M-150): real money only, and only once the owner has opened them.
+ const topUps=env.MATLAO_WALLET_TOPUPS||'';
+ if(topUps&&topUps!=='live')problems.push('MATLAO_WALLET_TOPUPS must be empty or live in production');
+ if(topUps==='live'){
+  if(mode!=='live')problems.push('MATLAO_WALLET_TOPUPS=live needs MATLAO_BILLING_MODE=live');
+  need('MATLAO_PLANS_MEDUSA_URL');need('MATLAO_PLANS_SECRET');
+  console.warn("Note: wallet top-ups take real money. This needs the wallet's legal check and the owner's yes.");
  }
  // Mail (M-104, M-120): SMTP, or Forward Email's HTTPS API where mail ports are blocked.
  if(!set('MATLAO_SMTP_URL')&&!set('FORWARDEMAIL_API_TOKEN'))problems.push('MATLAO_SMTP_URL is missing (or set FORWARDEMAIL_API_TOKEN)');
@@ -110,6 +119,8 @@ function checkProduction(){
  // Public media on R2 (M-118) is all or nothing.
  const r2=['R2_ENDPOINT','R2_BUCKET','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','MATLAO_MEDIA_PUBLIC_BASE_URL'];
  if(r2.some(k=>env[k])&&!r2.every(set))problems.push('Set all of '+r2.join(', ')+' or none');
+ // Without these two a photo that was removed or made private stays in Cloudflare's cache.
+ if(set('R2_BUCKET')){need('CLOUDFLARE_API_TOKEN');need('CLOUDFLARE_ZONE_ID');}
  if(set('MATLAO_MEDIA_PUBLIC_BASE_URL')){try{if(new URL(env.MATLAO_MEDIA_PUBLIC_BASE_URL).protocol!=='https:')throw 0;}catch{problems.push('MATLAO_MEDIA_PUBLIC_BASE_URL must be an https URL');}}
  // Sending members' requests to purchasing (M-184) needs both the address and the login.
  if(Boolean(env.MATLAO_PURCHASING_URL)!==Boolean(env.MATLAO_PURCHASING_LOGIN))problems.push('Set both MATLAO_PURCHASING_URL and MATLAO_PURCHASING_LOGIN, or neither');

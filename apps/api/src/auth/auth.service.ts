@@ -630,10 +630,10 @@ export class AuthService {
    * Per-client budget plus a global backstop, shared by sign-in starts and the public
    * waitlist (M-066), so neither can be used to flood the other's table.
    */
-  async spendSignInBudget(req: AuthRequest, message = 'Too many sign-in attempts. Try again shortly.'): Promise<void> {
+  async spendSignInBudget(req: AuthRequest, message = 'Too many sign-in attempts. Try again shortly.', purpose: 'login' | 'waitlist' = 'login'): Promise<void> {
     const { config } = this.provider();
     const minute = Math.floor(Date.now() / 60000);
-    for (const budget of loginBudgets(req, config.trustCloudflareClientIp, minute)) {
+    for (const budget of loginBudgets(req, config.trustCloudflareClientIp, minute, purpose)) {
       const bucket = createHmac('sha256', config.encryptionKey).update(budget.key).digest('hex');
       const limited = await this.db.query<{ hits: number }>(
         'INSERT INTO auth_login_limits(bucket_key,hits,expires_at) VALUES($1,1,now()+interval \'2 minutes\') ' +

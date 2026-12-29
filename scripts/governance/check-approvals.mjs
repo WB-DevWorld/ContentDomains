@@ -3,9 +3,8 @@
 //   - every agent pull request needs an independent second (AI) review of its final revision;
 //   - a pull request that touches an owner path in .github/CODEOWNERS (migrations, money, sign-in,
 //     CI, deployment) also needs the owner's approval of its final revision.
-// Each approval is tied to an exact commit: a comment by an owner named in main's CODEOWNERS, or by a
-// repository owner, member or collaborator,
-// with a line "Reviewed-SHA: <head sha>" (second review) or "Approved-SHA: <head sha>" (owner),
+// Each approval is tied to an exact commit: a comment by an account named in main's CODEOWNERS (for a
+// second review also a repository owner, member or collaborator) with a line "Reviewed-SHA: <head sha>" (second review) or "Approved-SHA: <head sha>" (owner),
 // plus the matching label (ai-review-passed / owner-approved) that re-runs this check. A new
 // commit therefore needs a new approval, whatever happens to labels or workflow runs.
 // How it runs (M-172): GitHub no longer starts workflows on pull_request_target in public
@@ -15,7 +14,8 @@
 // Main's own copy of this file and of CODEOWNERS decides, together with the pull request's
 // CODEOWNERS read as text, so a pull request cannot switch off its own gate.
 // Only the pull request's number is taken from outside; everything else is read from GitHub.
-// Dependency bots skip the second review; owner paths still apply to them.
+// Dependency bots skip the second review while every commit is their own, signed by GitHub; owner
+// paths still apply to them.
 // Usage in Actions: node scripts/governance/check-approvals.mjs   (GH_TOKEN, GITHUB_REPOSITORY)
 //   HEAD_SHA=<sha>  every open pull request to main with this head (from workflow_run)
 //   PR_NUMBER=<n>   one pull request (by hand); --dry-run prints and writes nothing
@@ -51,15 +51,21 @@ export function ownerLogins(codeowners) {
 // True when a trusted comment names this exact head commit for this kind of approval.
 // The workflow's own token does not see a private organisation membership: GitHub then does not
 // answer MEMBER for the owner's comment. So the accounts in main's CODEOWNERS count by name.
+// Only those accounts can give the owner's approval.
 export function approvedFor(kind, sha, comments, owners = new Set()) {
   const line = new RegExp(`^\\s*${MARKER[kind]}:\\s*${sha}\\s*$`, 'mi');
-  return comments.some(c => (TRUSTED.has(c.author_association) || owners.has(String(c.user?.login ?? '').toLowerCase())) && line.test(c.body || ''));
+  return comments.some(c => ((kind === 'review' && TRUSTED.has(c.author_association)) || owners.has(String(c.user?.login ?? '').toLowerCase())) && line.test(c.body || ''));
 }
 
-export function decide(kind, { labels, paths, author, patterns, sha, comments, owners }) {
+/** Is every commit the bot's own, made and signed by GitHub? The signature covers who committed, not the author's name. */
+export function onlyBy(author, commits) {
+  return commits.length > 0 && commits.every((c) => c.author?.login === author && c.committer?.login === 'web-flow' && c.commit?.verification?.verified === true);
+}
+
+export function decide(kind, { labels, paths, author, commits = [], patterns, sha, comments, owners }) {
   const ok = (label) => labels.includes(label) && approvedFor(kind, sha, comments, owners);
   if (kind === 'review') {
-    if (BOTS.has(author)) return { ok: true, note: `Opened by ${author}: dependency updates rely on the cooldown and CI, not an AI review.` };
+    if (BOTS.has(author) && onlyBy(author, commits)) return { ok: true, note: `Opened by ${author}: dependency updates rely on the cooldown and CI, not an AI review.` };
     return ok(REVIEW_LABEL)
       ? { ok: true, note: `An independent review passed ${sha.slice(0, 7)}.` }
       : { ok: false, note: `Waiting for an independent second review of ${sha.slice(0, 7)}: a comment "Reviewed-SHA: ${sha}" from a reviewer that did not write the change, and the label "${REVIEW_LABEL}".` };
@@ -114,7 +120,11 @@ export function judge(read, repo, number) {
   const labels = pages(read, `repos/${repo}/issues/${number}/labels`, 5).map((l) => l.name);
   const comments = pages(read, `repos/${repo}/issues/${number}/comments`, 50);
   const paths = changedPaths(pages(read, `repos/${repo}/pulls/${number}/files`, 30), pr.changed_files);
-  const input = { labels, paths, author: pr.user?.login || '', patterns, sha, comments, owners: ownerLogins(main) };
+  const author = pr.user?.login || '';
+  // GitHub lists at most 250 commits; with fewer than the pull request has, a bot gets no exemption.
+  const listed = BOTS.has(author) ? pages(read, `repos/${repo}/pulls/${number}/commits`, 3) : [];
+  const commits = listed.length === pr.commits && listed.at(-1)?.sha === sha ? listed : [];
+  const input = { labels, paths, author, commits, patterns, sha, comments, owners: ownerLogins(main) };
   return { sha, answers: { owner: decide('owner', input), review: decide('review', input) } };
 }
 

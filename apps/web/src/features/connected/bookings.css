@@ -28,6 +28,7 @@
 .bk-services > li:first-child { border-top: 0; padding-top: 0; }
 .bk-book { text-decoration: none; }
 .bk-amount, .bk-share { display: block; color: var(--color-text-secondary); font-size: var(--text-xs); font-weight: 400; margin-top: 4px; }
+.bk-owes { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--warning-surface); color: var(--warning-ink); }
 .bk-owed-paused { border-color: var(--danger-line); background: var(--danger-surface); }
 .bk-offering-fees { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-3); }
 /* Clients at once, opening hours and days off (M-169, M-170). */
@@ -50,4 +51,12 @@ section > .bk-off, section > .bk-hours-list { margin-bottom: 12px; }
 .bk-holidays summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 .bk-slot p { margin: 0; }
 .bk-slot .mb-test { display: grid; gap: 10px; justify-items: start; }
+/* A suggested new time (M-200). */
+.bk-move { display: grid; gap: 8px; border: 1px solid var(--color-border-strong, var(--color-border)); border-radius: 12px; padding: 12px; }
+.bk-move p, .bk-cancel p { margin: 0; }
+.bk-cancel { display: grid; gap: 10px; }
 @media (max-width: 480px) { .bk-week > li { grid-template-columns: minmax(0, 1fr); } }
+/* A client's review of a visit (M-201). */
+.bk-rate { min-width: 0; min-height: 44px; align-items: center; }
+.bk-modes + .bk-modes { margin-top: 12px; }
+.bk-review-link { justify-self: start; min-height: 24px; }

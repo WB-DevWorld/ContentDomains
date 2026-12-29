@@ -43,7 +43,8 @@ tell() {
   local script="${src:-/nonexistent}/scripts/signal.sh"
   [ ! -f "$script" ] || MATLAO_COMPOSE_PROJECT="${MATLAO_COMPOSE_PROJECT:-matlao}" bash "$script" "$@" </dev/null || true
 }
-on_exit() { local rc=$?; [ "$rc" = 0 ] || { tell backup failed "exit $rc, see the backup log" "$expect"; status "backup FAILED exit=$rc $(date -u +%FT%TZ)" || true; }; }
+store_env=""
+on_exit() { local rc=$?; [ -z "$store_env" ] || rm -f -- "$store_env"; [ "$rc" = 0 ] || { tell backup failed "exit $rc, see the backup log" "$expect"; status "backup FAILED exit=$rc $(date -u +%FT%TZ)" || true; }; }
 trap on_exit EXIT
 
 if [ "${MATLAO_ENVIRONMENT:-}" = production ] && [ "${MATLAO_BACKUP_OFFSITE:-}" != s3 ]; then
@@ -68,18 +69,25 @@ if [ "${MATLAO_BACKUP_OFFSITE:-}" = s3 ]; then
   gpg --batch --quiet --yes --pinentry-mode loopback --passphrase-file "$passphrase" \
     --symmetric --cipher-algo AES256 --output "$enc" "$dump"
   ( cd "$MATLAO_BACKUP_DIR" && sha256sum "$(basename "$enc")" > "$(basename "$enc").sha256" )
-  # rclone in a throwaway container; credentials go in as environment names, never on a
-  # command line. The bucket must be separate from staging's and from the media buckets
+  # rclone in a throwaway container; the credentials go in through a file only root can read,
+  # never on a command line, where every process on the server could see them. The bucket must be separate from staging's and from the media buckets
   # (check-env.mjs --production checks the names).
+  store_env="$(mktemp)"
+  printf 'RCLONE_CONFIG_OFFSITE_%s\n' TYPE=s3 "PROVIDER=${MATLAO_BACKUP_S3_PROVIDER:-Other}" \
+    "ENDPOINT=$(envval MATLAO_BACKUP_S3_ENDPOINT)" "REGION=$(envval MATLAO_BACKUP_S3_REGION)" \
+    "ACCESS_KEY_ID=$(envval MATLAO_BACKUP_S3_ACCESS_KEY_ID)" "SECRET_ACCESS_KEY=$(envval MATLAO_BACKUP_S3_SECRET_ACCESS_KEY)" \
+    NO_CHECK_BUCKET=true > "$store_env"
+  # The server's nightly clean-up may have removed the image, so it is often downloaded here. One failed
+  # download must not cost the night's copy.
+  rclone_image="${MATLAO_RCLONE_IMAGE:-rclone/rclone:1.69}"
+  for wait in 20 60 180 0; do
+    if docker image inspect "$rclone_image" >/dev/null 2>&1 || timeout 600 docker pull -q "$rclone_image" >/dev/null </dev/null; then break; fi
+    [ "$wait" != 0 ] || { log "The upload tool could not be downloaded in four tries."; exit 1; }
+    sleep "$wait"
+  done
   rclone() {
-    docker run --rm --network bridge --memory 256m \
-      -e RCLONE_CONFIG_OFFSITE_TYPE=s3 -e RCLONE_CONFIG_OFFSITE_PROVIDER="${MATLAO_BACKUP_S3_PROVIDER:-Other}" \
-      -e RCLONE_CONFIG_OFFSITE_ENDPOINT="$(envval MATLAO_BACKUP_S3_ENDPOINT)" \
-      -e RCLONE_CONFIG_OFFSITE_REGION="$(envval MATLAO_BACKUP_S3_REGION)" \
-      -e RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID="$(envval MATLAO_BACKUP_S3_ACCESS_KEY_ID)" \
-      -e RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY="$(envval MATLAO_BACKUP_S3_SECRET_ACCESS_KEY)" \
-      -e RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET=true \
-      -v "$MATLAO_BACKUP_DIR:/data" "${MATLAO_RCLONE_IMAGE:-rclone/rclone:1.69}" "$@"
+    docker run --rm --network bridge --memory 256m --env-file "$store_env" \
+      -v "$MATLAO_BACKUP_DIR:/data" "$rclone_image" "$@"
   }
   bucket="$(envval MATLAO_BACKUP_S3_BUCKET)"; prefix="$(envval MATLAO_BACKUP_S3_PREFIX)"; prefix="${prefix:-matlao-production}"
   [ -n "$bucket" ] || { log "MATLAO_BACKUP_S3_BUCKET is empty."; exit 1; }

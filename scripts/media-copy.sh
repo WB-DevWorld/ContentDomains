@@ -39,7 +39,9 @@ work="$(mktemp -d)"
 on_exit() {
   local rc=$?
   rm -rf -- "$work"
-  [ "$check" = 1 ] || [ "$rc" = 0 ] || { log "File copy FAILED: $reason"; tell file-copy failed "$reason" 1560; }
+  [ "$rc" = 0 ] || { log "File copy FAILED: $reason"
+    # Looking, or the first try of media-copy-setup.sh: whoever runs it reads this, nobody else needs to hear.
+    [ "$check" = 1 ] || [ -n "${MATLAO_MEDIA_COPY_FIRST:-}" ] || tell file-copy failed "$reason" 1560; }
 }
 trap on_exit EXIT
 fail() { reason="$1"; exit 1; }
@@ -106,7 +108,7 @@ done < "$work/days"
 # 4. Read it back: every original is in the copy with the same size.
 matches() { rclone check "$from" "$to/current" --one-way --size-only </dev/null; }
 # Members add files while this runs. Those are copied once more, without removing anything.
-matches || { rclone copy "$from" "$to/current" </dev/null && matches; } || fail "the copy does not match the original"
+matches || { rclone copy "$from" "$to/current" --backup-dir "$to/removed/$today" </dev/null && matches; } || fail "the copy does not match the original"
 printf 'file copy ok originals=%s %s\n' "$originals" "$(date -u +%FT%TZ)" > "$MATLAO_STATE_DIR/last-media-copy-status.txt"
 tell file-copy ok "$originals files" 1560
 log "File copy verified."

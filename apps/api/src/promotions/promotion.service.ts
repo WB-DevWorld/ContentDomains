@@ -12,6 +12,8 @@ import { loadWalletSettings, walletBalance, walletCredit, walletDebit } from '..
 import { DEFAULT_PROMOTION_SETTINGS, loadPromotionSettings, parsePromotionSettings, type PromotionSettings } from './promotion-settings.js';
 import { loadAdsSettings } from './ads-settings.js';
 import { parseHours, parseInterests } from './ads-math.js';
+import { CountBudget } from '../content/install.service.js';
+import { addressGroup, trustCloudflareClientIp } from '../content/client-address.js';
 import { measuredReach, recordTraffic, viewerInterests, viewerKeyFor, type Surface } from './ad-traffic.js';
 import {
   MICROS_PER_MINOR, balance, canAdmit, formatMinor, guaranteedImpressions, issueToken, maxMultiple, parseMoneyMinor, readToken, settle,
@@ -71,8 +73,12 @@ export const STATUS_LABEL: Record<CampaignStatus, string> = {
 
 export type PromotionOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number };
 
+/** Signed-out views one connection can cost one campaign a day. Phone networks share addresses, so not too few. */
+export const GUEST_VIEWS_PER_ADDRESS = 20;
+
 @Injectable()
 export class PromotionService {
+  private readonly guestViews = new CountBudget(GUEST_VIEWS_PER_ADDRESS, 24 * HOUR);
   private readonly env: NodeJS.ProcessEnv;
   private readonly fetcher?: Fetcher;
   private readonly now: () => number;
@@ -272,6 +278,9 @@ export class PromotionService {
       const mult = maxMultiple(Boolean(row.beneficiary_offering_id), { clickMultiplier: row.click_multiplier, enquiryMultiplier: row.enquiry_multiplier });
       const s = (await this.stats(client, [row.id])).get(row.id)!;
       if (!canAdmit(balance(Number(row.budget_minor), s.spent, s.openImpressions, s.openCharged, base, mult), base, mult)) return 'budget_exhausted';
+      // Signed-out viewers are told apart by their browser's name, which anyone can change, so one
+      // connection pays for a few a day at most (M-193). Asked last: only counted ones use it up.
+      if (!viewer.accountId && trustCloudflareClientIp() && !this.guestViews.allow(`${row.id}|${addressGroup(viewer.context?.address ?? '')}|${day}`, now)) return 'too_many_from_address';
       const at = new Date(now);
       await client.query('INSERT INTO promotion_impressions(id,campaign_id,viewer_key,viewer_account_id,day,at,window_ends_at) VALUES($1,$2,$3,$4,$5,$6,$7)',
         [token.serveId, row.id, key, viewer.accountId, day, at.toISOString(), new Date(now + row.attribution_hours * HOUR).toISOString()]);
@@ -487,7 +496,7 @@ export class PromotionService {
     if (settings.requireMeasuredAudience) {
       // A viewer counts at most once a campaign a day, so last week's viewer-days bound a week's delivery.
       if (measured.viewers < settings.minimumWeeklyViewers) audienceProblem = `Too few people explored ${place ? place.name : settings.countries[country]} on Matlao in the last 7 days (${measured.viewers}) to promise delivery. ${place ? 'Try the whole country or a later date.' : 'Try a later date, when more people have explored it.'}`;
-      else if (guaranteed > measured.viewerDays * Math.max(1, Math.round(settings.deliveryDays / 7))) audienceProblem = `This budget promises ${guaranteed.toLocaleString('en-GB')} impressions, more than this audience can see in ${settings.deliveryDays} days. ${place ? 'Lower the budget or widen the area.' : 'Lower the budget.'}`;
+      else if (guaranteed > measured.viewerDays * Math.max(1, Math.round(settings.deliveryDays / 7))) audienceProblem = `This budget promises ${guaranteed.toLocaleString('en-GB')} impressions, more than this audience can see in ${settings.deliveryDays} days. ${[budget > settings.minimumBudgetMinor ? 'Lower the budget' : '', place ? 'widen the area' : ''].filter(Boolean).join(' or ').replace(/^w/, 'W') || 'Try again when more people use Matlao there'}.`;
     }
     return {
       postId, creatorId: check.post.account_id, country, place, budget, beneficiary, guaranteed, mult, multipliers, interests, hours, frequencyCap, placements,

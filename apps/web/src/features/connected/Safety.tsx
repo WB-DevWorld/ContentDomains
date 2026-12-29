@@ -82,7 +82,8 @@ export function PostSafety({ postId, linkKey, author, title, compact, onBlocked 
       {confirmBlock && !blocked && <small className="ct-confirm-line" role="status">Block {author.displayName}? You will not see each other’s posts or comments, they cannot follow you or send you enquiries, and any follows between you end.</small>}
       <div className="ac-chips">
         {!receipt && <button className="ac-button" type="submit" disabled={busy || !reason}>{busy ? "Sending…" : "Submit report"}</button>}
-        <button type="button" disabled={busy} onClick={() => { if (blocked || confirmBlock) void toggleBlock(); else setConfirmBlock(true); }}>{blocked ? "Unblock account" : confirmBlock ? "Yes, block " + author.displayName : "Block account"}</button>
+        {/* Two buttons, not one that changes its words: a held or second Enter must not answer the question. */}
+        <button key={confirmBlock ? "confirm" : "ask"} type="button" disabled={busy} onClick={() => { if (blocked || confirmBlock) void toggleBlock(); else setConfirmBlock(true); }}>{blocked ? "Unblock account" : confirmBlock ? "Yes, block " + author.displayName : "Block account"}</button>
         <button type="button" disabled={busy} onClick={close}>Cancel</button>
       </div>
       {issue ? <Problem message={issue} /> : <small role="status">{note}</small>}

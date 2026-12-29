@@ -9,8 +9,9 @@ import { useSession } from "./session";
 import { GuestActions } from "./guest-prompt";
 import { Loading, Problem } from "./Shell";
 import { bookingFeeText, bookingMoney, bookingOptionsPath, bookingPercent, type BookingOptionsView } from "./bookings-shared";
-import { daysText, hoursLines, lengthText, type DayView } from "./booking-words";
+import { daysText, hoursLines, instantText, lengthText, localClock, localDay, type DayView } from "./booking-words";
 import { viewerScope } from "./social-scope";
+import { chosenTime } from "./maker-link";
 import "./v10-promote.css";
 import "./bookings.css";
 
@@ -31,14 +32,16 @@ export default function Book() {
   const offeringId = params.get("offering") ?? "";
   const sellerId = params.get("seller") ?? "";
   const key = params.get("key") ?? "";
-  const viaLink = Boolean(sellerId && key);
-  const link = useResource<LinkView>(viaLink ? "/api/bookings/link/" + encodeURIComponent(sellerId) + "?key=" + encodeURIComponent(key) : null, "public");
+  const byLink = Boolean(sellerId && key);
+  const link = useResource<LinkView>(byLink ? "/api/bookings/link/" + encodeURIComponent(sellerId) + "?key=" + encodeURIComponent(key) + (offeringId ? "&offering=" + encodeURIComponent(offeringId) : "") : null, "public");
+  // A maker's page names the service too (M-202): when its link is no longer valid, the service is booked as usual.
+  const viaLink = byLink && !(offeringId && /not valid/i.test(link.error));
   const offering = useResource<{ offering: Offering }>(!viaLink && offeringId ? "/api/offerings/" + encodeURIComponent(offeringId) : null, "public");
   const options = useResource<BookingOptionsView>(!viaLink && offeringId ? bookingOptionsPath([offeringId]) : null, "public");
-  const [picked, setPicked] = useState("");
+  const [picked, setPicked] = useState(byLink ? offeringId : "");
 
   if (!viaLink && !offeringId) return <div className="ct-page"><div className="ct-empty"><h1>Choose a service to book.</h1><Link className="ct-button" href="/explore/">Explore</Link></div></div>;
-  const error = link.error || offering.error || options.error;
+  const error = (viaLink && link.error) || offering.error || options.error;
   if (error) return <div className="ct-page"><Problem message={error} retry={() => { link.reload(); offering.reload(); options.reload(); }} /></div>;
   let choices: Choice[] = []; let rules: string[] = []; let sellerName = "";
   if (viaLink) {
@@ -51,12 +54,12 @@ export default function Book() {
     sellerName = o.owner.displayName; rules = options.data.rules;
     if (fees) choices = [{ offeringId: o.id, name: o.name, sellerName, price: o.price ?? null, durationMinutes: o.durationMinutes ?? null, ...fees }];
   }
-  const chosen = choices.find(c => c.offeringId === picked) ?? (choices.length === 1 ? choices[0] : undefined);
+  const chosen = choices.find(c => c.offeringId === picked) ?? (choices.length === 1 && (!offeringId || choices[0].offeringId === offeringId) ? choices[0] : undefined);
   return <div className="ct-page mb-page bk-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Book</span><h1>{chosen ? chosen.name : `Book with ${sellerName}`}</h1><p>With {sellerName}. Pay the booking fee now to hold your time.</p></div></header>
     {!choices.length ? <section className="mb-card"><p>This service takes enquiries only for now.</p>{!viaLink && <Link className="ct-button ct-button-soft" href={"/profile/?id=" + encodeURIComponent(offering.data!.offering.owner.id) + "#products"}>Send an enquiry</Link>}</section>
-      : !chosen ? <section className="mb-card"><h2>Choose a service</h2><ul className="bk-choices">{choices.map(c => <li key={c.offeringId}><button type="button" className="bk-choice" onClick={() => setPicked(c.offeringId)}><strong>{c.name}</strong><small>{feeLine(c)}</small></button></li>)}</ul></section>
-      : <BookForm choice={chosen} rules={rules} linkKey={viaLink ? key : undefined} back={choices.length > 1 ? () => setPicked("") : undefined} />}
+      : !chosen ? <section className="mb-card"><h2>Choose a service</h2>{offeringId && !choices.some(c => c.offeringId === offeringId) && <p>The service you chose cannot be booked right now. Choose another one, or send {sellerName} an enquiry from their page.</p>}<ul className="bk-choices">{choices.map(c => <li key={c.offeringId}><button type="button" className="bk-choice" onClick={() => setPicked(c.offeringId)}><strong>{c.name}</strong><small>{feeLine(c)}</small></button></li>)}</ul></section>
+      : <BookForm key={chosen.offeringId} choice={chosen} startAt={chosen.offeringId === offeringId ? chosenTime(params.get("at")) : null} rules={rules} linkKey={viaLink ? key : undefined} back={choices.length > 1 ? () => setPicked("") : undefined} />}
   </div>;
 }
 
@@ -64,11 +67,11 @@ function feeLine(c: Pick<Choice, "salonFeeMinor" | "homeFeeMinor" | "salonFeeBps
   return [c.salonFeeMinor !== null && `Salon visit fee ${bookingFeeText(c.currency, c.salonFeeMinor, c.salonFeeBps)}`, c.homeFeeMinor !== null && `Home service fee ${bookingFeeText(c.currency, c.homeFeeMinor, c.homeFeeBps)}`].filter(Boolean).join(" · ");
 }
 
-function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: string[]; linkKey?: string; back?: () => void }) {
+function BookForm({ choice, startAt, rules, linkKey, back }: { choice: Choice; startAt: Date | null; rules: string[]; linkKey?: string; back?: () => void }) {
   const { session } = useSession();
   const [mode, setMode] = useState<"salon" | "home">(choice.salonFeeMinor !== null ? "salon" : "home");
-  const [date, setDate] = useState("");
-  const [time, setTime] = useState("");
+  const [date, setDate] = useState(startAt ? localDay(startAt) : "");
+  const [time, setTime] = useState(startAt ? localClock(startAt) : "");
   const [note, setNote] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -76,8 +79,7 @@ function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: str
   const [created, setCreated] = useState<Created | null>(null);
   const request = useRef<string | null>(null);
   // The seller's hours first, then the chosen time once both fields are filled (M-169, M-170).
-  const chosenAt = date && time ? new Date(`${date}T${time}`) : null;
-  const startsAtIso = chosenAt && !Number.isNaN(chosenAt.getTime()) ? chosenAt.toISOString() : "";
+  const startsAtIso = instantText(date, time);
   const availabilityPath = "/api/bookings/availability?offeringId=" + encodeURIComponent(choice.offeringId);
   const hours = useResource<Availability>(session ? availabilityPath : null, viewerScope(session));
   const check = useResource<Availability>(session && startsAtIso ? availabilityPath + "&startsAt=" + encodeURIComponent(startsAtIso) : null, viewerScope(session));
@@ -144,9 +146,6 @@ function BookForm({ choice, rules, linkKey, back }: { choice: Choice; rules: str
   </form>;
 }
 
-const two = (n: number) => String(n).padStart(2, "0");
-const localDay = (at: Date) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
-const localClock = (at: Date) => `${two(at.getHours())}:${two(at.getMinutes())}`;
 const clockText = (iso: string) => localClock(new Date(iso));
 const nextText = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 

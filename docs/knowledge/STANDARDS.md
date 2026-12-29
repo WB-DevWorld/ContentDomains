@@ -65,7 +65,7 @@ Relevant: Ghana's Data Protection Act 2012 (Act 843), and GDPR if people in Euro
 
 ### WCAG 2.2, level AA
 
-Partly. It is the project's own standard (M-136): focus, labels, 24-pixel targets and text sizes were worked on, and CI refuses new known faults. **Not shown:** a screen reader, 200% text and a cheap phone in a real person's hands (TD-07). No conformance is claimed. Priority 1: one session with a screen reader on join, post and buy. Then automatic checks (axe) with the browser tests.
+Partly. It is the project's own standard (M-136): focus, labels, 24-pixel targets and text sizes were worked on, and CI refuses new known faults. Automatic checks (axe), keyboard and enlarged pages run with the browser journeys on every pull request (M-213). **Not shown:** a [screen reader](../quality/SCREEN-READER-SESSION.md) and a cheap phone in a real person's hands (TD-07), and staff pages. No conformance is claimed. Priority 1: one session with a screen reader on join, post and buy.
 
 ### ISO/IEC 25010:2023 (what a good product is)
 
@@ -87,7 +87,7 @@ Partly. It is the project's own standard (M-136): focus, labels, 24-pixel target
 | --- | --- | --- | --- |
 | ISO/IEC/IEEE 12207 (life cycle) | Partly | Requirements, decisions, tests, releases and upkeep are written down. No formal process, and none is needed at this size | 3 |
 | Twelve-Factor app | Mostly in place | Settings outside the code, one build for many environments, separate worker, logs as a stream. **Gap:** staging builds its own images, production uses CI's (TD-14) | 2 |
-| Automated tests and CI | Partly | About 1,000 tests on each change with a real database step. Six browser journeys (the sixth is the shop packing an order, M-185). **Gap:** none on staging after a release (TD-10) | 2 |
+| Automated tests and CI | Partly | About 1,000 tests on each change with a real database step. 22 browser journeys, from finding a maker to buying, selling and staff work (M-176, M-196). **Gap:** none on staging after a release (TD-10) | 2 |
 | Infrastructure as code | Partly | Containers, timers and scripts are here. DNS, firewall, the shared proxy and Cloudflare are set by hand | 3 |
 | GitHub practice | Partly | Templates, code owners, contributing guide, security policy. **Gap:** protected `main` | 1 |
 | Semantic versioning | Not used | An app that is always at its newest version is named by commit. Fine as it is | None |

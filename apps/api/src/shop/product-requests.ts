@@ -7,7 +7,7 @@ import type { DatabaseService, SqlClient } from '../database.js';
 import { loadShopSettings } from './shop-settings.js';
 import { medusaIds, requirePartnerToken } from './shop-hides.js';
 import { isProductId, storeOf } from './saves.js';
-import { Purchasing } from './purchasing.js';
+import { Purchasing, purchasingStates } from './purchasing.js';
 import { buyableStock, findPurchasable, type Product, type ShopService } from './shop.service.js';
 
 // Asking the shop for something it does not have, or not enough of (M-182). Equal requests are
@@ -27,7 +27,7 @@ type Answer = (typeof ANSWERS)[number];
 type Status = Answer | 'open';
 type Row = {
   id: string; account_id: string; topic: string; product_id: string | null; title: string; details: string | null; quantity: number; for_business: boolean;
-  area: string | null; needed_by: Date | string | null; status: Status; answer: string | null; created_at: Date | string; updated_at: Date | string;
+  area: string | null; needed_by: Date | string | null; status: Status; answer: string | null; ask_up_to: number; created_at: Date | string; updated_at: Date | string;
 };
 type Item = { title: string; stock: number; sku: string | null; options: string; /** Bought on another shop's own site, whose codes purchasing does not know. */ elsewhere: boolean; askFirst: boolean };
 
@@ -54,7 +54,7 @@ const view = (row: Row) => ({
 });
 
 /** One wish that still waits. fresh: purchasing may hear of it now; otherwise only a line that already covers it goes on. */
-export type Wish = { id: string; quantity: number; business: boolean; neededBy: string | null; fresh: boolean };
+export type Wish = { id: string; quantity: number; business: boolean; neededBy: string | null; fresh: boolean; /** Staff asked again for it: so many may be on order in all, also when it is not fresh. */ upTo: number };
 /** What people wait for, of one thing. sku is null for something the shop has no code for. */
 export type Demand = { key: string; title: string; sku: string | null; wishes: Wish[] };
 
@@ -132,7 +132,7 @@ export class ProductRequests {
     const topics = await this.topics();
     const people = topics.length ? await this.db.query<Row & { display_name: string }>(
       `SELECT r.*,a.display_name FROM shop_requests r JOIN accounts a ON a.id=r.account_id WHERE a.deactivated_at IS NULL AND r.status IN ${WAITING} AND r.topic=ANY($1::text[]) ORDER BY r.created_at LIMIT 1000`, [topics.map((t) => t.key)]) : { rows: [] };
-    const purchasing = await new Purchasing(this.db, this).states(topics.map((t) => t.key));
+    const purchasing = await purchasingStates(this.db, topics.map((t) => t.key));
     const waiting = await requestsToAnswer(this.db);
     return { topics: topics.map((topic) => ({ ...topic, needsAnswer: waiting.has(topic.key), purchasing: purchasing.get(topic.key) ?? null, requests: people.rows.filter((row) => row.topic === topic.key).map((row) => ({ ...view(row), accountId: row.account_id, displayName: row.display_name })) })) };
   }
@@ -155,6 +155,34 @@ export class ProductRequests {
     });
     if (!told) throw new ConflictException('Nobody is waiting for this any more, or they already have this answer.');
     return { told };
+  }
+
+  /** POST /api/admin/shop/requests/ordered: how many are ordered on a line, as staff read it in ERPNext, where Matlao cannot tell (M-184). */
+  async ordered(account: ActingAccount, value: unknown) {
+    await requireDuty(this.db, account.identityId, 'shop.orders');
+    const { key, reference, quantity } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    if (typeof key !== 'string' || typeof reference !== 'string') throw new BadRequestException('Choose a request.');
+    if (typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) throw new BadRequestException(`Type the number that ERPNext shows, from 1 to ${MAX_QUANTITY.toLocaleString('en-GB')}.`);
+    await this.db.transaction(async (client) => {
+      if (!(await new Purchasing(this.db, this).ordered(client, key, reference, quantity))) throw new ConflictException('This number is no longer needed. Open the page again to see where it stands.');
+      // As above: the product and the line, never the words a member wrote.
+      await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), account.identityId, account.accountId, 'shop.request_ordered', account.accountId, JSON.stringify({ product: key.startsWith('p:') ? key.slice(2) : null, reference, quantity })]);
+    });
+    return { quantity };
+  }
+
+  /** POST /api/admin/shop/requests/again: the goods that came were sold to others, so purchasing is asked once more (M-184). */
+  async again(account: ActingAccount, value: unknown) {
+    await requireDuty(this.db, account.identityId, 'shop.orders');
+    const { key, quantity } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    if (typeof key !== 'string' || typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1) throw new BadRequestException('Choose a request.');
+    await this.db.transaction(async (client) => {
+      if (!(await new Purchasing(this.db, this).again(client, key, quantity))) throw new ConflictException('This changed in the meantime, so nothing was asked for. Look again at where it stands now.');
+      await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), account.identityId, account.accountId, 'shop.request_again', account.accountId, JSON.stringify({ product: key.startsWith('p:') ? key.slice(2) : null, quantity })]);
+    });
+    return { quantity };
   }
 
   /**
@@ -190,7 +218,7 @@ export class ProductRequests {
       const sku = item?.sku && !item.elsewhere && item.sku.length <= 140 ? item.sku : null;
       const demand = demands.get(row.topic) ?? { key: row.topic, title: row.title, sku, wishes: [] };
       const until = day(row.needed_by);
-      demand.wishes.push({ id: row.id, quantity: Number(row.quantity), business: row.for_business, neededBy: until && until >= today ? until : null,
+      demand.wishes.push({ id: row.id, quantity: Number(row.quantity), business: row.for_business, neededBy: until && until >= today ? until : null, upTo: Number(row.ask_up_to),
         fresh: !unread && (sourcing.has(row.topic) || (sku !== null && !item!.askFirst && Number(row.quantity) > item!.stock)) });
       demands.set(row.topic, demand);
     }

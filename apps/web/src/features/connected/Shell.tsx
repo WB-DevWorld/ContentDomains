@@ -26,6 +26,7 @@ import { InviteHeaderButton, InviteMenuItem } from "./InviteFriends";
 import { rememberSource } from "./referral";
 import { isPlanLimit } from "./plan-hint";
 import { useMediaFallback } from "./media-fallback";
+import { startFocusKeeper } from "./focus-keeper";
 
 const destinations = [
   { href: "/", label: "Feed", icon: "home" },
@@ -125,6 +126,8 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   useMediaFallback();
   // M-126: uncaught browser errors go to the API, which passes them to GlitchTip when set up.
   useEffect(() => { startErrorReports(); }, []);
+  // M-213: keyboard and screen reader users keep their place after every press.
+  useEffect(() => startFocusKeeper(), []);
   const pathname = usePathname();
   const { session, status, reauthenticating, reauthenticate, refresh } = useSession();
   const recovering = status === "expired" || status === "error" || reauthenticating;
@@ -207,8 +210,8 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   const account = recovering
     ? <button type="button" className="mn-continue" onClick={() => reauthenticate()} aria-label="Continue session"><span className="mn-avatar"><Icon name="user" size={21} /></span><span className="mn-actor-label">Continue session</span></button>
     : <details ref={accountMenu} className="mn-context">
-      <summary aria-label={session ? "Account menu, " + session.account.displayName + ", " + kind : status === "loading" ? "Account menu" : "Account menu, browsing as guest"}>
-        <span className="mn-avatar">{session ? <span className="ac-monogram">{initials(session.account.displayName)}</span> : <Icon name="user" size={21} />}</span>
+      <summary aria-label={session ? session.account.displayName + ", account menu, " + kind : status === "loading" ? "Account menu" : "Account menu, browsing as guest"}>
+        <span className="mn-avatar" aria-hidden="true">{session ? <span className="ac-monogram">{initials(session.account.displayName)}</span> : <Icon name="user" size={21} />}</span>
         <span className="mn-actor-label">{session ? session.account.displayName : status === "loading" ? "Account" : ""}</span>
         <Icon name="down" size={17} />
       </summary>

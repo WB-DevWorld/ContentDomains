@@ -448,6 +448,23 @@ html {
     scroll-padding-block-end: calc(68px + env(safe-area-inset-bottom));
   }
 }
+/* Very large text: the name gives way before Sign in and the account menu do (M-213). The link keeps its label. */
+@media (max-width: 760px) {
+  .mn-brand {
+    flex: 0 1 auto;
+    min-width: 34px;
+    overflow: hidden;
+  }
+}
+/* A short window (200% to 400% zoom, a phone on its side): the bar scrolls away, so the page keeps its room (M-213). */
+@media (max-height: 480px) {
+  html {
+    scroll-padding-block-start: 14px;
+  }
+  .mn-masthead {
+    position: relative;
+  }
+}
 @media (max-width: 350px) {
   .mn-mast-inner {
     padding-inline: 7px;

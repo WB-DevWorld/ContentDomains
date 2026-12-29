@@ -7,7 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { BillingService } from '../dist/billing/billing.service.js';
-import { PromotionService } from '../dist/promotions/promotion.service.js';
+import { GUEST_VIEWS_PER_ADDRESS, PromotionService } from '../dist/promotions/promotion.service.js';
 import { DEFAULT_PROMOTION_SETTINGS } from '../dist/promotions/promotion-settings.js';
 import {
   balance, canAdmit, guaranteedImpressions, issueToken, maxMultiple, parseMoneyMinor, readToken, settle, spendMicros, tokenSecret, upgradeCharge, viewerTag,
@@ -362,6 +362,24 @@ test('the hard cap refuses impressions it cannot fund, and a met guarantee refun
   assert.equal(settled.canExtend, false, 'GHS 12.50 cannot fund one more 2.50 x 6 impression');
   await assert.rejects(promo.extend(payer, campaign.id), /whole budget has been used/);
   await setSettings({ baseImpressionMicros: 15000 });
+});
+
+test('one connection costs a campaign a few signed-out views a day, whatever browser it says it is (M-193)', async () => {
+  const campaign = await activeCampaign(payer, { postId: crownPost, beneficiaryOfferingId: crownOffering });
+  const address = '198.51.100.77';
+  process.env.AUTH_TRUST_CF_CONNECTING_IP = 'true';
+  const see = async (n: number, from = address) => {
+    const context = { ...ctx, address: from, userAgent: `Mozilla/5.0 test ${n}` };
+    const slot = ((await content.searchPublic({ q: 'braids' }, undefined, context)) as any).sponsored.find((one: any) => one.post.id === crownPost);
+    return promo.recordImpression({ accountId: null, context } as any, { token: slot.token, visible: true });
+  };
+  for (let n = 0; n < GUEST_VIEWS_PER_ADDRESS; n++) assert.equal((await see(n)).counted, true);
+  assert.deepEqual(await see(900), { counted: false, reason: 'too_many_from_address' });
+  assert.equal((await see(900, '198.51.100.78')).counted, true, 'someone elsewhere still counts');
+  // Where the visitor's own address is not known, all share one: no limit then.
+  delete process.env.AUTH_TRUST_CF_CONNECTING_IP;
+  assert.equal((await see(901)).counted, true);
+  await sql.query("UPDATE promotion_campaigns SET status='ended' WHERE id=$1", [campaign.id]);
 });
 
 test('at most three sponsored slots, one per post', async () => {

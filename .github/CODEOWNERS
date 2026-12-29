@@ -6,7 +6,7 @@
 # comment plus the owner-approved label), given only on the owner's word. Everything else merges
 # on its own after green checks and an independent AI review ("Reviewed-SHA: <sha>" plus
 # ai-review-passed).
-# An account named here on main can also give both approvals by its comments. Name nobody else, and
+# An account named here on main can give both approvals by its comments, and only it can give the owner's. Name nobody else, and
 # change the name here the same day if the account is renamed.
 #
 # Keep one path per line. A trailing slash means the whole folder.
@@ -56,6 +56,8 @@ scripts/restore-check.sh @wbdevworld
 scripts/recover.sh @wbdevworld
 scripts/recovery-rehearsal.sh @wbdevworld
 scripts/media-copy.sh @wbdevworld
+scripts/media-copy-setup.sh @wbdevworld
+scripts/recovery-practice.sh @wbdevworld
 scripts/signal.sh @wbdevworld
 scripts/outside-check.mjs @wbdevworld
 scripts/add-swap.sh @wbdevworld

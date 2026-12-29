@@ -5,6 +5,7 @@ import Icon from "@/components/Icon";
 import { api, ApiError } from "./api";
 import { signInPath, signupPath } from "./mode";
 import { useSession } from "./session";
+import { listsAreAMembers } from "./member-device";
 import { Loading } from "./Shell";
 import { SignupConsent } from "./legal-links";
 import { bottomCover, money, productPrice, sellerName, storeHref, type Bag, type Catalog, type Product } from "./shop-catalog";
@@ -120,12 +121,12 @@ export function ShopCard({ product, inBag, busy, onAdd, impression, eager = fals
       <span className="shp-card-note">{[badge, few, choices, seller && (redirect ? "On " : product.seller ? "Sold by " : "From ") + seller].filter(Boolean).join(" · ")}</span>
     </div>
     {redirect
-      ? <a className="shp-card-action" href={storeHref(product.id, "shop")} target="_blank" rel="nofollow noopener noreferrer" aria-label={`Buy ${product.title} on ${seller} (opens in a new tab)`}>Buy on {seller} <span aria-hidden="true">↗</span></a>
+      ? <a className="shp-card-action" href={storeHref(product.id, "shop")} target="_blank" rel="nofollow noopener noreferrer" aria-label={`Buy on ${seller}: ${product.title} (opens in a new tab)`}>Buy on {seller} <span aria-hidden="true">↗</span></a>
       : product.stock <= 0 || product.canBuy === false || product.askFirst
-      ? <Link className="shp-card-action is-quiet" href={productPath(product.id)} aria-label={"See " + product.title}>See details</Link>
+      ? <Link className="shp-card-action is-quiet" href={productPath(product.id)} aria-label={"See details: " + product.title}>See details</Link>
       : product.variable
       ? <Link className="shp-card-action" href={productPath(product.id)} aria-label={"Choose options for " + product.title}>Choose options</Link>
-      : <button type="button" className="shp-card-action" disabled={busy || room <= 0} aria-label={room <= 0 ? `All available ${product.title} is in your bag` : `Add ${product.title} to bag${inBag ? `, ${inBag} in your bag` : ""}`} onClick={() => onAdd(product)}>{room <= 0 ? "All in your bag" : inBag ? `Add 1 more · ${inBag} in bag` : "Add to bag"}</button>}
+      : <button type="button" className="shp-card-action" data-repeatable="" disabled={busy || room <= 0} aria-label={(room <= 0 ? "All in your bag" : inBag ? `Add 1 more · ${inBag} in bag` : "Add to bag") + ": " + product.title} onClick={() => onAdd(product)}>{room <= 0 ? "All in your bag" : inBag ? `Add 1 more · ${inBag} in bag` : "Add to bag"}</button>}
     {saves && <SaveProduct product={product} saves={saves} />}
   </article>;
 }
@@ -134,9 +135,10 @@ export function ShopCard({ product, inBag, busy, onAdd, impression, eager = fals
 export function ShopToast({ message, onClose, children }: { message: string; onClose: () => void; children?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [bottom, setBottom] = useState(16);
+  // Measured at each drawing: the bag's own bar can arrive after the message, and would then lie under it (EA-188).
   useEffect(() => { if (!message || !box.current) return;
     const rect = box.current.getBoundingClientRect(), bar = document.querySelector(".shp-buybar")?.getBoundingClientRect();
-    setBottom(Math.max(bottomCover(rect), bar?.height ? window.innerHeight - bar.top : 0) + 12); }, [message]);
+    setBottom(Math.max(bottomCover(rect), bar?.height ? window.innerHeight - bar.top : 0) + 12); });
   return <div className="shp-toast-region" role="status" aria-live="polite">
     {message && <div className="shp-toast" ref={box} style={{ bottom }}><p>{message}</p>{children}<button type="button" aria-label="Close message" onClick={onClose}><Icon name="x" size={18} /></button></div>}
   </div>;
@@ -146,7 +148,9 @@ export function ShopToast({ message, onClose, children }: { message: string; onC
 export function RecentlyViewed({ except }: { except?: string }) {
   const raw = useSyncExternalStore(subscribeShopLocal, seenRaw, none);
   const seen = useMemo(() => parseSeen(raw).filter(item => item.id !== except), [raw, except]);
-  if (!seen.length) return null;
+  const { session } = useSession();
+  // A member's list waits until the page knows that it is them (EA-187); this device may be shared.
+  if (!seen.length || (!session && listsAreAMembers())) return null;
   return <section className="shp-seen" aria-labelledby="shp-seen-title">
     <div className="ms-heading"><h2 id="shp-seen-title">Recently viewed</h2><button type="button" className="ms-linkish" onClick={clearSeen}>Clear</button></div>
     <ul className="shp-rail">{seen.map(item => <li key={item.id}><Link href={productPath(item.id)}><ShopPhoto src={item.image} category="Shop" size={160} /><strong>{item.title}</strong><span>{productPrice(item)}</span></Link></li>)}</ul>
@@ -161,6 +165,11 @@ export function catalogItem(products: Product[], id: string): { product: Product
     if (variation) return { product, variation };
   }
   return null;
+}
+
+/** The number between − and +, said aloud when it changes (M-213). */
+export function BagCount({ title, count }: { title: string; count: number }) {
+  return <span aria-live="polite" aria-atomic="true">{count}<span className="ms-sr"> of {title}</span></span>;
 }
 
 /** A visitor's bag: real prices and stock from the shop now, and one clear step to buy. */
@@ -181,7 +190,7 @@ export function GuestBag({ lines, products, closed, loading }: { lines: GuestLin
             {item && stock < line.quantity && <small className="shp-line-issue">{item.product.askFirst ? <Link href={productPath(line.id)}>Ask the shop about this first</Link> : stock > 0 ? `Only ${stock} left` : "Out of stock"}</small>}
             <button type="button" className="ms-linkish" aria-label={`Remove ${title}${options ? ", " + options : ""}`} onClick={() => setGuestQuantity(line.id, 0)}>Remove</button></span></span>
         <div className="ms-stepper">
-          <button type="button" aria-label={"Remove one " + title} onClick={() => setGuestQuantity(line.id, line.quantity - 1)}>−</button><span>{line.quantity}</span>
+          <button type="button" aria-label={"Remove one " + title} onClick={() => setGuestQuantity(line.id, line.quantity - 1)}>−</button><BagCount title={title} count={line.quantity} />
           <button type="button" disabled={line.quantity >= addable(stock, 0)} aria-label={"Add one " + title} onClick={() => setGuestQuantity(line.id, line.quantity + 1)}>+</button>
         </div>
         <strong>{item ? money(priceAt(item.variation ?? item.product, line.quantity) * line.quantity) : "–"}</strong>
@@ -196,6 +205,6 @@ export function GuestBag({ lines, products, closed, loading }: { lines: GuestLin
     </div>
   </>;
 }
-export function EmptyBag() {
-  return <div className="shp-empty"><Icon name="bag" size={30} /><h2>Your bag is empty</h2><p>Add something from the shelf and it waits for you here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>;
+export function EmptyBag({ orders = false }: { /** They have ordered before, perhaps a moment ago. */ orders?: boolean }) {
+  return <div className="shp-empty"><Icon name="bag" size={30} /><h2>Your bag is empty</h2><p>Add something from the shelf and it waits for you here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link>{orders && <Link className="shp-quiet" href="/shop/orders/">See your orders</Link>}</div>;
 }

@@ -14,41 +14,39 @@ These are gaps in evidence. The code may be right.
 | TD-02 | A plan paid through Medusa | Plans cannot open that way before it passes | M-150 | Now |
 | TD-03 | Manual Mobile Money, including a rejected payment and a large screenshot through the web server | A size limit could refuse real proof | M-151 | Now |
 | TD-04 | Bookings, ads, surveys and data plans used by a signed-in person | They were tested by code only | EA-039, M-132 to M-135 | Before each is promoted |
-| TD-05 | A real waitlist email from request to arrival, and mail after the library upgrade ([PR 245](https://github.com/WB-DevWorld/ContentDomains/pull/245)) | Invitations depend on it | M-104 | Now |
+| TD-05 | A real waitlist email from request to arrival, and mail after the library upgrade ([PR 245](https://github.com/WB-DevWorld/ContentDomains/pull/245)) | Invitations depend on it. Admin › Invites › “Send me a test email” is the way to try it (M-212); still to be seen in a real inbox | M-104, M-212 | Now |
 | TD-06 | A real suspension arriving from AccessLobby | Safety | [PR 262](https://github.com/WB-DevWorld/ContentDomains/pull/262) | Now |
-| TD-07 | A first-time person, a cheap phone, a screen reader, 200% text | The standard asks for it | EA-029, EA-030, EA-045, EA-047 | Now |
+| TD-07 | A first-time person, a cheap phone, a [screen reader](../quality/SCREEN-READER-SESSION.md). (200% text and keyboard: done on a local copy, 28 December, M-213) | The standard asks for it | EA-029, EA-030, EA-045, EA-047 | Now |
 | TD-08 | Capacity on the real server | Figures are from a local copy | M-116 | Before opening sign-up |
 
 ## Delivery and running
 
 | ID | Issue | Effect | Suggested fix | When |
 | --- | --- | --- | --- | --- |
-| TD-10 | Five browser journeys run on every pull request (M-176), at phone width only. None runs on staging after a release, and none buys in the shop | A fault in the real sign-in, storage or payment service still waits for a person | The same journeys after each staging release, once TD-11 is solved; add wider screens and a shop order | Next |
-| TD-11 | No automation identity on staging | Signed-in checks wait for the owner | Ask AccessLobby for a staging-only one | Now |
-| TD-13 | Alerts and an outside check are built (M-172), but nobody is named to hear them, and production's own copies of the scripts must be installed again (staging's were on 26 December) | Failures are still found by chance until then | Name the people in Admin › Alerts, send a test, install the scripts ([steps](../OPERATIONS.md#logs-request-ids-and-alerts)) | Now |
+| TD-10 | 22 browser journeys run on every pull request (M-176, M-196), at phone width only, and in Safari's engine when a journey changes. None runs on staging after a release | A fault in the real sign-in, storage or payment service still waits for a person | The same journeys after each staging release, once TD-11 is solved; add wider screens | Next |
+| TD-11 | No automation identity on staging | Signed-in checks wait for the owner | The check is built and off (M-197). Set it up as in [operations](../OPERATIONS.md#signed-in-check-of-staging-m-197): the owner makes the two accounts | Now |
+| TD-13 | Alerts are built (M-172) and the server scripts report since 26 and 27 December. Until people are named, the admins are told by email if the server can send it. No real alert has been seen to arrive yet | An alert that does not arrive helps nobody | Name the people in Admin › Alerts on both sites and send a test ([steps](../OPERATIONS.md#logs-request-ids-and-alerts)) | Now |
 | TD-14 | Staging builds from source; production uses finished images | Staging does not prove the exact production package | Release the same image to both | Later |
-| TD-15 | Migrations are not checked for long locks | A large table could block members | A check in CI, and a rehearsal on production-sized data | Later |
 | TD-16 | Staging's backups are kept only on that server | Loss of the server loses them. Production's are copied elsewhere | Copy off the server, or accept in writing that staging can be lost | Later |
 | TD-17 | The status page and decision log are about 630 KB, with 109 rows still "In review" | Slow starts, wrong statements, conflicts | [R-05](RECOMMENDATIONS.md#r-05) | After the release |
 | TD-70 | The second copy of uploaded originals is built (M-172) but not switched on | A lost bucket loses every original | The owner chooses a second store; then its bucket and key go into the settings ([steps](../STORAGE.md#the-second-copy-of-members-files)) | Before opening sign-up |
 | TD-72 | The public code has no licence file | Nobody else may reuse it, which may not be what is meant | The owner decides; say it in the README | Later |
-| TD-73 | Recovery is written and practised with made-up data (17 seconds, M-172), but not with a real backup on a real empty server | The first real time still holds surprises: server, images, DNS, sign-in | One practice with the owner's keys ([plan](../knowledge/INCIDENT_AND_RECOVERY.md)) | Before opening sign-up |
+| TD-73 | Recovery is written and practised with made-up data (17 seconds, M-172), but not with a real backup on a real empty server | The first real time still holds surprises: server, images, DNS, sign-in | One command does the practice; it needs a rented server for an hour and the owner's backup key and password ([steps](../knowledge/INCIDENT_AND_RECOVERY.md#practise-with-a-real-backup)) | Before opening sign-up |
 | TD-75 | `DATABASE_POOL_MAX` is in the settings template and read by `apps/api/src/database.ts`, but no Compose file hands it to the containers (read in the code, 25 December; found with [lessons from Medusa and POII](FROM_OTHER_TEAMS.md)) | Setting it on a server does nothing; the default of 20 stays | Pass it on in `ops/compose.yml` (owner path), and let a check fail when a setting reaches no server | Before somebody relies on it |
 | TD-76 | The browser journeys of [PR 316](https://github.com/WB-DevWorld/ContentDomains/pull/316) run in Chromium only | A fault that only iPhones show would pass. DonLoft found two such faults | Run the same journeys in WebKit too, at least once a day | The journeys are on `main` since 25 December |
 | TD-77 | The API's tests are run with `--experimental-strip-types`, and `apps/api/tsconfig.json` leaves them out, so nothing checks their types (tried on 25 December: the type check does not pass with them included, mostly because the built files have no type descriptions) | A test can use a function wrongly and still pass | Produce the type descriptions, then check the tests in CI | Later |
-| TD-80 | The check from outside depends on GitHub's schedule, which ran it once in its first 12 hours instead of about 24 times (seen on 26 December) | When a whole server is down, nobody may be told for hours: Matlao's own alerts stop with it | Let a monitor on another server read `/api/health/ready` and `/api/health/watch` every minute. The owner's monitoring can do it; it needs the owner's yes | Now |
+| TD-80 | The check from outside depends on GitHub's schedule, which ran it 10 times in 56 hours instead of about 110 (28 December). matlao.com and staging now look at each other every minute instead (M-172 addendum) | If both servers, or Cloudflare, are down at once, nobody is told for hours | See the first look work on both sites after the release. A monitor on a third server is optional and needs the owner's yes | Later |
 
 ## Shop and money
 
 | ID | Issue | Effect | Suggested fix | When |
 | --- | --- | --- | --- | --- |
-| TD-22 | The server does not compare the price shown with the price charged when a sponsorship is booked, and cannot recognise a repeated request | Wrong or double charge from credit | Expected price and request key (EA-078) | Before real charging |
-| TD-24 | Who bears refunds of split payments is not confirmed by the provider | Possible loss on each refund | Written answer from the provider | Before bookings with money |
+| TD-24 | Whose balance a refund of a split payment comes from is not confirmed by the provider. Matlao assumes its own, so a seller owes back their share of every refunded booking (M-211 addendum) | If Paystack takes it from the seller itself, they would pay twice until the switch in Admin › Bookings is turned off | Written answer from the provider | Before bookings with money |
 | TD-25 | The shop reads at most 1,000 products from each Medusa store | Later products would not appear | Paging and search at the source (`apps/api/src/shop/medusa.ts`) | Before a large catalogue |
 | TD-26 | Same-day delivery can be chosen after closing time | A promise that cannot be kept | Medusa says when an option is closed (EA-093) | Now |
 | TD-27 | Hiding a product waits for every connected store | Slow staff action | Hide first, refresh afterwards | Later |
 | TD-28 | Cards do not renew by themselves. Extra seats can be bought but are switched off ([PR 282](https://github.com/WB-DevWorld/ContentDomains/pull/282)) | Members must act each month | Build after plans are proven | Later |
-| TD-74 | While payments are switched off (`MATLAO_BILLING_MODE` empty), a booking that was already paid can be marked expired, and the worker does not look at it again when payments come back. A repeated message from Paystack, the payer's return page or a staff recheck through the API (`check_payment`, no button yet) can still recover it. Payments sellers owe Matlao have the same fault (`booking.service.ts`, read in the code, not tried) | Someone paid and has no booking | Treat "not connected" as "try later", with a test | Before bookings take real money |
+| TD-83 | Deleting an account closes its unpaid bookings, and a seller's unpaid payment to Matlao, without asking Paystack first (`content/account-data.ts`, read in the code, 28 December) | A payment made moments before could be missed; Paystack's own message can still recover a booking or a seller's payment | Ask Paystack before closing | Before bookings take real money |
 
 ## Product and content
 
@@ -75,8 +73,7 @@ These are gaps in evidence. The code may be right.
 | ID | Issue | Effect | Suggested fix | When |
 | --- | --- | --- | --- | --- |
 | TD-50 | Git history still holds operational details removed from current files (M-141) | Public knowledge | Treat them as public; change what depends on them being secret | Now |
-| TD-51 | New tables must be added by hand to account deletion and download | Missed data | A test that lists every such table (L-16) | Now |
-| TD-53 | Built (M-177): the text of deleted accounts, posts, comments, collections and files is erased, also for earlier deletions. Left: names and emails inside `audit_events`, which the app may not change by design | Staff audit records can hold a name or email | A lawyer says how long audit records are needed | After legal advice |
+| TD-53 | Built (M-177, and M-203 for wallet money given up before a restored backup; that switch is off until the owner has legal advice): the text of deleted accounts, posts, comments, collections and files is erased, also for earlier deletions. Left: names and emails inside `audit_events`, which the app may not change by design | Staff audit records can hold a name or email | A lawyer says how long audit records are needed | After legal advice |
 | TD-52 | No rule for how long original uploads are kept, and the storage clean-up for downgraded plans only records | Cost and privacy | The owner's rule, then a job with a dry run | Later |
 
 ## Conflicts found in the notes
@@ -93,6 +90,10 @@ These are gaps in evidence. The code may be right.
 
 | ID | Fixed by |
 | --- | --- |
+| TD-15, migrations were not checked for long locks | In source on 28 December (M-194): a check with the tests, and a short wait for a table in use. A rehearsal on a restored copy stays a step of each production release ([database](../DATABASE.md#how-it-is-tested)) |
+| TD-51, new tables had to be remembered for the download | In source on 28 December (M-193): a test lists every table that names an account. Deleted text has its own test since M-177 |
+| TD-22, a sponsorship was charged at a price that was not compared with the one shown, and a repeated request could pay twice | In source on 28 December (M-211): the booking carries the stamp of the price that was shown. Not yet on staging. Paying for several promoted posts at once still has no request key (EA-078) |
+| TD-74, a paid booking could be marked expired while payments were switched off | In source on 28 December (M-211), with a test for bookings and for what sellers owe Matlao. Not yet tried with the real Paystack |
 | TD-81, a started sign-in ended after 10 minutes, while AccessLobby's confirmation link works for 30 | In source on 26 December (M-188): 45 minutes for signing in and joining. Not yet tried on staging with a real email |
 | TD-82, "12,50" typed as a price was saved as GHS 1,250 | In source on 26 December (M-188): refused beside the field |
 | TD-12, GitHub did not enforce the merge rules | 26 December: the ruleset is on, seen with [PR 342](https://github.com/WB-DevWorld/ContentDomains/pull/342) ([delivery](../DELIVERY.md#switching-it-on)) |

@@ -1,6 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { onlyLooks } from './whatsapp.js';
 import { loadWalletSettings, walletBalance, walletCredit, walletDebit } from '../wallet/wallet-ledger.js';
+import { promisedDay } from '../shop/promised-day.js';
 import { DELETED_NAME, eraseAccountText } from './erase-text.js';
 
 /** The wallet balance, or null before migration 0059 (M-100). */
@@ -22,7 +23,7 @@ import { holdHandle } from './handle-holds.js';
 export const DELETION_GRACE_DAYS = 30;
 export { DELETED_NAME };
 export const EXPORT_NOTE = 'Everything you added to Matlao. Photos, videos and recordings are listed here; open them in your library to save copies. '
-  + 'Your shop orders and the Promote campaigns you paid for are included with their amounts, stages and dates; membership payments are on the receipts WooCommerce sent you. '
+  + 'Your shop orders and the Promote campaigns you paid for are included with their amounts, stages and dates. Your plan, its invoices and your wallet top-ups are under membership and walletTopUps. '
   + 'Campaign money is in minor units (pesewas for GHS) and charges in millionths of the currency. '
   + 'Shop views, impressions and clicks are used only as counts in Matlao\'s reports, so they are not part of this download; deleting your account removes their link to you. '
   + 'The post and profile views and searches Matlao measured while you were signed in are under measuredActivity; they are kept 5 years and 3 months. '
@@ -62,7 +63,10 @@ export class AccountDataService {
     const q = async <T extends object>(sql: string) => (await this.db.query<T>(sql, [id])).rows;
     const [profile] = await q<Record<string, unknown>>(
       `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,asks_open AS "asksOpen",whatsapp_number AS "whatsappNumber",created_at AS "createdAt" FROM accounts WHERE id=$1`);
-    if (profile && await onlyLooks(this.db, account)) delete profile.whatsappNumber;
+    const looksOnly = await onlyLooks(this.db, account);
+    if (profile && looksOnly) delete profile.whatsappNumber;
+    // M-216: the people this account invited on WhatsApp, as its owner typed them.
+    const contacts = looksOnly ? [] : await q(`SELECT name,whatsapp_number AS "whatsappNumber",created_at AS "savedAt",last_invited_at AS "lastInvitedAt" FROM account_contacts WHERE account_id=$1 ORDER BY created_at`);
     const collections = await q(`SELECT id,name,visibility,created_at AS "createdAt" FROM collections WHERE account_id=$1 AND deleted_at IS NULL ORDER BY created_at`);
     const posts = await q(`SELECT p.id,p.status,p.caption,p.private_context AS "privateContext",p.narration_visibility AS "narrationVisibility",
         p.narration_transcript AS "narrationTranscript",p.article,p.hashtags,p.visibility,c.name AS collection,pl.name AS place,
@@ -97,10 +101,11 @@ export class AccountDataService {
     // M-079: the member's shop orders and the campaigns they paid for. Payment links, order
     // keys and internal WooCommerce addresses are left out; the WooCommerce order number is
     // the one on the member's receipt.
-    const shopOrders = await q(`SELECT id,stage,method,country,area,delivery_address AS "deliveryAddress",contact_phone AS "contactPhone",contact_whatsapp AS "contactWhatsapp",delivery_option_name AS "deliveryOption",payment_method AS "paymentMethod",momo_submitted_at AS "momoProofSentAt",ready_at AS "readyAt",delivered_at AS "deliveredAt",refunded_total::float8 AS "refunded",lines,goods_total::float8 AS "goodsTotal",delivery_quote::float8 AS "deliveryQuote",
+    const shopOrders = (await q(`SELECT id,stage,method,country,area,delivery_address AS "deliveryAddress",contact_phone AS "contactPhone",contact_whatsapp AS "contactWhatsapp",delivery_option_name AS "deliveryOption",payment_method AS "paymentMethod",momo_submitted_at AS "momoProofSentAt",ready_at AS "readyAt",delivered_at AS "deliveredAt",refunded_total::float8 AS "refunded",lines,goods_total::float8 AS "goodsTotal",delivery_quote::float8 AS "deliveryQuote",
         refund_amount::float8 AS "refundAmount",currency,simulated,goods_woo_order_id::text AS "wooOrderNumber",goods_paid_at AS "goodsPaidAt",
-        delivery_paid_at AS "deliveryPaidAt",note,created_at AS "createdAt",updated_at AS "updatedAt"
-      FROM shop_orders WHERE account_id=$1 ORDER BY created_at`);
+        delivery_paid_at AS "deliveryPaidAt",note,created_at AS "createdAt",updated_at AS "updatedAt",delivery_option,delivery_terms
+      FROM shop_orders WHERE account_id=$1 ORDER BY created_at`)).map(({ delivery_option, delivery_terms, ...order }: any) => ({
+      ...order, promisedDay: promisedDay({ delivery_option, delivery_terms, delivery_quote: order.deliveryQuote, goods_paid_at: order.goodsPaidAt, created_at: order.createdAt }) }));
     const campaigns = await q(`SELECT c.id,c.post_id AS "postId",(c.creator_account_id=c.payer_account_id) AS "ownPost",c.status,c.country,pl.name AS place,
         o.name AS "promotedOffering",c.currency,c.budget_minor::float8 AS "budgetMinor",c.guaranteed_impressions AS "guaranteedImpressions",
         c.delivery_days AS "deliveryDays",c.simulated,c.created_at AS "createdAt",c.paid_at AS "paidAt",c.starts_at AS "startsAt",c.ends_at AS "endsAt",
@@ -131,8 +136,8 @@ export class AccountDataService {
     const productRequests = await q(`SELECT title,details,quantity,for_business AS "forBusiness",area,needed_by AS "neededBy",status,answer,created_at AS "askedAt" FROM shop_requests
       WHERE account_id=$1 ORDER BY created_at`);
     // M-146: reviews this account wrote, of members' offers and of shop products.
-    const reviews = await q(`SELECT 'offer' AS about,o.name AS name,r.rating,r.body,r.status,r.created_at AS "createdAt",r.edited_at AS "editedAt" FROM offering_reviews r JOIN content_offerings o ON o.id=r.offering_id WHERE r.reviewer_account_id=$1
-      UNION ALL SELECT 'shop product',product_title,rating,body,status,created_at,edited_at FROM shop_product_reviews WHERE reviewer_account_id=$1 ORDER BY "createdAt"`);
+    const reviews = await q(`SELECT 'offer' AS about,o.name AS name,r.rating,r.body,r.status,r.created_at AS "createdAt",r.edited_at AS "editedAt",r.lasted,r.lasted_days AS "lastedAfterDays" FROM offering_reviews r JOIN content_offerings o ON o.id=r.offering_id WHERE r.reviewer_account_id=$1
+      UNION ALL SELECT 'shop product',product_title,rating,body,status,created_at,edited_at,NULL,NULL FROM shop_product_reviews WHERE reviewer_account_id=$1 ORDER BY "createdAt"`);
     // M-137: messages this account sent to Matlao and the answers.
     const contactMessages = await q(`SELECT reference,topic,message,link,status,reply,created_at AS "sentAt",handled_at AS "answeredAt" FROM contact_messages
       WHERE account_id=$1 ORDER BY created_at`);
@@ -145,6 +150,10 @@ export class AccountDataService {
         matlao_fee_minor::float8 AS "matlaoFeeMinor",matlao_due_minor::float8 AS "matlaoDueMinor",fee_reason AS "feeReason",simulated,paid_at AS "paidAt",
         refund_status AS "refundStatus",cancel_reason AS "cancelReason",created_at AS "createdAt"
       FROM bookings WHERE seller_account_id=$1 AND paid_at IS NOT NULL AND payment_status<>'time_taken' ORDER BY created_at`);
+    // M-200: times suggested for those bookings, by either side.
+    const bookingMoves = await q(`SELECT m.booking_id AS "bookingId",CASE WHEN (m.asked_by='client')=(b.client_account_id=$1) THEN 'you' ELSE 'the other side' END AS "suggestedBy",
+        m.from_starts_at AS "from",m.starts_at AS "to",m.status,m.created_at AS "suggestedAt",m.answered_at AS "answeredAt"
+      FROM booking_moves m JOIN bookings b ON b.id=m.booking_id WHERE b.client_account_id=$1 OR b.seller_account_id=$1 ORDER BY m.created_at`);
     const [bookingPayout] = await q(`SELECT business_name AS "businessName",settlement_kind AS "settlementKind",bank_name AS "bankName",account_last4 AS "accountLast4",
         mode,created_at AS "createdAt",updated_at AS "updatedAt" FROM booking_payouts WHERE account_id=$1`);
     const [bookingTeam] = await q(`SELECT people,updated_at AS "updatedAt" FROM booking_teams WHERE account_id=$1`);
@@ -169,6 +178,33 @@ export class AccountDataService {
     // M-146: this person's sign-ins to Matlao that are still kept; old ones are deleted about a day after they run out.
     const signIns = await q(`SELECT s.device,s.created_at AS "signedInAt",s.last_verified_at AS "lastUsedAt",s.revoked_at AS "endedAt"
       FROM auth_sessions s JOIN identities i ON i.id=s.identity_id WHERE i.account_id=$1 ORDER BY s.created_at`);
+    // M-193: the rest of what a member wrote, chose or paid for. A test names every table with an
+    // account in it, so a new one is either here or left out for a stated reason.
+    const [draft] = await q(`SELECT caption,private_context AS "privateContext",narration_visibility AS "narrationVisibility",details,updated_at AS "updatedAt" FROM post_drafts WHERE account_id=$1`);
+    const [subscription] = await q(`SELECT plan,billing_interval AS "interval",status,paid_through AS "paidThrough",scheduled_plan AS "nextPlan",scheduled_interval AS "nextInterval",created_at AS "since"
+      FROM account_subscriptions WHERE account_id=$1`);
+    const planInvoices = await q(`SELECT id,kind,plan,billing_interval AS "interval",amount::float8 AS amount,currency,period_start AS "periodStart",period_end AS "periodEnd",status,payment_method AS "paymentMethod",
+        provider,simulated,created_at AS "createdAt",paid_at AS "paidAt" FROM billing_invoices WHERE account_id=$1 ORDER BY created_at`);
+    const extraSeats = await q(`SELECT seats,months,total_minor::float8 AS "totalMinor",currency,simulated,starts_at AS "startsAt",ends_at AS "endsAt",created_at AS "createdAt" FROM extra_team_seats WHERE account_id=$1 ORDER BY created_at`);
+    const [pilotOffer] = await q(`SELECT plan,months,granted_through AS "grantedThrough",claimed_at AS "claimedAt" FROM business_pilot_claims WHERE account_id=$1`);
+    const walletTopUps = await q(`SELECT amount_minor::float8 AS "amountMinor",currency,status,simulated,payment_method AS "paymentMethod",terms_accepted_at AS "termsAcceptedAt",created_at AS "createdAt",paid_at AS "paidAt"
+      FROM wallet_topups WHERE account_id=$1 ORDER BY created_at`);
+    const promotionPayments = await q(`SELECT campaigns,total_minor::float8 AS "totalMinor",currency,method,status,simulated,created_at AS "createdAt",paid_at AS "paidAt" FROM promotion_bundles WHERE payer_account_id=$1 ORDER BY created_at`);
+    const storeCharges = await q(`SELECT store_key AS "store",kind,amount_minor::float8 AS "amountMinor",currency,status,simulated,created_at AS "createdAt",settled_at AS "settledAt" FROM shop_store_charges WHERE account_id=$1 ORDER BY created_at`);
+    const bag = await q(`SELECT product_id AS "productId",quantity,updated_at AS "updatedAt" FROM shop_bag_items WHERE account_id=$1 ORDER BY updated_at`);
+    const conversations = await q(`SELECT id,CASE WHEN sender_account_id=$1 THEN 'you asked' ELSE 'you were asked' END AS side,offering_snapshot->>'name' AS about,status,created_at AS "startedAt"
+      FROM enquiries WHERE sender_account_id=$1 OR recipient_account_id=$1 ORDER BY created_at`);
+    const servicesOnPosts = await q(`SELECT a.post_id AS "postId",o.name AS service,a.relevance_note AS "note",a.status,a.created_at AS "createdAt" FROM post_attachments a JOIN content_offerings o ON o.id=a.offering_id
+      WHERE a.provider_account_id=$1 ORDER BY a.created_at`);
+    // Who this account chose to share something with; what others share with it is theirs.
+    const sharedWith = await q(`SELECT 'post' AS kind,s.post_id AS "itemId",a.display_name AS "displayName",s.added_at AS "since" FROM post_shares s JOIN posts p ON p.id=s.post_id JOIN accounts a ON a.id=s.account_id WHERE p.account_id=$1
+      UNION ALL SELECT 'collection',s.collection_id,a.display_name,s.added_at FROM collection_shares s JOIN collections c ON c.id=s.collection_id JOIN accounts a ON a.id=s.account_id WHERE c.account_id=$1
+      UNION ALL SELECT 'file',s.asset_id,a.display_name,s.added_at FROM media_shares s JOIN media_assets m ON m.id=s.asset_id JOIN accounts a ON a.id=s.account_id WHERE m.account_id=$1 ORDER BY 4`);
+    const placesSuggested = await q(`SELECT name,parent_name AS "parentName",country_code AS country,status,pin_latitude AS latitude,pin_longitude AS longitude,created_at AS "createdAt" FROM place_requests WHERE account_id=$1 ORDER BY created_at`);
+    const [notificationSettings] = await q<{ value: unknown }>(`SELECT value FROM notification_settings WHERE account_id=$1`);
+    const devicesNotified = await q(`SELECT created_at AS "since",last_sent_at AS "lastSentAt" FROM push_subscriptions WHERE account_id=$1 ORDER BY created_at`);
+    const featured = await q(`SELECT post_id AS "postId",starts_at AS "startsAt",ends_at AS "endsAt",ended_at AS "endedAt" FROM featured_members WHERE account_id=$1 ORDER BY starts_at`);
+    const [inviteLink] = await q<{ key: string }>(`SELECT key FROM referral_keys WHERE account_id=$1`);
     // Only a count of the people this account brought in: who they are is their own data.
     const [invited] = await q<{ count: number }>(`SELECT count(*)::int AS count FROM signup_sources WHERE referrer_account_id=$1`);
     return {
@@ -182,7 +218,9 @@ export class AccountDataService {
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, contentDecisions, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
       signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, productRequests, reviews, signIns,
-      bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, payout: bookingPayout ?? null, team: bookingTeam ?? null, clientsAtOnce: bookingCapacity, hours: bookingHours ?? null, daysOff: bookingDaysOff, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
+      bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, timeChanges: bookingMoves, payout: bookingPayout ?? null, team: bookingTeam ?? null, clientsAtOnce: bookingCapacity, hours: bookingHours ?? null, daysOff: bookingDaysOff, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
+      draft: draft ?? null, membership: { subscription: subscription ?? null, invoices: planInvoices, extraSeats, pilotOffer: pilotOffer ?? null }, walletTopUps, promotionPayments, storeCharges,
+      bag, conversations, servicesOnPosts, sharedWith, placesSuggested, notificationSettings: notificationSettings?.value ?? null, devicesNotified, featured, inviteLinkKey: inviteLink?.key ?? null, contacts,
       adSponsorships, intelligence: { subscription: intelSubscription ?? null, invoices: intelInvoices },
     };
   }
@@ -293,11 +331,11 @@ export type StoredKey = { Key: string; VersionId?: string };
  *
  * `again` names one account that was already deleted once, before the database was put back from
  * an older backup (M-166). Its wallet was empty then, so what the old copy shows does not stop it.
- * If the member had given up what was left (M-177), that booking is lost with the newer database:
- * settle this before `giveUpToDelete` is switched on.
+ * If the member had given up what was left (M-177), that booking was lost with the newer database, so
+ * what this copy holds is booked out again (M-203), whatever the setting says now: it already happened.
  */
-export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5, again?: string) {
-  const due = again ? [{ account_id: again }] : (await db.query<{ account_id: string }>(
+export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClient) => Promise<T>): Promise<T>; query: SqlClient['query'] }, limit = 5, again?: { accountId: string; gaveUpCredit: boolean }) {
+  const due = again ? [{ account_id: again.accountId }] : (await db.query<{ account_id: string }>(
     'SELECT account_id FROM account_deletions WHERE cancelled_at IS NULL AND completed_at IS NULL AND due_at<=now() ORDER BY due_at LIMIT $1', [limit])).rows;
   const done: { accountId: string; keys: StoredKey[] }[] = [];
   for (const { account_id: id } of due) {
@@ -309,9 +347,9 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       await client.query('SELECT 1 FROM booking_payouts WHERE account_id=$1 FOR UPDATE', [id]);
       // M-100: money arrived in the wallet after the request (for example a campaign credit).
       // The account is deactivated instead of deleted, and the member is told why.
-      const held = again ? null : await walletHeld(client, id);
+      const held = again && !again.gaveUpCredit ? null : await walletHeld(client, id);
       // Only while Matlao still allows it: if it was switched off meanwhile, the money stays and so does the account.
-      const givesUp = still.rows[0]!.gives_up_credit && (await loadWalletSettings(client)).settings.giveUpToDelete;
+      const givesUp = again?.gaveUpCredit || still.rows[0]!.gives_up_credit && (await loadWalletSettings(client)).settings.giveUpToDelete;
       if (held && held.balanceMinor > 0 && givesUp) {
         await walletDebit(client, { accountId: id, kind: 'forfeit', amountMinor: held.balanceMinor, currency: held.currency, referenceType: 'account_deletion', referenceId: still.rows[0]!.id, note: 'Given up with the account' });
       } else if (held && held.balanceMinor > 0) {

@@ -138,6 +138,51 @@ test('an account deleted after the backup is deleted again, even if its old wall
   }
 });
 
+test('money a member gave up stays given up after an older backup is put back (M-203)', async () => {
+  const db = await backup({ pg: base }), { store, objects } = storage();
+  const data = new AccountDataService(db), leaving = await person(db, 'Gave it up'), waiting = await person(db, 'Still has 30 days'), kept = await person(db, 'Had none');
+  const allow = (copy: any, on: boolean) => copy.query("UPDATE commercial_settings SET value=jsonb_set(value,'{giveUpToDelete}',to_jsonb($1::boolean)) WHERE key='wallet'", [on]);
+  const credit = (copy: any, who: Person, minor: number) => copy.query("INSERT INTO wallet_entries(id,account_id,kind,amount_minor,currency,reference_type,reference_id,simulated,note) VALUES($1,$2,'top_up',$3,'GHS','test',$4,false,'')", [randomUUID(), who.accountId, minor, randomUUID()]);
+  const left = async (copy: any, who: Person) => Number((await copy.query('SELECT coalesce(sum(amount_minor),0) AS n FROM wallet_entries WHERE account_id=$1', [who.accountId])).rows[0].n);
+  await allow(db, true);
+  for (const who of [leaving, waiting]) await credit(db, who, 2500);
+  await new RemovalKeeper(db, store).tick();
+  const beforeRequest = await backup(db);
+  await data.requestDeletion(leaving, { confirm: 'DELETE', giveUpCredit: true });
+  await data.requestDeletion(waiting, { confirm: 'DELETE', giveUpCredit: true });
+  await data.requestDeletion(kept, { confirm: 'DELETE' });
+  await makeDue(db, leaving);
+  await makeDue(db, kept);
+  await new RemovalKeeper(db, store).tick();
+  const beforeDeletion = await backup(db);
+  assert.equal((await purgeDueAccounts(db)).length, 2);
+  await new RemovalKeeper(db, store).tick();
+  assert.ok([...objects.values()].join('').includes('"givesUpCredit":true'));
+  // By field, not by looking for the digits: ids and times hold any four digits now and then.
+  const notes = [...objects.values()].flatMap(text => JSON.parse(text).removals).filter((item: any) => item.kind === 'account_deletion');
+  assert.ok(notes.length > 0);
+  for (const note of notes) assert.deepEqual(Object.keys(note.detail).filter(key => !['requestedAt', 'dueAt'].includes(key)), note.subject === kept.accountId ? [] : ['givesUpCredit'], 'the files never say how much');
+
+  for (const copy of [beforeRequest, beforeDeletion]) {
+    // It already happened, so the setting of today does not bring the money back.
+    await allow(copy, false);
+    await credit(copy, kept, 700);
+    await new RemovalKeeper(copy, store).tick();
+    assert.equal((await copy.query('SELECT display_name FROM accounts WHERE id=$1', [leaving.accountId])).rows[0].display_name, DELETED_NAME);
+    assert.equal(await left(copy, leaving), 0);
+    assert.equal((await copy.query("SELECT count(*)::int AS n FROM wallet_entries WHERE account_id=$1 AND kind='forfeit' AND amount_minor=-2500", [leaving.accountId])).rows[0].n, 1);
+    // Nobody agreed to this one: the account goes as before, and nothing is booked in the member's name.
+    assert.equal(await left(copy, kept), 700);
+    // A request that still runs keeps what the member agreed to, with the money untouched until its day.
+    assert.equal((await new AccountDataService(copy).deletion(waiting))!.givesUpCredit, true);
+    assert.equal(await left(copy, waiting), 2500);
+    await allow(copy, true);
+    await makeDue(copy, waiting);
+    assert.equal((await purgeDueAccounts(copy)).length, 1);
+    assert.equal(await left(copy, waiting), 0);
+  }
+});
+
 test('a member who kept their account does not lose it to an older backup (M-166)', async () => {
   const db = await backup({ pg: base }), { store } = storage();
   const data = new AccountDataService(db), member = await person(db, 'Changed my mind');

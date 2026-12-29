@@ -4,15 +4,25 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 
 | Journey | What must work |
 | --- | --- |
-| [find](find.spec.ts) | A guest searches for a style and a place, sees the service and the look, and opens the maker's profile. A post also stays when an extra part of its page does not load, and a missing part can be loaded again. An old link opens at its readable address, also for a visitor who comes back |
+| [find](find.spec.ts) | A guest searches for a style and a place, sees the service and the look, and opens the maker's profile. A post also stays when an extra part of its page does not load, and a missing part can be loaded again. An old link opens at its readable address, also for a visitor who comes back. Words typed before the page is ready are kept |
 | [ask](ask.spec.ts) | A member asks about a look, the maker answers in Activity, the member reads the answer |
 | [post](post.spec.ts) | A new maker uploads a photo and a voice note, publishes, and a guest can see it |
-| [book](book.spec.ts) | A client books and pays, a second client is refused the same time, the maker confirms and completes the visit |
+| [book](book.spec.ts) | A client books and pays, a second client is refused the same time, the maker confirms, both agree on a later time, the visit is completed, the client reviews it and two weeks later says how it lasted. A maker who declines a paid booking reads first that their share of the refund will be owed to Matlao, and then owes it |
+| [page](page.spec.ts) | A maker copies the link to their page; a client without an account sees the look, price and free times, signs in, books one of them and counts as the maker's own client; that time is then gone from the page |
 | [remove](remove.spec.ts) | A maker deletes a wrong upload while making a post, and an older file from the library after entering the password; a password entered for something else deletes nothing |
 | [recording](recording.spec.ts) | A maker deletes a recording made in the app, and the recorder starts afresh |
-| [pack](pack.spec.ts) | The shop's staff start from the menu, send one order, pack and hand over the next, and find the list as they left it. Two people who press for the same order tell the member once |
+| [pack](pack.spec.ts) | The shop's staff start from the menu, send one order, pack and hand over the next, and find the list as they left it. Staff and the buyer read the day the order was promised for. Two people who press for the same order tell the member once |
+| [answer](answer.spec.ts) | Two members write to Matlao. Staff see it on the Overview, find the safety message above the one from a higher plan, and answer it. Shop staff answer a message about an order and see no other message |
+| [buy](buy.spec.ts) | A member puts two of a product in the bag, chooses pickup and pays once; staff hand it over and the member's order says so |
+| [seller](seller.spec.ts) | A maker sets hours and a day off and nobody can book outside them; a decline gives the fee back and a client's own cancellation does not; staff decide a no-show; of eight clients pressing at once, one gets the time |
+| [staff](staff.spec.ts) | An old plan request is not approved over what the member paid for since; a price with a comma is refused beside its box |
+| [link](link.spec.ts) | A look inside a collection shared by link opens for the person who has the link |
 | [delete](delete.spec.ts) | A maker deletes a look, then the account, and nothing public is left |
+| [access](access.spec.ts) | Pages of a guest, a member and a maker have no fault that axe can find (WCAG 2.2 A and AA) and fit at 200% and 400% zoom and with 200% text; the keyboard keeps its place after a press, also when the answer is slow, a question opens or a link leads on; tabs and plans answer the arrow keys |
 | [plan](plan.spec.ts) | A member looks at a plan change and leaves it, upgrades, steps down and cancels; a change that moved while they were reading is refused and shown again |
+| [checkout](checkout.spec.ts) | A visitor's bag goes into the account they sign in to; a typed delivery address survives a refresh until the order is placed; after a sign-in ends, the same member finds their things again and another member finds nothing; what a guest picks while the page still asks who they are stays theirs. "Add to bag" adds to what another device put there, and an order whose answer was lost is found. In the first part the delivery choices and the placed order are stand-in answers, because a connected shop needs Medusa |
+| [sponsor](sponsor.spec.ts) | A business books a page at the price it saw; a price that went up is refused and shown again, and a lost answer or a repeated request pays once |
+| [invite](invite.spec.ts) | A member invites somebody on WhatsApp by name and number, in their own words, and finds, invites again and removes them in their contacts; an admin sends a code and sees whom it went to. WhatsApp itself is never opened (M-216). |
 
 A page error or a server error (5xx) anywhere also fails the journey.
 
@@ -38,9 +48,17 @@ INTERNAL_API_ORIGIN=http://127.0.0.1:3001 pnpm build
 DATABASE_URL=<runtime address> pnpm test:journeys --trace off
 ```
 
-The `pack` journey gives somebody a staff role, which the app's own login may not do. If your migrator password is not the one in `verify.yml`, set `MATLAO_JOURNEYS_OPERATOR_URL` to the migrator address.
+The `pack`, `buy`, `seller` and `staff` journeys give somebody a staff role, which the app's own login may not do. If your migrator password is not the one in `verify.yml`, set `MATLAO_JOURNEYS_OPERATOR_URL` to the migrator address.
 
 Add a name to run one, such as `pnpm test:journeys --trace off book`. After changing the app, build again: the tests open the built app. Ports 3001, 3010, 3100 and 3110 must be free. Deleting takes about a minute, because it waits for the real worker.
+
+## Safari's engine
+
+Safari, and every browser on an iPhone, runs WebKit. The workflow [Safari journeys](../../.github/workflows/safari-journeys.yml) runs the same journeys in it when a journey changes, each Monday and by hand. It is not a required check. On your computer, install it with `playwright install webkit` and set `MATLAO_JOURNEYS_BROWSER=webkit`. When somebody moves on while a page still loads, WebKit reports the reads it stopped as page errors ("due to access control checks"); for Matlao's own address the journeys pass over those. WebKit has no pretend microphone, so the `recording` journey is left out there. WebKit on Linux is close to Safari but is not an iPhone: microphone, keyboard and installing still need a real one.
+
+## On staging, signed in
+
+[staging/](staging/signed-in.spec.ts) is a separate, smaller check with real accounts and the real AccessLobby (M-197). It reads pages and writes nothing. It runs only from `main`, in [Staging journeys](../../.github/workflows/staging-journeys.yml); [operations](../../docs/OPERATIONS.md#signed-in-check-of-staging-m-197) says how it is switched on.
 
 ## When a journey fails
 

@@ -10,7 +10,7 @@ import { DailySalt } from '../commerce/commerce-events.js';
 // explains each one. Browsers may report only the views; everything else is recorded by
 // the server where the action happens. Money never comes from here.
 
-export const BROWSER_EVENTS = ['post_viewed', 'profile_viewed'] as const;
+export const BROWSER_EVENTS = ['post_viewed', 'profile_viewed', 'profile_shared'] as const;
 export const SERVER_EVENTS = ['search_performed'] as const;
 export type BrowserEvent = typeof BROWSER_EVENTS[number];
 export type EventName = BrowserEvent | typeof SERVER_EVENTS[number];
@@ -32,7 +32,7 @@ export function parseBrowserEvent(value: unknown): BrowserInput {
   const { name, subject, surface } = value as Record<string, unknown>;
   if (!(BROWSER_EVENTS as readonly string[]).includes(name as string)) throw new BadRequestException('Unknown event.');
   if (typeof subject !== 'string' || !UUID.test(subject)) throw new BadRequestException('Unknown subject.');
-  const where = surface === undefined ? (name === 'profile_viewed' ? 'profile' : 'post') : surface;
+  const where = surface === undefined ? (name === 'post_viewed' ? 'post' : 'profile') : surface;
   if (!(SURFACES as readonly string[]).includes(where as string)) throw new BadRequestException('Unknown surface.');
   return { name: name as BrowserEvent, subject: subject.toLowerCase(), surface: where as Surface };
 }
@@ -60,7 +60,7 @@ export class AnalyticsEvents {
 
   /**
    * A view reported by a browser. Counted only for a published public post or an existing
-   * account, never for the owner's own view, and once per visitor and subject in 30
+   * account, never for the owner's own view (their own share does count, M-202), and once per visitor and subject in 30
    * minutes. Never throws: measurement must not break a page.
    */
   async recordView(input: BrowserInput, visitor: Visitor, client: Pick<SqlClient, 'query'> = this.db): Promise<boolean> {
@@ -69,7 +69,7 @@ export class AnalyticsEvents {
       const owner = input.name === 'post_viewed'
         ? (await client.query<{ owner: string }>("SELECT account_id AS owner FROM posts WHERE id=$1 AND status='published' AND visibility='public'", [input.subject])).rows[0]?.owner
         : (await client.query<{ owner: string }>("SELECT id AS owner FROM accounts WHERE id=$1 AND profile_status='visible'", [input.subject])).rows[0]?.owner;
-      if (!owner || owner === visitor.accountId) return false;
+      if (!owner || (owner === visitor.accountId && input.name !== 'profile_shared')) return false;
       const result = await client.query(
         `INSERT INTO analytics_events(id,name,source,account_id,visitor_hash,surface,subject_id,owner_account_id)
          SELECT $1::uuid,$2::text,'browser',$3::uuid,$4::text,$5::text,$6::uuid,$7::uuid

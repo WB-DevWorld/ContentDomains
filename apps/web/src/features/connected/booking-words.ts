@@ -1,5 +1,21 @@
 // Pure words and sums for booking capacity (M-169) and opening hours (M-170), without React so that tests can load them.
 
+/** M-201: how a client said the result held up, and after how many days. */
+export type Lasted = { value: string; label: string; days: number };
+
+/** 15 → "2 weeks", 6 → "6 days". */
+export function afterText(days: number) {
+  if (days < 7) return days === 1 ? "1 day" : `${days} days`;
+  const weeks = Math.floor(days / 7);
+  return weeks === 1 ? "1 week" : `${weeks} weeks`;
+}
+
+/** Whether a booking card offers "Review this visit". The server decides again when the page opens. */
+export function visitIsOver(b: { role: string; status: string; startsAt: string; service: { durationMinutes?: number | null } }, now: number) {
+  if (b.role !== "client") return false;
+  return b.status === "completed" || (b.status === "confirmed" && Date.parse(b.startsAt) + (b.service.durationMinutes ?? 60) * 60_000 <= now);
+}
+
 export type CapacityInfo = { allowed: boolean; plans: string[]; maximum: number; teamSize: number; defaultMinutes: number };
 export type CapacityDraft = { teamSize: string; clientsAtOnce: string; peoplePerClient: string };
 export type DayView = { opens: string; closes: string; breakFrom: string | null; breakTo: string | null };
@@ -44,8 +60,67 @@ export function hoursLines(days: (DayView | null)[]): string[] {
   return runs.map(run => `${WEEKDAYS[run.from].slice(0, 3)}${run.to === run.from ? "" : ` to ${WEEKDAYS[run.to].slice(0, 3)}`} ${run.text}`);
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "Tue 29 Dec, 14:00" on the seller's clock. Our own names, so the server and every browser write the same words. */
+export function slotText(iso: string, timeZone: string) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone, year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(iso)).map(part => [part.type, part.value]));
+  const weekday = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day))).getUTCDay();
+  return `${WEEKDAYS[weekday].slice(0, 3)} ${Number(parts.day)} ${MONTHS[Number(parts.month) - 1]}, ${parts.hour}:${parts.minute}`;
+}
+
 /** "Mon 28 Dec 2026" for a calendar day, whatever the device's time zone. */
 export function dayText(day: string) {
   return new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 export const daysText = (from: string, to: string) => from === to ? dayText(from) : `${dayText(from)} to ${dayText(to)}`;
+
+const two = (n: number) => String(n).padStart(2, "0");
+/** A moment as the device's own date and time fields write it: "2027-01-15" and "10:00". */
+export const localDay = (at: Date) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+export const localClock = (at: Date) => `${two(at.getHours())}:${two(at.getMinutes())}`;
+/** The instant of a date and a time field on the device's clock, or "" while either is missing. */
+export function instantText(date: string, time: string) {
+  const at = date && time ? new Date(`${date}T${time}`) : null;
+  return at && !Number.isNaN(at.getTime()) ? at.toISOString() : "";
+}
+
+/** M-200: a suggested new time, as the booking's card has it. */
+export type BookingMoveInfo = { id: string; mine: boolean; startsAt: string; expiresAt: string; /** Set while the seller has not confirmed the booked time. */ confirmBy: string | null };
+/** What the card says about a waiting suggestion. */
+export function moveText(move: BookingMoveInfo, other: string, booked: string, when: (iso: string) => string, role: "client" | "seller") {
+  if (move.confirmBy) {
+    const refund = role === "client" ? "you get the whole fee back" : "the client gets the whole fee back";
+    const confirm = role === "client" ? `The seller still has to confirm the booked time, ${booked}` : `You still have to confirm the booked time, ${booked}`;
+    return move.mine
+      ? { title: `You suggested ${when(move.startsAt)}`, body: `${other} can accept until ${when(move.expiresAt)}. The new time isn’t held. ${confirm}, by ${when(move.confirmBy)} if the new one isn’t accepted, or ${refund}.` }
+      : { title: `${other} suggests ${when(move.startsAt)}`, body: role === "client"
+        ? `Accept by ${when(move.expiresAt)} and the booking is confirmed for that time. If you keep ${booked}, the seller still has to confirm it by ${when(move.confirmBy)}, or ${refund}.`
+        : `Accept by ${when(move.expiresAt)}, or confirm the booked time, ${booked}, by ${when(move.confirmBy)}. Otherwise the booking is declined and ${refund}.` };
+  }
+  return move.mine
+    ? { title: `You suggested ${when(move.startsAt)}`, body: `${other} can accept until ${when(move.expiresAt)}. Until then your booking stays on ${booked}. The new time isn’t held for you.` }
+    : { title: `${other} suggests ${when(move.startsAt)}`, body: `Your booking stays on ${booked} unless you accept by ${when(move.expiresAt)}. The booking fee stays the same.` };
+}
+
+type RefundableBooking = { currency: string; owesIfRefundedMinor?: number; matlaoFeeMinor?: number; matlaoDueMinor?: number; debtRecoveredMinor?: number };
+type SellerBalance = { owedMinor: number; creditMinor: number; limitMinor: number; paused: boolean };
+
+/**
+ * Before a seller declines or cancels: the client gets everything back, and what that adds to what the
+ * seller owes Matlao (M-211 addendum). The sum is the one the server makes: their share, plus earlier
+ * debt this payment had paid off, minus the part of Matlao's fee it had not covered.
+ */
+export function sellerRefundWords(b: RefundableBooking, balance: SellerBalance | undefined, money: (currency: string, minor: number) => string): string {
+  const share = b.owesIfRefundedMinor ?? 0;
+  const base = "The client gets the whole booking fee back.";
+  const recovered = b.debtRecoveredMinor ?? 0;
+  const words = share > 0 ? `${base} Your share, ${money(b.currency, share)}, is added to what you owe Matlao and taken from your next bookings.`
+    : recovered > 0 ? `${base} The ${money(b.currency, recovered)} of your debt to Matlao that this payment paid off is owed again.` : base;
+  if (!balance || words === base) return words;
+  const shortfall = Math.max(0, (b.matlaoDueMinor ?? 0) - Math.max(0, (b.matlaoFeeMinor ?? 0) - recovered));
+  const after = balance.owedMinor - balance.creditMinor + share + recovered - shortfall;
+  const pauses = !balance.paused && after > balance.limitMinor;
+  if (after <= 0 || (after === (share || recovered) && !pauses)) return words;
+  return `${words} You will then owe ${money(b.currency, after)} in all${pauses ? ", and new bookings pause until you pay it" : ""}.`;
+}

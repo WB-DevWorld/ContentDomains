@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { NumberBox } from "./number-box";
 import "./v10-featured.css";
 import { api, errorText } from "./api";
-import { LIMIT_ACTIONS, LIMIT_PERIODS, parseLimitInput, type LimitAction, type LimitPeriod, type WriteLimitSettings } from "./limits-rules";
+import { LIMIT_ACTIONS, LIMIT_PERIODS, type LimitAction, type LimitPeriod, type WriteLimitSettings } from "./limits-rules";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Loading, Problem } from "./Shell";
@@ -23,7 +24,7 @@ function Limits() {
   const page = useResource<Page>(allowed ? "/api/admin/limits" : null, session?.user.id ?? "public");
   if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
   return <div className="ct-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Limits</h1><p>How often one account may do each thing. Over a limit, members see “You’re doing that a lot. Please try again in a few minutes.” and never the numbers. Staff accounts are exempt. Windows are fixed: each minute, each hour and each day (UTC).</p></div></header>
+    <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Limits</h1><p>How often one account may do each thing. Over a limit, members are told to try again in a few minutes, or tomorrow for a daily limit, and never see the numbers. Staff accounts are exempt. Windows are fixed: each minute, each hour and each day (UTC).</p></div></header>
     {page.loading && !page.data ? <Loading text="Opening limits…" /> : page.error ? <Problem message={page.error} retry={page.reload} /> : page.data && <LimitsForm data={page.data} canEdit={session?.capabilities.platformSettings === true} onSaved={page.reload} />}
     <DeletedAccounts canEdit={session?.capabilities.platformSettings === true} />
   </div>;
@@ -57,7 +58,7 @@ function DeletedAccountsForm({ data, canEdit, onSaved }: { data: DeletionPage; c
     finally { setBusy(false); }
   }
   return <form onSubmit={event => void save(event)} className="ct-featured-settings">
-    <div className="ct-admin-toolbar"><label className="ct-field">Keep the sign-in name and email for (days)<input type="number" min={1} max={3650} inputMode="numeric" placeholder="Not set" value={days ?? ""} disabled={!canEdit || busy} onChange={event => setDays(parseLimitInput(event.target.value))} /></label></div>
+    <div className="ct-admin-toolbar"><label className="ct-field">Keep the sign-in name and email for (days)<NumberBox min={1} max={3650} placeholder="Not set" value={days} disabled={!canEdit || busy} onLimit={setDays} /></label></div>
     <p className="ct-admin-meta">Counted from the day the account is deleted. After that Matlao keeps only the AccessLobby number, so the person can still sign in and start again. Erasing can’t be undone. The privacy notice says 90 days: change it too if you change this. An empty box erases nothing. {data.stillNamed.toLocaleString()} deleted {data.stillNamed === 1 ? "account still has" : "accounts still have"} a name or email.</p>
     {canEdit && <button className="ct-button" type="submit" disabled={busy || days === saved}>{busy ? "Saving…" : "Save"}</button>}
     {done && <p role="status">{done}</p>}
@@ -73,8 +74,8 @@ function LimitsForm({ data, canEdit, onSaved }: { data: Page; canEdit: boolean; 
   const [done, setDone] = useState("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(data.settings);
   const today = new Map(data.today.map(row => [row.action, row.accounts]));
-  const setCell = (table: "standard" | "newAccount", action: LimitAction, period: LimitPeriod, value: string) =>
-    setDraft(current => ({ ...current, [table]: { ...current[table], [action]: { ...current[table][action], [period]: parseLimitInput(value) } } }));
+  const setCell = (table: "standard" | "newAccount", action: LimitAction, period: LimitPeriod, value: number | null) =>
+    setDraft(current => ({ ...current, [table]: { ...current[table], [action]: { ...current[table][action], [period]: value } } }));
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!session || busy || !dirty) return;
@@ -87,7 +88,7 @@ function LimitsForm({ data, canEdit, onSaved }: { data: Page; canEdit: boolean; 
     const value = draft[table][action][period];
     const label = `${LIMIT_ACTIONS.find(([key]) => key === action)?.[1]}, ${table === "newAccount" ? "new accounts" : "established accounts"}, per ${period}`;
     return canEdit
-      ? <input type="number" min={1} max={100000} inputMode="numeric" aria-label={label} placeholder="—" value={value ?? ""} style={{ width: "5.5rem" }} onChange={event => setCell(table, action, period, event.target.value)} />
+      ? <NumberBox min={1} max={100000} aria-label={label} placeholder="—" value={value} style={{ width: "5.5rem" }} onLimit={value => setCell(table, action, period, value)} />
       : <span aria-label={label}>{value ?? "—"}</span>;
   };
   return <form onSubmit={event => void save(event)} className="ct-featured-settings">
@@ -104,8 +105,8 @@ function LimitsForm({ data, canEdit, onSaved }: { data: Page; canEdit: boolean; 
       </tr>)}</tbody>
     </table></div>
     <div className="ct-admin-toolbar">
-      <label className="ct-field">New account for (hours)<input type="number" min={0} max={720} value={draft.newAccountHours} disabled={!canEdit} onChange={event => setDraft(current => ({ ...current, newAccountHours: Number(event.target.value) }))} /></label>
-      <label className="ct-field">AI articles per account per day<input type="number" min={1} max={1000} placeholder="No limit" value={draft.aiArticlesPerDay ?? ""} disabled={!canEdit} onChange={event => setDraft(current => ({ ...current, aiArticlesPerDay: parseLimitInput(event.target.value) }))} /></label>
+      <label className="ct-field">New account for (hours)<NumberBox min={0} max={720} value={draft.newAccountHours} disabled={!canEdit} onNumber={value => setDraft(current => ({ ...current, newAccountHours: value }))} /></label>
+      <label className="ct-field">AI articles per account per day<NumberBox min={1} max={1000} placeholder="No limit" value={draft.aiArticlesPerDay} disabled={!canEdit} onLimit={value => setDraft(current => ({ ...current, aiArticlesPerDay: value }))} /></label>
     </div>
     <p className="ct-admin-meta">An empty box means no limit for that window. New accounts never get more than established ones: the lower number applies. Over the AI article limit, the post still goes live and its article is written the next day (UTC); staff-requested articles and curated accounts are not limited. The monthly AI budget is set in <Link href="/admin/settings/ai/">AI and costs</Link>. “Accounts today” counts accounts that did each thing today (UTC), where a daily limit is set. {canEdit ? "Saving asks you to confirm it’s you if you haven’t done so recently, and is recorded under your name." : "Only admins can change these."}</p>
     {canEdit && <button className="ct-button" type="submit" disabled={busy || !dirty}>{busy ? "Saving…" : "Save limits"}</button>}

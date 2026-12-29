@@ -138,6 +138,8 @@ export class StoreBilling {
     if (amountMinor <= 0) return null;
     const id = randomUUID();
     const owner = row.owner_account_id;
+    // The wallet's own lock first: the row below refers to the account, and taking the lock after it can deadlock.
+    if (owner) await client.query('SELECT 1 FROM accounts WHERE id=$1 FOR UPDATE', [owner]);
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO shop_store_charges(id,store_key,kind,reference,base_minor,amount_minor,currency,status,account_id,note)
        VALUES($1,$2,$3,$4,$5,$6,$7,'owed',$8,$9) ON CONFLICT (store_key,kind,reference) DO NOTHING RETURNING id`,
@@ -228,11 +230,14 @@ export class StoreBilling {
 
   /**
    * GET /api/out/store/:id: records the click and charges it when the store pays per click.
-   * The same visitor and product within 30 minutes is one click, charged once. Returns the
+   * The same visitor and product within 30 minutes is one click, charged once. chargeable is asked
+   * just before a charge: past what one connection can cost a store, the click is kept free. Returns the
    * click id to pass on when the store tracks sales.
    */
-  async click(input: { storeKey: string; productId: string; priceMinor: number | null; accountId: string | null; visitorHash: string | null }): Promise<{ clickId: string; tracked: boolean }> {
+  async click(input: { storeKey: string; productId: string; priceMinor: number | null; accountId: string | null; visitorHash: string | null; chargeable?: () => boolean }): Promise<{ clickId: string; tracked: boolean }> {
     const result = await this.db.transaction(async (client) => {
+      // One click of a store at a time, so two at once cannot both be the first.
+      await client.query('SELECT 1 FROM shop_store_terms WHERE store_key=$1 FOR UPDATE', [input.storeKey]);
       const row = await this.termsRow(client, input.storeKey);
       const tracked = row ? row.out_model === 'tracked' || row.out_model === 'both' : false;
       if (input.visitorHash) {
@@ -245,7 +250,7 @@ export class StoreBilling {
       await client.query('INSERT INTO shop_store_clicks(id,store_key,product_id,account_id,visitor_hash,price_minor,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)',
         [clickId, input.storeKey, input.productId, input.accountId, input.visitorHash, input.priceMinor, new Date(this.now())]);
       let charged = false;
-      if (row && (row.out_model === 'click' || row.out_model === 'both')) {
+      if (row && (row.out_model === 'click' || row.out_model === 'both') && (input.chargeable?.() ?? true)) {
         const terms = termsFrom(row);
         const amount = rateAmount(terms.clickRate, input.priceMinor ?? 0);
         const status = await this.charge(client, row, 'click', clickId, input.priceMinor, amount, `Buyer sent to the store (${input.productId})`);

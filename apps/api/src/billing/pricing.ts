@@ -1,12 +1,14 @@
 import type { SqlClient } from '../database.js';
-import { currencyFor, loadCountrySettings, type CountrySettings } from '../countries/country-settings.js';
+import { currencyFor, loadCountrySettings, rateIsFresh, type CountrySettings } from '../countries/country-settings.js';
+import { RATE_SOURCE_NAME } from '../countries/exchange-rates.js';
 import { PAID_PLANS, INTERVALS, type Interval, type PaidPlan, type Plan, type PlanSettings } from './plan-settings.js';
 
 /**
  * What a member sees and what they are charged (M-129). Paystack Ghana charges only GHS, so
  * every invoice stays in GHS. A member whose currency has a price book and a rate sees that
  * book; the GHS charged is the shown price times the admin's rate, rounded to the pesewa.
- * Without both, the member sees and pays the GHS prices, exactly as before.
+ * Without both, the member sees and pays the GHS prices, exactly as before. A rate older than
+ * the admin's limit counts as none (M-214), so a forgotten rate never undercharges.
  */
 export type Pricing = {
   /** Currency the member sees prices in. */
@@ -17,13 +19,15 @@ export type Pricing = {
   plans: PlanSettings;
   /** Prices as shown, per plan and interval. */
   shownPrices: Record<Plan, Record<Interval, number>>;
+  /** The source to credit when the rate is read daily (its terms ask for a link, M-214). */
+  rateSource?: string;
 };
 
 const pesewas = (amount: number) => Math.round(amount * 100) / 100;
 
-export function pricingFor(settings: PlanSettings, countries: CountrySettings, currency: string | null): Pricing {
+export function pricingFor(settings: PlanSettings, countries: CountrySettings, currency: string | null, now = Date.now()): Pricing {
   const book = currency && currency !== 'GHS' ? settings.localPrices[currency] : undefined;
-  const rate = currency ? countries.rates[currency] : undefined;
+  const rate = currency && rateIsFresh(countries, currency, now) ? countries.rates[currency] : undefined;
   if (!book || !rate || !currency) {
     return { shown: 'GHS', rate: 1, plans: settings, shownPrices: Object.fromEntries(Object.entries(settings.plans).map(([plan, entry]) => [plan, entry.prices])) as Pricing['shownPrices'] };
   }
@@ -35,7 +39,7 @@ export function pricingFor(settings: PlanSettings, countries: CountrySettings, c
     plans[plan] = { ...plans[plan], prices };
     shownPrices[plan] = book[plan as PaidPlan];
   }
-  return { shown: currency, rate, plans: { ...settings, plans }, shownPrices };
+  return { shown: currency, rate, plans: { ...settings, plans }, shownPrices, ...(countries.rateUpdates === 'daily' ? { rateSource: RATE_SOURCE_NAME } : {}) };
 }
 
 /** A GHS amount in the shown currency, for quotes such as a prorated upgrade. */

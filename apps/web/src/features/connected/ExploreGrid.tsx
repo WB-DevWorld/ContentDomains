@@ -1,4 +1,5 @@
 "use client";
+import { useEarlyText } from "./early-text";
 import { FeaturedMembers } from "./Featured";
 import Link from "next/link";
 import Icon from "@/components/Icon";
@@ -22,13 +23,14 @@ import { useDataSaver } from "./data-saver";
 import { exploreResults } from "./promotion-rules";
 import { BookButton, BookingOptions, bookingMoney, offeringDuration } from "./bookings-shared";
 import { SponsorBand, SponsoredLabel, interleave } from "./ads";
+import { widerHref, widerLabel, type WiderSearch } from "./explore-wider";
 import { promotionEvent, useViewabilityBeacon } from "./promotion-beacon";
 
 type ExplorePlace = { id: string; name: string; parentName?: string | null; countryCode: string };
 /** A paid slot (M-058): labelled "Sponsored", with a signed token for its viewability beacon. */
 type SponsoredSlot = { campaignId: string; token: string; promotedBy: { id: string; displayName: string } | null; viewability: { percent: number; ms: number }; post: Post };
-/** M-168, M-171: services that match the words, the place asked for when results come from around it, and the place that had nothing in or near it. M-173: what was changed to find something, and the filters in force, also when read from the words. */
-type ExplorePage = Page<Post> & { services?: Offering[]; nearby?: { place: string; withinKm?: number }; nothingNear?: { place: string; withinKm?: number }; note?: { corrected?: string; leftOut?: string[] }; filters?: { maxPrice: number | null; homeVisits: boolean }; people: PublicPerson[]; places?: ExplorePlace[]; styleAvailable?: boolean; sponsored?: SponsoredSlot[]; sponsoredEvery?: number };
+/** M-168, M-171: services that match the words, the place asked for when results come from around it, and the place that had nothing in or near it. EA-239: the same search in the whole country, when that finds something. M-173: what was changed to find something, and the filters in force, also when read from the words. */
+type ExplorePage = Page<Post> & { services?: Offering[]; nearby?: { place: string; withinKm?: number }; nothingNear?: { place: string; withinKm?: number }; wider?: WiderSearch; note?: { corrected?: string; leftOut?: string[] }; filters?: { maxPrice: number | null; homeVisits: boolean }; people: PublicPerson[]; places?: ExplorePlace[]; styleAvailable?: boolean; sponsored?: SponsoredSlot[]; sponsoredEvery?: number };
 /** The style category a search names, for its sponsor band (M-132): the style filter, or a search for exactly that style. */
 const categoryOf = (style: string, q: string) => styleCategories.find(name => name.toLowerCase() === style.trim().toLowerCase() || name.toLowerCase() === q.trim().replace(/^#/, "").toLowerCase()) ?? "";
 
@@ -51,6 +53,9 @@ function frameCopy(visual: MediaItem | undefined) {
   if (visual.kind === "video" && visual.status === "ready") return "Video";
   return "Processing";
 }
+
+/** Photos in the first row on a phone. They load at once; one that waits for the page's styles arrives a second later. */
+export const FIRST_ROW = 2;
 
 function ExploreFrame({ post, first }: { post: Post; first: boolean }) {
   const visual = visualOf(post);
@@ -148,6 +153,7 @@ export function ConnectedExplore() {
   const [draftHome, setDraftHome] = useState(home);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { setDraftQ(q); }, [q]);
+  const box = useEarlyText(setDraftQ);
   const result = usePostPages<ExplorePage>(explorePath({ q, area, domain, style: chosenStyle, maxPrice, home }), viewerScope(session));
   const returnTo = routeReturnTo("/explore/", search.toString() ? "?" + search.toString() : "");
   const places = result.data?.places ?? [];
@@ -163,6 +169,7 @@ export function ConnectedExplore() {
   const terms = [result.data?.filters?.maxPrice ? "up to GHS " + result.data.filters.maxPrice.toLocaleString("en-GB") : "", result.data?.filters?.homeVisits ? "comes to you" : ""].filter(Boolean);
   const nearby = result.data?.nearby;
   const nothingNear = result.data?.nothingNear;
+  const wider = result.data?.wider;
   // M-132: paid results sit among organic ones, never first (and not at all without organic ones).
   const tiles = interleave(organic, sponsored, result.data?.sponsoredEvery ?? 6);
   const placedSponsored = tiles.filter(tile => tile.kind === "sponsored").length;
@@ -184,10 +191,13 @@ export function ConnectedExplore() {
       </nav>
     </header>
     <div className="ct-ex-toolbar">
-      <form role="search" aria-label="Explore" onSubmit={event => { event.preventDefault(); apply({ q: draftQ.trim(), area, domain }); }}>
+      <form role="search" aria-label="Explore" onSubmit={event => {
+        event.preventDefault();
+        apply({ q: (box.current?.value ?? draftQ).trim(), area, domain });
+      }}>
         <button type="submit" aria-label="Search posts"><Icon name="search" size={20} /></button>
-        <input id="explore-search" type="search" name="q" aria-label="Search posts, services and people" placeholder="Style and place, name or @handle" value={draftQ} onChange={event => setDraftQ(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setDraftQ(""); apply({ q: "", area, domain }); } }} />
-        {(q || draftQ) && <button type="button" aria-label="Clear search" onClick={() => { setDraftQ(""); apply({ q: "", area, domain }); }}><Icon name="x" size={18} /></button>}
+        <input ref={box} id="explore-search" type="search" name="q" aria-label="Search posts, services and people" placeholder="Style and place, name or @handle" value={draftQ} onChange={event => setDraftQ(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setDraftQ(""); apply({ q: "", area, domain }); } }} />
+        {(q || draftQ) && <button type="button" aria-label="Clear search" onClick={() => { setDraftQ(""); box.current?.focus(); apply({ q: "", area, domain }); }}><Icon name="x" size={18} /></button>}
       </form>
       <button type="button" className="ct-ex-filter" aria-haspopup="dialog" onClick={() => { setDraftArea(area); setDraftDomain(domain); setDraftPrice(maxPrice); setDraftHome(home); dialog.current?.showModal(); }}>
         <Icon name="filter" size={18} /> Filters{filterCount > 0 && <span>{filterCount}</span>}
@@ -206,9 +216,10 @@ export function ConnectedExplore() {
     {nearby && <p className="ct-ex-nearby">No match in {nearby.place} yet. These are from {nearby.withinKm ? `within about ${nearby.withinKm} km` : "places nearby"}.</p>}
     <ServiceResults services={services} />
     {result.loading && !result.data ? <Loading text={q || area ? "Searching…" : "Opening posts…"} /> : result.error ? <Problem message={result.error} retry={result.reload} /> : <>
+      {count > 0 && <h2 className="ma-social-sr">Posts</h2>}
       {count ? <div className="ct-ex-grid">{tiles.map((tile, index) => tile.kind === "organic"
-        ? <ExploreTile key={tile.item.id} post={tile.item} first={index === 0} returnTo={returnTo} areaHref={areaHref} />
-        : <SponsoredTile key={"ad-" + tile.item.campaignId} slot={tile.item} returnTo={returnTo} areaHref={areaHref} />)}</div> : services.length ? null : <div className="ct-ex-empty"><h2>{nothingNear ? `No match in ${nothingNear.withinKm ? "or near " : ""}${nothingNear.place} yet` : filtered ? "No matching posts" : "No published posts yet"}</h2><p>{maxPrice || home ? "Few makers have added a price or home visits yet. Search without them to see more." : nothingNear?.withinKm ? `We looked up to about ${nothingNear.withinKm} km around it. Try another style or a bigger town.` : filtered ? "Try fewer words, another style or a nearby place." : "Published posts will appear here."}</p>{(maxPrice || home) && <button type="button" onClick={() => apply({ q, area, domain, maxPrice: "", home: false })}>Search without price and visits</button>}{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair", style: "", maxPrice: "", home: false })}>Show all posts</button>}</div>}
+        ? <ExploreTile key={tile.item.id} post={tile.item} first={index < FIRST_ROW} returnTo={returnTo} areaHref={areaHref} />
+        : <SponsoredTile key={"ad-" + tile.item.campaignId} slot={tile.item} returnTo={returnTo} areaHref={areaHref} />)}</div> : services.length ? null : <div className="ct-ex-empty"><h2>{nothingNear ? `No match in ${nothingNear.withinKm ? "or near " : ""}${nothingNear.place} yet` : filtered ? "No matching posts" : "No published posts yet"}</h2><p>{maxPrice || home ? "Few makers have added a price or home visits yet. Search without them to see more." : nothingNear?.withinKm ? `We looked up to about ${nothingNear.withinKm} km around it. Try another style or a bigger town.` : filtered ? "Try fewer words, another style or a nearby place." : "Published posts will appear here."}</p>{wider && <button type="button" className="ct-ex-wider" onClick={() => router.push(widerHref(wider, { style: chosenStyle, domain, filters: result.data?.filters }))}>{widerLabel(wider, chosenStyle)}</button>}{(maxPrice || home) && <button type="button" onClick={() => apply({ q, area, domain, maxPrice: "", home: false })}>Search without price and visits</button>}{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair", style: "", maxPrice: "", home: false })}>Show all posts</button>}</div>}
       <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={count + placedSponsored} label="Show more" />
     </>}
     {q && <ShopSearchResults query={q} />}

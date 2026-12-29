@@ -18,6 +18,7 @@ export class ApiError extends Error {
 
 /** Shown when Matlao refuses a write because the account is doing it a lot (M-065). */
 export const RATE_LIMITED_TEXT = "You’re doing that a lot. Please try again in a few minutes.";
+export const DAY_LIMITED_TEXT = "You’ve reached the most you can do of this in one day. Please try again tomorrow.";
 
 /** The `reference` of a 5xx answer, only when it is the safe shape the API issues. */
 export function errorReference(status: number, body: unknown): string | undefined {
@@ -26,7 +27,7 @@ export function errorReference(status: number, body: unknown): string | undefine
   return typeof value === "string" && /^[A-Za-z0-9-]{8,64}$/.test(value) ? value : undefined;
 }
 
-type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; csrfToken?: string; signal?: AbortSignal; timeoutMs?: number; /** The caller asks for the password beside its own button, so the notice at the top of the page stays away (M-186). */ asksPasswordHere?: boolean };
+type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; csrfToken?: string; signal?: AbortSignal; timeoutMs?: number; /** Let a small write finish when the page goes to the background or closes. */ keepalive?: boolean; /** The caller asks for the password beside its own button, so the notice at the top of the page stays away (M-186). */ asksPasswordHere?: boolean };
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   if (!path.startsWith("/api/") || /[\\\r\n]/.test(path)) throw new ApiError("This request is unavailable.", 400);
   const method = options.method ?? "GET";
@@ -45,7 +46,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   try {
     const response = await fetch(path, {
       method, headers, credentials: "same-origin", cache: "no-store", redirect: "error",
-      signal: controller.signal,
+      signal: controller.signal, ...(options.keepalive ? { keepalive: true } : {}),
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
     // Authentication can fail at an ingress boundary with HTML or an empty body.
@@ -69,7 +70,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
       const candidate = typeof nested?.message === "string" ? nested.message : typeof details.message === "string" ? details.message : undefined;
       const code = nested?.code ?? details.code ?? (typeof details.error === "string" ? details.error : undefined);
       // M-065: a per-account write limit. One calm message, never the numbers.
-      const message = response.status === 429 && code === "rate_limited" ? RATE_LIMITED_TEXT : code === "reauth_required" ? "Confirm it’s you first, then try again." : response.status < 500 && candidate && candidate.length <= 500 && !/[<>]/.test(candidate) ? candidate :
+      const message = response.status === 429 && code === "rate_limited" ? ((details as { period?: unknown }).period === "day" ? DAY_LIMITED_TEXT : RATE_LIMITED_TEXT) : code === "reauth_required" ? "Confirm it’s you first, then try again." : response.status < 500 && candidate && candidate.length <= 500 && !/[<>]/.test(candidate) ? candidate :
         response.status === 401 ? "Your session has expired. Please sign in again." :
         response.status === 403 ? "This account cannot make that change." :
         response.status === 404 ? "This item is unavailable." :

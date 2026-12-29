@@ -22,12 +22,12 @@ export function AskForLook({ post, linkKey }: { post: Post; linkKey?: string }) 
 }
 
 /** The same step on a profile. */
-export function AskPerson({ person }: { person: Asked }) {
-  return <AskForm key={person.id} person={person} body={{ accountId: person.id }} about="person" label="Ask a question" path={profilePath(person.id)} />;
+export function AskPerson({ person, soft = false }: { person: Asked; soft?: boolean }) {
+  return <AskForm key={person.id} person={person} body={{ accountId: person.id }} about="person" label="Ask a question" soft={soft} path={profilePath(person.id)} />;
 }
 
 /** One message in place: sent on Matlao, answered in Activity. */
-function AskForm({ person, body, about, label, path }: { person: Asked; body: { postId: string } | { accountId: string }; about: "look" | "person"; label: string; path: string }) {
+function AskForm({ person, body, about, label, path, soft = false }: { soft?: boolean; person: Asked; body: { postId: string } | { accountId: string }; about: "look" | "person"; label: string; path: string }) {
   const { session, status } = useSession();
   const fieldId = useId();
   const [open, setOpen] = useState(false);
@@ -66,7 +66,7 @@ function AskForm({ person, body, about, label, path }: { person: Asked; body: { 
     finally { setBusy(false); }
   }
   if (sent) return <p className="al-sent" role="status">Sent to {person.displayName}. Their reply arrives in Activity. <Link className="ct-text-link" href={"/activity/?thread=" + encodeURIComponent(sent)}>Open your message</Link></p>;
-  if (!open) return <p className="al-ask"><button ref={trigger} type="button" className="ct-button al-open" aria-expanded={false} onClick={() => { setIssue(""); setOpen(true); }}>{label}</button></p>;
+  if (!open) return <p className="al-ask"><button ref={trigger} type="button" className={"ct-button al-open" + (soft ? " ct-button-soft" : "")} aria-expanded={false} onClick={() => { setIssue(""); setOpen(true); }}>{label}</button></p>;
   return <section ref={panel} className="al-panel" aria-label={label} onKeyDown={event => { if (event.key === "Escape" && !busy) close(); }}>
     {status === "loading" ? <p role="status">Checking your sign-in…</p> : !session ? <>
       <p>Sign in to ask {person.displayName}. You come straight back here.</p>

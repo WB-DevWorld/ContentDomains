@@ -13,6 +13,7 @@ import { medusaPlansStartupProblem } from './billing/medusa-plans.js';
 import { clientErrors, errorReporter } from './error-reporting.js';
 import { alertRelay } from './alerts/channels.js';
 import { startWatch } from './alerts/watch.js';
+import { outwaitClients } from './keep-alive.js';
 import { Metrics, metricsHandler, metricsToken } from './metrics.js';
 
 if(!process.env.APP_ORIGIN) throw new Error('APP_ORIGIN is required');
@@ -85,5 +86,6 @@ if (cluster.isPrimary && processes > 1) {
   app.useGlobalInterceptors(new MediaEdgeInterceptor(database));
   app.enableShutdownHooks();
   startWatch(database,'api',()=>logEvent({level:'warn',event:'watch_failed'}));
+  outwaitClients(app.getHttpServer());
   await app.listen(Number(process.env.PORT || 3001),'0.0.0.0');
 }

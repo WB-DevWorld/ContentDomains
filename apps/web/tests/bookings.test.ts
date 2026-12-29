@@ -10,10 +10,12 @@ test("service cards ask once per list which services take bookings, and Book lin
   const offerings = read("features/connected/Offerings.tsx");
   assert.match(shared, /"\/api\/bookings\/options\?ids="/);
   assert.match(shared, /slice\(0, 50\)/);
-  assert.match(shared, /"\/book\/\?offering="/);
+  assert.match(shared, /href=\{bookPath\(offering, \{ linkKey \}\)\}/);
   assert.match(shared, /session\?\.account\.id === offering\.accountId\) return null/);
-  assert.equal((offerings.match(/<BookingOptions offerings=/g) ?? []).length, 2);
-  assert.match(offerings, /<BookButton offering=\{offering\} \/>/);
+  assert.equal((offerings.match(/<BookingOptions offerings=/g) ?? []).length, 1);
+  // A profile has the answer already, from its own booking part (M-202).
+  assert.equal((offerings.match(/<KnownBookingOptions services=/g) ?? []).length, 1);
+  assert.match(offerings, /<BookButton offering=\{offering\} linkKey=\{makerKey\} \/>/);
 });
 
 test("booking asks the client to accept the non-refundable rule, supports the seller's own link and staging simulation", () => {
@@ -77,4 +79,24 @@ test("clients see when the seller is open and whether the time is free before pa
 
 test("the plans page names what a seller is sent there for (M-169, M-170)", () => {
   assert.match(read("features/connected/Membership.tsx"), /businesses: new Set\(\[[^\]]*"bookingHours", "bookingCapacity"/);
+});
+
+test("a seller reads what a refund will cost them before they decline or cancel (M-211)", async () => {
+  const { sellerRefundWords } = await import("../src/features/connected/booking-words.ts");
+  const money = (currency: string, minor: number) => `${currency} ${(minor / 100).toFixed(2)}`;
+  const balance = { owedMinor: 0, creditMinor: 0, limitMinor: 20000, paused: false };
+  const b = { currency: "GHS", owesIfRefundedMinor: 4500, matlaoFeeMinor: 500, matlaoDueMinor: 500, debtRecoveredMinor: 0 };
+  const all = "The client gets the whole booking fee back.";
+  const share = `${all} Your share, GHS 45.00, is added to what you owe Matlao and taken from your next bookings.`;
+  assert.equal(sellerRefundWords({ ...b, owesIfRefundedMinor: 0 }, balance, money), all, "switched off by staff");
+  assert.equal(sellerRefundWords({ ...b, owesIfRefundedMinor: 0, matlaoFeeMinor: 1700, debtRecoveredMinor: 1200 }, balance, money), `${all} The GHS 12.00 of your debt to Matlao that this payment paid off is owed again.`);
+  assert.equal(sellerRefundWords(b, balance, money), share);
+  assert.equal(sellerRefundWords(b, { ...balance, owedMinor: 1000 }, money), `${share} You will then owe GHS 55.00 in all.`);
+  assert.equal(sellerRefundWords({ ...b, matlaoFeeMinor: 1700, debtRecoveredMinor: 1200 }, balance, money), `${share} You will then owe GHS 57.00 in all.`, "debt this payment had paid off is owed again");
+  assert.equal(sellerRefundWords({ ...b, matlaoDueMinor: 900 }, { ...balance, owedMinor: 400 }, money), share, "the part of the fee it had not covered is no longer owed");
+  assert.equal(sellerRefundWords(b, { ...balance, owedMinor: 16000 }, money), `${share} You will then owe GHS 205.00 in all, and new bookings pause until you pay it.`);
+  assert.equal(sellerRefundWords(b, { ...balance, owedMinor: 21000, paused: true }, money), `${share} You will then owe GHS 255.00 in all.`);
+  const page = read("features/connected/Bookings.tsx");
+  assert.match(page, /sellerRefundWords\(b, owed, bookingMoney\)/);
+  assert.match(read("features/connected/AdminBookings.tsx"), /draft\.sellerOwesRefunds === true/);
 });

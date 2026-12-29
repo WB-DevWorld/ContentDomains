@@ -37,7 +37,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql', '0149_post_search_words.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     // 0059 (wallet, deactivation) needs tables this file does not load; only these columns are read here.
     if (name === '0010_account_profiles.sql') await pg.exec('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_at timestamptz, ADD COLUMN IF NOT EXISTS deactivated_by text');
@@ -1255,7 +1255,7 @@ test('a profile keeps its handle, portrait and plan-limited biography on the act
   const handle = 'maker' + owner.accountId.replaceAll('-', '').slice(0, 8);
   await assert.rejects(() => content.updateProfile(other, { bio: 'A free account cannot publish this.' }), /Plus and above/);
   await assert.rejects(() => content.updateProfile(owner, { handle: 'ab' }), /3–30/);
-  await assert.rejects(() => content.updateProfile(owner, { handle: 'matlao' }), /3–30/);
+  await assert.rejects(() => content.updateProfile(owner, { handle: 'matlao' }), /kept for Matlao/);
   const saved = await content.updateProfile(owner, { handle: '@' + handle.toUpperCase(), bio: 'See https://example.com/studio for the method.' });
   assert.equal(saved.account.handle, handle);
   assert.equal(saved.editable?.bioLimit, 3000);
@@ -1763,6 +1763,84 @@ test('a place is found anywhere in the world, by its city, region, country or pa
   await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.post.id]);
 });
 
+test('EA-239: a town with nothing in or near it offers the same look in the whole country, only when there is some', async () => {
+  const add = async (name: string, region: string, country: string, latitude: number, longitude: number) => {
+    const id = randomUUID();
+    await sql.query(`INSERT INTO places(id,name,aliases,parent_name,region_name,country_code,kind,is_fine,status,source,latitude,longitude,population)
+      VALUES($1,$2,'{}',$3,$3,$4,'neighbourhood',true,'approved','test-fixture',$5,$6,5000)`, [id, name, region, country, latitude, longitude]);
+    return id;
+  };
+  const south = await add('Widersouth', 'Wider Coast', 'GH', 5.2, -1.2);
+  await add('Widernorth', 'Wider North', 'GH', 10.7, -1.0);
+  await add('Widerabroad', 'Wider Abroad', 'SH', -15.9, -5.7);
+  const service = new ContentService(database as any);
+  const post = await publishedPost(viewer, { caption: 'Quillotwist feathers, knotless, waist length, golden beads, swirls, home service' });
+  await sql.query("UPDATE posts SET style_category='Locs', place_id=$2 WHERE id=$1", [post.post.id, south]);
+  const search = async (query: Record<string, string>) => await service.searchPublic(query, outsider.accountId) as any;
+  const wider = async (query: Record<string, string>) => (await search(query)).wider;
+
+  const empty = await search({ q: 'quillotwist widernorth' });
+  assert.deepEqual([empty.posts.length, empty.nothingNear.place, empty.wider], [0, 'Widernorth', { place: 'Ghana', look: 'quillotwist', q: 'quillotwist in Ghana' }]);
+  // What the button opens really holds the post.
+  assert.deepEqual((await search({ q: empty.wider.q })).posts.map((item: any) => item.id), [post.post.id]);
+  // The place chosen as a filter instead of typed, with words or with a style alone.
+  assert.deepEqual(await wider({ q: 'quillotwist', area: 'Widernorth' }), { place: 'Ghana', look: 'quillotwist', q: 'quillotwist in Ghana' });
+  assert.deepEqual(await wider({ style: 'Locs', area: 'Widernorth' }), { place: 'Ghana', look: '', q: 'Ghana' });
+  assert.ok((await search({ q: 'Ghana', style: 'Locs' })).posts.some((item: any) => item.id === post.post.id));
+  // Nothing is offered that would be empty too, or that repeats what was asked.
+  for (const query of [{ q: 'quillotwist widerabroad' }, { q: 'qqwwxxzz widernorth' }, { q: 'qqwwxxzz in ghana' }, { q: 'widernorth' }, { area: 'Widernorth' }, { q: 'qqwwxxzz' }] as Record<string, string>[]) assert.equal(await wider(query), undefined, JSON.stringify(query));
+  // Spelled right or with fewer words, as the search itself would be; and a country typed beside a town chosen as the filter.
+  assert.deepEqual(await wider({ q: 'knotlss widernorth' }), { place: 'Ghana', look: 'knotless', q: 'knotless in Ghana' });
+  assert.deepEqual(await wider({ q: 'quillotwist qqwwxxzz widernorth' }), { place: 'Ghana', look: 'quillotwist', q: 'quillotwist in Ghana' });
+  assert.deepEqual(await wider({ q: 'quillotwist in Ghana', area: 'Widernorth' }), { place: 'Ghana', look: 'quillotwist', q: 'quillotwist in Ghana' });
+  // What is left must still be a look, and what is found must be in the country, not only name it.
+  for (const q of ['ghana qqwwxxzz widernorth', 'cheap widernorth']) assert.equal(await wider({ q }), undefined, q);
+  assert.equal(await wider({ q: 'cheap', area: 'Widernorth' }), undefined);
+  const abroad = await publishedPost(viewer, { caption: 'Zebrabun, trained in Ghana' });
+  await sql.query('UPDATE posts SET style_category=NULL, place_id=(SELECT id FROM places WHERE name=$2) WHERE id=$1', [abroad.post.id, 'Widerabroad']);
+  assert.equal((await search({ q: 'zebrabun in ghana' })).posts.length, 1);
+  assert.equal(await wider({ q: 'zebrabun widernorth' }), undefined);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [abroad.post.id]);
+  // The page reads only eight words, and may read a price or a visit that the town kept apart.
+  const eight = 'quillotwist feathers knotless waist length golden beads swirls';
+  assert.equal((await search({ q: eight })).posts.length, 1);
+  assert.notEqual((await wider({ q: eight, area: 'Widernorth' }))?.look, eight);
+  assert.notEqual((await wider({ q: 'quillotwist home widernorth service' }))?.look, 'quillotwist home service');
+  // An unknown word is not dropped to offer a style alone.
+  assert.equal(await wider({ q: 'qqwwxxzz widernorth', style: 'Locs' }), undefined);
+  // A visitor from abroad is offered the country the page will read for them: "georgia" in the US is the state.
+  await add('Widergeorgia', 'Wider Caucasus', 'GE', 41.7, 44.8); await add('Widerstate', 'Georgia', 'US', 32.8, -83.6);
+  await sql.query('UPDATE posts SET place_id=$2 WHERE id=$1', [post.post.id, await add('Widercaucasus', 'Wider Far', 'GE', 43.4, 40.1)]);
+  assert.equal((await service.searchPublic({ q: 'quillotwist widergeorgia' }, undefined, { edgeCountry: 'US' } as any) as any).wider, undefined);
+  await sql.query('UPDATE posts SET place_id=$2 WHERE id=$1', [post.post.id, south]);
+  // A style and a home visit stay in force; a person's handle is not dropped; a later page offers nothing.
+  assert.deepEqual(await wider({ q: 'quillotwist widernorth', style: 'Locs' }), { place: 'Ghana', look: 'quillotwist', q: 'quillotwist in Ghana' });
+  for (const query of [{ q: 'quillotwist widernorth', style: 'Braids' }, { q: 'quillotwist widernorth', domain: 'nails' }, { q: 'quillotwist widernorth', home: '1' }, { q: '@nobodyhere', area: 'Widernorth', style: 'Locs' },
+    { q: 'quillotwist widernorth', cursor: Buffer.from(JSON.stringify({ createdAt: new Date().toISOString(), id: post.post.id })).toString('base64url') }] as Record<string, string>[]) assert.equal(await wider(query), undefined, JSON.stringify(query));
+  // A plan shows only its number of services, and this account may have some from other tests.
+  const plan = (await sql.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1', [viewer.accountId])).rows[0].plan;
+  await sql.query("UPDATE accounts SET plan='Ultra' WHERE id=$1", [viewer.accountId]);
+  const terms = await sql.query<{ id: string }>(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,price_minor,price_currency,duration_minutes,home_visits)
+    VALUES($1,$2,gen_random_uuid()::text,'test','service','Quillotwist set','Feathers at your home.',$3,15000,'GHS',60,true) RETURNING id`, [randomUUID(), viewer.accountId, south]);
+  const priced = await search({ q: 'quillotwist home service widernorth under 200 cedis' });
+  assert.deepEqual([priced.wider, priced.filters], [{ place: 'Ghana', look: 'quillotwist', q: 'quillotwist in Ghana' }, { maxPrice: 200, homeVisits: true }]);
+  assert.equal((await search({ q: priced.wider.q, maxPrice: '200', home: '1' })).services[0].id, terms.rows[0].id);
+  await sql.query('DELETE FROM content_offerings WHERE id=$1', [terms.rows[0].id]);
+  await sql.query('UPDATE accounts SET plan=$2 WHERE id=$1', [viewer.accountId, plan]);
+  // A chosen town whose name is found in two countries is read as the visitor's own.
+  await add('Widertwin', 'Wider North', 'GH', 10.6, -1.0); await add('Widertwin', 'Wider Abroad', 'SH', -15.8, -5.6);
+  assert.equal((await wider({ style: 'Locs', area: 'Widertwin' }))?.place, 'Ghana');
+  assert.equal((await service.searchPublic({ style: 'Locs', area: 'Widertwin' }, outsider.accountId, { edgeCountry: 'SH' } as any) as any).wider, undefined);
+  // Nor when there is something to show, and a price in force stays in force.
+  assert.equal(await wider({ q: 'quillotwist widersouth' }), undefined);
+  assert.equal(await wider({ q: 'quillotwist widernorth under 200 cedis' }), undefined);
+  // Somebody the visitor blocked is not offered.
+  await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [outsider.accountId, viewer.accountId]);
+  assert.equal(await wider({ q: 'quillotwist widernorth' }), undefined);
+  await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [outsider.accountId, viewer.accountId]);
+  await sql.query("UPDATE posts SET status='removed' WHERE id=$1", [post.post.id]);
+});
+
 test('a search for work in a place finds the posts, services and people there, or nearby (M-168)', async () => {
   const place = async (name: string, parent: string, region = 'Searchregion') => {
     const id = randomUUID();
@@ -1878,4 +1956,66 @@ test('people and public collections keep their newest-post order when read from 
   await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [outsider.accountId, provider.accountId]);
   assert.equal((await content.listPeople({}, outsider.accountId)).items.some((item: { id: string }) => item.id === provider.accountId), false);
   await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [outsider.accountId, provider.accountId]);
+});
+
+test('search finds an old post behind thousands of newer ones, by words, price and page, and forgets erased words (M-198)', async () => {
+  const old = await publishedPost(creator, { caption: 'Quokkabraid ombre finish' });
+  const older = await publishedPost(creator, { caption: 'Quokkabraid ombre finish, the first one' });
+  await sql.query("UPDATE posts SET published_at='2001-02-01T00:00:00Z' WHERE id=$1", [old.post.id]);
+  await sql.query("UPDATE posts SET published_at='2001-01-01T00:00:00Z' WHERE id=$1", [older.post.id]);
+  const service = randomUUID();
+  await sql.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,place_id,kind,name,description,price_minor,price_currency,status) VALUES($1,$2,$4,'x',$3,'service','Quiet service','A service.',9000,'GHS','active')", [service, creator.accountId, firstPlace, randomUUID()]);
+  await sql.query("INSERT INTO post_attachments(id,post_id,offering_id,provider_account_id,kind,status) VALUES($1,$2,$3,$4,'own','active')", [randomUUID(), old.post.id, service, creator.accountId]);
+  const crowd = "caption LIKE 'Newer crowd post %'";
+  const find = async (query: Record<string, unknown>) => await content.searchPublic({ domain: 'all', ...query }, outsider.accountId) as any;
+  const ids = async (query: Record<string, unknown>) => (await find(query)).items.map((item: any) => item.id);
+  try {
+    // More newer posts than the search looks through first.
+    await sql.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,domain_id,place_id,status,caption,private_context,narration_visibility,rights_confirmed_at,published_at)
+      SELECT gen_random_uuid(),account_id,gen_random_uuid(),'x',collection_id,domain_id,place_id,'published','Newer crowd post ' || n || CASE WHEN n % 700 = 0 THEN ' ombre' ELSE '' END,'','private',now(),now() - n * interval '1 minute'
+      FROM posts, generate_series(1,2100) n WHERE id=$1`, [old.post.id]);
+    assert.deepEqual(await ids({ q: 'quokkabraid' }), [old.post.id, older.post.id], 'newest first');
+    assert.deepEqual(await ids({ q: 'ombre quokka' }), [old.post.id, older.post.id], 'a word that is common now, with one that is not');
+    const first = await find({ q: 'quokkabraid', limit: '1' });
+    assert.deepEqual(first.items.map((item: any) => item.id), [old.post.id]);
+    assert.deepEqual(await ids({ q: 'quokkabraid', limit: '1', cursor: first.nextCursor }), [older.post.id], 'the next page goes on where the first ended');
+    assert.equal((await ids({ q: 'ombre', limit: '3' })).length, 3, 'a page from the newest posts');
+    const all = await ids({ q: 'ombre', limit: '50' });
+    assert.deepEqual(all.slice(-2), [old.post.id, older.post.id], 'and what the newest posts lack is added');
+    assert.deepEqual(await ids({ q: 'quokkabraid', maxPrice: '100' }), [old.post.id], 'only the post with a service at that price');
+    assert.deepEqual(await ids({ q: 'quokkabraid', maxPrice: '80' }), []);
+    await sql.query("UPDATE posts SET caption='Nothing left here' WHERE id=$1", [old.post.id]);
+    assert.deepEqual(await ids({ q: 'quokkabraid' }), [older.post.id], 'words that were taken out are no longer found');
+  } finally {
+    await sql.query(`DELETE FROM posts WHERE ${crowd}`);
+    await sql.query('DELETE FROM post_attachments WHERE offering_id=$1', [service]);
+    await sql.query('DELETE FROM content_offerings WHERE id=$1', [service]);
+  }
+});
+
+test('people are found by a filter however old their matching post is (M-198)', async () => {
+  const match = await publishedPost(provider, { caption: 'An old post in another style' });
+  await sql.query("UPDATE posts SET style_category='Locs', published_at='2001-01-01T00:00:00Z' WHERE id=$1", [match.post.id]);
+  try {
+    const found = await content.listPeople({ style: 'Locs' }, outsider.accountId) as any;
+    assert.deepEqual(found.items.map((item: any) => item.id), [provider.accountId]);
+    const everyone = (await content.listPeople({}, outsider.accountId) as any).items;
+    assert.deepEqual(found.items[0], everyone.find((item: any) => item.id === provider.accountId), 'the same card with and without a filter');
+  } finally {
+    await sql.query('UPDATE posts SET style_category=NULL WHERE id=$1', [match.post.id]);
+  }
+});
+
+test('lists leave the article to the post page (M-198)', async () => {
+  const { post } = await publishedPost(creator, { caption: 'Wordy article post for lists' });
+  await sql.query("UPDATE posts SET article='The full explanation, only on the page of the post.', published_at='2101-01-01T00:00:00Z' WHERE id=$1", [post.id]);
+  const lists: Record<string, any[]> = {
+    search: (await content.searchPublic({ q: 'wordy article' }, outsider.accountId)).items,
+    feed: (await content.listPosts({ mode: 'discover', domainId: 'hair' }, undefined, outsider.accountId) as any).items,
+  };
+  for (const [name, items] of Object.entries(lists)) {
+    assert.ok(items.some((item) => item.id === post.id), name);
+    assert.ok(items.every((item) => !('article' in item)), name);
+  }
+  assert.match((await content.getPost(post.id, outsider.accountId) as any).post.article, /full explanation/);
 });

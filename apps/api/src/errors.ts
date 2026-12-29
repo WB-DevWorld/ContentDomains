@@ -19,9 +19,9 @@ export class SafeErrorFilter implements ExceptionFilter {
     // Only these fixed codes pass through, so the app can offer a password check (M-045).
     const fixed=body && typeof body==='object' && 'error' in body ? body.error : undefined;
     // M-051: an ended session that AccessLobby may quietly resume.
-    // M-065: a per-account write limit, so the app can show its calm message.
+    // M-065: a per-account write limit, so the app can show its calm message; M-196: and whether tomorrow is the time to try again.
     const code=status===403 && fixed==='reauth_required'?'reauth_required':status===401 && fixed==='session_resumable'?'session_resumable':status===429 && fixed==='rate_limited'?'rate_limited':'request_rejected';
-    response.status(status).json(status>=500?{error:'temporarily_unavailable',message:'Please try again shortly.',reference}:{error:code,message:detail});
+    response.status(status).json(status>=500?{error:'temporarily_unavailable',message:'Please try again shortly.',reference}:{error:code,message:detail,...(code==='rate_limited'&&'period' in (body as object)&&(body as {period?:unknown}).period==='day'?{period:'day'}:{})});
   }
   private report(request:Request|undefined,status:number,error:unknown,requestId:string){
     try{

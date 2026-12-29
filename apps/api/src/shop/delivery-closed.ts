@@ -1,5 +1,6 @@
 // Days without delivery, such as public holidays (M-151 addendum). The shop team keeps the one list;
-// Medusa sends it with each choice as metadata.cetech_delivery.closed, [{date, name}].
+// Medusa sends it with each choice as metadata.cetech_delivery.closed, [{date, name}]. Beside it stands
+// `open` in the same form: days with delivery whatever the weekday or a list of holidays says.
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -7,20 +8,31 @@ const DAY_MS = 86_400_000;
 /** The line shows from this many days before. */
 const NOTICE_DAYS = 7;
 
-/** The dates Medusa sends, oldest first. Anything that is not a real date is left out. */
+type Lists = { cetech_delivery?: { closed?: unknown; open?: unknown } | null } | null | undefined;
+const isDate = (date: unknown): date is string => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().startsWith(date);
+/** The real dates in one list, oldest first. */
+function dates(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  return [...new Set(list.slice(0, 100).map((day) => (day as { date?: unknown } | null)?.date).filter(isDate))].sort();
+}
+const allRead = (list: unknown): list is unknown[] => Array.isArray(list) && list.every((day) => dates([day]).length);
+
+/** The days with delivery whatever else is said, such as one Sunday before a feast. */
+export const openDays = (metadata: unknown): string[] => dates((metadata as Lists)?.cetech_delivery?.open);
+
+/** The dates without delivery, oldest first. Anything that is not a real date is left out, and so is a day the shop opened. */
 export function closedDays(metadata: unknown): string[] {
-  const closed = (metadata as { cetech_delivery?: { closed?: unknown } | null } | null | undefined)?.cetech_delivery?.closed;
-  if (!Array.isArray(closed)) return [];
-  const dates = closed.slice(0, 100).map((day) => (day as { date?: unknown } | null)?.date)
-    .filter((date): date is string => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().startsWith(date));
-  return [...new Set(dates)].sort();
+  const open = openDays(metadata);
+  return dates((metadata as Lists)?.cetech_delivery?.closed).filter((date) => !open.includes(date));
 }
 
-/** The same dates, or null when the list is missing or any entry cannot be read: a day can then not be promised. An empty list means no closed days. */
+/**
+ * The same dates, or null when a day cannot be promised: the list is missing, or an entry of it or of
+ * the opened days cannot be read. An empty list means no closed days; no `open` means no opened ones.
+ */
 export function closedDaysOrUnknown(metadata: unknown): string[] | null {
-  const closed = (metadata as { cetech_delivery?: { closed?: unknown } | null } | null | undefined)?.cetech_delivery?.closed;
-  if (!Array.isArray(closed)) return null;
-  return closed.every((day) => closedDays({ cetech_delivery: { closed: [day] } }).length) ? closedDays(metadata) : null;
+  const lists = (metadata as Lists)?.cetech_delivery;
+  return allRead(lists?.closed) && allRead(lists?.open ?? []) ? closedDays(metadata) : null;
 }
 
 /** "Friday 1 January" */

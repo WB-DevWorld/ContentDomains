@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
-import { record, reviewId, reviewText } from './admin.policy.js';
+import { record, refuseOwnCase, refuseStaffAccount, reviewId, reviewText } from './admin.policy.js';
 import { applyChange, openRequest, planInput } from './staff-requests.js';
 import { hidePublic, restoreAccount } from '../content/account-data.js';
 import { deactivationReady } from '../content/deactivation.js';
@@ -96,6 +96,8 @@ export class UsersService {
       if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao moderation role is required.');
       const found = (await client.query<{ deactivated_at: Date | null; deactivated_by: string | null; profile_status: string }>('SELECT deactivated_at,deactivated_by,profile_status FROM accounts WHERE id=$1 FOR UPDATE', [id])).rows[0];
       if (!found) throw new NotFoundException('Account not found.');
+      await refuseOwnCase(client, account.identityId, id);
+      await refuseStaffAccount(client, account.identityId, id);
       if (body.deactivate) {
         if (found.deactivated_by === 'moderation') return { account: { id, deactivated: 'moderation' }, changed: false };
         await client.query(`UPDATE accounts SET deactivated_profile_status=CASE WHEN deactivated_at IS NULL THEN profile_status ELSE deactivated_profile_status END,

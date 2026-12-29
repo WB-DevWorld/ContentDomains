@@ -82,8 +82,16 @@ export async function applyChange(client: SqlClient, actor: string, kind: Reques
     const plan = planInput(payload.plan);
     if (kind === 'curated_plan' && !found.managed) throw new NotFoundException('Curated account not found.');
     if (found.plan === plan) return { accountId, changed: false };
+    // A request can wait for days. If the plan moved on meanwhile (the member may have paid for it),
+    // the change that was asked for is no longer the change that would be made (M-196).
+    if (typeof payload.from === 'string' && payload.from !== found.plan) {
+      throw new ConflictException(`This was asked when the account was on ${payload.from}. It is on ${found.plan} now. Decline this request and ask again if the change is still wanted.`);
+    }
     await client.query('UPDATE accounts SET plan=$2 WHERE id=$1', [accountId, plan]);
     await audit(client, actor, accountId, kind === 'member_plan' ? 'admin.plan_changed' : 'managed.plan_changed', { from: found.plan, to: plan, reason, paid: false, ...extra });
+    // The staff reason is for staff, so the member is told what changed and where to ask.
+    if (!found.managed) await notify(client, accountId!, `staff-plan:${accountId}:${Date.now()}`, 'Matlao changed your plan',
+      `Your plan was ${found.plan} and is now ${plan}. If you did not expect this, write to us in Help > Contact Matlao.`);
     return { accountId, changed: true };
   }
   if (kind === 'rename') {
@@ -226,18 +234,18 @@ export class StaffRequestsService {
   }
 
   private async target(client: SqlClient, id: string) {
-    const found = (await client.query<{ managed: boolean; handle: string | null }>('SELECT managed,handle FROM accounts WHERE id=$1', [id])).rows[0];
+    const found = (await client.query<{ managed: boolean; handle: string | null; display_name: string }>('SELECT managed,handle,display_name FROM accounts WHERE id=$1', [id])).rows[0];
     if (!found) throw new NotFoundException('Account not found.');
     return { id, ...found };
   }
 
-  private async direct(client: SqlClient, account: ActingAccount, target: { id: string; managed: boolean }, kind: 'rename' | 'clear_handle', payload: Record<string, unknown>, reason: string) {
+  private async direct(client: SqlClient, account: ActingAccount, target: { id: string; managed: boolean; display_name: string }, kind: 'rename' | 'clear_handle', payload: Record<string, unknown>, reason: string) {
     const roles = await staffRoles(client, account);
     if (roles.has('admin') || roles.has('moderator')) {
       const result = await applyChange(client, account.identityId, kind, target.id, payload, reason);
       return { applied: true, changed: result.changed };
     }
-    if (roles.has('account_manager') && target.managed) return { applied: false, ...(await openRequest(client, account, kind, target.id, payload, reason)) };
+    if (roles.has('account_manager') && target.managed) return { applied: false, ...(await openRequest(client, account, kind, target.id, kind === 'rename' ? { ...payload, from: target.display_name } : payload, reason)) };
     throw new ForbiddenException('An operator-assigned Matlao admin or moderator role is required.');
   }
 }

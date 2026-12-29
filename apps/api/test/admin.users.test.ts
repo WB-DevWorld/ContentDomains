@@ -82,6 +82,18 @@ test('a real member’s plan change waits for a second admin; one admin confirms
   assert.equal((await sql.query('SELECT plan FROM accounts WHERE id=$1', [member.accountId])).rows[0].plan, 'Ultra');
   const third: any = await users.setPlan(administrator, member.accountId, { plan: 'Plus', reason: 'Correction' });
   await requests.cancel(administrator, third.request.id);
+  // A request that waited while the member's plan moved on is refused: it would undo what they paid for (M-196).
+  const old: any = await users.setPlan(administrator, member.accountId, { plan: 'Basic', reason: 'Asked last week' });
+  await sql.query("UPDATE accounts SET plan='Max' WHERE id=$1", [member.accountId]);
+  await assert.rejects(requests.approve(second, old.request.id, {}), /asked when the account was on Ultra\. It is on Max now/);
+  assert.equal((await sql.query('SELECT plan FROM accounts WHERE id=$1', [member.accountId])).rows[0].plan, 'Max');
+  await requests.reject(second, old.request.id, { note: 'Out of date' });
+  await sql.query("UPDATE accounts SET plan='Ultra' WHERE id=$1", [member.accountId]);
+  // The member hears about the one change that was made, without the words staff wrote for staff.
+  const told = (await sql.query("SELECT body FROM notifications WHERE account_id=$1 AND title='Matlao changed your plan'", [member.accountId])).rows as any[];
+  assert.equal(told.length, 1);
+  assert.match(told[0].body, /is now Ultra/);
+  assert.doesNotMatch(told[0].body, /Staff test account/);
   // Staff roles stay out of reach of the running app: there is no grant method here.
   assert.equal(typeof (users as any).grantRole, 'undefined');
 });
@@ -97,7 +109,7 @@ test('staff rename an account and clear a handle; the handle stays held 30 days 
   assert.equal((await sql.query('SELECT handle FROM accounts WHERE id=$1', [member.accountId])).rows[0].handle, null);
   const hold: any = (await sql.query("SELECT account_id,identity_id,reason FROM handle_holds WHERE handle='rude_handle'")).rows[0];
   assert.deepEqual([hold.account_id, hold.identity_id, hold.reason], [null, null, 'cleared_by_staff']);
-  const notes = (await sql.query("SELECT title FROM notifications WHERE account_id=$1 ORDER BY created_at", [member.accountId])).rows.map((r: any) => r.title);
+  const notes = (await sql.query("SELECT title FROM notifications WHERE account_id=$1 AND title<>'Matlao changed your plan' ORDER BY created_at", [member.accountId])).rows.map((r: any) => r.title);
   assert.deepEqual(notes, ['Matlao changed your name', 'Matlao removed your @handle']);
   const actions = (await sql.query("SELECT action FROM audit_events WHERE account_id=$1 AND action LIKE 'staff.%' ORDER BY created_at", [member.accountId])).rows.map((r: any) => r.action);
   assert.deepEqual(actions, ['staff.account_renamed', 'staff.handle_cleared']);

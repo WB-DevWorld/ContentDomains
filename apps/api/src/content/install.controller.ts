@@ -4,11 +4,11 @@ import { createHash } from 'node:crypto';
 import { AuthService } from '../auth/auth.service.js';
 import { InstallService } from './install.service.js';
 import { knownRobot } from './known-robots.js';
-import { clientAddress, trustCloudflareClientIp } from './client-address.js';
+import { addressGroup, clientAddress, trustCloudflareClientIp } from './client-address.js';
 
 /** Hash of the visitor's address for the hourly budget, using the sign-in budget's trust rule. */
 export function installSourceKey(request: Pick<Request, 'headers' | 'socket'>, env: NodeJS.ProcessEnv = process.env): string {
-  const address = clientAddress(request as any, trustCloudflareClientIp(env));
+  const address = addressGroup(clientAddress(request as any, trustCloudflareClientIp(env)));
   return createHash('sha256').update(address).digest('hex').slice(0, 16);
 }
 

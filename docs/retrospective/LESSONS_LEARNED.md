@@ -34,6 +34,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **Load a copy with the amount of data you hope to have.**
 - *What happened:* with 1 million posts and 100,000 members on a local copy, the feed managed 4 opens a second and search ran into its 15-second limit. Nothing had shown this before. After the fix the feed managed 72 (M-116, [PR 180](https://github.com/WB-DevWorld/ContentDomains/pull/180)).
 - *Do this:* keep a seeding script and run it before any launch and after any change to feed, search or lists. Say clearly that the result is from a copy.
+- *Again on 28 December 2026:* the first copy used 87 different words, so every search looked far worse than it would be. Use texts whose words are as common and as rare as real ones, and compare old and new code on the same copy, one after the other: two runs of the same code differed by up to 30% (M-198).
 
 ### L-11
 
@@ -338,6 +339,18 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **Read the other teams' files with git, not through GitHub's API.**
 - *What happened:* on 27 December GitHub refused our API requests for at least 15 minutes: the limit counts for the account, and the sessions of all projects share it. Its own page still showed requests left. `git fetch` kept working, so the lesson files could be read. Why the limit was reached is not known.
 - *Do this:* use `git fetch` for reading files and history, keep the API for issues and pull requests, and never ask it in a loop.
+
+### L-54
+
+**Between asking and approving, the world moves. Check again at the moment of the change.**
+- *What happened:* a staff request to change a member's plan could wait for days. The member paid for another plan meanwhile, and approving the old request replaced it. The same shape was found twice more: two colleagues answering one message, and a form sent again after a lost answer (M-196).
+- *Do this:* store with a request what it was asked about, compare it under the lock when it is carried out, and refuse with a sentence that says what changed. Give every form its own id, so that sending twice is one message.
+
+### L-55
+
+**The browser's number field hides what people type.**
+- *What happened:* staff and sellers type "12,50". A `type="number"` field shows it, yet hands the page nothing or 1250, depending on the browser. So a price or a limit was saved that nobody typed. An earlier repair covered only the two price fields where it was first seen; the same fault stood on 17 more files (M-188, M-196).
+- *Do this:* use a text box with the number keyboard and check the text yourself. When a fault comes from a kind of field, search for that kind everywhere in the same change.
 
 ## Lessons thread by thread
 

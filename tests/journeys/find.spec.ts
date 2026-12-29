@@ -1,4 +1,4 @@
-import { expect, expectPhoto, test } from './fixtures.ts';
+import { expect, expectPhoto, settled, test } from './fixtures.ts';
 
 // Find: someone with no account looks for a braider in their area and reaches the maker.
 test('a guest finds a maker by style and place, and opens their work', async ({ page, maker }) => {
@@ -19,6 +19,47 @@ test('a guest finds a maker by style and place, and opens their work', async ({ 
   await page.getByRole('link', { name: maker.name }).first().click();
   await expect(page.getByRole('heading', { name: maker.name })).toBeVisible();
   await expect(page.getByRole('main').getByText(maker.service)).toBeVisible();
+});
+
+// EA-239: Matlao opens in all of Ghana, so many towns have nobody yet. The way on keeps the look.
+test('a town with nobody near it leads to the same look in all of Ghana', async ({ page, maker }) => {
+  await page.goto('/explore/?q=' + encodeURIComponent('braider tamale'));
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'No match in Tamale yet' })).toBeVisible();
+  await main.getByRole('button', { name: 'See “braider” in all of Ghana' }).click();
+  await expect(main.getByRole('link', { name: maker.service })).toBeVisible();
+  await expect(main.getByRole('searchbox')).toHaveValue('braider in Ghana');
+});
+
+// On slow data the page can be read and typed in before its scripts arrive.
+test('words typed before the page is ready are still searched for', async ({ page, maker }) => {
+  let arrive = () => {};
+  const scripts = new Promise<void>(resolve => { arrive = resolve; });
+  await page.route('**/_next/static/**/*.js', async route => { await scripts; await route.continue(); });
+  await page.goto('/explore/', { waitUntil: 'commit' });
+  const main = page.getByRole('main');
+  const search = main.getByRole('searchbox');
+  await search.fill('braider osu');
+  arrive();
+  // The page now runs: this button only shows once it knows what was typed.
+  await expect(main.getByRole('button', { name: 'Clear search' })).toBeVisible();
+  await expect(search).toHaveValue('braider osu');
+  await search.press('Enter');
+  await expect(main.getByRole('link', { name: maker.service })).toBeVisible();
+});
+
+// Only visitors see buttons that early: a member's page is drawn once the server has said who is there.
+test('a button pressed before the page is ready still counts, once', async ({ page }) => {
+  let arrive = () => {};
+  const scripts = new Promise<void>(resolve => { arrive = resolve; });
+  await page.route('**/_next/static/**/*.js', async route => { await scripts; await route.continue(); });
+  await page.goto('/shop/product/?id=sample-comb', { waitUntil: 'commit' });
+  await page.getByRole('button', { name: 'Add to bag', exact: true }).first().click();
+  arrive();
+  const bag = page.getByRole('link', { name: 'Bag, 1 item' }).first();
+  await expect(bag).toBeVisible();
+  await settled(page);
+  await expect(bag).toBeVisible();
 });
 
 // Someone who comes back has the app's own worker, which passes on every page they open. The other journeys block it.
@@ -47,7 +88,7 @@ test('a post stays when an extra part of the page does not load', async ({ page,
   await page.goto('/post/?id=' + maker.postId);
   const title = page.getByRole('heading', { name: maker.title, level: 1 });
   await expect(title).toBeVisible();
-  await page.mouse.wheel(0, 5000);
+  await page.evaluate(() => window.scrollTo(0, 5000)); // A pretend mouse wheel does not exist in WebKit.
   await expect.poll(() => lost).toBeGreaterThan(0);
   await page.waitForTimeout(1000);
   await expect(title).toBeVisible();

@@ -37,14 +37,14 @@ The admin is the back office of a social product for real people in Ghana. A mod
 
 | Group | Pages | Who |
 | --- | --- | --- |
-| Review and safety | Editorial review, Moderation | Moderators and admins |
+| Review and safety | Editorial review, Moderation, Contact | Moderators and admins; shop staff see Contact with messages about shop orders and bookings only (M-215) |
 | People | Users, Insights, Search to visit, Invites, Curated accounts | Admins; account managers see Curated accounts |
 | Money | Plans, Shop, Wallet, Promotions, Revenue | Admins; moderators see Promotions |
 | Content | Articles, Keywords and rankings, Featured members, Content domains, Places | Moderators and admins |
 | App | Install and notifications (tabs: App install, Notifications), Limits | Moderators read, admins change |
 | AI and system | AI (tabs: Features and costs, Automatic articles, Keys), Test data | Admins |
 
-Overview sits above the groups. Its counts come from `GET /api/admin/summary`, which is staff only and returns counts, never content.
+Overview sits above the groups. Its counts come from `GET /api/admin/summary`, which is staff only and returns counts, never content. Safety messages stand first there and in Contact, whatever the member's plan (M-215).
 
 ## Checklist for a new or changed admin page
 

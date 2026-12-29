@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { ContentService } from '../dist/content/content.service.js';
 import { APPEAL_DAYS, ContentEngagementService } from '../dist/content/content.engagement.js';
+import { walletRules } from '../dist/wallet/wallet.service.js';
 import { AccountDataService, purgeDueAccounts, DELETED_NAME } from '../dist/content/account-data.js';
 import { DeletionSettingsService, APPEAL_WAIT_DAYS, eraseOldText, TEXT_KEPT_DAYS } from '../dist/content/erase-text.js';
 import { regenerateArticle, writeLiveArticle } from '../dist/worker.js';
@@ -46,13 +47,13 @@ const KEPT: [reason: string, columns: string][] = [
   ['Staff notes: what was asked and decided, and why',
     'staff_requests: decision_note reason; bookings: staff_note; featured_members: created_by'],
   ['Orders: what was bought and where a still open delivery goes',
-    'shop_orders: area company delivery_option delivery_option_name delivery_payment_url goods_payment_url lines medusa_cart_id medusa_order_id payment_refusal store woo_synced_stage; shop_store_charges: currency note reference store_key; shop_store_conversions: currency external_order store_key; shop_store_terms: currency store_key tracking_token_hash'],
+    'shop_orders: area company delivery_option delivery_option_name delivery_payment_url delivery_terms goods_payment_url lines medusa_cart_id medusa_order_id payment_refusal store woo_synced_stage; shop_store_charges: currency note reference store_key; shop_store_conversions: currency external_order store_key; shop_store_terms: currency store_key tracking_token_hash'],
   ['Until it is finished: the address of a paid order still on its way, and a booking in dispute',
     'shop_orders: contact_phone contact_whatsapp delivery_address note; bookings: dispute_note'],
   ['An invoice that was paid stays as it was issued, without the email address',
     'intel_invoices: bill_to note'],
   ['Money records: references, states and notes written by Matlao',
-    'billing_invoices: medusa_order_id next_term note payment_method payment_reference payment_url; booking_debt_payments: paystack_reference; booking_seller_ledger: note; bookings: payment_status paystack_reference refund_note refund_reference subaccount_code; intel_invoices: issuer number payment_method paystack_status reference; paystack_transactions: access_code authorization_url channel gateway_response reference status; promote_plan_credits: currency plan; promotion_bundles: currency note payment_url; promotion_campaigns: interests note payment_url placements refund_reason; promotion_ledger: idempotency_key; ad_sponsorships: interests note quote spot_key; wallet_topups: currency note payment_method payment_url'],
+    'billing_invoices: medusa_order_id next_term note payment_method payment_reference payment_url; booking_debt_payments: paystack_reference; booking_seller_ledger: note; bookings: payment_status paystack_reference refund_note refund_reference subaccount_code; intel_invoices: issuer number payment_method paystack_status reference; paystack_transactions: access_code authorization_url channel gateway_response reference status; promote_plan_credits: currency plan; promotion_bundles: currency note payment_url; promotion_campaigns: interests note payment_url placements refund_reason; promotion_ledger: idempotency_key; ad_sponsorships: interests note quote spot_key; wallet_topups: currency medusa_order_id note payment_method payment_reference payment_url provider'],
   ['Counts without a name: views, taps and how people joined',
     'ad_sponsor_views: viewer_key; commerce_events: product_ref visitor_hash; promotion_impressions: viewer_key; promotion_invalid_traffic: reason; shop_store_clicks: product_id store_key visitor_hash; signup_sources: utm_campaign utm_medium utm_source; usage_events: event_key kind; write_limit_counts: action; invite_codes: code; featured_activations: plan'],
   ['Settings of an account, not words: country, currency and codes',
@@ -268,6 +269,8 @@ test('a member may give up wallet credit to delete, only where Matlao allows it,
   await assert.rejects(data.requestDeletion(member, { confirm: 'DELETE', giveUpCredit: true }), /can’t be deleted yet/);
   await db.query("INSERT INTO commercial_settings(key,value,updated_by) VALUES('wallet',$1::jsonb,'test') ON CONFLICT(key) DO UPDATE SET value=excluded.value", [JSON.stringify({ ...DEFAULT_WALLET_SETTINGS, giveUpToDelete: true })]);
   assert.equal((await data.accountState(member)).canGiveUpCredit, true);
+  assert.match(walletRules({ giveUpToDelete: true }).at(-1)!, /give up what is left/, 'the wallet page tells the same');
+  assert.match(walletRules({ giveUpToDelete: false }).at(-1)!, /can’t be deleted until/);
   await assert.rejects(data.requestDeletion(member, { confirm: 'DELETE' }), /can’t be deleted yet/);
   assert.equal((await data.requestDeletion(member, { confirm: 'DELETE', giveUpCredit: true })).deletion.givesUpCredit, true);
   assert.equal(await balance(), 2500, 'the credit can still be spent, or the deletion cancelled');

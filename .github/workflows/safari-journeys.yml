@@ -1,0 +1,90 @@
+name: Safari journeys
+# The journeys of the required check, in WebKit, the engine of Safari and of every browser on an
+# iPhone (M-196). It is not a required check: it runs when a journey changes, each Monday and by
+# hand, and a failure here is a fault to look at, not a stop for every change.
+on:
+  pull_request:
+    paths: ['tests/journeys/**', '.github/workflows/safari-journeys.yml']
+  schedule:
+    - cron: '20 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: safari-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  safari:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      result: ${{ steps.journeys.outcome }}
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: matlao_admin
+          POSTGRES_PASSWORD: test-only-admin-password-0000000001
+          POSTGRES_DB: matlao_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U matlao_admin -d matlao_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Deliberately public, disposable fixture credentials; never deployment secrets.
+      DATABASE_URL: postgresql://matlao_runtime:test-only-runtime-password-00000001@127.0.0.1:5432/matlao_test
+      NEXT_PUBLIC_MATLAO_MODE: connected
+      INTERNAL_API_ORIGIN: http://127.0.0.1:3001
+      MATLAO_JOURNEYS_BROWSER: webkit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Install ffmpeg for the worker, and the browser
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          pnpm --filter @matlao/journeys exec playwright install --with-deps webkit
+      - run: pnpm build
+      - name: Prepare the empty database as a server does
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          MATLAO_MIGRATOR_PASSWORD: test-only-migrator-password-0000001
+          MATLAO_RUNTIME_PASSWORD: test-only-runtime-password-00000001
+        run: |
+          docker cp ops/init-database.sh "$POSTGRES_CONTAINER:/tmp/matlao-init-database.sh"
+          docker exec --user postgres -e MATLAO_MIGRATOR_PASSWORD -e MATLAO_RUNTIME_PASSWORD "$POSTGRES_CONTAINER" bash /tmp/matlao-init-database.sh
+          DATABASE_URL="postgresql://matlao_migrator:$MATLAO_MIGRATOR_PASSWORD@127.0.0.1:5432/matlao_test" node ops/migrate-and-grant.mjs
+      - name: Every journey in Safari's engine
+        id: journeys
+        # On the schedule it hangs on main's newest commit: a failure is told below and stops no release.
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
+        run: pnpm test:journeys --trace off
+      - name: Keep the pictures of a failed journey
+        if: always() && steps.journeys.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-safari-journeys
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+  tell:
+    name: Open an issue when it fails
+    needs: safari
+    if: always() && github.event_name != 'pull_request' && (needs.safari.result == 'failure' || needs.safari.outputs.result == 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    steps:
+      - name: One open issue at a time
+        run: |
+          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '[.[]|select(.title==env.TITLE)]|length')
+          [ "$open" != 0 ] || gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$TITLE" -f body="See $RUN_URL. Close this when a run passes again."
+        env:
+          TITLE: Safari journeys failed
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

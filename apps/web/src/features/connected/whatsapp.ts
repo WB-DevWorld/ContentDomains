@@ -1,10 +1,15 @@
 // M-178: WhatsApp after a booking, and the member's own number. Pure functions, so the rules can be tested.
 
 /** The server's rule (parseWhatsapp), so a wrong number is caught before paying. */
-export function looksLikeWhatsapp(value: string) {
+export function looksLikeWhatsapp(value: string) { return whatsappDigits(value) !== null; }
+
+/** The number as WhatsApp's own address takes it: digits with the country code. Null when it can't be one. */
+export function whatsappDigits(value: string): string | null {
   const text = value.replace(/[\s().-]/g, "");
-  if (/^(?:\+|00)/.test(text)) { const digits = text.replace(/^(?:\+|00)/, ""); return /^[1-9]\d{7,14}$/.test(digits) && (!digits.startsWith("233") || /^233[1-9]\d{8}$/.test(digits)); }
-  return /^(?:0[1-9]\d{8}|[235]\d{8}|233[1-9]\d{8})$/.test(text);
+  if (/^(?:\+|00)/.test(text)) { const digits = text.replace(/^(?:\+|00)/, ""); return /^[1-9]\d{7,14}$/.test(digits) && (!digits.startsWith("233") || /^233[1-9]\d{8}$/.test(digits)) ? digits : null; }
+  if (/^0[1-9]\d{8}$/.test(text)) return "233" + text.slice(1);
+  if (/^[235]\d{8}$/.test(text)) return "233" + text;
+  return /^233[1-9]\d{8}$/.test(text) ? text : null;
 }
 
 /** What the client sends the seller. The booking on Matlao stays the record, so its page is in it. `when` is in the seller's time zone. */

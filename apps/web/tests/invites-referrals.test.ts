@@ -110,3 +110,13 @@ test("owner, 13 Dec: the waitlist range and invite period take days, weeks, mont
   assert.match(admin, /\{ value: "year", label: "years" \}/);
   assert.match(admin, /minUnit, maxUnit \}/);
 });
+
+test("M-212: staff can invite people themselves, test the email, and see why an invite waits", () => {
+  const admin = read("src/features/connected/AdminInvites.tsx");
+  assert.match(admin, /\/api\/admin\/invite-codes/);
+  assert.match(admin, /\/api\/admin\/waitlist\/test-email/);
+  assert.match(admin, /The email provider took the test for/, "a message handed over is never called delivered");
+  assert.match(admin, /stopped after 5 tries/);
+  assert.match(admin, /Waiting: automatic emails are off/);
+  assert.equal(admin.match(/"\/api\/admin\/invite-settings"[^)]*viewerScope/g)?.length, 1, "one read, so every section follows a saved change");
+});
