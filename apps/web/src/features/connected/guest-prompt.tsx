@@ -10,7 +10,7 @@ const STAFF: Prompt = { title: "For Matlao staff", text: "Sign in with your staf
 const DEFAULT: Prompt = { title: "Your Matlao", text: "Sign in to open this page." };
 const PROMPTS: [prefix: string, prompt: Prompt][] = [
   ["/admin", STAFF], ["/settings/articles", STAFF], ["/moderation", STAFF], ["/review-queue", STAFF], ["/curated-accounts", STAFF],
-  ["/activity", { title: "Your activity", text: "Sign in to see likes, comments, new followers and news about your posts and orders." }],
+  ["/activity", { title: "Your activity", text: "Sign in to see likes, comments, new followers and other news for you." }],
   ["/bookings", { title: "Your bookings", text: "Sign in to see appointments you made, and the ones clients made with you." }],
   ["/insights", { title: "Your insights", text: "Sign in to see how your posts are doing." }],
   ["/intelligence/report", { title: "Data & Intelligence report", text: "Sign in with an account that has a Data & Intelligence plan." }],

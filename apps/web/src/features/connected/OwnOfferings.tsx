@@ -5,6 +5,7 @@ import { api, errorText } from "./api";
 import { ModerationPanel } from "./StaffModeration";
 import type { Attachment, MediaItem, Offering, Page, Place } from "./contracts";
 import { safeMediaUrl } from "./mode";
+import { WhenShop } from "./WhenShop";
 import { lazyPart } from "./lazy-part";
 import { offeringTerms } from "./offering-terms";
 import { useResource } from "./resource";
@@ -38,7 +39,7 @@ function OwnOfferings() {
     {session!.capabilities.publishing && <button className="ct-button" type="button" onClick={() => setAdding(value => !value)}>{adding ? "Close form" : "Add a product or service"}</button>}
     {adding && <OfferingForm onSaved={offering => { setReceipt(offering.name + " was added to your account."); setAdding(false); resource.reload(); }} onKept={resource.reload} />}
     <div className="ct-section-heading"><h2>What you offer</h2><button type="button" className="ct-text-button" onClick={resource.reload} disabled={resource.loading}>Refresh</button></div>
-    {resource.loading && !resource.data ? <Loading text="Opening your products and services…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !resource.data?.items.length ? <Empty title="Something worth sharing."><p>Add your first product or service. It isn’t posted to the feed or listed in the Matlao shop.</p></Empty> : <div className="ct-offering-list">{resource.data.items.map(offering => <div key={offering.id} className="ct-own-offering"><OfferingCard offering={offering} />{editing === offering.id ? <OfferingForm existing={offering} onKept={resource.reload} onCancel={() => setEditing("")} onSaved={saved => { setReceipt(saved.name + " was updated."); setEditing(""); resource.reload(); }} /> : <>{offering.status !== "removed" && session!.capabilities.publishing && <p className="ct-field-note"><button type="button" className="ct-text-button" onClick={() => { setEditing(offering.id); setReceipt(""); }}>Edit details and photos</button></p>}<ArchiveControl offering={offering} onChanged={resource.reload} /></>}</div>)}</div>}
+    {resource.loading && !resource.data ? <Loading text="Opening your products and services…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : !resource.data?.items.length ? <Empty title="Something worth sharing."><p>Add your first product or service. It isn’t posted to the feed<WhenShop> or listed in the Matlao shop</WhenShop>.</p></Empty> : <div className="ct-offering-list">{resource.data.items.map(offering => <div key={offering.id} className="ct-own-offering"><OfferingCard offering={offering} />{editing === offering.id ? <OfferingForm existing={offering} onKept={resource.reload} onCancel={() => setEditing("")} onSaved={saved => { setReceipt(saved.name + " was updated."); setEditing(""); resource.reload(); }} /> : <>{offering.status !== "removed" && session!.capabilities.publishing && <p className="ct-field-note"><button type="button" className="ct-text-button" onClick={() => { setEditing(offering.id); setReceipt(""); }}>Edit details and photos</button></p>}<ArchiveControl offering={offering} onChanged={resource.reload} /></>}</div>)}</div>}
   </div>;
 }
 

@@ -260,6 +260,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-256 | Home page, search results and shared links | Clarity | The title and description said Accra, while Matlao opens in all of Ghana. | S3 | Fixed in source 28 Dec (M-212 addendum). |
 | EA-239 | Explore | Journey | A search for a look in a town with nothing in or near it ended at "Show all posts", which drops the look. Matlao opens in all of Ghana at once, so this will happen often. | S2 | Fixed in source 28 Dec: "See “braids” in all of Ghana" opens the same search for the whole country, and is offered only when that search finds something. |
 | EA-257 | Join | States | On a slow phone the page shows before its script runs. "Join with this code" pressed in that moment loads the page again and empties the box, without a word. | S3 | Open, read in the page 28 Dec: keep the button off until the page is ready, as the waitlist button beside it already is. |
+| EA-260 | Shop, menus, Admin › Shop | Trust | Matlao could close its shop but not hide it: menu items, links, saved products and orders stayed for people in countries where nothing is sold. | S2 | Fixed in source 29 Dec (M-218): Admin › Shop › Availability, with a master switch and one for each country. Looked at on a local copy at 390, 834 and 1440 px. Unknown on staging. |
 
 ## Design decisions recorded here
 

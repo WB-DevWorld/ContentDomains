@@ -21,6 +21,7 @@ import { applyStoredPrices, runPriceCheck, storedPriceCheck } from '../enrichmen
 import { IMAGE_MODELS } from '../enrichment/images.js';
 import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE, articleEstimates, parseArticleSettings, storedArticleSettings } from '../enrichment/settings.js';
 import { dutiesOf } from '../auth/staff-duties.js';
+import { SHOP_NOTICE, loadShopVisibility, shopShownIn } from '../shop/shop-visibility.js';
 import { shopWork } from '../shop/shop-work.js';
 import { bookingWork } from '../bookings/booking-work.js';
 import { contactTopics, contactWork } from '../contact/contact.js';
@@ -915,9 +916,11 @@ export class AdminService {
     });
   }
 
-  async notifications(account: ActingAccount) {
+  /** `country` is where the reader connects from: news of the Shop is left out where the Shop is hidden (M-218). */
+  async notifications(account: ActingAccount, country: string | null = null) {
+    const shop = shopShownIn((await loadShopVisibility(this.db)).settings, country);
     const result = await this.db.query<{ id: string; kind: string; title: string; body: string; post_id: string | null; event_key: string; created_at: Date; read_at: Date | null }>(
-      'SELECT id,kind,title,body,post_id,event_key,created_at,read_at FROM notifications WHERE account_id=$1 AND NOT (kind = ANY($2::text[])) ORDER BY created_at DESC,id DESC LIMIT 100',
+      'SELECT id,kind,title,body,post_id,event_key,created_at,read_at FROM notifications WHERE account_id=$1 AND NOT (kind = ANY($2::text[]))' + (shop ? '' : ` AND NOT ${SHOP_NOTICE}`) + ' ORDER BY created_at DESC,id DESC LIMIT 100',
       [account.accountId, await this.hiddenNotificationKinds(account.accountId)],
     );
     return { items: result.rows.map((notification) => ({ id: notification.id, kind: notification.kind, title: notification.title, body: notification.body, postId: notification.post_id, link: linkFor({ kind: notification.kind, eventKey: notification.event_key, postId: notification.post_id }), createdAt: new Date(notification.created_at).toISOString(), readAt: notification.read_at ? new Date(notification.read_at).toISOString() : null })) };

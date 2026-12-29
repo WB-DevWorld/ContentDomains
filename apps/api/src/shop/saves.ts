@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseService, SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { forShelf, type Product, type ShopService } from './shop.service.js';
+import { shopShownToAccount } from './shop-visibility.js';
 import { MEDUSA_PRODUCT_ID } from './medusa.js';
 import { WOO_STORE_PRODUCT_ID } from './stores.js';
 
@@ -98,6 +99,8 @@ export class ShopSaves {
       // A store that did not answer left an old list: it says nothing about today's stock or price.
       if (!product || down.includes(storeOf(row.product_id))) continue;
       const notice = this.noticeFor(row, product);
+      // M-218: no news of the Shop where it is hidden. The old values stay, so the news comes once it is back.
+      if (notice && !(await shopShownToAccount(this.db, row.account_id))) continue;
       const recently = row.notified_at !== null && this.now() - new Date(row.notified_at).getTime() < DAY_MS;
       await this.db.transaction(async (client) => {
         if (notice && !recently) {

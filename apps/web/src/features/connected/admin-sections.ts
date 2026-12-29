@@ -68,7 +68,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
     { href: "/admin/plans/", label: "Plans", show: admin,
       text: "Plan prices, allowances and renewal rules. Changes apply to new payments." },
     { href: "/admin/shop/", label: "Shop", count: "shop", show: duty("shop.orders"),
-      text: "What to do with each order, what members ask for and hidden products. Admins also set where the shop sells, delivery and store fees." },
+      text: "What to do with each order, what members ask for and hidden products. Admins also turn the Shop on or off, everywhere or by country, and set where it sells, delivery and store fees." },
     { href: "/admin/wallet/", label: "Wallet", show: duty("wallet.view"),
       text: "Member credit for plans and promotions: balances and what Matlao owes as service." },
     { href: "/admin/bookings/", label: "Bookings", count: "bookings", show: duty("bookings.view"),

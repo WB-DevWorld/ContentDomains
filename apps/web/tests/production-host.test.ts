@@ -25,8 +25,8 @@ test("staging, local and other paths are not affected", () => {
 
 test("the proxy is wired to /views/ and decides per request, not at build time", () => {
   const proxy = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
-  assert.match(proxy, /export function proxy\(/);
-  assert.match(proxy, /matcher: \["\/views", "\/views\/:path\*"\]/);
+  assert.match(proxy, /export async function proxy\(/);
+  assert.match(proxy, /matcher: \["\/views", "\/views\/:path\*", "\/shop", "\/shop\/:path\*"\]/);
   assert.match(proxy, /status: 404/);
-  assert.doesNotMatch(proxy, /process\.env/);
+  assert.deepEqual(proxy.match(/process\.env\.\w+/g), ["process.env.INTERNAL_API_ORIGIN"], "the preview harness follows the address asked for, not a build setting");
 });

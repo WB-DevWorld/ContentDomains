@@ -594,6 +594,14 @@ Earlier servers may still run the `matlao-analytics` Compose project from before
 (`docker compose -p matlao-analytics ls`); stop and remove it only with the owner's yes,
 because its database holds any visits counted there.
 
+### Who sees the Shop (M-218)
+
+Admin › Shop › Availability switches the whole Shop off, or hides it by country. It works at once and needs no release; menus on open pages follow with their next answer from the API. It changes no product, order or setting of the shop.
+
+It needs to know the visitor's country. Matlao reads Cloudflare's `CF-IPCountry`, only with `AUTH_TRUST_CF_CONNECTING_IP=true` on the API and with "IP Geolocation" on in Cloudflare. Without either, everybody counts as "Country not known", so only the master switch and that one switch do something. **To check:** the page says "You are seen in" followed by your country. If it says your country can't be told, fix that before relying on a country switch.
+
+A request that reaches the server past Cloudflare could name any country; that is why Cloudflare must be the only way in.
+
 Sources:
 [Docker network aliases](https://docs.docker.com/reference/compose-file/services/#aliases),
 [Dokploy Compose](https://docs.dokploy.com/docs/core/docker-compose),
