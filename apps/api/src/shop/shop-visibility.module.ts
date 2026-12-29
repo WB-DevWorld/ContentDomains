@@ -6,26 +6,38 @@ import { DatabaseService, type SqlClient } from '../database.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { AuthService } from '../auth/auth.service.js';
 import { COUNTRY_CODES, countryName, networkCountry } from '../countries/country-settings.js';
-import { isShopRoute, loadShopVisibility, parseShopVisibility, shopShownIn } from './shop-visibility.js';
+import { isShopRoute, loadShopVisibility, parseShopVisibility, shopShownIn, type ShopVisibility } from './shop-visibility.js';
 
 type Acting = { identityId: string; accountId: string };
 
 /** Tells the page, with every answer, whether this visitor has a Shop (M-218). The pages draw their menus from it. */
 export const SHOP_HEADER = 'Matlao-Shop';
 const HEADER_FRESH_MS = 5000;
+const HEADER_WAIT_MS = 300;
 
 /**
  * Puts the header on every API answer. The setting is read at most every few seconds per process;
- * the guard below reads it each time, so a shop address closes at once.
+ * the guard below reads it each time, so a shop address closes at once. A slow or absent database
+ * holds nobody up: after a moment the answer goes on with the last known setting, or without the header.
  */
-export function shopHeader(db: Pick<SqlClient, 'query'>, now: () => number = Date.now) {
-  let kept: { at: number; read: ReturnType<typeof loadShopVisibility> } | null = null;
+export function shopHeader(db: Pick<SqlClient, 'query'>, now: () => number = Date.now, waitMs = HEADER_WAIT_MS) {
+  let last: ShopVisibility | null = null;
+  let readAt: number | null = null;
+  /** The read under way, ended early for those who wait. */
+  let waiting: Promise<void> | null = null;
+  let reading = false;
+  const refresh = () => {
+    reading = true; readAt = now();
+    const read = loadShopVisibility(db).then(({ settings }) => { last = settings; }, () => { /* Keep what was known; try again in a few seconds. */ })
+      .finally(() => { reading = false; waiting = null; });
+    let timer: NodeJS.Timeout;
+    const limit = new Promise<void>((resolve) => { timer = setTimeout(() => { waiting = null; resolve(); }, waitMs); });
+    waiting = Promise.race([read, limit]).finally(() => clearTimeout(timer));
+  };
   return async (request: Request, response: Response, next: NextFunction) => {
-    try {
-      if (!kept || now() - kept.at > HEADER_FRESH_MS) kept = { at: now(), read: loadShopVisibility(db) };
-      const { settings } = await kept.read;
-      response.setHeader(SHOP_HEADER, shopShownIn(settings, networkCountry(request)) ? 'on' : 'off');
-    } catch { kept = null; /* No header: pages keep what they knew. */ }
+    if (!reading && (readAt === null || now() - readAt > HEADER_FRESH_MS)) refresh();
+    if (waiting) await waiting;
+    if (last) response.setHeader(SHOP_HEADER, shopShownIn(last, networkCountry(request)) ? 'on' : 'off');
     next();
   };
 }

@@ -1081,7 +1081,7 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 
 ## Official shop (M-057)
 
-**Where the Shop is hidden (M-218)** every address under `/api/shop`, `/api/out/store/`, `/api/out/flairoc/` and `/api/commerce/events` answers 404 "This page is not available.", for staff too. Exceptions: `GET /api/shop/hides`, `GET /api/shop/demand` and `POST /api/shop/stores/:key/conversions`, which other systems call with their own token, and everything under `/api/admin/`. Every API answer carries `Matlao-Shop: on` or `off`; Activity leaves out news of the Shop where it is off.
+**Where the Shop is hidden (M-218)** every address under `/api/shop`, `/api/out/store/`, `/api/out/flairoc/` and `/api/commerce/events` answers 404 "This page is not available.", for staff too. Exceptions: `GET /api/shop/hides`, `GET /api/shop/demand` and `POST /api/shop/stores/:key/conversions`, which other systems call with their own token, and everything under `/api/admin/`. API answers carry `Matlao-Shop: on` or `off` (not the error, policy and metrics reports, and not while the database is away at the start); Activity leaves out news of the Shop where it is off.
 
 | Method and path | Who | Result |
 | --- | --- | --- |

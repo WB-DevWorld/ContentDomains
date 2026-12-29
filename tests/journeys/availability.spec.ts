@@ -38,11 +38,12 @@ test('the Shop disappears for one country at once, stays for the others, and com
   await lagos.waitForTimeout(5_500);
 
   for (const path of ['/', '/explore/', '/people/', '/me/', '/account/', '/wallet/', '/activity/', '/help/']) { await lagos.goto(path); await expectNoShop(lagos); }
-  for (const path of ['/shop/', '/shop/bag/', '/shop/orders/', '/shop/product/?id=sample-comb']) {
+  for (const path of ['/shop/', '/SHOP/', '/Shop', '/shop/bag/', '/shop/orders/', '/shop/product/?id=sample-comb']) {
     const answer = (await lagos.goto(path))!;
     expect(answer.status(), path).toBe(404);
     expect(answer.headers()['cache-control'], path + ' may not be kept for another country').toContain('no-store');
     await expectNoShop(lagos);
+    await expect(lagos).toHaveTitle('Page not available | Matlao');
   }
   for (const path of ['/api/shop', '/api/shop/bag', '/api/shop/saves', '/api/shop/products/sample-comb']) expect((await lagos.request.get(path)).status(), path).toBe(404);
 

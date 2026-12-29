@@ -8,7 +8,7 @@ export type ShopShown = "on" | "off" | "unknown";
 const KEY = "matlao:shop-shown";
 const CHANGED = "matlao:shop-shown";
 const known = (value: unknown): value is "on" | "off" => value === "on" || value === "off";
-/** For browsers that keep nothing, and for this page once it has heard. */
+/** What this page heard last. It goes before the kept answer, which is old when the device could not store the new one. */
 let heard: ShopShown = "unknown";
 
 /** Runs before the page is drawn: the menu's place for the Shop follows the last answer. */
@@ -20,11 +20,12 @@ export function noteShopShown(headers: { get(name: string): string | null }) {
   if (typeof window === "undefined" || !known(value) || /max-age=[1-9]/.test(headers.get("cache-control") ?? "")) return;
   if (current() === value && document.documentElement.getAttribute("data-shop") === value) return;
   heard = value;
-  try { localStorage.setItem(KEY, value); } catch { /* storage is full or off: `heard` still holds */ }
+  try { localStorage.setItem(KEY, value); } catch { /* storage is full or off: `heard` goes first */ }
   window.dispatchEvent(new Event(CHANGED));
 }
 
 export function current(): ShopShown {
+  if (heard !== "unknown") return heard;
   try {
     const kept = localStorage.getItem(KEY);
     if (known(kept)) return kept;
@@ -36,8 +37,10 @@ export function subscribe(notify: () => void) {
   const changed = () => { document.documentElement.setAttribute("data-shop", current()); notify(); };
   changed();
   window.addEventListener(CHANGED, changed);
-  window.addEventListener("storage", changed);
-  return () => { window.removeEventListener(CHANGED, changed); window.removeEventListener("storage", changed); };
+  // Another tab heard something newer.
+  const elsewhere = (event: StorageEvent) => { if (event.key === KEY && known(event.newValue)) { heard = event.newValue; changed(); } };
+  window.addEventListener("storage", elsewhere);
+  return () => { window.removeEventListener(CHANGED, changed); window.removeEventListener("storage", elsewhere); };
 }
 
 /** The shop's own pages, not the staff's. */

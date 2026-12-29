@@ -78,7 +78,7 @@ function AvailabilityForm() {
       <p className="ap-hint">To sell in one country only, turn all off, then turn that country on.</p>
       <p className="sf-sr" role="status">{search.trim() ? `${found.length} ${found.length === 1 ? "country" : "countries"} found` : ""}</p>
       <ul className="av-list">
-        {!search.trim() && <li className="av-row"><div><strong id="av-unknown">Country not known</strong><small id="av-unknown-state">{state(draft.showUnknown)} · Tor, and connections nobody can place</small></div>
+        {!search.trim() && <li className="av-row"><div><strong id="av-unknown">Country not known</strong><small id="av-unknown-state">{state(draft.showUnknown)} · Tor, connections nobody can place, and places missing from this list</small></div>
           <Switch id="av-unknown" on={draft.showUnknown} disabled={busy} onChange={showUnknown => change({ showUnknown })} /></li>}
         {found.map(country => { const on = !draft.hiddenCountries.includes(country.code); const id = "av-" + country.code; return <li className="av-row" key={country.code}><div><strong id={id}>{country.name}</strong><small id={id + "-state"}>{state(on)}{country.members > 0 && ` · ${country.members.toLocaleString("en-GH")} ${country.members === 1 ? "member" : "members"}`}</small></div>
           <Switch id={id} on={on} disabled={busy} onChange={value => setCountry(country.code, value)} /></li>; })}

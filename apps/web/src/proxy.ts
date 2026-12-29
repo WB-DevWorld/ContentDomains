@@ -19,4 +19,5 @@ export async function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/views", "/views/:path*", "/shop", "/shop/:path*"] };
+// The rewrites in next.config.ts take capitals too, so /SHOP/ must also come past here.
+export const config = { matcher: ["/views", "/views/:path*", "/([sS][hH][oO][pP])", "/([sS][hH][oO][pP])/:path*"] };

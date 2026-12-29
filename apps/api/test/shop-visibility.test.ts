@@ -182,3 +182,36 @@ test('a saved product’s price news waits while the Shop is hidden, and nothing
   await store(open);
   assert.equal((await saves.tick()).sent, 1, 'Nigeria hears it once the Shop is back');
 });
+
+test('people the Shop is hidden from do not hold up the others\u2019 news', async () => {
+  await sql.query('DELETE FROM shop_saves');
+  const item = { id: 'sample-comb', title: 'Comb', description: '', category: 'Tools', price: 20, currency: 'GHS', stock: 2, image: null, pickup: false, sample: true, images: [], details: '', sku: null, attributes: [], categories: [], createdAt: null };
+  const saves = new ShopSaves(database as any, { products: async () => ({ products: [item], source: 'sample', reason: null, down: [], hiddenIds: [] }) } as any);
+  for (const who of [chidi, ama]) await saves.save(who as any, 'sample-comb', { notifyPrice: true });
+  await sql.query("UPDATE shop_saves SET updated_at=now()-interval '1 day' WHERE account_id=$1", [chidi.accountId]);
+  item.price = 10;
+  await store({ ...open, hiddenCountries: ['NG'] });
+  assert.equal((await saves.tick(1)).sent, 1, 'the one place in the round goes to somebody who may hear it');
+  await store({ ...open, enabled: false });
+  assert.equal((await saves.tick()).sent, 0);
+});
+
+test('a slow or absent database holds no answer up, and the last known setting counts', async () => {
+  let clock = 0; let mode: 'ok' | 'hang' | 'fail' = 'hang'; let reads = 0;
+  const db = { query: async () => { reads += 1; if (mode === 'hang') return new Promise(() => {}); if (mode === 'fail') throw new Error('down'); return { rows: [{ value: { ...open, hiddenCountries: ['NG'] }, updated_at: new Date() }] }; } };
+  const ask = async (use: ReturnType<typeof shopHeader>) => {
+    const started = performance.now(); let shop: string | null = null; let passed = 0;
+    await use({ headers: { 'cf-ipcountry': 'NG' } } as any, { setHeader: (_: string, value: string) => { shop = value; } } as any, () => { passed += 1; });
+    assert.equal(passed, 1); assert.ok(performance.now() - started < 1000);
+    return shop;
+  };
+  const hung = shopHeader(db as any, () => clock, 20);
+  assert.deepEqual(await Promise.all([ask(hung), ask(hung)]), [null, null], 'nothing known: no header');
+  clock += 60_000;
+  assert.equal(await ask(hung), null);
+  assert.equal(reads, 1, 'no second read piles up behind one that hangs');
+  mode = 'ok';
+  const use = shopHeader(db as any, () => clock, 20);
+  assert.equal(await ask(use), 'off');
+  for (const trouble of ['fail', 'hang'] as const) { mode = trouble; clock += 5001; assert.equal(await ask(use), 'off', trouble); }
+});

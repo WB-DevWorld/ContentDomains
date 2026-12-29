@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { shopClosedFor } from "../src/shop-door.ts";
 import { findCountries, sameAvailability, whereShown } from "../src/features/connected/shop-availability.ts";
-import { isShopPath, noteShopShown } from "../src/features/connected/shop-shown.ts";
+import { current, isShopPath, noteShopShown } from "../src/features/connected/shop-shown.ts";
 import { sitemapCounts, sitemapEntries, sitemapFiles } from "../src/features/connected/site-map.ts";
 
 const countries = ["Benin", "Côte d’Ivoire", "Ghana", "Kenya", "Nigeria", "Togo", "Zambia"].map((name, at) => ({ code: ["BJ", "CI", "GH", "KE", "NG", "TG", "ZM"][at], name, members: 0 }));
@@ -60,6 +60,9 @@ test("the page follows the last live answer and ignores one a browser kept", () 
     noteShopShown(new Headers({ "matlao-shop": "on", "cache-control": "no-store" }));
     assert.deepEqual([...kept.values()], ["on"]);
     assert.equal(told, 2);
+    Object.assign(globalThis.localStorage, { setItem: () => { throw new Error("full"); } });
+    noteShopShown(new Headers({ "matlao-shop": "off" }));
+    assert.equal(current(), "off", "a device that cannot store it still follows the new answer");
   } finally { names.forEach((name, at) => before[at] ? Object.defineProperty(globalThis, name, before[at]!) : Reflect.deleteProperty(globalThis, name)); }
 });
 
