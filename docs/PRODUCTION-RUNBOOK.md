@@ -11,9 +11,10 @@ Refer to "the production server".
 
 **State, 27 December 2026.** Production was installed on 18 December 2026 and released again on 19, 24
 and 27 December ([releases](knowledge/RELEASES.md)). Steps 1 to 9 are kept for a rebuild. For normal use
-go to [later releases](#later-releases). See also [what is untested](#what-is-untested). A set-up on
-[servers of its own, the work split](PRODUCTION-SPLIT.md) (M-217) is prepared; until the owner approves the move,
-this page is the live one.
+go to [later releases](#later-releases). See also [what is untested](#what-is-untested). **Since 29 December
+2026 matlao.com runs on [servers of its own](PRODUCTION-SPLIT.md) (M-217); releases, backups and repairs are described
+there.** This page is for the old shared server, whose database and way back are kept until 12 January 2027, and for
+building a single server again.
 
 **Owner yes.** Steps marked **OWNER YES** change something users or other apps can see,
 or spend money. The operator stops, describes the step in one sentence and waits for the

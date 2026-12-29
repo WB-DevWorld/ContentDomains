@@ -309,7 +309,9 @@ file reaches only containers that are created again; `docker update --restart al
 it at once, without a restart. The staging registry and tunnel are not in `ops/compose.yml`, so
 **set it again whenever one of them is recreated** (set on 26 December 2026).
 
-Production is never deployed by these units. It receives the same image digests
+Production is never deployed by these units. Since 29 December 2026 it runs on three servers
+of its own, released through Dokploy after the owner's approval and backed up every hour:
+[own servers](PRODUCTION-SPLIT.md) (M-217). Before that, and for a single server, it received the same image digests
 through a manual, approved release: [scripts/deploy-production.sh](../scripts/deploy-production.sh)
 with `ops/compose.production.yml`, encrypted off-host backups every 6 hours with a nightly
 restore drill (`ops/systemd/matlao-prod-backup*`), and the ordered steps in the
@@ -438,7 +440,7 @@ write that they run, and whichever comes first looks for faults:
 | The API or the worker has stopped | No word for 3 minutes. Either one tells about the other |
 | The worker's regular round has stopped | No full round for 20 minutes |
 | A release failed, was put back, or waits for disk space | At once |
-| A backup failed or did not run | At once; or nothing for 26 hours on staging, 8 hours in production |
+| A backup failed or did not run | At once; or nothing for 26 hours on staging, 2 and a half hours in production |
 | The second copy of members' files failed or did not run | At once; or nothing for 26 hours |
 | Background work waits | A job has been ready for 20 minutes |
 | A regular payment check, or the hourly erasing of deleted text, fails | From the second time in a row |
@@ -532,7 +534,7 @@ Matlao uses the owner's existing monitoring stack (the owner's monitoring-stack 
 Grafana on a separate monitoring server; addresses are in the private operations record). Its Prometheus agent on each
 app server reads `/api/metrics` through a small relay that joins only that environment's
 private network, and pushes the data to the monitoring server; nothing is published on the
-app server. Production is on the shared production server, where the agent already runs;
+app server. Production is on servers of its own since 29 December 2026 (M-217) and needs an agent there;
 staging is on its own server and needs an agent there too. Adding Matlao to that
 repository (relays, scrape file, targets, alert rules, a probe of
 `https://matlao.com/api/health/ready`, a dashboard) follows its README, "Adding another

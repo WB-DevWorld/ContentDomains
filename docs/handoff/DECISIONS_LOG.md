@@ -2966,3 +2966,13 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **The new servers may start on a later commit than the old one.** The backup of the old database is put in and the release then runs the newer migrations. The old server is not released first, so it stays as it is as the way back.
 - **After an independent review of the move:** the database refuses connections without encryption; database passwords are no longer in the list of running programs; `MATLAO_WORKERS` keeps the new worker off while the old one runs, because both have the same keys; stopping the old site also switches off its restart, and the way back first stops the new one.
 - **A second review:** the new worker starts only after the checks that need none, because from then on the simple way back is closed; the rehearsal changes a copy of the database and starts no app on it, because the app would send alerts to real people.
+
+### M-217 addendum · 29 December 2026 · matlao.com moved to its own servers
+
+**Authority:** the owner typed at 18:40 that day the approval of commit `753f9af`, of stopping the old Matlao, copying its last backup, saving its images there, and pointing matlao.com to the new server, once the rehearsal passed. It passed at 18:44. The move ran from 18:53 to 18:56 UTC. The owner signed in at 18:57.
+
+- **Backups go to the folder `daily`** (`MATLAO_BACKUP_S3_PREFIX`). The bucket's removal rule covers only that one, so files in the default folder would have stayed for ever. AccessLobby's team pointed it out. The three backups of the first evening stay in the default folder. The one with a practice restore from `daily` passed; the first there by schedule was not yet seen when this was written.
+- **Cloudflare sends http visitors to https**, for matlao.com and www only (the owner's yes on a card, 18:58). Port 80 stays closed on the app server. The page had not said that something must do this; it does now.
+- **The worker started only after the checks that need none**, at 19:01. From then on the simple way back is closed.
+- **Kept until 12 January 2027:** the old server's running database, its saved images and settings, and the proxy file there that lets only Cloudflare in.
+- **Evidence and limits** are in [the operator page](../PRODUCTION-SPLIT.md).
