@@ -2998,3 +2998,13 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **The worker started only after the checks that need none**, at 19:01. From then on the simple way back is closed.
 - **Kept until 12 January 2027:** the old server's running database, its saved images and settings, and the proxy file there that lets only Cloudflare in.
 - **Evidence and limits** are in [the operator page](../PRODUCTION-SPLIT.md).
+
+### M-172 addendum · 29 December 2026 · What was repaired for lost connections and failed restores
+
+**Authority:** completes the addendum of 28 December "Lost connections and failed restores are handled more safely", which was kept short until matlao.com had the repair. It has it since 29 December, 18:56 UTC (`753f9af`). No new rule.
+
+- **Lost connection.** `pg` takes its own listener off a connection that a transaction uses, so losing one ended the whole API or worker. `database.ts` now listens on it and throws it away. A save that was being confirmed at that moment may or may not have been kept. Where a request carries a repeat number, that settles it; not every request has one.
+- **Failed restore.** PostgreSQL repeats the refused row, and `recover.sh` and `restore-check.sh` passed it on. Now only the start of the first `pg_restore: error:` line passes, and the restore runs with `log_min_messages=fatal`.
+- **Failed migration.** `migrate.ts` leaves out the fields `detail` and `where`. For errors of class 22 it prints words of its own with the code, because their message quotes the value.
+- **Evidence.** PostgreSQL 16 with invented data, before and after; the tests `database` and `operations`; the recovery rehearsal. **Not tried:** a restart of staging's database while people use it, a failed restore on a real server.
+- The reasons and what others can do are in [L-56](../retrospective/LESSONS_LEARNED.md#l-56) and [L-57](../retrospective/LESSONS_LEARNED.md#l-57).
