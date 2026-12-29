@@ -259,6 +259,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-255 | Account | Trust | A single-use invite just sent to one person was offered again for the next, so the second person met a used code. | S2 | Fixed in source 28 Dec (M-216) for invites sent by name and number. One sent through “Choose the person in WhatsApp”, Share or Copy link is still offered, because Matlao cannot know who got it. |
 | EA-256 | Home page, search results and shared links | Clarity | The title and description said Accra, while Matlao opens in all of Ghana. | S3 | Fixed in source 28 Dec (M-212 addendum). |
 | EA-239 | Explore | Journey | A search for a look in a town with nothing in or near it ended at "Show all posts", which drops the look. Matlao opens in all of Ghana at once, so this will happen often. | S2 | Fixed in source 28 Dec: "See “braids” in all of Ghana" opens the same search for the whole country, and is offered only when that search finds something. |
+| EA-257 | Join | States | On a slow phone the page shows before its script runs. "Join with this code" pressed in that moment loads the page again and empties the box, without a word. | S3 | Open, read in the page 28 Dec: keep the button off until the page is ready, as the waitlist button beside it already is. |
 
 ## Design decisions recorded here
 

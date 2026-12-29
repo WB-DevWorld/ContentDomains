@@ -41,7 +41,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Shared memory and handover rules | [Handoff master](docs/handoff/README.md) | Current |
 | Status of each piece of work | [Implementation status](docs/handoff/IMPLEMENTATION_STATUS.md) | Current |
 | Decisions and their reasons | [Decision log](docs/handoff/DECISIONS_LOG.md) | Current, only added to |
-| Launch status | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264), [pointer](docs/status/LAUNCH_STATUS.md) | Current |
+| Launch status | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264), [pointer, and where the January tasks are](docs/status/LAUNCH_STATUS.md) | Current |
 | Goals and acceptance scenarios | [Project handoff](docs/handoff/PROJECT_HANDOFF.md) | Goals current, release notes a record of 11 December |
 | History and retrospective | [Retrospective](docs/retrospective/README.md) | Read once a day for anything new while work is active |
 | Learning between teams | [Lessons from other teams](docs/retrospective/FROM_OTHER_TEAMS.md) | Read once a day while work is active |
@@ -83,6 +83,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Incidents, leaked keys, rebuilding | [When something goes wrong](docs/knowledge/INCIDENT_AND_RECOVERY.md) |
 | Versions given to members | [Releases](docs/knowledge/RELEASES.md) |
 | Production install, backup, restore, rollback | [Production runbook](docs/PRODUCTION-RUNBOOK.md) |
+| matlao.com on its own servers, the work split for speed: servers, settings, start, move, what to do when one is lost (prepared, not live) | [Own servers](docs/PRODUCTION-SPLIT.md) |
 | Merging, approvals, releases | [Delivery](docs/DELIVERY.md) |
 | Security rules for this public repository | [Security policy](docs/SECURITY.md) |
 | Test data on staging | [Staging test data](docs/testing/STAGING-TEST-DATA.md) |

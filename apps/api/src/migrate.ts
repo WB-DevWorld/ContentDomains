@@ -27,6 +27,14 @@ try {
       } catch(e) { await c.query('ROLLBACK'); throw e; }
     });
   }
+} catch(e) {
+  // Node prints the whole error into the release's log. These two fields can hold a member's row, and
+  // so can the message when a stored value doesn't fit (class 22).
+  if (e instanceof pg.DatabaseError) {
+    if (e.code?.startsWith('22')) throw new Error('A stored value does not fit this migration ('+e.code+')');
+    delete e.detail; delete e.where;
+  }
+  throw e;
 } finally {
   await c.query('SELECT pg_advisory_unlock(1835627631)').catch(()=>{});
   c.release(); await pool.end();
