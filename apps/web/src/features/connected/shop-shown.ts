@@ -20,7 +20,10 @@ export function noteShopShown(headers: { get(name: string): string | null }) {
   if (typeof window === "undefined" || !known(value) || /max-age=[1-9]/.test(headers.get("cache-control") ?? "")) return;
   if (current() === value && document.documentElement.getAttribute("data-shop") === value) return;
   heard = value;
-  try { localStorage.setItem(KEY, value); } catch { /* storage is full or off: `heard` goes first */ }
+  try { localStorage.setItem(KEY, value); } catch {
+    // Storage is full or off: `heard` goes first here, and the next page must not start from the old answer.
+    try { localStorage.removeItem(KEY); } catch { /* nothing is kept at all */ }
+  }
   window.dispatchEvent(new Event(CHANGED));
 }
 

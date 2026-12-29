@@ -60,9 +60,10 @@ test("the page follows the last live answer and ignores one a browser kept", () 
     noteShopShown(new Headers({ "matlao-shop": "on", "cache-control": "no-store" }));
     assert.deepEqual([...kept.values()], ["on"]);
     assert.equal(told, 2);
-    Object.assign(globalThis.localStorage, { setItem: () => { throw new Error("full"); } });
+    Object.assign(globalThis.localStorage, { setItem: () => { throw new Error("full"); }, removeItem: (key: string) => kept.delete(key) });
     noteShopShown(new Headers({ "matlao-shop": "off" }));
     assert.equal(current(), "off", "a device that cannot store it still follows the new answer");
+    assert.equal(kept.size, 0, "and forgets the old one");
   } finally { names.forEach((name, at) => before[at] ? Object.defineProperty(globalThis, name, before[at]!) : Reflect.deleteProperty(globalThis, name)); }
 });
 

@@ -14,6 +14,8 @@ type Acting = { identityId: string; accountId: string };
 export const SHOP_HEADER = 'Matlao-Shop';
 const HEADER_FRESH_MS = 5000;
 const HEADER_WAIT_MS = 300;
+/** A read without an answer for this long is lost, as when a connection dies silently. */
+const HEADER_LOST_MS = 30_000;
 
 /**
  * Puts the header on every API answer. The setting is read at most every few seconds per process;
@@ -25,17 +27,19 @@ export function shopHeader(db: Pick<SqlClient, 'query'>, now: () => number = Dat
   let readAt: number | null = null;
   /** The read under way, ended early for those who wait. */
   let waiting: Promise<void> | null = null;
-  let reading = false;
+  let reading = 0;
+  let reads = 0;
   const refresh = () => {
-    reading = true; readAt = now();
-    const read = loadShopVisibility(db).then(({ settings }) => { last = settings; }, () => { /* Keep what was known; try again in a few seconds. */ })
-      .finally(() => { reading = false; waiting = null; });
+    const mine = reads += 1;
+    reading = mine; readAt = now();
+    const read = loadShopVisibility(db).then(({ settings }) => { if (mine === reads) last = settings; }, () => { /* Keep what was known; try again in a few seconds. */ })
+      .finally(() => { if (mine === reads) { reading = 0; waiting = null; } });
     let timer: NodeJS.Timeout;
-    const limit = new Promise<void>((resolve) => { timer = setTimeout(() => { waiting = null; resolve(); }, waitMs); });
+    const limit = new Promise<void>((resolve) => { timer = setTimeout(() => { if (mine === reads) waiting = null; resolve(); }, waitMs); });
     waiting = Promise.race([read, limit]).finally(() => clearTimeout(timer));
   };
   return async (request: Request, response: Response, next: NextFunction) => {
-    if (!reading && (readAt === null || now() - readAt > HEADER_FRESH_MS)) refresh();
+    if (readAt === null || now() - readAt > (reading ? HEADER_LOST_MS : HEADER_FRESH_MS)) refresh();
     if (waiting) await waiting;
     if (last) response.setHeader(SHOP_HEADER, shopShownIn(last, networkCountry(request)) ? 'on' : 'off');
     next();

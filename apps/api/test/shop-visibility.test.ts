@@ -207,10 +207,11 @@ test('a slow or absent database holds no answer up, and the last known setting c
   };
   const hung = shopHeader(db as any, () => clock, 20);
   assert.deepEqual(await Promise.all([ask(hung), ask(hung)]), [null, null], 'nothing known: no header');
-  clock += 60_000;
+  clock += 20_000;
   assert.equal(await ask(hung), null);
   assert.equal(reads, 1, 'no second read piles up behind one that hangs');
-  mode = 'ok';
+  mode = 'ok'; clock += 10_001;
+  assert.equal(await ask(hung), 'off', 'a read that never ends is given up, without a restart');
   const use = shopHeader(db as any, () => clock, 20);
   assert.equal(await ask(use), 'off');
   for (const trouble of ['fail', 'hang'] as const) { mode = trouble; clock += 5001; assert.equal(await ask(use), 'off', trouble); }
