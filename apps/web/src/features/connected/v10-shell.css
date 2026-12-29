@@ -802,3 +802,7 @@ html {
     font-size: 0.75rem;
   }
 }
+
+/* M-218: the Shop's place in the menus. Empty until the server has said that this visitor has one. */
+html:not([data-shop="on"]) .mn-shop-item { visibility: hidden; }
+html[data-shop="off"] .mn-shop-item { display: none; }

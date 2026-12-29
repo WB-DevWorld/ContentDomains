@@ -3,6 +3,7 @@ import { preload } from "react-dom";
 import ConnectedShell from "@/features/connected/Shell";
 import { SessionProvider } from "@/features/connected/session";
 import { EARLY_PRESS_SCRIPT } from "@/features/connected/early-press";
+import { SHOP_SHOWN_SCRIPT } from "@/features/connected/shop-shown";
 import "./globals.css";
 import "./tokens.css";
 const indexing = process.env.MATLAO_INDEXING_ENABLED === "true";
@@ -31,8 +32,10 @@ export default function RootLayout({
   // The body face renders nearly every word: fetch it with the HTML, not after the CSS.
   preload("/fonts/dm-sans-latin-wght-normal.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   return (
-    <html lang="en-GH">
+    <html lang="en-GH" suppressHydrationWarning>
       <body className="ct-app">
+        {/* M-218: whether this visitor has a Shop, before the menu is drawn. */}
+        <script dangerouslySetInnerHTML={{ __html: SHOP_SHOWN_SCRIPT }} />
         {/* Before the content, so that a press on it is noted from the first moment it can be seen. */}
         <script dangerouslySetInnerHTML={{ __html: EARLY_PRESS_SCRIPT }} />
         <SessionProvider><ConnectedShell>{children}</ConnectedShell></SessionProvider>

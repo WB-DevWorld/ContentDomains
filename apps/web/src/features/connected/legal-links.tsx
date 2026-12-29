@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WhenShop } from "./WhenShop";
 import type { LegalKey } from "./legal-sources";
 
 // Links to help and the policies (M-069). Kept apart from Legal.tsx so the shell and the
@@ -31,11 +32,11 @@ export function LegalLinks({ current }: { current?: LegalKey }) {
     { name: "Buying in the shop", pages: SHOP_POLICIES },
   ];
   if (current && isShopPolicy(current)) groups.reverse();
-  return <div className="ct-legal-links">{groups.map(group => <nav key={group.name} aria-label={group.name}>
+  return <div className="ct-legal-links">{groups.map(group => { const links = <nav key={group.name} aria-label={group.name}>
     <strong>{group.name}</strong>
     {group.pages.map(page => <Link key={page.key} href={page.href} aria-current={page.key === current ? "page" : undefined}>{page.label}</Link>)}
     {group.pages !== SHOP_POLICIES && <Link href="/help/rankings/">How Rankings work</Link>}
-  </nav>)}</div>;
+  </nav>; return group.pages === SHOP_POLICIES ? <WhenShop key={group.name}>{links}</WhenShop> : links; })}</div>;
 }
 
 /** Shown next to every "Create an account" button. */

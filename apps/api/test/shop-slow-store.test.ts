@@ -173,7 +173,7 @@ test('stock and price notices read every store afresh and skip one that does not
   const row = { account_id: 'a', product_id: slowProduct, notify_stock: false, notify_price: true, seen_in_stock: true, seen_price_minor: 2000, seen_currency: 'GHS', notified_at: null };
   const written: any[] = [];
   const client: any = { query: async (sql: string, values?: any[]) => { if (/^UPDATE shop_saves/.test(sql)) written.push(values![3]); return { rows: [], rowCount: 1 }; } };
-  const savesDb: any = { query: async () => ({ rows: [row] }), transaction: async (fn: any) => fn(client) };
+  const savesDb: any = { query: async (sql: string) => ({ rows: /FROM shop_saves/.test(sql) ? [row] : [] }), transaction: async (fn: any) => fn(client) };
   try {
     const saves = new ShopSaves(savesDb, service, () => now);
     await service.products('browse');

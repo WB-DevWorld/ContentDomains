@@ -7,6 +7,7 @@ import { MediaModule } from './media.js';
 import { AdminModule } from './admin/admin.module.js';
 import { BillingModule } from './billing/billing.module.js';
 import { ShopModule } from './shop/shop.module.js';
+import { ShopVisibilityModule } from './shop/shop-visibility.module.js';
 import { CommerceModule } from './commerce/commerce.module.js';
 import { PromotionModule } from './promotions/promotion.module.js';
 import { WalletModule } from './wallet/wallet.module.js';
@@ -19,5 +20,5 @@ import { IntelligenceModule } from './intelligence/intelligence.module.js';
 import { SurveyModule } from './surveys/surveys.module.js';
 import { AlertsModule } from './alerts/alerts.module.js';
 import { ContactModule } from './contact/contact.module.js';
-@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule,BillingModule,ShopModule,CommerceModule,PromotionModule,WalletModule,PushModule,AccountLinksModule,AnalyticsModule,CountriesModule,BookingModule,IntelligenceModule,SurveyModule,ContactModule,AlertsModule]})
+@Module({imports:[DatabaseModule,HealthModule,AuthModule,ContentModule,MediaModule,AdminModule,BillingModule,ShopVisibilityModule,ShopModule,CommerceModule,PromotionModule,WalletModule,PushModule,AccountLinksModule,AnalyticsModule,CountriesModule,BookingModule,IntelligenceModule,SurveyModule,ContactModule,AlertsModule]})
 export class AppModule {}

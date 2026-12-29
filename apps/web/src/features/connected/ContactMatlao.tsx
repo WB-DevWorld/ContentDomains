@@ -2,8 +2,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, errorText } from "./api";
-import { CONTACT_STATUS, CONTACT_TOPICS, MESSAGE_MAX, MESSAGE_MIN, topicLabel } from "./contact-topics";
+import { CONTACT_STATUS, CONTACT_TOPICS, MESSAGE_MAX, MESSAGE_MIN, topicForMember } from "./contact-topics";
 import { useResource } from "./resource";
+import { useShopShown } from "./use-shop-shown";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
@@ -22,6 +23,7 @@ const WHATSAPP_LINK = "https://wa.me/233596021590";
 
 export default function ContactMatlao() {
   const { session, status } = useSession();
+  const shop = useShopShown() === "on";
   const [topic, setTopic] = useState("");
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
@@ -90,7 +92,7 @@ export default function ContactMatlao() {
       <label className="ct-field">What is it about?
         <select required value={topic} onChange={e => setTopic(e.target.value)}>
           <option value="" disabled>Choose a topic</option>
-          {CONTACT_TOPICS.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
+          {CONTACT_TOPICS.map(t => <option key={t.key} value={t.key}>{topicForMember(t.key, shop)}</option>)}
         </select>
       </label>
       {topic === "safety" && <p className="cm-hint" role="note">If someone is in immediate danger, call 112 first.</p>}
@@ -99,7 +101,7 @@ export default function ContactMatlao() {
           aria-describedby="cm-message-note" placeholder="What you were doing, what you expected and what happened instead" />
         <span id="cm-message-note" className="ct-field-note">Never send your password or card number.</span>
       </label>
-      <label className="ct-field">Link to the post, profile or order (optional)
+      <label className="ct-field">{shop ? "Link to the post, profile or order (optional)" : "Link to the post or profile (optional)"}
         <input type="text" inputMode="url" value={link} onChange={e => setLink(e.target.value)} placeholder="https://matlao.com/…" autoComplete="off" />
       </label>
       {!session && <>
@@ -123,7 +125,7 @@ export default function ContactMatlao() {
       {mine.error ? <Problem message={mine.error} retry={reload} /> : !mine.data ? <Loading text="Opening your messages…" />
         : !mine.data.items.length ? <p className="ct-field-note">Messages you send appear here with our answers.</p>
         : <ul className="cm-list">{mine.data.items.map(item => <li key={item.reference}>
-          <div className="cm-row"><strong>{topicLabel(item.topic)}</strong><span className={"cm-status cm-status-" + item.status}>{CONTACT_STATUS[item.status] ?? item.status}</span></div>
+          <div className="cm-row"><strong>{topicForMember(item.topic, shop)}</strong><span className={"cm-status cm-status-" + item.status}>{CONTACT_STATUS[item.status] ?? item.status}</span></div>
           <p className="ct-admin-meta">{item.reference} · sent {new Date(item.sentAt).toLocaleDateString()}</p>
           <p className="cm-text">{item.message}</p>
           {item.reply && <div className="cm-reply"><span className="ct-eyebrow">Matlao answered</span><p className="cm-text">{item.reply}</p></div>}

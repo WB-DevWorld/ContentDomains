@@ -139,6 +139,7 @@ function SettingsForm() {
     </section>
 
     <section className="ap-section"><h2>Where the shop sells</h2>
+      <p className="ap-hint">These settings say what can be bought where. To hide the whole Shop from people, use <Link className="ct-text-link" href="/admin/shop/availability/">Availability</Link>.</p>
       {toggle("officialEnabled", "Official shop open")}
       <div className="ap-rules">
         {field("officialCountries", "Shop countries", "Two-letter codes, for example GH")}
