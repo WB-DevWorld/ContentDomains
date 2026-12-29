@@ -17,7 +17,7 @@ This record is kept in two places with the same text: `LAUNCH-STATUS.md` on the 
 | Shop (Paystack) on matlao.com | **Not ready** | Launch products with real stock on production Medusa, one practice order there, live payment settings. The version, the returns and legal pages, and sign-in are in place |
 | Delivery choices and manual MoMo | **On staging** | Delivery by bus passed with order 25. Still to test: next-day delivery with two of one item, MoMo confirmed and MoMo refused |
 | Matlao plans | **Not ready** | Matlao's part is merged and switched off. Staging Medusa has the plan company and plans; the owner still types its plan secret there. Then a test with Paystack's test mode |
-| Sign-in through AccessLobby | **On matlao.com** since 24 Dec, 13:23; checked by the owner, signed in, before and after AccessLobby's change | A sign-in that renews itself after about 10 minutes. Not tested yet: no sign-in has been completed there since 18:56 |
+| Sign-in through AccessLobby | **Works on matlao.com**, on the new servers too: signed in and renewed twice on 29 December | Nothing before the opening |
 
 Plans and manual MoMo are each decided on their own once tested. Neither holds up the shop.
 
@@ -79,14 +79,12 @@ Done: matlao.com released with payments off (24 Dec, 13:23); joining there asks 
 
 | Blocked | By |
 |---|---|
-| Proof that longer sign-ins work on matlao.com | One sign-in with an account that already has a Matlao profile, kept open for 20 minutes |
 | Practice order on production and opening the shop | Products with prices and stock, and ERPNext's last update before the opening |
 | Test of plans on staging | The plan secret, which the owner types into staging Medusa |
 
 ## Waiting for the owner
 
 - **The opening day.** On 27 December the CETECH storefront team reported the owner's decision that the new CETECH shop opens in January 2028; nothing was said about Matlao, and the owner is asked. Before that: The ERPNext team reports the owner's decision of 26 December: neither Matlao nor the CETECH shop opens on Monday 28 December; both open together with ERPNext's live system. No new date is set. matlao.com can't take a payment until then: its shop is closed and its payment mode is off (read 15:33).
-- The sign-in test on matlao.com: sign in with the existing Matlao account, "Keep me signed in" ticked, and keep the tab open for 20 minutes.
 - The three practice orders on staging: one by card with next-day delivery, one Mobile Money order to be refused, one to be confirmed.
 - Whether customers may pay before the Bridge reads orders on production (recommended: no).
 - The privacy wording for the shared visit counter (PR 298).
@@ -175,12 +173,13 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
 4. **Production.** Runs `753f9af` with 122 migrations on its own servers since 29 Dec, 18:56, healthy. No product of our own is listed and no order can be paid: payments are off for the whole server. Joining is by invitation. There are no posts yet. Going back restores the older version but does not undo the migrations. If Docker alone crashes there, our containers start again by themselves.
 5. **Slow shop: fixed on staging.** The shop list takes about half a second there since PR 272 (measured 16:58, three tries); it took about 15 seconds before.
-6. **Sign-in length.** Longer sign-ins are on at matlao.com, but no sign-in there has been seen to last past 15 minutes yet.
+6. **Sign-in length.** Longer sign-ins work on matlao.com: AccessLobby's records show two renewals, 10 and 21 minutes after a sign-in on 29 December. Not shown yet: the full 30 days, or coming back after the browser was closed.
 7. **Legal pages.** The owner approved them for use. No lawyer's review has been reported, and Ghana's 14-day return right may not allow the unopened-hair rule.
 8. **One test can fail by chance** (`write-limits.test.ts`, when the clock passes a whole minute during it). It passed on three repeats. A red check there is not a launch fault, but it does need a re-run.
 
 ## Updates
 
+- **29 Dec, 19:32.** Longer sign-ins are proven on matlao.com: AccessLobby's records show two renewals after the sign-in of 18:57. AccessLobby plans maintenance on its production on Wednesday at 09:30 UTC; sign-in is away for up to 5 minutes.
 - **29 Dec, 19:32.** Both sites answer. Release 11 now also holds the record of the move (374) and is reviewed; it follows release 10 on Wednesday.
 - **29 Dec, 19:19.** matlao.com's move is finished: the worker runs, the first hourly backups are in the store and one was restored for practice. The old addresses http:// and www lead to the site. Not tried yet there: a published post, a notice, a payment message.
 - **29 Dec, 18:58.** **matlao.com runs on its own servers with release 9 (`753f9af`)** since about 18:56 UTC. It was away for about three minutes; all data arrived; the owner signed in; every page checked from outside works. The worker and the hourly backups are starting there.
