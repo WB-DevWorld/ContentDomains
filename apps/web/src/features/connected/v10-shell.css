@@ -295,7 +295,8 @@ html {
 .mn-sign-out small {
   padding: 4px 13px 8px;
 }
-@media (max-width: 1170px) {
+/* Up to 1240: a member's full bar needs about 1205 px, and pushed the page sideways from 1171 (M-213). */
+@media (max-width: 1240px) {
   .mn-mast-inner {
     gap: 22px;
     padding-inline: 22px;
@@ -476,8 +477,13 @@ html {
   .mn-masthead[data-text="wrapped"] .mn-mast-actions {
     margin-left: auto;
   }
+  /* Nothing stands at the top any more, so what sticks below the bar sticks to the edge instead. */
   html:has(.mn-masthead[data-text="wrapped"]) {
+    --mast-height: 0px;
     scroll-padding-block-start: 14px;
+  }
+  .mn-masthead[data-text="wrapped"] .mn-context-panel {
+    max-height: calc(100dvh - 160px);
   }
 }
 /* A short window (200% to 400% zoom, a phone on its side): the bar scrolls away, so the page keeps its room (M-213). */

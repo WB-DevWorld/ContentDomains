@@ -74,10 +74,11 @@ test('a guest’s pages have no known accessibility fault and fit when enlarged'
 test('a member’s pages have no known accessibility fault and fit when enlarged', async ({ open, maker }) => {
   const page = await open(unique('Abena Member'));
   // At normal size a member's full top bar stays on one row; only enlarged letters give it a second.
-  for (const width of [834, 1171, 1440]) {
+  for (const width of [834, 1171, 1241, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await visit(page, '/activity/');
     expect((await page.locator('.mn-masthead').boundingBox())!.height, `the top bar at ${width} pixels`).toBeLessThan(80);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `fits ${width} pixels`).toBeLessThanOrEqual(0);
   }
   await check(page, ['/activity/', '/saved/', '/plans/', '/account/', '/bookings/', '/shop/bag/', '/shop/orders/', `/book/?offering=${maker.serviceId}`]);
 });
