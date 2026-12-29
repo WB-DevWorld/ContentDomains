@@ -59,6 +59,14 @@ test('a guest’s pages have no known accessibility fault and fit when enlarged'
   const handle = 'knotless_braids_osu_' + maker.accountId.slice(0, 8);
   await db.query('UPDATE accounts SET handle=$2, managed=true WHERE id=$1', [maker.accountId, handle]);
   await check(page, ['/', '/explore/', `/explore/?q=${handle}`, post(maker), `/profile/?id=${maker.accountId}`, '/join/', '/help/', '/shop/', '/shop/product/?id=sample-braid-pack']);
+  // At normal size the label stays on one line beside the name, on a tablet and a laptop too.
+  for (const [width, height] of [[390, 844], [834, 1112], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await visit(page, '/explore/');
+    const label = page.locator('.ct-ex-credit .ct-curated-badge').first();
+    await expect(label).toBeVisible();
+    expect((await label.boundingBox())!.height, `the label at ${width} pixels`).toBeLessThan(26);
+  }
 });
 
 test('a member’s pages have no known accessibility fault and fit when enlarged', async ({ open, maker }) => {
