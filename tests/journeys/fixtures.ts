@@ -22,6 +22,8 @@ export async function signIn(page: Page, person: string, returnTo = '/') {
 /** A picture people can really see: it has arrived, not only its place on the page. */
 export async function expectPhoto(image: Locator) {
   await expect(image).toBeVisible();
+  // Another journey's newer post can push this one down the feed, and a photo loads only when somebody comes near it.
+  await image.scrollIntoViewIfNeeded();
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth), { message: 'the photo loads' }).toBeGreaterThan(0);
 }
 
