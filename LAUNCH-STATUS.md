@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 29 Dec 2026, 18:45 Ghana time (UTC)
+**Last updated:** 29 Dec 2026, 18:58 Ghana time (UTC)
 **Other teams' repositories last read:** 28 Dec 2026, 22:32
 **Overall: not ready yet.** The owner said on 28 December: no fixed date, Matlao and its shop open as soon as they are ready. On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -53,8 +53,8 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | **Release 7** ([346](https://github.com/WB-DevWorld/ContentDomains/pull/346), commit `c88c0a6`): robots not counted or charged (345), every plan change shown and confirmed first (348), old links forward (347), signing out from the Account page clears the device | **On staging since 28 December, 15:10 UTC (`280e4e8`),** on the owner's yes. Public pages, the shop and an old link checked signed out |
 | **Release 8** ([363](https://github.com/WB-DevWorld/ContentDomains/pull/363)): the shop's opening path, pull requests 349 to 362, booking refunds, wallet top-ups through Medusa (switched off), invites on WhatsApp, search in all of Ghana; nine migrations | **On `main` and staging since 29 December, 01:10 UTC (`604dec7`),** on the owner's yes. All nine migrations ran, all signals are good. Public pages, search, shop, product and bag checked signed out on phone and desktop size. Signed-in checks still to do |
 | **Release 9** ([368](https://github.com/WB-DevWorld/ContentDomains/pull/368), `777a2b8`): matlao.com's own servers prepared (364), the launch tracker (365), safer restores and database connections (366), Medusa's word on the last minute to order; no database change | **On `main` and staging since 29 December, before 13:58 UTC (`753f9af`),** on the owner's yes of 13:32. Public pages, shop and bag checked signed out |
-| Moving matlao.com to servers of its own | The owner asked for it on 28 December. Now planned for Wednesday, 30 December, between 08:00 and 17:30 UTC, with release 9, after its check on staging and the owner's typed yes to the exact version. matlao.com is then away for about 15 to 30 minutes |
-| matlao.com | Runs `d4d79da` since 27 December, 20:32 UTC, approved by the owner in typed words. Shop and payments closed |
+| Moving matlao.com to servers of its own | **Done on 29 December.** Away from 18:53 to about 18:56 UTC; every table arrived with the same number of rows; the owner signed in at 18:57. The old database is kept for 14 days as the way back |
+| matlao.com | Runs release 9 (`753f9af`) since 29 December, about 18:56 UTC, on its own servers, approved by the owner in typed words. Shop and payments closed |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
 
 ### Tonight, 24 December
@@ -173,7 +173,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 1. **Time.** Medusa's three new servers run its launch version and passed their crash tests again on 24 Dec (its record, 09:56), but there are no products on them yet. ERPNext's production update is done, and its first 29 products are in the production PIM since 11:17. They still need a second person's approval, prices and counted stock. Nothing has been ordered from end to end on the launch versions, and 25 December is a public holiday.
 2. **Products.** Without a stock count and approved products there is nothing to sell.
 3. **Real Medusa.** Delivery choices and MoMo have met a real Medusa only on a local machine. Plans have only met stand-ins. Every test so far used a pretend Paystack.
-4. **Production.** Runs `d4d79da` with 113 migrations since 27 Dec, 20:32, healthy. No product of our own is listed and no order can be paid: payments are off for the whole server. Joining is by invitation. There are no posts yet. Going back restores the older version but does not undo the migrations. If Docker alone crashes there, our containers start again by themselves.
+4. **Production.** Runs `753f9af` with 122 migrations on its own servers since 29 Dec, 18:56, healthy. No product of our own is listed and no order can be paid: payments are off for the whole server. Joining is by invitation. There are no posts yet. Going back restores the older version but does not undo the migrations. If Docker alone crashes there, our containers start again by themselves.
 5. **Slow shop: fixed on staging.** The shop list takes about half a second there since PR 272 (measured 16:58, three tries); it took about 15 seconds before.
 6. **Sign-in length.** Longer sign-ins are on at matlao.com, but no sign-in there has been seen to last past 15 minutes yet.
 7. **Legal pages.** The owner approved them for use. No lawyer's review has been reported, and Ghana's 14-day return right may not allow the unopened-hair rule.
@@ -181,6 +181,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **29 Dec, 18:58.** **matlao.com runs on its own servers with release 9 (`753f9af`)** since about 18:56 UTC. It was away for about three minutes; all data arrived; the owner signed in; every page checked from outside works. The worker and the hourly backups are starting there.
 - **29 Dec, 18:45.** The rehearsal of matlao.com's move to its own servers passed. The owner approved the move of version 753f9af in writing; it starts today at 20:40 UTC if no other team objects, and takes about 15 minutes.
 - **29 Dec, 18:32.** Release 11 is prepared: pull request 373 (feed photos over the full width, arrows at the foot of the photo, voice player under it) on top of release 10. It needs no owner's yes and follows release 10 on Wednesday.
 - **29 Dec, 17:32.** Both sites answer; no change.
