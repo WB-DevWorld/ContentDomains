@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 29 Dec 2026, 17:32 Ghana time (UTC)
+**Last updated:** 29 Dec 2026, 18:32 Ghana time (UTC)
 **Other teams' repositories last read:** 28 Dec 2026, 22:32
 **Overall: not ready yet.** The owner said on 28 December: no fixed date, Matlao and its shop open as soon as they are ready. On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -181,6 +181,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **29 Dec, 18:32.** Release 11 is prepared: pull request 373 (feed photos over the full width, arrows at the foot of the photo, voice player under it) on top of release 10. It needs no owner's yes and follows release 10 on Wednesday.
 - **29 Dec, 17:32.** Both sites answer; no change.
 - **29 Dec, 16:32.** The owner approved release 10 (pull request 372) for staging on Wednesday; the required checks are green. The Safari run found a fault in one test, repaired for the release after it.
 - **29 Dec, 15:45.** Release 10 (pull request 372) joins 370 and 371: larger text on phones and laptops, and a setting that hides the Shop everywhere or by country. Tested and reviewed; it waits for the owner's yes and a turn on staging on Wednesday. The branch "production" stands at release 9; matlao.com has not changed.
