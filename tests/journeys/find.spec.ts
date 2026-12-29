@@ -1,4 +1,4 @@
-import { addPhoto, expect, expectPhoto, settled, test } from './fixtures.ts';
+import { addPhoto, addVoiceNote, expect, expectPhoto, settled, test } from './fixtures.ts';
 
 // Find: someone with no account looks for a braider in their area and reaches the maker.
 test('a guest finds a maker by style and place, and opens their work', async ({ page, maker }) => {
@@ -22,8 +22,9 @@ test('a guest finds a maker by style and place, and opens their work', async ({ 
 });
 
 // EA-261, EA-262: on a short phone the photo stopped before the edge, and the menu cut the word Rankings.
-test('the feed fills a short phone, with the arrows low on the photo and the menu names whole', async ({ page, maker }) => {
+test('the feed fills a short phone, with the arrows low on the photo, the voice note under it and the menu names whole', async ({ page, maker }) => {
   await addPhoto(maker);
+  await addVoiceNote(maker);
   await page.setViewportSize({ width: 360, height: 648 });
   await page.goto('/');
   const post = page.getByRole('article', { name: new RegExp('posted by ' + maker.name) });
@@ -36,6 +37,10 @@ test('the feed fills a short phone, with the arrows low on the photo and the men
   const arrow = (await next.boundingBox())!;
   expect(arrow.y, 'in the lowest fifth of the photo').toBeGreaterThan(frame.y + frame.height * 0.8);
   expect(arrow.y + arrow.height, 'and still on it').toBeLessThanOrEqual(frame.y + frame.height);
+  const voice = (await post.getByRole('group', { name: /^Spoken explanation of/ }).boundingBox())!;
+  const like = (await post.getByRole('button', { name: /^like/i }).first().boundingBox())!;
+  expect(voice.y, 'the voice note starts under the photo').toBeGreaterThanOrEqual(frame.y + frame.height);
+  expect(voice.y + voice.height, 'and ends above the icons').toBeLessThanOrEqual(like.y);
   await next.click();
   await expectPhoto(post.getByRole('img', { name: 'Knotless braids from the side' }));
 

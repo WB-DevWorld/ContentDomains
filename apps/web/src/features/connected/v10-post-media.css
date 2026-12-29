@@ -106,7 +106,7 @@
 .sf-carousel [data-frame="0"] img {
   object-position: 50% 12%;
 }
-/* The AI label stands in the photo's top corner, where no arrow, player or crop covers it. */
+/* The AI label stands in the photo's top corner, where no arrow or crop covers it. */
 .sf-media .ct-ai-frame {
   height: 100%;
 }
@@ -145,10 +145,6 @@
   top: auto;
   bottom: calc(5% - 3px);
   transform: none;
-}
-/* The voice player lies over the foot of a feed photo; the arrows stand just above it. */
-.sf-listen:has(> .mv-inline) .sf-paging {
-  bottom: 78px;
 }
 .sf-paging button {
   border: none;
@@ -191,9 +187,6 @@
   }
   .sf-media-panels .sf-paging {
     bottom: calc(5% - 6px);
-  }
-  .sf-listen:has(> .mv-inline) .sf-paging {
-    bottom: 68px;
   }
   .sf-paging button:before {
     inset: 6px;

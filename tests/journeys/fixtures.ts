@@ -98,6 +98,14 @@ export async function addPhoto(maker: Maker): Promise<void> {
   await db.query("INSERT INTO post_media(post_id,asset_id,position,description) VALUES($1,$2,1,'Knotless braids from the side')", [maker.postId, assetId]);
 }
 
+/** Gives the maker's look a public voice note. Its sound is not in the pretend storage: only the player is looked at. */
+export async function addVoiceNote(maker: Maker): Promise<void> {
+  const assetId = randomUUID();
+  await db.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,content_type,rendered_content_type,byte_length,duration_seconds,waveform,upload_expires_at)
+    VALUES($1,$2,'audio','ready','voice.m4a',$3,$4,$3,'audio/mp4','audio/mp4',1000,75,'{40,90,60}',now())`, [assetId, maker.accountId, 'original/' + assetId, 'incoming/' + assetId]);
+  await db.query("UPDATE posts SET narration_asset_id=$2,narration_visibility='public',narration_transcript='Neat parts, light on the scalp.' WHERE id=$1", [maker.postId, assetId]);
+}
+
 type Open = (person: string, returnTo?: string) => Promise<Page>;
 type Journey = {
   /** Someone signed in, in a browser of their own, on the page they came for. */

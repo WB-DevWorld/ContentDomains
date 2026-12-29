@@ -2967,12 +2967,12 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **After an independent review of the move:** the database refuses connections without encryption; database passwords are no longer in the list of running programs; `MATLAO_WORKERS` keeps the new worker off while the old one runs, because both have the same keys; stopping the old site also switches off its restart, and the way back first stops the new one.
 - **A second review:** the new worker starts only after the checks that need none, because from then on the simple way back is closed; the rehearsal changes a copy of the database and starts no app on it, because the app would send alerts to real people.
 
-### M-136 addendum · 29 December 2026 · the arrows of a post's photos stand at the foot of the photo
+### M-136 addendum · 29 December 2026 · the arrows stand at the foot of a photo, and the voice player under it
 
-**Authority:** the owner, 29 December 2026, about a phone screenshot of the feed: "the two arrows should be at the lower 5% bottom of the image". This replaces v10's arrows at half height, in the feed and on the post page.
+**Authority:** the owner, 29 December 2026, about a phone screenshot of the feed: "the two arrows should be at the lower 5% bottom of the image". Later the same day: "move the audio playback to below the image and above the heart, comment, share, save,etc icons". This replaces v10's arrows at half height, in the feed and on the post page, and v10's dark player over the foot of the feed photo.
 
 - **On a photo** the round arrows end 5% above its lower edge.
-- **With a voice note in the feed** the player already lies over the foot of the photo, so the arrows stand just above it (agent's choice).
+- **The voice player in the feed** stands between the photo and the row of icons. It is the post page's own light player, so both pages now look the same (agent's choice); its dark version is removed.
 - **On a video** they stay at half height, because the video's own controls are along the bottom (agent's choice).
 - **"Made with AI"** moved from the lower right to the top left corner of the photo, out of the arrows' way.
 - **Kept:** the arrows go round, so the back arrow on the first photo opens the last one (v10). The install card on browsing pages stays as the owner decided (M-053).

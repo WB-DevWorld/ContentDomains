@@ -676,7 +676,6 @@ body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 .ct-app .ms-products small,
 .ct-app .ms-receipt header small,
 .ct-app .ms-external a small,
-.ct-app .sf-listen .mv-player .mv-read,
 .ct-app .ct-ex-filter span,
 .ct-app .ma-note-initial {
   font-size: var(--text-xs);
