@@ -92,6 +92,11 @@ export function orderSteps(order: Tracked): OrderStep[] | null {
   return done < 0 ? null : labels.map((label, at) => ({ label: at === done && label.endsWith("aid") ? (at ? "Delivery payment" : "Payment") : label, state: at < done ? "done" : at === done ? "now" : "next" }));
 }
 
+/** The day a paid delivery was promised for, in the shop's own time; words is "today, …", "tomorrow, …" or "on …". */
+export type DueDay = { date: string; words: string; passed: boolean };
+/** Said to the member. A day that passed is not repeated as if it were still to come. */
+export const dueText = (due: DueDay) => due.passed ? `It was due ${due.words}.` : `It should arrive ${due.words}.`;
+
 /** The goods have reached the shopper, as far as the shop can tell; the server checks the same before taking a review (M-146). */
 export function canReview(order: { stage: string; backend?: string; deliveredAt?: string | null }): boolean {
   return order.stage === "collected" || Boolean(order.deliveredAt) || (order.stage === "dispatched" && order.backend !== "medusa");

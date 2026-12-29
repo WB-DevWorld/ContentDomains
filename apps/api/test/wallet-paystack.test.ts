@@ -166,3 +166,14 @@ test('with WooCommerce as the provider, Paystack is not used for new top-ups', a
   assert.equal(view.topUp.available, false);
   assert.match(view.topUp.reason, /not connected/);
 });
+
+test('while plans go through Medusa, Paystack still takes test top-ups, and real ones stay closed', async () => {
+  const medusa = { ...env, MATLAO_BILLING_PROVIDER: 'medusa' };
+  const test = new WalletService(database as any, null, { env: medusa, fetcher: fetcher as any });
+  assert.equal(((await test.view(kofi as any)) as any).topUp.available, true);
+  for (const change of [{ MATLAO_BILLING_MODE: 'live', PAYSTACK_SECRET_KEY: SECRET.replace('sk_test_', 'sk_live_') }, { PAYSTACK_SECRET_KEY: '' }]) {
+    const closed = new WalletService(database as any, null, { env: { ...medusa, ...change }, fetcher: fetcher as any });
+    assert.match(((await closed.view(kofi as any)) as any).topUp.reason, /not connected/);
+    await assert.rejects(closed.startTopUp(kofi as any, { amount: 10, acceptRules: true }), /not connected/);
+  }
+});

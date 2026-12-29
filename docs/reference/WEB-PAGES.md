@@ -46,6 +46,7 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/auth-complete` | Page | [code](../../apps/web/src/app/auth-complete/page.tsx) |
 | `/book` | Page | [code](../../apps/web/src/app/book/page.tsx) |
 | `/bookings` | Page | [code](../../apps/web/src/app/bookings/page.tsx) |
+| `/bookings/review` | Page | [code](../../apps/web/src/app/bookings/review/page.tsx) |
 | `/collection` | Page | [code](../../apps/web/src/app/collection/page.tsx) |
 | `/collections` | Page | [code](../../apps/web/src/app/collections/page.tsx) |
 | `/curated-accounts` | Page | [code](../../apps/web/src/app/curated-accounts/page.tsx) |

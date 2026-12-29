@@ -608,7 +608,8 @@ export function parseHandle(value: unknown, options: { curated?: boolean } = {})
   if (value === null || value === '') return null;
   if (typeof value !== 'string') throw new ContentValidationError('Choose a handle made of letters, numbers and underscores.');
   const handle = value.trim().replace(/^@/, '').toLowerCase();
-  if (!/^[a-z][a-z0-9_]{2,29}$/.test(handle) || reservedHandles.has(handle)) {
+  if (reservedHandles.has(handle)) throw new ContentValidationError('That handle is kept for Matlao. Choose another one.');
+  if (!/^[a-z][a-z0-9_]{2,29}$/.test(handle)) {
     throw new ContentValidationError('Choose a handle of 3–30 characters, starting with a letter.');
   }
   if (handle.startsWith('matlao') && !options.curated) throw new ContentValidationError('Handles starting with “matlao” are kept for Matlao’s own accounts.');

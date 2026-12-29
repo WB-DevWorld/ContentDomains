@@ -1,10 +1,11 @@
 // What the shop's staff do next with an order (M-185), apart from React so tests import it. The server says
 // which task an order has (apps/api/src/shop/shop-work.ts); here are the words, the steps and the button.
+import type { DueDay } from "./shop-journey.ts";
 export type ShopTask = "person" | "momo" | "refund" | "quote" | "send" | "prepare";
 export type AdminOrder = {
   id: string; displayName: string; stage: string; task: ShopTask | null; method: string; area: string; lines: { title: string; quantity: number }[]; goods: number; currency: string;
   quote: number | null; quoteExpiresAt: string | null; amountDue: number; refund: number | null; refunded: number; simulated: boolean; note: string | null; createdAt: string; goodsPaidAt: string | null; backend: string; wooOrderId: number | null; orderNumber: string | null;
-  phone: string | null; whatsapp: string | null; address: string | null; readyAt: string | null; collectBy: string | null; deliveredAt: string | null; checkingPayment: boolean; paymentRefusal: string | null; payment: string | null; deliveryOption: { code: string; name: string } | null;
+  phone: string | null; whatsapp: string | null; address: string | null; readyAt: string | null; collectBy: string | null; deliveredAt: string | null; checkingPayment: boolean; paymentRefusal: string | null; payment: string | null; deliveryOption: { code: string; name: string } | null; due?: DueDay | null;
 };
 export type OrderEvent = { at: string; action: string | null; to: string | null; by: string | null; self: boolean };
 
@@ -31,6 +32,9 @@ export function orderPath(id: string, from: { show?: string | null; find?: strin
 
 const STAGE: Record<string, string> = { "awaiting-payment": "Waiting for payment", "awaiting-quote": "Needs a delivery price", "quote-ready": "Delivery price sent", "delivery-due": "Delivery payment due", "quote-expired": "Delivery price ran out", "ready-to-dispatch": "Paid, to send", dispatched: "Sent", pickup: "Paid, to pack", collected: "Collected", "refund-pending": "To refund", refunded: "Refunded", cancelled: "Cancelled", "needs-review": "Needs a decision" };
 export const standing = (order: Pick<AdminOrder, "task" | "stage" | "readyAt" | "deliveredAt">) => order.task ? TASKS[order.task] : order.stage === "pickup" ? TASKS.waiting : order.stage === "dispatched" && order.deliveredAt ? "Delivered" : STAGE[order.stage] ?? order.stage;
+
+/** The promised day as staff read it. A parcel that left is not called late: it may have arrived without anybody recording it. */
+export const dueWords = ({ due, stage }: Pick<AdminOrder, "due" | "stage">) => !due ? "" : !due.passed ? `Due ${due.words}` : stage === "dispatched" ? `Was due ${due.words}, not recorded as delivered` : `Late: was due ${due.words}`;
 
 export type Step = { label: string; state: "done" | "now" | "later" };
 /** The whole way of an order, by name, and where it is on it. */
@@ -90,17 +94,27 @@ const EVENTS: Record<string, string> = { "issue-quote": "Delivery price sent", "
 /** Who did it is said for staff; the member is named, and the rest came from the shop's own system. */
 export const eventWords = (event: OrderEvent, member: string) => (event.action && EVENTS[event.action] || STAGE[event.to ?? ""] || "Changed") + ", " + (event.self ? "by itself" : event.by ?? member);
 
-export type Topic = { productId: string | null; status: "open" | "sourcing"; businessPeople: number; needsAnswer: boolean; purchasing?: { status: string; expectedBy: string | null; refused: boolean } | null };
+export type Topic = { productId: string | null; status: "open" | "sourcing"; businessPeople: number; quantity: number; needsAnswer: boolean;
+  /** The line at purchasing that needs somebody most. missing: how many of what is wanted it closed or deleted. stuck: how many came a day ago or longer and are still waited for. */
+  purchasing?: { reference: string; status: string; expectedBy: string | null; refused: boolean; unsure: boolean; missing: number; stuck: number } | null };
 export type Answer = "sourcing" | "available" | "declined";
 /** What to do about something members ask for, and the answer that then fits. */
 export function requestWork(topic: Topic): { now: string; answer: Answer } {
-  const at = topic.purchasing?.status;
+  const at = topic.purchasing?.status; const missing = topic.purchasing?.missing ?? 0; const stuck = topic.purchasing?.stuck ?? 0;
+  if (topic.purchasing?.unsure) return { now: "It is ordered, but Matlao can’t tell how many. Look it up in ERPNext and type the number here. Until then nothing more is ordered.", answer: "available" };
+  // Everybody who waits gets the same answer, so a part that does not come is not told as "we can't get it".
+  if (missing > 0 && missing < topic.quantity) return { now: `Purchasing ${at === "unknown" ? "no longer has" : "closed"} ${missing.toLocaleString("en-GB")} of the ${topic.quantity.toLocaleString("en-GB")} wanted, without goods. Ask them why. Your answer goes to everybody who waits, also for the rest.${stuck > 0 ? ` Another ${stuck.toLocaleString("en-GB")} came more than a day ago: ask again for those only if they were sold to others.` : ""}`, answer: "sourcing" };
+  if (at === "unknown") return { now: "Somebody deleted this at purchasing. Ask them why. If it won’t come, tell people the shop can’t get it.", answer: "declined" };
   if (at === "closed") return { now: "Purchasing closed this without goods. Tell them the shop can’t get it.", answer: "declined" };
-  if (topic.needsAnswer && (at === "arrived" || at === "in_stock")) return { now: "The goods are here. Tell them once it can be bought in the shop.", answer: "available" };
+  if (stuck > 0) return { now: `${stuck.toLocaleString("en-GB")} came more than a day ago, and people still wait. If they can be bought in the shop now, tell them. If they are not in the shop yet, put them there. If they were sold to others, ask for them again.`, answer: "available" };
+  if (topic.purchasing?.refused) return { now: "Matlao asks again every hour. If this stays, ask purchasing why, or tell people the shop can’t get it.", answer: "sourcing" };
+  if (topic.needsAnswer && (at === "arrived" || at === "in_stock" || at === "told")) return { now: "The goods are here. Tell them once it can be bought in the shop.", answer: "available" };
   if (topic.needsAnswer) return { now: topic.businessPeople > 0 && topic.productId ? "A business asks about a price or a larger number. Read it and answer." : "Read it and answer.", answer: "sourcing" };
   if (topic.status === "sourcing") return { now: topic.purchasing ? "Nothing to do until the goods come." : "You are looking for it. Answer again when it can be bought, or when you can’t get it.", answer: "available" };
   return { now: "Nothing to do. Matlao tells them by itself when enough is in stock.", answer: "sourcing" };
 }
+/** A mistyped number cannot be taken back, so one that is not what people wait for is asked about once more. */
+export const numberDoubt = (typed: number, wanted: number) => typed === wanted ? null : `You typed ${typed.toLocaleString("en-GB")}, and people wait for ${wanted.toLocaleString("en-GB")}. That can be right, but it can’t be changed afterwards. Does ERPNext show ${typed.toLocaleString("en-GB")}?`;
 export const ANSWER_EFFECT: Record<Answer, string> = {
   sourcing: "They are told that the shop is looking for it, and purchasing can order it. They keep waiting.",
   available: "They are told that they can buy it now, and stop waiting.",

@@ -93,6 +93,11 @@ before(async () => {
   await booking(kofi, other, '2026-12-24T09:00:00Z', { status: 'declined', paidAt: '2026-12-17T09:00:00Z', payment: 'time_taken' });
   await booking(ama, curated, '2026-12-17T09:00:00Z');
   await booking(curated, other, '2026-12-17T09:00:00Z');
+  // Ama reviewed the maker as a client. Kofi's review of the other maker rests on an enquiry only.
+  await query(`INSERT INTO offering_reviews(id,offering_id,seller_account_id,reviewer_account_id,basis,booking_id,rating,body)
+    SELECT gen_random_uuid(),offering_id,seller_account_id,client_account_id,'visit',id,5,'Neat.' FROM bookings WHERE client_account_id=$1 AND seller_account_id=$2 ORDER BY starts_at DESC LIMIT 1`, [ama.accountId, maker.accountId]);
+  await query(`INSERT INTO offering_reviews(id,offering_id,seller_account_id,reviewer_account_id,basis,enquiry_id,rating,body)
+    SELECT gen_random_uuid(),$1,$2,$3,'enquiry',id,4,'Kind.' FROM enquiries WHERE sender_account_id=$3 LIMIT 1`, [offering[other.accountId], other.accountId, kofi.accountId]);
 });
 
 test('weeks start on Monday in Accra time', () => {
@@ -114,7 +119,7 @@ test('the last full week, with staff, curated and simulated activity left out', 
     from: '2026-12-14', to: '2026-12-20', inProgress: false,
     searches: 9, usefulSearches: 5, looksOpened: 5,
     enquiries: 3, lookEnquiries: 1, enquiriesDue: 3, answeredInADay: 1,
-    bookingsPaid: 3, visits: 3, makersWithNewClient: 2, returningClients: 1,
+    bookingsPaid: 3, visits: 3, visitsReviewed: 1, makersWithNewClient: 2, returningClients: 1,
   });
   assert.equal(report.weeks[6].searches, 1, 'Sunday belongs to the week before');
   assert.equal(report.weeks[6].bookingsPaid, 1, 'a payment counts when it is made');
@@ -122,6 +127,13 @@ test('the last full week, with staff, curated and simulated activity left out', 
   assert.deepEqual([report.weeks[8].enquiries, report.weeks[8].enquiriesDue], [1, 0], 'an hour-old enquiry is not late');
   // Only Ama's first visit is more than 60 days old, and Ama came back after 40.
   assert.deepEqual(report.comeback, { days: 60, clients: 1, cameBack: 1 });
+  // One maker has a service and a public look. Someone else sending their page on is not the maker sharing it (M-202).
+  assert.deepEqual(report.sharing, { makers: 1, shared: 0 });
+  const share = (who: typeof ama) => query(`INSERT INTO analytics_events(id,name,source,account_id,subject_id,owner_account_id,surface,created_at) VALUES($1,'profile_shared','browser',$2,$3,$3,'profile',$4)`, [randomUUID(), who.accountId, maker.accountId, '2026-12-22T10:00:00Z']);
+  await share(ama);
+  assert.deepEqual((await service().report(admin as any)).sharing, { makers: 1, shared: 0 });
+  await share(maker);
+  assert.deepEqual((await service().report(admin as any)).sharing, { makers: 1, shared: 1 });
 });
 
 test('on a practice server the simulated bookings count, and the page is told', async () => {

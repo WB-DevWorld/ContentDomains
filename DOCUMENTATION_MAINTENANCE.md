@@ -14,6 +14,7 @@ A change is finished when its documents are too, in the same pull request.
 | How to start, test or build | [README](README.md) and [Contributing](CONTRIBUTING.md) |
 | How to release, back up, watch or repair | [Operations](docs/OPERATIONS.md), [runbook](docs/PRODUCTION-RUNBOOK.md) or [delivery](docs/DELIVERY.md) |
 | A payment, shop, wallet or promotion rule | Its page under [docs/commerce](docs/commerce/MEDUSA.md) or the billing page, and the member policy if members are promised something |
+| A staff page's buttons or words, or a promise in a member policy | The [staff guide](docs/staff/README.md) that describes it |
 | What data is kept, shared or deleted | [Privacy notice](docs/legal/matlao/privacy-notice.md); the owner approves its words |
 | A significant choice | A new entry at the end of the [decision log](docs/handoff/DECISIONS_LOG.md). Never edit an old one |
 | Any work under `apps/`, `ops/` or `scripts/` | A row in the [implementation status](docs/handoff/IMPLEMENTATION_STATUS.md) |

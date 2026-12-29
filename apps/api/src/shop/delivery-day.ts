@@ -1,4 +1,4 @@
-import { closedDaysOrUnknown } from './delivery-closed.js';
+import { closedDaysOrUnknown, openDays } from './delivery-closed.js';
 import type { DeliveryKind } from './delivery-options.js';
 
 // The day a delivery arrives when it is paid for now (M-151 addendum). The hours, the weekdays and
@@ -13,22 +13,34 @@ const DAY_MS = 86_400_000;
 const MOST_DAYS_AWAY = 30;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export type DeliveryTerms = { orderBy: string; /** The earlier hour for an order whose delivery is free. */ freeBefore: string | null; countedFrom: 'payment' | 'order'; /** 0 is Sunday. */ closedWeekdays: number[]; /** Null when the shop did not say, or not readably. */ closed: string[] | null; timezone: string };
+export type DeliveryTerms = { orderBy: string; /** The earlier hour for an order whose delivery is free. */ freeBefore: string | null; /** Whether the minute named in orderBy is still in time. Left out when the shop did not say. */ included?: boolean; countedFrom: 'payment' | 'order'; /** 0 is Sunday. */ closedWeekdays: number[]; /** Null when the shop did not say, or not readably. */ closed: string[] | null; /** Days with delivery even on a closed weekday. */ open: string[]; timezone: string };
 /** `by` is the hour until which paying still gives this day; null when the hour changes nothing today. */
-export type DeliveryDay = { date: string; today: string; by: string | null; countedFrom: 'payment' | 'order' };
+export type DeliveryDay = { date: string; today: string; by: string | null; /** Whether the minute `by` names is still in time. */ included: boolean; countedFrom: 'payment' | 'order' };
 
 /** The terms in metadata.cetech_delivery, or null when the hours or weekdays are missing or unreadable. */
 export function deliveryTerms(metadata: unknown): DeliveryTerms | null {
   const found = (metadata as { cetech_delivery?: Record<string, unknown> | null } | null | undefined)?.cetech_delivery;
   if (!found || typeof found !== 'object') return null;
-  const { order_by: orderBy, free_before: freeBefore = null, counted_from: countedFrom, closed_weekdays: weekdays, timezone = 'Africa/Accra' } = found;
+  const { order_by: orderBy, free_before: freeBefore = null, counted_from: countedFrom, closed_weekdays: weekdays, included = null, timezone = 'Africa/Accra' } = found;
   if (typeof orderBy !== 'string' || !TIME.test(orderBy)) return null;
   if (freeBefore !== null && (typeof freeBefore !== 'string' || !TIME.test(freeBefore))) return null;
+  if (included !== null && typeof included !== 'boolean') return null;
   if (countedFrom !== 'payment' && countedFrom !== 'order') return null;
   if (!Array.isArray(weekdays) || !weekdays.every((day) => WEEKDAYS.includes(day as string))) return null;
   if (typeof timezone !== 'string' || !clock(timezone, new Date())) return null;
-  return { orderBy, freeBefore, countedFrom, closedWeekdays: weekdays.map((day) => WEEKDAYS.indexOf(day as string)), closed: closedDaysOrUnknown(metadata), timezone };
+  return { orderBy, freeBefore, ...(included === null ? {} : { included }), countedFrom, closedWeekdays: weekdays.map((day) => WEEKDAYS.indexOf(day as string)), closed: closedDaysOrUnknown(metadata), open: openDays(metadata), timezone };
 }
+
+/** Terms an order kept (as deliveryTerms gave them), read as strictly as Medusa's own, or null. */
+export function storedTerms(value: unknown): DeliveryTerms | null {
+  if (!value || typeof value !== 'object') return null;
+  const { orderBy, freeBefore, included, countedFrom, closedWeekdays, closed, open, timezone } = value as Record<string, unknown>;
+  const days = (list: unknown) => Array.isArray(list) ? list.map((date) => ({ date })) : list;
+  return deliveryTerms({ cetech_delivery: { order_by: orderBy, free_before: freeBefore, included, counted_from: countedFrom, timezone: timezone ?? null,
+    closed_weekdays: Array.isArray(closedWeekdays) ? closedWeekdays.map((day) => WEEKDAYS[day]) : null, closed: days(closed), open: days(open) } });
+}
+/** The date it is now where the shop is, YYYY-MM-DD. */
+export const today = (terms: DeliveryTerms, now = new Date()): string | null => clock(terms.timezone, now)?.date ?? null;
 
 /** The date and the time of day in the shop's own time zone; null for a zone that does not exist. */
 function clock(timeZone: string, now: Date): { date: string; time: string } | null {
@@ -50,18 +62,21 @@ export function deliveryDay(kind: DeliveryKind, terms: DeliveryTerms | null | un
   const open = (date: string): string | null => {
     for (let days = 0; days <= MOST_DAYS_AWAY; days += 1) {
       const day = plusDays(date, days);
-      if (!terms.closedWeekdays.includes(new Date(day).getUTCDay()) && !terms.closed?.includes(day)) return day;
+      if (terms.open.includes(day) || (!terms.closedWeekdays.includes(new Date(day).getUTCDay()) && !terms.closed?.includes(day))) return day;
     }
     return null;
   };
-  // Same-day is "before" its hour, next-day "by" it, as the shop team and ERPNext count.
+  // The shop says whether its hour is still in time; without a word same-day is "before" it and next-day "by" it.
+  // Whole minutes count, as Medusa counts them: "by 5:00 pm" ends at 17:00:59.
   const hour = kind === 'same-day' && free && terms.freeBefore ? terms.freeBefore : terms.orderBy;
-  const inTime = kind === 'same-day' ? at.time < `${hour}:00` : at.time <= `${hour}:00`;
+  const included = terms.included ?? kind === 'next-day';
+  const minute = at.time.slice(0, 5);
+  const inTime = included ? minute <= hour : minute < hour;
   const first = kind === 'same-day' ? 0 : 1;
   const late = open(plusDays(at.date, first + 1));
   const date = inTime ? open(plusDays(at.date, first)) : late;
   if (!date) return null;
-  return { date, today: at.date, by: inTime && date !== late ? hour : null, countedFrom: terms.countedFrom };
+  return { date, today: at.date, by: inTime && date !== late ? hour : null, included, countedFrom: terms.countedFrom };
 }
 
 /** "3:00 pm" */
@@ -73,8 +88,8 @@ export function dayWords(day: Pick<DeliveryDay, 'date' | 'today'>): string {
   return day.date === day.today ? `today, ${name}` : day.date === plusDays(day.today, 1) ? `tomorrow, ${name}` : `on ${name}`;
 }
 /** "Arrives tomorrow, Tuesday 29 December, if you pay by 5:00 pm." */
-export function arrivalWords(day: DeliveryDay | null, kind: DeliveryKind): string {
+export function arrivalWords(day: DeliveryDay | null): string {
   if (!day) return '';
-  const until = day.by ? `, if you ${day.countedFrom === 'order' ? 'order' : 'pay'} ${kind === 'same-day' ? 'before' : 'by'} ${hourName(day.by)}` : '';
+  const until = day.by ? `, if you ${day.countedFrom === 'order' ? 'order' : 'pay'} ${day.included ? 'by' : 'before'} ${hourName(day.by)}` : '';
   return `Arrives ${dayWords(day)}${until}.`;
 }

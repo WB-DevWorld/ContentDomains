@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpException, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { BookingService } from './booking.service.js';
@@ -15,7 +15,17 @@ export class BookingController {
   options(@Query('ids') ids: unknown) { return this.bookings.options(ids); }
 
   @Get('bookings/link/:sellerId')
-  link(@Param('sellerId') sellerId: string, @Query('key') key: unknown) { return this.bookings.sellerLink(sellerId, key); }
+  link(@Param('sellerId') sellerId: string, @Query('key') key: unknown, @Query('offering') offering: unknown) { return this.bookings.sellerLink(sellerId, key, offering); }
+
+  /** Booking on a stylist's page (M-202): fees and next free times of all their services in one read. Public. */
+  @Get('bookings/sellers/:sellerId')
+  async sellerPage(@Req() request: Request, @Param('sellerId') sellerId: string) {
+    const viewer = await this.auth.requireAccount(request).catch((error: unknown) => {
+      if (error instanceof HttpException && [401, 403].includes(error.getStatus())) return undefined;
+      throw error;
+    });
+    return this.bookings.sellerPage(sellerId, viewer);
+  }
 
   /** The seller's hours and, with startsAt, whether the service can be booked then or when it next can. */
   @Get('bookings/availability')
@@ -67,6 +77,18 @@ export class BookingController {
   @Post('bookings/:id/steps')
   @HttpCode(200)
   async act(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.bookings.act(await this.auth.assertMutation(request), id, body); }
+
+  /** Moving a paid booking (M-200): is another time free, suggest it, and accept, decline or withdraw a suggestion. */
+  @Get('bookings/:id/move')
+  async moveCheck(@Req() request: Request, @Param('id') id: string, @Query('startsAt') startsAt: unknown) { return this.bookings.moveCheck(await this.auth.requireAccount(request), id, startsAt); }
+
+  @Post('bookings/:id/move')
+  @HttpCode(200)
+  async suggestMove(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.bookings.suggestMove(await this.auth.assertMutation(request), id, body); }
+
+  @Post('bookings/:id/move/:moveId')
+  @HttpCode(200)
+  async answerMove(@Req() request: Request, @Param('id') id: string, @Param('moveId') moveId: string, @Body() body: unknown) { return this.bookings.answerMove(await this.auth.assertMutation(request), id, moveId, body); }
 
   /** M-178: the client of a paid booking gets the seller's WhatsApp chat. */
   @Post('bookings/:id/whatsapp')

@@ -70,7 +70,7 @@ const table: Record<AllowanceKey, Record<Plan, number>> = {
 const prices = { monthly: row([0, 40, 80, 150, 300, 600]), quarterly: row([0, 108, 216, 405, 810, 1620]), annual: row([0, 384, 768, 1440, 2880, 5760]) };
 const summaries: Record<Plan, string> = {
   Free: 'Build collections, list a few services and attach your own product or service. Follow 20 eligible accounts to receive new followers.',
-  Basic: 'Introduce services and attach one to your own post.',
+  Basic: 'List more services and products than on Free, and keep collections private.',
   Plus: 'Attach your service to relevant work in a different locality.',
   Pro: 'Choose private narration, add listing video and control service attachments.',
   Max: 'Offer relevant services in the same locality and activate Featured members.',
@@ -116,8 +116,9 @@ function whole(value: unknown, label: string, max: number, min = 0): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) throw new BadRequestException(`${label} must be a whole number from ${min} to ${max}.`);
   return value;
 }
+/** A tolerance, because 19.99 * 100 is 1998.9999999999998 (M-196). */
 function money(value: unknown, label: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000 || Math.round(value * 100) !== value * 100) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000 || Math.abs(Math.round(value * 100) - value * 100) > 1e-6) {
     throw new BadRequestException(`${label} must be an amount from 0 to 1,000,000 with at most two decimals.`);
   }
   return value;

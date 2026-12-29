@@ -147,6 +147,7 @@
 .as-list a:focus { outline: 2px solid var(--plum); outline-offset: -2px; }
 .as-list strong { font-size: .88rem; }
 .as-list small { color: var(--muted); font-size: .76rem; }
+.as-list small b { color: var(--color-text-primary); }
 .as-task { justify-self: start; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--soft-plum); color: var(--plum); font-size: .76rem; font-weight: 680; }
 .as-task.is-quiet { background: var(--color-bg-subtle); color: var(--color-text-secondary); }
 @media (min-width: 834px) {
@@ -186,6 +187,6 @@
   .as-asked td[data-label] small { display: inline; margin-left: 6px; }
   .as-asked .ct-admin-plan-form { display: grid; }
   .as-asked .ct-admin-plan-form input { width: 100%; box-sizing: border-box; }
-  .as-asked .ct-button { min-height: var(--target-min, 44px); }
+  .as-asked :is(.ct-button, .ct-admin-plan-form input, .ct-admin-plan-form select) { min-height: var(--target-min, 44px); }
   .as-asked .as-effect { max-width: none; }
 }

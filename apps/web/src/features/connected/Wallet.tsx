@@ -10,11 +10,11 @@ import { promoteHref, readProgress } from "./promote-plan";
 import { budgetMinor, typedMinor } from "./promotion-rules";
 import "./v10-promote.css";
 
-// Matlao wallet (M-100). Credit for plans and promotions. Top-ups go through Paystack's or
-// WooCommerce's checkout (M-142; a labelled simulated payment on staging); the balance changes
+// Matlao wallet (M-100). Credit for plans and promotions. Top-ups go through Paystack's page
+// (Matlao's own or Medusa's, M-150) or WooCommerce's checkout (M-142; a labelled simulated payment on staging); the balance changes
 // only once the server has verified the payment itself. Nothing here is withdrawn or refunded.
 type Entry = { id: string; kind: string; label: string; amountMinor: number; currency: string; simulated: boolean; note: string | null; createdAt: string };
-type TopUp = { id: string; amountMinor: number; currency: string; status: string; simulated: boolean; paymentUrl: string | null; note: string | null; createdAt: string };
+type TopUp = { id: string; amountMinor: number; currency: string; status: string; simulated: boolean; paymentUrl: string | null; confirming?: boolean; note: string | null; createdAt: string };
 export type WalletView = {
   enabled: boolean; currency: string; balanceMinor: number; simulatedMinor: number; canTopUp: boolean; canSpend: boolean;
   topUp: { available: boolean; reason: string | null; simulated: boolean; minimumMinor: number; maximumMinor: number; maximumBalanceMinor: number; presetsMinor: number[] };
@@ -122,11 +122,11 @@ function WalletContent() {
         </>}
       </form>}
       {data.pending.map(top => <div key={top.id} className="wl-pending">
-        <p><strong>{walletMoney(top.currency, top.amountMinor)}</strong> · {top.status === "needs_review" ? "Staff are checking this payment." : top.simulated ? "Waiting for the simulated payment." : "Waiting for your payment."}</p>
+        <p><strong>{walletMoney(top.currency, top.amountMinor)}</strong> · {top.status === "needs_review" ? "Staff are checking this payment." : top.simulated ? "Waiting for the simulated payment." : top.confirming ? "We are confirming your payment. Please do not pay again." : "Waiting for your payment."}</p>
         <div className="mb-actions">
           {top.status === "awaiting_payment" && top.simulated && <button type="button" className="ct-button" disabled={busy} onClick={() => void step(top, "simulate", "Simulated payment recorded. No money moved.")}>Simulate payment of {walletMoney(top.currency, top.amountMinor)}</button>}
           {top.paymentUrl && <a className="ct-button" href={top.paymentUrl} target="_blank" rel="noopener">Open checkout</a>}
-          {top.status !== "needs_review" && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void step(top, "cancel", "Top-up cancelled. Nothing was charged.")}>Cancel</button>}
+          {top.status !== "needs_review" && !top.confirming && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void step(top, "cancel", "Top-up cancelled. Nothing was charged.")}>Cancel</button>}
         </div>
       </div>)}
       {issue && <p className="ct-error-text" role="alert">{issue}</p>}

@@ -26,6 +26,8 @@ export interface WriteLimitSettings {
 }
 
 export const RATE_LIMITED_MESSAGE = 'You’re doing that a lot. Please try again in a few minutes.';
+/** Over a daily limit, minutes don't help: the count starts again at midnight UTC, which is midnight in Ghana. */
+export const DAY_LIMITED_MESSAGE = 'You’ve reached the most you can do of this in one day. Please try again tomorrow.';
 const MAX_LIMIT = 100_000;
 
 const w = (minute: number | null, hour: number | null, day: number | null): WindowLimits => ({ minute, hour, day });
@@ -53,7 +55,7 @@ export const DEFAULT_WRITE_LIMITS: WriteLimitSettings = {
 };
 
 export class RateLimitedException extends HttpException {
-  constructor() { super({ error: 'rate_limited', message: RATE_LIMITED_MESSAGE }, 429); }
+  constructor(period: WritePeriod = 'minute') { super({ error: 'rate_limited', message: period === 'day' ? DAY_LIMITED_MESSAGE : RATE_LIMITED_MESSAGE, ...(period === 'day' ? { period } : {}) }, 429); }
 }
 
 function limitValue(value: unknown, label: string): number | null {
@@ -149,7 +151,7 @@ export async function enforceWriteLimit(client: Reader, actor: WriteActor, actio
   for (const period of WRITE_PERIODS) {
     const limit = limits[period];
     if (limit === null) continue;
-    if (await countHit(client, actor.accountId, action, period, now) > limit) throw new RateLimitedException();
+    if (await countHit(client, actor.accountId, action, period, now) > limit) throw new RateLimitedException(period);
   }
 }
 

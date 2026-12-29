@@ -64,6 +64,8 @@ export async function eraseAccountText(client: Query, id: string) {
   await client.query('UPDATE offering_reviews SET seller_reply=NULL,seller_replied_at=NULL WHERE seller_account_id=$1 AND seller_reply IS NOT NULL', [id]);
   await client.query("UPDATE post_attachments SET relevance_note='' WHERE provider_account_id=$1 AND relevance_note<>''", [id]);
   await client.query('UPDATE accounts SET billing_name=NULL,time_zone=NULL WHERE id=$1', [id]);
+  // M-216: people it invited, who may not be members themselves.
+  await client.query('DELETE FROM account_contacts WHERE account_id=$1', [id]);
   // The place stays for everyone; the exact spot the member stood on does not.
   await client.query('UPDATE place_requests SET pin_latitude=NULL,pin_longitude=NULL WHERE account_id=$1', [id]);
   await client.query("UPDATE staff_requests SET payload=payload-'displayName' WHERE account_id=$1 AND payload ? 'displayName'", [id]);
@@ -72,6 +74,8 @@ export async function eraseAccountText(client: Query, id: string) {
   await client.query("DELETE FROM notifications WHERE kind='share' AND split_part(event_key,':',3)=ANY($1::text[])", [[...posts, ...collections, ...files]]);
   await client.query(`DELETE FROM notifications WHERE (kind='enquiry' AND split_part(event_key,':',2) IN (SELECT id::text FROM enquiries WHERE sender_account_id=$1))
     OR (kind='enquiry_reply' AND split_part(event_key,':',2) IN (SELECT id::text FROM enquiry_messages WHERE account_id=$1))`, [id]);
+  // M-201: the two questions after a visit name the seller.
+  await client.query("DELETE FROM notifications WHERE event_key IN (SELECT q.name||b.id FROM bookings b CROSS JOIN (VALUES ('booking:review:'),('booking:lasted:')) q(name) WHERE b.seller_account_id=$1)", [id]);
   await client.query('UPDATE account_deletions SET text_erased_at=now() WHERE account_id=$1 AND cancelled_at IS NULL', [id]);
 }
 

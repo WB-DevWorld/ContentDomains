@@ -25,7 +25,7 @@ function describe(item: Request) {
     case "member_plan": return `Change ${who} from ${item.change.from ?? item.account?.plan ?? "its plan"} to ${item.change.plan}`;
     case "curated_create": return `Create curated account “${item.change.displayName}” on ${item.change.plan}`;
     case "curated_plan": return `Change curated account ${who} from ${item.change.from ?? item.account?.plan ?? "its plan"} to ${item.change.plan}`;
-    case "rename": return `Rename ${who} to “${item.change.displayName}”`;
+    case "rename": return `Rename ${item.change.from ?? who} to “${item.change.displayName}”`;
     case "clear_handle": return `Clear the handle of ${who}`;
   }
 }
@@ -79,18 +79,21 @@ function Pending({ item, view, onChanged }: { item: Request; view: View; onChang
       onChanged();
     } catch (error) { setIssue(errorText(error)); setBusy(""); }
   }
+  // The server refuses it too: a member may have paid for another plan in the meantime.
+  const moved = Boolean(item.change.plan && item.change.from && item.account?.plan && item.account.plan !== item.change.from && item.account.plan !== item.change.plan);
   const canApprove = view.canDecide && (!mine || view.onlyAdmin);
   return <li className="ct-form-section ct-managed-item">
     <div>
       <strong>{describe(item)}</strong>
       <p className="ct-field-note">Asked by {item.requestedBy} on {new Date(item.requestedAt).toLocaleString()} · Reason: {item.reason}</p>
-      {item.kind === "member_plan" && <p className="ct-field-note">Not a payment. The member gets the new plan’s features straight away once approved.</p>}
+      {moved && <p className="ct-error-text" role="note">The plan changed after this was asked: it is now {item.account!.plan}. Decline this and ask again if the change is still wanted.</p>}
+      {item.kind === "member_plan" && <p className="ct-field-note">Not a payment. The member’s features change straight away once approved, and Matlao tells them.</p>}
       {view.canDecide && <label className="ct-field">Note (needed to decline)<input value={note} onChange={event => setNote(event.target.value)} maxLength={500} disabled={Boolean(busy)} /></label>}
       {confirming && <p role="alert">You are the only admin and you asked for this change. Choose Approve again to confirm it.</p>}
       {issue && <p role="alert">{issue}</p>}
     </div>
     <div className="ct-admin-toolbar">
-      {canApprove && <button className="ct-button" type="button" disabled={Boolean(busy)} onClick={() => void act("approve")}>{busy === "approve" ? "Approving…" : confirming ? "Approve again" : "Approve"}</button>}
+      {canApprove && <button key={confirming ? "confirm" : "ask"} className="ct-button" type="button" disabled={Boolean(busy) || moved} onClick={() => void act("approve")}>{busy === "approve" ? "Approving…" : confirming ? "Approve again" : "Approve"}</button>}
       {view.canDecide && <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy) || !note.trim()} onClick={() => void act("reject")}>{busy === "reject" ? "Declining…" : "Decline"}</button>}
       {mine && <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void act("cancel")}>{busy === "cancel" ? "Withdrawing…" : "Withdraw"}</button>}
       {mine && !canApprove && <small>Another admin decides this.</small>}

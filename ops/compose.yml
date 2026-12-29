@@ -11,6 +11,8 @@ x-app: &app
 x-runtime-env: &runtime-env
   NODE_ENV: production
   DATABASE_URL: ${DATABASE_URL:?Set the matlao_runtime database URL}
+  # Database connections of each API or worker process, 20 when empty. On several servers they add up (M-217).
+  DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-}
   B2_ENDPOINT: ${B2_ENDPOINT:-}
   B2_REGION: ${B2_REGION:-}
   B2_BUCKET: ${B2_BUCKET:-}
@@ -123,6 +125,7 @@ services:
       # medusa. The secret is shared with Medusa and stays on the server. Needs no Paystack key here.
       MATLAO_PLANS_MEDUSA_URL: ${MATLAO_PLANS_MEDUSA_URL:-}
       MATLAO_PLANS_SECRET: ${MATLAO_PLANS_SECRET:-}
+      MATLAO_WALLET_TOPUPS: ${MATLAO_WALLET_TOPUPS:-}
       # Read by the code but not passed before 14 Dec 2026, so setting them in the env file did nothing.
       # Connected shops (M-117), JSON list; the worker needs it too for the Medusa pass.
       MATLAO_SHOP_STORES: ${MATLAO_SHOP_STORES:-}
@@ -204,6 +207,7 @@ services:
       # medusa. The secret is shared with Medusa and stays on the server. Needs no Paystack key here.
       MATLAO_PLANS_MEDUSA_URL: ${MATLAO_PLANS_MEDUSA_URL:-}
       MATLAO_PLANS_SECRET: ${MATLAO_PLANS_SECRET:-}
+      MATLAO_WALLET_TOPUPS: ${MATLAO_WALLET_TOPUPS:-}
       # Read by the code but not passed before 14 Dec 2026, so setting them in the env file did nothing.
       # Connected shops (M-117), JSON list; the worker needs it too for the Medusa pass.
       MATLAO_SHOP_STORES: ${MATLAO_SHOP_STORES:-}

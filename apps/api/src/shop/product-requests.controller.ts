@@ -28,4 +28,12 @@ export class ProductRequestsController {
   @Post('admin/shop/requests')
   @HttpCode(200)
   async answer(@Req() request: Request, @Body() body: unknown) { return this.requests.answer(await this.auth.assertMutation(request), body); }
+
+  @Post('admin/shop/requests/ordered')
+  @HttpCode(200)
+  async ordered(@Req() request: Request, @Body() body: unknown) { return this.requests.ordered(await this.auth.assertMutation(request), body); }
+
+  @Post('admin/shop/requests/again')
+  @HttpCode(200)
+  async again(@Req() request: Request, @Body() body: unknown) { return this.requests.again(await this.auth.assertMutation(request), body); }
 }

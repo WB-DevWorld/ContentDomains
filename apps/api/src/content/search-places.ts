@@ -80,6 +80,8 @@ export type SearchArea = {
   lookedKm: number | null;
   /** Whether the words surely mean this place: "home braids" may not mean a hamlet called Home. */
   sure: boolean;
+  /** The country the place or region lies in; null for a country or a wider area itself. */
+  country: string | null;
 };
 
 /** The words as typed, folded, each with the search word it became (none for "in", "near", …). */
@@ -223,7 +225,7 @@ export class SearchPlaces {
     const label = country && country !== home ? `${meant.label}, ${countryLabel(country)}` : meant.label;
     if (meant.scope !== 'place') {
       const used = await this.placesInUse(meant.scope === 'countries' ? meant.codes : [meant.country], meant.scope === 'region' ? meant.regions : null, null, null);
-      return { label, words, inside: used.map((row) => row.id), around: [], lookedKm: null, sure: false };
+      return { label, words, inside: used.map((row) => row.id), around: [], lookedKm: null, sure: false, country };
     }
     const { place } = meant;
     const centre = point(place) ?? await this.centreOf(place);
@@ -242,7 +244,7 @@ export class SearchPlaces {
       ...(index > 0 ? { withinKm: aboutKm(reach + step) } : {}),
       ids: used.filter((row) => partOf(row) || sameTown(row) || away.get(row.id)! <= reach + step).map((row) => row.id),
     })).filter((step, index, all) => step.ids.length > 0 && (index === 0 || step.ids.length > all[index - 1].ids.length));
-    return { label, words, inside, around, lookedKm: centre ? aboutKm(reach + NEARBY_STEPS_KM[NEARBY_STEPS_KM.length - 1]) : null, sure: false };
+    return { label, words, inside, around, lookedKm: centre ? aboutKm(reach + NEARBY_STEPS_KM[NEARBY_STEPS_KM.length - 1]) : null, sure: false, country };
   }
 
   /** The middle of the places that belong to a place without a map position, or of its town. */

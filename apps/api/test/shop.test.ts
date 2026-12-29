@@ -108,6 +108,38 @@ test('staging shows v10 sample products and simulates payment; production does n
   assert.equal(((await sim.bag(esi)) as any).lines.length, 0);
 });
 
+test('"Add to bag" adds to what the bag holds now, up to what the shop has, and a set number still replaces (EA-191)', async () => {
+  const held = async () => ((await sim.bag(yaw)) as any).lines.map((line: any) => [line.productId, line.quantity]);
+  await sim.setQuantity(yaw, 'sample-comb', { quantity: 5 });
+  await sim.addToBag(yaw, 'sample-comb', { add: 1 });
+  assert.deepEqual(await held(), [['sample-comb', 6]]);
+  await Promise.all([1, 1].map((add) => sim.addToBag(yaw, 'sample-comb', { add })));
+  assert.deepEqual(await held(), [['sample-comb', 8]], 'presses at the same time are all counted');
+  await sim.setQuantity(yaw, 'sample-comb', { quantity: 2 });
+  assert.deepEqual(await held(), [['sample-comb', 2]], 'a page opened before this keeps working');
+  const bag: any = await sim.addToBag(yaw, 'sample-pick', { add: 4 });
+  assert.equal(bag.lines.find((line: any) => line.productId === 'sample-pick').quantity, 4, 'the first ones need no line yet');
+  await assert.rejects(sim.addToBag(yaw, 'sample-pick', { add: 2 }), /Only 5 left, and your bag already has 4\. Nothing was added/);
+  await assert.rejects(sim.addToBag(yaw, 'sample-pick', { add: 6 }), /Only 5 left\./);
+  await sim.addToBag(yaw, 'sample-pick', { add: 1 });
+  await assert.rejects(sim.addToBag(yaw, 'sample-pick', { add: 1 }), /already has 5/);
+  for (const add of [0, -1, 1.5, 100, '1', null, undefined]) await assert.rejects(sim.addToBag(yaw, 'sample-comb', { add }), /Add 1 to 99/);
+  await assert.rejects(sim.addToBag(yaw, 'sample-comb', { quantity: 1 }), /Add 1 to 99/);
+  await assert.rejects(sim.addToBag(yaw, "x'", { add: 1 }), /Choose a product/);
+  await assert.rejects(sim.addToBag(yaw, 'sample-none', { add: 1 }), /no longer offered/);
+  for (const id of ['sample-comb', 'sample-pick']) await sim.setQuantity(yaw, id, { quantity: 0 });
+});
+
+test('a second checkout after a lost answer places no second order (EA-190)', async () => {
+  const pay = { method: 'pickup', market: 'GH', accept: true };
+  await sim.addToBag(yaw, 'sample-comb', { add: 1 });
+  const [first, second] = await Promise.allSettled([sim.checkout(yaw, pay), sim.checkout(yaw, pay)]);
+  assert.deepEqual([first.status, second.status].sort(), ['fulfilled', 'rejected']);
+  await assert.rejects(sim.checkout(yaw, pay), /Your bag is empty/);
+  const { lines, orders }: any = await sim.bag(yaw);
+  assert.deepEqual([lines.length, orders.length], [0, 1]);
+});
+
 test('delivery follows v10: quote, accept and pay, or decline for a full refund; dispatch waits for both payments', async () => {
   await sim.setQuantity(esi, 'sample-wrap', { quantity: 1 });
   let order: any = await sim.checkout(esi, { method: 'delivery', market: 'GH', country: 'GH', area: 'Osu', accept: true });

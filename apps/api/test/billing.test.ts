@@ -118,6 +118,11 @@ test('admins edit prices and rules within safe limits', async () => {
   const next = parsePlanSettings(draft, DEFAULT_PLAN_SETTINGS);
   assert.equal(next.termsVersion, 2);
   assert.equal(parsePlanSettings(DEFAULT_PLAN_SETTINGS, DEFAULT_PLAN_SETTINGS).termsVersion, 1);
+  // 19.99 * 100 is 1998.9999999999998, and was refused as having more than two decimals.
+  const cents = structuredClone(DEFAULT_PLAN_SETTINGS); cents.plans.Basic.prices.monthly = 19.99;
+  assert.equal(parsePlanSettings(cents, DEFAULT_PLAN_SETTINGS).plans.Basic.prices.monthly, 19.99);
+  cents.plans.Basic.prices.monthly = 19.995;
+  assert.throws(() => parsePlanSettings(cents, DEFAULT_PLAN_SETTINGS), /two decimals/);
   const bad = structuredClone(DEFAULT_PLAN_SETTINGS); bad.plans.Free.prices.monthly = 5;
   assert.throws(() => parsePlanSettings(bad, DEFAULT_PLAN_SETTINGS), /Free must cost GHS 0/);
   const order = structuredClone(DEFAULT_PLAN_SETTINGS); order.plans.Pro.prices.annual = 100;

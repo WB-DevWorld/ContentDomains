@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { preload } from "react-dom";
 import ConnectedShell from "@/features/connected/Shell";
 import { SessionProvider } from "@/features/connected/session";
+import { EARLY_PRESS_SCRIPT } from "@/features/connected/early-press";
 import "./globals.css";
 import "./tokens.css";
 const indexing = process.env.MATLAO_INDEXING_ENABLED === "true";
@@ -32,6 +33,8 @@ export default function RootLayout({
   return (
     <html lang="en-GH">
       <body className="ct-app">
+        {/* Before the content, so that a press on it is noted from the first moment it can be seen. */}
+        <script dangerouslySetInnerHTML={{ __html: EARLY_PRESS_SCRIPT }} />
         <SessionProvider><ConnectedShell>{children}</ConnectedShell></SessionProvider>
         {/* Site analytics (M-125): an empty script unless Umami is set up on this server. */}
         <script src="/stats-loader/" defer />

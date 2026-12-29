@@ -57,6 +57,9 @@ function UserRow({ item, plans, onChanged }: { item: Item; plans: string[]; onCh
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [done, setDone] = useState("");
+  // The account can change while this row is open, for example when a request is approved.
+  const [from, setFrom] = useState(item.plan);
+  if (from !== item.plan) { setFrom(item.plan); setPlan(item.plan); }
   const dirty = plan !== item.plan;
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -74,7 +77,7 @@ function UserRow({ item, plans, onChanged }: { item: Item; plans: string[]; onCh
   }
   const roles = Array.from(new Set(item.people.flatMap(person => person.staffRoles)));
   return <tr>
-    <td><strong>{item.displayName}</strong>{item.handle && <small>@{item.handle}</small>}<small>{item.kind === "organization" ? "Organisation" : "Personal"}{item.curated ? " · curated" : ""}</small></td>
+    <td><strong>{item.displayName}</strong>{item.handle && <small>@{item.handle}</small>}<small>{item.kind === "organization" ? "Organisation" : "Personal"}{item.curated ? " · curated" : ""}</small><details className="ct-field-note"><summary>Account id</summary><code>{item.id}</code></details></td>
     <td>{item.people.length ? item.people.map(person => <div key={person.id}>{person.displayName}<small>{person.email ?? "No email"} · {person.role}</small></div>) : <small>No sign-in</small>}</td>
     <td>{roles.length ? roles.map(role => <span key={role} className="ct-admin-badge">{ROLE_LABEL[role] ?? role}</span>) : <small>None</small>}</td>
     <td>{item.posts}</td>

@@ -86,6 +86,6 @@ function ReviewForm({ path, mine, onSaved, onClose }: { path: string; mine?: Rev
     <p className="ms-fine">Your name and review are public. It will say you bought this in the Matlao shop.</p>
     {issue && <Problem message={issue} />}
     <div className="ms-buy-row"><button type="submit" className="ms-primary" disabled={busy}>{busy ? "Saving…" : mine ? "Save changes" : "Post review"}</button><button type="button" disabled={busy} onClick={onClose}>Cancel</button></div>
-    {mine && <p><button type="button" className="ms-linkish" disabled={busy} onClick={() => void remove()}>{deleting ? "Tap again to delete your review" : "Delete your review"}</button></p>}
+    {mine && <p><button key={deleting ? "confirm" : "ask"} type="button" className="ms-linkish" disabled={busy} onClick={() => void remove()}>{deleting ? "Tap again to delete your review" : "Delete your review"}</button></p>}
   </form>;
 }

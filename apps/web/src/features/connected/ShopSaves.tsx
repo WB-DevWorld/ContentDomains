@@ -9,6 +9,7 @@ import { signInFor } from "./pending-action";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
+import { notAddedText } from "./shop-bag";
 import { useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
 import type { Bag, Product } from "./shop-catalog";
@@ -117,9 +118,9 @@ function SavedFor() {
     if (busy || !session) return;
     setBusy(true); say("");
     try {
-      setBag(await api<Bag>("/api/shop/bag/" + encodeURIComponent(product.id), { method: "PUT", csrfToken: session.csrfToken, body: { quantity: inBag(product.id) + 1 } }));
+      setBag(await api<Bag>("/api/shop/bag/" + encodeURIComponent(product.id), { method: "POST", csrfToken: session.csrfToken, body: { add: 1 } }));
       say(`${product.title} is in your bag.`);
-    } catch (error) { say(errorText(error)); }
+    } catch (error) { say(notAddedText(error)); bagResource.reload(); }
     finally { setBusy(false); }
   }
   async function remove(product: Product) {
@@ -148,7 +149,7 @@ function SavedFor() {
     if (!answer.reachable && answer.ids.length) return <Problem message={`The shop can’t be reached just now. ${answer.ids.length === 1 ? "Your saved product is" : `Your ${answer.ids.length} saved products are`} safe.`} retry={saves.reload} />;
     if (!answer.products.length && waiting) return <Problem message={waiting} retry={saves.reload} />;
     if (!answer.products.length) return <div className="shp-empty"><Icon name="saved" size={30} /><h2>No saved products to show</h2><p>Tap the bookmark on a product to keep it here, and ask to hear when it’s back in stock or its price drops. If something you saved is missing, its shop may be closed for a moment or may have stopped offering it.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>;
-    return <ul className="ms-products shp-products shp-saved">{answer.products.map((product, index) => {
+    return <><h2 className="ms-sr">Products</h2><ul className="ms-products shp-products shp-saved">{answer.products.map((product, index) => {
       const notices = saves.notices(product.id);
       return <li key={product.id}>
         <ShopCard product={product} inBag={inBag(product.id)} busy={busy} onAdd={item => void add(item)} eager={index < 4} now={now} saves={cardSaves} />
@@ -157,7 +158,7 @@ function SavedFor() {
           <label><input type="checkbox" checked={notices.notifyPrice} aria-disabled={saves.busy || undefined} onChange={event => void saves.setNotices(product.id, { notifyPrice: event.target.checked })} />Price drops</label>
         </fieldset>
       </li>;
-    })}</ul>;
+    })}</ul></>;
   };
   return <div className="ms-shop shp-shop">
     <ShopBar current="saved" count={count} />

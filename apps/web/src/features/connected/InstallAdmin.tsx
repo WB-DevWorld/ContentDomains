@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { NumberBox } from "./number-box";
 import "./install.css";
 import "./v10-featured.css";
 import { api, errorText } from "./api";
@@ -84,7 +85,7 @@ function SettingsForm({ initial, canEdit, onSaved }: { initial: InstallSettings;
         </td></tr>)}</tbody>
       </table></div>
       <div className="ct-admin-toolbar">
-        <label className="ct-field">“Hide” lasts (days)<input type="number" min={1} max={30} value={draft.hideDays} disabled={!canEdit} onChange={event => setDraft(current => ({ ...current, hideDays: Number(event.target.value) }))} /></label>
+        <label className="ct-field">“Hide” lasts (days)<NumberBox min={1} max={30} value={draft.hideDays} disabled={!canEdit} onNumber={value => setDraft(current => ({ ...current, hideDays: value }))} /></label>
       </div>
       <p className="ct-admin-meta">Defaults: every part on and 7 days, the owner’s rule from 12 December 2026. The offer never stops for good: after the hide period it returns until Matlao is installed. {canEdit ? "Saving asks you to confirm it’s you if you haven’t done so recently, and is recorded under your name." : "Only admins can change these."}</p>
       {canEdit && <button className="ct-button" type="submit" disabled={busy || !dirty}>{busy ? "Saving…" : "Save settings"}</button>}

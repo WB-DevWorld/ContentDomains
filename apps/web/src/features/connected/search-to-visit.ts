@@ -2,7 +2,7 @@
 export type PathWeek = {
   from: string; to: string; inProgress: boolean;
   searches: number; usefulSearches: number; looksOpened: number; enquiries: number; lookEnquiries: number; enquiriesDue: number;
-  answeredInADay: number; bookingsPaid: number; visits: number; makersWithNewClient: number; returningClients: number;
+  answeredInADay: number; bookingsPaid: number; visits: number; visitsReviewed: number; makersWithNewClient: number; returningClients: number;
 };
 
 /** "12%", or "0.4%" where whole numbers would hide a small share. */
@@ -29,6 +29,7 @@ export function pathSteps(week: PathWeek): { label: string; count: number; share
     { label: "All enquiries", count: week.enquiries, share: "" },
     { label: "Bookings paid", count: week.bookingsPaid, share: "" },
     { label: "Visits completed", count: week.visits, share: "" },
+    { label: "Visits with a review", count: week.visitsReviewed, share: share(week.visitsReviewed, week.visits, "visits") },
   ];
 }
 

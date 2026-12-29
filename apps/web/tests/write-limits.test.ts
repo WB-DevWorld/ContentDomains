@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { api, ApiError, RATE_LIMITED_TEXT } from "../src/features/connected/api.ts";
-import { LIMIT_ACTIONS, parseLimitInput } from "../src/features/connected/limits-rules.ts";
+import { LIMIT_ACTIONS } from "../src/features/connected/limits-rules.ts";
 
 const read = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
@@ -21,8 +21,6 @@ test("a write limit shows one calm message and keeps the rate_limited code (M-06
 
 test("Admin > Limits lists every limited action, reads empty as no limit and is in the admin bar", () => {
   assert.deepEqual(LIMIT_ACTIONS.map(([key]) => key), ["post", "comment", "report", "enquiry", "reply", "follow", "upload", "offering", "reaction", "place_request", "collection", "draft", "review", "push_device", "checkout"]);
-  assert.equal(parseLimitInput(""), null);
-  assert.equal(parseLimitInput(" 12 "), 12);
   assert.match(read("src/features/connected/admin-sections.ts"), /\/admin\/limits\//);
   assert.match(read("src/app/admin/limits/page.tsx"), /LimitsAdmin/);
   assert.match(read("src/features/connected/LimitsAdmin.tsx"), /\/api\/admin\/limits\/settings/);

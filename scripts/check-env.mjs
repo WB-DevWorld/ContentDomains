@@ -3,10 +3,16 @@
 // --production (M-121) adds the production rules below and implies --publishing.
 //   --expect-origin <https origin>  only for a rehearsal: the origin production must use
 //                                    (default https://matlao.com)
+//   --part=app                     work split over servers (M-217): the app server's settings only
 //   --allow-open-signup             once the owner opens sign-up (pilot is invite-only)
 // Prints missing/invalid variable names only. Never prints secret values.
 const problems=[];
 const production=process.argv.includes('--production');
+// --part=app: only this server's settings (M-217, work split over servers). What belongs to the database
+// and the workers server is typed there and is not known here.
+const part=process.argv.find(a=>a.startsWith('--part='))?.slice(7);
+if(part!==undefined&&part!=='app'){console.error('--part can only be app');process.exit(2);}
+const elsewhere=/^(POSTGRES_PASSWORD|MATLAO_MIGRATOR_PASSWORD|MATLAO_RUNTIME_PASSWORD|MATLAO_BACKUP_[A-Z0-9_]+|Database admin)/;
 const required=['APP_ORIGIN','DATABASE_URL','MIGRATION_DATABASE_URL','POSTGRES_PASSWORD','MATLAO_MIGRATOR_PASSWORD','MATLAO_RUNTIME_PASSWORD','AUTH_MODE','ACCESSLOBBY_ISSUER','ACCESSLOBBY_API_URL','ACCESSLOBBY_CLIENT_ID','AUTH_ENCRYPTION_KEY'];
 if(production||process.argv.includes('--publishing'))required.push('B2_ENDPOINT','B2_REGION','B2_BUCKET','B2_ACCESS_KEY_ID','B2_SECRET_ACCESS_KEY');
 for(const key of required)if(!process.env[key]||/CHANGE_ME|REPLACE_ME/.test(process.env[key]))problems.push(key+' is missing or a placeholder');
@@ -41,7 +47,8 @@ for(const [name,role,passwordName] of [['DATABASE_URL','matlao_runtime','MATLAO_
   if(!['postgres:','postgresql:'].includes(u.protocol)||u.username!==role)throw new Error();
   if(['user','password','host','port','dbname','database','options'].some(k=>u.searchParams.has(k)))throw new Error();
   const password=decodeURIComponent(u.password);
-  if(password.length<32||password!==process.env[passwordName])problems.push(name+' password must match its distinct bootstrap password of at least 32 characters (percent-encode URL characters)');
+  if(password.length<32||(!part&&password!==process.env[passwordName]))problems.push(name+' password must match its distinct bootstrap password of at least 32 characters (percent-encode URL characters)');
+  if(part&&u.searchParams.get('sslmode')!=='no-verify')problems.push(name+' needs ?sslmode=no-verify at its end: the database on its own server refuses plain connections');
   databaseUrls[name]=u;
  }catch{problems.push(name+' must use its assigned non-superuser role and cannot override connection identity in query parameters');}
 }
@@ -85,11 +92,20 @@ function checkProduction(){
   if(publicKey&&!/^pk_live_[A-Za-z0-9]+$/.test(publicKey))problems.push('PAYSTACK_PUBLIC_KEY must be a live public key (pk_live_...) in live mode');
  }
  if(provider==='paystack'&&mode==='test')console.warn('Note: production is set to Paystack test mode; no real money moves until the owner sets live keys.');
+ if(provider==='medusa'&&mode==='test'&&secretKey)console.warn('Note: members can top up wallets with test money while PAYSTACK_SECRET_KEY is set; leave it empty in production.');
  // Plan payments through Medusa (M-150): its address and the shared secret, right whenever either is set.
  if(provider==='medusa'||env.MATLAO_PLANS_SECRET||env.MATLAO_PLANS_MEDUSA_URL){
   need('MATLAO_PLANS_MEDUSA_URL');need('MATLAO_PLANS_SECRET');
   if(set('MATLAO_PLANS_MEDUSA_URL')){try{const u=new URL(env.MATLAO_PLANS_MEDUSA_URL);if(u.protocol!=='https:')throw 0;if(/staging/i.test(u.hostname))problems.push('MATLAO_PLANS_MEDUSA_URL points at staging');}catch{problems.push('MATLAO_PLANS_MEDUSA_URL must be an https URL');}}
   if(set('MATLAO_PLANS_SECRET')&&env.MATLAO_PLANS_SECRET.length<32)problems.push('MATLAO_PLANS_SECRET must be at least 32 characters');
+ }
+ // Wallet top-ups through Medusa (M-150): real money only, and only once the owner has opened them.
+ const topUps=env.MATLAO_WALLET_TOPUPS||'';
+ if(topUps&&topUps!=='live')problems.push('MATLAO_WALLET_TOPUPS must be empty or live in production');
+ if(topUps==='live'){
+  if(mode!=='live')problems.push('MATLAO_WALLET_TOPUPS=live needs MATLAO_BILLING_MODE=live');
+  need('MATLAO_PLANS_MEDUSA_URL');need('MATLAO_PLANS_SECRET');
+  console.warn("Note: wallet top-ups take real money. This needs the wallet's legal check and the owner's yes.");
  }
  // Mail (M-104, M-120): SMTP, or Forward Email's HTTPS API where mail ports are blocked.
  if(!set('MATLAO_SMTP_URL')&&!set('FORWARDEMAIL_API_TOKEN'))problems.push('MATLAO_SMTP_URL is missing (or set FORWARDEMAIL_API_TOKEN)');
@@ -110,6 +126,8 @@ function checkProduction(){
  // Public media on R2 (M-118) is all or nothing.
  const r2=['R2_ENDPOINT','R2_BUCKET','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','MATLAO_MEDIA_PUBLIC_BASE_URL'];
  if(r2.some(k=>env[k])&&!r2.every(set))problems.push('Set all of '+r2.join(', ')+' or none');
+ // Without these two a photo that was removed or made private stays in Cloudflare's cache.
+ if(set('R2_BUCKET')){need('CLOUDFLARE_API_TOKEN');need('CLOUDFLARE_ZONE_ID');}
  if(set('MATLAO_MEDIA_PUBLIC_BASE_URL')){try{if(new URL(env.MATLAO_MEDIA_PUBLIC_BASE_URL).protocol!=='https:')throw 0;}catch{problems.push('MATLAO_MEDIA_PUBLIC_BASE_URL must be an https URL');}}
  // Sending members' requests to purchasing (M-184) needs both the address and the login.
  if(Boolean(env.MATLAO_PURCHASING_URL)!==Boolean(env.MATLAO_PURCHASING_LOGIN))problems.push('Set both MATLAO_PURCHASING_URL and MATLAO_PURCHASING_LOGIN, or neither');
@@ -119,6 +137,7 @@ function checkProduction(){
   if(env[k]&&/staging|localhost|127\.0\.0\.1/i.test(env[k]))problems.push(k+' points at staging or a local address');
  for(const k of ['MATLAO_TRAEFIK_ENABLE','AUTH_TRUST_CF_CONNECTING_IP'])if(env[k]!==undefined&&env[k]!==''&&!['true','false'].includes(env[k]))problems.push(k+' must be true or false');
 }
+if(part)problems.splice(0,problems.length,...problems.filter(p=>!elsewhere.test(p)));
 if(problems.length){for(const p of [...new Set(problems)])console.error(p);process.exitCode=1;}
 else console.log('Required configuration shape is valid. This does not prove provider credentials or a live login.');
 

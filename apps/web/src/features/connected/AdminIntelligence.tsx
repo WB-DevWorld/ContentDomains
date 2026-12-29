@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { NumberBox } from "./number-box";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -90,8 +91,8 @@ function SettingsForm({ data, reload }: { data: View; reload: () => void }) {
       <h2 id={`ai-${plan}`}>{entry.name}</h2>
       <div className="ap-rules">
         <label className="ct-field">Name<input value={entry.name} maxLength={40} onChange={event => setPlan(plan, { name: event.target.value })} /></label>
-        {(Object.keys(PRICE_LABEL) as (keyof Prices)[]).map(key => <label key={key} className="ct-field">{draft.currency} for {PRICE_LABEL[key]}<input type="number" min={1} step="0.01" inputMode="decimal" value={entry.prices[key]} onChange={event => setPlan(plan, { prices: { ...entry.prices, [key]: Number(event.target.value) } })} /></label>)}
-        <label className="ct-field">Users included<input type="number" min={1} max={1000} step={1} value={entry.seats} onChange={event => setPlan(plan, { seats: Number(event.target.value) })} /></label>
+        {(Object.keys(PRICE_LABEL) as (keyof Prices)[]).map(key => <label key={key} className="ct-field">{draft.currency} for {PRICE_LABEL[key]}<NumberBox min={1} decimals={2} value={entry.prices[key]} onNumber={value => setPlan(plan, { prices: { ...entry.prices, [key]: value } })} /></label>)}
+        <label className="ct-field">Users included<NumberBox min={1} max={1000} value={entry.seats} onNumber={value => setPlan(plan, { seats: value })} /></label>
       </div>
       <label className="ap-switch"><input type="checkbox" checked={entry.fromPrice} onChange={event => setPlan(plan, { fromPrice: event.target.checked })} /> Show the price as “from”</label>
       <label className="ct-field">Summary<textarea rows={2} maxLength={300} value={entry.summary} onChange={event => setPlan(plan, { summary: event.target.value })} /></label>
@@ -137,8 +138,8 @@ function PilotForm({ data, reload }: { data: PilotView; reload: () => void }) {
       <label className="ap-switch"><input type="checkbox" checked={draft.enabled} onChange={event => setDraft({ ...draft, enabled: event.target.checked })} /> Offer is open</label>
       <div className="ap-rules">
         <label className="ct-field">Plan<select value={draft.plan} onChange={event => setDraft({ ...draft, plan: event.target.value })}>{data.plans.map(plan => <option key={plan} value={plan}>{plan}</option>)}</select></label>
-        <label className="ct-field">Free months<input type="number" min={1} max={12} step={1} value={draft.months} onChange={event => setDraft({ ...draft, months: Number(event.target.value) })} /></label>
-        <label className="ct-field">Number of businesses<input type="number" min={0} step={1} value={draft.cap} onChange={event => setDraft({ ...draft, cap: Number(event.target.value) })} /></label>
+        <label className="ct-field">Free months<NumberBox min={1} max={12} value={draft.months} onNumber={value => setDraft({ ...draft, months: value })} /></label>
+        <label className="ct-field">Number of businesses<NumberBox min={0} value={draft.cap} onNumber={value => setDraft({ ...draft, cap: value })} /></label>
         <label className="ct-field">Last day to claim<input type="date" value={draft.endsOn ?? ""} onChange={event => setDraft({ ...draft, endsOn: event.target.value || null })} /></label>
         <label className="ct-field">Who counts as a business<select value={draft.who} onChange={event => setDraft({ ...draft, who: event.target.value as PilotSettings["who"] })}>
           <option value="organisations_and_sellers">Business accounts, and anyone who has listed a service</option>

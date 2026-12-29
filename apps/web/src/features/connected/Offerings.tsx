@@ -10,14 +10,16 @@ import { postPath, profilePath, safeMediaUrl, signInPath } from "./mode";
 import { GuestCreate } from "./guest-prompt";
 import { lazyPart } from "./lazy-part";
 import { useResource } from "./resource";
-import { postAttachmentsPath, profileOfferingsPath } from "./page-paths";
+import { postAttachmentsPath } from "./page-paths";
 import { useSession } from "./session";
 import { Loading, Problem } from "./Shell";
 import { OfferingReviews } from "./Reviews";
 import "./v10-studio.css";
 import "./v10-account.css";
 import { useFocusReturn } from "./focus-return";
-import { BookButton, BookingOptions, offeringDuration } from "./bookings-shared";
+import { BookButton, BookingOptions, KnownBookingOptions, offeringDuration, useMakerLinkKey, type BookingPage } from "./bookings-shared";
+import { bookPath, nextFreeTime } from "./maker-link";
+import { FreeTimes, OtherClock } from "./maker-page";
 import "./v10-post-detail.css";
 
 // Visitors never add or attach anything, so that code loads only for the person whose post it is (M-180).
@@ -73,7 +75,7 @@ export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?
         <div className="ld-area-select">
           <select id={selectId} value={desired ? areaId : ""} onChange={event => setAreaId(event.target.value)}>
             <option value="">All service areas</option>
-            {[...areas.entries()].sort((x, y) => x[1].name.localeCompare(y[1].name)).map(([key, place]) => <option key={key} value={key}>{place.name}</option>)}
+            {[...areas.entries()].sort((x, y) => x[1].name.localeCompare(y[1].name, "en")).map(([key, place]) => <option key={key} value={key}>{place.name}</option>)}
           </select>
           <Icon name="down" size={18} />
         </div>
@@ -102,7 +104,9 @@ export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?
 }
 
 /** One offering on a post, in v10's provider card: who and where, what, Enquire and Report. */
-export function PostOfferCard({ offering, postId, attachmentId, original, returnTo, linkKey, hideOwner }: { offering: Offering; postId?: string; attachmentId?: string; original?: boolean; returnTo?: string; linkKey?: string; hideOwner?: boolean }) {
+export function PostOfferCard({ offering, postId, attachmentId, original, returnTo, linkKey, hideOwner, booking, makerKey }: { /** On the maker's own page: their free times, and their link's key when the client came by it (M-202). */ booking?: BookingPage | null; makerKey?: string | null; offering: Offering; postId?: string; attachmentId?: string; original?: boolean; returnTo?: string; linkKey?: string; hideOwner?: boolean }) {
+  const { session } = useSession();
+  const cameBy = useMakerLinkKey(offering.accountId, makerKey);
   const image = offering.media.find(item => item.kind === "image");
   const source = safeMediaUrl(image?.smallUrl ?? image?.url);
   const where = [offering.place?.name, ...offering.serviceAreas.map(place => place.name)].filter((name, index, all) => name && all.indexOf(name) === index).join(", ");
@@ -120,8 +124,9 @@ export function PostOfferCard({ offering, postId, attachmentId, original, return
       </div>
       {source && <img src={source} alt="" loading="lazy" decoding="async" />}
     </div>
+    {booking && session?.account.id !== offering.accountId && <FreeTimes offering={offering} times={booking.times[offering.id] ?? []} timeZone={booking.timeZone} href={at => bookPath(offering, { linkKey: cameBy, at })} />}
     <div className="ld-offer-actions">
-      <BookButton offering={offering} />
+      <BookButton offering={offering} linkKey={makerKey} />
       <EnquiryButton offering={offering} postId={postId} returnTo={returnTo} />
       {attachmentId && postId && <ReportPost postId={postId} attachmentId={attachmentId} label={"Report " + offering.name} returnTo={returnTo} linkKey={linkKey} />}
     </div>
@@ -180,18 +185,20 @@ export function EnquiryButton({ offering, postId, returnTo }: { offering: Offeri
 /**
  * A member's products and services on their profile (v10 "Products and services"). Anyone can
  * see another member's active offerings and enquire; the owner sees theirs with a link to manage them.
+ * The profile reads the list and the booking part with its own (M-202).
  */
-export function ProfileOfferings({ accountId, name, own }: { accountId: string; name: string; own: boolean }) {
-  const { session, status } = useSession();
+export function ProfileOfferings({ accountId, name, own, list, booking, makerKey }: { accountId: string; name: string; own: boolean; list: { data: Page<Offering> | null; error: string; loading: boolean; reload: () => void }; booking: BookingPage | null; makerKey: string | null }) {
+  const { status } = useSession();
+  const next = nextFreeTime(booking);
   const here = "/profile/?id=" + encodeURIComponent(accountId) + "#products";
-  const list = useResource<Page<Offering>>(profileOfferingsPath(accountId), session?.account.id ?? "guest");
   const items = (list.data?.items ?? []).filter(item => item.status === "active");
   if (!own && list.data && !items.length) return null;
   return <section className="ld-services ct-profile-offerings" id="products" aria-labelledby="profile-offerings-heading">
     <div className="ct-section-heading"><h2 id="profile-offerings-heading">{own ? "Your products and services" : "Products and services"}</h2>{own && <Link className="ct-text-link" href="/listings/">Manage</Link>}</div>
     {list.loading && !list.data ? <Loading text="Opening products and services…" /> : list.error ? <Problem message={list.error} retry={list.reload} />
       : !items.length ? <p className="ct-muted">Add a product or service, then attach it to a post. <Link className="ct-text-link" href="/listings/">Add one</Link></p>
-      : <BookingOptions offerings={items}><ul className="ld-offerlist ct-profile-offerlist">{items.map(item => <li key={item.id}><PostOfferCard offering={item} hideOwner returnTo={here} /></li>)}</ul></BookingOptions>}
+      : <KnownBookingOptions services={booking?.services ?? {}}><ul className="ld-offerlist ct-profile-offerlist">{items.map(item => <li key={item.id}><PostOfferCard offering={item} hideOwner returnTo={here} booking={booking} makerKey={makerKey} /></li>)}</ul></KnownBookingOptions>}
+    {!own && next && <OtherClock timeZone={booking!.timeZone} sample={next} />}
     {!own && items.length > 0 && <p className="ld-alternative-intro">Enquiries go to {name}. Their reply arrives in Activity.</p>}
     {!own && items.length > 0 && status === "guest" && <GuestCreate to={here} />}
   </section>;

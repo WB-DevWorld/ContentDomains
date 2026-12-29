@@ -58,7 +58,7 @@ export function ConnectedPublicCollection() {
       <header className="ct-heading ct-type-editorial"><div><h1>{collection.name}</h1><p>Published by <Link href={profilePath(collection.owner)}>{collection.owner.displayName}</Link>{collection.visibility && collection.visibility !== "public" ? <> · {VISIBILITY_LABEL[collection.visibility]}</> : null}</p></div></header>
       {session?.account.id === collection.owner.id && <CollectionPrivacy collectionId={collection.id} onChanged={result.reload} />}
       {session?.account.id === collection.owner.id && !result.loading && <CollectionRemoval collectionId={collection.id} postCount={result.items.length} />}
-      {result.items.length ? <CollectionPostGrid posts={result.items} /> : <p>This collection has no available posts.</p>}
+      {result.items.length ? <CollectionPostGrid posts={result.items} linkKey={key ?? undefined} /> : <p>This collection has no available posts.</p>}
       <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={result.items.length} label="Show more" />
     </> : null}
   </div>;

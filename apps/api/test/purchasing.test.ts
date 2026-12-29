@@ -25,8 +25,10 @@ type Line = { sku?: string; asked_for?: string; quantity: number; customers: num
 let book: Map<string, Line>;
 let calls: { name: string; body: any; headers: any }[];
 let down: string[] = []; let poison = '';
-let mode: 'ok' | 'closed' | 'silent' | 'lost' | 'refuse' | 'stumble' | 'silent-send' | 'odd';
+let mode: 'ok' | 'closed' | 'silent' | 'lost' | 'refuse' | 'stumble' | 'silent-send' | 'odd' | 'no-told';
 let limit = Infinity;
+/** Whether an exact repeat after the order is also answered "ordered". The other side has not said, so both are tried. */
+let strict = false;
 const door = async (address: string, init: any) => {
   const url = new URL(address); const name = url.pathname.split('.').at(-1)!;
   const body = init.body ? JSON.parse(init.body) : Object.fromEntries(url.searchParams);
@@ -36,7 +38,7 @@ const door = async (address: string, init: any) => {
   if (mode === 'closed') return say(403);
   if (name === 'statuses') return say(200, Object.fromEntries((JSON.parse(body.request_ids) as string[]).filter((id) => book.has(id)).map((id) => [id, { status: book.get(id)!.status, ...(book.get(id)!.status === 'on_order' ? { expected_by: '2027-01-31' } : {}) }])));
   const line = book.get(body.request_id);
-  if (name === 'told') { if (!line) return say(404); if (!['in_stock', 'arrived', 'told'].includes(line.status)) return say(417); line.status = 'told'; return say(200, { status: 'told' }); }
+  if (name === 'told') { if (!line) return say(404); if (mode === 'no-told') return say(417); if (!['in_stock', 'arrived', 'told'].includes(line.status)) return say(417); line.status = 'told'; return say(200, { status: 'told' }); }
   if ((poison && body.sku === poison) || mode === 'stumble') return say(500);
   if (mode === 'silent-send') throw new TypeError('fetch failed');
   if (mode === 'odd') return say(200, {});
@@ -48,6 +50,7 @@ const door = async (address: string, init: any) => {
     return say(200, { received: true, reference: 'ASK-1' });
   }
   if (['told', 'closed'].includes(line.status)) return say(200, { received: true, changed: false, why: 'finished' });
+  if (strict && line.frozen) return say(200, { received: true, changed: false, why: 'ordered' });
   if (['quantity', 'customers', 'needed_by', 'buying_as'].every((field) => String((line as any)[field]) === String(body[field]))) return say(200, { received: true, reference: 'ASK-1' });
   if (line.frozen || ['in_stock', 'arrived'].includes(line.status)) return say(200, { received: true, changed: false, why: 'ordered' });
   if (body.quantity === 0) line.status = 'closed'; else Object.assign(line, body);
@@ -70,7 +73,7 @@ before(async () => {
 });
 beforeEach(async () => {
   await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines');
-  catalogue = [{ ...base, id: 'sample-comb', title: 'Comb', stock: 0, sku: 'CB-1' }]; book = new Map(); calls = []; mode = 'ok'; down = []; poison = ''; limit = Infinity;
+  catalogue = [{ ...base, id: 'sample-comb', title: 'Comb', stock: 0, sku: 'CB-1' }]; book = new Map(); calls = []; mode = 'ok'; down = []; poison = ''; limit = Infinity; strict = false;
 });
 const P = 'sample-comb';
 const want = (who: any, quantity: number, more = {}) => requests.ask(who, { productId: P, quantity, ...more });
@@ -100,7 +103,7 @@ test('equal wishes go as one line without a name, a place or a note, and only ch
   await purchasing.tick();
   assert.deepEqual([only().quantity, only().customers], [6, 3]);
   const [topic] = (await requests.demand(staff)).topics as any[];
-  assert.deepEqual(topic.purchasing, { status: 'on_order', expectedBy: '2027-01-31', refused: false });
+  assert.deepEqual(topic.purchasing, { reference: [...book.keys()][0], status: 'on_order', expectedBy: '2027-01-31', refused: false, unsure: false, missing: 0, stuck: 0 });
 });
 
 test('words wait until staff look for it, and the line keeps no words', async () => {
@@ -366,7 +369,7 @@ test('after a refusal purchasing always hears today\'s numbers, because an earli
 test('a first number that arrived is still known after its answer was lost and its repeat refused', async () => {
   const arrives = async (quantity: number) => {
     const mine = await want(ama, quantity); mode = 'lost'; await assert.rejects(purchasing.tick());
-    mode = 'refuse'; assert.equal((await purchasing.tick()).refused, 1); mode = 'ok';
+    mode = 'refuse'; assert.equal((await purchasing.tick()).refused, 0, 'the list of statuses shows that it arrived, so nothing is repeated'); mode = 'ok';
     Object.assign(only(), { frozen: true, status: 'on_order' });
     return mine;
   };
@@ -425,4 +428,406 @@ test('whatever is refused or lost on the way, purchasing ends with what members 
     assert.deepEqual(live.map((l) => [l.quantity, l.customers, l.needed_by, l.buying_as]), now.customers ? [[now.quantity, now.customers, now.needed_by, [...(now.retail ? ['retail'] : []), ...(now.business ? ['business'] : [])]]] : [], `run ${run}: ${story.join('; ')}`);
     calls = []; await purchasing.tick(); assert.ok(calls.every((c) => c.name === 'statuses'), 'nothing left to say');
   }
+});
+
+const seen = async () => ((await requests.demand(staff)).topics as any[])[0]?.purchasing;
+const ordered = async (quantity: unknown, who = staff, reference?: string) => requests.ordered(who, { key: 'p:' + P, reference: reference ?? (await seen())?.reference ?? 'm_none', quantity });
+const needsAnswer = async () => (await requests.demand(staff)).topics[0]!.needsAnswer;
+const amounts = () => [...book.values()].map((l) => l.quantity);
+/** Two are asked for, a change to fifty arrives and its answer is lost, and the repeat is refused. */
+const doubt = async () => {
+  const mine = await want(ama, 2); await purchasing.tick();
+  await want(ama, 50); mode = 'lost'; await assert.rejects(purchasing.tick());
+  mode = 'refuse'; await purchasing.tick(); mode = 'ok';
+  assert.equal(only().quantity, 50); return mine;
+};
+
+test('a first number that arrived and is refused from then on is not repeated, and a lower one is sent', async () => {
+  await want(ama, 50); mode = 'lost'; await assert.rejects(purchasing.tick()); mode = 'ok'; limit = 10;
+  for (let round = 0; round < 3; round += 1) { hour(); await purchasing.tick(); }
+  assert.deepEqual([(await seen()).refused, (await lines())[0].quantity], [false, 50], 'it is known to stand');
+  await want(ama, 7); await purchasing.tick();
+  assert.equal(only().quantity, 7);
+});
+
+test('a first number whose answer was lost, deleted there and then given up, raises no alert', async () => {
+  const mine = await want(ama, 5); mode = 'lost'; await assert.rejects(purchasing.tick());
+  mode = 'refuse'; await purchasing.tick(); mode = 'ok';
+  book.clear(); await purchasing.tick();
+  assert.equal((await seen()).status, 'unknown'); assert.equal((await requests.demand(staff)).topics[0]!.needsAnswer, true, 'staff have to say something');
+  await requests.withdraw(ama, mine.request.id); await purchasing.tick(); hour(); await purchasing.tick();
+  assert.deepEqual([book.size, (await lines()).length], [0, 0]);
+});
+
+test('an alert about a line that is not taken back ends as soon as somebody closes or deletes it there', async () => {
+  for (const by of ['closed', 'deleted'] as const) {
+    const mine = await want(ama, 2); await purchasing.tick(); await requests.withdraw(ama, mine.request.id);
+    mode = 'refuse'; await assert.rejects(purchasing.tick(), { name: 'LineNobodyWantsNotTakenBack' });
+    if (by === 'closed') only().status = 'closed'; else book.clear();
+    await purchasing.tick(); assert.equal((await lines()).length, 0, by); mode = 'ok'; book.clear();
+  }
+  // Refused once as arrived, and then on order again: nothing is left to say until the goods come.
+  const mine = await want(ama, 2); await purchasing.tick(); only().frozen = true; await requests.withdraw(ama, mine.request.id); await purchasing.tick();
+  only().status = 'arrived'; mode = 'no-told'; await assert.rejects(purchasing.tick(), { name: 'LineNobodyWantsNotTakenBack' }); mode = 'ok';
+  only().status = 'on_order'; hour(); await purchasing.tick(); assert.equal((await lines())[0].retry_at, null);
+});
+
+test('when only purchasing knows how many are ordered, nothing more is bought until staff say the number', async () => {
+  await doubt(); only().frozen = true;
+  hour(); await want(ama, 60); await purchasing.tick(); await purchasing.tick(); await purchasing.tick();
+  assert.equal(book.size, 1, 'not 58 more on top of 50');
+  const state = await seen(); assert.deepEqual([state.unsure, book.has(state.reference)], [true, true]);
+  assert.equal((await requests.demand(staff)).topics[0]!.needsAnswer, true);
+  for (const wrong of [0, -1, 1.5, '50', null, 100_001]) await assert.rejects(ordered(wrong), { status: 400 });
+  await assert.rejects(ordered(50, ama), { status: 403 });
+  await ordered(50); assert.equal((await seen()).unsure, false);
+  await assert.rejects(ordered(50), { status: 409 }, 'said once');
+  await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([...book.values()].map((l) => l.quantity), [50, 10]);
+  const audit = (await sql.query("SELECT metadata FROM audit_events WHERE action='shop.request_ordered'")).rows as any[];
+  assert.deepEqual(audit.map((row) => row.metadata), [{ product: P, reference: state.reference, quantity: 50 }]);
+});
+
+test('a repeat that is answered "ordered" says nothing about the number, so staff are asked', async () => {
+  strict = true;
+  await want(ama, 2); await purchasing.tick(); await want(ama, 5); mode = 'lost'; await assert.rejects(purchasing.tick()); mode = 'ok';
+  only().frozen = true; await purchasing.tick(); assert.equal((await seen()).unsure, true);
+  await want(kofi, 4); await purchasing.tick(); assert.equal(book.size, 1);
+  await ordered(5); await purchasing.tick(); assert.deepEqual([...book.values()].map((l) => l.quantity), [5, 4]);
+});
+
+test('an unknown number needs nobody once nobody waits, and a smaller number than thought is made up', async () => {
+  const mine = await doubt(); only().frozen = true; hour(); await want(ama, 60); await purchasing.tick();
+  await requests.withdraw(ama, mine.request.id); await purchasing.tick(); await purchasing.tick();
+  assert.equal((await lines()).length, 1, 'kept until the goods come, without an alert');
+  await want(kofi, 3); await purchasing.tick(); assert.deepEqual([(await seen()).unsure, book.size], [true, 1]);
+  await ordered(1); await purchasing.tick(); assert.deepEqual([...book.values()].map((l) => l.quantity), [50, 2]);
+  book.clear(); await purchasing.tick(); assert.equal((await seen()).unsure, false, 'deleted there: the number no longer matters');
+});
+
+test('a line that Matlao took back itself is never read as closed by purchasing', async () => {
+  // Kofi's part finds room in what Ama gave up, so his own line is taken back, and that answer is lost.
+  await want(ama, 5); await purchasing.tick(); only().frozen = true;
+  await want(kofi, 3); await purchasing.tick(); await purchasing.tick(); assert.equal(book.size, 2);
+  await want(ama, 2); mode = 'lost'; await assert.rejects(purchasing.tick()); mode = 'ok';
+  assert.equal([...book.values()][1]!.status, 'closed');
+  await want(ama, 5); await want(kofi, 6); await purchasing.tick(); await purchasing.tick();
+  assert.equal([...book.values()].filter((l) => l.status !== 'closed').reduce((sum, l) => sum + l.quantity, 0), 11);
+});
+
+/** The number of a line is changed, that answer is lost, and the buyer orders: only ERPNext knows how many. */
+const lostThenOrdered = async (change: () => Promise<unknown>) => {
+  strict = true; await purchasing.tick(); await change(); mode = 'lost'; await assert.rejects(purchasing.tick()); mode = 'ok';
+  [...book.values()].at(-1)!.frozen = true; await purchasing.tick(); assert.equal((await seen()).unsure, true);
+};
+const served = (mine: any) => sql.query("UPDATE shop_requests SET status='available' WHERE id=$1", [mine.request.id]);
+
+test('a number that is not certain is seen behind a newer line, and typed for the line it belongs to', async () => {
+  await want(ama, 2); await lostThenOrdered(() => want(ama, 5));
+  const [ref, line] = [...book][0]!; book.delete(ref); await purchasing.tick(); assert.equal((await seen()).status, 'unknown');
+  await want(kofi, 4); await purchasing.tick(); assert.deepEqual(amounts(), [7]);
+  assert.deepEqual([(await seen()).status, (await seen()).missing, await needsAnswer()], ['unknown', 2, true], 'the two that were deleted are still named');
+  const newer = [...book.keys()][0]!;
+  book.set(ref, line); await purchasing.tick(); await want(kofi, 9); await purchasing.tick(); await purchasing.tick();
+  const state = await seen(); assert.deepEqual([state.reference, state.unsure, await needsAnswer()], [ref, true, true]);
+  await assert.rejects(ordered(7, staff, newer), { status: 409 }, 'a number for another line is not taken');
+  await ordered(5); await purchasing.tick(); await purchasing.tick();
+  assert.equal(amounts().reduce((sum, n) => sum + n, 0), 14); assert.equal(await needsAnswer(), false);
+});
+
+test('goods that purchasing closed or deleted are named to staff, whatever was asked for since', async () => {
+  for (const by of ['closed', 'deleted'] as const) for (const one of [true, false]) {
+    await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear();
+    await want(ama, 2); await purchasing.tick(); only().frozen = true;
+    if (one) await want(ama, 5); else await want(kofi, 3);
+    await purchasing.tick(); await purchasing.tick(); assert.deepEqual(amounts(), [2, 3]);
+    const [ref] = [...book.keys()]; if (by === 'closed') book.get(ref!)!.status = 'closed'; else book.delete(ref!);
+    await purchasing.tick(); await purchasing.tick();
+    const state = await seen(); assert.deepEqual([state.reference, state.status, state.missing, await needsAnswer()], [ref, by === 'closed' ? 'closed' : 'unknown', 2, true]);
+    // As many fewer are wanted: the goods that still come are enough, and nobody has to say anything.
+    if (one) await want(ama, 3); else await want(ama, 1);
+    await purchasing.tick(); assert.equal((await seen()).missing, one ? 0 : 1);
+  }
+});
+
+test('a line closed after a change whose answer was lost stays in view beside the rest', async () => {
+  await want(ama, 2); await purchasing.tick(); await want(ama, 50); mode = 'lost'; await assert.rejects(purchasing.tick()); mode = 'ok';
+  only().status = 'closed'; await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual(amounts(), [50, 48]); const state = await seen(); assert.deepEqual([state.status, state.missing, await needsAnswer()], ['closed', 2, true]);
+});
+
+test('goods that come free are first for people whose own were closed', async () => {
+  await want(ama, 2); await purchasing.tick(); only().frozen = true; const other = await want(kofi, 3); await purchasing.tick(); await purchasing.tick();
+  const [first, second] = [...book.values()]; second!.frozen = true; await purchasing.tick(); first!.status = 'closed'; await purchasing.tick(); assert.equal((await seen()).missing, 2);
+  await want(esi, 1); await purchasing.tick(); await purchasing.tick(); assert.deepEqual(amounts(), [2, 3, 1]);
+  await requests.withdraw(kofi, other.request.id); await purchasing.tick(); await purchasing.tick();
+  assert.equal((await seen()).missing, 0); assert.equal(await needsAnswer(), false);
+});
+
+test('what somebody already took counts in full when staff type the number', async () => {
+  // Esi has five, Ama two and then five; ten are ordered, Ama takes hers, and Kofi asks for six: sixteen in all.
+  for (const joins of [false, true]) {
+    await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); clock += 1000;
+    await want(esi, 5); let mine: any; if (!joins) mine = await want(ama, 2);
+    await lostThenOrdered(async () => { mine = await want(ama, 5); }); assert.deepEqual(amounts(), [10]);
+    await served(mine); await want(kofi, 6); await purchasing.tick();
+    if (joins) await requests.withdraw(ama, mine.request.id);
+    await ordered(10); await purchasing.tick(); await purchasing.tick();
+    assert.deepEqual(amounts(), [10, 6], joins ? 'Ama came with the lost change, and erased her request since' : '');
+  }
+});
+
+test('what another line had for somebody is not counted twice against the typed number', async () => {
+  await want(ama, 2); await purchasing.tick(); only().frozen = true; await want(kofi, 1); await purchasing.tick(); await purchasing.tick();
+  let mine: any; await lostThenOrdered(async () => { mine = await want(ama, 5); }); assert.deepEqual(amounts(), [2, 4]);
+  await served(mine); await purchasing.tick(); await ordered(4); await want(esi, 2); await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual(amounts(), [2, 4, 2]);
+});
+
+test('somebody who was served never uses up more than they wanted', async () => {
+  await want(kofi, 8); await purchasing.tick(); only().frozen = true; await want(esi, 9); await purchasing.tick(); await purchasing.tick(); assert.deepEqual(amounts(), [8, 9]);
+  // Kofi leaves five, which are enough for Esi, but purchasing does not take her own line back before it orders.
+  await want(kofi, 3); const mine = await want(esi, 3); mode = 'refuse'; await purchasing.tick(); mode = 'ok';
+  await served(mine); await purchasing.tick(); [...book.values()][1]!.frozen = true; hour();
+  await want(ama, 9); for (let i = 0; i < 4; i++) { await purchasing.tick(); hour(); }
+  assert.deepEqual(amounts(), [8, 9], 'three taken, three for Kofi, and eleven left: enough for Ama');
+});
+
+test('nobody is told no when Matlao took their line back while their account was closed', async () => {
+  const away = (at: string) => sql.query(`UPDATE accounts SET deactivated_at=${at} WHERE id=$1`, [esi.accountId]);
+  await want(esi, 5); await purchasing.tick(); await away('now()'); mode = 'lost'; await assert.rejects(purchasing.tick()); mode = 'ok';
+  assert.equal(only().status, 'closed'); await away('NULL'); await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([...book.values()].map((l) => [l.status, l.quantity]), [['closed', 5], ['on_order', 5]]); assert.equal(await needsAnswer(), false);
+  // It did not arrive, Esi is back, and then purchasing closes the line: that is its no.
+  await away('now()'); mode = 'silent-send'; await assert.rejects(purchasing.tick()); mode = 'ok'; await away('NULL'); await purchasing.tick();
+  [...book.values()][1]!.status = 'closed'; await purchasing.tick(); assert.deepEqual([(await seen()).missing, book.size], [5, 2]);
+});
+
+test('goods of a line that nobody waits for are not bought while another number is uncertain', async () => {
+  await want(ama, 2); await lostThenOrdered(() => want(ama, 5));
+  const [ref, line] = [...book][0]!; book.delete(ref); await purchasing.tick(); await want(kofi, 4); await purchasing.tick(); book.set(ref, line); await purchasing.tick();
+  await sql.query('DELETE FROM shop_requests'); await purchasing.tick(); assert.deepEqual([...book.values()].map((l) => l.status).sort(), ['closed', 'on_order']);
+});
+
+test('a number sent to a line that was deleted and put back is said again, not taken for granted', async () => {
+  await want(ama, 2); await purchasing.tick(); const [ref, line] = [...book][0]!; book.delete(ref); await purchasing.tick();
+  await want(ama, 5); mode = 'silent-send'; await assert.rejects(purchasing.tick()); mode = 'ok'; book.set(ref, line);
+  await purchasing.tick(); assert.equal(only().quantity, 5);
+});
+
+test('a first number is taken for granted only while it is the only one that was sent', async () => {
+  // Eight arrive unanswered and are deleted; the repeat is not clear, nine are sent instead, and then the eight are put back.
+  await want(kofi, 8); mode = 'lost'; await assert.rejects(purchasing.tick()); const [ref, line] = [...book][0]!; book.clear();
+  mode = 'odd'; await purchasing.tick(); await want(kofi, 9); hour(); mode = 'silent-send'; await assert.rejects(purchasing.tick());
+  assert.equal((await seen()).status, 'new'); book.set(ref, line); mode = 'stumble'; await purchasing.tick(); mode = 'ok';
+  assert.equal((await lines())[0].customers, 0, 'nine are not believed to stand there');
+  hour(); await purchasing.tick(); assert.equal(only().quantity, 9);
+});
+
+test('the number and its record are saved together or not at all', async () => {
+  await want(ama, 2); await lostThenOrdered(() => want(ama, 5)); const { reference } = await seen();
+  const failing: any = { ...sql, transaction: (fn: any) => pg.transaction((tx) => fn({ query: (s: string, p: any) => s.includes('audit_events') ? Promise.reject(new Error('full')) : client(tx).query(s, p) })) };
+  await assert.rejects(new ProductRequests(failing, { products: async () => ({ products: catalogue, down }) } as any, () => clock).ordered(staff, { key: 'p:' + P, reference, quantity: 5 }), /full/);
+  assert.equal((await seen()).unsure, true);
+});
+
+const daysLater = () => sql.query("UPDATE shop_purchasing_lines SET updated_at=now()-interval '25 hours'");
+const again = (quantity: unknown, who = staff) => requests.again(who, { key: 'p:' + P, quantity });
+const needs = async () => ((await requests.demand(staff)).topics as any[])[0]?.needsAnswer;
+
+test('goods that came and were sold to others are named to staff after a day, and asked for again once', async () => {
+  await want(ama, 3); await want(kofi, 2); await purchasing.tick(); await daysLater(); // Ordered long ago, here since today.
+  only().status = 'arrived'; await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([(await seen()).stuck, await needs()], [0, false], 'they may be on their way into the shop');
+  await assert.rejects(again(5), { status: 409 });
+  await daysLater(); assert.deepEqual([(await seen()).stuck, await needs()], [5, true]);
+  for (const wrong of [0, -1, 1.5, '5', null]) await assert.rejects(again(wrong), { status: 400 });
+  await assert.rejects(again(5, ama), { status: 403 });
+  await assert.rejects(again(4), { status: 409 }, 'not what staff were shown'); assert.equal((await seen()).stuck, 5, 'and nothing changed');
+  await again(5); await assert.rejects(again(5), { status: 409 }, 'a second press asks for nothing');
+  await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([...book.values()].map((l) => [l.status, l.quantity, l.customers]), [['told', 5, 2], ['on_order', 5, 2]]);
+  assert.deepEqual([(await seen()).status, (await seen()).stuck, await needs()], ['on_order', 0, false]);
+  assert.deepEqual((await sql.query("SELECT metadata FROM audit_events WHERE action='shop.request_again'")).rows.map((row: any) => row.metadata), [{ product: P, quantity: 5 }]);
+});
+
+test('only what came is asked for again, beside what is still on its way', async () => {
+  await want(ama, 3); await purchasing.tick(); only().frozen = true; await want(kofi, 4); await purchasing.tick(); await purchasing.tick();
+  const [first] = [...book.values()]; assert.equal(book.size, 2); first!.status = 'arrived'; await purchasing.tick(); await daysLater();
+  assert.equal((await seen()).stuck, 3, 'behind the newer line too');
+  await again(3); for (let i = 0; i < 4; i++) await purchasing.tick();
+  assert.equal([...book.values()].filter((l) => l.status === 'on_order').reduce((sum, l) => sum + l.quantity, 0), 7);
+});
+
+test('asking again always reaches purchasing, whatever the shop says of the product by now', async () => {
+  const cases: [string, number, () => void][] = [['gone', 5, () => { catalogue = []; }], ['without a code', 5, () => { catalogue[0].sku = null; }], ['a large order', 150, () => { catalogue[0].stock = 160; }], ['a question first', 5, () => { catalogue[0].askFirst = true; }]];
+  for (const [name, quantity, change] of cases) {
+    await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); catalogue = [{ ...base, id: P, title: 'Comb', stock: 0, sku: 'CB-1' }];
+    await want(ama, quantity); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater(); change();
+    await again(quantity); for (let i = 0; i < 3; i++) await purchasing.tick();
+    assert.deepEqual([...book.values()].filter((l) => l.status === 'on_order').map((l) => l.quantity), [quantity], name);
+    assert.equal((await seen()).status, 'on_order', name);
+  }
+});
+
+test('asking again orders for the people it names and nobody else, and a question stays unread', async () => {
+  await want(ama, 5, { forBusiness: true }); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();
+  catalogue[0].stock = 2; await want(kofi, 2, { forBusiness: true }); await purchasing.tick();
+  assert.equal((await seen()).stuck, 5); await again(5); for (let i = 0; i < 3; i++) await purchasing.tick();
+  assert.deepEqual([...book.values()].filter((l) => l.status === 'on_order').map((l) => l.quantity), [5], 'the price for 2 is still a question');
+  assert.equal(await needs(), true, 'nobody has answered them yet');
+  assert.deepEqual((await requests.mine(ama)).requests.map((r: any) => r.status), ['open']);
+});
+
+test('asking again never orders more than staff were shown, now or later', async () => {
+  const came = async () => { for (const l of book.values()) if (l.status === 'on_order') l.status = 'arrived'; await purchasing.tick(); await daysLater(); };
+  const total = () => [...book.values()].reduce((sum, l) => sum + l.quantity, 0);
+  for (const [stock, change] of [[160, () => want(ama, 120)], [100, () => want(ama, 50, { forBusiness: true })]] as const) {
+    await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); catalogue[0].stock = 0;
+    await want(ama, 5); await purchasing.tick(); await came();
+    catalogue[0].stock = stock; await change(); await purchasing.tick(); await purchasing.tick(); assert.equal((await seen()).stuck, 5);
+    await again(5); for (let i = 0; i < 4; i++) await purchasing.tick(); assert.equal(total(), 10);
+    await came(); for (let i = 0; i < 4; i++) await purchasing.tick(); assert.equal(total(), 10, 'and not once more when they come');
+    await again(5); for (let i = 0; i < 4; i++) await purchasing.tick(); assert.equal(total(), 15);
+  }
+  // Asked again, and only then changed into a price question.
+  await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); catalogue[0].stock = 0;
+  await want(ama, 5, { forBusiness: true }); await purchasing.tick(); await came(); await again(5); await purchasing.tick(); await purchasing.tick(); await came();
+  catalogue[0].stock = 100; await want(ama, 50, { forBusiness: true }); for (let i = 0; i < 3; i++) await purchasing.tick(); assert.equal(total(), 10);
+  // Once staff look for it, everything that is wanted is asked for as before.
+  await requests.answer(staff, { key: 'p:' + P, status: 'sourcing' }); for (let i = 0; i < 3; i++) await purchasing.tick(); assert.equal(total(), 55);
+});
+
+test('the number that was asked for again holds through an outage, a change of mind and a number that staff type', async () => {
+  const total = () => [...book.values()].filter((l) => l.status !== 'told').reduce((sum, l) => sum + l.quantity, 0);
+  const rounds = async (n = 4) => { for (let i = 0; i < n; i++) await purchasing.tick(); };
+  const start = async (first: number) => {
+    await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); catalogue[0].stock = 0; down = [];
+    await want(ama, first); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();
+    catalogue[0].stock = 100; await want(ama, 50, { forBusiness: true });
+  };
+  await start(5); await again(5); await rounds(); assert.equal(total(), 5);
+  down = ['']; await rounds(); down = []; await rounds(); assert.equal(total(), 5, 'the shop could not be read for a while');
+  for (const l of book.values()) l.frozen = true;
+  await want(ama, 2, { forBusiness: true }); await rounds(); await want(ama, 50, { forBusiness: true }); await rounds(); assert.equal(total(), 5, 'fewer, then more again');
+  await start(5); await again(5); await rounds(); for (const l of book.values()) if (l.status === 'on_order') l.status = 'closed';
+  await want(ama, 2, { forBusiness: true }); await rounds(); await want(ama, 50, { forBusiness: true }); await rounds();
+  assert.equal([...book.values()].filter((l) => l.status === 'on_order').length, 0, 'purchasing said no');
+  await start(6); await again(6); await rounds(); for (const l of book.values()) l.frozen = true;
+  await want(ama, 2, { forBusiness: true }); await rounds(); for (const l of book.values()) if (l.status === 'on_order') l.status = 'arrived';
+  await rounds(); await want(ama, 50, { forBusiness: true }); await rounds(); assert.equal(total(), 6, 'fewer, then it came, then more');
+  // Two people on a line whose number only ERPNext knows.
+  await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); catalogue[0].stock = 0;
+  await want(ama, 5); await want(kofi, 3); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();
+  catalogue[0].stock = 100; await want(ama, 50, { forBusiness: true }); await again(8); await rounds(); assert.equal(total(), 8);
+  await lostThenOrdered(() => want(kofi, 2, { forBusiness: true })); await want(kofi, 3, { forBusiness: true }); await rounds();
+  if ((await seen()).unsure) { const row = book.get((await seen()).reference)!; await ordered(row.quantity); }
+  await rounds(); assert.ok(total() <= 8, String(total()));
+});
+
+test('the number that staff see is what people still lack, and serving one keeps the others in view', async () => {
+  await want(ama, 5); const his = await want(kofi, 4); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();
+  await want(ama, 2); assert.equal((await seen()).stuck, 6);
+  await served(his); await purchasing.tick(); assert.deepEqual([(await seen()).stuck, await needs()], [2, true], 'without another day of silence');
+  await again(2); await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([...book.values()].filter((l) => l.status === 'on_order').map((l) => l.quantity), [2]);
+});
+
+test('somebody served meanwhile is not asked for again', async () => {
+  const mine = await want(ama, 3); await want(kofi, 2); await purchasing.tick(); only().status = 'arrived'; await purchasing.tick(); await daysLater();
+  await served(mine); await assert.rejects(again(5), { status: 409 });
+  assert.equal((await seen()).stuck, 2); await again(2); await purchasing.tick(); await purchasing.tick();
+  assert.deepEqual([...book.values()].filter((l) => l.status === 'on_order').map((l) => l.quantity), [2]);
+});
+
+test('whatever happens there or here, the goods asked for are what people want, or staff read why not', async () => {
+  const runs = Number(process.env.PURCHASING_RUNS ?? 80); const from = Number(process.env.PURCHASING_SEED ?? 1);
+  const start = clock; const reached = { typed: 0, deleted: 0, restored: 0, closed: 0, refused: 0, missing: 0, served: 0, arrived: 0 };
+  const off = (who: any, away: boolean) => sql.query(`UPDATE accounts SET deactivated_at=${away ? 'now()' : 'NULL'} WHERE id=$1`, [who.accountId]);
+  for (let run = from; run < from + runs; run++) {
+    let seed = run * 7919 + 13; const random = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+    clock = start; limit = Infinity; strict = random(2) === 1; let ended = false;
+    await sql.query('DELETE FROM shop_requests'); await sql.query('DELETE FROM shop_purchasing_lines'); book.clear(); for (const who of [ama, kofi, esi]) await off(who, false);
+    const story: string[] = [strict ? 'strict' : 'loose']; const words = () => `run ${run}: ${story.join('; ')}`;
+    /** Deleted there, but it may be put back; and how many of a line people have taken. */
+    const bin = new Map<string, Line>(); const taken = new Map<string, number>();
+    // What Matlao believes for certain is what stands there; anything else is shown to staff.
+    const honest = async () => {
+      for (const row of await lines()) {
+        const there = book.get(row.ref);
+        if (row.pending_quantity !== null || !there || ['closed', 'told', 'unknown'].includes(there.status) || row.status === 'unknown') continue;
+        if (row.customers > 0) assert.equal(row.quantity, there.quantity - (taken.get(row.ref) ?? 0), words());
+      }
+    };
+    const answerStaff = async () => {
+      const state = await seen(); if (!state?.unsure) return;
+      const there = book.get(state.reference); if (!there) return; // Deleted since the last round: the next one shows it.
+      reached.typed += 1; story.push('staff say ' + there.quantity); await ordered(there.quantity);
+    };
+    for (let step = 0; step < 14; step++) {
+      const who = [ama, kofi, esi][random(3)]!; const does = random(18);
+      const { rows: [mine] } = await sql.query("SELECT id,quantity FROM shop_requests WHERE account_id=$1 AND status='open'", [who.accountId]) as any;
+      const some = (which: (l: Line) => boolean) => { const fit = [...book].filter(([, l]) => which(l)); return fit[random(fit.length || 1)]; };
+      if (does < 6) { const n = 1 + random(9); await want(who, n); story.push(`${who.displayName} ${n}`); }
+      else if (does === 6 && mine) { await requests.withdraw(who, mine.id); story.push(`${who.displayName} gone`); }
+      else if (does === 7) { limit = random(2) ? 1 + random(8) : Infinity; story.push('limit ' + limit); }
+      else if (does === 8) { const away = random(2) === 1; await off(who, away); story.push(who.displayName + (away ? ' off' : ' on')); }
+      else if (does < 11) { const one = some((l) => l.status === 'on_order'); if (one) { one[1].frozen = true; story.push('ordered ' + one[1].quantity); } }
+      else if (does === 11) { const one = some((l) => l.status === 'on_order'); if (one) { book.delete(one[0]); bin.set(...one); ended = true; reached.deleted += 1; story.push('deleted ' + one[1].quantity); } }
+      else if (does === 12) { const one = some((l) => l.status === 'on_order'); if (one) { one[1].status = 'closed'; ended = true; reached.closed += 1; story.push('closed ' + one[1].quantity); } }
+      else if (does === 13 || does === 17) { const known = new Set((await lines()).map((row) => row.ref)); for (const [ref, l] of bin) if (known.has(ref) && !book.has(ref)) { book.set(ref, l); bin.delete(ref); reached.restored += 1; story.push('put back ' + l.quantity); break; } }
+      else if (does === 14) { const one = some((l) => l.status === 'on_order' && l.frozen); if (one) { one[1].status = 'arrived'; reached.arrived += 1; story.push('arrived ' + one[1].quantity); } }
+      else if (mine) {
+        // Served: from lines that certainly have it for them, and the rest from one whose number only ERPNext knows.
+        const parts = (await sql.query(`SELECT l.ref,s.quantity,l.customers FROM shop_purchasing_shares s JOIN shop_purchasing_lines l USING(ref) WHERE s.request_id=$1 AND l.settled AND l.status NOT IN ('closed','unknown') ORDER BY l.customers=0,l.ref`, [mine.id])).rows as any[];
+        const real = parts.every((part) => book.has(part.ref) && book.get(part.ref)!.status !== 'closed'); const doubt = parts.find((part) => part.customers === 0);
+        let rest = mine.quantity - parts.filter((part) => part.customers > 0).reduce((sum, part) => sum + part.quantity, 0);
+        const others = doubt ? book.get(doubt.ref)!?.quantity - (taken.get(doubt.ref) ?? 0) : 0;
+        if (real && (rest === 0 || (doubt && rest > 0 && rest <= others))) {
+          for (const part of parts) { const n = part.customers > 0 ? part.quantity : part === doubt ? rest : 0; taken.set(part.ref, (taken.get(part.ref) ?? 0) + n); if (part === doubt) rest = 0; }
+          await served({ request: mine }); reached.served += 1; story.push(`${who.displayName} served ${mine.quantity}`);
+        }
+      }
+      mode = (['ok', 'ok', 'lost', 'lost', 'refuse', 'silent-send', 'odd', 'stumble'] as const)[random(8)]!; story.push(mode); await purchasing.tick().catch(() => undefined);
+      await honest(); if (!random(4)) await answerStaff();
+      if (random(2)) hour();
+    }
+    // Everything comes to rest. A limit may stay, and so may a closed account; staff answer what they are asked.
+    mode = 'ok'; if (random(3)) limit = Infinity; if (random(3)) for (const who of [ama, kofi, esi]) await off(who, false); story.push('at rest, limit ' + limit);
+    const silent = random(4) === 0; // Now and then staff leave an uncertain number as it is.
+    for (let i = 0; i < 7; i++) { hour(); await purchasing.tick().catch((error) => { if (error.name !== 'LineNobodyWantsNotTakenBack' || i > 1) throw new Error(`${error.message} ${words()}`); }); await honest(); if (!silent) await answerStaff(); }
+    const known = new Map((await lines()).map((row) => [row.ref, row]));
+    for (const [ref, line] of book) if (line.status === 'on_order') assert.ok(known.has(ref), 'on order and forgotten, ' + words());
+    const wanted = ((await sql.query("SELECT coalesce(sum(quantity),0)::int AS n FROM shop_requests JOIN accounts a ON a.id=account_id WHERE status='open' AND a.deactivated_at IS NULL")).rows[0] as any).n;
+    // Goods here or on their way, without those that were taken, that are kept for a closed account, or that arrived and were given up.
+    const shares = (await sql.query("SELECT s.ref,s.request_id,s.quantity,r.quantity AS wanted,a.deactivated_at IS NOT NULL AS away FROM shop_purchasing_shares s JOIN shop_requests r ON r.id=s.request_id JOIN accounts a ON a.id=r.account_id")).rows as any[];
+    const there = (ref: string) => (known.has(ref) ? book.get(ref)?.status : undefined); const total = (some: any[]) => some.reduce((sum, share) => sum + share.quantity, 0);
+    let asked = 0; let changeable = 0;
+    // Of what arrived, only what people still lack counts; the rest is for sale.
+    for (const id of new Set(shares.filter((share) => !share.away).map((share) => share.request_id))) {
+      const own = shares.filter((share) => share.request_id === id);
+      asked += Math.max(0, Math.min(total(own.filter((share) => there(share.ref) === 'arrived')), own[0].wanted - total(own.filter((share) => there(share.ref) === 'on_order'))));
+    }
+    for (const [ref, line] of book) {
+      if (!known.has(ref) || line.status !== 'on_order') continue;
+      asked += line.quantity - (known.get(ref).settled ? (taken.get(ref) ?? 0) + total(shares.filter((share) => share.ref === ref && share.away)) : 0);
+      if (!line.frozen) changeable += line.quantity;
+    }
+    const state = await seen(); const told = state ? await needsAnswer() : false;
+    if (state?.unsure) { assert.ok(silent && told, words()); continue; }
+    const missing = state?.missing ?? 0; if (missing) { reached.missing += 1; assert.ok(ended && told && ['closed', 'unknown'].includes(state.status), words()); }
+    if (state?.refused) { reached.refused += 1; assert.ok(told && limit < Infinity, words()); }
+    // Either the numbers are equal, or staff read how many are missing, or that purchasing refuses.
+    const refused = [...known.values()].some((row) => row.retry_at !== null);
+    if (refused) assert.ok(told, words());
+    else assert.equal(asked, missing || changeable ? wanted - missing : Math.max(wanted, asked), `${JSON.stringify([...book.values()].map((l) => [l.status, l.quantity, l.frozen]))} ${words()}`);
+    // Everybody gives up: what is not ordered is taken back, and nothing raises an alert.
+    for (const who of [ama, kofi, esi]) await off(who, false);
+    await sql.query('DELETE FROM shop_requests'); hour(); await purchasing.tick(); hour(); await purchasing.tick();
+    assert.ok([...book.values()].every((l) => l.frozen || l.status !== 'on_order'), 'left on order, ' + words());
+    for (const line of book.values()) if (line.status === 'on_order') line.status = 'arrived';
+    await purchasing.tick(); assert.equal((await lines()).length, 0, words());
+  }
+  clock = start; if (!process.env.PURCHASING_RUNS) for (const [what, times] of Object.entries(reached)) assert.ok(times, 'the runs never reach: ' + what);
+  if (process.env.PURCHASING_RUNS) console.log(JSON.stringify(reached));
 });

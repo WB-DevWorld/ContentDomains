@@ -1,7 +1,7 @@
 "use client";
 import { signInFor } from "./pending-action";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Icon from "@/components/Icon";
 import type { Post, PublicProfile } from "./contracts";
 import { api, errorText } from "./api";
@@ -128,7 +128,7 @@ export function FollowControl({ accountId, name, following }: { accountId: strin
     } finally { if (action.finish(attempt)) setBusy(false); }
   }
   return <span className="ma-follow-wrap">
-    <button type="button" className="ma-follow" aria-pressed={state} aria-label={(state ? "Unfollow " : "Follow ") + name} disabled={busy} onClick={() => void toggle()}>
+    <button type="button" className="ma-follow" aria-pressed={state} aria-label={(state ? "Following " : "Follow ") + name} disabled={busy} onClick={() => void toggle()}>
       <Glyph name={state ? "check" : "plus"} size={14} />{state ? "Following" : "Follow"}
     </button>
     {issue && <span role="status" className="ma-follow-issue">{issue}</span>}
@@ -138,7 +138,6 @@ export function FollowControl({ accountId, name, following }: { accountId: strin
 export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Post; photoIndex?: number; linkKey?: string; more?: ReactNode }) {
   const action = useSocialAction(post.id);
   const { session, scope } = action;
-  const likeCountId = useId();
   const [liked, setLiked] = useState(Boolean(post.liked));
   const [likeCount, setLikeCount] = useState(post.likeCount ?? 0);
   const [saved, setSaved] = useState(Boolean(post.saved));
@@ -225,14 +224,14 @@ export function PostActions({ post, photoIndex = 0, linkKey, more }: { post: Pos
   }
   return <div className="ma-social-block">
     <div className="ma-social-actions" role="group" aria-label={"Actions for " + title}>
-      <button type="button" className={"ma-social-icon ma-like" + (liked ? " ma-is-liked" : "")} aria-pressed={liked} aria-describedby={likeCountId} aria-label={(liked ? "Unlike " : "Like ") + title} disabled={Boolean(busy)} onClick={() => void mutate("like", !liked)}>
-        <Glyph name="like" filled={liked} /><span id={likeCountId}>{likeCount}<span className="ma-social-sr"> likes</span></span>
+      <button type="button" className={"ma-social-icon ma-like" + (liked ? " ma-is-liked" : "")} aria-pressed={liked} aria-label={"Like " + title + ", " + likeCount + (likeCount === 1 ? " like" : " likes")} disabled={Boolean(busy)} onClick={() => void mutate("like", !liked)}>
+        <Glyph name="like" filled={liked} /><span>{likeCount}</span>
       </button>
       <Link className="ma-social-icon ma-comments" href={postPath(post, linkKey) + "#comments"} aria-label={"Open comments on " + title + ", " + (post.commentCount ?? 0) + " comments"}>
         <Glyph name="comments" /><span>{post.commentCount ?? 0}</span>
       </Link>
       <button type="button" className="ma-social-icon ma-share" aria-label={"Share " + title} title="Share" onClick={() => void share()}><Glyph name="share" /></button>
-      {canSave && <button type="button" className={"ma-social-icon ma-social-bookmark" + (saved ? " ma-is-kept" : "")} aria-pressed={saved} aria-label={(saved ? "Unsave " : "Save ") + title} title={saved ? "Remove from saved" : "Save"} disabled={Boolean(busy)} onClick={() => void mutate("save", !saved)}>
+      {canSave && <button type="button" className={"ma-social-icon ma-social-bookmark" + (saved ? " ma-is-kept" : "")} aria-pressed={saved} aria-label={"Save " + title} title={saved ? "Remove from saved" : "Save"} disabled={Boolean(busy)} onClick={() => void mutate("save", !saved)}>
         <Glyph name="bookmark" filled={saved} />
       </button>}
     </div>
@@ -295,7 +294,7 @@ export function PostSaveButton({ post, returnTo, className = "" }: { post: Post;
   if (status === "loading") return <button type="button" className={className} disabled aria-label={"Save " + title}><Icon name="saved" size={19} /></button>;
   if (!session) return <button type="button" className={className} aria-label={"Sign in to save " + title} onClick={() => signInFor({ kind: "save", id: post.id, label: title }, returnTo)}><Icon name="saved" size={19} /></button>;
   return <>
-    <button type="button" className={className} aria-pressed={saved} aria-label={(saved ? "Unsave " : "Save ") + title} disabled={busy} onClick={() => void toggle()}><Icon name="saved" size={19} /></button>
+    <button type="button" className={className} aria-pressed={saved} aria-label={"Save " + title} disabled={busy} onClick={() => void toggle()}><Icon name="saved" size={19} /></button>
     {statusText && <span className="ct-ex-save-status" role="status">{statusText}</span>}
   </>;
 }

@@ -12,10 +12,16 @@ name="${1:-}"; state="${2:-}"; detail="${3:-}"; expect="${4:-}"
 [[ "$expect" =~ ^[0-9]{1,5}$ ]] || expect=""
 # Plain words only: no quotes, addresses or line breaks can come from an error message.
 detail="$(printf '%s' "$detail" | tr -c 'A-Za-z0-9 .,:;%()_-' ' ' | cut -c1-200)"
-container="$(docker ps -q --filter "label=com.docker.compose.project=${MATLAO_COMPOSE_PROJECT:-matlao}" --filter label=com.docker.compose.service=postgres 2>/dev/null | sed -n 1p)"
-[ -n "$container" ] || { echo "signal.sh: the database is not running; $name $state was not recorded." >&2; exit 0; }
+if [ -n "${MATLAO_REMOTE_IP:-}" ]; then # the database is on another server; backup-nightly.sh sets the PG names (M-217)
+  client=(docker run --rm -i --add-host "postgres:$MATLAO_REMOTE_IP" -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE
+    -e PGSSLMODE=require --user postgres --entrypoint psql "${MATLAO_REMOTE_IMAGE:-}" -q -v ON_ERROR_STOP=1)
+else
+  container="$(docker ps -q --filter "label=com.docker.compose.project=${MATLAO_COMPOSE_PROJECT:-matlao}" --filter label=com.docker.compose.service=postgres 2>/dev/null | sed -n 1p)"
+  [ -n "$container" ] || { echo "signal.sh: the database is not running; $name $state was not recorded." >&2; exit 0; }
+  client=(docker exec -i "$container" sh -c 'exec psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh)
+fi
 # psql fills :'name' as a quoted value; the variables work in a script read from standard input.
-timeout 20 docker exec -i "$container" sh -c 'exec psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh \
+timeout 20 "${client[@]}" \
   -v name="$name" -v state="$state" -v detail="$detail" -v expect="$expect" >/dev/null 2>&1 <<'SQL' || echo "signal.sh: $name $state was not recorded." >&2
 INSERT INTO public.ops_signals(name,state,detail,expect_minutes,failures,heard_at,ok_at)
 VALUES(:'name',:'state',:'detail',nullif(:'expect','')::integer,CASE WHEN :'state'='failed' THEN 1 ELSE 0 END,now(),CASE WHEN :'state'='ok' THEN now() END)

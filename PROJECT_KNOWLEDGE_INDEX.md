@@ -13,6 +13,7 @@ Matlao is a social web app for sharing visual ideas, explaining them by voice, a
 | Start changing the code | [Contributing](CONTRIBUTING.md), [README](README.md), [architecture](docs/ARCHITECTURE.md), [reference lists](docs/reference/README.md) |
 | Start as an AI agent | [AGENTS.md](AGENTS.md), then the [AI agent guide](docs/retrospective/AI_AGENT_GUIDE.md). [CLAUDE.md](CLAUDE.md), [Copilot](.github/copilot-instructions.md) and [apps/web/AGENTS.md](apps/web/AGENTS.md) point to the same rules |
 | Run or repair the live app | [When something goes wrong](docs/knowledge/INCIDENT_AND_RECOVERY.md), [operations](docs/OPERATIONS.md), [operating guide](docs/handoff/OPERATING_GUIDE.md), [production runbook](docs/PRODUCTION-RUNBOOK.md) |
+| Serve members day to day: orders, refunds, support, reports | [Staff guides](docs/staff/README.md) |
 | Release a change | [How changes reach members](docs/DELIVERY.md) |
 | Know why something is the way it is | [Decision log](docs/handoff/DECISIONS_LOG.md) (M numbers), [technical decisions looked at again](docs/retrospective/TECHNICAL_DECISIONS.md) |
 | Take over Matlao | [Knowledge transfer](docs/knowledge/KNOWLEDGE_TRANSFER.md#taking-over-matlao-itself), [risks](docs/knowledge/RISKS.md) |
@@ -40,7 +41,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Shared memory and handover rules | [Handoff master](docs/handoff/README.md) | Current |
 | Status of each piece of work | [Implementation status](docs/handoff/IMPLEMENTATION_STATUS.md) | Current |
 | Decisions and their reasons | [Decision log](docs/handoff/DECISIONS_LOG.md) | Current, only added to |
-| Launch status | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264), [pointer](docs/status/LAUNCH_STATUS.md) | Current |
+| Launch status | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264), [pointer, and where the January tasks are](docs/status/LAUNCH_STATUS.md) | Current |
 | Goals and acceptance scenarios | [Project handoff](docs/handoff/PROJECT_HANDOFF.md) | Goals current, release notes a record of 11 December |
 | History and retrospective | [Retrospective](docs/retrospective/README.md) | Read once a day for anything new while work is active |
 | Learning between teams | [Lessons from other teams](docs/retrospective/FROM_OTHER_TEAMS.md) | Read once a day while work is active |
@@ -59,7 +60,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Sign-in | [AccessLobby integration](apps/api/src/auth/README.md), [sessions and upload recovery](docs/SESSION-UPLOAD-RECOVERY.md) | Current |
 | Moderation | [Moderation boundary](docs/MODERATION-BOUNDARY.md) | Accepted in part (M-036) |
 | Design | [Design documents](docs/design/README.md), [design system](docs/design/03-DESIGN-SYSTEM.md), [staff pages](docs/design/07-ADMIN-DOCTRINE.md) | Current, except the dated audits |
-| Quality and accessibility | [Standard](docs/quality/README.md), [gate](docs/quality/QUALITY-GATE.md), [audit](docs/quality/EXPERIENCE-AUDIT.md) | Current |
+| Quality and accessibility | [Standard](docs/quality/README.md), [gate](docs/quality/QUALITY-GATE.md), [audit](docs/quality/EXPERIENCE-AUDIT.md), [screen reader session](docs/quality/SCREEN-READER-SESSION.md) | Current |
 
 ### Money and the shop
 
@@ -82,9 +83,11 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Incidents, leaked keys, rebuilding | [When something goes wrong](docs/knowledge/INCIDENT_AND_RECOVERY.md) |
 | Versions given to members | [Releases](docs/knowledge/RELEASES.md) |
 | Production install, backup, restore, rollback | [Production runbook](docs/PRODUCTION-RUNBOOK.md) |
+| matlao.com on its own servers, the work split for speed: servers, settings, start, move, what to do when one is lost (prepared, not live) | [Own servers](docs/PRODUCTION-SPLIT.md) |
 | Merging, approvals, releases | [Delivery](docs/DELIVERY.md) |
 | Security rules for this public repository | [Security policy](docs/SECURITY.md) |
 | Test data on staging | [Staging test data](docs/testing/STAGING-TEST-DATA.md) |
+| Staff: [orders, MoMo and delivery](docs/staff/ORDERS.md), [returns and refunds](docs/staff/RETURNS.md), [support and reports](docs/staff/SUPPORT.md), [the first days](docs/staff/FIRST-DAYS.md) | [Staff guides](docs/staff/README.md) |
 | What members are promised | [Policies and help](docs/legal/matlao/README.md) |
 
 ### Records

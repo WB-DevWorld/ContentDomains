@@ -29,11 +29,3 @@ export const LIMIT_ACTIONS: [LimitAction, string][] = [
   ["push_device", "Turning on notifications"],
   ["checkout", "Plan and shop checkouts"],
 ];
-
-/** An empty box is no limit; anything else is a whole number the server checks again. */
-export function parseLimitInput(value: string): number | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  const number = Number(trimmed);
-  return Number.isFinite(number) ? Math.trunc(number) : null;
-}

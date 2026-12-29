@@ -1,9 +1,13 @@
 import { defineConfig } from 'playwright/test';
 import { ORIGIN } from './stack/ports.mjs';
 
-// The five journeys Matlao must never break (M-176): find, ask, post, book, delete.
+// Safari on an iPhone runs WebKit, not Chromium. MATLAO_JOURNEYS_BROWSER=webkit runs the same journeys in it.
+const browserName = process.env.MATLAO_JOURNEYS_BROWSER === 'webkit' ? 'webkit' : 'chromium';
+
+// The journeys Matlao must never break (M-176); README.md lists them.
 export default defineConfig({
   testDir: '.',
+  testIgnore: 'staging/**', // Needs real accounts; it has a config of its own.
   outputDir: '../../test-results',
   fullyParallel: true,
   workers: 3,
@@ -15,7 +19,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
   use: {
     baseURL: ORIGIN,
-    browserName: 'chromium',
+    browserName,
     // The phone most members hold: narrow, touch, and a small screen.
     viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'en-GH', timezoneId: 'Africa/Accra',
     // The app's own worker would answer some requests itself and hide a fault from the test.

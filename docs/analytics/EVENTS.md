@@ -36,13 +36,14 @@ Plan and tool choices: [the data, analytics and ads stack doc](https://claude.ai
 | --- | --- | --- | --- | --- |
 | `post_viewed` | browser (`POST /api/events`) | post | none | A published public post page has been in a foreground tab for 1 second. Not for the post's owner. |
 | `profile_viewed` | browser (`POST /api/events`) | account | none | Someone else's visible profile has been in a foreground tab for 1 second. |
+| `profile_shared` | browser (`POST /api/events`) | account | none | Somebody pressed Share or Copy link on a profile and the device took the link (M-202). The owner's own share counts too. Whether the link was then sent cannot be seen. |
 | `search_performed` | server (`GET /api/search`) | none | `words` (lower case, at most 8 words, 80 characters), `area`, `domain`, `results` (organic results on the first page), `filtered` | The first page of an Explore search that has words or a place. |
 
 Events that already have their own table are read from it, not copied: likes (`post_likes`), saves (`post_saves`), comments (`post_comments`), follows (`account_follows`), enquiries (`enquiries`), sign-ups and their source (`accounts`, `signup_sources`), product events (`commerce_events`), Promote impressions, clicks and spend (`promotion_*`), payments (`billing_invoices`, `shop_orders`, `wallet_entries`).
 
 ## From search to visit (M-176)
 
-Admin › Search to visit reads the same records week by week. It adds no event. A **useful search** is a `search_performed` with results after which the same person has a `post_viewed` or `profile_viewed`, or starts a booking, within 30 minutes. Everything after that comes from `enquiries`, `enquiry_messages` and `bookings`. The rules are in `apps/api/src/analytics/search-to-visit.ts` and are shown at the foot of the page.
+Admin › Search to visit reads the same records week by week. It also says how many makers have ever shared their own page (`profile_shared`, M-202; aim 40%). A **useful search** is a `search_performed` with results after which the same person has a `post_viewed` or `profile_viewed`, or starts a booking, within 30 minutes. Everything after that comes from `enquiries`, `enquiry_messages` and `bookings`. The rules are in `apps/api/src/analytics/search-to-visit.ts` and are shown at the foot of the page.
 
 ## Quick questions (M-134)
 

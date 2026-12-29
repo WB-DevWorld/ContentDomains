@@ -116,8 +116,23 @@ export const test = base.extend<Journey & { faults: string[] }>({
   maker: async ({ open }, use) => { await use(await makerInOsu(open)); },
 });
 
+// When somebody moves on while a page still loads, WebKit reports each read it stopped as an error of the page:
+// "/localhost:3100/api/shop due to access control checks." Only Matlao's own addresses are let through: they
+// cannot fail an access check, and a read that matters still shows in the steps.
+const stoppedByMovingOn = (context: BrowserContext, message: string) => context.browser()?.browserType().name() === 'webkit'
+  && message.replace(/^.*?(?=localhost:)/, '').startsWith(new URL(ORIGIN).host + '/') && message.endsWith('due to access control checks.');
+
 function watch(context: BrowserContext, faults: string[]) {
-  context.on('weberror', error => faults.push(error.error().message));
+  context.on('weberror', error => { const { message } = error.error(); if (!stoppedByMovingOn(context, message)) faults.push(message); });
   context.on('response', response => { if (response.status() >= 500) faults.push(`${response.status()} ${new URL(response.url()).pathname}`); });
 }
 export { expect };
+
+/** The page has read all it needs. Before that a button can still be drawn afresh under the finger, or a visit not be noted yet. */
+export const settled = (page: Page) => page.evaluate(() => new Promise<void>(resolve => {
+  const watcher = new MutationObserver(() => { clearTimeout(quiet); quiet = setTimeout(done, 300); });
+  const done = () => { watcher.disconnect(); clearTimeout(longest); resolve(); };
+  let quiet = setTimeout(done, 300);
+  const longest = setTimeout(done, 5_000);
+  watcher.observe(document.documentElement, { subtree: true, childList: true, attributes: true });
+}));

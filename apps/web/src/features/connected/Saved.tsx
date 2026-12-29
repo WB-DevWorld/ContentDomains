@@ -5,7 +5,7 @@ import { GuestActions } from "./guest-prompt";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import type { Page, Post, Session } from "./contracts";
-import { ExploreTile } from "./ExploreGrid";
+import { ExploreTile, FIRST_ROW } from "./ExploreGrid";
 import { routeReturnTo } from "./mode";
 import { MorePosts, usePostPages } from "./post-pages";
 import { useRouteReturn } from "./route-return";
@@ -85,7 +85,8 @@ function SavedList({ session }: { session: Session }) {
       <span role="status">{total === undefined ? "" : total + (total === 1 ? " saved post" : " saved posts") + (q ? " match" : "")}</span>
     </div>
     {saved.error && <Problem message={saved.error} retry={saved.reload} />}
-    {items.length ? <div className="ct-ex-grid">{items.map((post, index) => <ExploreTile key={post.id} post={post} first={index === 0} returnTo={returnTo} areaHref={name => "/explore/?area=" + encodeURIComponent(name)} />)}</div>
+    {items.length > 0 && <h2 className="ma-social-sr">Saved posts</h2>}
+    {items.length ? <div className="ct-ex-grid">{items.map((post, index) => <ExploreTile key={post.id} post={post} first={index < FIRST_ROW} returnTo={returnTo} areaHref={name => "/explore/?area=" + encodeURIComponent(name)} />)}</div>
       : q ? <section className="ct-saved-empty"><h2>No saved posts match</h2><p>The search looks at captions, names, collections, places and hashtags.</p><button type="button" className="ct-button" onClick={() => { setDraft(""); apply(""); }}>Show all saved posts</button></section>
       : <p className="ct-saved-note">{saved.nextCursor ? "You removed every post on this page. More saved posts are below." : "You removed the last saved post on this page."}</p>}
     <MorePosts nextCursor={saved.nextCursor} more={saved.more} busy={saved.loading || saved.moreBusy} error={saved.moreError} count={items.length} label="Show more saved posts" />

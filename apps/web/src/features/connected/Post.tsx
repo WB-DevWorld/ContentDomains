@@ -35,6 +35,7 @@ import "./v10-post-detail.css";
 import { PlanHint } from "./plan-hint";
 import { PostQuickQuestion } from "./QuickQuestion";
 import { styleCategories } from "./domains";
+import { publicDay } from "./public-day";
 
 // Staff tools load only for staff (M-175).
 const ModerationPanel = lazyPart(() => import("./Moderation").then(module => module.ModerationPanel), "The staff tools didn’t load.");
@@ -59,11 +60,6 @@ function detailHeading(post: Post) {
   if (!caption) return { title: postExploreTitle(post), rest: "" };
   if (first.length <= 110) return { title: first, rest: caption.slice(first.length).trim() };
   return { title: first.slice(0, 100).replace(/\s+\S*$/u, "") + "…", rest: caption };
-}
-
-function publishedOn(value?: string) {
-  if (!value) return "";
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(value));
 }
 
 /** Comments and Services side by side with the post on wide screens, after v10. */
@@ -95,7 +91,7 @@ function PostPanel({ post, linkKey }: { post: Post; linkKey?: string }) {
   return <section className="ld-panel" aria-label="Post conversation and services" ref={panel}>
     <div className="ld-tabs" role="tablist" aria-label="Post activity">
       {(["comments", "services"] as const).map(name => <button key={name} id={"ld-tab-" + name} type="button" role="tab" aria-selected={tab === name} aria-controls={"ld-pane-" + name} tabIndex={tab === name ? 0 : -1} onClick={() => select(name)} onKeyDown={keys}>
-        {name === "comments" ? "Comments" : "Services"}{name === "services" && serviceCount !== null && <span aria-label={serviceCount + " attached"}>{serviceCount}</span>}
+        {name === "comments" ? "Comments" : "Services"}{name === "services" && serviceCount !== null && <span>{serviceCount}<span className="ma-social-sr"> attached</span></span>}
       </button>)}
     </div>
     <div className="ld-pane" id="ld-pane-comments" role="tabpanel" tabIndex={0} aria-labelledby="ld-tab-comments" hidden={tab !== "comments"}><Discussion postId={post.id} linkKey={linkKey} authorId={post.author.id} /></div>
@@ -251,7 +247,7 @@ export default function ConnectedPost({ postId }: { postId?: string }) {
                 {post.collection && <div><dt>Collection</dt><dd>{post.collection.name}</dd></div>}
                 {owner ? <PostStyle key={post.id} post={post} onSaved={result.reload} /> : post.styleCategory && <div><dt>Style</dt><dd><Link href={"/explore/?style=" + encodeURIComponent(post.styleCategory)}>{post.styleCategory}</Link></dd></div>}
                 {post.stylingCredit && <div><dt>Credit</dt><dd>{post.stylingCredit}</dd></div>}
-                {post.publishedAt && <div><dt>{post.status === "published" ? "Published" : "Submitted"}</dt><dd>{publishedOn(post.publishedAt)}</dd></div>}
+                {post.publishedAt && <div><dt>{post.status === "published" ? "Published" : "Submitted"}</dt><dd>{publicDay(post.publishedAt)}</dd></div>}
                 {post.visibility && <div><dt>Who can see it</dt><dd>{VISIBILITY_LABEL[post.visibility]}</dd></div>}
               </dl>
               {post.status === "published" && <button className="ct-text-button" type="button" onClick={() => void copy()}>Copy link</button>}

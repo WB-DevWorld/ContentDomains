@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import type { SqlClient } from '../database.js';
 
 // Deactivated accounts (M-100, owner 13 December 2026): hidden from the public, by their
@@ -35,4 +36,15 @@ export async function deactivationNotice(client: Pick<SqlClient, 'query'>, accou
       ? 'Matlao deactivated this account for breaking the community rules. It may be restored if a review finds in its favour.'
       : 'This account was deactivated by its owner.',
   };
+}
+
+/**
+ * An account Matlao's staff deactivated (M-100) can still sign in, ask support for a review and use
+ * its balance, but it cannot reach other members: no messages, comments, reviews, likes or follows
+ * (M-193). Owners who paused their own account are not held back.
+ */
+export async function refuseWhileHeld(client: Pick<SqlClient, 'query'>, accountId: string) {
+  if (!(await deactivationReady(client))) return;
+  const held = await client.query("SELECT 1 FROM accounts WHERE id=$1 AND deactivated_by='moderation'", [accountId]);
+  if (held.rows.length) throw new ForbiddenException('Matlao deactivated this account, so it cannot contact other members. Write to support from Help to ask for a review.');
 }

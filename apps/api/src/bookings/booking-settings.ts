@@ -37,6 +37,9 @@ export type BookingSettings = {
   debtPauseMinor: number;
   /** …or has owed anything for longer than this many days. */
   debtPauseDays: number;
+  /** When a paid booking is refunded, the seller owes Matlao their share of the booking fee (owner, 28 Dec
+   *  2026). Off if Paystack takes it from the seller itself. */
+  sellerOwesRefunds: boolean;
   /** When the seller pays Paystack's charge, Matlao leaves this share of the booking fee
    *  (basis points) to the seller so Paystack can take its charge from it. */
   paystackChargeRoomBps: number;
@@ -51,9 +54,15 @@ export type BookingSettings = {
   noShowReportHours: number;
   /** A requested booking the seller never answers is cancelled (and refunded) after this. */
   sellerAnswerHours: number;
+  /** Either side may suggest another time this many times for one booking, and the other has this long to answer (M-200). 0 suggestions = off. */
+  movesPerSide: number;
+  moveAnswerHours: number;
   /** Both sides of a confirmed booking are reminded this many hours before it, and again closer to it (M-179). 0 = no reminder. */
   firstReminderHours: number;
   lastReminderHours: number;
+  /** The client is asked for a review this many hours after the visit, and this many days after it how it lasted (M-201). 0 = not asked. */
+  reviewAskHours: number;
+  reviewLastedDays: number;
   /** Sellers on this plan and above may take several clients at once (owner, 25 Dec 2026: above Plus). */
   capacityFromPlan: PlanName;
   /** The most people serving clients, and clients at once, a seller may enter. */
@@ -83,6 +92,7 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   homeMustExceedSalon: true,
   debtPauseMinor: 20000,
   debtPauseDays: 30,
+  sellerOwesRefunds: true,
   paystackChargeRoomBps: 300,
   paystackFeeBearer: 'subaccount',
   paymentWindowMinutes: 30,
@@ -90,8 +100,12 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   minimumNoticeHours: 2,
   noShowReportHours: 48,
   sellerAnswerHours: 24,
+  movesPerSide: 3,
+  moveAnswerHours: 24,
   firstReminderHours: 48,
   lastReminderHours: 2,
+  reviewAskHours: 3,
+  reviewLastedDays: 14,
   capacityFromPlan: 'Pro',
   maximumTeam: 50,
   hoursFromPlan: 'Plus',
@@ -153,6 +167,7 @@ export function parseBookingSettings(value: unknown): BookingSettings {
     homeMustExceedSalon: bool(body, 'homeMustExceedSalon'),
     debtPauseMinor: body.debtPauseMinor === undefined ? DEFAULT_BOOKING_SETTINGS.debtPauseMinor : int(body, 'debtPauseMinor', 0, 100_000_000),
     debtPauseDays: body.debtPauseDays === undefined ? DEFAULT_BOOKING_SETTINGS.debtPauseDays : int(body, 'debtPauseDays', 1, 365),
+    sellerOwesRefunds: body.sellerOwesRefunds === undefined ? DEFAULT_BOOKING_SETTINGS.sellerOwesRefunds : bool(body, 'sellerOwesRefunds'),
     paystackChargeRoomBps: body.paystackChargeRoomBps === undefined ? DEFAULT_BOOKING_SETTINGS.paystackChargeRoomBps : int(body, 'paystackChargeRoomBps', 0, 2000),
     paystackFeeBearer: bearer,
     paymentWindowMinutes: int(body, 'paymentWindowMinutes', 5, 24 * 60),
@@ -160,7 +175,13 @@ export function parseBookingSettings(value: unknown): BookingSettings {
     minimumNoticeHours: int(body, 'minimumNoticeHours', 0, 168),
     noShowReportHours: int(body, 'noShowReportHours', 1, 24 * 14),
     sellerAnswerHours: int(body, 'sellerAnswerHours', 1, 24 * 14),
+    // Settings saved before bookings could move keep the defaults for it.
+    movesPerSide: body.movesPerSide === undefined ? DEFAULT_BOOKING_SETTINGS.movesPerSide : int(body, 'movesPerSide', 0, 20),
+    moveAnswerHours: body.moveAnswerHours === undefined ? DEFAULT_BOOKING_SETTINGS.moveAnswerHours : int(body, 'moveAnswerHours', 1, 168),
     firstReminderHours, lastReminderHours,
+    // Settings saved before the review questions existed keep the defaults for them.
+    reviewAskHours: body.reviewAskHours === undefined ? DEFAULT_BOOKING_SETTINGS.reviewAskHours : int(body, 'reviewAskHours', 0, 168),
+    reviewLastedDays: body.reviewLastedDays === undefined ? DEFAULT_BOOKING_SETTINGS.reviewLastedDays : int(body, 'reviewLastedDays', 0, 90),
     capacityFromPlan: plan('capacityFromPlan'),
     hoursFromPlan: plan('hoursFromPlan'),
     whatsappFromPlan: plan('whatsappFromPlan'),

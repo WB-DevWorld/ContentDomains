@@ -69,6 +69,14 @@ export function termOf(row: SubscriptionRow): Term {
   };
 }
 
+/** Another payer through Medusa. Each answer is null for a payment that is not its own. */
+export type MedusaPayer = {
+  /** A signed message named this id: read the payment back and say how it stands. */
+  message(id: string): Promise<string | null>;
+  /** The member came back from Paystack with this reference: the address to send them to. */
+  returned(reference: string): Promise<string | null>;
+};
+
 export type BillingOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now?: () => number };
 
 @Injectable()
@@ -92,6 +100,10 @@ export class BillingService {
    * webhook for references they own. A handler returns null for a reference that is not its own.
    */
   onPaystackReference(handler: (reference: string) => Promise<string | null>) { this.referenceHandlers.push(handler); }
+
+  private medusaPayer: MedusaPayer | null = null;
+  /** Lets the wallet receive Medusa's messages and Paystack's return for its own top-ups (M-150). */
+  onMedusaPayment(payer: MedusaPayer) { this.medusaPayer = payer; }
 
   private readonly refundHandlers: ((reference: string) => Promise<string | null>)[] = [];
   /**
@@ -164,6 +176,7 @@ export class BillingService {
       // M-129: prices as the member sees them, and the cedis for one unit; plans[].prices stay the GHS charged.
       shownCurrency: pricing.shown,
       rate: pricing.rate,
+      rateSource: pricing.rateSource ?? null,
       shownPrices: pricing.shownPrices,
       termsVersion: settings.plans.termsVersion,
       intervals: INTERVALS.filter((interval) => settings.billing.intervals[interval]),
@@ -711,9 +724,9 @@ export class BillingService {
         return payment.status;
       case 'refused': return this.flagPaid(invoice.id, 'Paystack charged another amount or currency than the invoice. Medusa made no order. Refund it in Paystack.');
       case 'refunded': case 'cancelled':
-        // Never applied and the money is back: only an applied plan needs a person.
-        if (current.status === 'void') return payment.status;
-        return this.flagPaid(invoice.id, payment.status === 'cancelled' ? 'The Medusa order was cancelled. Review the plan.' : `Refunded in Medusa (${refunded}). Review the plan.`);
+        // Never applied and the money is back: only an applied plan needs a person. Cancelled means nothing was refunded.
+        if (current.status === 'void' && payment.status === 'refunded') return payment.status;
+        return this.flagPaid(invoice.id, payment.status === 'cancelled' ? 'The Medusa order was cancelled without a refund. Review the plan, and check in Paystack whether the money must go back.' : `Refunded in Medusa (${refunded}). Review the plan.`);
       case 'partially_refunded': return this.flagPaid(invoice.id, `Partly refunded in Medusa (${refunded}). Review the plan.`);
       case 'paid':
         // A plan that already started is questioned only when it was clearly test money, never because
@@ -742,6 +755,13 @@ export class BillingService {
     return now === 'paid' || now === 'needs_review' ? now : outcome === 'already_handled' ? 'unknown' : outcome;
   }
 
+  /** Where to send a member who comes back from a Medusa payment: Membership, or the wallet for a top-up. */
+  async medusaReturnUrl(reference: unknown): Promise<string> {
+    const outcome = await this.medusaReturn(reference);
+    const other = outcome === 'unknown' && isPaystackReference(reference) ? await this.medusaPayer?.returned(reference) : null;
+    return other ?? this.returnUrl(outcome);
+  }
+
   /**
    * Medusa's signed messages (plan.paid, plan.refunded, plan.cancelled). A message only names an
    * invoice; the payment is read back before anything changes. Repeats are recorded once.
@@ -768,6 +788,9 @@ export class BillingService {
     if (invoice) {
       outcome = await this.reconcileMedusa(invoice).catch(() => 'unavailable');
       // Not settled yet: ask Medusa to send it again rather than leave it to the worker.
+      if (outcome === 'unavailable' || outcome === 'confirming') return this.retryLater(eventId);
+    } else if (invoiceId && this.medusaPayer) {
+      outcome = await this.medusaPayer.message(invoiceId).catch(() => 'unavailable') ?? outcome;
       if (outcome === 'unavailable' || outcome === 'confirming') return this.retryLater(eventId);
     }
     await this.db.query('UPDATE billing_events SET outcome=$2,invoice_id=$3 WHERE id=$1', [eventId, outcome, invoice?.id ?? null]);

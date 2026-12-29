@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { SHOP_PATH } from "./page-paths";
 import { useResource } from "./resource";
 import type { Fact } from "./shop-facts";
+import type { DueDay } from "./shop-journey";
 import type { ShopOption, ShopVariation } from "./shop-helpers";
 
 // What the shop's pages and the shop cards elsewhere share: product types, prices, the catalogue read
@@ -72,7 +73,7 @@ export type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; c
   /** M-143: closed unpaid, but a late payment is still being looked for. */
   checkingPayment?: boolean;
   /** M-151: the delivery choice, how it is paid, and when the MoMo proof was sent. */
-  deliveryOption?: { code: string; name: string } | null; payment?: "paystack" | "momo" | null; momoSubmittedAt?: string | null };
+  deliveryOption?: { code: string; name: string } | null; /** The promised day while paid goods are still to come. */ due?: DueDay | null; payment?: "paystack" | "momo" | null; momoSubmittedAt?: string | null };
 export type Bag = { lines: Line[]; total: number; orders: Order[] };
 
 const stages: Record<Stage, string> = {

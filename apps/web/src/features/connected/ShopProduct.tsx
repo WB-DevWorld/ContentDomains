@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { api, errorText } from "./api";
+import { flushSync } from "react-dom";
+import { api } from "./api";
+import { notAddedText } from "./shop-bag";
 import { useResource } from "./resource";
 import { shopProductPath } from "./page-paths";
 import { useSession } from "./session";
@@ -128,25 +130,26 @@ function ProductFor() {
   // M-182: what the shop does not have enough of can be asked for.
   const soldOut = product.stock <= 0 || Boolean(chosen && chosen.stock <= 0);
 
-  async function put(key: string, next: number, message: string, thenBag = false) {
+  /** Adds to what the bag holds now, which can be more than this page read when it opened (EA-191). */
+  async function put(key: string, more: number, message: string, thenBag = false) {
     if (busy) return;
     setStatus("");
     if (!session) {
-      if (!setGuestQuantity(key, next)) { setStatus("This device couldn’t keep your bag. Sign in to add things."); return; }
+      if (!setGuestQuantity(key, bagged(key) + more)) { setStatus("This device couldn’t keep your bag. Sign in to add things."); return; }
       if (thenBag) router.push("/shop/bag/"); else setStatus(message);
       return;
     }
     setBusy(true);
     try {
-      setBag(await api<Bag>("/api/shop/bag/" + encodeURIComponent(key), { method: "PUT", csrfToken: session.csrfToken, body: { quantity: next } }));
+      setBag(await api<Bag>("/api/shop/bag/" + encodeURIComponent(key), { method: "POST", csrfToken: session.csrfToken, body: { add: more } }));
       if (thenBag) { if (stillHere()) router.push("/shop/bag/"); return; }
       setStatus(message);
-    } catch (error) { setStatus(errorText(error)); }
+    } catch (error) { setStatus(notAddedText(error)); bagResource.reload(); }
     finally { setBusy(false); }
   }
   async function add(thenBag: boolean) {
     if (!product || !itemId) return;
-    await put(itemId, inBag + amount, `Added ${amount} × ${product.title}${chosen ? " (" + attributes.map(a => chosen.attributes[a.name]).join(", ") + ")" : ""} to your bag.`, thenBag);
+    await put(itemId, amount, `Added ${amount} × ${product.title}${chosen ? " (" + attributes.map(a => chosen.attributes[a.name]).join(", ") + ")" : ""} to your bag.`, thenBag);
     setQuantity(1);
   }
   async function share() {
@@ -251,7 +254,7 @@ function ProductFor() {
     {tag && <ShopLooks key={tag} tag={tag} />}
     {related.length > 0 && <section className="ms-related" aria-labelledby="ms-related-title">
       <div className="ms-heading"><h2 id="ms-related-title">More in {product.category}</h2></div>
-      <div className="ms-products shp-products">{related.map(p => <ShopCard key={p.id} product={p} inBag={bagged(p.id)} busy={busy} now={now} saves={saves} onAdd={item => void put(item.id, bagged(item.id) + 1, `${item.title} is in your bag.`)} />)}</div>
+      <div className="ms-products shp-products">{related.map(p => <ShopCard key={p.id} product={p} inBag={bagged(p.id)} busy={busy} now={now} saves={saves} onAdd={item => void put(item.id, 1, `${item.title} is in your bag.`)} />)}</div>
     </section>}
     <RecentlyViewed except={product.id} />
     {!redirect && product.canBuy !== false && !product.askFirst && product.stock > 0 && sellsHere && <BuyBar watch={buyRow}>
@@ -274,9 +277,23 @@ function BuyBar({ watch, children }: { watch: RefObject<HTMLDivElement | null>; 
   useEffect(() => {
     if (!watch.current || typeof IntersectionObserver === "undefined") return;
     // The phone's bottom bar and the install card cover the lowest part of the screen: buttons under them count as away.
-    const observer = new IntersectionObserver(entries => setAway(entries[entries.length - 1].intersectionRatio < 1), { rootMargin: "0px 0px -190px 0px", threshold: [0, .5, 1] });
+    // Never while a finger is down: the bar would slide in over the button being pressed, and the press would count for neither.
+    let down = false, next = false, lifted: ReturnType<typeof setTimeout>;
+    const press = () => { clearTimeout(lifted); down = true; };
+    const lift = () => { clearTimeout(lifted); lifted = setTimeout(() => { down = false; setAway(next); }); };
+    const observer = new IntersectionObserver(entries => {
+      next = entries[entries.length - 1].intersectionRatio < 1;
+      // At once: drawn a moment later, it could still come after the finger.
+      if (!down) flushSync(() => setAway(next));
+    }, { rootMargin: "0px 0px -190px 0px", threshold: [0, .5, 1] });
     observer.observe(watch.current);
-    return () => observer.disconnect();
+    document.addEventListener("pointerdown", press, true);
+    for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, lift, true);
+    return () => {
+      observer.disconnect(); clearTimeout(lifted);
+      document.removeEventListener("pointerdown", press, true);
+      for (const end of ["pointerup", "pointercancel"]) document.removeEventListener(end, lift, true);
+    };
   }, [watch]);
   return away ? <div className="shp-buybar" role="group" aria-label="Buy this product">{children}</div> : null;
 }

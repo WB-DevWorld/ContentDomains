@@ -44,6 +44,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/admin/content-reviews/:id/decide` | Signed in, allowed to change | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | GET | `/api/admin/countries` | Signed in, checked with AccessLobby now | [countries.ts](../../apps/api/src/countries/countries.ts) |
 | PUT | `/api/admin/countries` | Signed in, password just entered | [countries.ts](../../apps/api/src/countries/countries.ts) |
+| POST | `/api/admin/countries/rates/check` | Signed in, password just entered | [countries.ts](../../apps/api/src/countries/countries.ts) |
 | PUT | `/api/admin/curated-settings` | Signed in, password just entered | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | GET | `/api/admin/deletion-settings` | Signed in, checked with AccessLobby now | [write-limits.controller.ts](../../apps/api/src/content/write-limits.controller.ts) |
 | PUT | `/api/admin/deletion-settings` | Signed in, password just entered | [write-limits.controller.ts](../../apps/api/src/content/write-limits.controller.ts) |
@@ -66,6 +67,8 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/admin/intelligence/reports/:id/publish` | Signed in, password just entered | [reports.controller.ts](../../apps/api/src/intelligence/reports.controller.ts) |
 | POST | `/api/admin/intelligence/reports/:id/withdraw` | Signed in, password just entered | [reports.controller.ts](../../apps/api/src/intelligence/reports.controller.ts) |
 | PUT | `/api/admin/intelligence/settings` | Signed in, password just entered | [intelligence.controller.ts](../../apps/api/src/intelligence/intelligence.controller.ts) |
+| GET | `/api/admin/invite-codes` | Signed in | [invites.ts](../../apps/api/src/auth/invites.ts) |
+| POST | `/api/admin/invite-codes` | Signed in, allowed to change | [invites.ts](../../apps/api/src/auth/invites.ts) |
 | GET | `/api/admin/invite-settings` | Signed in | [invites.ts](../../apps/api/src/auth/invites.ts) |
 | PUT | `/api/admin/invite-settings` | Signed in, password just entered | [invites.ts](../../apps/api/src/auth/invites.ts) |
 | GET | `/api/admin/keywords` | Signed in, checked with AccessLobby now | [research.controller.ts](../../apps/api/src/admin/research.controller.ts) |
@@ -151,6 +154,8 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/admin/shop/orders/:id/steps` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/admin/shop/requests` | Signed in, checked with AccessLobby now | [product-requests.controller.ts](../../apps/api/src/shop/product-requests.controller.ts) |
 | POST | `/api/admin/shop/requests` | Signed in, allowed to change | [product-requests.controller.ts](../../apps/api/src/shop/product-requests.controller.ts) |
+| POST | `/api/admin/shop/requests/again` | Signed in, allowed to change | [product-requests.controller.ts](../../apps/api/src/shop/product-requests.controller.ts) |
+| POST | `/api/admin/shop/requests/ordered` | Signed in, allowed to change | [product-requests.controller.ts](../../apps/api/src/shop/product-requests.controller.ts) |
 | PUT | `/api/admin/shop/settings` | Signed in, password just entered | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/admin/shop/stores` | Signed in, checked with AccessLobby now | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | PUT | `/api/admin/shop/stores/:key` | Signed in, password just entered | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
@@ -170,6 +175,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/admin/waitlist` | Signed in | [invites.ts](../../apps/api/src/auth/invites.ts) |
 | POST | `/api/admin/waitlist/:id/invite` | Signed in, allowed to change | [invites.ts](../../apps/api/src/auth/invites.ts) |
 | POST | `/api/admin/waitlist/:id/send-now` | Signed in, allowed to change | [invites.ts](../../apps/api/src/auth/invites.ts) |
+| POST | `/api/admin/waitlist/test-email` | Signed in, allowed to change | [invites.ts](../../apps/api/src/auth/invites.ts) |
 | GET | `/api/admin/wallet` | Signed in, checked with AccessLobby now | [wallet.controller.ts](../../apps/api/src/wallet/wallet.controller.ts) |
 | POST | `/api/admin/wallet/adjustments` | Signed in, password just entered | [wallet.controller.ts](../../apps/api/src/wallet/wallet.controller.ts) |
 | PUT | `/api/admin/wallet/settings` | Signed in, password just entered | [wallet.controller.ts](../../apps/api/src/wallet/wallet.controller.ts) |
@@ -210,6 +216,11 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/billing/use` | Signed in | [billing.controller.ts](../../apps/api/src/billing/billing.controller.ts) |
 | POST | `/api/billing/woocommerce/webhook` | No member check | [billing.controller.ts](../../apps/api/src/billing/billing.controller.ts) |
 | POST | `/api/bookings` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| GET | `/api/bookings/:id/move` | Signed in | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| POST | `/api/bookings/:id/move` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| POST | `/api/bookings/:id/move/:moveId` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| GET | `/api/bookings/:id/review` | Signed in | [visit-review.controller.ts](../../apps/api/src/bookings/visit-review.controller.ts) |
+| PUT | `/api/bookings/:id/review` | Signed in, allowed to change | [visit-review.controller.ts](../../apps/api/src/bookings/visit-review.controller.ts) |
 | POST | `/api/bookings/:id/simulate` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | POST | `/api/bookings/:id/steps` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | POST | `/api/bookings/:id/whatsapp` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
@@ -226,6 +237,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | DELETE | `/api/bookings/schedule` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | PUT | `/api/bookings/schedule` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | GET | `/api/bookings/seller` | Signed in | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
+| GET | `/api/bookings/sellers/:sellerId` | Anyone; knows a signed-in viewer | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | DELETE | `/api/bookings/services/:offeringId` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | PUT | `/api/bookings/services/:offeringId` | Signed in, allowed to change | [booking.controller.ts](../../apps/api/src/bookings/booking.controller.ts) |
 | Any | `/api/client-errors` | No member check | [main.ts](../../apps/api/src/main.ts) |
@@ -280,6 +292,9 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/me/billing-name` | Signed in | [account-data.controller.ts](../../apps/api/src/content/account-data.controller.ts) |
 | PUT | `/api/me/billing-name` | Signed in, allowed to change | [account-data.controller.ts](../../apps/api/src/content/account-data.controller.ts) |
 | GET | `/api/me/blocks` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| GET | `/api/me/contacts` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| POST | `/api/me/contacts` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| DELETE | `/api/me/contacts/:id` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | GET | `/api/me/content-decisions` | Signed in | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | POST | `/api/me/content-decisions/:id/review` | Signed in, allowed to change | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | DELETE | `/api/me/deactivation` | Signed in, allowed to change | [account-data.controller.ts](../../apps/api/src/content/account-data.controller.ts) |
@@ -380,6 +395,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/share/sitemap/:kind` | No member check | [share.controller.ts](../../apps/api/src/content/share.controller.ts) |
 | GET | `/api/shop` | No member check | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/shop/bag` | Signed in | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
+| POST | `/api/shop/bag/:productId` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | PUT | `/api/shop/bag/:productId` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | POST | `/api/shop/checkout` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/shop/checkout-options` | Signed in | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |

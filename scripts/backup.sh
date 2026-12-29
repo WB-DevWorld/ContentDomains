@@ -16,7 +16,12 @@ chmod 700 "$task_backup_dir"
 task_timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 task_dump="$task_backup_dir/matlao-$task_timestamp.dump"
 umask 077
-docker compose --env-file "$task_env_file" "${task_compose_args[@]}" exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$task_dump"
+if [ -n "${MATLAO_REMOTE_IP:-}" ]; then # the database is on another server; backup-nightly.sh sets the PG names (M-217)
+  docker run --rm --add-host "postgres:$MATLAO_REMOTE_IP" -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE \
+    -e PGSSLMODE=require --user postgres --entrypoint pg_dump "${MATLAO_REMOTE_IMAGE:?}" -Fc > "$task_dump"
+else
+  docker compose --env-file "$task_env_file" "${task_compose_args[@]}" exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$task_dump"
+fi
 test -s "$task_dump"
 sha256sum "$task_dump" > "$task_dump.sha256"
 printf 'Created backup and checksum; off-host copy and restore verification remain required.\n'

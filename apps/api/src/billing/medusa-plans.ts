@@ -25,6 +25,20 @@ function baseUrlOf(raw: string, env: NodeJS.ProcessEnv): string | null {
   return url.origin + url.pathname.replace(/\/+$/, '');
 }
 
+/** How a wallet top-up is named in a request to Medusa: it buys no plan and has no period. */
+export const WALLET_PAYMENT = { plan: 'Wallet', interval: 'once', kind: 'top_up' } as const;
+
+/**
+ * Whether new wallet top-ups go through Medusa. MATLAO_WALLET_TOPUPS names the kind of money allowed,
+ * `test` or `live`, and must equal the billing mode: opening plans for real money never opens the
+ * wallet too, which waits for its own legal check. Empty keeps the older routes.
+ */
+export function walletThroughMedusa(env: NodeJS.ProcessEnv = process.env): 'off' | 'open' | 'closed' {
+  const allowed = env.MATLAO_WALLET_TOPUPS?.trim() ?? '';
+  if (!allowed) return 'off';
+  return medusaPlansConfig(env)?.mode === allowed ? 'open' : 'closed';
+}
+
 /** Why Medusa cannot take plan payments with these settings, or null when it can. */
 export function medusaPlansProblem(env: NodeJS.ProcessEnv = process.env): string | null {
   const url = env.MATLAO_PLANS_MEDUSA_URL?.trim() ?? '';

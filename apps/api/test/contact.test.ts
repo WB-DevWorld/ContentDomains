@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
+import { AdminService } from '../dist/admin/admin.service.js';
 import { ContactService, parseContact, newReference, pruneContactMessages, sendDueContactAnswers } from '../dist/contact/contact.js';
 
 // M-137: Contact Matlao (migration 0100).
@@ -46,6 +47,7 @@ test('the form is checked: a visitor needs an email, links stay on Matlao', () =
   assert.throws(() => parseContact({ topic: 'other', message: 'Hello there team' }, false), /Add your email/);
   assert.throws(() => parseContact({ topic: 'other', message: 'Hello there team', email: 'nope' }, false), /Check your email/);
   assert.throws(() => parseContact({ topic: 'other', message: 'Hello there team', link: 'https://evil.example/x' }, true), /Matlao page/);
+  for (const link of ['//evil.example/x', '/\\evil.example', 'https://matlao.com//evil.example']) assert.throws(() => parseContact({ topic: 'other', message: 'Hello there team', link }, true), /Matlao page/);
   assert.equal(parseContact({ topic: 'other', message: 'Hello there team', link: 'https://www.matlao.com/post/1' }, true).link, 'https://www.matlao.com/post/1');
   assert.equal(parseContact({ topic: 'other', message: 'Hello there team', email: 'Ama@Example.com ' }, false).email, 'ama@example.com');
 });
@@ -138,6 +140,24 @@ test('a visitor is emailed the answer once, with retries, and reopening cancels 
   await sql.query('DELETE FROM contact_messages WHERE id=ANY($1::uuid[])', [[id, memberId]]);
 });
 
+test('sending again after a lost answer finds the same message, and only for the person who wrote it (M-196)', async () => {
+  const value = { topic: 'other', message: 'The answer never came back to my phone.', clientRequestId: randomUUID() };
+  const first = await service.send(ama, value);
+  assert.deepEqual(await service.send(ama, value), first);
+  await assert.rejects(service.send(null, { ...value, email: 'someone@example.com' }), /already sent/);
+  await assert.rejects(service.send(ama, { ...value, clientRequestId: 'x' }), /out of date/);
+  assert.equal((await sql.query('SELECT 1 FROM contact_messages WHERE id=$1', [value.clientRequestId])).rows.length, 1);
+  // Two staff have it open. The first answers; the second is told, and the answer stays.
+  const seen = { seenHandledAt: null };
+  await service.handle(moderator, value.clientRequestId, { status: 'answered', reply: 'Here is the first answer.', ...seen });
+  await assert.rejects(service.handle(admin, value.clientRequestId, { status: 'answered', reply: 'A second answer.', ...seen }), /Someone else on the team/);
+  const row = (await service.inbox(admin, 'answered')).items.find((i: any) => i.id === value.clientRequestId)!;
+  assert.equal(row.reply, 'Here is the first answer.');
+  // As the page sends it back: a date in JSON.
+  await service.handle(admin, value.clientRequestId, { status: 'answered', reply: 'A corrected answer.', seenHandledAt: new Date(row.answeredAt!).toISOString() });
+  await sql.query('DELETE FROM contact_messages WHERE id=$1', [value.clientRequestId]);
+});
+
 test('the inbox puts higher plans first, oldest first within each plan, and can show first messages only', async () => {
   const pro = actor('Pro Member');
   await sql.query("INSERT INTO accounts(id,kind,display_name,plan,country) VALUES($1,'personal',$2,'Pro','GH')", [pro.accountId, pro.displayName]);
@@ -161,6 +181,73 @@ test('the inbox puts higher plans first, oldest first within each plan, and can 
     const id = (await sql.query('SELECT id FROM contact_messages WHERE reference=$1', [ref.reference])).rows[0] as any;
     await service.handle(admin, id.id, { status: 'closed' });
   }
+});
+
+test('M-215: a waiting safety message comes first whatever the plan, and the Overview counts what waits', async () => {
+  const overview: any = new AdminService(database);
+  const count = async (who = moderator) => (await overview.attentionSummary(who)).contact;
+  const before = await count();
+  const ultra = actor('Ultra Member');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,country) VALUES($1,'personal',$2,'Ultra','GH')", [ultra.accountId, ultra.displayName]);
+  const top = await service.send(ultra, { topic: 'payments', message: 'Ultra member asks about a payment.' });
+  const topSafety = await service.send(ultra, { topic: 'safety', message: 'Ultra member reports somebody.' });
+  const freeSafety = await service.send(ama, { topic: 'safety', message: 'Free member reports a threat.' });
+  const visitorSafety = await service.send(null, { topic: 'safety', message: 'A visitor reports a stolen photo.', email: 's@example.com' });
+  const sent = [top, topSafety, freeSafety, visitorSafety].map((m) => m.reference);
+  for (const [index, reference] of [visitorSafety, freeSafety, topSafety, top].map((m) => m.reference).entries())
+    await sql.query('UPDATE contact_messages SET created_at=now() - make_interval(mins => $2::int) WHERE reference=$1', [reference, 10 - index]);
+  const listed = async (status: string, sort?: string) => (await service.inbox(moderator, status, sort)).items.map((i: any) => i.reference).filter((r: string) => sent.includes(r));
+  assert.deepEqual(await listed('open'), [visitorSafety.reference, freeSafety.reference, topSafety.reference, top.reference], 'the oldest safety message first, never the plan');
+  assert.deepEqual(await count(), { safety: before.safety + 3, total: before.total + 4 });
+  assert.deepEqual(await count(admin), await count());
+  await assert.rejects(count(ama), { status: 403 });
+  for (const reference of sent) {
+    const id = ((await sql.query('SELECT id FROM contact_messages WHERE reference=$1', [reference])).rows[0] as any).id;
+    await service.handle(admin, id, { status: 'closed' });
+  }
+  assert.deepEqual(await count(), before, 'handled messages no longer count');
+  assert.deepEqual((await listed('closed')).slice(0, 2), [topSafety.reference, top.reference], 'once handled, the plan orders them as before');
+  await sql.query('DELETE FROM contact_messages WHERE reference=ANY($1::text[])', [sent]);
+});
+
+test('M-215: shop staff read and answer messages about orders, and nothing else in Contact', async () => {
+  const sena = actor('Sena Shop');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,country) VALUES($1,'personal',$2,'Free','GH')", [sena.accountId, sena.displayName]);
+  await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [sena.identityId, 'https://users.example.test', sena.identityId, sena.accountId, sena.displayName, 'sena@example.test']);
+  await assert.rejects(service.inbox(sena), { status: 403 });
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'shop')", [sena.identityId]);
+  const topics = ['safety', 'privacy', 'payments', 'account', 'not_working', 'business', 'other'];
+  const closed: string[] = [];
+  for (const topic of topics) closed.push((await service.send(ama, { topic, message: `A private message about ${topic}.` })).reference);
+  const mine = (await service.send(ama, { topic: 'orders', message: 'I want to return the comb I bought.' })).reference;
+  const visitor = (await service.send(null, { topic: 'orders', message: 'Where is the parcel I paid for?', email: 'buyer@example.com' })).reference;
+  const idOf = async (reference: string) => ((await sql.query('SELECT id FROM contact_messages WHERE reference=$1', [reference])).rows[0] as any).id;
+
+  for (const status of ['open', 'answered', 'closed', 'all']) for (const sort of ['plan', 'date']) for (const who of ['all', 'first', 'returning'])
+    assert.ok((await service.inbox(sena, status, sort, who)).items.every((i: any) => i.topic === 'orders'), `${status} ${sort} ${who}`);
+  const inbox = await service.inbox(sena, 'open');
+  assert.deepEqual(inbox.items.map((i: any) => i.reference), [mine, visitor]);
+  assert.deepEqual([inbox.counts.open, inbox.topics.map((t: any) => t.key)], [2, ['orders']]);
+  const [member, guest] = inbox.items as any[];
+  assert.deepEqual([member.email, member.member.messages, member.firstMessage], [null, 1, true], 'no sign-in email, and nothing about other messages');
+  assert.equal(guest.email, 'buyer@example.com', 'a visitor is answered by email');
+  const overview: any = new AdminService(database);
+  assert.deepEqual((await overview.attentionSummary(sena)).contact, { safety: 0, total: 2 });
+
+  for (const reference of closed) for (const step of [{ status: 'closed' }, { status: 'answered', reply: 'Not mine to answer.' }])
+    await assert.rejects(service.handle(sena, await idOf(reference), step), { status: 404 });
+  assert.equal((await sql.query("SELECT 1 FROM contact_messages WHERE reference=ANY($1::text[]) AND status='open' AND reply IS NULL", [closed])).rows.length, topics.length, 'nothing changed');
+  assert.equal((await service.handle(sena, await idOf(mine), { status: 'answered', reply: 'Send it back within 7 days.' })).notified, true);
+  assert.equal((await service.mine(ama)).items.find((i: any) => i.reference === mine)!.reply, 'Send it back within 7 days.');
+
+  // Together with the moderator role everything opens; without a role nothing does.
+  await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [sena.identityId]);
+  assert.ok((await service.inbox(sena, 'open')).items.some((i: any) => i.topic === 'safety'));
+  await sql.query("UPDATE staff_roles SET role='finance' WHERE identity_id=$1 AND role='moderator'", [sena.identityId]);
+  await sql.query("DELETE FROM staff_roles WHERE identity_id=$1 AND role='shop'", [sena.identityId]);
+  await assert.rejects(service.inbox(sena), { status: 403 });
+  await assert.rejects(service.handle(sena, await idOf(visitor), { status: 'closed' }), { status: 403 });
+  await sql.query('DELETE FROM contact_messages WHERE reference=ANY($1::text[])', [[...closed, mine, visitor]]);
 });
 
 test('old handled messages are swept; open ones wait for staff', async () => {

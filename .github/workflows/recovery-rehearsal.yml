@@ -7,7 +7,7 @@ on:
     - cron: '41 4 * * 1'
   workflow_dispatch:
   pull_request:
-    paths: [ops/**, scripts/recover.sh, scripts/recovery-rehearsal.sh, scripts/backup.sh, .github/workflows/recovery-rehearsal.yml]
+    paths: [ops/**, scripts/recover.sh, scripts/recovery-rehearsal.sh, scripts/recovery-practice.sh, scripts/backup.sh, .github/workflows/recovery-rehearsal.yml]
 permissions:
   contents: read
 concurrency:
