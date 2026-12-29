@@ -14,7 +14,7 @@ test("an empty, unfiltered feed welcomes instead of blaming filters (EA-031)", (
 
 test("five phone destinations fit beside More on 360–390 px screens (EA-033)", () => {
   const css = read("features/connected/connected.css");
-  assert.match(css, /\.ct-bottom-scroll \.mn-nav-item \{ flex: 0 0 max\(56px, 20%\)/);
+  assert.match(css, /\.ct-bottom-scroll \.mn-nav-item \{ flex: 0 0 max\(56px, calc\(\(100% - 10px\) \/ 5\)\)/);
 });
 
 test("Contact Matlao topics match the API's list (M-137)", async () => {

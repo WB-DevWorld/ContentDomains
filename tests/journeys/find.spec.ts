@@ -1,4 +1,4 @@
-import { expect, expectPhoto, settled, test } from './fixtures.ts';
+import { addPhoto, expect, expectPhoto, settled, test } from './fixtures.ts';
 
 // Find: someone with no account looks for a braider in their area and reaches the maker.
 test('a guest finds a maker by style and place, and opens their work', async ({ page, maker }) => {
@@ -19,6 +19,30 @@ test('a guest finds a maker by style and place, and opens their work', async ({ 
   await page.getByRole('link', { name: maker.name }).first().click();
   await expect(page.getByRole('heading', { name: maker.name })).toBeVisible();
   await expect(page.getByRole('main').getByText(maker.service)).toBeVisible();
+});
+
+// EA-261, EA-262: on a short phone the photo stopped before the edge, and the menu cut the word Rankings.
+test('the feed fills a short phone, with the arrows low on the photo and the menu names whole', async ({ page, maker }) => {
+  await addPhoto(maker);
+  await page.setViewportSize({ width: 360, height: 648 });
+  await page.goto('/');
+  const post = page.getByRole('article', { name: new RegExp('posted by ' + maker.name) });
+  const photo = post.getByRole('img', { name: 'Knotless braids from the back' });
+  await expectPhoto(photo);
+  const frame = (await photo.boundingBox())!;
+  expect(frame.width).toBe(360);
+
+  const next = post.getByRole('button', { name: 'Next photo' });
+  const arrow = (await next.boundingBox())!;
+  expect(arrow.y, 'in the lowest fifth of the photo').toBeGreaterThan(frame.y + frame.height * 0.8);
+  expect(arrow.y + arrow.height, 'and still on it').toBeLessThanOrEqual(frame.y + frame.height);
+  await next.click();
+  await expectPhoto(post.getByRole('img', { name: 'Knotless braids from the side' }));
+
+  const menu = page.getByRole('navigation', { name: 'Mobile navigation' });
+  const [name, more] = [await menu.getByText('Rankings', { exact: true }).boundingBox(), await menu.getByRole('button', { name: 'More' }).boundingBox()];
+  // The last 10 pixels before More fade out.
+  expect(name!.x + name!.width).toBeLessThanOrEqual(more!.x - 10);
 });
 
 // EA-239: Matlao opens in all of Ghana, so many towns have nobody yet. The way on keeps the look.

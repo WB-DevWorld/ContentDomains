@@ -758,7 +758,8 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
   }
   .ct-bottom-scroll::-webkit-scrollbar { display: none; }
   /* M-136: five destinations fit beside More on 360–390 px phones; Activity, Saved and Profile scroll in. */
-  .ct-bottom-scroll .mn-nav-item { flex: 0 0 max(56px, 20%); scroll-snap-align: start; }
+  /* The fifth ends before the 10 px fade, so its name is not cut (EA-262). */
+  .ct-bottom-scroll .mn-nav-item { flex: 0 0 max(56px, calc((100% - 10px) / 5)); scroll-snap-align: start; }
   .ct-bottom-more {
     position: relative; z-index: 2; flex: 0 0 66px; border: 0; border-left: 1px solid var(--line);
     background: #fffffff9; color: inherit; font: inherit; font-size: 0.75rem; font-weight: 600;

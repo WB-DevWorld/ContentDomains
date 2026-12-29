@@ -647,6 +647,8 @@
     font-size: 0.785rem;
   }
   .sf-listen .sf-media-panels {
+    /* A width of its own: without one, the height limit below also narrows the photo and leaves an empty strip beside it (EA-261). */
+    width: 100%;
     aspect-ratio: 4/4.43;
     max-height: max(320px, 55svh);
   }

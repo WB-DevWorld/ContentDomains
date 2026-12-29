@@ -106,6 +106,13 @@
 .sf-carousel [data-frame="0"] img {
   object-position: 50% 12%;
 }
+/* The AI label stands in the photo's top corner, where no arrow, player or crop covers it. */
+.sf-media .ct-ai-frame {
+  height: 100%;
+}
+.sf-media .ct-ai-note {
+  inset: 12px auto auto 12px;
+}
 
 .sf-count {
   position: absolute;
@@ -130,6 +137,18 @@
   transform: translateY(-50%);
   inset-inline: 10px;
   pointer-events: none;
+}
+/* On a photo the round arrows end 5% above its lower edge, clear of faces (owner, 29 December).
+   A video keeps them in the middle: its own controls are along the bottom. */
+.sf-media-panels .sf-paging {
+  z-index: 1;
+  top: auto;
+  bottom: calc(5% - 3px);
+  transform: none;
+}
+/* The voice player lies over the foot of a feed photo; the arrows stand just above it. */
+.sf-listen:has(> .mv-inline) .sf-paging {
+  bottom: 78px;
 }
 .sf-paging button {
   border: none;
@@ -169,6 +188,12 @@
   }
   .sf-paging {
     inset-inline: 4px;
+  }
+  .sf-media-panels .sf-paging {
+    bottom: calc(5% - 6px);
+  }
+  .sf-listen:has(> .mv-inline) .sf-paging {
+    bottom: 68px;
   }
   .sf-paging button:before {
     inset: 6px;
