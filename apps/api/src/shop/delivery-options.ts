@@ -51,7 +51,7 @@ export function deliveryOptions(options: ShippingOption[], company: string, allo
       // Medusa ends a name with the seller ("… from Consolidated Businesses"), which the bag already says.
       title: kind === 'pickup' ? `Pick up at ${pickupDesk}` : option.name.replace(/,? from [^,]+$/i, '').trim() || 'Delivery',
       description: withoutClosed(option.description, closed), price: Math.round(option.amount * 100) / 100, notice: closedNotice(closed),
-      day: promised?.date ?? null, arrives: arrivalWords(promised, kind),
+      day: promised?.date ?? null, arrives: arrivalWords(promised),
     };
   }).filter((o) => o.kind === 'pickup' ? allow.pickup : o.kind === 'station' ? allow.station : allow.delivery)
     .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));

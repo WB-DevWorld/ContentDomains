@@ -2916,3 +2916,53 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **What it answers.** From its January release Medusa looks at the prices once more when a payment starts and may refuse with a `code`: `total_changed`, `no_price` or `no_delivery` (CETECH_Medusa CM-052, issue 102). Matlao knew only the offer sentence; everything else read "The shop did not answer".
 - **What a member reads now.** Matlao's own words for a changed price and a changed delivery; for a product without a price and for other refusals of the call that starts the payment, Medusa's sentence, which that team writes for shoppers. Goods that are gone are said in Matlao's words. Each time: nothing was charged, and the items are back in the bag.
 - **A sentence that names one of Medusa's own ids or parts stays hidden,** and the general message is shown, because it was written for a developer.
+
+### M-151 addendum · 28 December 2026 · The shop says whether its last minute still counts
+
+**Authority:** the Medusa team's request to Matlao (Delivery Engine issue 285, 28 December).
+
+- **Decision.** Matlao reads `metadata.cetech_delivery.included`: whether the minute named in `order_by` is still in time. Without it, same-day stays "before" the hour and next-day "by" it. The words follow it, and an order keeps it with its other terms. A value that is not yes or no names no day, like any other term that cannot be read.
+- **Whole minutes count,** as Medusa counts them: "by 5:00 pm" ends at 17:00:59. Until now Matlao ended it at 17:00:00.
+- **Medusa's own `day_if_paid_now` is not used.** An order's day must also be known later, from the moment it was paid. The two are compared on staging instead.
+
+## M-210 · 28 December 2026 · One tracker for the January launch
+
+**Authority:** the owner's launch brief of 28 December 2026 asks for one central place for every task of the launch. How is the agent's choice and open to change.
+
+- **Two records, no overlap.** The owner's private launch tracker holds tasks: priority, who does it, what it waits for, how it is checked, and whether a person is needed. [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) stays the record of what is merged, on staging and on matlao.com, and of news from other teams. The owner's own list of what waits for them stays separate; the tracker points to its item numbers.
+- **A task is finished only when it was checked** in the place where members use it. Written, merged and released are earlier states.
+- **Other teams' states are marked as their own reports.** This project reads their public records and does not open their systems.
+- **The tracker is private and has one writer.** Weak points, people's names and server addresses stay out of this public repository, so the files here only say that the tracker exists.
+- **No fixed date.** The owner decided on 28 December that Matlao and its shop open as soon as they are ready, and in all of Ghana at once. The tracker lists what stands before the opening in the order it has to happen.
+- **Considered and not chosen:** a tracker in this repository (it is public, and every change would need a reviewed pull request), and widening issue 264 (it has one writer and answers another question).
+
+### M-172 addendum · 28 December 2026 · Lost connections and failed restores are handled more safely
+
+**Authority:** found in the daily look at other teams' lessons. Within M-172, no new rule. Owner paths (`database.ts`, `migrate.ts`, `recover.sh`, `restore-check.sh`): needs the owner's yes on the final commit.
+
+- **A lost database connection** is thrown away, and its request fails with the first error. Nothing is tried again by itself.
+- **A failed restore** says what kind of failure it was, and usually the table, in fixed words. **A failed migration** prints fewer fields of the database's error. More can be seen by running it by hand on a machine that may hold the data.
+- **Tried** on PostgreSQL 16 with invented data, and in the recovery rehearsal. **Not tried:** a real server.
+
+## M-217 · 28 December 2026 · matlao.com on servers of its own, the work split for speed; prepared and not live
+
+**Authority:** the owner asked on 28 December 2026 for matlao.com's final servers at OVHcloud, without Medusa and ERPNext. At 19:23 that day the owner decided: servers are for performance and splitting the work, not for spare copies. No replication, no takeover; downtime is acceptable and hourly backups are enough. The owner approved two d2-8 and one d2-4, by the hour. **Not approved yet:** moving matlao.com.
+
+- **Web and API together, the database alone, the worker alone.** Web and API talk to each other for every page. The database gains most from memory of its own. The worker's pictures and videos are the only heavy work that comes in bursts, so it gets the small server.
+- **No load balancer.** There is one way in, so Cloudflare calls the app server directly and only Cloudflare may.
+- **The production Dokploy manages the three servers** (the owner, 28 December, 20:12), not Matlao's release script. Each part is one Compose service there. A release checks the settings, wants a backup of the last 15 minutes, changes the database, and starts the new version beside the running one before it replaces that. A schedule on the workers server makes the backup, which reads the database over the private network. `deploy-production.sh` stays as it is for the present server.
+- **What Dokploy brings along.** Its "Docker Cleanup" also removes unused volumes and stays off on these servers. When Dokploy is away, no backup is made; the alert comes after 150 minutes.
+- **What this costs, accepted by the owner:** one lost server stops matlao.com, and a lost database server loses what was saved since the last hourly backup, confirmed orders and payments too.
+- **The hourly backup goes to Backblaze** and is kept 35 days. The owner decided on 28 December that every active project with a production server of its own backs up hourly (reported by the AccessLobby team); matlao.com keeps every six hours until it moves.
+- **One worker.** Several timed payment checks were never proved with two.
+- **`DATABASE_POOL_MAX` now reaches the containers** (TD-75). Left empty, nothing changes.
+- **Considered first and replaced:** three equal servers with a database that takes over by itself (Patroni, etcd, load balancer). It was built and rehearsed the same day in commits of this pull request up to 39d4e9b. The first version of the split servers used Matlao's release script over SSH with Caddy as https door (up to a0fd8c5). It would have lost no confirmed save, but spends processors and memory on copies.
+- **Evidence and limits.** Tried with a real Dokploy on three pretend servers; what is untested is in [the operator page](../PRODUCTION-SPLIT.md). The three real servers are set up, speed-tested and without Matlao.
+
+### M-217 addendum · 28 December 2026 · the owner asked for the move of matlao.com in the first free window
+
+**Authority:** the owner typed at 20:45 and 20:46 that day: "Move Matlao.com", "Let it deploy from production dokploy" and "At the immediate available window". On a card the owner chose moving as soon as it is ready over waiting until the CETECH shop has opened on 31 December. This replaces "Not approved yet" in M-217. The exact commit still needs the owner's typed yes (M-139).
+
+- **The new servers may start on a later commit than the old one.** The backup of the old database is put in and the release then runs the newer migrations. The old server is not released first, so it stays as it is as the way back.
+- **After an independent review of the move:** the database refuses connections without encryption; database passwords are no longer in the list of running programs; `MATLAO_WORKERS` keeps the new worker off while the old one runs, because both have the same keys; stopping the old site also switches off its restart, and the way back first stops the new one.
+- **A second review:** the new worker starts only after the checks that need none, because from then on the simple way back is closed; the rehearsal changes a copy of the database and starts no app on it, because the app would send alerts to real people.

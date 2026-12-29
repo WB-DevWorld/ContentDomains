@@ -54,6 +54,22 @@ test('a complete production environment passes', () => {
   assert.equal(r.code, 0, r.out);
 });
 
+test('work split over servers: the encrypted way to the database and one server\'s settings are accepted (M-217)', () => {
+  const env = validEnv();
+  for (const k of ['DATABASE_URL', 'MIGRATION_DATABASE_URL']) env[k] += '?sslmode=no-verify';
+  assert.equal(checkEnv(env).code, 0, checkEnv(env).out);
+  // The app server never gets the database's own passwords or the key of the backups.
+  for (const k of Object.keys(env)) if (/^(POSTGRES_PASSWORD|MATLAO_MIGRATOR_PASSWORD|MATLAO_RUNTIME_PASSWORD|MATLAO_BACKUP_)/.test(k)) delete env[k];
+  assert.equal(checkEnv(env).code, 1, 'without --part everything is asked for');
+  assert.equal(checkEnv(env, '--part=app').code, 0, checkEnv(env, '--part=app').out);
+  const refused = checkEnv({ ...env, APP_ORIGIN: 'https://staging.matlao.com', DATABASE_URL: env.DATABASE_URL.replace('matlao_runtime', 'matlao_admin') }, '--part=app');
+  assert.equal(refused.code, 1);
+  assert.match(refused.out, /APP_ORIGIN/);
+  assert.match(refused.out, /DATABASE_URL/);
+  assert.match(checkEnv({ ...env, DATABASE_URL: env.DATABASE_URL.split('?')[0] }, '--part=app').out, /DATABASE_URL needs \?sslmode=no-verify/);
+  assert.equal(checkEnv(env, '--part=other').code, 2);
+});
+
 test('production refusals name the variable and never print its value', () => {
   const cases = [
     [{ MATLAO_MEDIA_COPY_S3_BUCKET: 'matlao-production-copy' }, /Set all of MATLAO_MEDIA_COPY_S3_ENDPOINT/],
@@ -204,6 +220,142 @@ test('production compose: isolated project, no host ports, limits, proxy only on
   assert.match(labels['traefik.http.routers.matlao-prod-web.rule'], /Host\(`matlao\.com`\) \|\| Host\(`www\.matlao\.com`\)/);
   assert.equal(c.services.api.environment.MATLAO_SIGNUP_MODE, 'invite');
   for (const s of ['api', 'worker']) assert.ok(!('POSTGRES_PASSWORD' in c.services[s].environment), `${s} must not get the admin password`);
+});
+
+// The parts as Dokploy starts them: base.env first, then only what is typed for that part (M-217).
+const splitParts = ['database', 'app', 'workers'];
+const partSettings = (part) => readFileSync(join(root, `ops/split/settings/${part}.env`), 'utf8');
+const listed = (text) => [...text.matchAll(/^#?([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]);
+function splitCompose(part, release = false) {
+  const values = { ...validEnv(), DATABASE_IP: '192.0.2.12', MATLAO_TRAEFIK_ENABLE: 'true', AUTH_TRUST_CF_CONNECTING_IP: 'true' };
+  const names = listed(partSettings(part));
+  const file = join(mkdtempSync(join(tmpdir(), 'matlao-split-')), 'env');
+  writeFileSync(file, `COMPOSE_PROFILES=${part}${release ? ',release' : ''}\n` + names.filter((n) => values[n]).map((n) => `${n}=${values[n]}`).join('\n') + '\n');
+  const r = spawnSync('docker', ['compose', '--env-file', 'ops/split/base.env', '--env-file', file, 'config', '--format', 'json'], { cwd: root, env: { PATH: process.env.PATH, HOME: process.env.HOME }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+}
+
+test('split compose: each server starts only its part, and only the database opens a port, on the private address (M-217)', { skip: !composeAvailable && 'docker compose is not available' }, () => {
+  const expected = { database: ['postgres'], app: ['api', 'web'], workers: ['worker'] };
+  for (const part of splitParts) {
+    const c = splitCompose(part);
+    if (part === 'workers') assert.equal(c.services.worker.scale, 1);
+    assert.deepEqual(Object.keys(c.services).sort(), expected[part], part);
+    for (const [name, s] of Object.entries(c.services)) {
+      const ports = (s.ports ?? []).map((p) => `${p.host_ip ?? ''}:${p.published}`);
+      assert.deepEqual(ports, name === 'postgres' ? ['192.0.2.12:5432'] : [], name);
+      assert.ok(s.deploy?.resources?.limits?.memory, `${name} has no memory limit`);
+      assert.equal(s.restart, 'always', name);
+      // Waiting for a part of another server would start it here.
+      assert.ok(Object.keys(s.depends_on ?? {}).every((n) => expected[part].includes(n)), `${name} waits for a part on another server`);
+      // The dummy of base.env must never reach a program: the part's list lacks that setting then.
+      assert.ok(!JSON.stringify(s).includes('not-on-this-server'), `${name} lacks a setting in ops/split/settings/${part}.env`);
+      if (name === 'api' || name === 'worker') assert.match(JSON.stringify(s.extra_hosts), /postgres[=:]192\.0\.2\.12/, name);
+    }
+    if (part === 'database') {
+      assert.match(c.services.postgres.command.join(' '), /ssl=on/);
+      assert.match(c.services.postgres.command.join(' '), /hba_file=/);
+      // Without this the container loops after a restart: Ubuntu protects files of others in /tmp.
+      assert.match(c.services.postgres.command.join(' '), /rm -f \/tmp\/server\.key \/tmp\/server\.crt[^]*openssl req/);
+    }
+  }
+});
+
+test('split compose: visitors come in only through Cloudflare, and nobody reaches a version on trial (M-217)', { skip: !composeAvailable && 'docker compose is not available' }, () => {
+  const c = splitCompose('app', true);
+  assert.equal(c.services.api.environment.MATLAO_SIGNUP_MODE, 'invite');
+  const { labels } = c.services.web;
+  assert.equal(labels['traefik.enable'], 'true');
+  assert.match(labels['traefik.http.routers.matlao-prod-web.middlewares'], /^matlao-prod-cloudflare,/);
+  const nets = labels['traefik.http.middlewares.matlao-prod-cloudflare.ipallowlist.sourcerange'].split(',');
+  assert.ok(nets.length > 15 && nets.every((n) => /^[0-9a-f.:]+\/\d+$/.test(n)), nets.join());
+  assert.equal(labels['traefik.http.middlewares.matlao-prod-www.redirectregex.replacement'].replace('$$', '$'), 'https://matlao.com/${1}');
+  for (const name of ['check', 'recovery-point', 'migrate', 'try-api', 'try-web']) {
+    const s = c.services[name];
+    assert.equal(s.restart, 'no', name);
+    assert.ok(!s.ports?.length, name);
+    assert.ok(!Object.keys(s.networks ?? {}).includes('dokploy-network'), `${name} is on the network of the https door`);
+    assert.ok(Object.keys(s.labels ?? {}).every((l) => !l.startsWith('traefik.')), name);
+    assert.ok(!JSON.stringify(s).includes('not-on-this-server'), name);
+  }
+  // A version on trial may not answer under the running one's name.
+  for (const name of ['try-api', 'try-web']) assert.deepEqual(c.services[name].networks.internal.aliases, [name]);
+});
+
+test('split settings: every line fetches its own name, and no setting of a part is forgotten (M-217)', () => {
+  for (const part of splitParts) {
+    const lines = partSettings(part).split('\n').filter((l) => /^#?[A-Z][A-Z0-9_]*=/.test(l));
+    assert.equal(lines.shift(), `COMPOSE_PROFILES=${part}`);
+    // Two workers with the same keys would do everything twice, so this part starts without one.
+    if (part === 'workers') assert.equal(lines.shift(), 'MATLAO_WORKERS=0');
+    for (const l of lines) { const name = l.replace(/^#/, '').split('=')[0]; assert.equal(l.replace(/^#/, ''), `${name}=\${{project.${name}}}`); }
+  }
+  // Every ${NAME} of a service is in the list of the server that runs it.
+  const service = (file, name) => {
+    const at = readFileSync(join(root, 'ops', file), 'utf8').split('\n');
+    const from = at.findIndex((l) => l === `  ${name}:`);
+    if (from < 0) return '';
+    const length = at.slice(from + 1).findIndex((l) => /^( {2})?[a-zA-Z]/.test(l));
+    return at.slice(from, length < 0 ? undefined : from + 1 + length).filter((l) => !/^\s*#/.test(l)).join('\n');
+  };
+  for (const [part, names] of Object.entries({ database: ['postgres'], app: ['check', 'recovery-point', 'migrate', 'api', 'web'], workers: ['worker'] })) {
+    const have = new Set(listed(partSettings(part)));
+    for (const name of names) for (const file of ['compose.yml', 'compose.split.yml']) {
+      const used = [...service(file, name).matchAll(/(?<!\$)\$\{([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]).filter((n) => n !== 'NODE_ENV');
+      assert.deepEqual(used.filter((n) => !have.has(n)), [], `${file} ${name}: missing in ops/split/settings/${part}.env`);
+    }
+  }
+});
+
+// A pretend psql: the first question is whether the database is empty, the second when the last good backup was.
+function recoveryPoint(empty, last) {
+  const dir = mkdtempSync(join(tmpdir(), 'matlao-point-'));
+  writeFileSync(join(dir, 'psql'), `#!/bin/sh\necho "$* | $PGUSER $PGPASSWORD $PGHOST $PGPORT $PGDATABASE" >> ${dir}/calls\nif grep -q to_regclass; then echo ${empty}; else echo "${last}"; fi\n`); chmodSync(join(dir, 'psql'), 0o755);
+  const r = spawnSync('bash', [join(root, 'ops/split/recovery-point.sh')], { env: { PATH: `${dir}:${process.env.PATH}`, DATABASE_URL: 'postgresql://u:se%40cr%2Fet@postgres/matlao?sslmode=no-verify', MAX_AGE: '15' }, encoding: 'utf8' });
+  for (const call of readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n')) {
+    const [line, names] = call.split(' | ');
+    assert.ok(!/se.*cr|postgresql:/.test(line), 'the password is on the command line');
+    assert.equal(names, 'u se@cr/et postgres 5432 matlao');
+  }
+  return { code: r.status, out: r.stdout + r.stderr };
+}
+test('a release on split servers stops without a fresh backup; an empty database needs none (M-217)', () => {
+  assert.equal(recoveryPoint('t', '').code, 0);
+  assert.equal(recoveryPoint('f', 'fresh').code, 0);
+  const old = recoveryPoint('f', '2026-12-28 18:27');
+  assert.equal(old.code, 1);
+  assert.match(old.out, /REFUSED: .*2026-12-28 18:27.*Matlao backup/);
+  assert.match(recoveryPoint('f', '').out, /from never/);
+});
+
+test('a database on another server is backed up encrypted, without its password on a command line (M-217)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'matlao-remote-'));
+  // A pretend docker that then runs the program inside, which says what it was given.
+  writeFileSync(join(dir, 'docker'), `#!/bin/sh\necho "$@" >> ${dir}/log\n[ "$1" = run ] || exit 0\nwhile [ "$1" != --entrypoint ]; do shift; done\nprogram="$2"; shift 3\nexec "$program" "$@"\n`);
+  for (const program of ['pg_dump', 'psql']) writeFileSync(join(dir, program), `#!/bin/sh\necho "${program} $* | $PGUSER $PGPASSWORD $PGHOST $PGPORT $PGDATABASE" >> ${dir}/inside\necho dump\n`);
+  for (const f of ['docker', 'pg_dump', 'psql']) chmodSync(join(dir, f), 0o755);
+  writeFileSync(join(dir, 'env'), '');
+  const env = { PATH: `${dir}:${process.env.PATH}`, MATLAO_ENV_FILE: join(dir, 'env'), MATLAO_REMOTE_IP: '192.0.2.12', MATLAO_REMOTE_IMAGE: 'postgres:17', URL: `postgresql://matlao_migrator:${pw('m')}@postgres:5432/matlao?sslmode=no-verify` };
+  const r = spawnSync('bash', ['-ec', `. ops/split/database-address.sh; database_address "$URL"; bash scripts/backup.sh ${dir}; bash scripts/signal.sh backup ok '' 150`], { cwd: root, env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!r.stderr.includes('was not recorded'), r.stderr);
+  const lines = (name) => readFileSync(join(dir, name), 'utf8').trim().split('\n');
+  const runs = lines('log').filter((l) => l.startsWith('run '));
+  assert.equal(runs.length, 2, runs.join('\n'));
+  for (const l of runs) {
+    assert.match(l, /--add-host postgres:192\.0\.2\.12/);
+    assert.match(l, /-e PGSSLMODE=require/);
+    assert.ok(!l.includes(pw('m')), l);
+  }
+  const inside = lines('inside').map((l) => l.split(' | '));
+  assert.equal(inside.length, 2);
+  for (const [line, names] of inside) {
+    assert.ok(!line.includes(pw('m')), line);
+    assert.equal(names, `matlao_migrator ${pw('m')} postgres 5432 matlao`);
+  }
+  assert.match(inside[0][0], /^pg_dump -Fc$/);
+  assert.match(inside[1][0], /^psql .*name=backup/);
 });
 
 test('picking the newest backup works with any number of backups (staging stopped releasing, 23 December)', () => {

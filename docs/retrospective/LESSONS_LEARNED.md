@@ -352,6 +352,24 @@ Numbers are never reused. New lessons are added at the end of the main list.
 - *What happened:* staff and sellers type "12,50". A `type="number"` field shows it, yet hands the page nothing or 1250, depending on the browser. So a price or a limit was saved that nobody typed. An earlier repair covered only the two price fields where it was first seen; the same fault stood on 17 more files (M-188, M-196).
 - *Do this:* use a text box with the number keyboard and check the text yourself. When a fault comes from a kind of field, search for that kind everywhere in the same change.
 
+### L-56
+
+**Take the database away while somebody is saving, and see whether the program is still there.**
+- *Where it comes from:* DonLoft's lesson 57, taken over on 28 December 2026 (M-172 addendum).
+- *Do this:* with node-postgres, listen for `error` on the pool **and** on every connection you check out, and throw a broken one away. Then end one connection by hand (`pg_terminate_backend`) in the middle of a transaction, on a practice database.
+
+### L-57
+
+**Make a restore fail with invented people, and search every log for one of them.**
+- *Where it comes from:* AccessLobby's warning of 27 December 2026, DonLoft's lesson 58 and the Delivery Engine's 99, taken over the next day (M-172 addendum).
+- *Do this:* let the kind of failure and the table through, never what comes after. A row can hold a line break and imitate a later line, so trust only the start of the first error line. In a Node program look at three places of a database error: `detail`, `where` and the message itself.
+
+### L-58
+
+**A choice box is as wide as its longest option.**
+- *What happened:* on phones the delivery step was wider than the screen, and the pay button was cut off, because one option had a long name. Reported by the thread that prepares the release: it was found in Safari's engine, and no Chromium test had shown it. Repaired in release 8.
+- *Do this:* give every `select` a largest width of its box, try it with the longest real option, and look at the page in a second browser engine.
+
 ## Lessons thread by thread
 
 What each thread set out to do, the main difficulty, and the advice that follows. How fully each was read is in the [coverage table](README.md#threads). The last column names the main lesson it supports.

@@ -1,0 +1,163 @@
+# matlao.com with its work split over servers of its own, for speed (M-217). Dokploy starts each part
+# on its own server, together with ops/compose.yml. docs/PRODUCTION-SPLIT.md has commands and settings.
+#
+#   COMPOSE_PROFILES=database   postgres                all its memory for the database
+#   COMPOSE_PROFILES=app        web, api                visitors only
+#   COMPOSE_PROFILES=workers    worker                  pictures, video, sound, AI; also the backups
+#   (profile "release")         check, recovery-point,  steps of a release on the app server, before
+#                               migrate, try-api/-web   the running version is touched
+#
+# - There is no second copy of the database and no automatic takeover, by the owner's choice: the
+#   hourly backup is the way back.
+# - The database port opens only on the private address. Docker opens ports around the server's own
+#   firewall, so OVHcloud's security group must keep the public side closed.
+# - The parts are on different machines, so none waits for another through depends_on.
+# - Dokploy rewrites the compose file it is pointed at and loses !reset and !override. Point it at
+#   ops/compose.yml, never at this file.
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "20m", max-file: "5"}
+# `postgres` leads to the database server, so the database addresses in the settings stay the same.
+x-database: &database ["postgres:${DATABASE_IP:?the database server's private address}"]
+services:
+  postgres:
+    profiles: [database]
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE to a pinned postgres:17 digest}
+    logging: *logging
+    # Sized for a server of 8 GB and 4 processors that does nothing else.
+    command: !override
+      - |
+        if [ -s "$${PGDATA}/PG_VERSION" ] && [ ! -s "$${PGDATA}/matlao-role-isolation-v1" ]; then
+          printf '%s\n' 'Existing PostgreSQL volume requires an operator-reviewed role migration; automatic startup refused.' >&2
+          exit 1
+        fi
+        # Encrypts what goes between the servers. The private network and the passwords, not this
+        # certificate, say who is at the other end.
+        # A container that starts again still has the files of last time, and Ubuntu lets nobody overwrite them.
+        rm -f /tmp/server.key /tmp/server.crt /tmp/pg_hba.conf
+        openssl req -new -x509 -days 3650 -nodes -subj /CN=matlao-database -keyout /tmp/server.key -out /tmp/server.crt 2>/dev/null
+        chown postgres /tmp/server.key /tmp/server.crt
+        chmod 600 /tmp/server.key
+        # Over the network only encrypted and with a password; without encryption nobody gets in.
+        printf '%s\n' 'local all all trust' 'hostssl all all all scram-sha-256' > /tmp/pg_hba.conf
+        exec /usr/local/bin/docker-entrypoint.sh postgres \
+          -c ssl=on -c ssl_cert_file=/tmp/server.crt -c ssl_key_file=/tmp/server.key \
+          -c hba_file=/tmp/pg_hba.conf \
+          -c max_connections=200 \
+          -c shared_buffers=${DATABASE_SHARED_BUFFERS:-2GB} \
+          -c effective_cache_size=${DATABASE_CACHE_SIZE:-6GB} \
+          -c work_mem=16MB -c maintenance_work_mem=512MB \
+          -c random_page_cost=1.1 -c effective_io_concurrency=200 \
+          -c wal_compression=lz4 -c max_wal_size=4GB -c checkpoint_timeout=15min
+    ports: ["${DATABASE_IP}:5432:5432"]
+    shm_size: 1g
+    stop_grace_period: 2m
+    deploy: {resources: {limits: {memory: "${DATABASE_MEMORY:-7168M}"}}}
+
+  # ---- A release on the app server, in this order. Each step must end well before the next. ----
+  # 1. The settings are right for production. Prints names, never values.
+  check:
+    profiles: [release]
+    image: ${MATLAO_API_IMAGE}
+    restart: "no"
+    user: "0:0"
+    network_mode: none
+    entrypoint: [node, --env-file=/run/matlao.env, /run/check-env.mjs, --production, --part=app]
+    volumes:
+      - ./.env:/run/matlao.env:ro
+      - ../scripts/check-env.mjs:/run/check-env.mjs:ro
+    deploy: {resources: {limits: {memory: 256M}}}
+  # 2. There is a fresh backup, because a change to the database cannot be taken back.
+  recovery-point:
+    profiles: [release]
+    image: ${POSTGRES_IMAGE}
+    restart: "no"
+    user: postgres
+    networks: [internal]
+    extra_hosts: *database
+    security_opt: [no-new-privileges:true]
+    environment:
+      DATABASE_URL: ${MIGRATION_DATABASE_URL}
+      MAX_AGE: ${MATLAO_BACKUP_MAX_AGE_MINUTES:-15}
+      PGCONNECT_TIMEOUT: "10"
+      PGSSLMODE: require
+    entrypoint: [bash, /run/recovery-point.sh]
+    volumes:
+      - ./split/recovery-point.sh:/run/recovery-point.sh:ro
+      - ./split/database-address.sh:/run/database-address.sh:ro
+    deploy: {resources: {limits: {memory: 128M}}}
+  # 3. The database is brought up to date. The running version goes on meanwhile.
+  migrate:
+    profiles: [release]
+    logging: *logging
+    extra_hosts: *database
+    depends_on: !reset {}
+    deploy: {resources: {limits: {cpus: "2", memory: 1G}}}
+  # 4. The new version starts beside the running one and must become healthy. No visitor is sent to it.
+  try-api:
+    extends: {file: compose.yml, service: api}
+    profiles: [release]
+    restart: "no"
+    logging: *logging
+    networks: !override {internal: {aliases: [try-api]}}
+    extra_hosts: *database
+    depends_on: !reset {}
+    environment:
+      API_PROCESSES: "1"
+      MATLAO_SIGNUP_MODE: ${MATLAO_SIGNUP_MODE:-invite}
+  try-web:
+    extends: {file: compose.yml, service: web}
+    profiles: [release]
+    restart: "no"
+    logging: *logging
+    networks: !override {internal: {aliases: [try-web]}}
+    depends_on: !reset {}
+    deploy: {resources: {limits: {memory: 512M}}}
+
+  api:
+    profiles: [app]
+    logging: *logging
+    extra_hosts: *database
+    depends_on: !reset {}
+    environment:
+      # One for each processor but one, which is left for the web and Traefik.
+      API_PROCESSES: ${API_PROCESSES:-3}
+      MATLAO_SIGNUP_MODE: ${MATLAO_SIGNUP_MODE:-invite}
+    deploy: {resources: {limits: {memory: 3G}}}
+  web:
+    profiles: [app]
+    logging: *logging
+    deploy: {resources: {limits: {memory: 2G}}}
+    # The https door is Dokploy's Traefik on the app server. The certificate is Cloudflare's Origin
+    # certificate, put into Dokploy by the owner; Cloudflare must be on "Full (strict)".
+    labels:
+      traefik.enable: ${MATLAO_TRAEFIK_ENABLE:-false}
+      traefik.docker.network: dokploy-network
+      traefik.http.routers.matlao-prod-web.rule: Host(`${MATLAO_PUBLIC_HOST:-matlao.com}`) || Host(`${MATLAO_WWW_HOST:-www.matlao.com}`)
+      traefik.http.routers.matlao-prod-web.entrypoints: websecure
+      traefik.http.routers.matlao-prod-web.tls: "true"
+      traefik.http.routers.matlao-prod-web.middlewares: matlao-prod-cloudflare,matlao-prod-www
+      traefik.http.routers.matlao-prod-web.service: matlao-prod-web
+      # Matlao believes Cloudflare's CF-Connecting-IP, so nobody else may reach it. OVHcloud's security
+      # group lets in only Cloudflare too; never remove one because the other is there.
+      traefik.http.middlewares.matlao-prod-cloudflare.ipallowlist.sourcerange: ${CLOUDFLARE_NETS:-103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,104.16.0.0/13,104.24.0.0/14,108.162.192.0/18,131.0.72.0/22,141.101.64.0/18,162.158.0.0/15,172.64.0.0/13,173.245.48.0/20,188.114.96.0/20,190.93.240.0/20,197.234.240.0/22,198.41.128.0/17,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32}
+      # www goes to the bare domain, keeping the path.
+      traefik.http.middlewares.matlao-prod-www.redirectregex.regex: ^https://${MATLAO_WWW_HOST:-www.matlao.com}/(.*)
+      traefik.http.middlewares.matlao-prod-www.redirectregex.replacement: https://${MATLAO_PUBLIC_HOST:-matlao.com}/$${1}
+      traefik.http.middlewares.matlao-prod-www.redirectregex.permanent: "true"
+      traefik.http.services.matlao-prod-web.loadbalancer.server.port: "3000"
+
+  worker:
+    profiles: [workers]
+    logging: *logging
+    extra_hosts: *database
+    depends_on: !reset {}
+    # 0 while another matlao.com still runs: two workers with the same keys would send and charge twice.
+    scale: ${MATLAO_WORKERS:-1}
+    environment:
+      WORKER_MEDIA_CONCURRENCY: ${WORKER_MEDIA_CONCURRENCY:-2}
+    # Room is left for the hourly backup and its practice restore.
+    deploy: {resources: {limits: {cpus: "2", memory: 2560M}}}
+volumes:
+  postgres_data:
+    name: matlao-split-postgres-data

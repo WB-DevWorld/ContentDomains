@@ -103,3 +103,4 @@ These are gaps in evidence. The code may be right.
 | TD-20, launch products showed code marks in their descriptions | [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277), 24 December. Not yet looked at on staging for this record |
 | TD-21, a plan could start from a test payment if modes were mixed | [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275), 24 December |
 | TD-23, the wallet kept the agreement tick when the amount changed | [PR 284](https://github.com/WB-DevWorld/ContentDomains/pull/284), 24 December |
+| TD-75, `DATABASE_POOL_MAX` could be set on a server and reached no container | In source on 28 December (M-217): `ops/compose.yml` hands it on; a test reads the finished Compose file |

@@ -251,7 +251,7 @@ const NEXT = { ...SAME, arrives: 'next_working_day', order_by: '17:00', free_bef
 const terms = (values: object) => deliveryTerms({ cetech_delivery: values });
 
 test('the day an order arrives, counted as ERPNext counts it', () => {
-  const says = (kind: 'same-day' | 'next-day', iso: string, closed: string[] = [], free = false) => arrivalWords(deliveryDay(kind, terms({ ...(kind === 'same-day' ? SAME : NEXT), closed: closed.map((date) => ({ date, name: 'A holiday' })) }), free, new Date(iso)), kind);
+  const says = (kind: 'same-day' | 'next-day', iso: string, closed: string[] = [], free = false) => arrivalWords(deliveryDay(kind, terms({ ...(kind === 'same-day' ? SAME : NEXT), closed: closed.map((date) => ({ date, name: 'A holiday' })) }), free, new Date(iso)));
   // Monday 28 December 2026, the opening day.
   assert.equal(says('same-day', '2026-12-28T14:59:59Z'), 'Arrives today, Monday 28 December, if you pay before 3:00 pm.');
   assert.equal(says('same-day', '2026-12-28T15:00:00Z'), 'Arrives tomorrow, Tuesday 29 December.');
@@ -259,7 +259,8 @@ test('the day an order arrives, counted as ERPNext counts it', () => {
   assert.equal(says('same-day', '2026-12-28T13:00:00Z', [], true), 'Arrives tomorrow, Tuesday 29 December.');
   assert.equal(says('same-day', '2026-12-27T09:00:00Z'), 'Arrives tomorrow, Monday 28 December.', 'a Sunday');
   assert.equal(says('next-day', '2026-12-28T17:00:00Z'), 'Arrives tomorrow, Tuesday 29 December, if you pay by 5:00 pm.');
-  assert.equal(says('next-day', '2026-12-28T17:00:01Z'), 'Arrives on Wednesday 30 December.');
+  assert.equal(says('next-day', '2026-12-28T17:00:59Z'), 'Arrives tomorrow, Tuesday 29 December, if you pay by 5:00 pm.', 'the whole minute counts');
+  assert.equal(says('next-day', '2026-12-28T17:01:00Z'), 'Arrives on Wednesday 30 December.');
   // Saturday at any hour and Sunday by 5 pm: Monday. Sunday evening: Tuesday.
   assert.equal(says('next-day', '2026-12-26T10:00:00Z'), 'Arrives on Monday 28 December.');
   assert.equal(says('next-day', '2026-12-26T20:00:00Z'), 'Arrives on Monday 28 December.');
@@ -275,7 +276,7 @@ test('the day an order arrives, counted as ERPNext counts it', () => {
 
 test('a day the shop opens has delivery, on a Sunday and on a holiday too', () => {
   const sunday = '2027-01-03'; const newYear = '2027-01-01'; const list = (...days: string[]) => days.map((date) => ({ date, name: 'A day' }));
-  const says = (iso: string, closed: unknown, open: unknown) => arrivalWords(deliveryDay('next-day', terms({ ...NEXT, closed, open }), false, new Date(iso)), 'next-day');
+  const says = (iso: string, closed: unknown, open: unknown) => arrivalWords(deliveryDay('next-day', terms({ ...NEXT, closed, open }), false, new Date(iso)));
   assert.equal(says('2027-01-02T10:00:00Z', [], list(sunday)), 'Arrives tomorrow, Sunday 3 January, if you pay by 5:00 pm.');
   assert.equal(says('2027-01-02T10:00:00Z', [], []), 'Arrives on Monday 4 January.');
   assert.equal(says('2026-12-31T10:00:00Z', list(newYear), list(newYear)), 'Arrives tomorrow, Friday 1 January, if you pay by 5:00 pm.', 'open wins over closed');
@@ -291,6 +292,15 @@ test('no day is named when the shop does not say its hours, or says them badly',
   for (const bad of [{}, { ...SAME, order_by: '3 pm' }, { ...SAME, order_by: '25:00' }, { ...SAME, free_before: 13 }, { ...SAME, counted_from: null }, { ...SAME, closed_weekdays: null }, { ...SAME, closed_weekdays: ['Sun'] }, { ...SAME, timezone: 'Mars/Base' }]) assert.equal(terms(bad), null);
   for (const bad of [undefined, null, 'x', { cetech_delivery: null }, { cetech_delivery: 'x' }]) assert.equal(deliveryTerms(bad), null);
   const all = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  // The shop's own word on the minute itself wins over what the kind of delivery usually means.
+  const minute = (kind: 'same-day' | 'next-day', base: object, included: unknown, iso: string) => arrivalWords(deliveryDay(kind, terms({ ...base, included }), false, new Date(iso)));
+  assert.equal(minute('same-day', SAME, true, '2026-12-28T15:00:59Z'), 'Arrives today, Monday 28 December, if you pay by 3:00 pm.');
+  assert.equal(minute('same-day', SAME, false, '2026-12-28T15:00:00Z'), 'Arrives tomorrow, Tuesday 29 December.');
+  assert.equal(minute('next-day', NEXT, false, '2026-12-28T16:59:59Z'), 'Arrives tomorrow, Tuesday 29 December, if you pay before 5:00 pm.');
+  assert.equal(minute('next-day', NEXT, false, '2026-12-28T17:00:00Z'), 'Arrives on Wednesday 30 December.');
+  assert.equal(minute('next-day', NEXT, 'yes', '2026-12-28T12:00:00Z'), '', 'unreadable, so no day is named');
+  const kept = terms({ ...NEXT, included: false });
+  assert.deepEqual(storedTerms(JSON.parse(JSON.stringify(kept))), kept, 'an order keeps the word it was placed with');
   assert.equal(deliveryDay('same-day', terms({ ...SAME, closed_weekdays: all }), false), null, 'never a day');
   assert.equal(deliveryDay('station', terms(SAME), false), null); assert.equal(deliveryDay('pickup', terms(SAME), false), null);
   // The shop's own clock counts: 23:30 in Accra is already the next day in Lagos.
