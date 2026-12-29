@@ -63,7 +63,7 @@ Matlao itself on the real servers, 29 December 2026:
 | --- | --- |
 | First start: database, app, workers | 30 seconds, 1 minute 27 seconds, 34 seconds |
 | Restart of the database server | Healthy after 29 seconds; the API found it again by itself |
-| Load on an empty database, not signed in | No error in about 35,800 requests; 52 to 73 pages and 653 to 741 searches a second. The web part is one process and reaches its limit first |
+| Load on an empty database, not signed in | No error in about 35,800 requests |
 | The move | Saving was off from 18:53 to 18:56 UTC. All 129 tables equal to the last backup; database changes 113 to 122; the app started in 29 seconds on real data |
 | After it | Sign-in by the owner; one worker, heard after a minute; a photo uploaded and processed, its draft saved and not public; the shop system answers both servers |
 | Way in | https only from Cloudflare: around it there is no answer from outside and 403 on the private network. Two visitors count as two in the sign-in limits |
@@ -112,7 +112,7 @@ At Backblaze: a private bucket for the hourly backup with a key of its own. Its 
   ```
 
 - In the list of the workers part, `MATLAO_BACKUP_S3_PREFIX=daily` instead of the line with the `#`.
-- Certificates: a Cloudflare Origin certificate for matlao.com and www.matlao.com, on the app server. Cloudflare must be on "Full" or, better, "Full (strict)".
+- Certificates: a Cloudflare Origin certificate for matlao.com and www.matlao.com, on the app server. Cloudflare must be on "Full (strict)".
 - **Port 80 stays closed, so Cloudflare must send http visitors on:** one redirect rule there, for matlao.com and www only (`not ssl and http.host in {"matlao.com" "www.matlao.com"}`, to the same address with https, 301). Without it an old http link waits 20 seconds and ends in error 522, as on 29 December for a few minutes.
 - Two schedules of the kind "server" on the workers server, for `bash /etc/dokploy/compose/<name of the workers service>/code/ops/split/backup.sh`: "Matlao backup" at `15 * * * *` with `--no-restore-check` behind it, and "Matlao backup with practice restore" at `45 2 * * *` without it.
 
@@ -229,8 +229,7 @@ While the API starts again in a release, some requests fail for a few seconds.
 
 ## Still to do
 
-- Everything under "Not tried", and "Full (strict)" at Cloudflare.
+- Everything under "Not tried".
 - The old server: its database, its way back and the proxy file that lets only Cloudflare in stay until 12 January 2027. Removing them needs the owner's written yes that names them.
 - A schedule for the second copy of members' files ([media-copy.sh](../scripts/media-copy.sh)): the present server makes it, these do not yet.
-- A second web process, when many visitors make the first one busy.
 - Alerts for a server that is down, through the owner's monitoring (TD-80).
