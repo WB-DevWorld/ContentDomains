@@ -128,6 +128,21 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   useEffect(() => { startErrorReports(); }, []);
   // M-213: keyboard and screen reader users keep their place after every press.
   useEffect(() => startFocusKeeper(), []);
+  // Enlarged letters may put the top bar on two rows; the style sheet then lets it scroll away (M-213).
+  // Only then: at normal size a member's full bar is squeezed onto one row on purpose.
+  const mast = useRef<HTMLDivElement>(null);
+  const [mastText, setMastText] = useState<"large" | "wrapped">();
+  useEffect(() => {
+    const inner = mast.current;
+    if (!inner || typeof ResizeObserver === "undefined") return;
+    const first = inner.firstElementChild as HTMLElement, last = inner.lastElementChild as HTMLElement;
+    const watch = new ResizeObserver(() => {
+      const large = parseFloat(getComputedStyle(document.documentElement).fontSize) > 16.5;
+      setMastText(!large ? undefined : last.offsetTop >= first.offsetTop + first.offsetHeight ? "wrapped" : "large");
+    });
+    watch.observe(inner); watch.observe(first);
+    return () => watch.disconnect();
+  }, []);
   const pathname = usePathname();
   const { session, status, reauthenticating, reauthenticate, refresh } = useSession();
   const recovering = status === "expired" || status === "error" || reauthenticating;
@@ -243,7 +258,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     </details>;
   return <div className="mn-social-shell ct-shell" data-feed={pathname === "/"} data-admin={isAdminPath(pathname)}>
     <a className="skip-link" href="#content">Skip to content</a>
-    <header className="mn-masthead"><div className="mn-mast-inner" data-search={mobileSearch}>
+    <header className="mn-masthead" data-text={mastText}><div className="mn-mast-inner" ref={mast} data-search={mobileSearch}>
       <Link href="/" className="mn-brand" aria-label="Matlao home"><BrandMark /><span>Matlao</span></Link>
       <nav className="mn-desktop-nav" aria-label="Main navigation">{desktopItems.map(item => <NavItem key={item.href} item={item} active={isActive(item)} />)}</nav>
       <form className="mn-search" id="mn-site-search" role="search" action="/explore/" method="get">
