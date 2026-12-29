@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { Page } from 'playwright/test';
-import { expect, giveRole, settled, test, unique, type Maker } from './fixtures.ts';
+import { db, expect, giveRole, settled, test, unique, type Maker } from './fixtures.ts';
 
 // Access: Matlao without a mouse, without sight of the screen, or with the screen enlarged (M-213).
 // These find what a machine can find. Hearing the pages with a real screen reader stays a person's work.
@@ -55,7 +55,10 @@ const known = (page: Page, person: string) => expect(page.getByLabel(new RegExp(
 const post = (maker: Maker) => `/post/?id=${maker.postId}`;
 
 test('a guest’s pages have no known accessibility fault and fit when enlarged', async ({ page, maker }) => {
-  await check(page, ['/', '/explore/', post(maker), `/profile/?id=${maker.accountId}`, '/join/', '/help/', '/shop/', '/shop/product/?id=sample-braid-pack']);
+  // The widest a maker gets: a long handle without a space, and the label of an account that staff run.
+  const handle = 'knotless_braids_osu_' + maker.accountId.slice(0, 8);
+  await db.query('UPDATE accounts SET handle=$2, managed=true WHERE id=$1', [maker.accountId, handle]);
+  await check(page, ['/', '/explore/', `/explore/?q=${handle}`, post(maker), `/profile/?id=${maker.accountId}`, '/join/', '/help/', '/shop/', '/shop/product/?id=sample-braid-pack']);
 });
 
 test('a member’s pages have no known accessibility fault and fit when enlarged', async ({ open, maker }) => {
