@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 29 Dec 2026, 13:32 Ghana time (UTC)
+**Last updated:** 29 Dec 2026, 13:43 Ghana time (UTC)
 **Other teams' repositories last read:** 28 Dec 2026, 22:32
 **Overall: not ready yet.** The owner said on 28 December: no fixed date, Matlao and its shop open as soon as they are ready. On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs the launch version (`27e41a1`) since 24 Dec, 13:23, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -52,7 +52,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 |---|---|
 | **Release 7** ([346](https://github.com/WB-DevWorld/ContentDomains/pull/346), commit `c88c0a6`): robots not counted or charged (345), every plan change shown and confirmed first (348), old links forward (347), signing out from the Account page clears the device | **On staging since 28 December, 15:10 UTC (`280e4e8`),** on the owner's yes. Public pages, the shop and an old link checked signed out |
 | **Release 8** ([363](https://github.com/WB-DevWorld/ContentDomains/pull/363)): the shop's opening path, pull requests 349 to 362, booking refunds, wallet top-ups through Medusa (switched off), invites on WhatsApp, search in all of Ghana; nine migrations | **On `main` and staging since 29 December, 01:10 UTC (`604dec7`),** on the owner's yes. All nine migrations ran, all signals are good. Public pages, search, shop, product and bag checked signed out on phone and desktop size. Signed-in checks still to do |
-| **Release 9** ([368](https://github.com/WB-DevWorld/ContentDomains/pull/368), `777a2b8`): matlao.com's own servers prepared (364), the launch tracker (365), safer restores and database connections (366), Medusa's word on the last minute to order; no database change | Reviewed, every check green. Waits for the owner's yes, then our second turn on staging on Tuesday |
+| **Release 9** ([368](https://github.com/WB-DevWorld/ContentDomains/pull/368), `777a2b8`): matlao.com's own servers prepared (364), the launch tracker (365), safer restores and database connections (366), Medusa's word on the last minute to order; no database change | **Merged on 29 December, 13:43 UTC (`753f9af`), on the owner's yes.** Staging takes it next |
 | Moving matlao.com to servers of its own | The owner asked for it on 28 December. Now planned for Wednesday, 30 December, between 08:00 and 17:30 UTC, with release 9, after its check on staging and the owner's typed yes to the exact version. matlao.com is then away for about 15 to 30 minutes |
 | matlao.com | Runs `d4d79da` since 27 December, 20:32 UTC, approved by the owner in typed words. Shop and payments closed |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
@@ -181,6 +181,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **29 Dec, 13:43.** Release 9 is merged (`753f9af`) on the owner's yes; staging takes it next. matlao.com's move is planned for Wednesday.
 - **29 Dec, 13:32.** Both sites answer. Release 9 waits for the owner's yes, so moving matlao.com to its own servers is now planned for Wednesday.
 - **29 Dec, 12:32.** Both sites answer. Release 9 waits for the owner's yes.
 - **29 Dec, 11:32.** Both sites answer. Release 9 waits for the owner's yes.
