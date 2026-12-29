@@ -26,7 +26,7 @@ A plan for the first hour and for the worst day. RECOMMENDED: put together on 24
 | AI writing or cost | Switch the feature off in the AI settings in Admin |
 | One bad product, post or person | Hide the product, or use moderation |
 | New people joining | Matlao is already by invitation, which still lets in anyone with a code. In Admin › Countries set "When the country is unknown", and each country people join from, to "Not open yet". Untick automatic invite emails in Admin › Invites. There is no single switch |
-| A bad release | Go back to the previous version ([command](../PRODUCTION-RUNBOOK.md#later-releases)). The database stays as it is |
+| A bad release | Go back to the previous version ([steps](../PRODUCTION-SPLIT.md#4-release-and-going-back)). The database stays as it is |
 | The whole site showing private things | The operator takes Matlao off the public proxy. Nothing is deleted. **Copies already on R2 stay reachable at the media address:** remove the wrong ones there and purge Cloudflare's cache too |
 
 ## Finding the cause
@@ -98,7 +98,7 @@ An unencrypted copy of recent production backups also stays on the server for so
 *Steps, about 30 minutes, most of it waiting (an estimate until it is done once):*
 
 1. Make the server and sign in to it as root.
-2. Paste this one line, then paste the six answers it asks for. The secret key and the password are not shown.
+2. Type `export MATLAO_PRACTICE_PREFIX=daily` first: since 29 December 2026 the backups are in that folder of the bucket. Then paste this one line, and the six answers it asks for. The secret key and the password are not shown.
 
    ```bash
    until apt-get -qq update; do sleep 10; done; apt-get -qq -o DPkg::Lock::Timeout=300 install -y git && git clone -q --depth 1 https://github.com/WB-DevWorld/ContentDomains.git m && bash m/scripts/recovery-practice.sh

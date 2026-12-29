@@ -2988,3 +2988,13 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **On a video** they stay at half height, because the video's own controls are along the bottom (agent's choice).
 - **"Made with AI"** moved from the lower right to the top left corner of the photo, out of the arrows' way.
 - **Kept:** the arrows go round, so the back arrow on the first photo opens the last one (v10). The install card on browsing pages stays as the owner decided (M-053).
+
+### M-217 addendum · 29 December 2026 · matlao.com moved to its own servers
+
+**Authority:** the owner typed at 18:40 that day the approval of commit `753f9af`, of stopping the old Matlao, copying its last backup, saving its images there, and pointing matlao.com to the new server, once the rehearsal passed. It passed at 18:44. The move ran from 18:53 to 18:56 UTC. The owner signed in at 18:57.
+
+- **Backups go to the folder `daily`** (`MATLAO_BACKUP_S3_PREFIX`). The bucket's removal rule covers only that one, so files in the default folder would have stayed for ever. AccessLobby's team pointed it out. The three backups of the first evening stay in the default folder. The one with a practice restore from `daily` passed; the first there by schedule was not yet seen when this was written.
+- **Cloudflare sends http visitors to https**, for matlao.com and www only (the owner's yes on a card, 18:58). Port 80 stays closed on the app server. The page had not said that something must do this; it does now.
+- **The worker started only after the checks that need none**, at 19:01. From then on the simple way back is closed.
+- **Kept until 12 January 2027:** the old server's running database, its saved images and settings, and the proxy file there that lets only Cloudflare in.
+- **Evidence and limits** are in [the operator page](../PRODUCTION-SPLIT.md).
