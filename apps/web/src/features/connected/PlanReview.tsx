@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Icon from "@/components/Icon";
 import { ALLOWANCE_LABEL, changeValue, confirmLabel, declineLabel, failure, lookFailure, partText, planDate, planMoney, priceText, reviewTitle, whenText, type Agreed, type PlanChange, type PlanReview, type PlanSide, type Reviewed } from "./plan-review";
 
@@ -57,7 +57,8 @@ export default function PlanReviewDialog({ initial, load, send, onClose, wallet,
     // Closing before it leaves the page gives the focus back to the button that opened it.
     return () => element?.close();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { heading.current?.focus(); }, [result, current]);
+  // Before the new words are drawn: the scrolling that comes with it must not move a button away from under a finger.
+  useLayoutEffect(() => { heading.current?.focus(); }, [result, current]);
 
   async function press() {
     if (!current || busy) return;

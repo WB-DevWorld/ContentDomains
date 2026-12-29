@@ -43,6 +43,14 @@ finish() {
 }
 trap finish EXIT
 stop() { echo "$*" >&2; exit 1; }
+# pg_restore repeats the row it stopped at, and the output ends in a log. So only the start of its
+# first error line may pass, which comes before any row: what kind of failure, and the table. A row
+# can hold line breaks and imitate a later line.
+restore_words() {
+  local all said; all="$(cat)"; [ -n "$all" ] || return 0
+  said="$(grep -m1 '^pg_restore: error: ' <<< "$all" | grep -oE '^pg_restore: error: (COPY failed for table "[A-Za-z0-9_]+"|could not (execute query|read from input file|open input file)|input file does not appear to be a valid archive|input file is too short|unsupported version)' || true)"
+  printf '%s\n' "${said:-The restore said something that is kept back here, because it can hold details of a member.}" >&2
+}
 [ -r "$env_file" ] || stop "Give --env-file, the protected environment file."
 [[ "$project" =~ ^[a-z0-9][a-z0-9_-]{2,60}$ ]] || stop "Give --project (production: matlao-prod, staging: matlao)."
 [ -s "$input" ] || stop "Give the backup file. It is missing or empty."
@@ -91,8 +99,10 @@ done
 say "Database started with its own roles."
 
 step="restoring the data"
-# As the administrator, keeping owners and rights: the application's roles exist already.
-docker exec -i "$database" sh -c 'exec pg_restore --exit-on-error --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$dump"
+# As the administrator, keeping owners and rights: the application's roles exist already. The
+# setting keeps a refused row out of the database's own log too.
+docker exec -i -e PGOPTIONS='-c log_min_messages=fatal' "$database" sh -c 'exec pg_restore --exit-on-error --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$dump" 2>&1 >/dev/null | restore_words \
+  || stop "The backup could not be restored. Nothing of it was kept."
 docker exec "$database" sh -c 'exec psql -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c ANALYZE'
 say "Data restored."
 

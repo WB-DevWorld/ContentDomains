@@ -24,6 +24,14 @@ task_finish() {
 }
 trap task_finish EXIT
 fail() { task_reason="$1"; exit 1; }
+# pg_restore repeats the row it stopped at, and the output ends in a log. So only the start of its
+# first error line may pass, which comes before any row: what kind of failure, and the table. A row
+# can hold line breaks and imitate a later line.
+restore_words() {
+  local all said; all="$(cat)"; [ -n "$all" ] || return 0
+  said="$(grep -m1 '^pg_restore: error: ' <<< "$all" | grep -oE '^pg_restore: error: (COPY failed for table "[A-Za-z0-9_]+"|could not (execute query|read from input file|open input file)|input file does not appear to be a valid archive|input file is too short|unsupported version)' || true)"
+  printf '%s\n' "${said:-The restore said something that is kept back here, because it can hold details of a member.}" >&2
+}
 
 test -s "$task_input" || fail "input is missing or empty"
 task_dump="$task_input"
@@ -49,7 +57,7 @@ done
 [ "$task_ready" = 1 ] || fail "disposable database did not start"
 # pg_isready can answer during the image's first-start restart; wait for a real query.
 for _ in {1..30}; do docker exec "$task_container" psql -U postgres -d restore_check -Atc 'SELECT 1' >/dev/null 2>&1 && break; sleep 1; done
-docker exec -i "$task_container" pg_restore --exit-on-error --no-owner --no-acl -U postgres -d restore_check < "$task_dump" || fail "pg_restore failed"
+docker exec -i -e PGOPTIONS='-c log_min_messages=fatal' "$task_container" pg_restore --exit-on-error --no-owner --no-acl -U postgres -d restore_check < "$task_dump" 2>&1 >/dev/null | restore_words || fail "pg_restore failed"
 task_counts="$(docker exec "$task_container" psql -v ON_ERROR_STOP=1 -U postgres -d restore_check -At -F ' ' -c \
   "SELECT 'migrations='||(SELECT count(*) FROM schema_migrations)||' accounts='||(SELECT count(*) FROM accounts)||' posts='||(SELECT count(*) FROM posts)")" || fail "count queries failed"
 [[ "$task_counts" =~ migrations=([0-9]+) ]] && [ "${BASH_REMATCH[1]}" -gt 0 ] || fail "no applied migrations in the restored copy"

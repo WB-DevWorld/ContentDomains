@@ -15,12 +15,12 @@ All of these repositories are public. No keys, server details, names or customer
 
 ## Where each team writes
 
-| Team | Lessons | Read by Matlao, up to 27 December 2026 |
+| Team | Lessons | Read by Matlao, up to 28 December 2026 |
 | --- | --- | --- |
 | AccessLobby | [Lessons](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_LEARNED.md) | Most of it, and what was added up to lesson 103 |
-| CETECH shop (storefront) | [Lessons](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md) | Money, tests, most of what was added since 25 December, and part of the rest |
-| Delivery Engine | [Lessons](https://github.com/WB-DevWorld/cetech-woocommerce-delivery-engine/blob/batch/m3-m8-2026-11/LESSONS_LEARNED.md) | All titles, and 14 lessons |
-| DonLoft | [Lessons](https://github.com/WB-DevWorld/DonLoft/blob/main/docs/knowledge/LESSONS_LEARNED.md) | Lessons 17 to 56 |
+| CETECH shop (storefront) | [Lessons](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md) | Money, tests, most of what was added since 25 December up to the 28th, and part of the rest |
+| Delivery Engine | [Lessons](https://github.com/WB-DevWorld/cetech-woocommerce-delivery-engine/blob/batch/m3-m8-2026-11/LESSONS_LEARNED.md) | All titles up to 98, and 17 lessons |
+| DonLoft | [Lessons](https://github.com/WB-DevWorld/DonLoft/blob/main/docs/knowledge/LESSONS_LEARNED.md) | Lessons 17 to 58 |
 | ERPNext, PIM and Bridge | [Lessons](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | L-01 to L-115 |
 | Medusa | [Lessons](https://github.com/WB-DevWorld/CETECH_Medusa/blob/main/docs/knowledge/LESSONS_LEARNED.md) | Most of it |
 | POII | [Lessons](https://github.com/WB-DevWorld/POII/blob/main/docs/lessons/LESSONS_LEARNED.md) | L-01 to L-53 and most of the rest, up to L-67 |
@@ -30,7 +30,7 @@ All of these repositories are public. No keys, server details, names or customer
 
 ## Checked against Matlao
 
-**VERIFIED** means that we looked in our code or settings on the date in the row, or on 25 December 2026 at `d1c8eb2` when there is none. The rows of 26 December were looked up at `dbdf61a`, those of 27 December at `d4d79da`. **To do** means that nobody has checked yet.
+**VERIFIED** means that we looked in our code or settings on the date in the row, or on 25 December 2026 at `d1c8eb2` when there is none. The rows of 26 December were looked up at `dbdf61a`, those of 27 December at `d4d79da`, those of 28 December at `280e4e8` with release 8 in preparation. **To do** means that nobody has checked yet.
 
 | Lesson | From | Does it apply here? | What we do |
 | --- | --- | --- | --- |
@@ -67,6 +67,13 @@ All of these repositories are public. No keys, server details, names or customer
 | Choose first and limit afterwards; a number is a promise | [ERPNext L-98](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | **VERIFIED 27 December for the shop's staff lists:** the database chooses what waits and counts all of it, then shows the first 100 | Nothing |
 | Throw the answer away, not the request, and press again | [CETECH shop](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#try-again-after-a-lost-answer) | **Read on 27 December, not tried.** Posts, comments, questions, bookings and reports carry a repeat number. Paying for promotions asks the server first. A second top-up replaces the first. Only the contact form can be sent twice | Give the contact form a repeat number when it is next changed |
 | One build mark for every version keeps old pages in the browser | [ERPNext L-80](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | **VERIFIED 27 December, not here.** File names change with their content, and the worker keeps no pages | Nothing |
+| An unused database connection can end the whole program | [DonLoft 57](https://github.com/WB-DevWorld/DonLoft/blob/main/docs/knowledge/LESSONS_LEARNED.md#57-an-unused-database-connection-can-end-the-whole-program) | **Checked 28 December.** Taken over in source the same day | [L-56](LESSONS_LEARNED.md#l-56) |
+| An error message can carry people's data | AccessLobby, 27 December, [DonLoft 58](https://github.com/WB-DevWorld/DonLoft/blob/main/docs/knowledge/LESSONS_LEARNED.md#58-a-failed-restore-prints-the-row-it-stopped-at), Delivery Engine 99 | **Checked 28 December.** Taken over in source the same day | [L-57](LESSONS_LEARNED.md#l-57) |
+| A copy of one database names roles that a new server does not have | [CETECH shop](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#good-copies-that-a-new-server-could-not-have-used) | **VERIFIED 28 December, solved.** `recover.sh` starts an empty server, whose first start makes our roles, and only then restores. The weekly rehearsal does the same | Nothing |
+| The package for the payment company may repeat a refund, or wait for ever | Medusa LL-083 | **VERIFIED 28 December for our own Paystack calls:** each is sent once and stops after 15 seconds, and Paystack's list of refunds can be read | Nothing |
+| A customer can write a bag's metadata in Medusa | [CETECH shop](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#a-name-on-the-order-that-the-customer-could-write) | **VERIFIED 28 December, not here.** Matlao reads the metadata of products, delivery choices and parcels, never that of a bag or an order | Nothing |
+| A form pressed before its script runs | [CETECH shop](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#a-form-that-was-pressed-before-its-script-ran) | **Read 28 December, partly true.** The search boxes work without a script. On Join, "Join with this code" pressed too early only loads the page again and empties the box. Nothing typed gets into the address | EA-257: keep that button off until the page is ready |
+| A delivery stays in Medusa's basket after its goods have left | [CETECH shop](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#a-delivery-that-stayed-after-its-goods-had-left-the-basket) | **To do.** Seen there with two sellers | Try it once before several sellers share one bag |
 | A customer can pay for a bag that changed in another tab | [Storefront](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#a-customer-can-pay-for-a-basket-that-has-changed) | **To do** | Try it on staging with two tabs, before payments open |
 | Two choices of one product can sell the same stock twice | [Storefront](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#packs-and-single-pieces-can-sell-the-same-stock-twice) | **To do.** Only for products sold both as packs and as single pieces | Test before such products are sent to Matlao |
 | Compare the price with the one on the screen | [Delivery Engine 59](https://github.com/WB-DevWorld/cetech-woocommerce-delivery-engine/blob/batch/m3-m8-2026-11/LESSONS_LEARNED.md#59-compare-a-price-with-what-is-on-screen-not-only-with-what-was-seen-first) | **To do** for delivery prices. Done for sponsorships (M-211) | Try a delivery price that changes and changes back |
