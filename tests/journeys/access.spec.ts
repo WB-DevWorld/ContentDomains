@@ -85,6 +85,8 @@ test('a member keeps their place on the keyboard after every press', async ({ op
   await expect(like).toHaveAttribute('aria-pressed', 'true');
   await expect(like).toBeFocused();
   await expect(like, 'the like is saved and the button works again').toBeEnabled();
+  // The focus comes back about 30 ms after the button does. A press in between, which only a machine manages, is lost.
+  await expect(like).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(like).toHaveAttribute('aria-pressed', 'false');
   await expect(like).toBeFocused();

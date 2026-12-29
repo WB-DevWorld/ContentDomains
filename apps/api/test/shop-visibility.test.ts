@@ -216,3 +216,19 @@ test('a slow or absent database holds no answer up, and the last known setting c
   assert.equal(await ask(use), 'off');
   for (const trouble of ['fail', 'hang'] as const) { mode = trouble; clock += 5001; assert.equal(await ask(use), 'off', trouble); }
 });
+
+test('the late answer of a read that was given up does not undo a newer one', async () => {
+  let clock = 0; const answers: ((hidden: string[]) => void)[] = [];
+  const db = { query: () => new Promise((resolve) => { answers.push((hiddenCountries) => resolve({ rows: [{ value: { ...open, hiddenCountries }, updated_at: new Date() }] })); }) };
+  const use = shopHeader(db as any, () => clock, 20);
+  const ask = async () => { let shop: string | null = null; await use({ headers: { 'cf-ipcountry': 'NG' } } as any, { setHeader: (_: string, value: string) => { shop = value; } } as any, () => {}); return shop; };
+  assert.equal(await ask(), null);
+  clock += 30_001;
+  const second = ask();
+  assert.equal(answers.length, 2);
+  answers[1]!(['NG']);
+  assert.equal(await second, 'off');
+  answers[0]!([]);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(await ask(), 'off');
+});
