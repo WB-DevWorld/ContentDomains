@@ -65,4 +65,5 @@ Safari, and every browser on an iPhone, runs WebKit. The workflow [Safari journe
 1. Open the failed check. The artifact `failed-journeys` holds a picture of each open page. On your computer it is in `test-results/`.
 2. If the app is wrong, fix the app.
 3. If the page changed on purpose, change the journey **in the same pull request**. Find things by role and name, never by class or position.
-4. Never skip a journey, add a retry or lengthen a wait to get a green run. A journey that fails now and then has found something.
+4. Close a window only after its page shows. Chromium's headless shell, the browser of this check, now and then gets stuck when a window closes while it still loads, and the next step waits until the time is up (29 December).
+5. Never skip a journey, add a retry or lengthen a wait to get a green run. A journey that fails now and then has found something.
