@@ -145,6 +145,7 @@ Class prefixes in use: `mn-` masthead/navigation, `sf-` feed and stream, `shp-` 
 | Number box `NumberBox` (M-196) | Text box with the number keyboard, message `.ct-box-issue` under it | Whole number, decimals, may be empty (no limit) | Default, invalid (keeps what was typed) | Use it in place of `type="number"`. A page without a form calls `numbersReady()` before it saves; it brings the wrong box into view. |
 | Saved message `SavedNote`, `.ap-said` (M-196) | One line: saved, or what went wrong | Staff pages with long forms | Saved, problem | Stays in view under the header, wherever Save was pressed. |
 | Card | `.sf-post` (feed), `.ct-post-card`, tiles | Post, tile, person, collection | Default, hover (desktop), selected | 14px radius, 1px line, white surface. |
+| Photo carousel `.sf-media` | Photo, count top right, “Made with AI” top left (lower right on a video), round arrows | Photo, video | Loading, failed with Try again | Arrows end 5% above the photo's lower edge, and at half height on a video. The voice player `.mv-player` never lies over the picture: it stands under it, above the icons, in the feed and on the post page (M-136 addendum, 29 December). |
 | Masthead and nav | Mark, destinations, search, tools, account | Desktop, compact, phone | Current (underline / filled glyph) | Do not add destinations; add to the account menu. |
 | Admin tab bar `.ct-admin-nav` | Label "Admin", links | | Current underline | Sticky under the masthead. |
 | Table `.ct-admin-table` in `.ct-admin-table-wrap` | Header row on `--color-bg-subtle`, uppercase xs headings | | Row hover optional | `th scope="col"`, horizontal scroll inside the wrapper, never the page. |
@@ -174,7 +175,7 @@ Class prefixes in use: `mn-` masthead/navigation, `sf-` feed and stream, `shp-` 
 | Post tile `.prm-posts` | Square photo, title | Link, or checkbox for several | Hover, checked, no photo | 2 across on phones, 3 on tablets, 4 on desktops. |
 | Status `.prm-status`, `.prm-card` | Photo, title, one word of status, what happens next, numbers, one action | | Not paid yet, Being checked, Running, Finished, Not approved | Plain words, never the server's status name. |
 | Review before a change `.mb-review` (M-190) | Question as title, when it happens, now and new side by side, gains, losses, what happens to what you have, costs, two buttons always in view | Starting, upgrade, smaller plan, billing period, renewal, cancelling, keeping | Loading, refused and shown again, busy (Escape waits), payment still to do, done | For changes to a plan. Gains may be folded, losses never. The confirm button names the act; the other keeps things as they are. |
-| Voice player `.mv-*` | Play, label, duration, track or waveform, Transcript | Over-media, inline | Playing, paused, error with retry | User-started; transcript always available for public narration. |
+| Voice player `.mv-*` | Play, label, duration, track or waveform, Transcript | Inline, under the picture | Playing, paused, error with retry | User-started; transcript always available for public narration. |
 
 ## 12. Component states (every interactive component)
 

@@ -2978,3 +2978,13 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Told to the admin, accepted:** while it is hidden, buyers there cannot open an order that is not finished; the page says how many there are before saving.
 - **Left as it is:** the terms, the privacy notice, the wallet and fraud rules still name shop orders in their legal wording, without links, because they also cover data and orders that are kept. Members' own products and services are not the Shop and stay. "Official shop open" and its countries in Settings still say where the official shop sells.
 - **Considered and not done:** hiding by the country in a member's settings (easy to get around), and a check in the browser only (addresses would stay open).
+
+### M-136 addendum · 29 December 2026 · the arrows stand at the foot of a photo, and the voice player under it
+
+**Authority:** the owner, 29 December 2026, about a phone screenshot of the feed: "the two arrows should be at the lower 5% bottom of the image". Later the same day: "move the audio playback to below the image and above the heart, comment, share, save,etc icons". This replaces v10's arrows at half height, in the feed and on the post page, and v10's dark player over the foot of the feed photo.
+
+- **On a photo** the round arrows end 5% above its lower edge.
+- **The voice player in the feed** stands between the photo and the row of icons. It is the post page's own light player, so both pages now look the same (agent's choice); its dark version is removed.
+- **On a video** they stay at half height, because the video's own controls are along the bottom (agent's choice).
+- **"Made with AI"** moved from the lower right to the top left corner of the photo, out of the arrows' way.
+- **Kept:** the arrows go round, so the back arrow on the first photo opens the last one (v10). The install card on browsing pages stays as the owner decided (M-053).
