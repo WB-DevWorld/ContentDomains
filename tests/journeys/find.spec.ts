@@ -50,6 +50,21 @@ test('the feed fills a short phone, with the arrows low on the photo, the voice 
   expect(name!.x + name!.width).toBeLessThanOrEqual(more!.x - 10);
 });
 
+// EA-261: in a low window the post page's photo was shorter than its frame, and the arrows fell under it.
+test('the arrows stay on the photo of the post page in a low window', async ({ page, maker }) => {
+  await addPhoto(maker);
+  for (const [width, height] of [[1366, 650], [844, 390], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/post/?id=' + maker.postId);
+    const photo = page.getByRole('img', { name: 'Knotless braids from the back' }).first();
+    await expectPhoto(photo);
+    const look = (await photo.boundingBox())!;
+    const arrow = (await page.getByRole('button', { name: 'Next photo' }).boundingBox())!;
+    expect(arrow.y, `low on the photo at ${width} × ${height}`).toBeGreaterThan(look.y + look.height * 0.8);
+    expect(arrow.y + arrow.height, `and still on it at ${width} × ${height}`).toBeLessThanOrEqual(look.y + look.height);
+  }
+});
+
 // EA-239: Matlao opens in all of Ghana, so many towns have nobody yet. The way on keeps the look.
 test('a town with nobody near it leads to the same look in all of Ghana', async ({ page, maker }) => {
   await page.goto('/explore/?q=' + encodeURIComponent('braider tamale'));

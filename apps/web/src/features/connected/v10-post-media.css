@@ -72,6 +72,15 @@
   aspect-ratio: 4/4.55;
   touch-action: pan-y pinch-zoom;
 }
+/* Post page: the frame has the height limit and the photo fills it, so in a low window no empty strip is left under the photo. */
+.ct-detail-media .sf-media-panels {
+  width: 100%;
+  max-height: min(900px, 85dvh);
+}
+.ct-detail-media .sf-photo-main img {
+  height: 100%;
+  max-height: none;
+}
 .sf-photo-main {
   position: absolute;
   inset: 0;
