@@ -98,4 +98,4 @@ Threads are working conversations inside the private project, so they are named 
 | 4 | 26 December 2026, `c71f034` on main and release 6 (`dbdf61a`) | L-43 to L-50, history section 24, TD-81 and TD-82 found through other teams' lessons and repaired (M-188), 13 more lessons checked, and what others took from us |
 | 5 | 27 December 2026, `d4d79da` | L-51 to L-53, nine more lessons checked, one fault found through AccessLobby and repaired (M-175 addendum) |
 | 6 | 28 December 2026, `280e4e8` | L-56 to L-58, seven more lessons checked, and two of them taken over in source (M-172 addendum). L-54 and L-55 come with release 8 |
-| 7 | 29 December 2026, `753f9af` | L-59 to L-62, the full text of L-56 and L-57 now that matlao.com has the repair, history section 25, TD-75 and TD-76 closed, TD-85 new, and 14 more lessons from other teams |
+| 7 | 29 December 2026, `753f9af` | L-59 to L-62, the full text of L-56 and L-57 now that matlao.com has the repair, history section 25, TD-75 and TD-76 closed, TD-85 new, 13 more lessons from other teams checked and one noted to do |

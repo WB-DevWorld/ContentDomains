@@ -2971,7 +2971,7 @@ The owner's January launch mandate asked for everything needed to bring in the f
 
 **Authority:** completes the addendum of 28 December "Lost connections and failed restores are handled more safely", which was kept short until matlao.com had the repair. It has it since 29 December, 18:56 UTC (`753f9af`). No new rule.
 
-- **Lost connection.** `pg` takes its own listener off a connection that a transaction uses, so losing one ended the whole API or worker. `database.ts` now listens on it and throws it away. A save that was being confirmed at that moment may or may not have been kept; the repeat number of a request settles it.
+- **Lost connection.** `pg` takes its own listener off a connection that a transaction uses, so losing one ended the whole API or worker. `database.ts` now listens on it and throws it away. A save that was being confirmed at that moment may or may not have been kept. Where a request carries a repeat number, that settles it; not every request has one.
 - **Failed restore.** PostgreSQL repeats the refused row, and `recover.sh` and `restore-check.sh` passed it on. Now only the start of the first `pg_restore: error:` line passes, and the restore runs with `log_min_messages=fatal`.
 - **Failed migration.** `migrate.ts` leaves out the fields `detail` and `where`. For errors of class 22 it prints words of its own with the code, because their message quotes the value.
 - **Evidence.** PostgreSQL 16 with invented data, before and after; the tests `database` and `operations`; the recovery rehearsal. **Not tried:** a restart of staging's database while people use it, a failed restore on a real server.

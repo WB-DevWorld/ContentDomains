@@ -281,5 +281,5 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 | Error tracking of Matlao's own | The owner already had one (M-128) |
 | Spare servers that take over by themselves (Patroni, a load balancer) | The owner chose speed over spare copies (M-217) |
 | A separate ad server | Promote already did the work (M-125) |
-| A separate production server from a new provider | The existing shared server was chosen (M-121) |
+| A separate production server from a new provider | The existing shared server was chosen (M-121), until matlao.com got servers of its own on 29 December (M-217) |
 | Large library upgrades (for example TypeScript 7 in [PR 28](https://github.com/WB-DevWorld/ContentDomains/pull/28)) | Closed without merging; not needed for the pilot |

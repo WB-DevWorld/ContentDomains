@@ -357,7 +357,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **Take the database away while somebody is saving, and see whether the program is still there.**
 - *Where it comes from:* DonLoft's lesson 57, taken over on 28 December 2026 (M-172 addenda).
 - *What happened:* our program listened for lost connections on the pool only. While a transaction has a connection, `pg` takes its own listener off it, and Node ends a program when nobody hears an error. So a database restart, or a transaction left idle for 60 seconds, ended the whole API or worker. Docker started it again, but the other requests of that moment were lost. We saw it on PostgreSQL 16, between two steps and during one. After the repair the program went on answering.
-- *What remains:* when the connection is lost at the very moment of saving, nobody can say whether it was saved. The repeat number on a request is the answer to that.
+- *What remains:* when the connection is lost at the very moment of saving, nobody can say whether it was saved. A repeat number on the request answers that, where there is one.
 - *Do this:* with node-postgres, listen for `error` on the pool **and** on every connection you check out, and throw a broken one away. Then end one connection by hand (`pg_terminate_backend`) in the middle of a transaction, on a practice database.
 
 ### L-57
@@ -383,7 +383,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-60
 
 **Before you move to new servers, list what the old one did without being asked.**
-- *What happened:* matlao.com moved to its own servers on 29 December 2026 in about three minutes without saving, and every table was equal afterwards. Three quiet jobs nearly stayed behind. The old server sent http visitors on to https; the new one keeps that door closed, so for a few minutes old http links ended in an error. The bucket's rule that removes old backups covers one folder, and the first backups went to another, where they would have stayed for ever; AccessLobby's team saw it. And two copies of the site with the same keys mean two workers, so the new worker stayed off until the old one had stopped ([PR 374](https://github.com/WB-DevWorld/ContentDomains/pull/374), M-217).
+- *What happened:* matlao.com moved to its own servers on 29 December 2026 in about three minutes without saving, and every table was equal afterwards. Three quiet things needed care. The old server sent http visitors on to https; the new one keeps that door closed, so for a few minutes old http links ended in an error. The bucket's rule that removes old backups covers one folder, and the first backups went to another, where they would have stayed for ever; AccessLobby's team saw it. And two copies of the site with the same keys mean two workers, so the new worker stayed off until the old one had stopped ([PR 374](https://github.com/WB-DevWorld/ContentDomains/pull/374), M-217).
 - *Do this:* write down the redirects, timed jobs, removal rules and background workers of the old server, and say for each who does it on the new one. Rehearse on a copy of the data with the app switched off, or it sends messages to real people.
 
 ### L-61
