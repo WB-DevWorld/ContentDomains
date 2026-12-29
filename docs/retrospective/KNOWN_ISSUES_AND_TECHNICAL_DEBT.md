@@ -17,7 +17,7 @@ These are gaps in evidence. The code may be right.
 | TD-05 | A real waitlist email from request to arrival, and mail after the library upgrade ([PR 245](https://github.com/WB-DevWorld/ContentDomains/pull/245)) | Invitations depend on it. Admin › Invites › “Send me a test email” is the way to try it (M-212); still to be seen in a real inbox | M-104, M-212 | Now |
 | TD-06 | A real suspension arriving from AccessLobby | Safety | [PR 262](https://github.com/WB-DevWorld/ContentDomains/pull/262) | Now |
 | TD-07 | A first-time person, a cheap phone, a [screen reader](../quality/SCREEN-READER-SESSION.md). (200% text and keyboard: done on a local copy, 28 December, M-213) | The standard asks for it | EA-029, EA-030, EA-045, EA-047 | Now |
-| TD-08 | Capacity on the real servers with real amounts of data | Measured on 29 December with an empty database and signed-out visitors only: 52 to 73 pages and 653 to 741 searches a second. With 100,000 members there are figures from a local copy only | M-116, M-198, [PR 374](https://github.com/WB-DevWorld/ContentDomains/pull/374) | Before opening sign-up |
+| TD-08 | Capacity on the real servers with real amounts of data | Measured on 29 December with an empty database and signed-out visitors only, without an error. With 100,000 members there are figures from a local copy only | M-116, M-198, [PR 374](https://github.com/WB-DevWorld/ContentDomains/pull/374) | Before opening sign-up |
 
 ## Delivery and running
 
