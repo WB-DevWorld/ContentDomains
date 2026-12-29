@@ -2,7 +2,7 @@
 
 Each lesson comes from something that happened in Matlao. Part of the [retrospective](README.md). Ease-of-use lessons are in the [cross-app record](../quality/CROSS-APP-LEARNING.md) and are not repeated. Numbers from XL-009 up arrived there with [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276) on 24 December.
 
-- [Main lessons](#main-lessons), L-01 to L-42. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
+- [Main lessons](#main-lessons), L-01 to L-62. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
 - [Lessons thread by thread](#lessons-thread-by-thread), one row for each of the project's 59 threads.
 
 Numbers are never reused. New lessons are added at the end of the main list.
@@ -355,13 +355,17 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-56
 
 **Take the database away while somebody is saving, and see whether the program is still there.**
-- *Where it comes from:* DonLoft's lesson 57, taken over on 28 December 2026 (M-172 addendum).
+- *Where it comes from:* DonLoft's lesson 57, taken over on 28 December 2026 (M-172 addenda).
+- *What happened:* our program listened for lost connections on the pool only. While a transaction has a connection, `pg` takes its own listener off it, and Node ends a program when nobody hears an error. So a database restart, or a transaction left idle for 60 seconds, ended the whole API or worker. Docker started it again, but the other requests of that moment were lost. We saw it on PostgreSQL 16, between two steps and during one. After the repair the program went on answering.
+- *What remains:* when the connection is lost at the very moment of saving, nobody can say whether it was saved. The repeat number on a request is the answer to that.
 - *Do this:* with node-postgres, listen for `error` on the pool **and** on every connection you check out, and throw a broken one away. Then end one connection by hand (`pg_terminate_backend`) in the middle of a transaction, on a practice database.
 
 ### L-57
 
 **Make a restore fail with invented people, and search every log for one of them.**
-- *Where it comes from:* AccessLobby's warning of 27 December 2026, DonLoft's lesson 58 and the Delivery Engine's 99, taken over the next day (M-172 addendum).
+- *Where it comes from:* AccessLobby's warning of 27 December 2026, DonLoft's lesson 58 and the Delivery Engine's 99, taken over the next day (M-172 addenda).
+- *What happened:* PostgreSQL repeats a refused row, and our two restore scripts passed that on, although one of them promised to print counts only. In four trials with invented people (a double row and a wrong type, each as an ordinary backup and as inserts), a person came on the screen in three, and into the database server's own log in three. A failed migration printed the row as well. For errors about a value that does not fit (class 22), leaving out the details is not enough: the message itself quotes the value.
+- *The repair:* the restore lets through only the start of the first error line, and runs with `PGOPTIONS='-c log_min_messages=fatal'`. Our first two filters trusted later lines too. Reviewers fooled both with a line break inside a row.
 - *Do this:* let the kind of failure and the table through, never what comes after. A row can hold a line break and imitate a later line, so trust only the start of the first error line. In a Node program look at three places of a database error: `detail`, `where` and the message itself.
 
 ### L-58
@@ -369,6 +373,30 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **A choice box is as wide as its longest option.**
 - *What happened:* on phones the delivery step was wider than the screen, and the pay button was cut off, because one option had a long name. Reported by the thread that prepares the release: it was found in Safari's engine, and no Chromium test had shown it. Repaired in release 8.
 - *Do this:* give every `select` a largest width of its box, try it with the longest real option, and look at the page in a second browser engine.
+
+### L-59
+
+**Look at your pages with scripts switched off, the way they arrive from the network in front of them.**
+- *What happened:* Cloudflare hides email addresses from collectors. It rewrites each one in the page and sends a script that puts it back. The CETECH shop found links there that led nowhere. On 29 December 2026 we looked at matlao.com: with scripts our addresses are right, but without them Help and the privacy notice say "[email protected]". Whoever reads only the page as it arrives, such as a program that checks our policies, finds no email address (TD-85).
+- *Do this:* after a release fetch your public pages without a browser and search them for `/cdn-cgi/l/email-protection`. No test on your own computer can show it.
+
+### L-60
+
+**Before you move to new servers, list what the old one did without being asked.**
+- *What happened:* matlao.com moved to its own servers on 29 December 2026 in about three minutes without saving, and every table was equal afterwards. Three quiet jobs nearly stayed behind. The old server sent http visitors on to https; the new one keeps that door closed, so for a few minutes old http links ended in an error. The bucket's rule that removes old backups covers one folder, and the first backups went to another, where they would have stayed for ever; AccessLobby's team saw it. And two copies of the site with the same keys mean two workers, so the new worker stayed off until the old one had stopped ([PR 374](https://github.com/WB-DevWorld/ContentDomains/pull/374), M-217).
+- *Do this:* write down the redirects, timed jobs, removal rules and background workers of the old server, and say for each who does it on the new one. Rehearse on a copy of the data with the app switched off, or it sends messages to real people.
+
+### L-61
+
+**Asking and confirming must be two buttons, and a held key must not press both.**
+- *What happened:* the button "Cancel booking" turned into its own confirmation. Somebody who held Enter a moment too long asked and answered in one go, and a client would have lost the fee. A helper that gives keyboard users their place back had the same trap: each time it tried to recognise a safe button by what the page showed, the next Enter did something that nobody chose. Four reviews of the helper found that. The held Enter was found when two finished changes were joined (M-213, M-200). Both were repaired before the release.
+- *Do this:* make the confirming button a new one, and put the focus on the question. Give the focus back only to buttons that are marked as safe to press twice. Test by holding Enter.
+
+### L-62
+
+**When two servers keep a connection open, the one that answers must be the last to close it.**
+- *What happened:* a request ended in an error 500, "read ECONNRESET". The web server keeps idle connections to the API without a limit, and the API closed them after about 6 seconds. When the API was busy at that moment, it closed a connection on which a request already waited. A first repair of 30 seconds only moved the moment. That this was also the cause in the failed test is likely, not proved (M-199).
+- *Do this:* let the answering side keep idle connections much longer than the asking side does, and close them at once when it is told to stop. Don't repeat failed requests by themselves; something could be done twice.
 
 ## Lessons thread by thread
 

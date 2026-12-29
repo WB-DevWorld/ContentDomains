@@ -2966,3 +2966,13 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **The new servers may start on a later commit than the old one.** The backup of the old database is put in and the release then runs the newer migrations. The old server is not released first, so it stays as it is as the way back.
 - **After an independent review of the move:** the database refuses connections without encryption; database passwords are no longer in the list of running programs; `MATLAO_WORKERS` keeps the new worker off while the old one runs, because both have the same keys; stopping the old site also switches off its restart, and the way back first stops the new one.
 - **A second review:** the new worker starts only after the checks that need none, because from then on the simple way back is closed; the rehearsal changes a copy of the database and starts no app on it, because the app would send alerts to real people.
+
+### M-172 addendum · 29 December 2026 · What was repaired for lost connections and failed restores
+
+**Authority:** completes the addendum of 28 December "Lost connections and failed restores are handled more safely", which was kept short until matlao.com had the repair. It has it since 29 December, 18:56 UTC (`753f9af`). No new rule.
+
+- **Lost connection.** `pg` takes its own listener off a connection that a transaction uses, so losing one ended the whole API or worker. `database.ts` now listens on it and throws it away. A save that was being confirmed at that moment may or may not have been kept; the repeat number of a request settles it.
+- **Failed restore.** PostgreSQL repeats the refused row, and `recover.sh` and `restore-check.sh` passed it on. Now only the start of the first `pg_restore: error:` line passes, and the restore runs with `log_min_messages=fatal`.
+- **Failed migration.** `migrate.ts` leaves out the fields `detail` and `where`. For errors of class 22 it prints words of its own with the code, because their message quotes the value.
+- **Evidence.** PostgreSQL 16 with invented data, before and after; the tests `database` and `operations`; the recovery rehearsal. **Not tried:** a restart of staging's database while people use it, a failed restore on a real server.
+- The reasons and what others can do are in [L-56](../retrospective/LESSONS_LEARNED.md#l-56) and [L-57](../retrospective/LESSONS_LEARNED.md#l-57).

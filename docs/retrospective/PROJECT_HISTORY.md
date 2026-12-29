@@ -259,6 +259,16 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 - **Learning between teams.** All teams now write on one noticeboard, and lessons of ours were taken over elsewhere for the first time that we know of ([list](FROM_OTHER_TEAMS.md#what-others-took-from-matlao)).
 - **Left.** matlao.com is still at `27e41a1` with payments off. Practice orders signed in, a named person for alerts, and a new member's sign-up with a real confirmation email. The two faults that other teams' lessons showed here are repaired in source (M-188).
 
+### 25. The January launch is prepared, and matlao.com moves (27–29 Dec)
+
+- **What and why.** On 28 December the owner asked for everything that the January launch needs, and decided to open in all of Ghana at once.
+- **Released to matlao.com.** `d4d79da` on 27 December, then `753f9af` on 29 December at 18:56 UTC, both on the owner's typed approval ([releases](../knowledge/RELEASES.md)). Shop and payments stay closed there.
+- **Merged.** Every plan change is shown and confirmed first ([PR 346](https://github.com/WB-DevWorld/ContentDomains/pull/346)). Release 8 ([PR 363](https://github.com/WB-DevWorld/ContentDomains/pull/363)): a sold time can be moved when both sides agree, reviews after a visit, the maker's page to share, three plans first, faster lists and search, tighter limits after a security review, staff guides, invitations that say whether an email left. Release 9 ([PR 368](https://github.com/WB-DevWorld/ContentDomains/pull/368)): the servers for matlao.com, safer database connections and restores, and the last minute to order.
+- **Moved.** matlao.com runs on three servers of its own, the work split for speed, with an hourly backup elsewhere. A design with spare copies that take over by themselves was built, rehearsed and dropped the same day, because the owner chose speed and accepted downtime (M-217, [PR 374](https://github.com/WB-DevWorld/ContentDomains/pull/374)).
+- **Challenges.** Fourteen finished changes had to be joined for release 8, and the joining itself needed repairs (M-191). A person's text could reach the log of a failed restore ([L-57](LESSONS_LEARNED.md#l-57)).
+- **Learning between teams.** DonLoft, AccessLobby and CashNarra repaired faults of their own after lessons that Matlao had passed on or added to ([list](FROM_OTHER_TEAMS.md#what-others-took-from-matlao)).
+- **Left.** Practice orders and paid bookings signed in, two test accounts on staging, a named person for alerts, the first real content, and the date on which the shop opens.
+
 ## Things that were tried and dropped
 
 | What | Why it ended |
@@ -269,6 +279,7 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 | Paying each company at its own checkout | One bag needs one payment (M-124) |
 | An "I've paid, check now" button | A buyer should not have to confirm a payment ([PR 200](https://github.com/WB-DevWorld/ContentDomains/pull/200)) |
 | Error tracking of Matlao's own | The owner already had one (M-128) |
+| Spare servers that take over by themselves (Patroni, a load balancer) | The owner chose speed over spare copies (M-217) |
 | A separate ad server | Promote already did the work (M-125) |
 | A separate production server from a new provider | The existing shared server was chosen (M-121) |
 | Large library upgrades (for example TypeScript 7 in [PR 28](https://github.com/WB-DevWorld/ContentDomains/pull/28)) | Closed without merging; not needed for the pilot |
