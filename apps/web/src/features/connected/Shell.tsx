@@ -195,13 +195,17 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
       document.removeEventListener("keydown", dismiss);
     };
   }, []);
+  const syncedOn = useRef(pathname);
   useEffect(() => {
+    const addressQuery = () => location.pathname.replace(/\/$/, "") === "/explore" ? (new URL(location.href).searchParams.get("q") ?? "") : "";
     function sync() {
       if (accountMenu.current) accountMenu.current.open = false;
-      setQuery(location.pathname.replace(/\/$/, "") === "/explore" ? (new URL(location.href).searchParams.get("q") ?? "") : "");
+      setQuery(addressQuery());
       setMobileSearch(false);
     }
-    sync();
+    // When the page starts, the menu may already be open and words typed: both worked before the scripts came.
+    if (syncedOn.current === pathname) setQuery(search.current?.value || addressQuery());
+    else { syncedOn.current = pathname; sync(); }
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, [pathname]);
