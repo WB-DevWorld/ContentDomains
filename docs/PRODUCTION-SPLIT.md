@@ -235,5 +235,5 @@ While the API starts again in a release, some requests fail for a few seconds.
 
 - Everything under "Not tried".
 - The old server: its database, its way back and the proxy file that lets only Cloudflare in stay until 12 January 2027. Removing them needs the owner's written yes that names them.
-- A schedule for the second copy of members' files ([media-copy.sh](../scripts/media-copy.sh)): the present server makes it, these do not yet.
+- A schedule for the second copy of members' files ([media-copy.sh](../scripts/media-copy.sh)): it was never switched on, here or on the old server (TD-70).
 - Alerts for a server that is down, through the owner's monitoring (TD-80).

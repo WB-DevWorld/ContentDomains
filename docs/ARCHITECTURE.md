@@ -9,7 +9,7 @@ One application, in one repository, with one database. The web app shows pages. 
 ```mermaid
 flowchart TB
   phone([Browser or installed app])
-  subgraph server["One server, one Compose project per environment"]
+  subgraph server["One server on staging; three for matlao.com"]
     web["web<br/>Next.js 16, React 19"]
     api["api<br/>NestJS 12"]
     worker["worker<br/>same code as the API"]

@@ -134,13 +134,16 @@ What to do **on one server**; for matlao.com as it is today, see [its split serv
 
 `recover.sh` puts everything on one server. matlao.com has three ([own servers](../PRODUCTION-SPLIT.md)), so there the same is done by hand, in this order. INFERRED from the move of 29 December 2026, which put a backup back the same way; **the whole of it was never practised.** It needs the owner's yes.
 
-1. Note the name of the newest good backup and keep a second copy. It is encrypted in the bucket's folder `daily`, and unencrypted on the workers server in `/opt/matlao-prod/backups` (every hour of two days, then one a day up to 14 days). Check it with its `.sha256`. An encrypted one is opened with `gpg --batch --pinentry-mode loopback --passphrase-file /etc/matlao/backup-passphrase --decrypt --output <name>.dump <name>.dump.gpg`.
+1. Note the name of the newest good backup and keep a second copy. It is encrypted in the bucket's folder `daily`, and unencrypted on the workers server in `/opt/matlao-prod/backups` (every hour of two days, then the first of each six hours, up to 14 days). Check it with its `.sha256` before moving or opening it. An encrypted one is opened with `gpg --batch --pinentry-mode loopback --passphrase-file /etc/matlao/backup-passphrase --decrypt --output <name>.dump <name>.dump.gpg`. The servers cannot sign in to each other: copy the opened file to the database server with `scp` through the operator's computer, readable only by root, and compare its `sha256sum` there. It holds members' data, so delete it on the computer at once.
 2. **Nothing may use the database meanwhile.** In Dokploy switch both backup schedules off, set `MATLAO_WORKERS=0` and deploy workers. On the app server remove the running app, because it would find the new database by itself and open the site too early:
 
    ```bash
    for s in api web; do docker rm -f $(docker ps -aq --filter label=com.docker.compose.service=$s); done
    ```
-3. Make a lost server again with the **same private address** (sections 1 to 3 of the operator page). On a new database server deploy the part database, which makes an empty one.
+3. Make a lost server again with the **same private address** (sections 1 to 3 of the operator page). Then make the folders and settings that the later steps need, in this order and only for what is new:
+   - **Database server:** deploy the part database, which makes an empty one.
+   - **Workers server:** put the passphrase file there, and deploy workers with `MATLAO_WORKERS=0`.
+   - **App server:** deploy app once **while the new database is still empty**, then remove its containers again with the lines of step 2. Cloudflare must not point to this server yet.
 4. On the database server put the backup in with step 3 of [section 5](../PRODUCTION-SPLIT.md#5-move-matlaocom-owner-yes-in-typed-words). A database that is still there but damaged becomes `matlao_empty` in those lines: use another name for it, and keep it until the owner says it may go.
 5. If the file bucket is lost too, bring the files back first, as in step 4 of the list above.
 6. On the app server, bring the database up to the release and set its rights:
@@ -150,8 +153,8 @@ What to do **on one server**; for matlao.com as it is today, see [its split serv
    docker compose --env-file ops/split/base.env --env-file ops/.env run --rm migrate
    ```
 7. Take away again what was removed after the backup, with the commands [below](#after-any-restore-what-was-removed-stays-removed).
-8. Compare the counts, run the schedule "Matlao backup" once by hand, and deploy app. That opens the site.
-9. Look for payments made after the backup at Medusa and Paystack, and for uploads with no record. Then set `MATLAO_WORKERS=1`, deploy workers, and switch both schedules on.
+8. Compare the counts, run the schedule "Matlao backup" once by hand, and deploy app. If the app server is new, point matlao.com and www to it in Cloudflare. That opens the site. Delete the opened backup on the database server, and wherever else it was opened.
+9. If the app or workers server is new, give its new outgoing address privately to the CETECH Medusa team. Look for payments made after the backup at Medusa and Paystack, and for uploads with no record. Then set `MATLAO_WORKERS=1`, deploy workers, and switch both schedules on.
 
 ### After any restore: what was removed stays removed
 
