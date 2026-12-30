@@ -73,7 +73,9 @@ function BottomBar({ items, isActive, pathname, viewer, staff, shop }: { shop: b
   const [open, setOpen] = useState(false);
   const bar = useRef<HTMLElement>(null);
   const more = useRef<HTMLButtonElement>(null);
-  useEffect(() => { setOpen(false); }, [pathname]);
+  // Closes on the way to another page only: when the page starts, More may just have been pressed.
+  const shownOn = useRef(pathname);
+  useEffect(() => { if (shownOn.current !== pathname) { shownOn.current = pathname; setOpen(false); } }, [pathname]);
   useEffect(() => {
     if (!open) return;
     const away = (event: PointerEvent) => { if (bar.current && !bar.current.contains(event.target as Node)) setOpen(false); };

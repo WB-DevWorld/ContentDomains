@@ -51,3 +51,26 @@ test('every menu is one column on a phone, a tablet and a laptop, and its last i
     await expectOneColumn(panel, panel.getByRole('link').last(), `staff pages at ${width}`);
   }
 });
+
+// The menu closed itself when the page started, also when somebody had pressed More a moment before.
+test('More stays open when it is pressed in the moment the page starts', async ({ page }) => {
+  await page.addInitScript(() => {
+    // The page stops noting early presses in the moment its own buttons begin to work (EarlyPresses.tsx).
+    const stop = document.removeEventListener.bind(document);
+    let pressed = false;
+    document.removeEventListener = (...given: Parameters<typeof stop>) => {
+      stop(...given);
+      if (pressed || given[0] !== 'click') return;
+      pressed = true;
+      queueMicrotask(() => {
+        document.querySelector<HTMLButtonElement>('[aria-controls="ct-bottom-sheet"]')!.click();
+        document.documentElement.dataset.pressed = 'yes';
+      });
+    };
+  });
+  await page.goto('/');
+  await expect(page.locator('html[data-pressed="yes"]')).toBeAttached();
+  await expect(page.getByLabel('Account menu, browsing as guest')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('link', { name: 'Help and contact' }).last()).toBeVisible();
+});
