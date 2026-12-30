@@ -249,6 +249,8 @@
 /* On a phone the column of names took a third of the screen (EA-263). Its cells keep their place in the table for
    screen readers, with no width; the names stand above the values. Two products fit whole; of three or four the next one shows. */
 @media (max-width: 760px) {
+  /* Room for the focus ring at the edges, which the scrolling box would cut off. */
+  .shp-compare { margin-inline: calc(-1 * var(--space-1)); padding-inline: var(--space-1); }
   .shp-compare table { table-layout: fixed; width: 100%; min-width: calc(var(--products) * 8rem); max-width: calc(var(--products) * 240px); }
   .shp-compare :is(th, td) { min-width: 0; padding-inline: 0 var(--space-3); }
   .shp-compare .shp-nophoto > span { font-size: var(--text-md); }
