@@ -228,7 +228,7 @@ While the API starts again in a release, some requests fail for a few seconds.
 | Dokploy or its server is away | matlao.com goes on. **No backup is made** and no release is possible: the alert comes after two and a half hours |
 | A release is refused | Read the end of its log in Dokploy. The version before is still running |
 | The database server is lost | Follow [rebuilding the split servers](knowledge/INCIDENT_AND_RECOVERY.md#rebuilding-matlaocom-on-its-split-servers) with the newest hourly backup. **Everything saved since that backup is gone, up to an hour, confirmed orders and payments too.** The owner accepted this on 28 December. |
-| The app or workers server is lost | A new one with the same private address, steps 2 and 3, then a release. The settings are in Dokploy, so its own backup matters; on the workers server are also the passphrase and two days of hourly backups |
+| The app or workers server is lost | The database is good, so **put no backup in**. Follow the short list for that server in [rebuilding the split servers](knowledge/INCIDENT_AND_RECOVERY.md#rebuilding-matlaocom-on-its-split-servers). The settings are in Dokploy, so its own backup matters; on the workers server are also the passphrase and up to 14 days of backups |
 | Pages are slow and the app server's processors are full | A bigger app server, or web and API on two servers. The database and worker need no change |
 
 ## Still to do
