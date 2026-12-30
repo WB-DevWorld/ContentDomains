@@ -3,11 +3,12 @@
 // here. recovery-rehearsal.sh runs the real thing (workflow "Recovery rehearsal").
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { connect } from 'node:net';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync, readdirSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const program = (path, text) => { writeFileSync(path, text); chmodSync(path, 0o755); return path; };
@@ -263,4 +264,32 @@ test('the web server keeps idle connections longer than the proxy in front (M-19
   const runtime = file.slice(file.indexOf(' AS runtime'));
   const kept = Number(/^ENV KEEP_ALIVE_TIMEOUT=(\d+)$/m.exec(runtime)?.[1]);
   assert.ok(kept > 90_000, 'Traefik keeps them for 90 seconds');
+  assert.match(runtime, /COPY [^\n]*ops\/web-connections\.mjs/);
+  assert.match(runtime, /"--import","\.\/ops\/web-connections\.mjs","apps\/web\/server\.js"/);
+});
+
+test('a stop waits for the answer that is under way, not for its connection (M-199)', async () => {
+  // A server that stops the way Next.js does: close, let requests finish, then end.
+  const program = `
+    const http = require('node:http');
+    const server = http.createServer((q, r) => { process.stdout.write('asked '); setTimeout(() => r.end('done'), 700); });
+    server.keepAliveTimeout = 95000;
+    process.on('SIGTERM', () => server.close(() => process.exit(0)));
+    server.listen(0, '127.0.0.1', () => process.stdout.write('port ' + server.address().port + ' '));`;
+  const child = spawn(process.execPath, ['--import', pathToFileURL(join(root, 'ops/web-connections.mjs')).href, '-e', program]);
+  const ended = new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+  let out = ''; let answer = '';
+  const until = async (ready) => { while (!ready()) await new Promise((r) => setTimeout(r, 20)); };
+  child.stdout.on('data', (d) => { out += d; });
+  const guard = setTimeout(() => child.kill('SIGKILL'), 10_000);
+  try {
+    await until(() => /port \d+ /.test(out) || child.exitCode !== null);
+    const socket = connect(Number(/port (\d+)/.exec(out)[1]), '127.0.0.1');
+    socket.on('data', (d) => { answer += d; }); socket.on('error', () => {});
+    socket.write('GET / HTTP/1.1\r\nHost: x\r\n\r\n');
+    await until(() => out.includes('asked') || child.exitCode !== null);
+    child.kill('SIGTERM');
+    assert.equal(await ended, 0, 'it ended by itself, long before the 95 seconds');
+    assert.match(answer, /done/);
+  } finally { clearTimeout(guard); child.kill('SIGKILL'); }
 });
