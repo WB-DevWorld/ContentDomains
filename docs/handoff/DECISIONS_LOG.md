@@ -3025,3 +3025,19 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **One column** in the account menu, the phone's More sheet and the staff list of admin pages, at every width. The staff list was not in the screenshots; it is a dropdown menu too (agent's reading).
 - **Longer menus scroll inside themselves.** On phones the account menu and the staff list now end above the bottom bar, instead of lying over it or behind it (agent's choice).
 - **Kept in one row:** Community rules, Terms and Privacy at the foot of the account menu. They are small print, not menu items (agent's choice).
+
+## M-219 · 30 December 2026 · Members choose how often they confirm it is them before a deletion
+
+**Authority:** the owner asked on 30 December 2026 for a check before every deletion, on for everybody, with a choice of every time, once a day, once a week, once a month or never. A looser choice needs a check first; a stricter one does not. This replaces the 15 minutes of M-045 for deletions.
+
+- **Every time means one check, one deletion.** The check is a sign-in at AccessLobby made only for this. Signing in, or confirming for something else, does not count. A deletion that Matlao refuses gives the check back, because nothing was deleted.
+- **It belongs to the person.** The choice and the time of the last check are stored with the identity, so they count on every device and in every organisation the person acts for. Under every time the single check belongs to the sign-in that made it, so another device cannot use it.
+- **Asked for:** posts, collections, comments, files in the library, reviews of products and saved contacts. Comments, reviews and contacts did not ask before. A test names every address that deletes, so a new one must be put behind the check or explain why not.
+- **Not asked for (agent's reading):** what one press brings back (likes, saves, follows, blocks), unpaid payments and requests that are cancelled, booking times that are turned off, a team seat, and signing out a device, which must never wait. Unfinished posts and a new upload that was never on a post stay free of it (the owner's rule of 26 December, M-186).
+- **No choice makes these easier (agent's reading):** deleting the whole account, and every deletion in a curated account, where the content is Matlao's. Staff pages keep their own rules.
+- **Back to every time** when the person signs out another device, when AccessLobby suspends them, and after a deleted account starts afresh. Matlao does not learn of a password changed in AccessLobby, so that does not reset it.
+- **Nothing is deleted by the sign-in itself** (M-186): the question ends with a button. It is one window for the whole app, so every page asks in the same way.
+- **Considered:** a check that counts for all deletions of one browser tab under every time. Refused, because the owner asked for a new check for each.
+- **Found while testing.** Confirming can make a page read itself again, and a part that asked before is then gone. A deleted comment stayed on the page, and a refusal could be lost. The conversation shown now marks the comment, and the question's own window says when a deletion did not work.
+- **Found by the independent review.** A password entered up to five minutes before the check was asked for could pass as the check, if somebody took the request for a password out of the address. The password must now be entered after the question was asked (five seconds are allowed for clocks that differ).
+- **Evidence and limits.** Tests of the server, the pages and browser journeys with a stand-in AccessLobby. Not tried: the real AccessLobby, a passkey, staging.

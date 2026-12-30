@@ -116,7 +116,7 @@ test('a member keeps at most the limit, reads them a page at a time, and all go 
 });
 
 test('saving and removing need a signed-in request that passes the CSRF check', async () => {
-  const guarded = new (ContentController as any)({ saveContact: assert.fail, removeContact: assert.fail, contacts: assert.fail }, { assertMutation: async () => { throw new ForbiddenException('CSRF'); }, requireAccount: async () => { throw new ForbiddenException('Sign in'); } });
+  const guarded = new (ContentController as any)({ saveContact: assert.fail, removeContact: assert.fail, contacts: assert.fail }, { assertMutation: async () => { throw new ForbiddenException('CSRF'); }, withDeletionCheck: async () => { throw new ForbiddenException('CSRF'); }, requireAccount: async () => { throw new ForbiddenException('Sign in'); } });
   await assert.rejects(guarded.saveContact({}, {}), /CSRF/);
   await assert.rejects(guarded.removeContact({}, randomUUID()), /CSRF/);
   await assert.rejects(guarded.contacts({}, {}), /Sign in/);

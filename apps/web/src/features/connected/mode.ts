@@ -22,6 +22,11 @@ export function passwordCheckPath(returnTo = "/") {
   return "/api/auth/login?reauth=1&returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
 }
 
+/** A sign-in made only to confirm a deletion, or a looser choice about them (M-219). */
+export function deletionCheckPath(returnTo = "/") {
+  return "/api/auth/login?reauth=deletion&returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
+}
+
 /** After a session ran out: ask AccessLobby, without showing any page, whether the person is still signed in (M-051). */
 export function quietReturnPath(returnTo = "/") {
   return "/api/auth/login?quiet=1&returnTo=" + encodeURIComponent(safeReturnTo(returnTo));

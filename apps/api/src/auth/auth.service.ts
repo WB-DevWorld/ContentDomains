@@ -16,6 +16,7 @@ import {
   AccessLobbyClient, NO_NAME, passwordOnly, ProviderRejected, ProviderUnavailable, type OrganizationMembership, type PersonAndReceipt, type SharedOrganizations, type VerifiedLogin,
 } from './accesslobby.client.js';
 import { accessLobbyPage } from '../account-links.js';
+import { checkedUntil, choiceAllows, DELETION_CHECK_REQUIRED, giveBackCheck, isDeletionCheck, lessCareful, resetDeletionCheck, spendCheck, type DeletionCheck } from './deletion-check.js';
 import { holdSuspended, liftSuspension, lockPerson } from './suspension.js';
 import { dutiesOf } from './staff-duties.js';
 import { deviceName } from './device-name.js';
@@ -53,7 +54,7 @@ interface SessionRow {
   staff: boolean;
 }
 interface FlowRow {
-  nonce: string; verifier_ciphertext: string; return_to: string; intent: string; issuer: string; client_id: string; invite_code?: string | null;
+  nonce: string; verifier_ciphertext: string; return_to: string; intent: string; issuer: string; client_id: string; invite_code?: string | null; created_at: Date | string;
 }
 /** A staff sign-in whose last password entry is too old is sent through a password check (M-045). */
 export class PasswordCheckNeeded extends Error {
@@ -134,6 +135,8 @@ const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS ac
  */
 const SIGN_IN_WAIT_SECONDS = 45 * 60;
 const CHECK_WAIT_SECONDS = 10 * 60;
+/** AccessLobby gives whole seconds, and its clock may differ a little from ours. */
+const CHECK_CLOCK_SECONDS = 5;
 // A person's sign-ins ($1) that still work or could quietly come back; mirrors quietReturnPossible.
 const OPEN_SIGN_IN = 'identity_id=$1 AND revoked_at IS NULL AND COALESCE(absolute_expires_at,LEAST(expires_at,receipt_expires_at))>now()';
 
@@ -206,7 +209,7 @@ export class AuthService {
     }
   }
 
-  async start(req: AuthRequest, returnTo: unknown, signup: boolean, reauth = false, silent = false, invite?: unknown): Promise<{ url: string; setCookie: string }> {
+  async start(req: AuthRequest, returnTo: unknown, signup: boolean, reauth: boolean | 'deletion' = false, silent = false, invite?: unknown): Promise<{ url: string; setCookie: string }> {
     const { config, client } = this.provider();
     // A quiet return is only for a browser whose own Matlao session just ran out (M-051).
     if (silent && (signup || reauth || !await this.quietReturnPossible(req))) silent = false;
@@ -218,10 +221,10 @@ export class AuthService {
     const nonce = randomToken();
     const verifier = randomToken(48);
     let url: string;
-    const intent = signup ? 'signup' : reauth ? 'reauth' : silent ? 'silent' : 'login';
+    const intent = signup ? 'signup' : reauth === 'deletion' ? 'deletion' : reauth ? 'reauth' : silent ? 'silent' : 'login';
     const waitSeconds = intent === 'signup' || intent === 'login' ? SIGN_IN_WAIT_SECONDS : CHECK_WAIT_SECONDS;
     const askPassword = !signup && !!cookieValue(req.headers.cookie, signedOutCookieName(config.secureCookies));
-    try { url = await client.authorizationUrl(state, nonce, verifier, signup, reauth && !signup, askPassword, silent && !askPassword); }
+    try { url = await client.authorizationUrl(state, nonce, verifier, signup, !!reauth && !signup, askPassword, silent && !askPassword); }
     catch (e) { this.convertProviderError(e); }
     await this.db.query(
       'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at,invite_code) ' +
@@ -274,7 +277,11 @@ export class AuthService {
     // sign-in is sent through a password check first.
     const enteredAt = login!.authTime === undefined ? null : login!.authTime * 1000;
     const recent = (limitSeconds: number) => enteredAt !== null && enteredAt <= Date.now() + 60000 && Date.now() - enteredAt <= limitSeconds * 1000;
-    if (flow.intent === 'reauth' && !recent(300)) throw new BadRequestException('The password check did not complete');
+    const forDeletion = flow.intent === 'deletion';
+    if ((flow.intent === 'reauth' || forDeletion) && !recent(300)) throw new BadRequestException('The password check did not complete');
+    // A check for a deletion is made after it was asked for (M-219): whoever takes the request for a password
+    // out of the address gets AccessLobby's remembered sign-in back, with the time of an earlier password.
+    if (forDeletion && enteredAt! < time(flow.created_at) - CHECK_CLOCK_SECONDS * 1000) throw new BadRequestException('The password check did not complete');
     const staff = (await this.db.query<{ staff: boolean }>(
       'SELECT EXISTS(SELECT 1 FROM identities i JOIN staff_roles r ON r.identity_id=i.id WHERE i.issuer=$1 AND i.subject=$2) AS staff',
       [config.issuer, login!.subject])).rows[0]?.staff === true;
@@ -285,6 +292,8 @@ export class AuthService {
     const renewable = config.sessionRenewalEnabled && !!login!.refreshToken &&
       Number.isSafeInteger(login!.refreshExpiresAt) && login!.refreshExpiresAt! * 1000 > Date.now();
     const cookieExpiresAt = renewable ? absoluteExpiresAt : expiresAt;
+    // The time the person confirmed it was them, never later than now.
+    const checkedAt = new Date(Math.min(enteredAt ?? 0, Date.now()));
     const sessionToken = randomToken();
     const oldToken = cookieValue(req.headers.cookie, sessionCookieName(config.secureCookies));
     let created = false;
@@ -347,7 +356,16 @@ export class AuthService {
             await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,\'owner\')', [identityId, fresh]);
             await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
               [randomUUID(), identityId, fresh, 'account.fresh_start_after_deletion', fresh, JSON.stringify({ previous: accountId })]);
+            await resetDeletionCheck(tx, identityId);
             accountId = fresh;
+          }
+          if (forDeletion && oldToken) {
+            // M-219: confirming a deletion must not move the person out of the organisation or curated
+            // account it is in. Every request still checks that they may act for it (authenticate).
+            const acting = (await tx.query<{ id: string }>(
+              `SELECT s.active_account_id AS id FROM auth_sessions s JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id
+               WHERE s.identity_id=$1 AND s.token_hash=$2 AND s.revoked_at IS NULL`, [identityId, hash(oldToken)])).rows[0];
+            if (acting) accountId = acting.id;
           }
         } else {
           // A new Matlao member needs a confirmed email address; existing members do not
@@ -387,8 +405,8 @@ export class AuthService {
           'INSERT INTO auth_sessions(id,token_hash,identity_id,active_account_id,issuer,client_id,subject,provider_sid,' +
           'provider_issued_at,receipt_ciphertext,access_token_ciphertext,id_token_ciphertext,receipt_expires_at,expires_at,' +
           'last_verified_at,check_after_seconds,offline_grace_seconds,absolute_expires_at,refresh_token_ciphertext,' +
-          'refresh_expires_at,oidc_nonce,provider_auth_time,renewal_attempted_at,device) ' +
-          'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)',
+          'refresh_expires_at,oidc_nonce,provider_auth_time,renewal_attempted_at,device,deletion_check_at) ' +
+          'VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)',
           [randomUUID(), hash(sessionToken), identityId, accountId, config.issuer, config.clientId, login!.subject, login!.sid,
             new Date(login!.issuedAt * 1000), seal(person!.receipt, config.encryptionKey, 'peer-receipt'),
             seal(login!.accessToken, config.encryptionKey, 'access-token'), seal(login!.idToken, config.encryptionKey, 'id-token'),
@@ -396,7 +414,8 @@ export class AuthService {
             renewable ? absoluteExpiresAt : null, renewable ? seal(login!.refreshToken!, config.encryptionKey, 'refresh-token') : null,
             renewable ? new Date(Math.min(login!.refreshExpiresAt! * 1000, absoluteExpiresAt.getTime())) : null,
             renewable ? flow.nonce : null, login!.authTime ?? null, renewable ? startedAt : null,
-            deviceName(req.headers['user-agent'])]);
+            deviceName(req.headers['user-agent']), forDeletion ? checkedAt : null]);
+        if (forDeletion) await tx.query('UPDATE identities SET deletion_checked_at=$2 WHERE id=$1', [identityId, checkedAt]);
         await tx.query('INSERT INTO audit_events(actor_id,account_id,action) VALUES($1,$2,\'auth.signed_in\')', [identityId, accountId]);
       });
     } catch (e) {
@@ -913,7 +932,7 @@ export class AuthService {
     return this.context(session);
   }
 
-  /** Deleting content and admin plan changes need a recent password entry (M-045). */
+  /** Payout details and staff changes need a recent password entry (M-045). Deletions use withDeletionCheck. */
   async assertRecentPassword(req: AuthRequest): Promise<AccountContext> {
     const actor = await this.assertMutation(req);
     const { session, config } = await this.localSession(req);
@@ -922,6 +941,49 @@ export class AuthService {
       throw new HttpException(REAUTH_REQUIRED, 403);
     }
     return actor;
+  }
+
+  /**
+   * Runs a deletion once the person has confirmed it is them, as often as they chose (M-219): every time unless
+   * they changed it. `always` is for closing the whole account, which no choice makes easier. Nor does one in a
+   * curated account: the choice is the staff member's own, and the content is Matlao's.
+   */
+  async withDeletionCheck<T>(req: AuthRequest, work: (actor: AccountContext) => Promise<T>, always = false): Promise<T> {
+    const actor = await this.assertMutation(req);
+    const { session, config } = await this.localSession(req);
+    const managed = (session as SessionRow & { managed?: boolean }).managed === true;
+    const spent = await spendCheck(this.db, session.id, config.reauthSeconds);
+    if (!spent && (always || managed || !await choiceAllows(this.db, session.identity_id))) throw new HttpException(DELETION_CHECK_REQUIRED, 403);
+    try { return await work(actor); }
+    catch (error) {
+      if (spent) await giveBackCheck(this.db, session.id, spent);
+      throw error;
+    }
+  }
+
+  /** How often this person confirms it is them before a deletion, and until when the last check counts. */
+  async deletionCheck(req: AuthRequest) {
+    const { session } = await this.authenticate(req, false);
+    const row = (await this.db.query<{ deletion_check: DeletionCheck; deletion_checked_at: Date | null }>(
+      'SELECT deletion_check,deletion_checked_at FROM identities WHERE id=$1', [session.identity_id])).rows[0]!;
+    const until = checkedUntil(row.deletion_check, row.deletion_checked_at);
+    return { frequency: row.deletion_check, checkedUntil: until && until.getTime() > Date.now() ? until.toISOString() : null };
+  }
+
+  /** Asking less often needs a check made for it; asking more often does not. */
+  async setDeletionCheck(req: AuthRequest, value: unknown) {
+    const { session, config } = await this.authenticate(req, true);
+    const frequency = value && typeof value === 'object' ? (value as Record<string, unknown>).frequency : undefined;
+    if (!isDeletionCheck(frequency)) throw new BadRequestException('Choose how often from the list.');
+    await this.db.transaction(async tx => {
+      const from = (await tx.query<{ deletion_check: DeletionCheck }>('SELECT deletion_check FROM identities WHERE id=$1 FOR UPDATE', [session.identity_id])).rows[0]!.deletion_check;
+      if (from === frequency) return;
+      if (lessCareful(from, frequency) && !await spendCheck(tx, session.id, config.reauthSeconds)) throw new HttpException(DELETION_CHECK_REQUIRED, 403);
+      await tx.query('UPDATE identities SET deletion_check=$2 WHERE id=$1', [session.identity_id, frequency]);
+      await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+        [randomUUID(), session.identity_id, session.home_account_id, 'auth.deletion_check_set', session.identity_id, JSON.stringify({ from, to: frequency })]);
+    });
+    return this.deletionCheck(req);
   }
 
   async me(req: AuthRequest) {
@@ -983,7 +1045,11 @@ export class AuthService {
       const ended = (await tx.query<{ id: string }>(
         `UPDATE auth_sessions SET revoked_at=now(),refresh_token_ciphertext=NULL,renewal_attempt_id=NULL
          WHERE ${OPEN_SIGN_IN} AND id<>$2 ${all ? '' : 'AND id=$3'} RETURNING id`, all ? [session.identity_id, session.id] : [session.identity_id, session.id, target])).rows.length;
-      if (ended || all) await tx.query('UPDATE identities SET password_needed_after=clock_timestamp() WHERE id=$1', [session.identity_id]);
+      if (ended || all) {
+        await tx.query('UPDATE identities SET password_needed_after=clock_timestamp() WHERE id=$1', [session.identity_id]);
+        // M-219: a lost or unknown device is a reason to ask before every deletion again.
+        await resetDeletionCheck(tx, session.identity_id);
+      }
       if (all) await tx.query('DELETE FROM push_subscriptions WHERE (account_id=$1 OR identity_id=$2) AND endpoint<>$3', [session.home_account_id, session.identity_id, keep]);
       if (ended) await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
         [randomUUID(), session.identity_id, session.home_account_id, 'auth.sign_ins_ended', all ? null : target, JSON.stringify({ ended })]);

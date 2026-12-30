@@ -158,7 +158,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   });
   const service = new AuthService(database as any);
   const anonymous = { headers: {}, socket: { remoteAddress: '127.0.0.1' } };
-  const begin = async (signup = false, reauth = false) => {
+  const begin = async (signup = false, reauth: boolean | 'deletion' = false) => {
     const response = await service.start(anonymous, '/feed?view=following', signup, reauth);
     const url = new URL(response.url);
     const code = randomBytes(12).toString('hex');
@@ -630,6 +630,112 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     const cookie = staff.complete.cookies.find(x => x.startsWith('matlao_session='))!;
     assert.ok(Number(/Max-Age=(\d+)/.exec(cookie)![1]) <= 3600);
     await db.query("DELETE FROM staff_roles WHERE identity_id=$1", [identity]);
+  });
+  await t.test('M-219: a deletion waits for a check, as often as the person chose, on every device', async () => {
+    subject = 'person-deletes'; personId = newId(); mode = 'normal'; passwordAge = 0;
+    await db.query('DELETE FROM auth_login_limits');
+    const cookieOf = (done: { cookies: string[] }) => done.cookies.find(x => x.startsWith('matlao_session='))!.split(';')[0]!;
+    const write = async (cookie: string) => ({ headers: { cookie, origin, 'x-csrf-token': (await service.me({ headers: { cookie } })).csrfToken } });
+    // The browser that is signed in makes the check, so its old session cookie goes along.
+    const confirm = async (cookie: string, kind: true | 'deletion' = 'deletion') => {
+      const flow = await begin(false, kind);
+      return cookieOf(await service.callback({ headers: { cookie: flow.req.headers.cookie + '; ' + cookie } }, flow.query));
+    };
+    const asks = (error: any) => error?.getStatus?.() === 403 && error.getResponse().error === 'deletion_check_required';
+    let deleted = 0;
+    const remove = async (cookie: string, always = false) => service.withDeletionCheck(await write(cookie), async () => ++deleted, always);
+    const set = async (cookie: string, frequency: unknown) => service.setDeletionCheck(await write(cookie), { frequency });
+    const age = (hours: number) => db.query('UPDATE identities SET deletion_checked_at=deletion_checked_at-make_interval(hours => $2) WHERE subject=$1', [subject, hours]);
+
+    // Every time: signing in, or a check for something else, is not a check for a deletion.
+    let phone = cookieOf((await login()).complete);
+    const laptop = cookieOf((await login()).complete);
+    assert.deepEqual(await service.deletionCheck({ headers: { cookie: phone } }), { frequency: 'every_time', checkedUntil: null });
+    await assert.rejects(remove(phone), asks);
+    phone = await confirm(phone, true);
+    await assert.rejects(remove(phone), asks);
+    phone = await confirm(phone);
+    // A password from before the question is an ordinary sign-in, however recent it is.
+    passwordAge = 60;
+    await assert.rejects(confirm(phone), status(400));
+    passwordAge = 0;
+    // One check, one deletion, in the browser that made it; also when two are asked at once.
+    await assert.rejects(remove(laptop), asks);
+    const both = await Promise.allSettled([remove(phone), remove(phone)]);
+    assert.deepEqual(both.map(one => one.status).sort(), ['fulfilled', 'rejected']);
+    assert.equal(deleted, 1);
+    await assert.rejects(remove(phone), asks);
+    // A refused deletion deleted nothing, so its check still counts.
+    phone = await confirm(phone);
+    await assert.rejects(service.withDeletionCheck(await write(phone), async () => { throw new ForbiddenException('In use'); }), /In use/);
+    await remove(phone);
+    // An unused check runs out.
+    phone = await confirm(phone);
+    await db.query("UPDATE auth_sessions SET deletion_check_at=deletion_check_at-interval '16 minutes' WHERE deletion_check_at IS NOT NULL");
+    await assert.rejects(remove(phone), asks);
+
+    // Asking less often needs its own check, which is then used up.
+    for (const frequency of ['day', 'week', 'month', 'never']) await assert.rejects(set(phone, frequency), asks);
+    await assert.rejects(set(phone, 'yearly'), status(400));
+    for (const [frequency, hours] of [['day', 24], ['week', 168], ['month', 720]] as const) {
+      phone = await confirm(phone);
+      const now = await set(phone, frequency);
+      assert.equal(now.frequency, frequency);
+      assert.ok(Math.abs(new Date(now.checkedUntil!).getTime() - Date.now() - hours * 3_600_000) < 60_000);
+      await assert.rejects(set(phone, 'never'), asks);
+      await remove(phone);
+      await remove(phone);
+      // The same on the other device, until the time is over.
+      await remove(laptop);
+      await age(hours - 1);
+      await remove(laptop);
+      await age(1);
+      await assert.rejects(remove(laptop), asks);
+      assert.equal((await service.deletionCheck({ headers: { cookie: laptop } })).checkedUntil, null);
+      phone = await confirm(phone);
+      await remove(laptop);
+      // Closing the account asks whatever was chosen. The check just made is used for it.
+      await assert.rejects(remove(laptop, true), asks);
+      await remove(phone, true);
+      await assert.rejects(remove(phone, true), asks);
+    }
+    phone = await confirm(phone);
+    await set(phone, 'never');
+    await age(10_000);
+    await remove(laptop);
+    await assert.rejects(remove(laptop, true), asks);
+    // Never still needs the sign-in and this page's own token.
+    await assert.rejects(service.withDeletionCheck({ headers: { cookie: laptop, origin } }, async () => ++deleted), status(403));
+    // Asking more often needs nothing.
+    assert.equal((await set(laptop, 'month')).frequency, 'month');
+    await set(laptop, 'every_time');
+    await assert.rejects(remove(phone), asks);
+
+    // Ending a sign-in elsewhere may mean a lost device: every deletion asks again.
+    phone = await confirm(phone);
+    await set(phone, 'never');
+    await service.endSignIns(await write(phone), 'others');
+    assert.deepEqual(await service.deletionCheck({ headers: { cookie: phone } }), { frequency: 'every_time', checkedUntil: null });
+
+    // A check leaves the person in the account they act for; there a curated account always asks.
+    const me = await service.me({ headers: { cookie: phone } });
+    const curated = newId();
+    await db.query("INSERT INTO accounts(id,kind,display_name,plan,managed) VALUES($1,'personal','Curated','Free',true)", [curated]);
+    await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [me.user.id]);
+    phone = await confirm(phone);
+    await set(phone, 'never');
+    await service.switchAccount(await write(phone), { accountId: curated });
+    await assert.rejects(remove(phone), asks);
+    phone = await confirm(phone);
+    assert.equal((await service.me({ headers: { cookie: phone } })).account.id, curated);
+    await remove(phone);
+    await assert.rejects(remove(phone), asks);
+    // Any other sign-in opens the person's own account, as before.
+    assert.equal((await service.me({ headers: { cookie: await confirm(phone, true) } })).account.id, me.account.id);
+    await db.query("DELETE FROM staff_roles WHERE identity_id=$1", [me.user.id]);
+    const trail = (await db.query<{ metadata: any }>("SELECT metadata FROM audit_events WHERE action='auth.deletion_check_set' AND actor_id=$1 ORDER BY created_at LIMIT 1", [me.user.id])).rows[0]!;
+    assert.deepEqual(trail.metadata, { from: 'every_time', to: 'day' });
+    await db.query('DELETE FROM auth_login_limits');
   });
   await t.test('M-064: after a completed account deletion, the next sign-in starts a fresh Matlao profile', async () => {
     subject = 'person-d';
@@ -1128,7 +1234,7 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       assert.deepEqual(await names(here), [['Edge on Windows', true]]);
       assert.deepEqual((await db.query<{ endpoint: string }>('SELECT endpoint FROM push_subscriptions ORDER BY endpoint')).rows.map(row => row.endpoint), ['https://push.test/here', 'https://push.test/stranger', 'https://push.test/team-person-other']);
       await service.me(stranger);
-      assert.deepEqual((await db.query<{ metadata: unknown }>("SELECT metadata FROM audit_events WHERE action='auth.sign_ins_ended' ORDER BY created_at")).rows.map(row => row.metadata), [{ ended: 1 }, { ended: 1 }]);
+      assert.deepEqual((await db.query<{ metadata: unknown }>("SELECT metadata FROM audit_events WHERE action='auth.sign_ins_ended' AND actor_id=$1 ORDER BY created_at", [person])).rows.map(row => row.metadata), [{ ended: 1 }, { ended: 1 }]);
     } finally { subject = savedSubject; personId = savedPerson; }
   });
   await t.test('an organisation has its plan’s team seats, and an owner frees one (M-146)', async () => {

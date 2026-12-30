@@ -150,6 +150,7 @@ Class prefixes in use: `mn-` masthead/navigation, `sf-` feed and stream, `shp-` 
 | Admin tab bar `.ct-admin-nav` | Label "Admin", links | | Current underline | Sticky under the masthead. |
 | Table `.ct-admin-table` in `.ct-admin-table-wrap` | Header row on `--color-bg-subtle`, uppercase xs headings | | Row hover optional | `th scope="col"`, horizontal scroll inside the wrapper, never the page. |
 | Dialog | Native `<dialog>`, title, close, body, actions | `.ma-dialog` (social, v10), `.ct-dialog` (connected forms) | Open, busy (Escape blocked while sending) | Converge on one dialog style (W4). Focus returns to the opener. |
+| Question before a deletion `IdentityCheck.tsx` (M-219) | `.ct-dialog`: question, one line, one button, a way out, a tip | Every deletion; the shell shows it by itself when the API answers `deletion_check_required`, so a page writes nothing | Asked, window open, signed in again, other account, busy, error | Never delete from the sign-in itself: the person presses once more. Focus starts on the title and returns to the button that was pressed. |
 | Menu | `<details>` + panel | Account menu | Open, closed | Close on outside click, focus out and Escape. |
 | Tabs | Text buttons with underline | Feed tabs, Activity tabs, post Comments/Services | Current | Use real tab semantics when panels swap in place. |
 | Chips `.sf-topic-rail button`, `.md-family-filters button` | Label | Filter, removable selected chip | Pressed (`aria-pressed`) | Only show a filter that filters. |

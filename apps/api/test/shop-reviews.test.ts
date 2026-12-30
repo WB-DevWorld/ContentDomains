@@ -113,7 +113,8 @@ test('a deactivated writer’s review is hidden, a deleted one’s is gone, and 
   await assert.rejects(reviews.remove(kofi as any, 'woo-1'), /can’t be deleted now/);
   await order(ama, 'woo-2', 'collected');
   await reviews.write(ama as any, 'woo-2', text);
-  assert.deepEqual([(await reviews.remove(ama as any, 'woo-2')).items.length, (await reviews.list('woo-2', ama.accountId)).mayReview], [0, true]);
+  await reviews.remove(ama as any, 'woo-2');
+  assert.deepEqual([(await reviews.list('woo-2', ama.accountId)).items.length, (await reviews.list('woo-2', ama.accountId)).mayReview], [0, true]);
   const gone = actor('Leaving');
   await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [gone.accountId, gone.displayName]);
   await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [gone.identityId, 'https://shop.example.test', gone.identityId, gone.accountId, gone.displayName]);
