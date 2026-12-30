@@ -27,11 +27,14 @@ export function calm(text: string, names: string[] = []): string {
 
 const NOT_A_FIRST_NAME = /^(the|a|an|mr|mrs|ms|miss|dr|prof|rev|madam|madame|sir|auntie|aunty|uncle|sister|sis|brother|bro|maame|mama|king|queen)\.?$/i;
 
+/** Words of a business name: "Crown Studio" and "Beauty by Esi" stay whole, also on a personal account. */
+const BUSINESS = /\b(studios?|salon|beauty|hair|braids|barbers?|barbering|academy|school|shop|store|spa|nails|fashion|photography|photos|foods?|kitchen|catering|repairs?|services?|ventures|enterprise|company|ltd|events?|by|and)\b|&/i;
+
 /** What to call them in a sentence: the first name of a person, the whole name of a business. */
 export function callName(owner: OfferingOwner): string {
   const name = owner.displayName.trim();
   const first = name.split(/\s+/u)[0] ?? "";
-  return owner.organization || first.length < 3 || NOT_A_FIRST_NAME.test(first) ? name : first;
+  return owner.organization || BUSINESS.test(name) || first.length < 3 || NOT_A_FIRST_NAME.test(first) ? name : first;
 }
 
 type Spoken = Pick<OfferingSummary, "kind" | "name" | "owner" | "price" | "bookable">;

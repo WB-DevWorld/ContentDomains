@@ -11,5 +11,5 @@ export function OfferSheetBody({ post, summary, offering, gone, issue, retry, li
 }) {
   if (gone) return <p className="ct-info" role="status">{summary.owner.displayName} no longer offers this here.</p>;
   if (!offering) return issue ? <Problem message={issue} retry={retry} /> : <p className="ct-field-note" role="status">Opening…</p>;
-  return <OfferStory offering={offering} postId={post.id} attachmentId={attachmentId} linkKey={linkKey} returnTo={postPath(post.id, linkKey) + "#services"} booking={booking} bookable={summary.bookable} inSheet />;
+  return <OfferStory offering={offering} postId={post.id} attachmentId={attachmentId} linkKey={linkKey} returnTo={postPath(post.id, linkKey) + (summary.kind === "service" && !attachmentId ? "#ask" : "#services")} booking={booking} bookable={summary.bookable} inSheet />;
 }

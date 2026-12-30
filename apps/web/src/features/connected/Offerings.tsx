@@ -146,7 +146,7 @@ function Story({ offering, postId, attachmentId, returnTo, linkKey, hideOwner, b
     <div className={"ct-offer-actions" + (takes ? " has-booking" : "")}>
       {mine ? <Link className="ac-button" href="/listings/">Edit your {offering.kind}</Link> : <>
         <BookButton offering={offering} linkKey={makerKey} plain known={bookable} />
-        <EnquiryButton offering={offering} postId={postId} returnTo={returnTo} />
+        <EnquiryButton offering={offering} postId={postId} returnTo={returnTo} asking={inSheet && !attachmentId && location.hash === "#ask"} />
         {(fees || !session) && <small className="ct-offer-note">{fees ? bookingNote(fees, offering.price) + " " : ""}{!session && "You’ll sign in first."}</small>}
       </>}
     </div>
@@ -158,10 +158,10 @@ function initialsOf(name: string) {
 }
 
 /** Asking opens a short message in place, never a popup (v10), with words that can be sent as they are (M-220). */
-export function EnquiryButton({ offering, postId, returnTo }: { offering: Offering; postId?: string; returnTo?: string }) {
+export function EnquiryButton({ offering, postId, returnTo, asking = false }: { offering: Offering; postId?: string; returnTo?: string; /** Back from signing in to ask: the message is open. */ asking?: boolean }) {
   const { session } = useSession();
   const fieldId = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(asking);
   const { trigger: enquire, close: closeEnquiry } = useFocusReturn(setOpen);
   const [message, setMessage] = useState(() => firstWords(offering));
   const [busy, setBusy] = useState(false);
@@ -188,7 +188,7 @@ export function EnquiryButton({ offering, postId, returnTo }: { offering: Offeri
   if (!session.capabilities.enquiries) return <span className="ct-field-note">Messages are temporarily unavailable.</span>;
   if (sent) return <p className="ac-inquire-sent" role="status">Sent to {offering.owner.displayName}. Their reply arrives in Activity. <Link className="ac-text" href={"/activity/?thread=" + encodeURIComponent(sent)}>Open your message</Link></p>;
   return <div className="ac-inquire">
-    {open ? <form onSubmit={event => void send(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) closeEnquiry(); }}>
+    {open ? <form onSubmit={event => void send(event)} onKeyDown={event => { if (event.key !== "Escape") return; event.preventDefault(); /* not the sheet around it */ if (!busy) closeEnquiry(); }}>
       <label htmlFor={fieldId}>Message to {offering.owner.displayName}</label>
       <textarea id={fieldId} autoFocus required rows={3} maxLength={5000} value={message} onChange={event => setMessage(event.target.value)} disabled={busy} />
       <small>Only {offering.owner.displayName} sees this. Their reply arrives in Activity.</small>

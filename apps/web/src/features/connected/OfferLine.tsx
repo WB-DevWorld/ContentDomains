@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import Icon from "@/components/Icon";
 import type { Attachment, MediaItem, Offering, OfferingSummary, Page, Post } from "./contracts";
 import type { BookingPage } from "./bookings-shared";
@@ -31,14 +31,19 @@ export function OfferLine({ post, offering, linkKey, photoIndex = 0, attachment 
   const [open, setOpen] = useState(false);
   const place = "offer:" + post.id + ":" + offering.id;
   const href = postPath(post.id, linkKey) + "#services";
-  // Coming back from Book or a profile: the sheet is open again, over the same post.
+  // The step in the history says whether the sheet is open: also after Book, a profile, Back and Forward.
   // A link to "Ask for this look" (M-173) on a post with a service: asking lives in its sheet now.
-  useEffect(() => { if (history.state?.matlaoSheet === place || (!attachment && location.hash === "#ask")) setOpen(true); }, [place, attachment]);
+  useEffect(() => {
+    if (history.state?.matlaoSheet === place || (!attachment && offering.kind === "service" && location.hash === "#ask")) setOpen(true);
+    const moved = () => setOpen(history.state?.matlaoSheet === place);
+    window.addEventListener("popstate", moved);
+    return () => window.removeEventListener("popstate", moved);
+  }, [place, attachment, offering.kind]);
   function press(event: MouseEvent) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     // The phone's own Back button closes the sheet, as people expect of anything that covers the page.
-    history.pushState({ ...history.state, matlaoSheet: place }, "");
+    if (history.state?.matlaoSheet !== place) history.pushState({ ...history.state, matlaoSheet: place }, "");
     setOpen(true);
     if (!attachment) reportOpened(post.id);
   }
@@ -62,29 +67,25 @@ function OfferSheet({ post, offering, linkKey, attachment, place, fallback, onCl
   const { session } = useSession();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const closed = useRef(onClosed);
-  closed.current = onClosed;
   const read = useResource<Page<Attachment>>(attachment ? null : postAttachmentsPath(post.id, linkKey), session?.account.id ?? "guest");
   const booking = useResource<BookingPage>(offering.kind === "service" ? profileBookingPath(offering.accountId) : null, viewerScope(session));
   const whole: Offering | undefined = attachment?.offering ?? read.data?.items.find(item => item.offering.id === offering.id)?.offering;
   const gone = Boolean(read.data && !whole);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
     if (element && !element.open) element.showModal();
     heading.current?.focus({ preventScroll: true });
-    // Back, and a move forward to another page, both end here. Closing it gives the focus back to the line.
-    const back = () => { if (history.state?.matlaoSheet !== place) { element?.close(); closed.current(); } };
-    window.addEventListener("popstate", back);
-    return () => { window.removeEventListener("popstate", back); element?.close(); };
-  }, [place]);
+    // Closing it before it leaves the page gives the focus back to the line.
+    return () => element?.close();
+  }, []);
   /** Escape, the button and a press beside the sheet: take the step back that opening it added. */
   function close() {
-    dialog.current?.close();
-    if (history.state?.matlaoSheet === place) history.back(); else onClosed();
+    onClosed();
+    if (history.state?.matlaoSheet === place) history.back();
   }
-  const own = (whole?.media ?? (offering.photo ? [offering.photo] : [])).filter(item => item.kind === "image" && item.url);
-  const photos = own.length ? own : fallback?.kind === "image" && fallback.url ? [fallback] : [];
-  return <dialog ref={dialog} className="ct-offer-sheet" aria-labelledby={place} onCancel={event => { event.preventDefault(); close(); }} onClick={event => { if (event.target === dialog.current) close(); }}>
+  const own = (whole?.media ?? []).filter(item => item.kind === "image" && item.url);
+  const photos = own.length ? own : offering.photo ? [offering.photo] : fallback?.kind === "image" && fallback.url ? [fallback] : [];
+  return <dialog ref={dialog} className="ct-offer-sheet" aria-labelledby={place} onCancel={event => { event.preventDefault(); close(); }} onClick={event => { if (event.target === dialog.current && !dialog.current.querySelector("form")) close(); }}>
     <div className="ct-offer-panel">
       <button type="button" className="ct-offer-close" aria-label="Close" onClick={close}><Icon name="x" size={20} /></button>
       <OfferCover offering={offering} photos={photos} headingId={place} headingRef={heading} />

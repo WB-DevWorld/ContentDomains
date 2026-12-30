@@ -21,6 +21,7 @@ test("a person is called by their first name, a business and a title in full", (
   assert.equal(callName({ id: "1", displayName: "Crown Studio", organization: true }), "Crown Studio");
   assert.equal(callName({ id: "1", displayName: "Auntie Muni" }), "Auntie Muni");
   assert.equal(callName({ id: "1", displayName: "D. K. Owusu" }), "D. K. Owusu");
+  for (const name of ["Crown Studio", "Beauty by Esi", "Ama & Daughters"]) assert.equal(callName({ id: "1", displayName: name }), name);
 });
 
 test("the invitation names the step that is really possible", () => {
