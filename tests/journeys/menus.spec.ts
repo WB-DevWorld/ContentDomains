@@ -42,7 +42,7 @@ test('every menu is one column on a phone, a tablet and a laptop, and its last i
       await expectOneColumn(sheet, sheet.getByRole('link', { name: 'Help and contact' }), `More, ${where}`);
     }
   }
-  for (const [width, height] of [[390, 844], [834, 1112]] as const) {
+  for (const [width, height] of [[390, 844], [667, 375], [720, 450], [834, 1112]] as const) {
     await staff.setViewportSize({ width, height });
     await staff.goto('/admin/');
     const all = staff.getByRole('navigation', { name: 'Admin' }).getByRole('button', { name: /^Admin/ });

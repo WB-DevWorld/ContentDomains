@@ -54,8 +54,10 @@
 .ct-admin-top .ct-admin-siblings a:hover { color: var(--plum); }
 .ct-admin-top .ct-admin-siblings a[aria-current="page"] { color: var(--plum); border-bottom-color: var(--plum); font-weight: 680; }
 .ct-admin-panel { width: min(100% - 32px, 1240px); margin: 0 auto; padding: 8px 0 16px; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); max-height: calc(100dvh - var(--mast-height, 64px) - 60px); overflow-y: auto; overscroll-behavior: contain; }
+/* Room for the focus ring, which the scrolling box would cut off at the sides. */
+.ct-admin-top .ct-admin-panel { box-sizing: border-box; width: min(100% - 20px, 1252px); padding-inline: 6px; }
 /* On phones the list ends above the bottom bar, so its last page is not behind it. */
-@media (max-width: 760px) and (min-height: 481px) { .ct-admin-panel { max-height: calc(100dvh - var(--mast-height, 64px) - 124px - env(safe-area-inset-bottom)); } }
+@media (max-width: 760px) { .ct-admin-panel { max-height: calc(100dvh - var(--mast-height, 64px) - 124px - env(safe-area-inset-bottom)); } }
 .ct-admin-panel[hidden] { display: none; }
 .ct-admin-panel > a { grid-column: 1 / -1; justify-self: start; }
 .ct-admin-panel section { display: grid; gap: 1px; align-content: start; }
