@@ -3041,3 +3041,10 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Found while testing.** Confirming can make a page read itself again, and a part that asked before is then gone. A deleted comment stayed on the page, and a refusal could be lost. The conversation shown now marks the comment, and the question's own window says when a deletion did not work.
 - **Found by the independent review.** A password entered up to five minutes before the check was asked for could pass as the check, if somebody took the request for a password out of the address. The password must now be entered after the question was asked (five seconds are allowed for clocks that differ).
 - **Evidence and limits.** Tests of the server, the pages and browser journeys with a stand-in AccessLobby. Not tried: the real AccessLobby, a passkey, staging.
+
+### M-219 addendum · 30 December 2026 · A password entered for another app no longer ends a Matlao session
+
+- **Found by the AccessLobby team** while reading pull request 381 (AccessLobby issue 377). All apps in one browser share one AccessLobby sign-in. A fresh password or passkey for any of them moves its `auth_time`, and Matlao refused the next renewal unless that time was exactly the old one. The member was signed out for no reason. The rule is older than M-219, but M-219 makes it more likely: a member can enter the password for a deletion and not come back in time.
+- **Decision.** A renewal accepts the same or a later `auth_time` and still refuses an earlier one, another person, another sign-in or an older token. A session that never had the time still refuses one.
+- **The session keeps its own time.** The later one is not stored, so a password entered for another app gives no staff powers and is not a deletion check.
+- **Evidence.** A test for the later time and one for an earlier time. Not tried with the real AccessLobby; the staging check is one renewal after a fresh sign-in to another app in the same browser.

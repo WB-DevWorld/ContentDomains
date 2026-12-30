@@ -76,7 +76,8 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
       if (mode === 'wrong_audience') id.aud = ['matlao-renewal', 'unrelated-client'];
       if (mode === 'wrong_issuer') { id.iss = issuer + '-other'; access.iss = id.iss; }
       if (mode === 'unverified') id.email_verified = false;
-      if (mode === 'wrong_auth_time') id.auth_time = seconds;
+      if (mode === 'wrong_auth_time') id.auth_time = flow.authTime - 1;
+      if (mode === 'later_auth_time') id.auth_time = seconds;
     }
     const sign = (payload: Record<string, any>) => new SignJWT(payload).setProtectedHeader({ alg: 'RS256', kid: jwk.kid }).sign(keys.privateKey);
     const id_token = await sign(id);
@@ -290,6 +291,18 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
       assert.equal(refreshPosts - before, 1);
     }
     assert.equal(replayPosts, 0);
+  });
+
+  await t.test('M-219: a password entered for another app does not end the session, and does not count as one entered here', async () => {
+    const f = await login(); due(f); mode = 'later_auth_time';
+    await f.service.me(f.req);
+    const kept = await row(f.req);
+    assert.equal(kept.revoked_at, null);
+    assert.equal(kept.credential_generation, 1);
+    assert.equal(Number(kept.provider_auth_time), Number(f.original.provider_auth_time));
+    assert.ok(Number(kept.provider_auth_time) < Math.floor(now / 1000), 'the later time is not stored');
+    assert.equal(kept.deletion_check_at, null);
+    mode = 'normal';
   });
 
   await t.test('an inactive or expired old receipt cannot acquire a new receipt via refresh', async () => {

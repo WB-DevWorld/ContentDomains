@@ -248,7 +248,8 @@ export class AccessLobbyClient {
         (id.email_verified !== undefined && typeof id.email_verified !== 'boolean') ||
         (id.auth_time !== undefined && (!integer(id.auth_time) || id.auth_time > id.iat)) ||
         (binding && (id.sub !== binding.subject || id.sid !== binding.sid || id.iat < binding.issuedAt ||
-          (id.auth_time !== undefined && id.auth_time !== binding.authTime)))) {
+          // A password entered for another app of the same sign-in moves this time forward, never back. The session keeps its own.
+          (id.auth_time !== undefined && (binding.authTime === undefined || id.auth_time < binding.authTime))))) {
       throw new ProviderRejected('Identity claims do not meet the client contract');
     }
     // Everyone sees this name, so an email address is never one. AccessLobby's usernames become
