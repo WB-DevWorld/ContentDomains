@@ -16,6 +16,7 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 | [buy](buy.spec.ts) | A member puts two of a product in the bag, chooses pickup and pays once; staff hand it over and the member's order says so |
 | [seller](seller.spec.ts) | A maker sets hours and a day off and nobody can book outside them; a decline gives the fee back and a client's own cancellation does not; staff decide a no-show; of eight clients pressing at once, one gets the time |
 | [staff](staff.spec.ts) | An old plan request is not approved over what the member paid for since; a price with a comma is refused beside its box |
+| [menus](menus.spec.ts) | The account menu, More and the staff list of admin pages show one link a line on a phone, a tablet and a laptop, and the last one can be pressed |
 | [link](link.spec.ts) | A look inside a collection shared by link opens for the person who has the link |
 | [delete](delete.spec.ts) | A maker deletes a look, then the account, and nothing public is left |
 | [access](access.spec.ts) | Pages of a guest, a member and a maker have no fault that axe can find (WCAG 2.2 A and AA) and fit at 200% and 400% zoom and with 200% text; the keyboard keeps its place after a press, also when the answer is slow, a question opens or a link leads on; tabs and plans answer the arrow keys |

@@ -3008,3 +3008,11 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Failed migration.** `migrate.ts` leaves out the fields `detail` and `where`. For errors of class 22 it prints words of its own with the code, because their message quotes the value.
 - **Evidence.** PostgreSQL 16 with invented data, before and after; the tests `database` and `operations`; the recovery rehearsal. **Not tried:** a restart of staging's database while people use it, a failed restore on a real server.
 - The reasons and what others can do are in [L-56](../retrospective/LESSONS_LEARNED.md#l-56) and [L-57](../retrospective/LESSONS_LEARNED.md#l-57).
+
+### M-154 addendum · 30 December 2026 · menus list one link a line
+
+**Authority:** the owner, 30 December 2026, with phone screenshots of the account menu and the More sheet: "make the slider / popup / dropdown menu single column not double menu on all devices". This replaces the two columns that M-154 gave these menus.
+
+- **One column** in the account menu, the phone's More sheet and the staff list of admin pages, at every width. The staff list was not in the screenshots; it is a dropdown menu too (agent's reading).
+- **Longer menus scroll inside themselves.** On phones the account menu and the staff list now end above the bottom bar, instead of lying over it or behind it (agent's choice).
+- **Kept in one row:** Community rules, Terms and Privacy at the foot of the account menu. They are small print, not menu items (agent's choice).
