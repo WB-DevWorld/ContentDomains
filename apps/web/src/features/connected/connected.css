@@ -774,7 +774,7 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
   .ct-bottom-more.current { color: var(--plum); font-weight: 790; }
   .ct-bottom-sheet {
     position: absolute; z-index: 3; left: 8px; right: 8px; bottom: calc(100% + 8px);
-    max-height: min(76dvh, 620px); overflow-y: auto; overscroll-behavior: contain; padding: 8px;
+    max-height: min(76dvh, 620px, 100dvh - 80px - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; padding: 8px;
     background: #fff; border: 1px solid var(--line); border-radius: 18px;
     box-shadow: 0 18px 40px rgba(32, 35, 34, 0.18);
   }
