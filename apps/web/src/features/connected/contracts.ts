@@ -103,6 +103,8 @@ export type Post = {
   /** Owner only: guards article edits against another tab's change. */
   version?: number;
   ownOfferingKind?: "product" | "service";
+  /** M-220: what the line under the post says about the product or service its author attached. */
+  ownOffering?: OfferingSummary;
   likeCount?: number;
   commentCount?: number;
   liked?: boolean;
@@ -173,11 +175,15 @@ export type Thread = {
 export type Message = { id: string; accountId: string; message: string | null; moderated?: boolean; reported?: boolean; createdAt: string };
 export type Offering = {
   id: string; accountId: string; kind: "product" | "service"; name: string; description: string;
-  status: string; version: number; owner: { id: string; displayName: string }; place: Place;
+  status: string; version: number; owner: OfferingOwner; place: Place;
   serviceAreas: Place[]; media: MediaItem[]; action: "enquiry";
   /** M-081: optional "From" price in minor units (pesewas for GHS) and approximate time. */
   price?: { minor: number; currency: string } | null; durationMinutes?: number | null; /** M-173: the seller goes to the client. */ homeVisits?: boolean;
+  /** Only when somebody has reviewed it. */ reviews?: { count: number; average: number };
 };
+export type OfferingOwner = { id: string; displayName: string; organization?: boolean };
+/** M-220: enough to show an offering before anybody opens it. */
+export type OfferingSummary = Pick<Offering, "id" | "accountId" | "kind" | "name" | "owner" | "price" | "durationMinutes" | "homeVisits" | "reviews"> & { bookable?: boolean; photo?: MediaItem };
 export type Attachment = { id: string; postId: string; kind: "own" | "third_party_service"; pinned: boolean; offering: Offering };
 export type ReviewPost = Post & { version: number };
 export type ReviewQueueData = {

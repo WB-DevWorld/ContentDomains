@@ -1,0 +1,63 @@
+import type { Offering, OfferingOwner, OfferingSummary } from "./contracts";
+
+// M-220: how a product or service speaks inside a post. Pure functions, so the wording can be tested.
+
+const KEEP = new Set(["VIP", "AC", "DIY", "UK", "USA", "CEO", "IT", "PA", "AI"]);
+
+/**
+ * Words typed all in capitals, in sentence case. They read as shouting and take a third more room.
+ * Only what is shown changes; what the seller wrote stays as it is, also in their form.
+ * `names` are words that keep a capital: the seller and the places.
+ */
+export function calm(text: string, names: string[] = []): string {
+  const letters = text.match(/\p{L}/gu)?.length ?? 0;
+  if (letters < 4 || /\p{Ll}/u.test(text)) return text;
+  const proper = new Map(names.flatMap(name => name.split(/\s+/u)).filter(word => /\p{Ll}/u.test(word)).map(word => [word.toLowerCase(), word]));
+  return text.replace(/[\p{L}’']+/gu, (word, at: number) => {
+    const lower = word.toLowerCase();
+    const known = proper.get(lower);
+    if (known) return known;
+    if (lower === "i" || /^i[’']/.test(lower)) return "I" + lower.slice(1);
+    // Short words without a vowel are abbreviations: HD, DJ, MC, TV.
+    if (KEEP.has(word) || (word.length > 1 && word.length <= 3 && !/[aeiouy]/.test(lower))) return word;
+    const starts = /(^|[.!?]\s+|\n\s*)$/u.test(text.slice(0, at));
+    return starts ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
+  });
+}
+
+const NOT_A_FIRST_NAME = /^(the|a|an|mr|mrs|ms|miss|dr|prof|rev|madam|madame|sir|auntie|aunty|uncle|sister|sis|brother|bro|maame|mama|king|queen)\.?$/i;
+
+/** What to call them in a sentence: the first name of a person, the whole name of a business. */
+export function callName(owner: OfferingOwner): string {
+  const name = owner.displayName.trim();
+  const first = name.split(/\s+/u)[0] ?? "";
+  return owner.organization || first.length < 3 || NOT_A_FIRST_NAME.test(first) ? name : first;
+}
+
+type Spoken = Pick<OfferingSummary, "kind" | "name" | "owner" | "price" | "bookable">;
+
+/** The invitation, in the words of the next step that is really possible. */
+export function invitation(offering: Spoken, mine = false): string {
+  if (mine) return offering.kind === "service" ? "Your service" : "Your product";
+  const who = callName(offering.owner);
+  if (offering.kind === "product") return "Ask " + who + " to buy";
+  if (offering.bookable) return "Book with " + who;
+  return offering.price ? "Ask " + who : "Ask " + who + " for a price";
+}
+
+/** A first message people can send as it is, or change (as M-173 does for a look). */
+export function firstWords(offering: Spoken): string {
+  const next = offering.kind === "product" ? "Is it available?" : offering.price ? "When are you free?" : "How much is it, and when are you free?";
+  return `Hi ${callName(offering.owner)}, I’m interested in ${calm(offering.name)}. ${next}`;
+}
+
+/** Where it is offered, each place once. */
+export function offerPlaces(offering: Pick<Offering, "place" | "serviceAreas">): string[] {
+  return [offering.place, ...offering.serviceAreas].filter(Boolean).map(place => place.name).filter((name, index, all) => name && all.indexOf(name) === index);
+}
+
+/** The short form of a whole offering, for lists that have it already. */
+export function summaryOf(offering: Offering, bookable: boolean): OfferingSummary {
+  const { id, accountId, kind, name, owner, price, durationMinutes, homeVisits, reviews } = offering;
+  return { id, accountId, kind, name, owner, price, durationMinutes, homeVisits, reviews, bookable, photo: offering.media.find(item => item.kind === "image" && item.url) };
+}

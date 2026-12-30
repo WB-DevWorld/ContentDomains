@@ -34,7 +34,6 @@
 .sf-collection,
 .sf-clear-maker,
 .sf-browse-people,
-.sf-attached,
 .sf-who,
 .sf-faces,
 .sf-grid-section > div:first-child,
@@ -287,14 +286,11 @@
   color: var(--muted);
   margin: 3px 0;
 }
-.sf-collection,
-.sf-attached {
+.sf-collection {
   gap: 5px;
   font-weight: 595;
 }
-.sf-attached {
-  margin-left: auto;
-}
+
 .sf-collection {
   color: var(--plum);
 }

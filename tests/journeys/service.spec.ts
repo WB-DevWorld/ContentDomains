@@ -1,0 +1,54 @@
+import { db, expect, test, unique } from './fixtures.ts';
+
+// Service: somebody sees a service in the feed, opens it over the post, and books or asks without losing their place (M-220).
+test('a service opens over the feed, Back returns to the same post, and it leads to booking and asking', async ({ open, page, maker }) => {
+  await db.query("INSERT INTO booking_schedules(account_id,time_zone,days,finish_by_close,closed_on_holidays) VALUES($1,'Africa/Accra',$2::jsonb,true,false)",
+    [maker.accountId, JSON.stringify(Object.fromEntries(Array.from({ length: 7 }, (_, weekday) => [weekday, { opens: 480, closes: 1080 }])))]);
+
+  // A guest, in the feed.
+  await page.goto('/');
+  const line = page.getByRole('link', { name: maker.service });
+  await expect(line).toContainText('Book with Efua');
+  await expect(line).toContainText('from GH₵400');
+  await line.scrollIntoViewIfNeeded();
+  const place = await page.evaluate(() => scrollY);
+  await line.click();
+  const sheet = page.getByRole('dialog', { name: maker.service });
+  await expect(sheet.getByRole('link', { name: 'Book', exact: true })).toBeVisible();
+  await expect(sheet.getByText('GH₵40 to book, the rest at your appointment.')).toBeVisible();
+  await expect(sheet.getByRole('group', { name: /^Next free times/ })).toBeVisible();
+
+  // The phone's Back button closes it, and so does Escape. The feed has not moved.
+  await page.goBack();
+  await expect(sheet).toBeHidden();
+  expect(new URL(page.url()).pathname).toBe('/');
+  expect(Math.abs(await page.evaluate(() => scrollY) - place)).toBeLessThan(5);
+  await line.press('Enter');
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(line).toBeFocused();
+
+  // On to Book, and Back: the service is open again over the same post.
+  await line.click();
+  await sheet.getByRole('link', { name: 'Book', exact: true }).click();
+  await page.waitForURL(/\/book\//);
+  await page.goBack();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('link', { name: 'Book', exact: true })).toBeVisible();
+
+  // A member asks from there, with words that are ready to send.
+  const asking = await open(unique('Adjoa Client'), '/');
+  await asking.getByRole('link', { name: maker.service }).click();
+  const theirs = asking.getByRole('dialog', { name: maker.service });
+  await theirs.getByRole('button', { name: 'Ask Efua' }).click();
+  await expect(theirs.getByRole('textbox')).toHaveValue(/^Hi Efua, I’m interested in Knotless braids/);
+  await theirs.getByRole('button', { name: 'Send' }).click();
+  await expect(theirs.getByRole('status').filter({ hasText: /sent/i })).toBeVisible();
+  await theirs.getByRole('button', { name: 'Close' }).click();
+  await expect(theirs).toBeHidden();
+
+  // The maker sees that it is theirs, and is not asked to book it.
+  const making = await open(maker.name, '/');
+  await expect(making.getByRole('link', { name: maker.service })).toContainText('Your service');
+});

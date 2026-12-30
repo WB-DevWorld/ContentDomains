@@ -1,0 +1,112 @@
+/*
+ * A product or service inside a post (M-220, docs/design/03-DESIGN-SYSTEM.md): one quiet line under the
+ * author's words, and the sheet that opens over the post. The photo and the person speak first; the only
+ * filled button is in the sheet, after somebody asked to see more.
+ */
+.ct-offer-line { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: 60px; margin: var(--space-3) 0 var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--color-bg-accent-soft) 62%, var(--color-bg-surface)); color: var(--color-text-primary); text-align: start; text-decoration: none; transition: background-color var(--duration-fast) var(--ease-standard); }
+.ct-offer-line:has(img) { padding-left: var(--space-2); }
+.ct-offer-line:hover { background: var(--color-bg-accent-soft); }
+.ct-offer-line:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.ct-offer-line > img { flex: none; width: 56px; height: 56px; border-radius: var(--radius-md); object-fit: cover; object-position: center 20%; }
+.ct-offer-line > svg { flex: none; color: var(--color-accent); }
+.ct-offer-words { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.ct-offer-words > strong { display: -webkit-box; overflow: hidden; font-size: var(--text-md); font-weight: var(--weight-semibold); line-height: 1.35; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.ct-offer-words > span { color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.45; }
+.ct-offer-words b { color: var(--color-accent); font-weight: var(--weight-semibold); }
+
+/* The sheet: from the bottom on a phone, beside its photo on a wide screen. */
+html:has(.ct-offer-sheet[open]) { overflow: hidden; }
+.ct-offer-sheet { box-sizing: border-box; width: 100%; max-width: 560px; max-height: 94dvh; margin: auto auto 0; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--color-bg-surface); color: var(--color-text-primary); text-align: start; box-shadow: var(--shadow-overlay); }
+.ct-offer-sheet::backdrop { background: color-mix(in srgb, var(--color-scrim) 55%, transparent); }
+.ct-offer-panel { position: relative; max-height: 94dvh; overflow-y: auto; overscroll-behavior: contain; }
+.ct-offer-close { position: sticky; z-index: 3; top: var(--space-3); display: grid; place-items: center; width: var(--target-min); height: var(--target-min); margin: 0 var(--space-3) calc(-1 * var(--target-min)) auto; padding: 0; border: 0; border-radius: var(--radius-round); background: color-mix(in srgb, var(--color-scrim) 55%, transparent); color: var(--color-text-on-accent); cursor: pointer; }
+.ct-offer-close:hover { background: color-mix(in srgb, var(--color-scrim) 75%, transparent); }
+.ct-offer-close:focus-visible { outline: 3px solid var(--color-text-on-accent); outline-offset: -5px; }
+.ct-offer-body { padding: var(--space-4) var(--space-5) 0; }
+.ct-offer-body > :is(.ct-info, .ct-field-note) { margin: 0; padding-bottom: var(--space-5); }
+
+/* The cover: the photos, with the name and price standing on them. */
+.ct-offer-cover { position: relative; display: grid; overflow: hidden; background: var(--color-accent-hover); color: var(--color-text-on-accent); }
+.ct-offer-rail { display: flex; height: min(52dvh, 480px); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.ct-offer-rail::-webkit-scrollbar { display: none; }
+.ct-offer-rail:focus-visible { outline: 3px solid var(--color-text-on-accent); outline-offset: -5px; }
+.ct-offer-rail > * { flex: 0 0 100%; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; scroll-snap-align: start; scroll-snap-stop: always; }
+.ct-offer-steps { position: absolute; z-index: 2; top: 0; right: 64px; left: var(--space-4); display: flex; gap: var(--space-1); }
+.ct-offer-steps button { flex: 1; min-width: 24px; height: var(--target-min); padding: 0; border: 0; background: none; cursor: pointer; }
+.ct-offer-steps span { display: block; height: 3px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-text-on-accent) 50%, transparent); box-shadow: 0 0 3px color-mix(in srgb, var(--color-scrim) 45%, transparent); }
+.ct-offer-steps [aria-current] span { background: var(--color-text-on-accent); }
+.ct-offer-steps button:focus-visible { outline: 3px solid var(--color-text-on-accent); outline-offset: -4px; }
+.ct-offer-title { padding: 72px var(--space-5) var(--space-5); background: linear-gradient(transparent, color-mix(in srgb, var(--color-scrim) 60%, transparent) 42%, color-mix(in srgb, var(--color-scrim) 84%, transparent)); pointer-events: none; }
+.ct-offer-rail ~ .ct-offer-title { position: absolute; right: 0; bottom: 0; left: 0; }
+.is-plain > .ct-offer-title { padding-top: var(--space-6); padding-right: 68px; background: none; }
+.ct-offer-cover .ct-offer-title :is(h2, h3) { margin: 0; color: inherit; font: 600 clamp(1.8rem, 7vw, 2.4rem) / 1.04 var(--font-display); letter-spacing: -0.02em; overflow-wrap: anywhere; text-wrap: balance; }
+.ct-offer-cover .ct-offer-title h2:focus-visible { outline: 2px solid var(--color-text-on-accent); outline-offset: 4px; }
+.ct-offer-title p { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); margin: var(--space-2) 0 0; font-size: var(--text-md); line-height: 1.4; }
+.ct-offer-title p > span:not(:last-child)::after { margin-left: var(--space-3); content: "·"; }
+.ct-offer-title small { display: block; margin-top: var(--space-1); font-size: var(--text-xs); }
+
+/* What the seller says, and the step. */
+.ct-offer-story { min-width: 0; }
+.ct-offer-told { display: grid; gap: var(--space-4); }
+.ct-offer-told > * { min-width: 0; margin: 0; }
+.ct-offer-told > .ac-report { justify-self: start; }
+.ct-offer-by { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.ct-offer-by .ld-makerlink { display: flex; align-items: center; gap: var(--space-3); min-height: var(--target-min); margin: 0; color: inherit; text-decoration: none; }
+.ct-offer-by .ld-offer-avatar { background: var(--color-bg-accent-soft); color: var(--color-accent); }
+.ct-offer-by .ld-offerloc { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.ct-offer-by .ld-makerlink strong { display: block; font-weight: var(--weight-semibold); }
+.ct-offer-told > .ct-offer-rated, .ct-offer-by .ct-offer-rated { font-size: var(--text-md); font-weight: var(--weight-semibold); white-space: nowrap; }
+.ct-offer-said { font-size: var(--text-base); line-height: 1.55; overflow-wrap: anywhere; }
+.ct-offer-told > video { width: 100%; max-height: 60dvh; border-radius: var(--radius-lg); background: var(--color-text-primary); }
+.ct-offer-told .mp-times { margin: 0; }
+.ct-review-quote { margin: 0 0 var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--color-bg-subtle); }
+.ct-review-quote blockquote { display: -webkit-box; margin: 0; overflow: hidden; font-size: var(--text-md); line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; }
+.ct-review-quote figcaption { margin-top: var(--space-1-5); color: var(--color-text-secondary); font-size: var(--text-sm); }
+.ct-offer-told .ct-reviews > .ct-text-button { min-height: var(--target-min); }
+
+.ct-offer-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2); padding: var(--space-3) 0 max(var(--space-4), env(safe-area-inset-bottom)); background: var(--color-bg-surface); }
+.ct-offer-sheet .ct-offer-actions { position: sticky; z-index: 2; bottom: 0; margin: var(--space-4) calc(-1 * var(--space-5)) 0; padding-inline: var(--space-5); border-top: 1px solid var(--color-border); }
+.ct-offer-actions > .ac-inquire { flex: 1 1 45%; min-width: 0; margin: 0; }
+.ct-offer-actions > .ac-inquire:has(form) { flex-basis: 100%; }
+.ct-offer-actions .ac-inquire > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ct-offer-actions:has(.ac-inquire form) > :is(.bk-book, .ct-offer-note) { display: none; }
+.ct-offer-actions :is(a, button).ac-button { display: inline-flex; flex: 1 1 45%; align-items: center; justify-content: center; box-sizing: border-box; min-height: 48px; padding: var(--space-2) var(--space-5); border: 1px solid var(--color-accent); border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-text-on-accent); font-size: var(--text-base); font-weight: var(--weight-semibold); text-align: center; text-decoration: none; }
+.ct-offer-actions :is(a, button).ac-button:hover { border-color: var(--color-accent-hover); background: var(--color-accent-hover); }
+.ct-offer-actions > .ac-inquire > :is(a, button).ac-button { width: 100%; }
+/* When booking is the main step, asking steps back. */
+.ct-offer-actions.has-booking :is(a.ac-button:not(.bk-book), .ac-inquire > button.ac-button) { border-color: transparent; background: var(--color-bg-accent-soft); color: var(--color-accent); }
+.ct-offer-actions.has-booking :is(a.ac-button:not(.bk-book), .ac-inquire > button.ac-button):hover { border-color: var(--color-accent); }
+.ct-offer-note { flex-basis: 100%; color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.45; text-align: center; text-wrap: balance; }
+.ct-offer-actions textarea { max-height: 30dvh; font-size: var(--text-base); }
+
+/* Told in full on the post page and on a profile: the same story as a card of its own. */
+:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-story { overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
+:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-told { padding: var(--space-4) var(--space-4) 0; }
+:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-told:empty { display: none; }
+:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-actions { padding: var(--space-4); }
+:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-rail { height: auto; aspect-ratio: 4 / 5; max-height: 460px; }
+/* The post’s own photo is beside or above it, so this one stays lower. */
+.ct-post-offerings .ct-offer-rail { aspect-ratio: 4 / 3; }
+.ct-post-offerings .ct-offer-line { margin: 0; }
+
+@media (min-width: 760px) {
+  .ct-offer-sheet { width: min(920px, calc(100vw - 48px)); max-width: none; margin: auto; border-radius: var(--radius-xl); }
+  .ct-offer-panel { max-height: min(88dvh, 680px); }
+  .ct-offer-panel:has(.ct-offer-rail) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: min(88dvh, 680px); overflow: hidden; }
+  .ct-offer-panel:has(.ct-offer-rail) .ct-offer-close { position: absolute; top: var(--space-3); right: var(--space-3); margin: 0; background: var(--color-bg-surface); color: var(--color-text-primary); }
+  .ct-offer-panel:has(.ct-offer-rail) .ct-offer-close:hover { background: var(--color-bg-accent-soft); }
+  .ct-offer-panel:has(.ct-offer-rail) .ct-offer-close:focus-visible { outline-color: var(--color-focus); outline-offset: -3px; }
+  .ct-offer-panel .ct-offer-rail { height: 100%; }
+  .ct-offer-sheet .ct-offer-steps { right: var(--space-4); }
+  .ct-offer-panel:has(.ct-offer-rail) .ct-offer-body { display: flex; flex-direction: column; min-height: 0; padding-top: 52px; overflow-y: auto; }
+  .ct-offer-panel:has(.ct-offer-rail) .ct-offer-story { display: flex; flex: 1; flex-direction: column; }
+  .ct-offer-panel:has(.ct-offer-rail) .ct-offer-actions { margin-top: auto; }
+  .ct-offer-panel:has(.ct-offer-rail) .ct-offer-told { margin-bottom: var(--space-4); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ct-offer-sheet[open] { animation: ct-offer-up var(--duration-slow) var(--ease-standard); }
+  .ct-offer-sheet[open]::backdrop { animation: ct-offer-dim var(--duration-slow) var(--ease-standard); }
+}
+@keyframes ct-offer-up { from { transform: translateY(48px); opacity: 0; } }
+@keyframes ct-offer-dim { from { opacity: 0; } }

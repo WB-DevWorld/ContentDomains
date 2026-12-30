@@ -15,6 +15,7 @@ import "./v10-social.css";
 import { Discussion } from "./Discussion";
 import { PostSafety } from "./Safety";
 import { PostOfferings } from "./Offerings";
+import { OfferLine } from "./OfferLine";
 import { lazyPart } from "./lazy-part";
 import { VISIBILITY_LABEL } from "./visibility";
 import { WhenNear } from "./WhenNear";
@@ -227,11 +228,13 @@ export default function ConnectedPost({ postId }: { postId?: string }) {
           <div className="ld-post-body">
             {owner && post.status === "published" && <JustPublished postId={post.id} />}
             {post.status === "published" && <PostActions post={post} photoIndex={photo} linkKey={key ?? undefined} more={!owner && <PostSafety compact postId={post.id} linkKey={key ?? undefined} author={post.author} title={detailHeading(post).title} />} />}
-            <AskForLook post={post} linkKey={key ?? undefined} />
+            {/* With a service attached, its own line below leads to booking and asking (M-220). */}
+            {post.ownOffering?.kind !== "service" && <AskForLook post={post} linkKey={key ?? undefined} />}
             <h1 id="ld-post-title" className="ld-title">{detailHeading(post).title}</h1>
             {detailHeading(post).rest && <p className="ld-caption ct-preserve-text">{detailHeading(post).rest}</p>}
             {Boolean(post.hashtags?.length) && <p className="ld-tags">{post.hashtags!.map(tag => <Link key={tag} href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>)}</p>}
             {post.stylingCredit && <p className="ld-credit">Credit · <strong>{post.stylingCredit}</strong></p>}
+            {post.ownOffering && post.status === "published" && <OfferLine post={post} offering={post.ownOffering} photoIndex={photo} linkKey={key ?? undefined} />}
             {post.collection && <div className="ld-post-destinations"><Link href={collectionPath(post.collection.id)} className="ld-collection-link"><Icon name="collection" size={16} />{post.collection.name}</Link></div>}
             {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
             {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}

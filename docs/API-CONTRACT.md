@@ -552,6 +552,12 @@ A post's author and a profile's account carry `takesAsks: true` when they take q
 GET and PUT /me/asks {open} hold the member's own choice. Managed accounts take no messages.
 A service offering has `homeVisits`, true when the seller goes to the client.
 
+Every post carries `ownOffering` beside `ownOfferingKind` when its author attached a product or service (M-220):
+{id, accountId, kind, name, owner:{id,displayName,organization?}, price, durationMinutes, homeVisits?, bookable?,
+reviews:{count,average}?, photo?}. It is what the line in the feed says, so the feed needs no further read.
+`bookable` needs a price, a booking fee, a payout account and bookings switched on. `photo` is the first ready photo
+of the offering that this viewer may see. A full offering also has `reviews`, `owner.organization` and small photos.
+
 GET /enquiries -> {items}; GET /enquiries/:id -> {enquiry:{...,messages}}.
 POST /enquiries/:id/replies uses {clientRequestId,message}, not /messages.
 Only the two participants can read/reply; blocks prevent new contact.

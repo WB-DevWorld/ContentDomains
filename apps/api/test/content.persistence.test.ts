@@ -37,7 +37,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql', '0149_post_search_words.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql', '0149_post_search_words.sql', '0090_bookings.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     // 0059 (wallet, deactivation) needs tables this file does not load; only these columns are read here.
     if (name === '0010_account_profiles.sql') await pg.exec('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_at timestamptz, ADD COLUMN IF NOT EXISTS deactivated_by text');
@@ -424,7 +424,21 @@ test('one own offering is pinned and replacements do not create duplicate placem
   await engagement.attachOffering(creator, post.id, { offeringId: first.id });
   assert.equal((await content.getPost(post.id)).post.ownOfferingKind, 'product');
   await engagement.attachOffering(creator, post.id, { offeringId: second.id });
-  assert.equal((await content.getPost(post.id)).post.ownOfferingKind, 'service');
+  const shown = (await content.getPost(post.id)).post;
+  assert.equal(shown.ownOfferingKind, 'service');
+  // The post brings what its one line says (M-220), so the feed needs no further read.
+  assert.equal(shown.ownOffering?.id, second.id);
+  assert.equal(shown.ownOffering?.owner.id, creator.accountId);
+  assert.equal(shown.ownOffering?.bookable, undefined);
+  assert.equal(shown.ownOffering?.reviews, undefined);
+  assert.match(shown.ownOffering?.photo?.url ?? '', /offeringId=/);
+  // It can be booked once a fee and a payout account are there.
+  await sql.query('INSERT INTO offering_booking_fees(offering_id,salon_fee_minor) VALUES($1,2500)', [second.id]);
+  await sql.query("INSERT INTO booking_payouts(account_id,business_name,settlement_kind,bank_code,account_last4,subaccount_code,mode,link_key) VALUES($1,'Maker','mobile_money','MTN','0000','ACCT_test','simulate','only-for-this-test-1')", [creator.accountId]);
+  assert.equal((await content.getPost(post.id)).post.ownOffering?.bookable, true);
+  // A photo its owner made private is left out for everybody else.
+  await sql.query("UPDATE media_assets SET visibility='private' WHERE id IN (SELECT asset_id FROM offering_media WHERE offering_id=$1)", [second.id]);
+  assert.equal((await content.getPost(post.id)).post.ownOffering?.photo, undefined);
   const attached = (await engagement.attachments(post.id)).items;
   assert.equal(attached.length, 1);
   assert.equal(attached[0]?.pinned, true);
@@ -444,6 +458,7 @@ test('an enquiry cannot forge an association between a public post and an unatta
   assert.equal(sent.enquiry.offering.id, ownProduct.id);
   await engagement.removeAttachment(creator, post.id);
   assert.equal((await content.getPost(post.id)).post.ownOfferingKind, undefined);
+  assert.equal((await content.getPost(post.id)).post.ownOffering, undefined);
   await assert.rejects(content.createEnquiry(viewer, { ...body, clientRequestId: randomUUID() }), /not an active eligible attachment/);
   // A prior participant receipt remains valid after the placement is withdrawn.
   assert.equal((await content.getEnquiry(creator, sent.enquiry.id)).enquiry.offering.id, ownProduct.id);

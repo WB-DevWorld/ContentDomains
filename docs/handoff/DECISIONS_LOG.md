@@ -3008,3 +3008,22 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Failed migration.** `migrate.ts` leaves out the fields `detail` and `where`. For errors of class 22 it prints words of its own with the code, because their message quotes the value.
 - **Evidence.** PostgreSQL 16 with invented data, before and after; the tests `database` and `operations`; the recovery rehearsal. **Not tried:** a restart of staging's database while people use it, a failed restore on a real server.
 - The reasons and what others can do are in [L-56](../retrospective/LESSONS_LEARNED.md#l-56) and [L-57](../retrospective/LESSONS_LEARNED.md#l-57).
+
+## M-220 · 30 December 2026 · A service in a post is part of the post
+
+**Authority:** the owner asked that day for a new design from the ground up for services attached to posts: researched, compared and built, social and beautiful, not a marketplace card, and leading to action. The owner left the design choice to the agent. Everything below is the agent's choice within that request.
+
+**Why the old one did not work.** The feed said "1 service" and nothing else, so nobody could want it. The post page hid the rest in a second tab, as a form. It showed the author a second time, led with a fee and offered two equal buttons.
+
+**Compared:** a tag on the photo; a line in the post; a reply by the maker; the last photo as a cover. **Chosen:** the line in the feed, with the cover as the top of the sheet it opens. The tag covers the work, and Matlao has no point on a photo to tie it to. The reply puts words in the maker's mouth. The cover alone is not seen by those who do not swipe.
+
+- **The line** stands under the caption: the name, then "Book with Esi · from GH₵450 · 6 hr · comes to you · ★ 4.9 (23)". Only what the seller has said appears. The words change with the step that is really possible: Book with, Ask, Ask for a price, Ask to buy.
+- **No button and no label in the feed.** In [a study of 152 people](https://pmc.ncbi.nlm.nih.gov/articles/PMC12380683/) the call-to-action button and the advertising label were what made people look away from sponsored posts.
+- **The sheet** opens over the post and has its own step in the history, so the phone's Back closes it ([bottom sheets, NN/g](https://www.nngroup.com/articles/bottom-sheet/)). One filled button: Book, or Ask when it takes no bookings. The booking fee is a sentence beside it.
+- **A price is always shown when there is one**, and the rating always with its number ([Baymard](https://baymard.com/blog/user-perception-of-product-ratings)).
+- **"Ask for this look" (M-173)** is not shown beside a service of the same maker, because asking is in its sheet. Old links to it open the sheet. Posts with a product or nothing attached keep it.
+- **Names and descriptions typed all in capitals are shown in sentence case.** Nothing stored changes.
+- **The first message is already written** and can be changed, as M-173 does.
+- **Measured** with `offer_opened`, so that bookings and questions can be compared with the number of people who looked.
+- **Not done:** a tag on the photo, booking inside the sheet, and the same line for services found in Explore.
+- **Limits of the research:** no public figures were found for how LinkedIn, Facebook, TikTok, travel, vehicle or home repair sites perform with this. That the new design leads to more bookings is an expectation, not a result.

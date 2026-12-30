@@ -457,7 +457,6 @@ input[data-number-box] { scroll-margin-block: 160px 100px; }
 .ct-explore .ct-ex-header h1, .ct-explore .ct-saved-header h1 { font: var(--type-title-gallery); letter-spacing: -0.055em; }
 @media (max-width: 600px) { .ct-heading h1 { font-size: 2rem; } .ct-heading.ct-type-editorial h1, .ct-heading.ct-type-listing h1 { font-size: 2.4rem; } .ct-heading.ct-type-studio h1 { font-size: 1.7rem; } }
 
-
 /* Data Saver: open one post photo at full quality (like X's "Load high quality"). */
 .ct-full-quality { display: inline-flex; align-items: center; justify-self: start; align-self: start; width: fit-content; min-height: 36px; margin: 8px 15px 0; padding: 6px 14px; border: 1px solid var(--color-border-field, #958490); border-radius: 999px; background: #fff; color: var(--plum); font: 650 .82rem/1 var(--font-body); cursor: pointer; }
 .ct-full-quality:hover { background: var(--color-bg-subtle, #f6f4ef); }
@@ -712,7 +711,6 @@ body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 .ct-portfolio-place a { display: inline-flex; align-items: center; gap: 6px; }
 /* A member's products and services on their profile (M-081). */
 .ct-profile-offerings { margin: 32px 0 8px; padding-top: 22px; border-top: 1px solid var(--line); scroll-margin-top: calc(var(--mast-height, 56px) + 12px); }
-.ct-profile-offerings .ld-offer-kind { margin-top: 0; }
 .ct-profile-offerings .ct-section-heading h2 { margin: 0; font-size: 1.23rem; letter-spacing: -0.035em; }
 .ld-offerlist.ct-profile-offerlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; }
 .ct-offering-terms { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; }

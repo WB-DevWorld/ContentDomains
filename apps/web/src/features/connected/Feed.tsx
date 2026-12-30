@@ -12,6 +12,7 @@ import { FirstScreen, useFirstScreen } from "./FirstScreen";
 import { postPhotoPath, slideGesture, slideIndex, tileImageUrl, visualCountLabel, visualItemLabel, visualMedia } from "./media-selection";
 import { collectionPath, feedRequest, postPath, profilePath, safeMediaUrl } from "./mode";
 import { PublicNarration } from "./NarrationPlayer";
+import { OfferLine } from "./OfferLine";
 import { FollowControl, PostActions, signInHere } from "./PostActions";
 import { MediaCarousel } from "./PostMedia";
 import { setDataSaver, useDataSaver } from "./data-saver";
@@ -160,7 +161,6 @@ export function ConnectedPostCard({ post, priority = false, label }: { post: Pos
   const place = [post.place?.name, post.place ? regionName(post.place.countryCode) : ""].filter(Boolean).join(", ");
   const when = postedOn(post.publishedAt ?? post.createdAt);
   const tag = captionTags(post.caption)[0];
-  const offering = post.ownOfferingKind === "service" ? "1 service" : post.ownOfferingKind === "product" ? "1 product" : "";
   if (blocked) return <p className="ct-safety-gone" role="status">You blocked {post.author.displayName}. Their posts and comments are hidden. <a className="ct-text-link" href="/account/#blocked">Manage blocked accounts</a></p>;
   // experience-ok: a pointer shortcut only; keyboard users open the post with the date and caption links inside the card.
   return <article id={"post-" + post.id} className="sf-post sf-feature ct-card-open" aria-label={(post.caption || "Post") + " posted by " + post.author.displayName} onPointerDown={event => { press.current = event.isPrimary ? { x: event.clientX, y: event.clientY } : null; }}
@@ -191,11 +191,11 @@ export function ConnectedPostCard({ post, priority = false, label }: { post: Pos
       <PostActions post={post} photoIndex={photo} more={<PostSafety compact postId={post.id} author={post.author} title={post.caption || "this post"} onBlocked={() => setBlockedCard(true)} />} />
       {(post.title || post.caption) && <p className="sf-caption"><Link href={profilePath(post.author)}>{post.author.displayName}</Link> <Link className="ct-caption-open" href={postPhotoPath(post, photo)}>{post.title ? post.title + (post.caption ? " · " + post.caption : "") : post.caption}</Link></p>}
       {post.stylingCredit && <p className="sf-credit">Credit · <strong>{post.stylingCredit}</strong></p>}
+      {post.ownOffering && <OfferLine post={post} offering={post.ownOffering} photoIndex={photo} />}
       <div className="sf-post-links">
         {post.collection && <Link className="sf-collection" href={collectionPath(post.collection.id)}><Icon name="collection" size={15} />{post.collection.name}</Link>}
         {tag && <Link className="sf-hashtag" href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>}
-        {canAsk(post) && session?.account.id !== post.author.id && !session?.account.managed && <Link className="sf-ask" href={postPath(post) + "#ask"}>Ask for this look<span className="sf-sr">: {post.caption || "this post"}</span></Link>}
-        {offering && <Link className="sf-attached" href={postPath(post) + "#services"} aria-label={offering + " attached"}><Icon name="pin" size={14} />{offering}</Link>}
+        {canAsk(post) && post.ownOffering?.kind !== "service" && session?.account.id !== post.author.id && !session?.account.managed && <Link className="sf-ask" href={postPath(post) + "#ask"}>Ask for this look<span className="sf-sr">: {post.caption || "this post"}</span></Link>}
       </div>
       <FeedConversation post={post} />
     </div>

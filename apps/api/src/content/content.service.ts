@@ -2,6 +2,7 @@ import { MAX_SEARCH_WORDS, exactQuery, isTradeWord, searchWords, wordQuery, word
 import { SearchPlaces, countryLabel, type SearchArea } from './search-places.js';
 import { lookName, parseAskSettings } from './asks.js';
 import { HAIR_WORDS, closestWord, otherSearches, readSearch, type OfferTerms, type ReadSearch, type SearchNote } from './search-help.js';
+import { loadBookingSettings } from '../bookings/booking-settings.js';
 import { deactivatedAmong, deactivationNotice, refuseWhileHeld } from './deactivation.js';
 import { organizationTypeView } from '../auth/organization-types.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
@@ -82,7 +83,7 @@ interface OfferingRow {
   place_id: string; status: string; version: number; created_at: Date | string;
   price_minor?: number | null; price_currency?: string | null; duration_minutes?: number | null; home_visits?: boolean;
   display_name: string; place_name: string; parent_name: string | null;
-  region_name: string | null; country_code: string; owner_plan: string;
+  region_name: string | null; country_code: string; owner_plan: string; account_kind: string;
 }
 interface EnquiryRow {
   id: string; sender_account_id: string; recipient_account_id: string; offering_id: string | null;
@@ -101,9 +102,12 @@ const postSelect = (more = '') => `SELECT ${POST_COLUMNS}${more}, a.display_name
   FROM posts p JOIN accounts a ON a.id=p.account_id
   JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id`;
 export const POST_SELECT = postSelect();
-const OFFER_SELECT = `SELECT o.*, a.plan AS owner_plan, a.display_name, l.name AS place_name,
+const OFFER_SELECT = `SELECT o.*, a.plan AS owner_plan, a.display_name, a.kind AS account_kind, l.name AS place_name,
   l.parent_name, l.region_name, l.country_code
   FROM content_offerings o JOIN accounts a ON a.id=o.account_id JOIN places l ON l.id=o.place_id`;
+/** Who offers it. An organisation is never called by the first word of its name. */
+const offerOwner = (row: { account_id: string; display_name: string; account_kind: string }) =>
+  ({ id: row.account_id, displayName: row.display_name, ...(row.account_kind === 'organization' ? { organization: true } : {}) });
 const ENQUIRY_SELECT = `SELECT e.*, sender.display_name AS sender_name, recipient.display_name AS recipient_name
   FROM enquiries e JOIN accounts sender ON sender.id=e.sender_account_id
   JOIN accounts recipient ON recipient.id=e.recipient_account_id`;
@@ -871,14 +875,7 @@ export class ContentService {
       `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.waveform FROM media_assets m WHERE m.id=ANY($1::uuid[]) AND ${assetSeenSql('$2::uuid')}`, [narrationIds, viewerAccountId ?? null],
     ) : { rows: [] as (AssetRow & { waveform?: number[] | null })[] };
     const byNarration = new Map(narrations.rows.map((asset) => [asset.id, asset]));
-    const ownOffers = await client.query<{ post_id: string; kind: 'product' | 'service' }>(
-      `SELECT pa.post_id,o.kind FROM post_attachments pa JOIN posts p ON p.id=pa.post_id
-       JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts a ON a.id=o.account_id
-       WHERE pa.post_id=ANY($1::uuid[]) AND pa.kind='own' AND pa.status='active' AND o.status='active'
-       AND pa.provider_account_id=p.account_id AND o.account_id=p.account_id
-       AND (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id))`, [posts.map((post) => post.id)],
-    );
-    const ownOfferKind = new Map(ownOffers.rows.map((offer) => [offer.post_id, offer.kind]));
+    const ownOffers = await this.ownOffersOf(client, posts.map((post) => post.id), viewerAccountId);
     const postIds = posts.map((post) => post.id);
     const authorIds = [...new Set(posts.map((post) => post.account_id))];
     const likeCounts = await client.query<{ post_id: string; count: string }>(
@@ -970,10 +967,46 @@ export class ContentService {
         ...(post.article_edited_at ? { articleEditedAt: dateString(post.article_edited_at) } : {}),
         ...(owner && post.creator_locked_at ? { articleApprovedAt: dateString(post.creator_locked_at) } : {}),
         ...(owner && articleSources.has(post.id) ? { articleSources: articleSources.get(post.id) } : {}),
-        ...(ownOfferKind.has(post.id) ? { ownOfferingKind: ownOfferKind.get(post.id) } : {}),
+        ...(ownOffers.has(post.id) ? { ownOfferingKind: ownOffers.get(post.id)!.kind, ownOffering: ownOffers.get(post.id) } : {}),
         ...(owner ? { privateContext: post.private_context, processingMessage: post.processing_message ?? undefined, version: post.version } : {}),
       };
     });
+  }
+
+  /**
+   * What the line under a post says about the product or service its author attached: enough to
+   * draw it without another read (M-111). The rest is read when somebody opens it (M-220).
+   */
+  private async ownOffersOf(client: SqlClient, postIds: string[], viewerAccountId?: string) {
+    const { rows } = await client.query<{
+      post_id: string; id: string; account_id: string; kind: 'product' | 'service'; name: string; price_minor: number | string | null; price_currency: string | null;
+      duration_minutes: number | null; home_visits: boolean; display_name: string; account_kind: string; takes_bookings: boolean;
+      reviews: string; average: string | null; media: AssetRow | null;
+    }>(
+      `SELECT pa.post_id,o.id,o.account_id,o.kind,o.name,o.price_minor,o.price_currency,o.duration_minutes,o.home_visits,a.display_name,a.kind AS account_kind,
+         (o.kind='service' AND o.price_minor>0 AND EXISTS(SELECT 1 FROM offering_booking_fees f JOIN booking_payouts bp ON bp.account_id=o.account_id WHERE f.offering_id=o.id AND f.enabled)) AS takes_bookings,
+         said.reviews,said.average,photo.media
+       FROM post_attachments pa JOIN posts p ON p.id=pa.post_id
+       JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts a ON a.id=o.account_id
+       CROSS JOIN LATERAL (SELECT count(*)::text AS reviews,round(avg(r.rating)::numeric,1)::text AS average FROM offering_reviews r JOIN accounts ra ON ra.id=r.reviewer_account_id
+         WHERE r.offering_id=o.id AND r.status='visible' AND ra.deactivated_at IS NULL) said
+       LEFT JOIN LATERAL (SELECT to_jsonb(shown) AS media FROM (SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.source,m.small_key,m.small_width,m.small_height
+         FROM offering_media om JOIN media_assets m ON m.id=om.asset_id
+         WHERE om.offering_id=o.id AND m.kind='image' AND m.status='ready' AND ${assetSeenSql('$2::uuid')} ORDER BY om.position LIMIT 1) shown) photo ON true
+       WHERE pa.post_id=ANY($1::uuid[]) AND pa.kind='own' AND pa.status='active' AND o.status='active'
+       AND pa.provider_account_id=p.account_id AND o.account_id=p.account_id
+       AND (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id))`, [postIds, viewerAccountId ?? null],
+    );
+    const bookings = rows.some((row) => row.takes_bookings) && (await loadBookingSettings(client)).settings.enabled;
+    return new Map(rows.map((row) => [row.post_id, {
+      id: row.id, accountId: row.account_id, kind: row.kind, name: row.name, owner: offerOwner(row),
+      price: row.price_minor === null ? null : { minor: Number(row.price_minor), currency: row.price_currency ?? 'GHS' },
+      durationMinutes: row.duration_minutes === null ? null : Number(row.duration_minutes),
+      ...(row.home_visits ? { homeVisits: true } : {}),
+      ...(bookings && row.takes_bookings ? { bookable: true } : {}),
+      ...(Number(row.reviews) ? { reviews: { count: Number(row.reviews), average: Number(row.average) } } : {}),
+      ...(row.media ? { photo: this.assetDto(row.media, undefined, row.id) } : {}),
+    }]));
   }
 
   private assetDto(asset: AssetRow & { width?: number | string | null; height?: number | string | null; source?: string | null; small_key?: string | null; small_width?: number | null; small_height?: number | null }, postId?: string, offeringId?: string, key: string | null = null) {
@@ -1130,7 +1163,7 @@ export class ContentService {
     const ids = rows.map((row) => row.id);
     // M-037: each photo or video keeps its own privacy setting.
     const media = await client.query<AssetRow & { offering_id: string; position: number }>(
-      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,om.offering_id,om.position
+      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.source,m.small_key,m.small_width,m.small_height,om.offering_id,om.position
        FROM offering_media om JOIN media_assets m ON m.id=om.asset_id
        WHERE om.offering_id=ANY($1::uuid[]) AND ${assetSeenSql('$2::uuid')} ORDER BY om.offering_id,om.position`, [ids, viewerAccountId ?? null],
     );
@@ -1138,6 +1171,11 @@ export class ContentService {
       `SELECT p.id,p.name,p.parent_name,p.region_name,p.country_code,oa.offering_id
        FROM offering_areas oa JOIN places p ON p.id=oa.place_id WHERE oa.offering_id=ANY($1::uuid[]) ORDER BY p.name`, [ids],
     );
+    const said = await client.query<{ offering_id: string; reviews: string; average: string }>(
+      `SELECT r.offering_id,count(*)::text AS reviews,round(avg(r.rating)::numeric,1)::text AS average FROM offering_reviews r JOIN accounts ra ON ra.id=r.reviewer_account_id
+       WHERE r.offering_id=ANY($1::uuid[]) AND r.status='visible' AND ra.deactivated_at IS NULL GROUP BY r.offering_id`, [ids],
+    );
+    const reviews = new Map(said.rows.map((row) => [row.offering_id, { count: Number(row.reviews), average: Number(row.average) }]));
     return rows.map((row) => ({
       id: row.id, accountId: row.account_id, kind: row.kind, name: row.name, description: row.description,
       status: row.status, version: row.version, createdAt: dateString(row.created_at),
@@ -1145,7 +1183,8 @@ export class ContentService {
       price: row.price_minor === null || row.price_minor === undefined ? null : { minor: Number(row.price_minor), currency: row.price_currency ?? 'GHS' },
       durationMinutes: row.duration_minutes === null || row.duration_minutes === undefined ? null : Number(row.duration_minutes),
       ...(row.home_visits ? { homeVisits: true } : {}),
-      owner: { id: row.account_id, displayName: row.display_name },
+      owner: offerOwner(row),
+      ...(reviews.has(row.id) ? { reviews: reviews.get(row.id) } : {}),
       place: placeDto({ ...row, id: row.place_id, name: row.place_name }),
       serviceAreas: areas.rows.filter((area) => area.offering_id === row.id).map(placeDto),
       media: media.rows.filter((asset) => asset.offering_id === row.id &&
