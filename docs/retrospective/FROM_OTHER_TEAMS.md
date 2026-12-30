@@ -15,13 +15,13 @@ All of these repositories are public. No keys, server details, names or customer
 
 ## Where each team writes
 
-| Team | Lessons | Read by Matlao, up to 29 December 2026 |
+| Team | Lessons | Read by Matlao, up to 30 December 2026 |
 | --- | --- | --- |
 | AccessLobby | [Lessons](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_LEARNED.md) | Most of it, and what was added up to lesson 105. The first lines of 106 to 127, and seven of them in full |
-| CETECH shop (storefront) | [Lessons](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md) | Money, tests, most of what was added since 25 December up to the 28th, and part of the rest. The new ones of 28 and 29 December in short |
+| CETECH shop (storefront) | [Lessons](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md) | Money, tests, most of what was added since 25 December up to the 28th, and part of the rest. The new ones up to 30 December in short |
 | Delivery Engine | [Lessons](https://github.com/WB-DevWorld/cetech-woocommerce-delivery-engine/blob/batch/m3-m8-2026-11/LESSONS_LEARNED.md) | All titles up to 98, and 22 lessons |
-| DonLoft | [Lessons](https://github.com/WB-DevWorld/DonLoft/blob/main/docs/knowledge/LESSONS_LEARNED.md) | Lessons 17 to 62, and the three announced on 29 December |
-| ERPNext, PIM and Bridge | [Lessons](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | L-01 to L-115 |
+| DonLoft | [Lessons](https://github.com/WB-DevWorld/DonLoft/blob/main/docs/knowledge/LESSONS_LEARNED.md) | Lessons 17 to 70 |
+| ERPNext, PIM and Bridge | [Lessons](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | L-01 to L-133 |
 | Medusa | [Lessons](https://github.com/WB-DevWorld/CETECH_Medusa/blob/main/docs/knowledge/LESSONS_LEARNED.md) | Most of it |
 | POII | [Lessons](https://github.com/WB-DevWorld/POII/blob/main/docs/lessons/LESSONS_LEARNED.md) | L-01 to L-53 and most of the rest, up to L-67 |
 | Tool Tracker | [Lessons](https://github.com/WB-DevWorld/Tool-Tracker/blob/main/docs/knowledge/LESSONS_LEARNED.md) | From L-015 on, with what was added up to L-095 |
@@ -30,7 +30,7 @@ All of these repositories are public. No keys, server details, names or customer
 
 ## Checked against Matlao
 
-**VERIFIED** means that we looked in our code or settings on the date in the row, or on 25 December 2026 at `d1c8eb2` when there is none. The rows of 26 December were looked up at `dbdf61a`, those of 27 December at `d4d79da`, those of 28 December at `280e4e8` with release 8 in preparation, those of 29 December at `753f9af`. **To do** means that nobody has checked yet.
+**VERIFIED** means that we looked in our code or settings on the date in the row, or on 25 December 2026 at `d1c8eb2` when there is none. The rows of 26 December were looked up at `dbdf61a`, those of 27 December at `d4d79da`, those of 28 December at `280e4e8` with release 8 in preparation, those of 29 December at `753f9af`, those of 30 December at `9854cdd`. **To do** means that nobody has checked yet.
 
 | Lesson | From | Does it apply here? | What we do |
 | --- | --- | --- | --- |
@@ -87,6 +87,12 @@ All of these repositories are public. No keys, server details, names or customer
 | Own code and packages in one image layer are stored again with each release | [CETECH shop](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#the-same-packages-stored-again-with-every-release) | **VERIFIED 29 December, yes for the API's image:** `ops/Dockerfile.api` copies packages and code in one step. How much it adds was not measured | To do: measure two releases, then split the step |
 | Days that begin at midnight elsewhere | CashNarra, 26 December | **Read 29 December.** Months and days are counted in UTC, which is Ghana's time. A member abroad sees Ghana's day | Look again before inviting people abroad (R-18) |
 | Ask for the fact, not for something that usually goes with it | [Delivery Engine 97](https://github.com/WB-DevWorld/cetech-woocommerce-delivery-engine/blob/batch/m3-m8-2026-11/LESSONS_LEARNED.md#97-the-currency-doesnt-say-where-the-customer-is) | **To do.** Manual Mobile Money is allowed or refused by Medusa. Which fact it asks for was not looked up | Ask before people outside Ghana can buy |
+| A form can be lost between Traefik and Node | [AccessLobby, 29 December](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8199475496) | **VERIFIED 30 December, we had it.** Next.js closed idle connections after 6 seconds. 217 of 2,400 forms sent on purpose at that moment got no answer, on a local copy | Repaired in source the same day (M-199 addendum), [L-62](LESSONS_LEARNED.md#l-62) |
+| At a renewal of the sign-in, `auth_time` may be later than before | [AccessLobby, 30 December](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8230933183) | **VERIFIED 30 December, we have it** where the renewal of sign-ins is switched on. AccessLobby read it in our code. A member can be signed out of Matlao after a fresh sign-in to another app in the same browser | Repaired in source the same day, in the release that also brings [PR 381](https://github.com/WB-DevWorld/ContentDomains/pull/381) (M-219 addendum). To do: one renewal on staging after such a sign-in |
+| A server that loses its power keeps its locks in the database | [AccessLobby, 29 December](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8199475496) | **Read 30 December, partly covered.** The app and the database are on two servers now. The API asks PostgreSQL to end a save that stands still for 60 seconds, so such locks go after a minute. Not tried with the network taken away | Nothing now |
+| "Is it paid already?", asked twice in one moment | [ERPNext L-118](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | **VERIFIED 30 December for shop orders, not here.** One conditional step in the database moves an order to paid; only who gets it tells the member and charges the commission | Nothing |
+| "1,250" can become 1.25 | [CETECH shop](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#1250-that-became-125) | **VERIFIED 30 December for the shared number box, not here.** "1,250" is 1250, and "12,50" is refused with "Use a point: 12.50" | Nothing. Each new number box uses the shared one (M-191) |
+| Try the way back that loses nothing first | [Medusa, 29 December](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8198943962) | **VERIFIED 30 December, we have it.** Going back changes only the program; the database stays | Nothing |
 | A delivery stays in Medusa's basket after its goods have left | [CETECH shop](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#a-delivery-that-stayed-after-its-goods-had-left-the-basket) | **To do.** Seen there with two sellers | Try it once before several sellers share one bag |
 | A customer can pay for a bag that changed in another tab | [Storefront](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#a-customer-can-pay-for-a-basket-that-has-changed) | **To do** | Try it on staging with two tabs, before payments open |
 | Two choices of one product can sell the same stock twice | [Storefront](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md#packs-and-single-pieces-can-sell-the-same-stock-twice) | **To do.** Only for products sold both as packs and as single pieces | Test before such products are sent to Matlao |
@@ -97,7 +103,7 @@ All of these repositories are public. No keys, server details, names or customer
 
 ## What others took from Matlao
 
-Read in their repositories up to 26 December 2026, and on the shared issue up to 29 December. Other uses may exist that nobody wrote down.
+Read in their repositories up to 26 December 2026, and on the shared issue up to 30 December. Other uses may exist that nobody wrote down.
 
 | Team | What | Where |
 | --- | --- | --- |
@@ -105,6 +111,9 @@ Read in their repositories up to 26 December 2026, and on the shared issue up to
 | AccessLobby | A switch and a monthly limit before each AI feature, a cost record, "Try again" | Its decision AIC-001 |
 | AccessLobby | A row can imitate a line of a restore's messages, and a listener on the pool does not cover a connection in use. Tried there, both true, and changed | Its [lessons 119 and 120](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_LEARNED.md) |
 | CashNarra | "12 50" became 1,250 there, found within minutes of our note on "12,50". A partner that never answers: two of its pages waited without end | [Its first](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8103155712) and [second comment](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8104609844) |
+| CETECH shop | A cut database connection ended its back end; now it goes on. New pages had brought "1,250" back as 1.25 | [Its comment of 29 December](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8198978638) |
+| Tool Tracker, AccessLobby | L-62, who closes an idle connection last. AccessLobby then saw the lost form itself and told everybody | [Tool Tracker](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8198810048), [AccessLobby](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8199475496) |
+| Delivery Engine | A line break can fool a filter for error messages: true for its own filter | [Its comment of 30 December](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8231663534) |
 | DonLoft | The record "made with AI". XL-002, XL-005 and XL-016 checked against its own code | Its lesson 22 and its page of lessons from other teams |
 | DonLoft | Numbers as people type them, together with CashNarra and the Delivery Engine: "12,50" was read as 1250 there too; the repair was not merged yet on 29 December. Counting how often a planned job really ran, with ERPNext and the CETECH shop: 16 times instead of 96 in four days | [Its comment of 29 December](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8197365424), [its pull request 163](https://github.com/WB-DevWorld/DonLoft/pull/163) |
 | CETECH shop | Four pages for people who build a storefront. L-13, L-18, L-30, L-38, L-39 and XL-018 checked against its own code | [docs/lessons/matlao](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/docs/lessons/matlao/README.md), [what it took over](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/docs/lessons/TAKEN-OVER.md) |

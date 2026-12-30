@@ -3048,3 +3048,13 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Decision.** A renewal accepts the same or a later `auth_time` and still refuses an earlier one, another person, another sign-in or an older token. A session that never had the time still refuses one. This knowingly differs from OpenID Connect Core 12.2, which expects the time of the original sign-in: AccessLobby gives the time of the shared one. Do not change it back to "exactly the same".
 - **The session keeps its own time.** The later one never becomes the session's password time, so a password entered for another app gives no staff powers and is not a deletion check.
 - **Evidence.** A test for the later time and one for an earlier time. Not tried with the real AccessLobby; the staging check is one renewal after a fresh sign-in to another app in the same browser.
+
+### M-199 addendum · 30 December 2026 · The web server keeps idle connections longer than the proxy in front
+
+**Authority:** AccessLobby's team saw and measured the fault on 29 December after our lesson L-62, and named Matlao among those who should look. A repair, no new rule. Owner path (`ops/Dockerfile.web`): needs the owner's yes on the final commit.
+
+- **Cause.** The same fault as in M-199, one door further out. The proxy in front (Traefik) keeps an idle connection for 90 seconds; Next.js closed it after 6. A request sent just then gets no answer, and a form is not sent again.
+- **Decision.** `KEEP_ALIVE_TIMEOUT=95000` in the web image. A test keeps it above 90 seconds.
+- **Found by the independent review:** with that setting alone, a connection that is busy when the server is told to stop stays open for 95 seconds after its answer, and Docker ends the program after 10. So `ops/web-connections.mjs`, loaded before Next.js, closes each connection as soon as its answer is out once the stop signal has come, as the API does.
+- **Evidence.** The finished Next.js server on a local copy, 2,400 forms sent on purpose around the sixth second: 217 without an answer before, none after. In real use such a moment is rare, and we have not seen a member meet it. Stopping with a request of 1.5 seconds under way: still running after 20 seconds without the file, ended after 1 second with it, and the answer arrived both times.
+- **Not tried:** with Traefik itself, or on a server. AccessLobby's trial with Traefik gave 40 of 4,050 before and none after.
