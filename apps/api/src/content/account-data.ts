@@ -3,6 +3,7 @@ import { onlyLooks } from './whatsapp.js';
 import { loadWalletSettings, walletBalance, walletCredit, walletDebit } from '../wallet/wallet-ledger.js';
 import { promisedDay } from '../shop/promised-day.js';
 import { DELETED_NAME, eraseAccountText } from './erase-text.js';
+import { tellRecommended } from './attachments.js';
 
 /** The wallet balance, or null before migration 0059 (M-100). */
 async function walletHeld(client: Pick<SqlClient, 'query'>, accountId: string): Promise<{ balanceMinor: number; currency: string } | null> {
@@ -594,6 +595,7 @@ export async function restoreAccount(client: Pick<SqlClient, 'query'>, accountId
   await client.query(`UPDATE accounts SET profile_status=CASE WHEN profile_flagged_at IS NOT NULL THEN profile_status ELSE coalesce(deactivated_profile_status,'visible') END,
       deactivated_at=NULL,deactivated_by=NULL,deactivation_reason=NULL,deactivated_profile_status=NULL WHERE id=$1`, [accountId]);
   const shown = await client.query("UPDATE posts SET visibility='public',hidden_by_deactivation=false,version=version+1,updated_at=now() WHERE account_id=$1 AND hidden_by_deactivation=true AND visibility='private' AND status<>'deleted' RETURNING id", [accountId]);
+  for (const post of shown.rows) await tellRecommended(client, post.id as string);
   await client.query('UPDATE posts SET hidden_by_deactivation=false WHERE account_id=$1 AND hidden_by_deactivation=true', [accountId]);
   return shown.rows.length;
 }

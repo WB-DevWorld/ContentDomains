@@ -33,7 +33,7 @@ export function ServicePicker({ value, known, onChange }: { value: ServiceChoice
   useEffect(() => { if (landed.current && value) { landed.current = false; picked.current?.focus(); } }, [value]);
   function choose(offering: Offering) { landed.current = true; setSeen(offering); onChange({ offeringId: offering.id, paid: false }); setOpen(false); }
   if (value && !open) {
-    if (!chosen) return read.error ? <div className="ct-pick"><p className="ct-info" role="status">The service you chose is no longer available.</p><button type="button" className="ct-text-button" onClick={() => { onChange(null); setOpen(true); }}>Choose another</button></div> : <p className="ct-field-note" role="status">Opening your choice…</p>;
+    if (!chosen) return read.error ? <div className="ct-pick"><Problem message={"The service you chose could not be opened. " + read.error} retry={read.reload} /><button type="button" className="ct-text-button" onClick={() => { onChange(null); setOpen(true); }}>Choose another</button></div> : <p className="ct-field-note" role="status">Opening your choice…</p>;
     const theirs = chosen.accountId !== me;
     const who = callName(chosen.owner);
     return <div className="ct-pick">
