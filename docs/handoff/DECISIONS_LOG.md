@@ -3017,3 +3017,10 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Releases** of matlao.com go through Dokploy only. The delivery and releases pages still named the script of the old single server; on that server it could start a second worker with the same keys.
 - **Rebuilding** the three servers and repeating removals there have steps of their own in [when something goes wrong](../knowledge/INCIDENT_AND_RECOVERY.md#rebuilding-matlaocom-on-its-split-servers). They were not practised.
 - **A restore by hand** now uses the same options and filter as `recover.sh`.
+### M-154 addendum · 30 December 2026 · menus list one link a line
+
+**Authority:** the owner, 30 December 2026, with phone screenshots of the account menu and the More sheet: "make the slider / popup / dropdown menu single column not double menu on all devices". This replaces the two columns that M-154 gave these menus.
+
+- **One column** in the account menu, the phone's More sheet and the staff list of admin pages, at every width. The staff list was not in the screenshots; it is a dropdown menu too (agent's reading).
+- **Longer menus scroll inside themselves.** On phones the account menu and the staff list now end above the bottom bar, instead of lying over it or behind it (agent's choice).
+- **Kept in one row:** Community rules, Terms and Privacy at the foot of the account menu. They are small print, not menu items (agent's choice).
