@@ -13,6 +13,8 @@ import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
 import { ArchiveControl, OfferingReviews } from "./Reviews";
 import { EnquiryButton, OfferingFacts } from "./Offerings";
+import { ServicePicker, type ServiceChoice } from "./ServicePicker";
+import { useFocusReturn } from "./focus-return";
 import "./v10-studio.css";
 import "./v10-account.css";
 import { BookingPercentFields, bookingOptionsPath, percentText, type BookingOptionsView } from "./bookings-shared";
@@ -156,27 +158,38 @@ function OfferingCard({ offering, postId }: { offering: Offering; postId?: strin
   return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><OfferingFacts offering={offering} /><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><p className="ct-preserve-text">{offering.description}</p>{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<OfferingReviews offeringId={offering.id} sellerId={offering.accountId} /><ModerationPanel kind="offering" id={offering.id} /></div></article>;
 }
 
+/** On the author's own post: choose what it shows, their own product or service or somebody else's they recommend (M-220). */
 export function OwnAttachment({ postId, current, onChanged }: { postId: string; current?: Attachment; onChanged(): void }) {
   const { session } = useSession();
   const [open, setOpen] = useState(false);
-  const resource = useResource<Page<Offering>>(open ? "/api/offerings" : null, session!.account.id);
-  const [selected, setSelected] = useState("");
+  const { trigger, close } = useFocusReturn(setOpen);
+  const [choice, setChoice] = useState<ServiceChoice | null>(null);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [receipt, setReceipt] = useState("");
-  async function change(remove = false) {
-    if (busy || (!remove && !selected)) return;
-    setBusy(true); setIssue(""); setReceipt("");
+  function start() {
+    setIssue(""); setReceipt("");
+    setChoice(current ? { offeringId: current.offering.id, paid: current.paid === true } : null);
+    setOpen(true);
+  }
+  async function save() {
+    if (busy) return;
+    setBusy(true); setIssue("");
+    const path = "/api/posts/" + encodeURIComponent(postId) + "/attachment";
     try {
-      if (remove) await api("/api/posts/" + encodeURIComponent(postId) + "/attachment", { method: "DELETE", csrfToken: session!.csrfToken });
-      else await api("/api/posts/" + encodeURIComponent(postId) + "/attachment", { method: "POST", csrfToken: session!.csrfToken, body: { offeringId: selected } });
-      setReceipt(remove ? "Removed from this post. It stays in your products and services." : "Attached to this post."); onChanged(); setOpen(false);
+      if (choice) await api(path, { method: "POST", csrfToken: session!.csrfToken, body: choice });
+      else await api(path, { method: "DELETE", csrfToken: session!.csrfToken });
+      setReceipt(choice ? "It is in your post now." : "Your post shows no service now."); onChanged(); close();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  const eligible = (resource.data?.items ?? []).filter(item => item.status === "active" && (item.kind === "product" || item.kind === "service"));
-  return <div className="ct-monetize"><button className="ct-button ct-button-soft" type="button" onClick={() => setOpen(value => !value)}>{open ? "Close Monetize" : current ? "Manage attached product or service" : "Monetize"}</button>
-    {open && <div className="ct-monetize-panel"><h3>Attach a product or service</h3><p className="ct-field-note">On Free, your first few services can be attached; larger plans list more.</p>{resource.loading && !resource.data ? <Loading text="Opening your products and services…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : eligible.length ? <><label className="ct-field">Product or service<select value={selected} onChange={event => setSelected(event.target.value)}><option value="">Choose a product or service</option>{eligible.map(item => <option value={item.id} key={item.id}>{item.name} · {item.kind}</option>)}</select></label><button type="button" className="ct-button" disabled={busy || !selected} onClick={() => void change()}>{busy ? "Saving…" : "Attach to this post"}</button></> : <p className="ct-muted">Add a product or service first.</p>}<p><Link className="ct-text-link" href="/offerings/">Add or view your products & services ↗</Link></p>{current && <button type="button" className="ct-text-button" disabled={busy} onClick={() => void change(true)}>Remove current attachment</button>}</div>}
-    {issue && <Problem message={issue} />}{receipt && <p className="ct-success-text" role="status">{receipt}</p>}
+  const same = choice?.offeringId === current?.offering.id && (choice?.paid ?? false) === (current?.paid ?? false);
+  return <div className="ct-attach">
+    {open ? <section aria-label="What this post shows">
+      <ServicePicker value={choice} known={current?.offering} onChange={setChoice} />
+      {issue && <Problem message={issue} />}
+      <div className="ct-actions"><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={close}>Cancel</button><button className="ct-button" type="button" disabled={busy || same} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button></div>
+    </section> : <button ref={trigger} className="ct-button ct-button-soft" type="button" onClick={start}>{current ? "Change or remove" : "Add a product or service"}</button>}
+    {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
   </div>;
 }

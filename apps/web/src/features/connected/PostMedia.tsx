@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState, type TouchEvent } from "react";
 import Icon from "@/components/Icon";
 import type { MediaItem } from "./contracts";
@@ -48,8 +49,9 @@ export function PostFrame({ item, label, preview = false, lazy = false, sizes = 
  * v10's photo carousel (feed/PostMedia.tsx): the photo fills the frame, "1 / 3" sits top right,
  * round arrows browse, swipes work on touch, and a tap opens the full-photo viewer.
  */
-export function MediaCarousel({ items, index, onIndex, authorName, title, priority = false }: {
+export function MediaCarousel({ items, index, onIndex, authorName, title, priority = false, postHref }: {
   items: readonly MediaItem[]; index: number; onIndex: (next: number) => void; authorName: string; title: string; priority?: boolean;
+  /** In a list of posts: the way from the full photo into the post (M-220). */ postHref?: string;
 }) {
   const saver = useDataSaver();
   const [full, setFull] = useState("");
@@ -113,6 +115,7 @@ export function MediaCarousel({ items, index, onIndex, authorName, title, priori
       {open && <>
         <div className="sf-lightbox-head">
           <span aria-live="polite"><strong>{authorName}</strong>{title ? " · " + title : ""}{items.length > 1 ? " · " + (index + 1) + "/" + items.length : ""}</span>
+          {postHref && <Link className="sf-lightbox-post" href={postHref}>View post</Link>}
           <button type="button" aria-label="Close photo viewer" onClick={() => setOpen(false)}><Icon name="x" /></button>
         </div>
         {source ? <img className="sf-full-photo" {...swipes} src={source} alt={(item.description?.trim() || label) + (item.madeWithAi ? " (made with AI)" : "")} /> : <div className="ct-media-wait">{mediaWaitCopy(item.status)}</div>}

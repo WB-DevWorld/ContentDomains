@@ -3,6 +3,7 @@ import { onlyLooks } from './whatsapp.js';
 import { loadWalletSettings, walletBalance, walletCredit, walletDebit } from '../wallet/wallet-ledger.js';
 import { promisedDay } from '../shop/promised-day.js';
 import { DELETED_NAME, eraseAccountText } from './erase-text.js';
+import { tellRecommended } from './attachments.js';
 
 /** The wallet balance, or null before migration 0059 (M-100). */
 async function walletHeld(client: Pick<SqlClient, 'query'>, accountId: string): Promise<{ balanceMinor: number; currency: string } | null> {
@@ -196,8 +197,9 @@ export class AccountDataService {
     const bag = await q(`SELECT product_id AS "productId",quantity,updated_at AS "updatedAt" FROM shop_bag_items WHERE account_id=$1 ORDER BY updated_at`);
     const conversations = await q(`SELECT id,CASE WHEN sender_account_id=$1 THEN 'you asked' ELSE 'you were asked' END AS side,offering_snapshot->>'name' AS about,status,created_at AS "startedAt"
       FROM enquiries WHERE sender_account_id=$1 OR recipient_account_id=$1 ORDER BY created_at`);
-    const servicesOnPosts = await q(`SELECT a.post_id AS "postId",o.name AS service,a.relevance_note AS "note",a.status,a.created_at AS "createdAt" FROM post_attachments a JOIN content_offerings o ON o.id=a.offering_id
-      WHERE a.provider_account_id=$1 ORDER BY a.created_at`);
+    const servicesOnPosts = await q(`SELECT a.post_id AS "postId",o.name AS service,a.relevance_note AS "note",a.status,a.created_at AS "createdAt",
+      (a.provider_account_id<>$1) AS "youRecommendedIt",a.paid_partnership AS "paidPartnership" FROM post_attachments a JOIN content_offerings o ON o.id=a.offering_id
+      WHERE a.provider_account_id=$1 OR (a.kind='recommended' AND a.post_id IN (SELECT id FROM posts WHERE account_id=$1)) ORDER BY a.created_at`);
     // Who this account chose to share something with; what others share with it is theirs.
     const sharedWith = await q(`SELECT 'post' AS kind,s.post_id AS "itemId",a.display_name AS "displayName",s.added_at AS "since" FROM post_shares s JOIN posts p ON p.id=s.post_id JOIN accounts a ON a.id=s.account_id WHERE p.account_id=$1
       UNION ALL SELECT 'collection',s.collection_id,a.display_name,s.added_at FROM collection_shares s JOIN collections c ON c.id=s.collection_id JOIN accounts a ON a.id=s.account_id WHERE c.account_id=$1
@@ -595,6 +597,7 @@ export async function restoreAccount(client: Pick<SqlClient, 'query'>, accountId
   await client.query(`UPDATE accounts SET profile_status=CASE WHEN profile_flagged_at IS NOT NULL THEN profile_status ELSE coalesce(deactivated_profile_status,'visible') END,
       deactivated_at=NULL,deactivated_by=NULL,deactivation_reason=NULL,deactivated_profile_status=NULL WHERE id=$1`, [accountId]);
   const shown = await client.query("UPDATE posts SET visibility='public',hidden_by_deactivation=false,version=version+1,updated_at=now() WHERE account_id=$1 AND hidden_by_deactivation=true AND visibility='private' AND status<>'deleted' RETURNING id", [accountId]);
+  for (const post of shown.rows) await tellRecommended(client, post.id as string);
   await client.query('UPDATE posts SET hidden_by_deactivation=false WHERE account_id=$1 AND hidden_by_deactivation=true', [accountId]);
   return shown.rows.length;
 }

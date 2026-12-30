@@ -172,6 +172,31 @@ test('other people’s notifications no longer name or quote a deleted member, a
   assert.ok(after.every((text: string) => text.includes('Third') && !text.includes('Lena')));
 });
 
+test('notices about a recommended service go with either person, and other people’s stay (M-177, M-220)', async () => {
+  const db = await fresh(), leaver = await person(db, 'Leaving Lena'), friend = await person(db, 'Friend'), third = await person(db, 'Third');
+  const content = new ContentService(db), engagement = new ContentEngagementService(db, content);
+  const service = async (owner: Person, name: string) => {
+    const id = randomUUID();
+    await db.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,status,place_id) SELECT $1,$2,$4,'f','service',$3,'Words','active',place_id FROM posts WHERE id=$5", [id, owner.accountId, name, randomUUID(), await post(db, owner)]);
+    return id;
+  };
+  const braids = await service(friend, 'Braids'), fade = await service(leaver, 'Lena fade');
+  await engagement.attachOffering(leaver, await post(db, leaver), { offeringId: braids });
+  await engagement.attachOffering(third, await post(db, third), { offeringId: braids });
+  const shown = await post(db, third);
+  await engagement.attachOffering(third, shown, { offeringId: fade });
+  await engagement.removeAttachment(leaver, shown);
+  const told = async (who: Person) => (await db.query('SELECT title,body FROM notifications WHERE account_id=$1 ORDER BY title', [who.accountId])).rows.map((n: any) => `${n.title} ${n.body}`);
+  assert.equal((await told(friend)).length, 2);
+  assert.match((await told(third))[0], /Lena fade/);
+  await new AccountDataService(db).requestDeletion(leaver, { confirm: 'DELETE' });
+  await makeDue(db, leaver);
+  await purgeDueAccounts(db);
+  assert.equal((await told(friend)).length, 1);
+  assert.match((await told(friend))[0], /Third recommended/);
+  assert.deepEqual(await told(third), []);
+});
+
 test('text of a deleted post or comment is erased after 30 days, not before, and not while staff decide (M-177)', async () => {
   const db = await fresh(), owner = await person(db, 'Owner'), friend = await person(db, 'Friend');
   const content = new ContentService(db), engagement = new ContentEngagementService(db, content);

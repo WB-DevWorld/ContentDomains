@@ -34,13 +34,22 @@ export function ReviewSummary({ summary }: { summary: ReviewTotals }) {
   return <span className="ct-review-summary"><Stars rating={summary.average ?? 0} /> {summary.average} · {summary.count} review{summary.count === 1 ? "" : "s"}</span>;
 }
 
-export function OfferingReviews({ offeringId, sellerId }: { offeringId: string; sellerId: string }) {
+/**
+ * The reviews of one offering. `summary` is what the offering already says about them; with `preview`
+ * the newest one is there without a press (M-220). Without any, only members see the way to the form.
+ */
+export function OfferingReviews({ offeringId, sellerId, summary, preview = false }: { offeringId: string; sellerId: string; summary?: { count: number; average: number }; preview?: boolean }) {
   const { session } = useSession();
   const [open, setOpen] = useState(false);
-  const reviews = useResource<{ summary: ReviewTotals; items: Review[]; mayReview: boolean; reviewBasis?: "visit" | "enquiry" | null }>(open ? `/api/offerings/${encodeURIComponent(offeringId)}/reviews` : null, session?.account.id ?? "guest");
+  const show = preview && Boolean(summary?.count);
+  const reviews = useResource<{ summary: ReviewTotals; items: Review[]; mayReview: boolean; reviewBasis?: "visit" | "enquiry" | null }>(open || show ? `/api/offerings/${encodeURIComponent(offeringId)}/reviews` : null, session?.account.id ?? "guest");
   const mine = reviews.data?.items.find(item => item.reviewer.id === session?.account.id);
+  const first = show && !open ? reviews.data?.items[0] : undefined;
+  const count = summary?.count ?? 0;
+  if (!count && !session && !open) return null;
   return <section className="ct-reviews" aria-label="Reviews">
-    <button type="button" className="ct-text-button" onClick={() => setOpen(value => !value)} aria-expanded={open}>{open ? "Hide reviews" : "Reviews"}</button>
+    {first && <figure className="ct-review-quote"><blockquote className="ct-preserve-text">{first.body}</blockquote><figcaption>{first.reviewer.displayName} <span className="ct-review-basis">{first.basisLabel}</span></figcaption></figure>}
+    <button type="button" className="ct-text-button" onClick={() => setOpen(value => !value)} aria-expanded={open}>{open ? "Hide reviews" : count > 1 ? `Read all ${count} reviews` : count ? "Read the review" : "Reviews"}</button>
     {open && (reviews.error ? <Problem message={reviews.error} retry={reviews.reload} /> : reviews.data && <>
       <p><ReviewSummary summary={reviews.data.summary} /></p>
       {reviews.data.mayReview && <ReviewForm offeringId={offeringId} existing={mine} booked={reviews.data.reviewBasis === "visit"} onSaved={reviews.reload} />}

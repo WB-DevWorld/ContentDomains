@@ -13,9 +13,9 @@ test("service cards ask once per list which services take bookings, and Book lin
   assert.match(shared, /href=\{bookPath\(offering, \{ linkKey \}\)\}/);
   assert.match(shared, /session\?\.account\.id === offering\.accountId\) return null/);
   assert.equal((offerings.match(/<BookingOptions offerings=/g) ?? []).length, 1);
-  // A profile has the answer already, from its own booking part (M-202).
-  assert.equal((offerings.match(/<KnownBookingOptions services=/g) ?? []).length, 1);
-  assert.match(offerings, /<BookButton offering=\{offering\} linkKey=\{makerKey\} \/>/);
+  // A profile and the sheet over a post have the answer already, from the maker's booking part (M-202, M-220).
+  assert.equal((offerings.match(/<KnownBookingOptions services=/g) ?? []).length, 2);
+  assert.match(offerings, /<BookButton offering=\{offering\} linkKey=\{makerKey\} plain known=\{bookable\} \/>/);
 });
 
 test("booking asks the client to accept the non-refundable rule, supports the seller's own link and staging simulation", () => {

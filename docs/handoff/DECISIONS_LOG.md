@@ -3058,3 +3058,42 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Found by the independent review:** with that setting alone, a connection that is busy when the server is told to stop stays open for 95 seconds after its answer, and Docker ends the program after 10. So `ops/web-connections.mjs`, loaded before Next.js, closes each connection as soon as its answer is out once the stop signal has come, as the API does.
 - **Evidence.** The finished Next.js server on a local copy, 2,400 forms sent on purpose around the sixth second: 217 without an answer before, none after. In real use such a moment is rare, and we have not seen a member meet it. Stopping with a request of 1.5 seconds under way: still running after 20 seconds without the file, ended after 1 second with it, and the answer arrived both times.
 - **Not tried:** with Traefik itself, or on a server. AccessLobby's trial with Traefik gave 40 of 4,050 before and none after.
+
+## M-220 · 30 December 2026 · A service in a post is part of the post
+
+**Authority:** the owner asked that day for a new design from the ground up for services attached to posts: researched, compared and built, social and beautiful, not a marketplace card, and leading to action. The owner left the design choice to the agent. Everything below is the agent's choice within that request.
+
+**Why the old one did not work.** The feed said "1 service" and nothing else, so nobody could want it. The post page hid the rest in a second tab, as a form. It showed the author a second time, led with a fee and offered two equal buttons.
+
+**Compared:** a tag on the photo; a line in the post; a reply by the maker; the last photo as a cover. **Chosen:** the line in the feed, with the cover as the top of the sheet it opens. The tag covers the work, and Matlao has no point on a photo to tie it to. The reply puts words in the maker's mouth. The cover alone is not seen by those who do not swipe.
+
+- **The line** stands under the caption: the name, then "Book with Esi · from GH₵450 · 6 hr · comes to you · ★ 4.9 (23)". Only what the seller has said appears. The words change with the step that is really possible: Book with, Ask, Ask for a price, Ask to buy.
+- **No button and no label in the feed.** In [a study of 152 people](https://pmc.ncbi.nlm.nih.gov/articles/PMC12380683/) the call-to-action button and the advertising label were what made people look away from sponsored posts.
+- **The sheet** opens over the post and has its own step in the history, so the phone's Back closes it ([bottom sheets, NN/g](https://www.nngroup.com/articles/bottom-sheet/)). One filled button: Book, or Ask when it takes no bookings. The booking fee is a sentence beside it.
+- **A price is always shown when there is one**, and the rating always with its number ([Baymard](https://baymard.com/blog/user-perception-of-product-ratings)).
+- **"Ask for this look" (M-173)** is not shown beside a service of the same maker, because asking is in its sheet. Old links to it open the sheet. Posts with a product or nothing attached keep it.
+- **Names and descriptions typed all in capitals are shown in sentence case.** Nothing stored changes.
+- **The first message is already written** and can be changed, as M-173 does.
+- **Measured** with `offer_opened`, so that bookings and questions can be compared with the number of people who looked.
+- **Not done:** a tag on the photo, booking inside the sheet, and the same line for services found in Explore.
+- **Limits of the research:** no public figures were found for how LinkedIn, Facebook, TikTok, travel, vehicle or home repair sites perform with this. That the new design leads to more bookings is an expectation, not a result.
+
+### M-220, second part · 30 December 2026 · The post comes first, and anybody's service can be shared
+
+**Authority:** the owner in the project thread, 30 December 2026, 22:00 UTC, after seeing the first part, before it was released. The owner's words: "Do not assume that every service attached to a post belongs to the person who created that post"; "The post must remain the central social experience"; "attaching someone else's service feels just as natural and polished as attaching one's own service"; "Reconsider the design from the ground up if necessary. Do not simply patch the existing design". How it is done below is the agent's choice and open to change.
+
+**Replaces:** the rule "one own product or service per post" for services (AGENTS.md); and from the first part, the tinted line under the caption, its words "Book with …" in the feed, the high sheet, and the author's photo as a stand-in for any service. Products stay as they were: only on their owner's posts.
+
+**What was found.** Nobody could share somebody else's service. The only service of another person on a post was one its provider had added themselves (Plus and above, M-037). The first part also made the service the largest thing to press on a card, while the way into the post was only the caption, the date and the empty space.
+
+- **Three openings, each with its own look.** The post: its photo, its words and "View post" or "View all 12 comments" on every card, also in the full photo. The service: one row at the foot of the card, below the conversation, behind a thin line, without a box, a colour or a button. The provider: "Offered by … View profile" in the sheet. The row is one link with one destination ([Baymard on hit areas](https://baymard.com/research-articles/hit-areas-in-visual-elements): one hit area for each element on a phone, and lines that show what belongs together).
+- **One form for everybody.** "By Kojo Barber", and when the author is somebody else "Recommended by Ama" after it. The provider always comes first. The sheet, the picker and the Services tab use the same rows for one's own service and for somebody else's.
+- **Recommending** starts from any service ("Recommend this in a post") or from a post of one's own, in Studio's third step or on the post. The choice is kept in the draft and published with the post. It is open on every plan, because the author gives attention and gets none of the money. One choice for each post.
+- **The provider keeps the say.** They are told once for each post that everybody can open, also when it opens later, and can take their service off; the author cannot put it back there. Mastodon chose the same for quoted posts: tell the person, and let them withdraw ([Mastodon](https://blog.joinmastodon.org/2025/02/bringing-quote-posts-to-mastodon/)). A block either way hides it. When either person deletes their account, the notices that name them or their service go too (M-177). Bookings, messages and reviews stay the provider's. Staff can remove it after a report, and both hear of it.
+- **Payment is said openly.** An author who is paid or given something ticks a box, and people read "Paid partnership" in the feed and in the sheet. [Instagram requires such a label](https://help.instagram.com/android-app/1109894795810258) for the same reason. These do not count as recommendations.
+- **No borrowed photos.** The photos of a post never stand for somebody else's service. A provider without photos gets a plain cover with their name.
+- **Several people, one service.** The sheet says "Recommended by 3 people on Matlao", one for each member with a public post.
+- **"Ask for this look" (M-173)** goes to the author, so it stays on a post that recommends somebody else.
+- **A fault from before:** people could not ask about a service that its provider had added to a post, because the message still waited for a staff approval that M-037 had ended. Repaired.
+- **Database:** migration 0168 adds the kind `recommended`, the payment mark and the day a provider took it off, and allows one author's choice for each post.
+- **Not done:** asking the provider before a recommendation appears; a share of the booking for the person who recommends (the owner has not decided on such earnings); posts without a photo, which Matlao does not take, although the row was tried on one.
