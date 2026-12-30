@@ -305,6 +305,13 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
     mode = 'normal';
   });
 
+  await t.test('M-219: a session that never had a password time still refuses one at a renewal', async () => {
+    const f = await login(); due(f);
+    await pg.query('UPDATE auth_sessions SET provider_auth_time=NULL WHERE id=$1', [f.original.id]);
+    await assert.rejects(() => f.service.me(f.req), refused(401));
+    assert.ok((await row(f.req)).revoked_at);
+  });
+
   await t.test('an inactive or expired old receipt cannot acquire a new receipt via refresh', async () => {
     for (const condition of ['inactive', 'missing', 'expired']) {
       const f = await login(); due(f);
