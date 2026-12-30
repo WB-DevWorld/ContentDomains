@@ -45,14 +45,14 @@ export async function chooseForPost(client: SqlClient, authorId: string, postId:
   return { ...saved.rows[0], postId, offeringId: choice.offeringId };
 }
 
-/** Tells a provider, once for each post, that its author recommends their service. Only for a live post. */
+/** Tells a provider, once for each post, that its author recommends a service of theirs. Only when everybody, so the provider too, can open the post. */
 export async function tellRecommended(client: SqlClient, postId: string) {
   const row = (await client.query<{ provider_account_id: string; offering_id: string; name: string; author: string }>(
     `SELECT pa.provider_account_id,pa.offering_id,o.name,author.display_name AS author FROM post_attachments pa
      JOIN content_offerings o ON o.id=pa.offering_id JOIN posts p ON p.id=pa.post_id JOIN accounts author ON author.id=p.account_id
-     WHERE pa.post_id=$1 AND pa.kind='recommended' AND pa.status='active' AND p.status='published'`, [postId])).rows[0];
+     WHERE pa.post_id=$1 AND pa.kind='recommended' AND pa.status='active' AND p.status='published' AND p.visibility='public'`, [postId])).rows[0];
   if (!row) return;
-  await notify(client, row.provider_account_id, `recommended:${postId}:${row.offering_id}`, `${row.author} recommended your service`,
+  await notify(client, row.provider_account_id, `recommended:${postId}:${row.provider_account_id}`, `${row.author} recommended your service`,
     `“${row.name}” is in their post now, with your name on it. You can take it off the post at any time, under Services.`, postId);
 }
 
@@ -63,10 +63,14 @@ export async function takeOff(client: SqlClient, accountId: string, postId: stri
     await client.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE post_id=$1 AND kind IN ('own','recommended') AND status='active'", [postId]);
     return;
   }
-  const mine = (await client.query<{ id: string; kind: string; name: string }>(
-    `UPDATE post_attachments pa SET status='inactive',declined_at=CASE WHEN pa.kind='recommended' THEN now() ELSE pa.declined_at END,updated_at=now()
-     FROM content_offerings o WHERE o.id=pa.offering_id AND pa.post_id=$1 AND pa.provider_account_id=$2 AND pa.status<>'inactive' RETURNING pa.id,pa.kind,o.name`, [postId, accountId])).rows[0];
-  if (mine?.kind === 'recommended' && author) {
+  const mine = (await client.query<{ id: string; kind: string; status: string; name: string }>(
+    `SELECT pa.id,pa.kind,pa.status,o.name FROM post_attachments pa JOIN content_offerings o ON o.id=pa.offering_id
+     WHERE pa.post_id=$1 AND pa.provider_account_id=$2 FOR UPDATE OF pa`, [postId, accountId])).rows[0];
+  if (!mine) return;
+  // The provider's no counts also when the author took the service off a moment earlier.
+  await client.query(`UPDATE post_attachments SET status='inactive',declined_at=CASE WHEN kind='recommended' THEN coalesce(declined_at,now()) ELSE declined_at END,updated_at=now()
+     WHERE id=$1 AND (status<>'inactive' OR (kind='recommended' AND declined_at IS NULL))`, [mine.id]);
+  if (mine.kind === 'recommended' && mine.status === 'active' && author) {
     await notify(client, author, `recommended:${mine.id}:declined`, 'A service is no longer in your post',
       `Its provider took “${mine.name}” off your post. The rest of your post stays as it is.`, postId);
   }

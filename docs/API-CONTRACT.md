@@ -562,7 +562,7 @@ of the offering that this viewer may see. A full offering also has `reviews`, `o
 An author chooses it with POST /posts/:id/attachment {offeringId, paid?} on their own post, or with `attach: {offeringId, paid?}`
 in POST /posts and PUT /studio/draft. `offering_unavailable` is the one answer for a service that is hidden, blocked or gone.
 DELETE /posts/:id/attachment takes it off: the author's own choice, or, for its provider, their service on somebody else's
-post, which then stays off. In GET /posts/:id/attachments such an item has kind `recommended`, `paid?` and `recommendedBy?`
+post, which then stays off (also when the author had just removed it). The provider is told once for each public post. In GET /posts/:id/attachments such an item has kind `recommended`, `paid?` and `recommendedBy?`
 (members who recommend it in a public post, without payment). GET /offerings/find?q= (member) -> {items}: at most 10
 services of other people whose name, owner or handle has every word.
 

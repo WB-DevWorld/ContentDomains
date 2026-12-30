@@ -497,12 +497,19 @@ test('an author recommends somebody else’s service: theirs by name, once per p
   await engagement.removeAttachment(outsider, post.id);
   assert.equal((await content.getPost(post.id)).post.attached, undefined);
   assert.match((await told(creator)).at(-1).body, /took .* off your post/);
+  const notices = (await told(creator)).length;
+  await engagement.removeAttachment(outsider, post.id);
+  assert.equal((await told(creator)).length, notices);
   await assert.rejects(engagement.attachOffering(creator, post.id, { offeringId: service.id }), /cannot be shown on this post any more/);
   assert.equal((await content.getPost(again.post.id)).post.attached?.id, service.id);
   // The author takes theirs off without telling anybody, and may put it back.
   await engagement.removeAttachment(creator, again.post.id);
   await engagement.attachOffering(creator, again.post.id, { offeringId: service.id });
   assert.equal((await content.getPost(again.post.id)).post.attached?.id, service.id);
+  // The provider's no counts also just after the author took it off.
+  await engagement.removeAttachment(creator, again.post.id);
+  await engagement.removeAttachment(outsider, again.post.id);
+  await assert.rejects(engagement.attachOffering(creator, again.post.id, { offeringId: service.id }), /cannot be shown on this post any more/);
 });
 
 test('a post is submitted with a service in it, and the provider hears of it when the post is live (M-220)', async () => {
@@ -512,7 +519,11 @@ test('a post is submitted with a service in it, and the provider hears of it whe
   const told = async () => (await sql.query("SELECT 1 FROM notifications WHERE account_id=$1 AND post_id=$2", [outsider.accountId, post.id])).rows.length;
   await tellRecommended(database as any, post.id);
   assert.equal(await told(), 0);
-  await sql.query("UPDATE posts SET status='published',published_at=now() WHERE id=$1", [post.id]);
+  // Not for a post the provider cannot open; then once, when everybody can.
+  await sql.query("UPDATE posts SET status='published',published_at=now(),visibility='private' WHERE id=$1", [post.id]);
+  await tellRecommended(database as any, post.id);
+  assert.equal(await told(), 0);
+  await content.setPostVisibility(creator, post.id, { visibility: 'public' });
   await tellRecommended(database as any, post.id);
   assert.equal(await told(), 1);
   assert.equal((await content.getPost(post.id)).post.attached?.recommended, true);

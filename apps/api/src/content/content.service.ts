@@ -11,7 +11,7 @@ import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/en
 import { ConflictException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
-import { authorChoiceSql, chooseForPost } from './attachments.js';
+import { authorChoiceSql, chooseForPost, tellRecommended } from './attachments.js';
 import type { Rows, SqlClient } from '../database.js';
 import { placeKey } from './place-key.js';
 import { distanceMeters } from '../places/places-import.js';
@@ -286,6 +286,7 @@ export class ContentService {
       // A following post keeps a link of its own for its owner; others use the collection's.
       const token = collection.visibility === 'link' ? post.link_token ?? newLinkToken() : null;
       await client.query('UPDATE posts SET visibility=$2,shared_with_account_id=NULL,link_token=$3,hidden_by_deactivation=false,updated_at=now() WHERE id=$1', [post.id, collection.visibility, token]);
+      if (collection.visibility === 'public') await tellRecommended(client, post.id);
     }
     const ids = posts.rows.map((post) => post.id);
     if (ids.length) {
@@ -485,8 +486,9 @@ export class ContentService {
     const input = parsePostInput(value, { managed });
     const requestFingerprint = fingerprint(input);
     return this.db.transaction(async (client) => {
-      // Serialize this account's idempotency and quota reservations, not the entire app.
-      const locked = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      // Serialize this account's idempotency and quota reservations, not the entire app. Not a full lock:
+      // two authors who recommend each other's service at once must not wait for one another.
+      const locked = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR NO KEY UPDATE', [account.accountId]);
       if (!locked.rows[0]) throw new NotFoundException('Account not found.');
       const plan = locked.rows[0].plan;
       const previous = await client.query<{ id: string; request_fingerprint: string }>(
@@ -813,6 +815,7 @@ export class ContentService {
       // Chosen now, so the end of a deactivation must not open it.
       await client.query("UPDATE posts SET visibility=$3,shared_with_account_id=NULL,link_token=$4,privacy_from='own',hidden_by_deactivation=false,updated_at=now() WHERE id=$1 AND account_id=$2", [id, account.accountId, visibility, token]);
       await replaceShares(client, 'post', id, people, account.accountId);
+      if (visibility === 'public') await tellRecommended(client, id);
       if (applyTo === 'everything') await this.followPost(client, account.accountId, [id]);
       else if (applyTo === 'each') {
         await client.query(

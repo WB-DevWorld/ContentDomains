@@ -516,7 +516,8 @@ export class ContentEngagementService {
     const offeringId = uuidInput(body.offeringId, 'Offering');
     const relevanceNote = textInput(body.relevanceNote, 'How the service relates to this post', 2000, false);
     return this.db.transaction(async (client) => {
-      const provider = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      // Not a full lock: two authors recommending each other, or a provider taking theirs off, must not wait for one another.
+      const provider = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR NO KEY UPDATE', [account.accountId]);
       const plan = provider.rows[0]?.plan ?? 'Free';
       const posts = await client.query<{ account_id: string; place_id: string; allow_service_attachments: boolean; creator_plan: string }>(
         `SELECT p.account_id,p.place_id,p.allow_service_attachments,a.plan AS creator_plan FROM posts p JOIN accounts a ON a.id=p.account_id
