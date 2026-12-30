@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import Icon from "@/components/Icon";
 import { useResource } from "./resource";
 import { ReviewSummary } from "./Reviews";
@@ -35,6 +35,11 @@ export function CompareProduct({ product, say }: { product: Pick<Product, "id" |
 }
 export const isCompareMessage = (message: string) => message.startsWith("Added to Compare") || message.startsWith("You can compare");
 
+/** One line of the table. On a phone there is no room for a column of names, so each product's value carries the name itself (EA-263). */
+function CompareLine({ name, products, children }: { name: string; products: Product[]; children: (product: Product, at: number) => ReactNode }) {
+  return <tr><th scope="row"><span>{name}</span></th>{products.map((product, at) => <td key={product.id}><span className="shp-compare-name" aria-hidden="true">{name}</span>{children(product, at)}</td>)}</tr>;
+}
+
 type Answer = { products: Product[]; reviews: Record<string, { count: number; average: number | null }>; missing: string[]; incomplete: boolean };
 
 /** /shop/compare/: up to four products side by side. */
@@ -65,18 +70,18 @@ function CompareFor() {
     if (!data) return <Loading text="Opening your comparison…" />;
     return <>
       {missing.length > 0 && <p role="status">{data.incomplete ? "Some products’ shop can’t be reached just now." : missing.length === 1 ? "One product you chose is no longer offered." : `${missing.length} products you chose are no longer offered.`} <button type="button" className="ms-linkish" onClick={() => data.incomplete ? answer.reload() : dropMissing()}>{data.incomplete ? "Try again" : "Remove"}</button></p>}
-      {products.length > 0 && <div className="shp-compare" role="region" aria-label="Comparison table" tabIndex={0}><table>
+      {products.length > 0 && <div className="shp-compare" role="region" aria-label="Comparison table" tabIndex={0}><table style={{ "--products": products.length } as CSSProperties}>
         <thead><tr><th scope="col"><span className="ms-sr">Detail</span></th>{products.map(product => <th key={product.id} scope="col">
           <Link href={productPath(product.id)}><ShopPhoto src={product.image} category={product.category} /><span>{product.title}</span></Link>
           <button type="button" className="ms-linkish" aria-label={"Remove " + product.title + " from Compare"} onClick={() => remove(product.id, product.title)}><Icon name="x" size={16} />Remove</button>
         </th>)}</tr></thead>
         <tbody>
-          <tr><th scope="row">Price</th>{products.map(product => <td key={product.id}><strong>{productPrice(product)}</strong>{perUnit(product)}</td>)}</tr>
-          <tr><th scope="row">Reviews</th>{products.map(product => <td key={product.id}>{product.store?.mode === "redirect" ? "Not reviewed on Matlao" : <ReviewSummary summary={data.reviews[product.id] ?? { count: 0, average: null }} />}</td>)}</tr>
-          <tr><th scope="row">Availability</th>{products.map(product => <td key={product.id}>{product.stock > 0 ? "In stock" : "Out of stock"}</td>)}</tr>
-          <tr><th scope="row">Sold by</th>{products.map(product => <td key={product.id}>{sellerName(product) || "Matlao"}{product.store?.mode === "redirect" && ", on its own site"}</td>)}</tr>
-          <tr><th scope="row">Category</th>{products.map(product => <td key={product.id}>{product.category}</td>)}</tr>
-          {rows.map(row => <tr key={row.name}><th scope="row">{row.name}</th>{row.values.map((value, at) => <td key={products[at].id}>{value || "Not stated"}</td>)}</tr>)}
+          <CompareLine name="Price" products={products}>{product => <><strong>{productPrice(product)}</strong>{perUnit(product)}</>}</CompareLine>
+          <CompareLine name="Reviews" products={products}>{product => <>{product.store?.mode === "redirect" ? "Not reviewed on Matlao" : <ReviewSummary summary={data.reviews[product.id] ?? { count: 0, average: null }} />}</>}</CompareLine>
+          <CompareLine name="Availability" products={products}>{product => <>{product.stock > 0 ? "In stock" : "Out of stock"}</>}</CompareLine>
+          <CompareLine name="Sold by" products={products}>{product => <>{sellerName(product) || "Matlao"}{product.store?.mode === "redirect" && ", on its own site"}</>}</CompareLine>
+          <CompareLine name="Category" products={products}>{product => <>{product.category}</>}</CompareLine>
+          {rows.map(row => <CompareLine key={row.name} name={row.name} products={products}>{(_, at) => row.values[at] || "Not stated"}</CompareLine>)}
         </tbody>
       </table></div>}
       {products.length === 1 && <p>Add another product to see them side by side. <Link href="/shop/">Browse the shop</Link></p>}

@@ -38,3 +38,24 @@ test('a member buys a comb in the shop, collects it, and finds the order as it i
   await page.goto('/shop/orders/');
   await expect(main.getByText('Collected', { exact: true }).first()).toBeVisible();
 });
+
+// EA-263: on a phone the column of names covered the first product and the second one was cut off.
+test('two products stand whole beside each other in Compare on the smallest phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 642 });
+  const names = ['Amber detangling comb', 'Sample braiding hair pack'];
+  for (const [at, id] of ['sample-comb', 'sample-braid-pack'].entries()) {
+    await page.goto(`/shop/product/?id=${id}`);
+    await expect(page.getByRole('heading', { name: names[at], level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: 'Compare', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'In Compare' })).toBeVisible();
+  }
+  await page.goto('/shop/compare/');
+  const table = page.getByRole('table');
+  const [first, second] = [(await table.getByRole('link', { name: names[0] }).boundingBox())!, (await table.getByRole('link', { name: names[1] }).boundingBox())!];
+  expect(first.x, 'nothing stands before the first product').toBeLessThan(20);
+  expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
+  expect(second.x + second.width, 'the second ends on the screen').toBeLessThanOrEqual(320);
+  expect(Math.abs(first.width - second.width), 'both are as wide').toBeLessThan(1);
+  // A screen reader still hears the name of each line, which is no longer a column of its own.
+  await expect(table.getByRole('row', { name: /^Price/ }).getByRole('rowheader', { name: 'Price' })).toHaveCount(1);
+});
