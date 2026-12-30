@@ -331,6 +331,10 @@ of the narrower roles `finance`, `campaigns` and `shop` (M-146; what each may do
 node --env-file=/protected/path/.env scripts/grant-review-role.mjs IDENTITY_UUID admin "Owner approved initial Matlao review access"
 ```
 
+In a one-off container the script must be mounted at `/app/scripts/`, on the project's internal
+network, and be readable by the container's `node` user; otherwise it stops before writing
+anything (seen on staging, 30 December 2026).
+
 There is no public grant endpoint, email-name shortcut, paid-plan admin privilege
 or browser-local role switch. Reload the session to display the actual staff
 capability. Keep this grant independent from personal/organization plan benefits.
