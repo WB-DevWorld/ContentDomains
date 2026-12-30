@@ -42,7 +42,7 @@ These requirements came from the owner. The numbers lead to the full decision.
 
 - A post needs its own voice note of at least 60 seconds (30 on the Ultra plan), a collection, a subject and a small area. Accounts run by staff may post without one (M-020). An article needs 300 useful words that come from what was said. Nothing is invented (M-015, M-018).
 - Private voice notes, their text and extra context never appear in public (M-018).
-- One own product or service on a post, and never someone else's product.
+- One product or service on a post, chosen by its author: their own, or somebody else's service they recommend (M-220). Never someone else's product.
 - The Free limit of 20 follows applies to new follows only. Nobody loses followers.
 - Every price and limit can be changed by an admin (M-050, M-052).
 - Nothing is shown as paid, sent or finished until the system that owns the fact says so (M-056, M-119).

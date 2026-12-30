@@ -401,7 +401,7 @@ stays, with replyTo null. Feed cards' latestComment follows the same rule.
 
 POST /posts/:id/reports uses {clientRequestId,reason,details?,attachmentId?} and
 returns {report:{id,status:"pending"}}. This means received, not
-moderator-resolved. attachmentId reports a third-party service attached to that
+moderator-resolved. attachmentId reports somebody else's service on that
 post (400 when it is not on the post); the staff queue then shows the
 attachment with the post and the reasons.
 POST /comments/:id/reports and POST /accounts/:id/reports (a profile) use
@@ -500,7 +500,7 @@ return price {minor,currency} or null and durationMinutes or null. GET
 /offerings?accountId= lists another member's active offerings for their profile.
 
 GET /posts/:id/attachments returns active permitted attachments. POST
-/posts/:id/attachment with offeringId attaches an owned offering; an owned post
+/posts/:id/attachment with offeringId attaches an owned offering (or, on the author's own post, a service they recommend, below); an owned post
 has only one owned offering. Third-party services (M-037) need relevanceNote,
 the current plan/quota, geography, no block either way and a public post; when
 those checks pass the attachment is active at once, with no staff approval.
@@ -552,11 +552,19 @@ A post's author and a profile's account carry `takesAsks: true` when they take q
 GET and PUT /me/asks {open} hold the member's own choice. Managed accounts take no messages.
 A service offering has `homeVisits`, true when the seller goes to the client.
 
-Every post carries `ownOffering` beside `ownOfferingKind` when its author attached a product or service (M-220):
+Every post carries `attached` when its author shows a product or service in it (M-220), their own (then also `ownOfferingKind`)
+or somebody else's service they recommend (`recommended: true`, and `paid: true` when they are paid or given something for it):
 {id, accountId, kind, name, owner:{id,displayName,organization?}, price, durationMinutes, homeVisits?, bookable?,
 reviews:{count,average}?, photo?}. It is what the line in the feed says, so the feed needs no further read.
 `bookable` needs a price, a booking fee, a payout account and bookings switched on. `photo` is the first ready photo
 of the offering that this viewer may see. A full offering also has `reviews`, `owner.organization` and small photos.
+
+An author chooses it with POST /posts/:id/attachment {offeringId, paid?} on their own post, or with `attach: {offeringId, paid?}`
+in POST /posts and PUT /studio/draft. `offering_unavailable` is the one answer for a service that is hidden, blocked or gone.
+DELETE /posts/:id/attachment takes it off: the author's own choice, or, for its provider, their service on somebody else's
+post, which then stays off. In GET /posts/:id/attachments such an item has kind `recommended`, `paid?` and `recommendedBy?`
+(members who recommend it in a public post, without payment). GET /offerings/find?q= (member) -> {items}: at most 10
+services of other people whose name, owner or handle has every word.
 
 GET /enquiries -> {items}; GET /enquiries/:id -> {enquiry:{...,messages}}.
 POST /enquiries/:id/replies uses {clientRequestId,message}, not /messages.

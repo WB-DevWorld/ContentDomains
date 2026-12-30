@@ -25,6 +25,7 @@ import "./studio-polish.css";
 import "./community-cards.css";
 import { markJustPostedForQuestion } from "./QuickQuestion";
 import { styleCategories } from "./domains";
+import { ServicePicker, type ServiceChoice } from "./ServicePicker";
 import { addToPost, OWN_WORK_COLLECTION, ownWorkCollection, withNewUploads } from "./studio-start";
 
 // The map library is large, so it loads only when a member opens a map (M-092).
@@ -35,7 +36,7 @@ const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
 const countries = countryCodes.map(code => ({ code, name: regionNames.of(code) || code })).sort((a, b) => a.name.localeCompare(b.name));
 // v10 Studio details (M-105): optional title, style, credit, transcript and photo descriptions.
 type Credit = { kind: "self" } | { kind: "other"; name: string } | null;
-type Details = { title: string; styleCategory: string; stylingCredit: Credit; transcript: string; mediaDescriptions: Record<string, string> };
+type Details = { title: string; styleCategory: string; stylingCredit: Credit; transcript: string; mediaDescriptions: Record<string, string>; /** M-220: the product or service the post shows. */ attach?: ServiceChoice };
 const emptyDetails: Details = { title: "", styleCategory: "", stylingCredit: null, transcript: "", mediaDescriptions: {} };
 function detailsOf(value?: Partial<Details> | null): Details {
   const credit = value?.stylingCredit;
@@ -43,6 +44,7 @@ function detailsOf(value?: Partial<Details> | null): Details {
     title: value?.title ?? "", styleCategory: value?.styleCategory ?? "", transcript: value?.transcript ?? "",
     stylingCredit: credit?.kind === "self" ? { kind: "self" } : credit?.kind === "other" ? { kind: "other", name: credit.name ?? "" } : null,
     mediaDescriptions: { ...(value?.mediaDescriptions ?? {}) },
+    ...(value?.attach ? { attach: { offeringId: value.attach.offeringId, paid: value.attach.paid === true } } : {}),
   };
 }
 const emptyDraftFields = { caption: "", privateContext: "", mediaIds: [] as string[], narrationId: "", narrationVisibility: "public" as const, collectionId: "", placeId: "", details: emptyDetails };
@@ -115,6 +117,8 @@ function StudioContent() {
   const descriptions = details.mediaDescriptions;
   const setDescriptions = (update: (value: Record<string, string>) => Record<string, string>) => setDetails(current => ({ ...current, mediaDescriptions: update(current.mediaDescriptions) }));
   const changeDetails = (patch: Partial<Details>) => setDetails(current => ({ ...current, ...patch }));
+  const [choosingService, setChoosingService] = useState(false);
+  const [serviceNote, setServiceNote] = useState(false);
   const [originalDate, setOriginalDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
@@ -260,6 +264,7 @@ function StudioContent() {
           placeId: fields.placeId || null,
           title: fields.details.title, styleCategory: fields.details.styleCategory || null, stylingCredit: fields.details.stylingCredit,
           transcript: fields.details.transcript, mediaDescriptions: fields.details.mediaDescriptions,
+          ...(fields.details.attach ? { attach: fields.details.attach } : {}),
         },
       });
       if (controller.signal.aborted || epoch !== sessionWorkEpoch() || ticket !== editTicket.current) return;
@@ -289,6 +294,16 @@ function StudioContent() {
     const timer = setTimeout(() => { void persistDraft(draftMark); }, 400);
     return () => clearTimeout(timer);
   }, [draftMark, status, draftState, account.id, busy]);
+  // "Recommend this in a post" on a service (M-220) brings it along. It joins the draft once that has opened.
+  useEffect(() => {
+    if (draftState !== "saved" || !loaded.current) return;
+    const address = new URL(window.location.href);
+    const service = address.searchParams.get("service");
+    if (!service) return;
+    address.searchParams.delete("service");
+    window.history.replaceState(null, "", address.pathname + address.search);
+    if (!curated && /^[0-9a-f-]{36}$/i.test(service)) { setDetails(current => ({ ...current, attach: { offeringId: service, paid: false } })); setServiceNote(true); }
+  }, [draftState, curated]);
   async function discardDraft() {
     if (status !== "authenticated" || !session) return;
     const generation = generationRef.current;
@@ -485,6 +500,7 @@ function StudioContent() {
       ...(details.title.trim() ? { title: details.title.trim() } : {}),
       ...(details.styleCategory ? { styleCategory: details.styleCategory } : {}),
       ...(details.stylingCredit ? { stylingCredit: details.stylingCredit.kind === "self" ? { kind: "self" } : { kind: "other", name: details.stylingCredit.name.trim() } } : {}),
+      ...(details.attach && !curated ? { attach: details.attach } : {}),
       ...(narrationId && details.transcript.trim() ? { transcript: details.transcript.trim() } : {}),
     };
     const body = { collectionId: collectionId || null, domainId, placeId: place.id, mediaIds, narrationId: narrationId || null, narrationVisibility: visibility, caption: caption.trim(), privateContext: privateContext.trim(), rightsConfirmed: true, ...curatedFields, ...detailFields };
@@ -591,6 +607,10 @@ function StudioContent() {
           {details.stylingCredit?.kind === "other" && <label className="ct-field">Name to credit<input value={details.stylingCredit.name} maxLength={100} aria-required="true" autoComplete="off" onChange={event => changeDetails({ stylingCredit: { kind: "other", name: event.target.value } })} /><small className="ct-field-note">Use the name they agree to share. The post will still say “Posted by {account.displayName}”.</small></label>}
           </details>
         </div>
+        {!curated && draftState !== "loading" && <div className="st-group"><h3 className="st-group-title">Product or service <span className="ct-optional">Optional</span></h3>
+          {details.attach || choosingService ? <ServicePicker value={details.attach ?? null} onChange={attach => { setChoosingService(true); setDetails(({ attach: _, ...rest }) => attach ? { ...rest, attach } : rest); }} />
+            : <><p className="ct-field-note">Show your own, or recommend somebody else’s service. It sits under your post, with their name on it.</p><button type="button" className="ct-button ct-button-soft" onClick={() => setChoosingService(true)}>Add a product or service</button></>}
+        </div>}
         <label className="ct-check st-option"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} required /><span>I have permission to share this media and recording, including permission from people who appear in them.</span></label>
       </section>
       <section className="ct-form-section ct-submit-section st-card" hidden={step !== 3}><div className="ct-step-heading"><span>04</span><div><h2 id="studio-step-3" tabIndex={-1}>Review your post</h2><p>Check everything before it goes live. You can go back to any step.</p></div></div>
@@ -604,6 +624,7 @@ function StudioContent() {
           <div><dt>Post location</dt><dd>{place ? [place.name, place.parentName].filter(Boolean).join(", ") : "Missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> post location</span></button></dd></div>
           {details.styleCategory && <div><dt>Style</dt><dd>{details.styleCategory}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> style</span></button></dd></div>}
           {details.stylingCredit && <div><dt>Credit</dt><dd>{details.stylingCredit.kind === "self" ? account.displayName : details.stylingCredit.name.trim() || "Name missing"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> credit</span></button></dd></div>}
+          {details.attach && !curated && <div><dt>Product or service</dt><dd>{details.attach.paid ? "Added · paid partnership" : "Added"}</dd><dd className="st-edit"><button type="button" className="ct-text-button" onClick={() => go(2)}>Edit<span className="ct-sr"> product or service</span></button></dd></div>}
           <div><dt>Posted by</dt><dd>{account.displayName}</dd></div>
           <div><dt>Sharing permission</dt><dd>{rights ? "Confirmed by you" : "Missing"}</dd></div>
         </dl>
@@ -611,6 +632,7 @@ function StudioContent() {
         {issue && <Problem message={issue} />}
         <div className="st-fine-block"><p className="ct-field-note">Posts must follow the <a href="/rules/" target="_blank" rel="noopener">community rules<span className="sf-sr"> (opens in a new tab, so your draft stays open)</span></a>: only your own or permitted media, no misleading AI images and no unsafe hair or beauty claims.</p><p className="ct-field-note">Your post goes live as soon as its media checks pass. Its article is written in the background from your narration, and we let you know when it is ready to check.</p><p className="ct-field-note">Uploaded files stay in your library. Caption, private notes, selected files, collection and place are saved to this account. Permission is asked again after you reload. Discarding a draft does not delete library files. <button className="ct-text-button st-discard" type="button" onClick={() => void discardDraft()}>Discard draft</button></p></div>
       </section>
+      {step === 0 && serviceNote && details.attach && <p className="ct-info st-upload-note" role="status">The service you chose is added to this post. Start with your photo; you can change it in step 3.</p>}
       {step !== 0 && takenOutNote}
       {step !== 0 && mediaNote && <p className="ct-info st-upload-note" role="status">{mediaNote}</p>}
       {step !== 0 && photoActivity !== "idle" && <p className="ct-info st-upload-note" role="status">{photoActivity === "uploading" ? "Your photos and clips are still uploading. You can carry on." : <>A photo or clip has not finished uploading. <button className="ct-text-button" type="button" onClick={() => go(0)}>Go back to it</button></>}</p>}

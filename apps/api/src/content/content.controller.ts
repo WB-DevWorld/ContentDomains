@@ -245,6 +245,11 @@ export class ContentController {
     return this.content.createOffering(await this.auth.assertMutation(request), body);
   }
 
+  /** Somebody else's service to recommend in a post (M-220). */
+  @Get('offerings/find')
+  async findService(@Req() request: Request, @Query('q') q?: string) {
+    return this.content.servicesToRecommend(await this.auth.requireAccount(request), q);
+  }
   @Get('offerings/:id')
   async offering(@Req() request: Request, @Param('id') id: string) {
     return this.content.getOffering(id, await this.optionalAccount(request));

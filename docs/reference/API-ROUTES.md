@@ -334,6 +334,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/offerings/:id/reviews` | Anyone; knows a signed-in viewer | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/offerings/:id/reviews` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/offerings/:id/unarchive` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| GET | `/api/offerings/find` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | GET | `/api/out/flairoc/:id` | Anyone; knows a signed-in viewer | [commerce.controller.ts](../../apps/api/src/commerce/commerce.controller.ts) |
 | GET | `/api/out/store/:id` | Anyone; knows a signed-in viewer | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/people` | Anyone; knows a signed-in viewer | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |

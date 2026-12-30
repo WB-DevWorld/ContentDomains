@@ -21,7 +21,8 @@ import "./v10-explore.css";
 import { CuratedBadge } from "./Curated";
 import { useDataSaver } from "./data-saver";
 import { exploreResults } from "./promotion-rules";
-import { BookButton, BookingOptions, bookingMoney, offeringDuration } from "./bookings-shared";
+import { formatPrice } from "./offer-price";
+import { BookButton, BookingOptions, offeringDuration } from "./bookings-shared";
 import { SponsorBand, SponsoredLabel, interleave } from "./ads";
 import { widerHref, widerLabel, type WiderSearch } from "./explore-wider";
 import { promotionEvent, useViewabilityBeacon } from "./promotion-beacon";
@@ -133,7 +134,7 @@ function ServiceResults({ services }: { services: Offering[] }) {
         {image ? <img src={safeMediaUrl(tileImageUrl(image))} alt="" width={72} height={72} loading="lazy" decoding="async" /> : <span className="ct-ex-service-blank" aria-hidden="true">{initials(service.owner.displayName)}</span>}
         <div><h3><Link href={offers}>{service.name}</Link></h3>
           <p>{service.owner.displayName} · {places.slice(0, 3).join(", ")}{places.length > 3 ? ` and ${places.length - 3} more` : ""}</p>
-          {(service.price || service.durationMinutes) && <p>{service.price ? "From " + bookingMoney(service.price.currency, service.price.minor) : ""}{service.price && service.durationMinutes ? " · " : ""}{service.durationMinutes ? "about " + offeringDuration(service.durationMinutes) : ""}</p>}
+          {(service.price || service.durationMinutes) && <p>{service.price ? "From " + formatPrice(service.price) : ""}{service.price && service.durationMinutes ? " · " : ""}{service.durationMinutes ? "about " + offeringDuration(service.durationMinutes) : ""}</p>}
           {service.homeVisits && <p className="ct-ex-home">Comes to you</p>}
           <BookButton offering={service} />
         </div>

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import type { OfferingSummary } from "../src/features/connected/contracts.ts";
-import { calm, callName, firstWords, invitation } from "../src/features/connected/offer-words.ts";
+import { attribution, calm, callName, firstWords, initialsOf } from "../src/features/connected/offer-words.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/features/connected/" + path, import.meta.url), "utf8");
 const owner = { id: "1", displayName: "Esi Mensah" };
@@ -24,12 +24,11 @@ test("a person is called by their first name, a business and a title in full", (
   for (const name of ["Crown Studio", "Beauty by Esi", "Ama & Daughters"]) assert.equal(callName({ id: "1", displayName: name }), name);
 });
 
-test("the invitation names the step that is really possible", () => {
-  assert.equal(invitation({ ...service, price, bookable: true }), "Book with Esi");
-  assert.equal(invitation({ ...service, price }), "Ask Esi");
-  assert.equal(invitation(service), "Ask Esi for a price");
-  assert.equal(invitation({ ...service, kind: "product", price }), "Ask Esi to buy");
-  assert.equal(invitation(service, true), "Your service");
+test("a row says whose service it is first, and who put it in the post when that is somebody else", () => {
+  assert.deepEqual(attribution(service, "Esi Mensah"), ["By " + service.owner.displayName]);
+  assert.deepEqual(attribution({ ...service, recommended: true }, "Ama Owusu"), ["By " + service.owner.displayName, "Recommended by Ama"]);
+  assert.deepEqual(attribution({ ...service, recommended: true, paid: true }, "Crown Studio"), ["By " + service.owner.displayName, "Paid partnership with Crown Studio"]);
+  assert.equal(initialsOf(" kojo  barber "), "KB");
 });
 
 test("the first message asks for what the post does not say", () => {
@@ -48,4 +47,9 @@ test("the feed shows one line without a button, and the sheet keeps the reader's
   assert.match(line, /addEventListener\("popstate"/);
   assert.match(line, /aria-label="Close"/);
   assert.match(read("offer.css"), /prefers-reduced-motion: no-preference/);
+  // The post comes first: its conversation stands above the row, and the sheet leads back into it.
+  const feed = read("Feed.tsx");
+  assert.ok(feed.indexOf("<FeedConversation post={post} />") < feed.indexOf("<OfferLine "));
+  // The photos of a post never stand for somebody else's service.
+  assert.match(line, /attachment \|\| offering\.recommended \? undefined/);
 });

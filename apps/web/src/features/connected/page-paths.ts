@@ -26,6 +26,8 @@ export const profileOfferingsPath = (accountId: string) => "/api/offerings?accou
 export const profileReviewsPath = (accountId: string) => "/api/accounts/" + enc(accountId) + "/reviews";
 /** Fees and next free times of all their services (M-202), instead of one read for the fees once the services are known. */
 export const profileBookingPath = (accountId: string) => "/api/bookings/sellers/" + enc(accountId);
+/** Somebody else's service to recommend in a post (M-220). */
+export const findServicePath = (typed: string) => "/api/offerings/find?q=" + enc(typed);
 export const PUBLIC_COLLECTIONS_PATH = "/api/collections/public";
 export const SHOP_PATH = "/api/shop";
 export const shopProductPath = (productId: string) => "/api/shop/products/" + enc(productId);

@@ -8,7 +8,7 @@ test('a service opens over the feed, Back returns to the same post, and it leads
   // A guest, in the feed.
   await page.goto('/');
   const line = page.getByRole('link', { name: maker.service });
-  await expect(line).toContainText('Book with Efua');
+  await expect(line).toContainText('By ' + maker.name);
   await expect(line).toContainText('from GH₵400');
   await line.scrollIntoViewIfNeeded();
   const place = await page.evaluate(() => scrollY);
@@ -63,8 +63,15 @@ test('a service opens over the feed, Back returns to the same post, and it leads
   // Somebody who signed in to ask finds the message open.
   await asking.goto(`/post/?id=${maker.postId}#ask`);
   await expect(theirs.getByRole('textbox')).toHaveValue(/^Hi Efua/);
+  expect(new URL(asking.url()).hash).toBe('');
+  await theirs.getByRole('button', { name: 'Close' }).click();
+  await expect(theirs).toBeHidden();
+  await expect(asking.getByRole('heading', { name: maker.title, level: 1 })).toBeVisible();
 
   // The maker sees that it is theirs, and is not asked to book it.
   const making = await open(maker.name, '/');
-  await expect(making.getByRole('link', { name: maker.service })).toContainText('Your service');
+  await making.getByRole('link', { name: maker.service }).click();
+  const mine = making.getByRole('dialog', { name: maker.service });
+  await expect(mine.getByRole('link', { name: 'Edit your service' })).toBeVisible();
+  await expect(mine.getByRole('link', { name: 'Book', exact: true })).toBeHidden();
 });

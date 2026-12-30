@@ -9,6 +9,7 @@ import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService, POST_PAGE_PART_BUDGET_MS, withinBudget } from '../dist/content/content.engagement.js';
 import { feedDraw } from '../dist/content/feed-rank.js';
+import { tellRecommended } from '../dist/content/attachments.js';
 import { AdminService } from '../dist/admin/admin.service.js';
 import { archiveOffering } from '../dist/content/content.reviews.js';
 
@@ -37,7 +38,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql', '0149_post_search_words.sql', '0090_bookings.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql', '0149_post_search_words.sql', '0090_bookings.sql', '0168_recommended_services.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     // 0059 (wallet, deactivation) needs tables this file does not load; only these columns are read here.
     if (name === '0010_account_profiles.sql') await pg.exec('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_at timestamptz, ADD COLUMN IF NOT EXISTS deactivated_by text');
@@ -427,24 +428,106 @@ test('one own offering is pinned and replacements do not create duplicate placem
   const shown = (await content.getPost(post.id)).post;
   assert.equal(shown.ownOfferingKind, 'service');
   // The post brings what its one line says (M-220), so the feed needs no further read.
-  assert.equal(shown.ownOffering?.id, second.id);
-  assert.equal(shown.ownOffering?.owner.id, creator.accountId);
-  assert.equal(shown.ownOffering?.bookable, undefined);
-  assert.equal(shown.ownOffering?.reviews, undefined);
-  assert.match(shown.ownOffering?.photo?.url ?? '', /offeringId=/);
+  assert.equal(shown.attached?.id, second.id);
+  assert.equal(shown.attached?.owner.id, creator.accountId);
+  assert.equal(shown.attached?.bookable, undefined);
+  assert.equal(shown.attached?.reviews, undefined);
+  assert.match(shown.attached?.photo?.url ?? '', /offeringId=/);
   // It can be booked once a fee and a payout account are there.
   await sql.query('INSERT INTO offering_booking_fees(offering_id,salon_fee_minor) VALUES($1,2500)', [second.id]);
   await sql.query("INSERT INTO booking_payouts(account_id,business_name,settlement_kind,bank_code,account_last4,subaccount_code,mode,link_key) VALUES($1,'Maker','mobile_money','MTN','0000','ACCT_test','simulate','only-for-this-test-1')", [creator.accountId]);
-  assert.equal((await content.getPost(post.id)).post.ownOffering?.bookable, true);
+  assert.equal((await content.getPost(post.id)).post.attached?.bookable, true);
   // A photo its owner made private is left out for everybody else.
   await sql.query("UPDATE media_assets SET visibility='private' WHERE id IN (SELECT asset_id FROM offering_media WHERE offering_id=$1)", [second.id]);
-  assert.equal((await content.getPost(post.id)).post.ownOffering?.photo, undefined);
+  assert.equal((await content.getPost(post.id)).post.attached?.photo, undefined);
   const attached = (await engagement.attachments(post.id)).items;
   assert.equal(attached.length, 1);
   assert.equal(attached[0]?.pinned, true);
   assert.equal(attached[0]?.offering.id, second.id);
   const foreignProduct = await offering(provider);
   await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: foreignProduct.id }), /Products may only/);
+});
+
+test('an author recommends somebody else’s service: theirs by name, once per post, and its provider can take it off (M-220)', async () => {
+  const { post } = await publishedPost();
+  const own = await offering();
+  const service = await offering(outsider, 'service'); // A provider on Free: the author, not the provider, chose this.
+  const product = await offering(outsider);
+  await engagement.attachOffering(creator, post.id, { offeringId: own.id });
+  await assert.rejects(engagement.attachOffering(creator, post.id, { offeringId: product.id }), /Products may only/);
+  const placed = await engagement.attachOffering(creator, post.id, { offeringId: service.id, paid: true });
+  assert.equal(placed.attachment.kind, 'recommended');
+
+  // It takes the place of the author's own, and says whose it is.
+  const shown = (await content.getPost(post.id)).post;
+  assert.equal(shown.attached?.id, service.id);
+  assert.equal(shown.attached?.owner.id, outsider.accountId);
+  assert.equal(shown.attached?.recommended, true);
+  assert.equal(shown.attached?.paid, true);
+  assert.equal(shown.ownOfferingKind, undefined);
+  const items = (await engagement.attachments(post.id)).items;
+  assert.deepEqual(items.map((item: any) => [item.kind, item.pinned, item.paid, item.recommendedBy]), [['recommended', true, true, undefined]]);
+  // Without payment it counts as a recommendation, one for each member.
+  await engagement.attachOffering(creator, post.id, { offeringId: service.id });
+  const again = await publishedPost();
+  await engagement.attachOffering(creator, again.post.id, { offeringId: service.id });
+  assert.equal((await engagement.attachments(post.id)).items[0]?.recommendedBy, 1);
+
+  // The provider is told once for a post, however often the author changes their mind.
+  const told = async (account: typeof creator) => (await sql.query("SELECT title,body FROM notifications WHERE account_id=$1 AND kind='service_attachment' AND post_id=$2 ORDER BY created_at", [account.accountId, post.id])).rows;
+  assert.equal((await told(outsider)).length, 1);
+  assert.match((await told(outsider))[0].title, /recommended your service/);
+
+  // People ask the provider, not the author; and they can report it.
+  const asked = await content.createEnquiry(viewer, { clientRequestId: randomUUID(), offeringId: service.id, postId: post.id, message: 'When are you free?' });
+  assert.equal((await content.getEnquiry(outsider, asked.enquiry.id)).enquiry.offering.id, service.id);
+  assert.equal((await engagement.report(viewer, post.id, { clientRequestId: randomUUID(), reason: 'spam', details: 'Not real.', attachmentId: placed.attachment.id })).report.status, 'pending');
+
+  // A block between viewer and provider, or author and provider, hides it. The post stays.
+  await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [outsider.accountId, viewer.accountId]);
+  assert.equal((await content.getPost(post.id, viewer.accountId)).post.attached, undefined);
+  assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 0);
+  assert.equal((await content.getPost(post.id)).post.attached?.id, service.id);
+  await sql.query('UPDATE account_blocks SET blocked_account_id=$2 WHERE blocker_account_id=$1', [outsider.accountId, creator.accountId]);
+  assert.equal((await content.getPost(post.id)).post.attached, undefined);
+  await assert.rejects(engagement.attachOffering(creator, again.post.id, { offeringId: service.id }), /no longer available/);
+  await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1', [outsider.accountId]);
+
+  // The provider takes it off. The author hears of it and cannot put it back here.
+  await engagement.removeAttachment(outsider, post.id);
+  assert.equal((await content.getPost(post.id)).post.attached, undefined);
+  assert.match((await told(creator)).at(-1).body, /took .* off your post/);
+  await assert.rejects(engagement.attachOffering(creator, post.id, { offeringId: service.id }), /cannot be shown on this post any more/);
+  assert.equal((await content.getPost(again.post.id)).post.attached?.id, service.id);
+  // The author takes theirs off without telling anybody, and may put it back.
+  await engagement.removeAttachment(creator, again.post.id);
+  await engagement.attachOffering(creator, again.post.id, { offeringId: service.id });
+  assert.equal((await content.getPost(again.post.id)).post.attached?.id, service.id);
+});
+
+test('a post is submitted with a service in it, and the provider hears of it when the post is live (M-220)', async () => {
+  const service = await offering(outsider, 'service');
+  await assert.rejects(content.createPost(creator, { ...await postInput(), attach: { offeringId: randomUUID() } }), /no longer available/);
+  const { post } = await content.createPost(creator, { ...await postInput(), attach: { offeringId: service.id, paid: false } });
+  const told = async () => (await sql.query("SELECT 1 FROM notifications WHERE account_id=$1 AND post_id=$2", [outsider.accountId, post.id])).rows.length;
+  await tellRecommended(database as any, post.id);
+  assert.equal(await told(), 0);
+  await sql.query("UPDATE posts SET status='published',published_at=now() WHERE id=$1", [post.id]);
+  await tellRecommended(database as any, post.id);
+  assert.equal(await told(), 1);
+  assert.equal((await content.getPost(post.id)).post.attached?.recommended, true);
+
+  // The box where a member looks for a service: other people's, by service or by name.
+  const found = (await content.servicesToRecommend(creator, 'unrelated account')).items;
+  assert.ok(found.some((item: any) => item.id === service.id));
+  assert.ok(found.every((item: any) => item.kind === 'service' && item.accountId !== creator.accountId));
+  assert.deepEqual((await content.servicesToRecommend(creator, 'x')).items, []);
+  assert.deepEqual((await content.servicesToRecommend(outsider, 'unrelated account')).items, []);
+
+  // A draft keeps the choice.
+  const draft = await content.saveDraft(creator, { expectedGeneration: null, expectedVersion: 0, caption: 'Later', privateContext: '', mediaIds: [], narrationId: null, narrationVisibility: 'public', collectionId: null, placeId: null, attach: { offeringId: service.id, paid: true } });
+  assert.deepEqual(draft.draft.details.attach, { offeringId: service.id, paid: true });
+  await content.discardDraft(creator, { expectedGeneration: draft.draft.generation, expectedVersion: draft.draft.version });
 });
 
 test('an enquiry cannot forge an association between a public post and an unattached offering', async () => {
@@ -458,7 +541,7 @@ test('an enquiry cannot forge an association between a public post and an unatta
   assert.equal(sent.enquiry.offering.id, ownProduct.id);
   await engagement.removeAttachment(creator, post.id);
   assert.equal((await content.getPost(post.id)).post.ownOfferingKind, undefined);
-  assert.equal((await content.getPost(post.id)).post.ownOffering, undefined);
+  assert.equal((await content.getPost(post.id)).post.attached, undefined);
   await assert.rejects(content.createEnquiry(viewer, { ...body, clientRequestId: randomUUID() }), /not an active eligible attachment/);
   // A prior participant receipt remains valid after the placement is withdrawn.
   assert.equal((await content.getEnquiry(creator, sent.enquiry.id)).enquiry.offering.id, ownProduct.id);
@@ -472,8 +555,10 @@ test('post-referenced enquiries reject pending third-party placements and rechec
     const remote = await offering(provider, 'service');
     const placement = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Reviewed source examples relate to this reference.' });
     const body = { clientRequestId: randomUUID(), offeringId: remote.id, postId: post.id, message: 'Can you provide this service?' };
+    await sql.query("UPDATE post_attachments SET status='pending_review' WHERE id=$1", [placement.attachment.id]);
     await assert.rejects(content.createEnquiry(viewer, body), /not an active eligible attachment/);
-    await sql.query("UPDATE post_attachments SET status='active',reviewed_by=$2,reviewed_at=now() WHERE id=$1", [placement.attachment.id, creator.identityId]);
+    // M-037: it goes live without an approval, so people can ask at once.
+    await sql.query("UPDATE post_attachments SET status='active' WHERE id=$1", [placement.attachment.id]);
     assert.equal((await content.createEnquiry(viewer, body)).enquiry.postId, post.id);
     await sql.query('INSERT INTO offering_areas(offering_id,place_id) VALUES($1,$2)', [remote.id, firstPlace]);
     await assert.rejects(content.createEnquiry(viewer, { ...body, clientRequestId: randomUUID() }), /Same-area/);
@@ -705,7 +790,7 @@ test('For you ranks followed accounts ahead, Following is chronological, and Sur
   const chronological = await content.listPosts({ limit: '50' });
   const chronologicalIds = chronological.items.map((item: { id: string }) => item.id);
   assert.ok(chronologicalIds.indexOf(other.post.id) < chronologicalIds.indexOf(followed.post.id));
-  const following = await content.listPosts({ mode: 'following' }, undefined, viewer.accountId);
+  const following = await content.listPosts({ mode: 'following', limit: '50' }, undefined, viewer.accountId);
   assert.equal(following.items.some((item: { id: string }) => item.id === other.post.id), false);
   assert.equal(following.items.some((item: { id: string }) => item.id === followed.post.id), true);
   assert.deepEqual((await content.listPosts({ mode: 'following' })).items, []);
@@ -1353,6 +1438,16 @@ test('services go live at once; a report brings the attachment to staff, who can
     await assert.rejects(admin.reviewServiceAttachment(staff, attached.attachment.id, { decision: 'remove' }), /no longer on the post/);
     const told: any = (await sql.query("SELECT title FROM notifications WHERE account_id=$1 AND kind='service_attachment'", [provider.accountId])).rows;
     assert.deepEqual(told.map((row: any) => row.title), ['Your service was removed from a post']);
+    // The same for a service the author recommends (M-220): both hear of it, and it stays off this post.
+    const theirs = await offering(outsider, 'service');
+    const shared = (await publishedPost()).post;
+    const recommended = await engagement.attachOffering(creator, shared.id, { offeringId: theirs.id });
+    await admin.reviewServiceAttachment(staff, recommended.attachment.id, { decision: 'remove' });
+    assert.equal((await content.getPost(shared.id)).post.attached, undefined);
+    const heard: any = (await sql.query("SELECT account_id,title,body FROM notifications WHERE post_id=$1 AND title LIKE '%removed from%'", [shared.id])).rows;
+    assert.deepEqual(new Set(heard.map((row: any) => row.account_id)), new Set([creator.accountId, outsider.accountId]));
+    assert.ok(heard.every((row: any) => !/allowance/.test(row.body)));
+    await assert.rejects(engagement.attachOffering(creator, shared.id, { offeringId: theirs.id }), /cannot be shown on this post any more/);
     // A request left waiting from before M-037 can still be decided, with every rule checked again.
     const second = (await publishedPost()).post;
     const legacy = await engagement.attachOffering(provider, second.id, { offeringId: remote.id, relevanceNote: 'Also relevant examples.' });
@@ -1363,7 +1458,7 @@ test('services go live at once; a report brings the attachment to staff, who can
     await assert.rejects(admin.reviewServiceAttachment(staff, legacy.attachment.id, { decision: 'approve' }), /turned off service attachments/);
     assert.equal((await admin.reviewServiceAttachment(staff, legacy.attachment.id, { decision: 'decline' }) as any).attachment.status, 'inactive');
     const actions = (await sql.query("SELECT action FROM audit_events WHERE actor_id=$1 AND action LIKE 'admin.service_attachment_%' ORDER BY created_at", [staff.identityId])).rows.map((row: any) => row.action);
-    assert.deepEqual(actions, ['admin.service_attachment_removed', 'admin.service_attachment_declined']);
+    assert.deepEqual(actions, ['admin.service_attachment_removed', 'admin.service_attachment_removed', 'admin.service_attachment_declined']);
   } finally {
     if (previous === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
     else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previous;

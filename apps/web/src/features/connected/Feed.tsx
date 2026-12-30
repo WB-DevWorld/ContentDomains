@@ -58,7 +58,7 @@ function captionTags(caption: string) {
 function FeedMedia({ post, index, setIndex, priority }: { post: Post; index: number; setIndex: (value: number) => void; priority: boolean }) {
   const visual = visualMedia(post.media);
   if (!visual.length) return null;
-  return <MediaCarousel items={visual} index={index} onIndex={setIndex} authorName={post.author.displayName} title={post.caption.split(/\n/u)[0].trim() || "this post"} priority={priority} />;
+  return <MediaCarousel items={visual} index={index} onIndex={setIndex} authorName={post.author.displayName} title={post.caption.split(/\n/u)[0].trim() || "this post"} priority={priority} postHref={postPhotoPath(post, index)} />;
 }
 
 /**
@@ -119,6 +119,8 @@ function FeedConversation({ post }: { post: Post }) {
   }
   const composerId = "feed-compose-" + post.id;
   const count = post.commentCount ?? 0;
+  // The way into the post, in words, on every card (M-220).
+  const intoPost = <Link className="ct-feed-all-comments" href={postPath(post) + (count > 1 ? "#comments" : "")}>{count > 1 ? "View all " + count + " comments" : "View post"}<span className="ma-social-sr"> by {post.author.displayName}</span></Link>;
   return <div className="ct-feed-conversation">
     <div className="ma-preview">
       {comment && <div className="ma-preview-note"><b className="ac-monogram" aria-hidden="true">{initials(comment.displayName).slice(0, 1)}</b><p><strong>{comment.displayName}</strong> {comment.body}</p></div>}
@@ -126,8 +128,9 @@ function FeedConversation({ post }: { post: Post }) {
         {comment ? "Reply…" : "Add a comment…"}
         <span className="ma-social-sr">{comment ? " to " + comment.displayName : ""} on {post.caption || "this post"}</span>
       </button>}
+      {!open && !comment && intoPost}
     </div>
-    {count > 1 && !open && <Link className="ct-feed-all-comments" href={postPath(post) + "#comments"}>View all {count} comments</Link>}
+    {!open && comment && intoPost}
     {open && <form id={composerId} className="ma-comment-compose ct-feed-compose" onSubmit={event => void send(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) close(); }}>
       {target && <div className="ma-reply-target">Replying to {target.displayName}<button type="button" disabled={busy} onClick={() => { setTarget(null); editor.current?.focus(); }}>Comment instead</button></div>}
       <label className="ma-comment-field"><span className="ma-social-sr">{target ? "Write a reply to " + target.displayName : "Write a comment"}</span><textarea ref={editor} value={body} onChange={event => setBody(event.target.value)} rows={2} maxLength={2000} placeholder={target ? "Write a reply…" : "Add a comment…"} required disabled={busy} /></label>
@@ -191,13 +194,13 @@ export function ConnectedPostCard({ post, priority = false, label }: { post: Pos
       <PostActions post={post} photoIndex={photo} more={<PostSafety compact postId={post.id} author={post.author} title={post.caption || "this post"} onBlocked={() => setBlockedCard(true)} />} />
       {(post.title || post.caption) && <p className="sf-caption"><Link href={profilePath(post.author)}>{post.author.displayName}</Link> <Link className="ct-caption-open" href={postPhotoPath(post, photo)}>{post.title ? post.title + (post.caption ? " · " + post.caption : "") : post.caption}</Link></p>}
       {post.stylingCredit && <p className="sf-credit">Credit · <strong>{post.stylingCredit}</strong></p>}
-      {post.ownOffering && <OfferLine post={post} offering={post.ownOffering} photoIndex={photo} />}
       <div className="sf-post-links">
         {post.collection && <Link className="sf-collection" href={collectionPath(post.collection.id)}><Icon name="collection" size={15} />{post.collection.name}</Link>}
         {tag && <Link className="sf-hashtag" href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>}
-        {canAsk(post) && post.ownOffering?.kind !== "service" && session?.account.id !== post.author.id && !session?.account.managed && <Link className="sf-ask" href={postPath(post) + "#ask"}>Ask for this look<span className="sf-sr">: {post.caption || "this post"}</span></Link>}
+        {canAsk(post) && post.ownOfferingKind !== "service" && session?.account.id !== post.author.id && !session?.account.managed && <Link className="sf-ask" href={postPath(post) + "#ask"}>Ask for this look<span className="sf-sr">: {post.caption || "this post"}</span></Link>}
       </div>
       <FeedConversation post={post} />
+      {post.attached && <OfferLine post={post} offering={post.attached} photoIndex={photo} inFeed />}
     </div>
   </article>;
 }

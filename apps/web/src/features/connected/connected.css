@@ -249,8 +249,6 @@ body.ct-app {
 .ct-post-offerings > h2 { font-size: 1.2rem; font-weight: 650; }
 .ct-attached-offerings { display: grid; gap: 15px; max-height: 680px; overflow-y: auto; position: relative; padding: 2px; }
 .ct-pinned-offering { position: sticky; top: 0; z-index: 1; background: var(--paper); }
-.ct-monetize-panel { margin-top: 18px; padding: 22px; border: 1px solid var(--line); border-radius: 10px; background: #fcf8fa; }
-.ct-monetize-panel h3 { font-size: 1rem; margin: 0; }
 .ct-own-posts { margin-block: 25px; }
 .ct-attached-indicator { display: flex; align-items: center; gap: 7px; font-size: .76rem; color: var(--plum); margin: 14px 0; }
 @media (max-width: 600px) { .ct-offering-card { padding: 18px; gap: 15px; } .ct-offering-card > img { width: 80px; height: 100px; } .ct-pinned-offering { position: relative; } }
@@ -693,6 +691,7 @@ body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 /* Feed comments open in the card, under the latest comment, instead of a popup (13 Dec 2026). */
 .ct-feed-conversation { display: grid; gap: 2px; min-width: 0; }
 .ct-feed-all-comments { justify-self: start; min-height: 32px; display: inline-flex; align-items: center; font-size: 0.86rem; font-weight: 600; color: var(--color-text-muted, #686b70); }
+.ma-preview > .ct-feed-all-comments { min-height: 44px; margin-left: auto; }
 .ct-feed-all-comments:hover { color: var(--plum); text-decoration: underline; text-underline-offset: 3px; }
 .ct-feed-compose { margin-top: 6px; padding-top: 10px; }
 .ct-feed-compose .ma-compose-foot { justify-content: flex-end; }

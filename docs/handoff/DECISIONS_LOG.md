@@ -3027,3 +3027,23 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Measured** with `offer_opened`, so that bookings and questions can be compared with the number of people who looked.
 - **Not done:** a tag on the photo, booking inside the sheet, and the same line for services found in Explore.
 - **Limits of the research:** no public figures were found for how LinkedIn, Facebook, TikTok, travel, vehicle or home repair sites perform with this. That the new design leads to more bookings is an expectation, not a result.
+
+## M-220 (second part) · 30 December 2026 · The post comes first, and anybody's service can be shared
+
+**Authority:** the owner in the project thread, 30 December 2026, 22:00 UTC, after seeing the first part, before it was released. The owner's words: "Do not assume that every service attached to a post belongs to the person who created that post"; "The post must remain the central social experience"; "attaching someone else's service feels just as natural and polished as attaching one's own service"; "Reconsider the design from the ground up if necessary. Do not simply patch the existing design". How it is done below is the agent's choice and open to change.
+
+**Replaces:** the rule "one own product or service per post" for services (AGENTS.md); and from the first part, the tinted line under the caption, its words "Book with …" in the feed, the high sheet, and the author's photo as a stand-in for any service. Products stay as they were: only on their owner's posts.
+
+**What was found.** Nobody could share somebody else's service. The only service of another person on a post was one its provider had added themselves (Plus and above, M-037). The first part also made the service the largest thing to press on a card, while the way into the post was only the caption, the date and the empty space.
+
+- **Three openings, each with its own look.** The post: its photo, its words and "View post" or "View all 12 comments" on every card, also in the full photo. The service: one row at the foot of the card, below the conversation, behind a thin line, without a box, a colour or a button. The provider: "Offered by … View profile" in the sheet. The row is one link with one destination ([Baymard on hit areas](https://baymard.com/research-articles/hit-areas-in-visual-elements): one hit area for each element on a phone, and lines that show what belongs together).
+- **One form for everybody.** "By Kojo Barber", and when the author is somebody else "Recommended by Ama" after it. The provider always comes first. The sheet, the picker and the Services tab use the same rows for one's own service and for somebody else's.
+- **Recommending** starts from any service ("Recommend this in a post") or from a post of one's own, in Studio's third step or on the post. The choice is kept in the draft and published with the post. It is open on every plan, because the author gives attention and gets none of the money. One choice for each post.
+- **The provider keeps the say.** They are told once for each post and can take their service off; the author cannot put it back there. Mastodon chose the same for quoted posts: tell the person, and let them withdraw ([Mastodon](https://blog.joinmastodon.org/2025/02/bringing-quote-posts-to-mastodon/)). A block either way hides it. Bookings, messages and reviews stay the provider's. Staff can remove it after a report, and both hear of it.
+- **Payment is said openly.** An author who is paid or given something ticks a box, and people read "Paid partnership" in the feed and in the sheet. [Instagram requires such a label](https://help.instagram.com/android-app/1109894795810258) for the same reason. These do not count as recommendations.
+- **No borrowed photos.** The photos of a post never stand for somebody else's service. A provider without photos gets a plain cover with their name.
+- **Several people, one service.** The sheet says "Recommended by 3 people on Matlao", one for each member with a public post.
+- **"Ask for this look" (M-173)** goes to the author, so it stays on a post that recommends somebody else.
+- **A fault from before:** people could not ask about a service that its provider had added to a post, because the message still waited for a staff approval that M-037 had ended. Repaired.
+- **Database:** migration 0168 adds the kind `recommended`, the payment mark and the day a provider took it off, and allows one author's choice for each post.
+- **Not done:** asking the provider before a recommendation appears; a share of the booking for the person who recommends (the owner has not decided on such earnings); posts without a photo, which Matlao does not take, although the row was tried on one.

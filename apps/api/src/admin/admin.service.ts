@@ -156,12 +156,12 @@ export class AdminService {
     const note = body.note === undefined ? '' : reviewText(body.note, 'Note', 500, false);
     return this.db.transaction(async (client) => {
       await this.requireStaff(client, account);
-      const found = await client.query<{ id: string; post_id: string; provider_account_id: string; creator_id: string; creator_plan: string; allow: boolean; post_status: string; provider_plan: string; offering_status: string; offering_kind: string; name: string }>(
-        `SELECT pa.id,pa.post_id,pa.provider_account_id,p.account_id AS creator_id,creator.plan AS creator_plan,p.allow_service_attachments AS allow,p.status AS post_status,
+      const found = await client.query<{ id: string; attachment_kind: string; post_id: string; provider_account_id: string; creator_id: string; creator_plan: string; allow: boolean; post_status: string; provider_plan: string; offering_status: string; offering_kind: string; name: string }>(
+        `SELECT pa.id,pa.kind AS attachment_kind,pa.post_id,pa.provider_account_id,p.account_id AS creator_id,creator.plan AS creator_plan,p.allow_service_attachments AS allow,p.status AS post_status,
            provider.plan AS provider_plan,o.status AS offering_status,o.kind AS offering_kind,o.name
          FROM post_attachments pa JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
          JOIN accounts provider ON provider.id=pa.provider_account_id JOIN content_offerings o ON o.id=pa.offering_id
-         WHERE pa.id=$1 AND pa.kind='third_party_service' FOR UPDATE OF pa`, [id]);
+         WHERE pa.id=$1 AND pa.kind<>'own' FOR UPDATE OF pa`, [id]);
       const row = found.rows[0];
       if (!row) throw new NotFoundException('Service attachment not found.');
       await refuseOwnCase(client, account.identityId, row.provider_account_id);
@@ -172,7 +172,10 @@ export class AdminService {
         await client.query("UPDATE post_attachments SET status='inactive',reviewed_by=$2,reviewed_at=now(),updated_at=now() WHERE id=$1", [id, account.identityId]);
         await this.audit(client, account.identityId, row.provider_account_id, 'admin.service_attachment_removed', id, { postId: row.post_id, note: note || undefined });
         await this.notify(client, row.provider_account_id, `attachment:${id}:remove:${Date.now()}`, 'service_attachment', 'Your service was removed from a post',
-          `Matlao removed “${row.name}” from the post after a report.${note ? ' ' + note : ''} Your allowance is free to use again.`, row.post_id);
+          `Matlao removed “${row.name}” from the post after a report.${note ? ' ' + note : ''}${row.attachment_kind === 'recommended' ? '' : ' Your allowance is free to use again.'}`, row.post_id);
+        // M-220: a recommended service was the author's choice, so they hear of it too.
+        if (row.attachment_kind === 'recommended') await this.notify(client, row.creator_id, `attachment:${id}:remove:author:${Date.now()}`, 'service_attachment', 'A service was removed from your post',
+          `Matlao removed “${row.name}” from your post after a report.${note ? ' ' + note : ''} The rest of your post stays as it is.`, row.post_id);
         return { attachment: { id, status: 'inactive' } };
       }
       if (current !== 'pending_review') throw new ConflictException('This service attachment was already decided or withdrawn.');

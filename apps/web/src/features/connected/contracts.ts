@@ -103,8 +103,8 @@ export type Post = {
   /** Owner only: guards article edits against another tab's change. */
   version?: number;
   ownOfferingKind?: "product" | "service";
-  /** M-220: what the line under the post says about the product or service its author attached. */
-  ownOffering?: OfferingSummary;
+  /** M-220: the product or service its author shows in the post: their own, or somebody else's they recommend. */
+  attached?: AttachedOffering;
   likeCount?: number;
   commentCount?: number;
   liked?: boolean;
@@ -184,7 +184,10 @@ export type Offering = {
 export type OfferingOwner = { id: string; displayName: string; organization?: boolean };
 /** M-220: enough to show an offering before anybody opens it. */
 export type OfferingSummary = Pick<Offering, "id" | "accountId" | "kind" | "name" | "owner" | "price" | "durationMinutes" | "homeVisits" | "reviews"> & { bookable?: boolean; photo?: MediaItem };
-export type Attachment = { id: string; postId: string; kind: "own" | "third_party_service"; pinned: boolean; offering: Offering };
+/** `recommended`: the author chose somebody else's service. `paid`: and says that they get something for it. */
+export type AttachedOffering = OfferingSummary & { recommended?: boolean; paid?: boolean };
+/** `third_party_service`: a provider added their own service to somebody else's post. `recommendedBy`: how many members recommend it. */
+export type Attachment = { id: string; postId: string; kind: "own" | "recommended" | "third_party_service"; pinned: boolean; offering: Offering; paid?: boolean; recommendedBy?: number };
 export type ReviewPost = Post & { version: number };
 export type ReviewQueueData = {
   manualReview: true;

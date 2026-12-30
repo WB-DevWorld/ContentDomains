@@ -21,7 +21,7 @@ import { BookButton, BookingOptions, KnownBookingOptions, bookingNote, useBookin
 import { formatPrice, offeringDuration } from "./offer-price";
 import { OfferCover, offerRating } from "./OfferCover";
 import { OfferLine } from "./OfferLine";
-import { calm, callName, firstWords, offerPlaces, summaryOf } from "./offer-words";
+import { calm, callName, firstWords, initialsOf, offerPlaces, summaryOf } from "./offer-words";
 import { PostFrame } from "./PostMedia";
 import { bookPath, nextFreeTime } from "./maker-link";
 import { FreeTimes, OtherClock } from "./maker-page";
@@ -45,28 +45,31 @@ export function OfferingFacts({ offering }: { offering: Offering }) {
 function areaKey(place: Place) { return place.id || place.name; }
 
 /**
- * The post page's Services tab: a service-area filter, the author's own offering told in full, then a
- * line for everybody else who attached a similar service (v10 look/Services.tsx, redrawn in M-220).
+ * The post page's Services tab: a service-area filter, what the author chose told in full (their own, or
+ * somebody else's service they recommend), then a line for every provider who added a similar service
+ * (v10 look/Services.tsx, redrawn in M-220).
  */
-export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?: string; onCount?: (count: number) => void }) {
+export function PostOfferings({ post, linkKey, onCount, onChanged }: { post: Post; linkKey?: string; onCount?: (count: number) => void; /** The post itself says what it shows, so it is read again too. */ onChanged?: () => void }) {
   const { session, status } = useSession();
   const here = postPath(post.id, linkKey) + "#services";
   const selectId = useId();
   const [areaId, setAreaId] = useState("");
   const attachments = useResource<Page<Attachment>>(postAttachmentsPath(post.id, linkKey), session?.account.id ?? "guest");
+  const changed = () => { attachments.reload(); onChanged?.(); };
   const owner = session?.account.id === post.accountId;
   const items = attachments.data?.items ?? [];
   useEffect(() => { if (attachments.data) onCount?.(attachments.data.items.length); }, [attachments.data, onCount]);
-  const own = items.find(item => item.kind === "own");
-  const others = items.filter(item => item.kind !== "own");
+  // The author's choice first, whoever's service it is.
+  const chosen = items.find(item => item.kind !== "third_party_service");
+  const others = items.filter(item => item.kind === "third_party_service");
   const areas = new Map<string, Place>();
   for (const item of items) for (const place of [item.offering.place, ...item.offering.serviceAreas]) if (place) areas.set(areaKey(place), place);
   const desired = areaId ? areas.get(areaId) : undefined;
   const covers = (offering: Offering) => !desired || [offering.place, ...offering.serviceAreas].some(place => place && areaKey(place) === areaKey(desired));
   const matches = others.filter(item => covers(item.offering));
-  const outside = own && desired && own.offering.kind === "service" && !covers(own.offering);
+  const outside = chosen && desired && chosen.offering.kind === "service" && !covers(chosen.offering);
   return <BookingOptions offerings={items.map(item => item.offering)}><section className="ld-services ct-post-offerings" aria-label="Products and services">
-    {owner && <OwnAttachment postId={post.id} current={own} onChanged={attachments.reload} />}
+    {owner && <OwnAttachment postId={post.id} current={chosen} onChanged={changed} />}
     {attachments.loading && !attachments.data ? <Loading text="Opening services…" /> : attachments.error ? <Problem message={attachments.error} retry={attachments.reload} /> : <>
       {areas.size > 1 && <div className="ld-filterhead">
         <label htmlFor={selectId}>Desired service area</label>
@@ -78,24 +81,24 @@ export function PostOfferings({ post, linkKey, onCount }: { post: Post; linkKey?
           <Icon name="down" size={18} />
         </div>
       </div>}
-      {own && <div id="original-service">
+      {chosen && <div id="original-service">
         {outside && <p className="ct-field-note">Outside your selected area · {desired!.name}</p>}
-        <OfferStory offering={own.offering} postId={post.id} returnTo={here} linkKey={linkKey} />
+        <OfferStory offering={chosen.offering} attachment={chosen} author={post.author} onTakenOff={changed} postId={post.id} returnTo={here} linkKey={linkKey} />
       </div>}
       {matches.length > 0 ? <div className="ld-alternative-offers">
         <h3>{desired ? "Others in " + desired.name : "Others who do this"}</h3>
-        <p className="ld-alternative-intro">The photos in this post are {post.author.displayName}’s work. Ask the others to show you theirs.</p>
+        <p className="ld-alternative-intro">They added their own service to this post. Its photos may not be their work, so ask to see some.</p>
         <ul className="ld-offerlist">{matches.map(item => <li key={item.id}><OtherOffer post={post} attachment={item} linkKey={linkKey} /></li>)}</ul>
-      </div> : (desired || !own) && <div className="ld-empty" role="status">
+      </div> : (desired || !chosen) && <div className="ld-empty" role="status">
         {desired ? <>No other providers on this post list {desired.name} as a service area. <button className="ld-link-button" type="button" onClick={() => setAreaId("")}>Show all service areas</button></>
           : "Nothing is attached to this post."}
       </div>}
-      {status === "guest" && (own || matches.length > 0) && <GuestCreate to={here} />}
+      {status === "guest" && (chosen || matches.length > 0) && <GuestCreate to={here} />}
     </>}
   </section></BookingOptions>;
 }
 
-/** A service somebody else attached: the same line as in the feed, with their name. */
+/** A service its provider added: the same line as in the feed, with their name. */
 function OtherOffer({ post, attachment, linkKey }: { post: Post; attachment: Attachment; linkKey?: string }) {
   const bookable = Boolean(useBookingFees(attachment.offering.id));
   return <OfferLine post={post} offering={summaryOf(attachment.offering, bookable)} attachment={attachment} linkKey={linkKey} />;
@@ -106,17 +109,23 @@ function OtherOffer({ post, attachment, linkKey }: { post: Post; attachment: Att
  * who does it, when they are free, their own words, what clients said, and one main step. The sheet over
  * the feed, the post's Services and the maker's page all show this; the sheet draws the cover itself.
  */
-export function OfferStory({ offering, postId, attachmentId, returnTo, linkKey, hideOwner, booking, makerKey, bookable, inSheet = false }: {
-  offering: Offering; postId?: string; attachmentId?: string; returnTo?: string; linkKey?: string; hideOwner?: boolean;
+export function OfferStory(props: StoryProps) {
+  const story = <Story {...props} />;
+  return props.inSheet ? <KnownBookingOptions services={props.booking?.services ?? {}}>{story}</KnownBookingOptions> : story;
+}
+
+type StoryProps = {
+  offering: Offering; postId?: string; returnTo?: string; linkKey?: string; hideOwner?: boolean;
+  /** How it is in the post, and whose post that is. */ attachment?: Attachment; author?: Post["author"];
   /** On the maker's own page and in the sheet: their free times (M-202). */ booking?: BookingPage | null;
   /** Their link's key, when the client came by it. */ makerKey?: string | null;
   /** The post already said it takes bookings. */ bookable?: boolean; inSheet?: boolean;
-}) {
-  const story = <Story offering={offering} postId={postId} attachmentId={attachmentId} returnTo={returnTo} linkKey={linkKey} hideOwner={hideOwner} booking={booking} makerKey={makerKey} bookable={bookable} inSheet={inSheet} />;
-  return inSheet ? <KnownBookingOptions services={booking?.services ?? {}}>{story}</KnownBookingOptions> : story;
-}
+  /** Back from signing in to ask: the message is open. */ asking?: boolean;
+  /** In a sheet over a list of posts: the way into the post. */ postHref?: string;
+  /** Its provider took it off the post. */ onTakenOff?: () => void;
+};
 
-function Story({ offering, postId, attachmentId, returnTo, linkKey, hideOwner, booking, makerKey, bookable = false, inSheet }: Parameters<typeof OfferStory>[0]) {
+function Story({ offering, postId, attachment, author, returnTo, linkKey, hideOwner, booking, makerKey, bookable = false, inSheet = false, asking, postHref, onTakenOff }: StoryProps) {
   const { session } = useSession();
   const cameBy = useMakerLinkKey(offering.accountId, makerKey);
   const fees = useBookingFees(offering.id);
@@ -126,35 +135,68 @@ function Story({ offering, postId, attachmentId, returnTo, linkKey, hideOwner, b
   const takes = Boolean(fees) || bookable;
   const video = offering.media.find(item => item.kind === "video" && item.url);
   const rating = offerRating(offering.reviews);
+  const recommended = attachment?.kind === "recommended";
+  const others = attachment?.recommendedBy ?? 0;
   return <article className="ct-offer-story" aria-label={calm(offering.name, names) + " from " + offering.owner.displayName}>
     {!inSheet && <OfferCover offering={summaryOf(offering, takes)} photos={offering.media.filter(item => item.kind === "image" && item.url)} level="h3" />}
     <div className="ct-offer-told">
       {!hideOwner ? <div className="ct-offer-by">
         <Link href={profilePath(offering.owner.id)} className="ld-makerlink">
           <span className="ld-offer-avatar" aria-hidden="true">{initialsOf(offering.owner.displayName)}</span>
-          <span><strong>{offering.owner.displayName}</strong><span className="ld-offerloc">{places.join(", ")}</span></span>
+          <span><small>Offered by</small><strong>{offering.owner.displayName}</strong><span className="ld-offerloc">{places.join(", ")}</span></span>
+          <span className="ct-offer-visit">View profile</span>
         </Link>
-        {rating && <span className="ct-offer-rated">{rating}</span>}
-      </div> : rating && <p className="ct-offer-rated">{rating}</p>}
+      </div> : null}
+      {rating && <p className="ct-offer-rated">{rating}</p>}
+      {author && (recommended || postHref) && <p className={"ct-offer-shared" + (recommended ? "" : " is-plain")}>
+        {recommended && <span>{attachment.paid ? <><strong>Paid partnership.</strong> {author.displayName} is paid or given something to share this.</>
+          : others > 1 ? <><strong>Recommended by {others} people on Matlao</strong>, {author.displayName} among them.</> : <strong>Recommended by {author.displayName}</strong>}</span>}
+        {postHref && <Link href={postHref}>{recommended ? "View their post" : "View the post"}</Link>}
+      </p>}
       {offering.description && <p className="ct-offer-said ct-preserve-text">{calm(offering.description, names)}</p>}
       {booking && !mine && <FreeTimes offering={offering} times={booking.times[offering.id] ?? []} timeZone={booking.timeZone} href={at => bookPath(offering, { linkKey: cameBy, at })} />}
       {video && <PostFrame item={video} label={"Video of " + calm(offering.name, names)} lazy />}
       <OfferingReviews offeringId={offering.id} sellerId={offering.accountId} summary={offering.reviews} preview={inSheet} />
-      {attachmentId && postId && <ReportPost postId={postId} attachmentId={attachmentId} label={"Report " + offering.name} returnTo={returnTo} linkKey={linkKey} />}
+      {offering.kind === "service" && session && !session.account.managed && session.capabilities.publishing && <Link className="ct-offer-share" href={"/studio/?service=" + encodeURIComponent(offering.id)}><Icon name="plus" size={18} />{mine ? "Show this in a post" : "Recommend this in a post"}</Link>}
+      {recommended && mine && postId && <TakeOff postId={postId} author={author?.displayName ?? "the author"} onDone={onTakenOff} />}
+      {attachment && attachment.kind !== "own" && !mine && postId && <ReportPost postId={postId} attachmentId={attachment.id} label={"Report " + offering.name} returnTo={returnTo} linkKey={linkKey} />}
       <ModerationPanel kind="offering" id={offering.id} />
     </div>
     <div className={"ct-offer-actions" + (takes ? " has-booking" : "")}>
       {mine ? <Link className="ac-button" href="/listings/">Edit your {offering.kind}</Link> : <>
         <BookButton offering={offering} linkKey={makerKey} plain known={bookable} />
-        <EnquiryButton offering={offering} postId={postId} returnTo={returnTo} asking={inSheet && !attachmentId && location.hash === "#ask"} />
+        <EnquiryButton offering={offering} postId={postId} returnTo={returnTo} asking={asking} />
         {(fees || !session) && <small className="ct-offer-note">{fees ? bookingNote(fees, offering.price) + " " : ""}{!session && "You’ll sign in first."}</small>}
       </>}
     </div>
   </article>;
 }
 
-function initialsOf(name: string) {
-  return name.split(/\s+/u).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase();
+/** Somebody recommends the viewer's own service in a post. It is theirs, so they can take it off again. */
+function TakeOff({ postId, author, onDone }: { postId: string; author: string; onDone?: () => void }) {
+  const { session } = useSession();
+  const [sure, setSure] = useState(false);
+  const { trigger, close } = useFocusReturn(setSure);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [off, setOff] = useState(false);
+  async function takeOff() {
+    if (busy) return;
+    setBusy(true); setIssue("");
+    try {
+      await api("/api/posts/" + encodeURIComponent(postId) + "/attachment", { method: "DELETE", csrfToken: session!.csrfToken });
+      setOff(true); onDone?.();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  if (off) return <p className="ct-success-text" role="status">Your service is off this post.</p>;
+  return <div className="ct-offer-takeoff">
+    {sure ? <div role="group" aria-label="Take your service off this post">
+      <p>{author} is told, and cannot put it back in this post.</p>
+      <div className="ac-chips"><button type="button" className="ac-button" autoFocus disabled={busy} onClick={() => void takeOff()}>{busy ? "Taking it off…" : "Take it off"}</button><button type="button" disabled={busy} onClick={close}>Keep it</button></div>
+    </div> : <button ref={trigger} type="button" className="ct-text-button" onClick={() => setSure(true)}>Take your service off this post</button>}
+    {issue && <Problem message={issue} />}
+  </div>;
 }
 
 /** Asking opens a short message in place, never a popup (v10), with words that can be sent as they are (M-220). */

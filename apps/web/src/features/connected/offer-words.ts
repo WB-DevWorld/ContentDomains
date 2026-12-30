@@ -1,4 +1,4 @@
-import type { Offering, OfferingOwner, OfferingSummary } from "./contracts";
+import type { AttachedOffering, Offering, OfferingOwner, OfferingSummary } from "./contracts";
 
 // M-220: how a product or service speaks inside a post. Pure functions, so the wording can be tested.
 
@@ -25,7 +25,7 @@ export function calm(text: string, names: string[] = []): string {
   });
 }
 
-const NOT_A_FIRST_NAME = /^(the|a|an|mr|mrs|ms|miss|dr|prof|rev|madam|madame|sir|auntie|aunty|uncle|sister|sis|brother|bro|maame|mama|king|queen)\.?$/i;
+const NOT_A_FIRST_NAME = /^(the|a|an|mr|mrs|ms|miss|dr|prof|rev|madam|madame|sir|auntie|aunty|uncle|sister|sis|brother|bro|maame|mama|king|queen|nana|togbe|chief)\.?$/i;
 
 /** Words of a business name: "Crown Studio" and "Beauty by Esi" stay whole, also on a personal account. */
 const BUSINESS = /\b(studios?|salon|beauty|hair|braids|barbers?|barbering|academy|school|shop|store|spa|nails|fashion|photography|photos|foods?|kitchen|catering|repairs?|services?|ventures|enterprise|company|ltd|events?|by|and)\b|&/i;
@@ -37,15 +37,22 @@ export function callName(owner: OfferingOwner): string {
   return owner.organization || BUSINESS.test(name) || first.length < 3 || NOT_A_FIRST_NAME.test(first) ? name : first;
 }
 
-type Spoken = Pick<OfferingSummary, "kind" | "name" | "owner" | "price" | "bookable">;
+type Spoken = Pick<OfferingSummary, "kind" | "name" | "owner" | "price">;
+type Shared = Pick<AttachedOffering, "kind" | "owner" | "recommended" | "paid">;
 
-/** The invitation, in the words of the next step that is really possible. */
-export function invitation(offering: Spoken, mine = false): string {
-  if (mine) return offering.kind === "service" ? "Your service" : "Your product";
-  const who = callName(offering.owner);
-  if (offering.kind === "product") return "Ask " + who + " to buy";
-  if (offering.bookable) return "Book with " + who;
-  return offering.price ? "Ask " + who : "Ask " + who + " for a price";
+/**
+ * Whose it is, in the same form for everybody: the provider first, then who put it in the post when
+ * that was somebody else. The author of a post is not always the provider.
+ */
+export function attribution(offering: Shared, author: string): string[] {
+  const by = "By " + offering.owner.displayName;
+  if (!offering.recommended) return [by];
+  return [by, (offering.paid ? "Paid partnership with " : "Recommended by ") + callName({ id: "", displayName: author })];
+}
+
+/** Two letters for somebody without a photo here. */
+export function initialsOf(name: string): string {
+  return name.split(/\s+/u).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase();
 }
 
 /** A first message people can send as it is, or change (as M-173 does for a look). */

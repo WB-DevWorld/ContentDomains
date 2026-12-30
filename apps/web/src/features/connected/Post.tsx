@@ -64,7 +64,7 @@ function detailHeading(post: Post) {
 }
 
 /** Comments and Services side by side with the post on wide screens, after v10. */
-function PostPanel({ post, linkKey }: { post: Post; linkKey?: string }) {
+function PostPanel({ post, linkKey, onChanged }: { post: Post; linkKey?: string; /** What the post shows has changed. */ onChanged: () => void }) {
   const [tab, setTab] = useState<PostTab>("comments");
   const [serviceCount, setServiceCount] = useState<number | null>(null);
   const panel = useRef<HTMLElement>(null);
@@ -97,7 +97,7 @@ function PostPanel({ post, linkKey }: { post: Post; linkKey?: string }) {
     </div>
     <div className="ld-pane" id="ld-pane-comments" role="tabpanel" tabIndex={0} aria-labelledby="ld-tab-comments" hidden={tab !== "comments"}><Discussion postId={post.id} linkKey={linkKey} authorId={post.author.id} /></div>
     <div className="ld-pane" id="ld-pane-services" role="tabpanel" tabIndex={0} aria-labelledby="ld-tab-services" hidden={tab !== "services"}>
-      <PostOfferings post={post} linkKey={linkKey} onCount={setServiceCount} />
+      <PostOfferings post={post} linkKey={linkKey} onCount={setServiceCount} onChanged={onChanged} />
     </div>
   </section>;
 }
@@ -228,13 +228,13 @@ export default function ConnectedPost({ postId }: { postId?: string }) {
           <div className="ld-post-body">
             {owner && post.status === "published" && <JustPublished postId={post.id} />}
             {post.status === "published" && <PostActions post={post} photoIndex={photo} linkKey={key ?? undefined} more={!owner && <PostSafety compact postId={post.id} linkKey={key ?? undefined} author={post.author} title={detailHeading(post).title} />} />}
-            {/* With a service attached, its own line below leads to booking and asking (M-220). */}
-            {post.ownOffering?.kind !== "service" && <AskForLook post={post} linkKey={key ?? undefined} />}
+            {/* With the author’s own service attached, its line below leads to booking and asking (M-220). */}
+            {post.ownOfferingKind !== "service" && <AskForLook post={post} linkKey={key ?? undefined} />}
             <h1 id="ld-post-title" className="ld-title">{detailHeading(post).title}</h1>
             {detailHeading(post).rest && <p className="ld-caption ct-preserve-text">{detailHeading(post).rest}</p>}
             {Boolean(post.hashtags?.length) && <p className="ld-tags">{post.hashtags!.map(tag => <Link key={tag} href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>)}</p>}
             {post.stylingCredit && <p className="ld-credit">Credit · <strong>{post.stylingCredit}</strong></p>}
-            {post.ownOffering && post.status === "published" && <OfferLine post={post} offering={post.ownOffering} photoIndex={photo} linkKey={key ?? undefined} />}
+            {post.attached && post.status === "published" && <OfferLine post={post} offering={post.attached} photoIndex={photo} linkKey={key ?? undefined} />}
             {post.collection && <div className="ld-post-destinations"><Link href={collectionPath(post.collection.id)} className="ld-collection-link"><Icon name="collection" size={16} />{post.collection.name}</Link></div>}
             {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
             {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
@@ -263,7 +263,7 @@ export default function ConnectedPost({ postId }: { postId?: string }) {
             {staff && !owner && <StaffArticlePanel postId={post.id} onChanged={result.reload} />}
           </div>
         </article>
-        {post.status === "published" && <PostPanel post={post} linkKey={key ?? undefined} />}
+        {post.status === "published" && <PostPanel post={post} linkKey={key ?? undefined} onChanged={result.reload} />}
       </div>
       {/* M-075: after comments and services, a platform suggestion only when products fit this post. */}
       {post.status === "published" && <WhenNear><PostShopSuggestions post={post} /></WhenNear>}

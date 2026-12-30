@@ -158,7 +158,6 @@
         ".ct-media-wait { padding: 80px 24px; text-align: center; background: #f1ebe8; color: var(--muted); border-radius: 10px; }",
         ".ct-message { width: min(93%, 520px); justify-self: start; padding: 15px 18px; background: #f4f1ef; border-radius: 11px; }",
         ".ct-message.own { justify-self: end; background: #f3e9ef; }",
-        ".ct-monetize-panel { margin-top: 18px; padding: 22px; border: 1px solid var(--line); border-radius: 10px; background: #fcf8fa; }",
         ".ct-more-button { min-width: 40px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--muted, #626669); font: 700 1rem/1 var(--sans); letter-spacing: 0.08em; cursor: pointer; }",
         ".ct-more-button:hover, .ct-more-button[aria-expanded=\"true\"] { background: #f4eff2; color: var(--plum); }",
         ".ct-offering-card { display: flex; align-items: flex-start; gap: 20px; padding: 22px; background: #fff; border: 1px solid var(--line); border-radius: 11px; }",
