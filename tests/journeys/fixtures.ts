@@ -22,6 +22,8 @@ export async function signIn(page: Page, person: string, returnTo = '/') {
 /** A picture people can really see: it has arrived, not only its place on the page. */
 export async function expectPhoto(image: Locator) {
   await expect(image).toBeVisible();
+  // Another journey's newer post can push this one down the feed, and a photo loads only when somebody comes near it.
+  await image.scrollIntoViewIfNeeded();
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth), { message: 'the photo loads' }).toBeGreaterThan(0);
 }
 
@@ -87,6 +89,23 @@ export async function anotherLook(maker: Maker): Promise<string> {
   const { rows } = await db.query('SELECT collection_id FROM posts WHERE id=$1', [maker.postId]);
   await publishLook(maker.accountId, rows[0].collection_id, id, unique('Second look'));
   return id;
+}
+
+/** Puts a second photo beside the first one of the maker's look. */
+export async function addPhoto(maker: Maker): Promise<void> {
+  const assetId = randomUUID();
+  await db.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,small_key,small_width,small_height,share_key,content_type,rendered_content_type,byte_length,width,height,upload_expires_at)
+    SELECT $2,m.account_id,m.kind,m.status,m.file_name,$3,$4,m.derivative_key,m.small_key,m.small_width,m.small_height,m.share_key,m.content_type,m.rendered_content_type,m.byte_length,m.width,m.height,now()
+    FROM media_assets m JOIN post_media p ON p.asset_id=m.id WHERE p.post_id=$1 AND p.position=0`, [maker.postId, assetId, 'original/' + assetId, 'incoming/' + assetId]);
+  await db.query("INSERT INTO post_media(post_id,asset_id,position,description) VALUES($1,$2,1,'Knotless braids from the side')", [maker.postId, assetId]);
+}
+
+/** Gives the maker's look a public voice note. Its sound is not in the pretend storage: only the player is looked at. */
+export async function addVoiceNote(maker: Maker): Promise<void> {
+  const assetId = randomUUID();
+  await db.query(`INSERT INTO media_assets(id,account_id,kind,status,file_name,object_key,upload_key,derivative_key,content_type,rendered_content_type,byte_length,duration_seconds,waveform,upload_expires_at)
+    VALUES($1,$2,'audio','ready','voice.m4a',$3,$4,$3,'audio/mp4','audio/mp4',1000,75,'{40,90,60}',now())`, [assetId, maker.accountId, 'original/' + assetId, 'incoming/' + assetId]);
+  await db.query("UPDATE posts SET narration_asset_id=$2,narration_visibility='public',narration_transcript='Neat parts, light on the scalp.' WHERE id=$1", [maker.postId, assetId]);
 }
 
 type Open = (person: string, returnTo?: string) => Promise<Page>;

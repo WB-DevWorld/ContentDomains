@@ -103,9 +103,9 @@ export function MediaCarousel({ items, index, onIndex, authorName, title, priori
         <button type="button" className="ct-button ct-button-soft" onClick={() => { setFailed(""); setAttempt(n => n + 1); }}>Try again</button>
       </div>
       : <button type="button" className="sf-photo-main" aria-label={"View full photo of " + title} onClick={event => { if (skipClick.current && event.detail !== 0) { skipClick.current = false; return; } setOpen(true); }}>{aiFramed}</button>}
+      {paging}
     </div>
     {count}
-    {paging}
     {fullQuality}
     <dialog ref={dialog} className="sf-lightbox" aria-label={"Photos from " + authorName} onClose={() => setOpen(false)}
       onKeyDown={event => { if (event.key === "ArrowRight") move(1); if (event.key === "ArrowLeft") move(-1); }}

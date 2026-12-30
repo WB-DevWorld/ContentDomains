@@ -2978,3 +2978,33 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Told to the admin, accepted:** while it is hidden, buyers there cannot open an order that is not finished; the page says how many there are before saving.
 - **Left as it is:** the terms, the privacy notice, the wallet and fraud rules still name shop orders in their legal wording, without links, because they also cover data and orders that are kept. Members' own products and services are not the Shop and stay. "Official shop open" and its countries in Settings still say where the official shop sells.
 - **Considered and not done:** hiding by the country in a member's settings (easy to get around), and a check in the browser only (addresses would stay open).
+
+### M-136 addendum · 29 December 2026 · the arrows stand at the foot of a photo, and the voice player under it
+
+**Authority:** the owner, 29 December 2026, about a phone screenshot of the feed: "the two arrows should be at the lower 5% bottom of the image". Later the same day: "move the audio playback to below the image and above the heart, comment, share, save,etc icons". This replaces v10's arrows at half height, in the feed and on the post page, and v10's dark player over the foot of the feed photo.
+
+- **On a photo** the round arrows end 5% above its lower edge.
+- **The voice player in the feed** stands between the photo and the row of icons. It is the post page's own light player, so both pages now look the same (agent's choice); its dark version is removed.
+- **On a video** they stay at half height, because the video's own controls are along the bottom (agent's choice).
+- **"Made with AI"** moved from the lower right to the top left corner of the photo, out of the arrows' way.
+- **Kept:** the arrows go round, so the back arrow on the first photo opens the last one (v10). The install card on browsing pages stays as the owner decided (M-053).
+
+### M-217 addendum · 29 December 2026 · matlao.com moved to its own servers
+
+**Authority:** the owner typed at 18:40 that day the approval of commit `753f9af`, of stopping the old Matlao, copying its last backup, saving its images there, and pointing matlao.com to the new server, once the rehearsal passed. It passed at 18:44. The move ran from 18:53 to 18:56 UTC. The owner signed in at 18:57.
+
+- **Backups go to the folder `daily`** (`MATLAO_BACKUP_S3_PREFIX`). The bucket's removal rule covers only that one, so files in the default folder would have stayed for ever. AccessLobby's team pointed it out. The three backups of the first evening stay in the default folder. The one with a practice restore from `daily` passed; the first there by schedule was not yet seen when this was written.
+- **Cloudflare sends http visitors to https**, for matlao.com and www only (the owner's yes on a card, 18:58). Port 80 stays closed on the app server. The page had not said that something must do this; it does now.
+- **The worker started only after the checks that need none**, at 19:01. From then on the simple way back is closed.
+- **Kept until 12 January 2027:** the old server's running database, its saved images and settings, and the proxy file there that lets only Cloudflare in.
+- **Evidence and limits** are in [the operator page](../PRODUCTION-SPLIT.md).
+
+### M-172 addendum · 29 December 2026 · What was repaired for lost connections and failed restores
+
+**Authority:** completes the addendum of 28 December "Lost connections and failed restores are handled more safely", which was kept short until matlao.com had the repair. It has it since 29 December, 18:56 UTC (`753f9af`). No new rule.
+
+- **Lost connection.** `pg` takes its own listener off a connection that a transaction uses, so losing one ended the whole API or worker. `database.ts` now listens on it and throws it away. A save that was being confirmed at that moment may or may not have been kept. Where a request carries a repeat number, that settles it; not every request has one.
+- **Failed restore.** PostgreSQL repeats the refused row, and `recover.sh` and `restore-check.sh` passed it on. Now only the start of the first `pg_restore: error:` line passes, and the restore runs with `log_min_messages=fatal`.
+- **Failed migration.** `migrate.ts` leaves out the fields `detail` and `where`. For errors of class 22 it prints words of its own with the code, because their message quotes the value.
+- **Evidence.** PostgreSQL 16 with invented data, before and after; the tests `database` and `operations`; the recovery rehearsal. **Not tried:** a restart of staging's database while people use it, a failed restore on a real server.
+- The reasons and what others can do are in [L-56](../retrospective/LESSONS_LEARNED.md#l-56) and [L-57](../retrospective/LESSONS_LEARNED.md#l-57).

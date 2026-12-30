@@ -83,7 +83,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | Incidents, leaked keys, rebuilding | [When something goes wrong](docs/knowledge/INCIDENT_AND_RECOVERY.md) |
 | Versions given to members | [Releases](docs/knowledge/RELEASES.md) |
 | Production install, backup, restore, rollback | [Production runbook](docs/PRODUCTION-RUNBOOK.md) |
-| matlao.com on its own servers, the work split for speed: servers, settings, start, move, what to do when one is lost (prepared, not live) | [Own servers](docs/PRODUCTION-SPLIT.md) |
+| matlao.com on its own servers, the work split for speed: servers, settings, start, move, releases, backups, what to do when one is lost (live since 29 December 2026) | [Own servers](docs/PRODUCTION-SPLIT.md) |
 | Merging, approvals, releases | [Delivery](docs/DELIVERY.md) |
 | Security rules for this public repository | [Security policy](docs/SECURITY.md) |
 | Test data on staging | [Staging test data](docs/testing/STAGING-TEST-DATA.md) |

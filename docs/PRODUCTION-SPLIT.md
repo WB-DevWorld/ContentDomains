@@ -1,6 +1,6 @@
 # matlao.com on its own servers, the work split (M-217)
 
-**State, 28 December 2026: three servers are running, speed-tested and still without Matlao.** The set-up below was tried with a real Dokploy on three pretend servers. matlao.com still runs on the shared server as in the [production runbook](PRODUCTION-RUNBOOK.md). On 28 December the owner asked for the move in the first free window; it still needs the typed yes to the exact commit. This page is for the operator. It holds no server address, dashboard link or key, because this repository is public (M-013).
+**State, 29 December 2026: live.** matlao.com runs on these three servers since 18:56 UTC on 29 December, on commit `753f9af`, moved on the owner's typed approval of that commit. The old shared server of the [production runbook](PRODUCTION-RUNBOOK.md) keeps its database and a saved way back until 12 January 2027 and serves nobody. This page is for the operator. It holds no server address, dashboard link or key, because this repository is public (M-013).
 
 The owner chose speed over spare copies: each part has a server's processors and memory to itself. There is no second copy of the database, no takeover and no load balancer. When a server stops, matlao.com stops until it is back. The owner also chose the production Dokploy to manage these servers, like the other projects; the release script of the [runbook](PRODUCTION-RUNBOOK.md) is not used here.
 
@@ -55,7 +55,21 @@ On the real servers with made-up data that was deleted again:
 | Way between servers | Connection opened in 0.9 ms; 487 Mbit/s from app, 250 to 280 from workers |
 | Disk of the database server | 16,025 random reads and 1,936 confirmed writes a second |
 
-All that data fitted in memory; a database larger than memory is slower. **Not tried:** Matlao itself on the real servers, real data, visitors' load, sign-in, and the way in from Cloudflare.
+All that data fitted in memory; a database larger than memory is slower.
+
+Matlao itself on the real servers, 29 December 2026:
+
+| Tried | Result |
+| --- | --- |
+| First start: database, app, workers | 30 seconds, 1 minute 27 seconds, 34 seconds |
+| Restart of the database server | Healthy after 29 seconds; the API found it again by itself |
+| Load on an empty database, not signed in | No error in about 35,800 requests |
+| The move | Saving was off from 18:53 to 18:56 UTC. All 129 tables equal to the last backup; database changes 113 to 122; the app started in 29 seconds on real data |
+| After it | Sign-in by the owner; one worker, heard after a minute; a photo uploaded and processed, its draft saved and not public; the shop system answers both servers |
+| Way in | https only from Cloudflare: around it there is no answer from outside and 403 on the private network. Two visitors count as two in the sign-in limits |
+| Backup | The first by schedule ran at 19:15 in 8 seconds. One with a practice restore from the bucket took 16 seconds |
+
+**Not tried:** a published post, a notice to a member, a real payment message, many real visitors, and the way back.
 
 ## 1. Servers
 
@@ -65,7 +79,7 @@ In OVHcloud, in the project that Matlao uses, all in one zone and by the hour:
 2. A security group: from outside only port 22 from the operator's addresses and from Dokploy's server, and port 443 from [Cloudflare's addresses](https://www.cloudflare.com/ips/) for the app server; everything from `10.78.0.0/24`. **This is not optional.** Docker opens ports around the server's own firewall, and Dokploy starts its https door on all three servers.
 3. The three servers with Ubuntu 24.04 on both networks. Paste [setup-server.sh](../ops/split/setup-server.sh) as the start script. `/var/log/matlao-setup.log` must end with `set-up finished`.
 
-At Backblaze: a private bucket for the hourly backup with a key of its own, rule: remove after 35 days. The owner has it ready; its name stays out of this repository. Never put it at OVHcloud: a lost account would take the servers and the backup together.
+At Backblaze: a private bucket for the hourly backup with a key of its own. Its removal rule covers **only the folder `daily/`**: hidden after 35 days, deleted 7 days later. So `MATLAO_BACKUP_S3_PREFIX` must be `daily`; in any other folder backups stay for ever. The owner has it ready; its name stays out of this repository. Never put it at OVHcloud: a lost account would take the servers and the backup together.
 
 ## 2. Add them to Dokploy
 
@@ -97,7 +111,9 @@ At Backblaze: a private bucket for the hourly backup with a key of its own, rule
   && docker compose --env-file ops/split/base.env --env-file ops/.env up -d --wait
   ```
 
+- In the list of the workers part, `MATLAO_BACKUP_S3_PREFIX=daily` instead of the line with the `#`.
 - Certificates: a Cloudflare Origin certificate for matlao.com and www.matlao.com, on the app server. Cloudflare must be on "Full (strict)".
+- **Port 80 stays closed, so Cloudflare must send http visitors on:** one redirect rule there, for matlao.com and www only (`not ssl and http.host in {"matlao.com" "www.matlao.com"}`, to the same address with https, 301). Without it an old http link waits 20 seconds and ends in error 522, as on 29 December for a few minutes.
 - Two schedules of the kind "server" on the workers server, for `bash /etc/dokploy/compose/<name of the workers service>/code/ops/split/backup.sh`: "Matlao backup" at `15 * * * *` with `--no-restore-check` behind it, and "Matlao backup with practice restore" at `45 2 * * *` without it.
 
 ## 4. Release and going back
@@ -213,7 +229,7 @@ While the API starts again in a release, some requests fail for a few seconds.
 
 ## Still to do
 
-- The owner's yes to the exact commit, and everything under "Not tried".
+- Everything under "Not tried".
+- The old server: its database, its way back and the proxy file that lets only Cloudflare in stay until 12 January 2027. Removing them needs the owner's written yes that names them.
 - A schedule for the second copy of members' files ([media-copy.sh](../scripts/media-copy.sh)): the present server makes it, these do not yet.
-- The restore of a real hourly backup from the bucket, once by hand soon after the move.
 - Alerts for a server that is down, through the owner's monitoring (TD-80).

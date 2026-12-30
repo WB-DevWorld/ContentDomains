@@ -1,6 +1,6 @@
 # Known issues and technical debt
 
-What was weak, unproven or unfinished on 23 December 2026 at `4c40f91`, brought up to date on 24 December. Part of the [retrospective](README.md). Small page faults are kept in the [experience audit](../quality/EXPERIENCE-AUDIT.md) and are not all copied here. For the state today check the code and the [implementation status](../handoff/IMPLEMENTATION_STATUS.md).
+What was weak, unproven or unfinished on 23 December 2026 at `4c40f91`, brought up to date on 29 December. Part of the [retrospective](README.md). Small page faults are kept in the [experience audit](../quality/EXPERIENCE-AUDIT.md) and are not all copied here. For the state today check the code and the [implementation status](../handoff/IMPLEMENTATION_STATUS.md).
 
 **How to use it.** Keep each TD number. When something is fixed, move its row to [Fixed](#fixed) with the pull request. "Now" means before or during the pilot.
 
@@ -17,7 +17,7 @@ These are gaps in evidence. The code may be right.
 | TD-05 | A real waitlist email from request to arrival, and mail after the library upgrade ([PR 245](https://github.com/WB-DevWorld/ContentDomains/pull/245)) | Invitations depend on it. Admin › Invites › “Send me a test email” is the way to try it (M-212); still to be seen in a real inbox | M-104, M-212 | Now |
 | TD-06 | A real suspension arriving from AccessLobby | Safety | [PR 262](https://github.com/WB-DevWorld/ContentDomains/pull/262) | Now |
 | TD-07 | A first-time person, a cheap phone, a [screen reader](../quality/SCREEN-READER-SESSION.md). (200% text and keyboard: done on a local copy, 28 December, M-213) | The standard asks for it | EA-029, EA-030, EA-045, EA-047 | Now |
-| TD-08 | Capacity on the real server | Figures are from a local copy | M-116 | Before opening sign-up |
+| TD-08 | Capacity on the real servers with real amounts of data | Measured on 29 December with an empty database and signed-out visitors only, without an error. With 100,000 members there are figures from a local copy only | M-116, M-198, [PR 374](https://github.com/WB-DevWorld/ContentDomains/pull/374) | Before opening sign-up |
 
 ## Delivery and running
 
@@ -32,10 +32,9 @@ These are gaps in evidence. The code may be right.
 | TD-70 | The second copy of uploaded originals is built (M-172) but not switched on | A lost bucket loses every original | The owner chooses a second store; then its bucket and key go into the settings ([steps](../STORAGE.md#the-second-copy-of-members-files)) | Before opening sign-up |
 | TD-72 | The public code has no licence file | Nobody else may reuse it, which may not be what is meant | The owner decides; say it in the README | Later |
 | TD-73 | Recovery is written and practised with made-up data (17 seconds, M-172), but not with a real backup on a real empty server | The first real time still holds surprises: server, images, DNS, sign-in | One command does the practice; it needs a rented server for an hour and the owner's backup key and password ([steps](../knowledge/INCIDENT_AND_RECOVERY.md#practise-with-a-real-backup)) | Before opening sign-up |
-| TD-75 | `DATABASE_POOL_MAX` is in the settings template and read by `apps/api/src/database.ts`, but no Compose file hands it to the containers (read in the code, 25 December; found with [lessons from Medusa and POII](FROM_OTHER_TEAMS.md)) | Setting it on a server does nothing; the default of 20 stays | Pass it on in `ops/compose.yml` (owner path), and let a check fail when a setting reaches no server | Before somebody relies on it |
-| TD-76 | The browser journeys of [PR 316](https://github.com/WB-DevWorld/ContentDomains/pull/316) run in Chromium only | A fault that only iPhones show would pass. DonLoft found two such faults | Run the same journeys in WebKit too, at least once a day | The journeys are on `main` since 25 December |
 | TD-77 | The API's tests are run with `--experimental-strip-types`, and `apps/api/tsconfig.json` leaves them out, so nothing checks their types (tried on 25 December: the type check does not pass with them included, mostly because the built files have no type descriptions) | A test can use a function wrongly and still pass | Produce the type descriptions, then check the tests in CI | Later |
 | TD-80 | The check from outside depends on GitHub's schedule, which ran it 10 times in 56 hours instead of about 110 (28 December). matlao.com and staging now look at each other every minute instead (M-172 addendum) | If both servers, or Cloudflare, are down at once, nobody is told for hours | See the first look work on both sites after the release. A monitor on a third server is optional and needs the owner's yes | Later |
+| TD-85 | Cloudflare rewrites the email addresses in our pages and needs a script to put them back. Without scripts, Help and the privacy notice show "[email protected]" (seen on matlao.com, 29 December; the addresses are right in a normal browser) | A program that reads our policies finds no email address there. The WhatsApp number and the contact page are still there | Mark the addresses in the page so that Cloudflare leaves them alone, or switch the setting off there; then look again without scripts ([L-59](LESSONS_LEARNED.md#l-59)) | Later, small |
 
 ## Shop and money
 
@@ -92,8 +91,8 @@ These are gaps in evidence. The code may be right.
 | --- | --- |
 | TD-15, migrations were not checked for long locks | In source on 28 December (M-194): a check with the tests, and a short wait for a table in use. A rehearsal on a restored copy stays a step of each production release ([database](../DATABASE.md#how-it-is-tested)) |
 | TD-51, new tables had to be remembered for the download | In source on 28 December (M-193): a test lists every table that names an account. Deleted text has its own test since M-177 |
-| TD-22, a sponsorship was charged at a price that was not compared with the one shown, and a repeated request could pay twice | In source on 28 December (M-211): the booking carries the stamp of the price that was shown. Not yet on staging. Paying for several promoted posts at once still has no request key (EA-078) |
-| TD-74, a paid booking could be marked expired while payments were switched off | In source on 28 December (M-211), with a test for bookings and for what sellers owe Matlao. Not yet tried with the real Paystack |
+| TD-22, a sponsorship was charged at a price that was not compared with the one shown, and a repeated request could pay twice | In source on 28 December (M-211): the booking carries the stamp of the price that was shown. Released on 29 December. Paying for several promoted posts at once still has no request key (EA-078) |
+| TD-74, a paid booking could be marked expired while payments were switched off | In source on 28 December (M-211), with a test for bookings and for what sellers owe Matlao. Released on 29 December. Not yet tried with the real Paystack |
 | TD-81, a started sign-in ended after 10 minutes, while AccessLobby's confirmation link works for 30 | In source on 26 December (M-188): 45 minutes for signing in and joining. Not yet tried on staging with a real email |
 | TD-82, "12,50" typed as a price was saved as GHS 1,250 | In source on 26 December (M-188): refused beside the field |
 | TD-12, GitHub did not enforce the merge rules | 26 December: the ruleset is on, seen with [PR 342](https://github.com/WB-DevWorld/ContentDomains/pull/342) ([delivery](../DELIVERY.md#switching-it-on)) |
@@ -103,4 +102,5 @@ These are gaps in evidence. The code may be right.
 | TD-20, launch products showed code marks in their descriptions | [PR 277](https://github.com/WB-DevWorld/ContentDomains/pull/277), 24 December. Not yet looked at on staging for this record |
 | TD-21, a plan could start from a test payment if modes were mixed | [PR 275](https://github.com/WB-DevWorld/ContentDomains/pull/275), 24 December |
 | TD-23, the wallet kept the agreement tick when the amount changed | [PR 284](https://github.com/WB-DevWorld/ContentDomains/pull/284), 24 December |
-| TD-75, `DATABASE_POOL_MAX` could be set on a server and reached no container | In source on 28 December (M-217): `ops/compose.yml` hands it on; a test reads the finished Compose file |
+| TD-75, `DATABASE_POOL_MAX` could be set on a server and reached no container | 28 December (M-217): `ops/compose.yml` hands it on; a test reads the finished Compose file |
+| TD-76, the browser journeys ran in Chromium only | 28 December (M-196): they also run in WebKit, Safari's engine, when a journey changes, each Monday and by hand. A failure there does not stop a merge |

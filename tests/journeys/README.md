@@ -4,7 +4,7 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 
 | Journey | What must work |
 | --- | --- |
-| [find](find.spec.ts) | A guest searches for a style and a place, sees the service and the look, and opens the maker's profile. A post also stays when an extra part of its page does not load, and a missing part can be loaded again. An old link opens at its readable address, also for a visitor who comes back. Words typed before the page is ready are kept |
+| [find](find.spec.ts) | A guest searches for a style and a place, sees the service and the look, and opens the maker's profile. A post also stays when an extra part of its page does not load, and a missing part can be loaded again. An old link opens at its readable address, also for a visitor who comes back. Words typed before the page is ready are kept. On a small phone the feed's photos reach both edges, their arrows work and the voice note stands under them |
 | [ask](ask.spec.ts) | A member asks about a look, the maker answers in Activity, the member reads the answer |
 | [post](post.spec.ts) | A new maker uploads a photo and a voice note, publishes, and a guest can see it |
 | [book](book.spec.ts) | A client books and pays, a second client is refused the same time, the maker confirms, both agree on a later time, the visit is completed, the client reviews it and two weeks later says how it lasted. A maker who declines a paid booking reads first that their share of the refund will be owed to Matlao, and then owes it |

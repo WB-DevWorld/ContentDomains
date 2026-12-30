@@ -4,6 +4,8 @@ Matlao is a social PWA for discovering visual ideas, hearing creator narration a
 
 **Current position, 23 December 2026.** The app is live at matlao.com for an invite-only pilot, with payments off. The shop, plans, bookings and ads are built and merged, and wait for signed-in tests with test money before they open. [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) holds the launch status. Use the [living tracker](IMPLEMENTATION_STATUS.md) for version-specific evidence, open gates and the next task. Check the [decision history](DECISIONS_LOG.md) for the reasons and limits.
 
+**Since 29 December 2026, 18:56 UTC**, matlao.com runs on three servers of its own, managed by the production Dokploy: [own servers](../PRODUCTION-SPLIT.md) (M-217). The shared server named below is only its way back until 12 January 2027.
+
 **Owner decisions, 18 December 2026.** Outgoing mail through Forward Email (M-120). Production on the existing shared production server as an isolated `matlao-prod` project once AccessLobby production is live, with three pilot areas (M-121). The shop's Medusa backend is CETECH's separately run `WB-DevWorld/CETECH_Medusa`; the in-repo copy is removed once staging is switched (M-122). Paystack live from day one is M-119 and Cloudflare R2 media is M-118. Server addresses, key names and similar identifiers stay out of this public repository (M-013).
 
 ## MANDATORY INSTRUCTIONS FOR THE NEXT AI AGENT
