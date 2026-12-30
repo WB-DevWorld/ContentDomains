@@ -63,7 +63,7 @@ export class ContentReviewService {
       const visit = await latestVisit(client, offeringId, account.accountId, at);
       const enquiry = visit ? undefined : (await client.query<{ id: string }>(
         'SELECT id FROM enquiries WHERE offering_id=$1 AND sender_account_id=$2 ORDER BY created_at LIMIT 1', [offeringId, account.accountId])).rows[0];
-      if (!visit && !enquiry) throw new ForbiddenException('Only people who booked or enquired about this product or service, or bought it in the shop, can review it.');
+      if (!visit && !enquiry) throw new ForbiddenException('Only people who booked or enquired about this product or service, or bought it, can review it.');
       const lastedDays = input.lasted === undefined ? null : await this.lastedDays(client, offeringId, account.accountId, at);
       await enforceWriteLimit(client, account, 'review');
       const existing = (await client.query<{ id: string; status: string }>(

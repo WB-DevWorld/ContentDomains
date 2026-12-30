@@ -19,10 +19,13 @@ export const signedIn = cache(async () => {
   return SESSION_COOKIES.some(name => jar.has(name));
 });
 
-const read = cache(async (path: string) => {
+export const visitorHeaders = cache(async (): Promise<Record<string, string>> => {
   const sent = await headers();
-  const visitor = Object.fromEntries(VISITOR_HEADERS.flatMap(name => sent.get(name) ? [[name, sent.get(name)!]] : []));
-  return readPublic(path, { apiOrigin: process.env.INTERNAL_API_ORIGIN, headers: visitor, limit: PART_LIMIT });
+  return Object.fromEntries(VISITOR_HEADERS.flatMap(name => sent.get(name) ? [[name, sent.get(name)!]] : []));
+});
+
+const read = cache(async (path: string) => {
+  return readPublic(path, { apiOrigin: process.env.INTERNAL_API_ORIGIN, headers: await visitorHeaders(), limit: PART_LIMIT });
 });
 
 /** The answers for these addresses, side by side. One that fails is left out and the browser asks for it. */

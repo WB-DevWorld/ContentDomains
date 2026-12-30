@@ -6,7 +6,7 @@ import { FirstData } from "@/features/connected/first-data";
 import { shopProductPath } from "@/features/connected/page-paths";
 import { PageFacts } from "@/features/connected/PageFacts";
 import { siteOrigin } from "@/features/connected/public-pages";
-import { firstParts } from "@/features/connected/public-reads";
+import { firstParts, visitorHeaders } from "@/features/connected/public-reads";
 import { indexingOn } from "@/features/connected/site-map";
 import { productFacts, type ProductForFacts } from "@/features/connected/structured-data";
 
@@ -15,7 +15,7 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 /** Link previews (M-144): the name, price and photo of a product anyone can already open. */
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const [params, requestHeaders] = await Promise.all([searchParams, headers()]);
-  const product = await fetchShareProduct(firstParam(params.id), { apiOrigin: process.env.INTERNAL_API_ORIGIN });
+  const product = await fetchShareProduct(firstParam(params.id), { apiOrigin: process.env.INTERNAL_API_ORIGIN, headers: await visitorHeaders() });
   return productMetadata(product, previewOrigin(process.env, requestHeaders), indexingOn());
 }
 

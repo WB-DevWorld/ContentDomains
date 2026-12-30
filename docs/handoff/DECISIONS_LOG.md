@@ -2967,6 +2967,38 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **After an independent review of the move:** the database refuses connections without encryption; database passwords are no longer in the list of running programs; `MATLAO_WORKERS` keeps the new worker off while the old one runs, because both have the same keys; stopping the old site also switches off its restart, and the way back first stops the new one.
 - **A second review:** the new worker starts only after the checks that need none, because from then on the simple way back is closed; the rehearsal changes a copy of the database and starts no app on it, because the app would send alerts to real people.
 
+## M-218 · 29 December 2026 · admins decide where the Shop exists: everywhere, nowhere, or by country
+
+**Authority:** the owner asked on 29 December 2026 for a master switch and a switch for each country; the Shop must disappear completely where it is hidden, also from old links and the API, and nothing may be deleted.
+
+- **One setting, one rule.** `commercial_settings` key `shop_visibility` holds the master switch, the hidden countries and a switch for people whose country is not known. Off means off everywhere; on lets the countries decide. Without a saved setting nothing changes. A setting that cannot be read hides the Shop, so a hidden Shop never comes back by itself.
+- **The country is where the person connects from** (Cloudflare's `CF-IPCountry`, only where `AUTH_TRUST_CF_CONNECTING_IP=true`), not the country in their settings, which anybody can change. A VPN still changes it; no website can prevent that. Messages sent while nobody is connected follow the country kept with the account.
+- **The server closes it.** One guard refuses every address under `/api/shop`, the shop's outgoing links and its counting with 404, for guests, members and staff alike. A new address under `/api/shop` is covered by itself, and a test lists the exceptions: three addresses that partner systems call with their own token. Admin pages, payments and the worker go on, so a payment made just before is still recorded and staff finish open orders.
+- **The pages follow without asking.** API answers carry `Matlao-Shop: on` or `off`, read at most every five seconds; a slow database delays an answer by 0.3 seconds at most and then the last known setting counts; menus, links and texts follow it, and no page reads more than before. Until the first answer the place of the Shop stays empty. Shop pages ask the API before they open and answer 404 like any wrong address; that answer is never kept by a shared cache. If the API is away the page opens without content, because the API refuses its reads.
+- **Told to the admin, accepted:** while it is hidden, buyers there cannot open an order that is not finished; the page says how many there are before saving.
+- **Left as it is:** the terms, the privacy notice, the wallet and fraud rules still name shop orders in their legal wording, without links, because they also cover data and orders that are kept. Members' own products and services are not the Shop and stay. "Official shop open" and its countries in Settings still say where the official shop sells.
+- **Considered and not done:** hiding by the country in a member's settings (easy to get around), and a check in the browser only (addresses would stay open).
+
+### M-136 addendum · 29 December 2026 · the arrows stand at the foot of a photo, and the voice player under it
+
+**Authority:** the owner, 29 December 2026, about a phone screenshot of the feed: "the two arrows should be at the lower 5% bottom of the image". Later the same day: "move the audio playback to below the image and above the heart, comment, share, save,etc icons". This replaces v10's arrows at half height, in the feed and on the post page, and v10's dark player over the foot of the feed photo.
+
+- **On a photo** the round arrows end 5% above its lower edge.
+- **The voice player in the feed** stands between the photo and the row of icons. It is the post page's own light player, so both pages now look the same (agent's choice); its dark version is removed.
+- **On a video** they stay at half height, because the video's own controls are along the bottom (agent's choice).
+- **"Made with AI"** moved from the lower right to the top left corner of the photo, out of the arrows' way.
+- **Kept:** the arrows go round, so the back arrow on the first photo opens the last one (v10). The install card on browsing pages stays as the owner decided (M-053).
+
+### M-217 addendum · 29 December 2026 · matlao.com moved to its own servers
+
+**Authority:** the owner typed at 18:40 that day the approval of commit `753f9af`, of stopping the old Matlao, copying its last backup, saving its images there, and pointing matlao.com to the new server, once the rehearsal passed. It passed at 18:44. The move ran from 18:53 to 18:56 UTC. The owner signed in at 18:57.
+
+- **Backups go to the folder `daily`** (`MATLAO_BACKUP_S3_PREFIX`). The bucket's removal rule covers only that one, so files in the default folder would have stayed for ever. AccessLobby's team pointed it out. The three backups of the first evening stay in the default folder. The one with a practice restore from `daily` passed; the first there by schedule was not yet seen when this was written.
+- **Cloudflare sends http visitors to https**, for matlao.com and www only (the owner's yes on a card, 18:58). Port 80 stays closed on the app server. The page had not said that something must do this; it does now.
+- **The worker started only after the checks that need none**, at 19:01. From then on the simple way back is closed.
+- **Kept until 12 January 2027:** the old server's running database, its saved images and settings, and the proxy file there that lets only Cloudflare in.
+- **Evidence and limits** are in [the operator page](../PRODUCTION-SPLIT.md).
+
 ### M-172 addendum · 29 December 2026 · What was repaired for lost connections and failed restores
 
 **Authority:** completes the addendum of 28 December "Lost connections and failed restores are handled more safely", which was kept short until matlao.com had the repair. It has it since 29 December, 18:56 UTC (`753f9af`). No new rule.

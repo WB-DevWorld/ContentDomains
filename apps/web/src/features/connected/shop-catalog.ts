@@ -1,5 +1,6 @@
 "use client";
 import type { PriceStep } from "./shop-steps";
+import { useShopShown } from "./use-shop-shown";
 import { useSyncExternalStore } from "react";
 import { SHOP_PATH } from "./page-paths";
 import { useResource } from "./resource";
@@ -112,7 +113,8 @@ function subscribe(refresh: () => void) { window.addEventListener(MARKET_EVENT, 
 export function useMarket() { return useSyncExternalStore(subscribe, () => { try { return localStorage.getItem(MARKET_KEY) || "GH"; } catch { return "GH"; } }, () => "GH"); }
 export function writeMarket(country: string) { try { localStorage.setItem(MARKET_KEY, country); } catch { /* preference only */ } window.dispatchEvent(new Event(MARKET_EVENT)); }
 
-export function useCatalog() { return useResource<Catalog>(SHOP_PATH, "shop"); }
+/** Nothing is asked, and nothing kept is shown, where the Shop is hidden (M-218). */
+export function useCatalog() { return useResource<Catalog>(useShopShown() === "off" ? null : SHOP_PATH, "shop"); }
 export function permitted(catalog: Catalog | null | undefined, market: string, domain = "Hair") {
   if (!catalog || !catalog.settings.officialEnabled || !catalog.settings.officialCountries.includes(market) || !catalog.settings.domains.includes(domain)) return [];
   return catalog.products;

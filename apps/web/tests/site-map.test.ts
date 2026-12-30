@@ -27,7 +27,7 @@ test("nothing is offered to search engines until indexing is turned on (M-146)",
 });
 
 test("the files cover every post and profile", async () => {
-  const deps = answers({ "/api/share/sitemap": { pageSize: 5000, posts: 5001, profiles: 3 }, "/api/share/sitemap/posts?page=1": { items: [{ id, updatedAt: "2026-12-22T10:00:00.000Z", title: "Knotless braids #osu", place: "Osu" }, { id: "../x" }] },
+  const deps = answers({ "/api/availability": { shop: true }, "/api/share/sitemap": { pageSize: 5000, posts: 5001, profiles: 3 }, "/api/share/sitemap/posts?page=1": { items: [{ id, updatedAt: "2026-12-22T10:00:00.000Z", title: "Knotless braids #osu", place: "Osu" }, { id: "../x" }] },
     "/api/share/sitemap/posts?page=9": { items: [] }, "/api/shop": { products: [{ id: "med-a_1" }, { id: "bad id" }] } });
   const files = sitemapFiles(await sitemapCounts(deps));
   assert.deepEqual(files, ["pages.xml", "products.xml", "posts-1.xml", "posts-2.xml", "profiles-1.xml"]);
@@ -39,8 +39,8 @@ test("the files cover every post and profile", async () => {
   assert.equal(await sitemapEntries("posts-9.xml", deps), null);
   for (const name of ["posts-0.xml", "users-1.xml", "posts-1", "../pages.xml"]) assert.equal(await sitemapEntries(name, deps), null);
   await assert.rejects(sitemapEntries("profiles-1.xml", deps));
-  await assert.rejects(sitemapEntries("products.xml", answers({ "/api/shop": { products: [], incomplete: true } })));
-  assert.deepEqual(await sitemapEntries("products.xml", answers({ "/api/shop": { products: [], incomplete: false } })), []);
+  await assert.rejects(sitemapEntries("products.xml", answers({ "/api/availability": { shop: true }, "/api/shop": { products: [], incomplete: true } })));
+  assert.deepEqual(await sitemapEntries("products.xml", answers({ "/api/availability": { shop: true }, "/api/shop": { products: [], incomplete: false } })), []);
   assert.ok(!sitemapXml("https://a&b", [{ path: "/" }]).includes("a&b"));
 });
 

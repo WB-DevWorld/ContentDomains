@@ -141,7 +141,7 @@ function FeedConversation({ post }: { post: Post }) {
 }
 
 /** Owner, 13 Dec 19:12: photos stay viewable in the card; a tap on the card's own space opens the post page. */
-const cardControls = "a, button, input, textarea, select, label, summary, details, dialog, video, audio, form, [role='button'], [role='switch'], .sf-media, .sf-movie, .sf-listen .mv-player, .ac-report, .ct-feed-conversation";
+const cardControls = "a, button, input, textarea, select, label, summary, details, dialog, video, audio, form, [role='button'], [role='switch'], .sf-media, .sf-movie, .mv-player, .ac-report, .ct-feed-conversation";
 export function openFromCard(target: EventTarget | null, card: Element) {
   if (!(target instanceof Element) || !card.contains(target)) return false;
   if (target.closest(cardControls)) return false;

@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
+import { networkCountry } from '../countries/country-settings.js';
 import { AuthService } from '../auth/auth.service.js';
 import { AdminService } from './admin.service.js';
 import { SeedService } from './seed.service.js';
@@ -189,7 +190,7 @@ export class AdminController {
   async applyAiPrices(@Req() request: Request, @Body() body: unknown) { return this.admin.applyAiPrices(await this.auth.assertMutation(request), body); }
 
   @Get('notifications')
-  async notifications(@Req() request: Request) { return this.admin.notifications(await this.auth.requireAccount(request)); }
+  async notifications(@Req() request: Request) { return this.admin.notifications(await this.auth.requireAccount(request), networkCountry(request)); }
 
   @Patch('notifications/:id/read')
   async readNotification(@Req() request: Request, @Param('id') id: string) { return this.admin.markNotificationRead(await this.auth.assertMutation(request), id); }

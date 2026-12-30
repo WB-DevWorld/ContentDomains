@@ -65,7 +65,7 @@ test("header shows Feed, Explore, Shop and Rankings; phones get a scrolling bar 
   const extras = shell.slice(shell.indexOf("const extraDestinations"));
   assert.ok(extras.indexOf('href: "/rankings/"') < extras.indexOf('href: "/saved/"'));
   assert.ok(extras.indexOf('href: "/saved/"') < extras.indexOf('href: "/people/"'));
-  assert.ok(shell.includes("const desktopItems = [destinations[0], destinations[1], extraDestinations[3], extraDestinations[0]];"));
+  assert.ok(shell.includes("const desktopItems = withShop([destinations[0], destinations[1], extraDestinations[3], extraDestinations[0]]);"));
   assert.ok(extras.indexOf('href: "/shop/"') > 0);
   assert.ok(read("features/connected/menu-groups.ts").includes('{ href: "/saved/", label: "Saved posts", icon: "saved" }'));
   assert.ok(shell.includes('className="ct-bottom-scroll"'));

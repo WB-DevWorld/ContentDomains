@@ -18,7 +18,11 @@ const DISCOVER: MenuGroup = { id: "discover", title: "Discover", links: [
   { href: "/domains/", label: "Fields of inspiration", icon: "grid" },
 ] };
 
-export function menuGroups(viewer: MenuViewer): MenuGroup[] {
+/** `shop`: whether this person has a Shop (M-218). Without it nothing in the menu says there is one. */
+export function menuGroups(viewer: MenuViewer, shop: boolean): MenuGroup[] {
+  return everyGroup(viewer).map(group => shop ? group : { ...group, links: group.links.filter(link => !link.href.startsWith("/shop/")) });
+}
+function everyGroup(viewer: MenuViewer): MenuGroup[] {
   if (!viewer) return [DISCOVER];
   // Curated accounts can't hold a plan, sell or buy. They can book a service.
   const own = !viewer.managed;
@@ -41,6 +45,6 @@ export function menuGroups(viewer: MenuViewer): MenuGroup[] {
 }
 
 /** The phone's More sheet leaves out what its bottom bar already shows. */
-export function sheetGroups(viewer: MenuViewer, barPaths: readonly string[]): MenuGroup[] {
-  return menuGroups(viewer).map(group => ({ ...group, links: group.links.filter(link => !barPaths.includes(link.href)) })).filter(group => group.links.length > 0);
+export function sheetGroups(viewer: MenuViewer, barPaths: readonly string[], shop: boolean): MenuGroup[] {
+  return menuGroups(viewer, shop).map(group => ({ ...group, links: group.links.filter(link => !barPaths.includes(link.href)) })).filter(group => group.links.length > 0);
 }

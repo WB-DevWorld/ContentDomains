@@ -146,6 +146,8 @@ Every address the API answers. "Who" is the check made in the request handler it
 | PUT | `/api/admin/settings/keys/:provider` | Signed in, password just entered | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | PUT | `/api/admin/settings/keys/auto-articles` | Signed in, password just entered | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | GET | `/api/admin/shop` | Signed in, checked with AccessLobby now | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
+| GET | `/api/admin/shop/availability` | Signed in, checked with AccessLobby now | [shop-visibility.module.ts](../../apps/api/src/shop/shop-visibility.module.ts) |
+| PUT | `/api/admin/shop/availability` | Signed in, password just entered | [shop-visibility.module.ts](../../apps/api/src/shop/shop-visibility.module.ts) |
 | GET | `/api/admin/shop/hides` | Signed in, checked with AccessLobby now | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | POST | `/api/admin/shop/hides` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | POST | `/api/admin/shop/hides/:id/lift` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
@@ -200,6 +202,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | DELETE | `/api/auth/sign-ins/:id` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | GET | `/api/auth/signup` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | POST | `/api/auth/switch-account` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
+| GET | `/api/availability` | No member check | [shop-visibility.module.ts](../../apps/api/src/shop/shop-visibility.module.ts) |
 | POST | `/api/billing/choose` | Signed in, allowed to change | [billing.controller.ts](../../apps/api/src/billing/billing.controller.ts) |
 | POST | `/api/billing/extra-seats` | Signed in, allowed to change | [billing.controller.ts](../../apps/api/src/billing/billing.controller.ts) |
 | DELETE | `/api/billing/invoices/:id` | Signed in, allowed to change | [billing.controller.ts](../../apps/api/src/billing/billing.controller.ts) |

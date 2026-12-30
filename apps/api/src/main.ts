@@ -14,6 +14,7 @@ import { clientErrors, errorReporter } from './error-reporting.js';
 import { alertRelay } from './alerts/channels.js';
 import { startWatch } from './alerts/watch.js';
 import { outwaitClients } from './keep-alive.js';
+import { shopHeader } from './shop/shop-visibility.module.js';
 import { Metrics, metricsHandler, metricsToken } from './metrics.js';
 
 if(!process.env.APP_ORIGIN) throw new Error('APP_ORIGIN is required');
@@ -81,6 +82,8 @@ if (cluster.isPrimary && processes > 1) {
     res.setHeader('Referrer-Policy','same-origin');
     next();
   });
+  // M-218: every answer says whether this visitor has a Shop; the menus follow it.
+  app.use(shopHeader(database));
   app.useGlobalFilters(new SafeErrorFilter({alerts,reporter:errorReporter()}));
   // M-118: public media addresses point at the fixed R2 copy when that feature is configured.
   app.useGlobalInterceptors(new MediaEdgeInterceptor(database));

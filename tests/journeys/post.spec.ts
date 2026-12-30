@@ -23,7 +23,8 @@ test('a new maker publishes a first look and a guest can see it', async ({ open,
 
   await upload.setInputFiles({ name: 'twists.jpg', mimeType: 'image/jpeg', buffer: readFileSync(new URL('./files/look.jpg', import.meta.url)) });
   const photo = studio.getByRole('checkbox', { name: /twists/ });
-  await photo.check();
+  // Studio puts a new file on the post by itself, a moment after it shows it. A click in between takes it off again.
+  await expect(photo).toBeChecked();
   await upload.setInputFiles({ name: 'explained.wav', mimeType: 'audio/wav', buffer: recording(62) });
   const recordings = studio.getByRole('combobox', { name: /recording/i, includeHidden: true });
   await expect(recordings.locator('option', { hasText: 'explained' })).toHaveCount(1);

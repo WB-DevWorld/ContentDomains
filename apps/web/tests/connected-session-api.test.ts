@@ -47,7 +47,7 @@ test("the API deadline covers stalled response bodies and preserves timeout clas
   const original = globalThis.fetch;
   try {
     globalThis.fetch = async (_input, options) => ({
-      status: 200, ok: true,
+      status: 200, ok: true, headers: new Headers(),
       json: () => new Promise((_resolve, reject) => options!.signal!.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true })),
     }) as unknown as Response;
     await assert.rejects(api("/api/media", { timeoutMs: 15 }), (error: unknown) => error instanceof ApiError && error.status === 0 && error.code === "request_timeout");

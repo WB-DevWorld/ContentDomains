@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { Page } from 'playwright/test';
-import { expect, giveRole, settled, test, unique, type Maker } from './fixtures.ts';
+import { db, expect, giveRole, settled, test, unique, type Maker } from './fixtures.ts';
 
 // Access: Matlao without a mouse, without sight of the screen, or with the screen enlarged (M-213).
 // These find what a machine can find. Hearing the pages with a real screen reader stays a person's work.
@@ -36,9 +36,11 @@ async function expectToFit(page: Page, path: string) {
     await page.setViewportSize({ width, height });
     await expect.poll(outside, { message: `${path} fits ${width} pixels` }).toBeLessThanOrEqual(0);
   }
-  await page.setViewportSize({ width: 390, height: 844 });
   await page.addStyleTag({ content: 'html{font-size:200%!important}' });
-  await expect.poll(outside, { message: `${path} fits with text at 200%` }).toBeLessThanOrEqual(0);
+  for (const width of [390, 834, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(outside, { message: `${path} fits ${width} pixels with text at 200%` }).toBeLessThanOrEqual(0);
+  }
 }
 
 async function check(page: Page, paths: string[]) {
@@ -55,11 +57,29 @@ const known = (page: Page, person: string) => expect(page.getByLabel(new RegExp(
 const post = (maker: Maker) => `/post/?id=${maker.postId}`;
 
 test('a guest’s pages have no known accessibility fault and fit when enlarged', async ({ page, maker }) => {
-  await check(page, ['/', '/explore/', post(maker), `/profile/?id=${maker.accountId}`, '/join/', '/help/', '/shop/', '/shop/product/?id=sample-braid-pack']);
+  // The widest a maker gets: a long handle without a space, and the label of an account that staff run.
+  const handle = 'knotless_braids_osu_' + maker.accountId.slice(0, 8);
+  await db.query('UPDATE accounts SET handle=$2, managed=true WHERE id=$1', [maker.accountId, handle]);
+  await check(page, ['/', '/explore/', `/explore/?q=${handle}`, post(maker), `/profile/?id=${maker.accountId}`, '/join/', '/help/', '/shop/', '/shop/product/?id=sample-braid-pack']);
+  // At normal size the label stays on one line beside the name, on a tablet and a laptop too.
+  for (const [width, height] of [[390, 844], [834, 1112], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await visit(page, '/explore/');
+    const label = page.locator('.ct-ex-credit .ct-curated-badge').first();
+    await expect(label).toBeVisible();
+    expect((await label.boundingBox())!.height, `the label at ${width} pixels`).toBeLessThan(26);
+  }
 });
 
 test('a member’s pages have no known accessibility fault and fit when enlarged', async ({ open, maker }) => {
   const page = await open(unique('Abena Member'));
+  // At normal size a member's full top bar stays on one row; only enlarged letters give it a second.
+  for (const width of [834, 1171, 1241, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await visit(page, '/activity/');
+    expect((await page.locator('.mn-masthead').boundingBox())!.height, `the top bar at ${width} pixels`).toBeLessThan(80);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `fits ${width} pixels`).toBeLessThanOrEqual(0);
+  }
   await check(page, ['/activity/', '/saved/', '/plans/', '/account/', '/bookings/', '/shop/bag/', '/shop/orders/', `/book/?offering=${maker.serviceId}`]);
 });
 
@@ -85,6 +105,8 @@ test('a member keeps their place on the keyboard after every press', async ({ op
   await expect(like).toHaveAttribute('aria-pressed', 'true');
   await expect(like).toBeFocused();
   await expect(like, 'the like is saved and the button works again').toBeEnabled();
+  // The focus comes back about 30 ms after the button does. A press in between, which only a machine manages, is lost.
+  await expect(like).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(like).toHaveAttribute('aria-pressed', 'false');
   await expect(like).toBeFocused();

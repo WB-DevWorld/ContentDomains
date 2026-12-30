@@ -3,6 +3,7 @@
  */
 import { seal, unseal } from '../auth/auth.crypto.js';
 import { settingsKey } from '../ai-secrets.js';
+import { isShopNotice, SHOP_NOTICE, shopShownToAccount } from '../shop/shop-visibility.js';
 import { digestFor, hiddenKinds, messageFor, plan, readPushRules, readPushSettings, startOfAccraDay, type Pending, type PushMessage } from './push-policy.js';
 import { identityFrom, newIdentityKeys, sendPush, type PushIdentity, type PushResult } from './web-push.js';
 
@@ -67,9 +68,13 @@ export async function deliverPushes(db: Db, options: { now?: Date; env?: NodeJS.
       .map((row): Pending => ({ id: row.id, kind: row.kind, title: row.title, body: row.body, postId: row.post_id, eventKey: row.event_key, createdAt: new Date(row.created_at) }));
     const settings = readPushSettings((await db.query<{ value: unknown }>('SELECT value FROM notification_settings WHERE account_id=$1', [accountId])).rows[0]?.value);
     const sentToday = Number((await db.query<{ n: string }>('SELECT count(*)::text AS n FROM push_sends WHERE account_id=$1 AND sent_at>=$2', [accountId, startOfAccraDay(now)])).rows[0]?.n ?? 0);
-    const decided = plan(pending, settings, now, sentToday, rules);
+    // M-218: no news of the Shop to somebody it is hidden from. It stays in Activity for when the Shop is back.
+    const shop = await shopShownToAccount(db, accountId);
+    const held = shop ? [] : pending.filter(item => isShopNotice(item.kind, item.eventKey)).map(item => item.id);
+    const decided = plan(pending.filter(item => !held.includes(item.id)), settings, now, sentToday, rules);
+    decided.skip.push(...held);
     if (decided.skip.length) await db.query("UPDATE notifications SET push_state='skipped',pushed_at=now() WHERE id=ANY($1::uuid[]) AND push_state IS NULL", [decided.skip]);
-    const unread = Number((await db.query<{ n: string }>('SELECT count(*)::text AS n FROM notifications WHERE account_id=$1 AND read_at IS NULL AND NOT (kind = ANY($2::text[]))', [accountId, hiddenKinds(settings)])).rows[0]?.n ?? 0);
+    const unread = Number((await db.query<{ n: string }>('SELECT count(*)::text AS n FROM notifications WHERE account_id=$1 AND read_at IS NULL AND NOT (kind = ANY($2::text[]))' + (shop ? '' : ` AND NOT ${SHOP_NOTICE}`), [accountId, hiddenKinds(settings)])).rows[0]?.n ?? 0);
     for (const [items, state, message] of [[decided.send, 'sent', decided.send.length ? messageFor(decided.send) : null], [decided.digest, 'digest', decided.digest.length ? digestFor(decided.digest) : null]] as const) {
       if (!message) continue;
       // Claim first, so a second worker never sends the same message.

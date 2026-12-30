@@ -13,4 +13,6 @@ export const CONTACT_TOPICS = [
 export const MESSAGE_MIN = 10;
 export const MESSAGE_MAX = 4000;
 export const CONTACT_STATUS: Record<string, string> = { open: "Waiting for us", answered: "Answered", closed: "Closed" };
+/** What the topic is called for somebody who has no Shop (M-218). The key stays, so staff sort it the same way. */
+export const topicForMember = (key: string, shop: boolean) => key === "orders" && !shop ? "A booking" : topicLabel(key);
 export const topicLabel = (key: string) => CONTACT_TOPICS.find(t => t.key === key)?.label ?? key;

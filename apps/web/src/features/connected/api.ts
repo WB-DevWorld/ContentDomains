@@ -1,4 +1,5 @@
 import { sessionRequestEpoch } from "./session-recovery.ts";
+import { noteShopShown } from "./shop-shown.ts";
 
 export class ApiError extends Error {
   status: number;
@@ -49,6 +50,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
       signal: controller.signal, ...(options.keepalive ? { keepalive: true } : {}),
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
+    noteShopShown(response.headers);
     // Authentication can fail at an ingress boundary with HTML or an empty body.
     // Signal it before decoding, and carry the initiating session generation.
     if (response.status === 401 && path !== "/api/auth/me" && typeof window !== "undefined") {

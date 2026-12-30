@@ -41,6 +41,15 @@ An operator gives roles on the owner's word. No page in Matlao can do it. One pe
 - **Refunds and MoMo checks also need a Medusa login.** Every Medusa admin can do everything there, so give it to few people and never share one.
 - **At least two people are needed.** Members are promised that an appeal is looked at by somebody who did not make the first decision, and a member's plan change waits for a second admin.
 
+### Hiding the Shop
+
+An admin opens **Shop › Availability**. The master switch hides the Shop from everybody; the list below it hides it in single countries. The top of the page says what is true now, and the bar at the bottom says what will be true after **Save**.
+
+- Where it is hidden, people see no sign of a Shop, and their old links don't open. Nothing is deleted.
+- Buyers there also cannot open an order that is not finished. The page counts those orders before you save: tell the buyers another way.
+- Staff pages stay open, so orders can be finished.
+- "Official shop open" under **Settings** is something else: it stops selling, but the Shop stays visible.
+
 ## Who does what
 
 The owner has not named people yet. Names are kept outside this public repository.
