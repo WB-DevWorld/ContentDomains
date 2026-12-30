@@ -18,4 +18,4 @@ Every version members have been given. Staging takes each merge by itself and is
 
 **Not released yet.** What was merged after `753f9af` is on staging only. The [launch status](https://github.com/WB-DevWorld/ContentDomains/issues/264) says what comes next.
 
-**After a release** add a row here: the time, the commit, what members will notice in a sentence or two, and what was checked by whom. The full list of changes is the pull requests between two commits. How to release and go back: [runbook](../PRODUCTION-RUNBOOK.md#later-releases).
+**After a release** add a row here: the time, the commit, what members will notice in a sentence or two, and what was checked by whom. The full list of changes is the pull requests between two commits. How to release and go back: [own servers, section 4](../PRODUCTION-SPLIT.md#4-release-and-going-back).

@@ -3008,3 +3008,12 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Failed migration.** `migrate.ts` leaves out the fields `detail` and `where`. For errors of class 22 it prints words of its own with the code, because their message quotes the value.
 - **Evidence.** PostgreSQL 16 with invented data, before and after; the tests `database` and `operations`; the recovery rehearsal. **Not tried:** a restart of staging's database while people use it, a failed restore on a real server.
 - The reasons and what others can do are in [L-56](../retrospective/LESSONS_LEARNED.md#l-56) and [L-57](../retrospective/LESSONS_LEARNED.md#l-57).
+
+### M-217 addendum · 30 December 2026 · backups confirmed in `daily`, and the operating pages follow the split servers
+
+**Authority:** completes the addendum of 29 December. No new rule.
+
+- **Backups.** The 19:15 backup of 29 December, the first by schedule, still went to the default folder. The first by schedule in `daily` ran that evening at 20:15:00 and took 8 seconds, with its checksum and without an error.
+- **Releases** of matlao.com go through Dokploy only. The delivery and releases pages still named the script of the old single server; on that server it could start a second worker with the same keys.
+- **Rebuilding** the three servers and repeating removals there have steps of their own in [when something goes wrong](../knowledge/INCIDENT_AND_RECOVERY.md#rebuilding-matlaocom-on-its-split-servers). They were not practised.
+- **A restore by hand** now uses the same options and filter as `recover.sh`.

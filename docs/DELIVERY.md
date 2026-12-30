@@ -13,7 +13,7 @@ Owner decisions of 21 December 2026: **M-138** (agent pull requests merge on the
 | 5. Owner approval | Only when the change touches an owner path in [.github/CODEOWNERS](../.github/CODEOWNERS). The owner says yes in her own words; the agent then comments `Approved-SHA: <final commit>` linking her message, and adds `owner-approved`. | Owner |
 | 6. Merge | The agent turns on auto-merge (squash); GitHub merges as soon as every required check is green. Approvals name an exact commit, so any new commit needs new approvals. | GitHub |
 | 7. Staging | The staging timer releases the newest green `main` within about 5 minutes: backup, migrations, health and revision check, automatic rollback of the app (not the database) on failure. | Server |
-| 8. Production | Only on the owner's typed approval of a named commit (M-139), with `scripts/deploy-production.sh --sha <commit> --yes-production`. | Owner + agent |
+| 8. Production | Only on the owner's typed approval of a named commit (M-139), by the steps of [own servers, section 4](PRODUCTION-SPLIT.md#4-release-and-going-back) in Dokploy. `scripts/deploy-production.sh` was for the old single server: never release with it there again, it would start a second Matlao. Only the way back in that page still uses it. | Owner + agent |
 
 ## What waits for the owner
 

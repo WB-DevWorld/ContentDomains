@@ -73,6 +73,6 @@ In the containers, the API and worker check their own rights when they start and
 
 - Most tests build the database in memory with pglite, from the same migrations. It stays at version 0.3, which is PostgreSQL 17 like the servers; 0.6 is PostgreSQL 19 (M-194). It runs as an administrator, so it cannot find missing rights.
 - CI then uses a real PostgreSQL 17: it creates the three logins, runs the migrations twice, checks the rights and runs [scripts/database-acceptance.mjs](../scripts/database-acceptance.mjs) as `matlao_runtime`.
-- **Production's dry run does not run migrations.** It checks the commit, its images and its settings ([scripts/deploy-production.sh](../scripts/deploy-production.sh)). Before a release with new migrations, run them on a restored copy of a recent backup and record the result.
+- **Nothing tries a migration on production's data beforehand.** A release checks the settings and that there is a fresh backup, then changes the database ([own servers](PRODUCTION-SPLIT.md#4-release-and-going-back)). Before a release with new migrations, run them on a restored copy of a recent backup and record the result.
 
-Backups and recovery: [production runbook](PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers) and [operations](OPERATIONS.md) for staging.
+Backups and recovery: [own servers](PRODUCTION-SPLIT.md) and [when something goes wrong](knowledge/INCIDENT_AND_RECOVERY.md#the-worst-day-rebuilding) for production, [operations](OPERATIONS.md) for staging.
