@@ -20,7 +20,7 @@ otherwise they return 403 {error:"reauth_required"} and change nothing.
 Deletions wait for the person to confirm it is them, as often as they chose (M-219): DELETE
 /posts/:id, /collections/:id, /comments/:id, /media/:id, /me/contacts/:id and /shop/products/:id/review.
 Without it they return 403 {error:"deletion_check_required"} and change nothing. The check is
-GET /auth/login?reauth=deletion&returnTo=/, a password check made only for this; no other sign-in counts.
+GET /auth/login?reauth=deletion&returnTo=/, a password check made only for this; no other sign-in counts, nor a password entered before the check was asked for.
 It allows one deletion, by that sign-in, within REAUTH_MAX_AGE_SECONDS; a deletion that is refused gives it back. It keeps the
 person in the organisation or curated account they act for. GET /auth/deletion-check returns
 {frequency:"every_time"|"day"|"week"|"month"|"never", checkedUntil|null}; PUT takes {frequency}. With day, week or

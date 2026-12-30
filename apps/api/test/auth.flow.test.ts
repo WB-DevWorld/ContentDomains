@@ -655,6 +655,10 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     phone = await confirm(phone, true);
     await assert.rejects(remove(phone), asks);
     phone = await confirm(phone);
+    // A password from before the question is an ordinary sign-in, however recent it is.
+    passwordAge = 60;
+    await assert.rejects(confirm(phone), status(400));
+    passwordAge = 0;
     // One check, one deletion, in the browser that made it; also when two are asked at once.
     await assert.rejects(remove(laptop), asks);
     const both = await Promise.allSettled([remove(phone), remove(phone)]);

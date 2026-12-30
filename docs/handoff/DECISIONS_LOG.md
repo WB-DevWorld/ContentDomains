@@ -3022,4 +3022,5 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Nothing is deleted by the sign-in itself** (M-186): the question ends with a button. It is one window for the whole app, so every page asks in the same way.
 - **Considered:** a check that counts for all deletions of one browser tab under every time. Refused, because the owner asked for a new check for each.
 - **Found while testing.** Confirming can make a page read itself again, and a part that asked before is then gone. A deleted comment stayed on the page, and a refusal could be lost. The conversation shown now marks the comment, and the question's own window says when a deletion did not work.
+- **Found by the independent review.** A password entered up to five minutes before the check was asked for could pass as the check, if somebody took the request for a password out of the address. The password must now be entered after the question was asked (five seconds are allowed for clocks that differ).
 - **Evidence and limits.** Tests of the server, the pages and browser journeys with a stand-in AccessLobby. Not tried: the real AccessLobby, a passkey, staging.

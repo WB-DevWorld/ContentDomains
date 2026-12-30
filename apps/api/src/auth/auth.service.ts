@@ -54,7 +54,7 @@ interface SessionRow {
   staff: boolean;
 }
 interface FlowRow {
-  nonce: string; verifier_ciphertext: string; return_to: string; intent: string; issuer: string; client_id: string; invite_code?: string | null;
+  nonce: string; verifier_ciphertext: string; return_to: string; intent: string; issuer: string; client_id: string; invite_code?: string | null; created_at: Date | string;
 }
 /** A staff sign-in whose last password entry is too old is sent through a password check (M-045). */
 export class PasswordCheckNeeded extends Error {
@@ -135,6 +135,8 @@ const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS ac
  */
 const SIGN_IN_WAIT_SECONDS = 45 * 60;
 const CHECK_WAIT_SECONDS = 10 * 60;
+/** AccessLobby gives whole seconds, and its clock may differ a little from ours. */
+const CHECK_CLOCK_SECONDS = 5;
 // A person's sign-ins ($1) that still work or could quietly come back; mirrors quietReturnPossible.
 const OPEN_SIGN_IN = 'identity_id=$1 AND revoked_at IS NULL AND COALESCE(absolute_expires_at,LEAST(expires_at,receipt_expires_at))>now()';
 
@@ -277,6 +279,9 @@ export class AuthService {
     const recent = (limitSeconds: number) => enteredAt !== null && enteredAt <= Date.now() + 60000 && Date.now() - enteredAt <= limitSeconds * 1000;
     const forDeletion = flow.intent === 'deletion';
     if ((flow.intent === 'reauth' || forDeletion) && !recent(300)) throw new BadRequestException('The password check did not complete');
+    // A check for a deletion is made after it was asked for (M-219): whoever takes the request for a password
+    // out of the address gets AccessLobby's remembered sign-in back, with the time of an earlier password.
+    if (forDeletion && enteredAt! < time(flow.created_at) - CHECK_CLOCK_SECONDS * 1000) throw new BadRequestException('The password check did not complete');
     const staff = (await this.db.query<{ staff: boolean }>(
       'SELECT EXISTS(SELECT 1 FROM identities i JOIN staff_roles r ON r.identity_id=i.id WHERE i.issuer=$1 AND i.subject=$2) AS staff',
       [config.issuer, login!.subject])).rows[0]?.staff === true;
