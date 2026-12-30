@@ -70,8 +70,9 @@ days) is the members' limit and needs renewal on plus an AccessLobby idle and ma
 session at least as long; raise it only after AccessLobby confirms that. Staff powers end
 STAFF_SESSION_LIFETIME_SECONDS (default 3600, maximum 3600; up to 28800 on a staging origin
 only, M-097) after the last password entry.
-Deleting content and admin plan changes need a password entry within
-REAUTH_MAX_AGE_SECONDS (default 900). Migration 0029 adds the password-check sign-in.
+Payout details and admin plan changes need a password entry within
+REAUTH_MAX_AGE_SECONDS (default 900). A check made for a deletion can be used within the same time; how often
+members are asked is their own choice (M-219, migration 0167). Migration 0029 adds the password-check sign-in.
 
 ACCESSLOBBY_SESSION_RENEWAL_ENABLED defaults false. Work-preserving sign-in and
 upload recovery work independently. Enabling online renewal requires the existing

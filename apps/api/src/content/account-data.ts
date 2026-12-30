@@ -175,6 +175,8 @@ export class AccountDataService {
     const intelInvoices = await q(`SELECT number,plan,months,amount::float8 AS amount,currency,period_start AS "periodStart",period_end AS "periodEnd",status,simulated,
         bill_to AS "billTo",payment_method AS "paymentMethod",created_at AS "createdAt",paid_at AS "paidAt"
       FROM intel_invoices WHERE account_id=$1 ORDER BY created_at`);
+    // M-219: how often the person confirms it is them before a deletion, and their last check.
+    const [deletionCheck] = await q(`SELECT deletion_check AS "howOften",deletion_checked_at AS "lastConfirmedAt" FROM identities WHERE account_id=$1`);
     // M-146: this person's sign-ins to Matlao that are still kept; old ones are deleted about a day after they run out.
     const signIns = await q(`SELECT s.device,s.created_at AS "signedInAt",s.last_verified_at AS "lastUsedAt",s.revoked_at AS "endedAt"
       FROM auth_sessions s JOIN identities i ON i.id=s.identity_id WHERE i.account_id=$1 ORDER BY s.created_at`);
@@ -217,7 +219,7 @@ export class AccountDataService {
       followerCount: Number(followers?.count ?? 0),
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, contentDecisions, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
-      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, productRequests, reviews, signIns,
+      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, productRequests, reviews, signIns, deletionCheck: deletionCheck ?? null,
       bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, timeChanges: bookingMoves, payout: bookingPayout ?? null, team: bookingTeam ?? null, clientsAtOnce: bookingCapacity, hours: bookingHours ?? null, daysOff: bookingDaysOff, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
       draft: draft ?? null, membership: { subscription: subscription ?? null, invoices: planInvoices, extraSeats, pilotOffer: pilotOffer ?? null }, walletTopUps, promotionPayments, storeCharges,
       bag, conversations, servicesOnPosts, sharedWith, placesSuggested, notificationSettings: notificationSettings?.value ?? null, devicesNotified, featured, inviteLinkKey: inviteLink?.key ?? null, contacts,

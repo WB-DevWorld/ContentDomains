@@ -1,4 +1,4 @@
-import { accountOf, anotherLook, db, expect, test } from './fixtures.ts';
+import { accountOf, anotherLook, confirmIdentity, db, expect, test } from './fixtures.ts';
 
 // Delete: a member takes down a look, then closes the account, and both are really gone.
 test('a maker deletes a look, then the account, and nothing public is left', async ({ open, page, maker }) => {
@@ -19,6 +19,7 @@ test('a maker deletes a look, then the account, and nothing public is left', asy
   await making.getByText('Post details').click();
   await making.getByRole('button', { name: 'Delete post' }).click();
   await making.getByRole('alert').getByRole('button', { name: 'Delete post' }).click();
+  await confirmIdentity(making, maker.name);
   await making.waitForURL(/\/library\//);
   expect((await page.request.get('/api/posts/' + maker.postId)).status()).toBe(404);
 
@@ -26,6 +27,7 @@ test('a maker deletes a look, then the account, and nothing public is left', asy
   await making.getByRole('button', { name: 'Delete account' }).click();
   await making.getByLabel(/type delete/i).fill('DELETE');
   await making.getByRole('button', { name: /delete my account/i }).click();
+  await confirmIdentity(making, maker.name, 'Delete my account in 30 days');
   await expect(making.getByRole('status').filter({ hasText: /will be deleted on/i })).toBeVisible();
 
   // Move the promised 30 days into the past, then let the real worker do its next round.

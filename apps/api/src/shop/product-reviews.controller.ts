@@ -24,5 +24,5 @@ export class ProductReviewsController {
   async write(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.reviews.write(await this.auth.assertMutation(request), id, body); }
 
   @Delete('shop/products/:id/review')
-  async remove(@Req() request: Request, @Param('id') id: string) { return this.reviews.remove(await this.auth.assertMutation(request), id); }
+  async remove(@Req() request: Request, @Param('id') id: string) { return this.auth.withDeletionCheck(request, actor => this.reviews.remove(actor, id)); }
 }

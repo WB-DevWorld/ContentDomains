@@ -237,7 +237,7 @@ export class MediaService {
  // tombstone for ownership history and no longer counts towards storage (EA-178); it is never played or reused again.
  // M-186: a file added in the last day and never on a post, nor on a product,
  // service or profile now, is a wrong upload being put
- // right, so it needs only the sign-in. Every other file still needs a recent password (M-045).
+ // right, so it needs only the sign-in. Every other file asks as often as the person chose (M-219).
  private async isNewAndUnused(accountId:string,id:string) {
   const r=await this.db.query(`SELECT 1 FROM media_assets m WHERE m.id=$1 AND m.account_id=$2 AND m.created_at>now()-interval '24 hours'
    AND NOT EXISTS(SELECT 1 FROM posts p WHERE p.narration_asset_id=m.id)
@@ -249,7 +249,10 @@ export class MediaService {
  async remove(req:Request,id:string) {
   uuid(id);
   const account=await this.auth.requireAccount(req);
-  const actor=await this.isNewAndUnused(account.accountId,id)?await this.auth.assertMutation(req):await this.auth.assertRecentPassword(req);
+  if(await this.isNewAndUnused(account.accountId,id))return this.removeFile(await this.auth.assertMutation(req),id);
+  return this.auth.withDeletionCheck(req,actor=>this.removeFile(actor,id));
+ }
+ private async removeFile(actor:{identityId:string;accountId:string},id:string) {
   const deleted=await this.db.transaction(async c=>{
    // A file still being checked can go too (M-186). Ending its job takes the worker's lease away,
    // so the worker removes the copies it made. Those copies are also

@@ -8,6 +8,7 @@ import { errorText, splitReference } from "./api";
 import { signOut, type SignOutScope } from "./signout";
 import { headerReturn, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
+import { IdentityCheck } from "./IdentityCheck";
 import { PasswordCheckNotice, SignInExpiredNotice, useSession } from "./session";
 import { PendingActionPrompt } from "./pending-action";
 import "./v10-shell.css";
@@ -288,6 +289,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     {(pathname === "/" || pathname.startsWith("/account")) && <TwoStepReminder />}
     <InstallOffer />
     <PendingActionPrompt />
+    <IdentityCheck />
     <main className="mn-main" id="content" tabIndex={-1}><AdminFrame><PasswordCheckNotice /><SignInExpiredNotice />{shop === "off" && isShopPath(pathname) ? <NotFound /> : children}</AdminFrame></main>
     <BottomBar items={mobileItems} isActive={isActive} pathname={pathname} viewer={viewer} staff={canSeeAdmin(session)} shop={shop === "on"} />
   </div>;

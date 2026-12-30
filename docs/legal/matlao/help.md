@@ -47,6 +47,8 @@ You can appeal within 7 days if we hid or removed something of yours, limited yo
 - **Delete:** in the same place, choose **Delete account** and type DELETE to confirm.
 - **Changed your mind?** You have 30 days. Choose **Keep my account**. After 30 days your Matlao posts, media and profile are removed and cannot be restored.
 
+Before anything is deleted, Matlao asks you to confirm it’s you. To be asked less often for posts, files and other single items, open [Account and settings, Identity verification before deletion](/account/#deletion-check). Deleting your whole account always asks.
+
 Your AccessLobby account and other apps are not deleted. For other privacy requests, use [Contact Matlao](/help/contact/) and choose **Privacy or my data**, or read the [privacy notice](privacy-notice.md).
 
 ## Choose or add a place

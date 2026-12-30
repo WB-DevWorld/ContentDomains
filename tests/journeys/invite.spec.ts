@@ -1,5 +1,5 @@
 import type { Page } from 'playwright/test';
-import { accountOf, db, expect, giveRole, test, unique } from './fixtures.ts';
+import { accountOf, confirmIdentity, db, expect, giveRole, test, unique } from './fixtures.ts';
 
 /** WhatsApp itself is never reached: its page is answered here, and the address it was opened with is the evidence. */
 async function whatsappAfter(page: Page, press: () => Promise<void>): Promise<URL> {
@@ -55,6 +55,7 @@ test('a member invites somebody by name and number, in their own words, and find
   await expect(friend.getByRole('button', { name: 'Remove' })).toBeFocused();
   await friend.getByRole('button', { name: 'Remove' }).click();
   await friend.getByRole('button', { name: 'Yes, remove' }).click();
+  await confirmIdentity(page, me);
   await expect(page.getByText('Sample Friend was removed.')).toBeVisible();
   expect((await db.query('SELECT 1 FROM account_contacts WHERE account_id=$1', [await accountOf(me)])).rows).toHaveLength(0);
 });

@@ -185,12 +185,12 @@ export class ContentController {
 
   @Delete('collections/:id')
   async deleteCollection(@Req() request: Request, @Param('id') id: string) {
-    return this.content.deleteCollection(await this.auth.assertRecentPassword(request), id);
+    return this.auth.withDeletionCheck(request, actor => this.content.deleteCollection(actor, id));
   }
 
   @Delete('posts/:id')
   async deletePost(@Req() request: Request, @Param('id') id: string) {
-    return this.content.deletePost(await this.auth.assertRecentPassword(request), id);
+    return this.auth.withDeletionCheck(request, actor => this.content.deletePost(actor, id));
   }
 
   @Patch('posts/:id/article')
@@ -360,7 +360,7 @@ export class ContentController {
 
   @Delete('comments/:id')
   async deleteComment(@Req() request: Request, @Param('id') id: string) {
-    return this.engagement.deleteComment(await this.auth.assertMutation(request), id);
+    return this.auth.withDeletionCheck(request, actor => this.engagement.deleteComment(actor, id));
   }
 
   @Get('me/interests')
@@ -384,7 +384,7 @@ export class ContentController {
   async saveContact(@Req() request: Request, @Body() body: unknown) { return this.content.saveContact(await this.auth.assertMutation(request), body); }
 
   @Delete('me/contacts/:id')
-  async removeContact(@Req() request: Request, @Param('id') id: string) { return this.content.removeContact(await this.auth.assertMutation(request), id); }
+  async removeContact(@Req() request: Request, @Param('id') id: string) { return this.auth.withDeletionCheck(request, actor => this.content.removeContact(actor, id)); }
 
   @Get('me/asks')
   async askSettings(@Req() request: Request) { return this.content.askSettings((await this.auth.requireAccount(request)).accountId); }

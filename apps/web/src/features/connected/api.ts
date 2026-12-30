@@ -1,5 +1,6 @@
 import { sessionRequestEpoch } from "./session-recovery.ts";
 import { noteShopShown } from "./shop-shown.ts";
+import { askWhoItIs, purposeOf } from "./identity-gate.ts";
 
 export class ApiError extends Error {
   status: number;
@@ -28,8 +29,24 @@ export function errorReference(status: number, body: unknown): string | undefine
   return typeof value === "string" && /^[A-Za-z0-9-]{8,64}$/.test(value) ? value : undefined;
 }
 
-type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; csrfToken?: string; signal?: AbortSignal; timeoutMs?: number; /** Let a small write finish when the page goes to the background or closes. */ keepalive?: boolean; /** The caller asks for the password beside its own button, so the notice at the top of the page stays away (M-186). */ asksPasswordHere?: boolean };
+type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; csrfToken?: string; signal?: AbortSignal; timeoutMs?: number; /** Let a small write finish when the page goes to the background or closes. */ keepalive?: boolean; };
+/**
+ * Every request to Matlao. When the server wants to know first that it is really this person who deletes
+ * (M-219), the page asks, and the same request is sent again once they confirmed and pressed once more.
+ */
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
+  // Read now: a button that switches itself off while it works has lost the focus by the time of the answer.
+  const from = typeof document === "undefined" ? null : document.activeElement;
+  try { return await send<T>(path, options); }
+  catch (error) {
+    if (!(error instanceof ApiError) || error.code !== "deletion_check_required") throw error;
+    const answer = askWhoItIs(purposeOf(path, options.method), csrfToken => send<T>(path, { ...options, csrfToken }), from);
+    if (!answer) throw error;
+    return await answer as T;
+  }
+}
+
+async function send<T>(path: string, options: Options): Promise<T> {
   if (!path.startsWith("/api/") || /[\\\r\n]/.test(path)) throw new ApiError("This request is unavailable.", 400);
   const method = options.method ?? "GET";
   if (method !== "GET" && !options.csrfToken) throw new ApiError("Sign in again before saving this change.", 401);
@@ -77,7 +94,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
         response.status === 403 ? "This account cannot make that change." :
         response.status === 404 ? "This item is unavailable." :
         response.status === 429 ? "Please wait a moment before trying again." : "This request could not be completed. Please try again.";
-      if (response.status === 403 && code === "reauth_required" && !options.asksPasswordHere && typeof window !== "undefined") {
+      if (response.status === 403 && code === "reauth_required" && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("matlao:password-check"));
       }
       throw new ApiError(message, response.status, code, body);

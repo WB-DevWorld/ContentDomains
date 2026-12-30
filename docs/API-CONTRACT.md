@@ -13,9 +13,21 @@ with prompt=login and max_age=0, and the callback refuses a password entry (auth
 older than five minutes. A staff sign-in whose last password entry is older than
 STAFF_SESSION_LIFETIME_SECONDS is redirected (303) into that password check instead of
 being signed in, and a staff session ends (401) once that time passes.
-DELETE /posts/:id, /collections/:id and /media/:id, and PUT /admin/users/:id/plan and
+PUT /admin/users/:id/plan and
 /admin/managed-accounts/:id/plan need a password entry within REAUTH_MAX_AGE_SECONDS;
-otherwise they return 403 {error:"reauth_required"} and change nothing. One exception (M-186):
+otherwise they return 403 {error:"reauth_required"} and change nothing.
+
+Deletions wait for the person to confirm it is them, as often as they chose (M-219): DELETE
+/posts/:id, /collections/:id, /comments/:id, /media/:id, /me/contacts/:id and /shop/products/:id/review.
+Without it they return 403 {error:"deletion_check_required"} and change nothing. The check is
+GET /auth/login?reauth=deletion&returnTo=/, a password check made only for this; no other sign-in counts.
+It allows one deletion, by that sign-in, within REAUTH_MAX_AGE_SECONDS; a deletion that is refused gives it back. It keeps the
+person in the organisation or curated account they act for. GET /auth/deletion-check returns
+{frequency:"every_time"|"day"|"week"|"month"|"never", checkedUntil|null}; PUT takes {frequency}. With day, week or
+month the last check also allows every deletion on every device for 24 hours, 7 days or 30 days. A choice that asks
+less often needs a check of its own (403 deletion_check_required); one that asks more often does not. POST /me/deletion, and
+every deletion in a curated account, always need a check. Ending a sign-in on another device, a suspension by
+AccessLobby and a fresh start after deletion set the choice back to every_time. One exception (M-186):
 DELETE /media/:id of a file added in the last 24 hours that was never on a post, and is not on a
 product, service or profile now, needs only the sign-in.
 GET /auth/me returns 401 for anonymous requests, or:
@@ -438,7 +450,7 @@ without + or 00 must be Ghanaian (400 otherwise). A viewer of an organisation ge
 without the number; the contact details of one shop order are seen by everyone in the organisation, as its phone is. No other answer about a
 post, a profile or a member carries it.
 GET /me/deletion returns {deletion:{requestedAt,dueAt,givesUpCredit}|null, canGiveUpCredit, …}. POST /me/deletion with
-{confirm:"DELETE"} needs a recent password (403 reauth_required otherwise) and
+{confirm:"DELETE"} always needs a check (403 deletion_check_required otherwise, M-219) and
 schedules deletion 30 days ahead, personal accounts only; repeating keeps the date.
 While the wallet holds money it answers 409, unless `canGiveUpCredit` is true (M-177, off by
 default, Admin › Wallet) and the body adds {giveUpCredit:true}: then what is left is given

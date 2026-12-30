@@ -18,7 +18,7 @@ export class AuthController {
   async login(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Query('reauth') reauth: unknown,
     @Query('quiet') quiet: unknown, @Query('invite') invite: unknown, @Res() res: Response) {
     this.privateResponse(res);
-    const started = await this.auth.start(req, returnTo, false, reauth === '1', quiet === '1', invite);
+    const started = await this.auth.start(req, returnTo, false, reauth === 'deletion' ? 'deletion' : reauth === '1', quiet === '1', invite);
     res.setHeader('Set-Cookie', started.setCookie);
     res.redirect(303, started.url);
   }
@@ -135,6 +135,18 @@ export class AuthController {
   async endSignIns(@Req() req: Request, @Param('id') id: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     this.privateResponse(res);
     return this.auth.endSignIns(req, id, body);
+  }
+
+  /** How often the person confirms it is them before a deletion (M-219). */
+  @Get('deletion-check')
+  async deletionCheck(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    return this.auth.deletionCheck(req);
+  }
+  @Put('deletion-check')
+  async setDeletionCheck(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    return this.auth.setDeletionCheck(req, body);
   }
 
   @Post('logout')
