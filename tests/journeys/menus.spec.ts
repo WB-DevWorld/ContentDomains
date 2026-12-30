@@ -74,3 +74,32 @@ test('More stays open when it is pressed in the moment the page starts', async (
   await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('link', { name: 'Help and contact' }).last()).toBeVisible();
 });
+
+// The account menu opens and the search takes words before any script has come; the start of the page undid both.
+test('the account menu stays open and typed words stay when the page starts after them', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let start = () => {};
+  const started = new Promise<void>(resolve => { start = resolve; });
+  await page.route('**/_next/static/**/*.js', async route => { await started; await route.continue(); });
+  await page.goto('/explore/?q=braids', { waitUntil: 'commit' });
+  const search = page.getByRole('banner').getByRole('searchbox');
+  await search.fill('locs in Osu');
+  const menu = page.getByRole('banner').locator('details');
+  await menu.locator('summary').click();
+  await expect(menu).toHaveAttribute('open', '');
+  start();
+  // Only the running page knows that nobody is signed in.
+  await expect(page.getByLabel('Account menu, browsing as guest')).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'People' })).toBeVisible();
+  await expect(search).toHaveValue('locs in Osu');
+
+  // On the way to another page the menu still closes and the search is empty again.
+  await menu.getByRole('link', { name: 'People' }).click();
+  await expect(page).toHaveURL(/\/people\//);
+  await expect(menu).not.toHaveAttribute('open', '');
+  await expect(search).toHaveValue('');
+
+  // An address with a search in it still shows its words.
+  await page.goto('/explore/?q=braids');
+  await expect(search).toHaveValue('braids');
+});
