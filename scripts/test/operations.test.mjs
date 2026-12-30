@@ -257,3 +257,10 @@ esac
   for (const call of readFileSync(join(dir, 'calls'), 'utf8').split('\n').filter((line) => line.includes('pg_restore')))
     assert.match(call, /PGOPTIONS=-c log_min_messages=fatal/, 'nor in the database\'s own log');
 });
+
+test('the web server keeps idle connections longer than the proxy in front (M-199)', () => {
+  const file = readFileSync(join(root, 'ops/Dockerfile.web'), 'utf8');
+  const runtime = file.slice(file.indexOf(' AS runtime'));
+  const kept = Number(/^ENV KEEP_ALIVE_TIMEOUT=(\d+)$/m.exec(runtime)?.[1]);
+  assert.ok(kept > 90_000, 'Traefik keeps them for 90 seconds');
+});

@@ -3008,3 +3008,12 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Failed migration.** `migrate.ts` leaves out the fields `detail` and `where`. For errors of class 22 it prints words of its own with the code, because their message quotes the value.
 - **Evidence.** PostgreSQL 16 with invented data, before and after; the tests `database` and `operations`; the recovery rehearsal. **Not tried:** a restart of staging's database while people use it, a failed restore on a real server.
 - The reasons and what others can do are in [L-56](../retrospective/LESSONS_LEARNED.md#l-56) and [L-57](../retrospective/LESSONS_LEARNED.md#l-57).
+
+### M-199 addendum · 30 December 2026 · The web server keeps idle connections longer than the proxy in front
+
+**Authority:** AccessLobby's team saw and measured the fault on 29 December after our lesson L-62, and named Matlao among those who should look. A repair, no new rule. Owner path (`ops/Dockerfile.web`): needs the owner's yes on the final commit.
+
+- **Cause.** The same fault as in M-199, one door further out. The proxy in front (Traefik) keeps an idle connection for 90 seconds; Next.js closed it after 6. A request sent just then gets no answer, and a form is not sent again.
+- **Decision.** `KEEP_ALIVE_TIMEOUT=95000` in the web image. A test keeps it above 90 seconds.
+- **Evidence.** The finished Next.js server on a local copy, 2,400 forms sent on purpose around the sixth second: 217 without an answer before, none after. In real use such a moment is rare, and we have not seen a member meet it. Stopping stays quick: 11 milliseconds with an idle connection open.
+- **Not tried:** with Traefik itself, or on a server. AccessLobby's trial with Traefik gave 40 of 4,050 before and none after.

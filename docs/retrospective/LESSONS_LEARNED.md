@@ -395,8 +395,8 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-62
 
 **When two servers keep a connection open, the one that answers must be the last to close it.**
-- *What happened:* a request ended in an error 500, "read ECONNRESET". The web server keeps idle connections to the API without a limit, and the API closed them after about 6 seconds. When the API was busy at that moment, it closed a connection on which a request already waited. A first repair of 30 seconds only moved the moment. That this was also the cause in the failed test is likely, not proved (M-199).
-- *Do this:* let the answering side keep idle connections much longer than the asking side does, and close them at once when it is told to stop. Don't repeat failed requests by themselves; something could be done twice.
+- *What happened:* a request ended in an error 500, "read ECONNRESET". The web server keeps idle connections to the API without a limit, and the API closed them after about 6 seconds. When the API was busy at that moment, it closed a connection on which a request already waited. A first repair of 30 seconds only moved the moment. That this was also the cause in the failed test is likely, not proved (M-199). We told the other teams, and AccessLobby found the same between the proxy in front and the web server. We had repaired one of our two doors and never looked at the other: Traefik keeps connections for 90 seconds, Next.js closed them after 6. Of 2,400 forms sent on purpose at that moment, 217 got no answer; with 95 seconds, none was lost (M-199 addendum).
+- *Do this:* walk the whole way from the visitor to the database and compare both sides at every door. For Next.js behind Traefik or Dokploy set `KEEP_ALIVE_TIMEOUT=95000`. Let the answering side keep idle connections longer than the asking side does, and close them at once when it is told to stop. Don't repeat failed requests by themselves; something could be done twice.
 
 ## Lessons thread by thread
 

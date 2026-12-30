@@ -24,6 +24,9 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+# The proxy in front (Traefik) keeps idle connections for 90 seconds. Next.js must close them later than
+# that, or a request sent at that moment is lost (M-199). Read by apps/web/server.js, in milliseconds.
+ENV KEEP_ALIVE_TIMEOUT=95000
 ARG MATLAO_INDEXING_ENABLED=false
 ENV MATLAO_INDEXING_ENABLED=$MATLAO_INDEXING_ENABLED
 ARG UMAMI_INTERNAL_ORIGIN=https://visits.cetechbpa.com
