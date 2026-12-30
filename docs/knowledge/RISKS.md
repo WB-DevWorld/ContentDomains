@@ -18,6 +18,6 @@ What could seriously hurt Matlao, and what we do about it. 24 December 2026. The
 | K-12 | AI writes something untrue, or costs too much | Medium | Medium | Written only from what was said; budgets; switches; marked as AI | A sample read each month | Staff |
 | K-13 | Too much is built and too little is proven | High | Medium | New features are off by default | Prove one income feature before the next ([R-12](../retrospective/RECOMMENDATIONS.md#r-12)) | Owner |
 | K-14 | The notes grow until nobody reads them | High | Medium | The index, one home for each fact | Shorten the status page (R-05) | Lessons thread |
-| K-15 | The shared server's other apps disturb Matlao, or the reverse | Medium | Medium | Memory limits, own project and network | Watch disk and memory; change only Matlao's own parts (L-24) | Operator |
+| K-15 | Work on another project disturbs Matlao, or the reverse | Low | High | matlao.com has servers of its own since 29 December. Only the management (Dokploy, the provider's account) is shared; staging still shares a server | Change only Matlao's own parts (L-24) | Operator |
 
 **Keeping it true.** Add a risk when someone sees one. Change the row when the protection changes. When a risk happens, write what happened in the history and a lesson. The whole list is read every three months ([rhythm](../../DOCUMENTATION_MAINTENANCE.md#on-a-rhythm)).

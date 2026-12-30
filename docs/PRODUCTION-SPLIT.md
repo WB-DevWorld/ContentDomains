@@ -67,7 +67,7 @@ Matlao itself on the real servers, 29 December 2026:
 | The move | Saving was off from 18:53 to 18:56 UTC. All 129 tables equal to the last backup; database changes 113 to 122; the app started in 29 seconds on real data |
 | After it | Sign-in by the owner; one worker, heard after a minute; a photo uploaded and processed, its draft saved and not public; the shop system answers both servers |
 | Way in | https only from Cloudflare: around it there is no answer from outside and 403 on the private network. Two visitors count as two in the sign-in limits |
-| Backup | The first by schedule ran at 19:15 in 8 seconds. One with a practice restore from the bucket took 16 seconds |
+| Backup | The first by schedule ran at 19:15 in 8 seconds, still in the default folder; the first by schedule in `daily` at 20:15, also 8 seconds. One with a practice restore from the bucket took 16 seconds |
 
 **Not tried:** a published post, a notice to a member, a real payment message, many real visitors, and the way back.
 
@@ -182,11 +182,15 @@ About 15 minutes without saving. Before that day the owner gives the new outgoin
    db psql -U matlao_admin -d postgres -c 'ALTER DATABASE matlao RENAME TO matlao_empty'
    db psql -U matlao_admin -d postgres -c 'CREATE DATABASE matlao OWNER matlao_admin'
    db psql -U matlao_admin -d postgres -c 'REVOKE ALL ON DATABASE matlao FROM PUBLIC; GRANT CONNECT ON DATABASE matlao TO matlao_migrator,matlao_runtime'
-   db pg_restore -U matlao_admin -d matlao --exit-on-error --single-transaction < <the backup>.dump
+   # The same restore as scripts/recover.sh, whose own filter decides what may be shown.
+   source <(sed -n '/^restore_words() {/,/^}/p' /etc/dokploy/compose/<name of the database service>/code/scripts/recover.sh)
+   docker exec -i -e PGOPTIONS='-c log_min_messages=fatal' "$(docker ps -qf label=com.docker.compose.service=postgres)" \
+     pg_restore -U matlao_admin -d matlao --exit-on-error --single-transaction < <the backup>.dump 2>&1 >/dev/null \
+     | restore_words; echo "restore ended with ${PIPESTATUS[0]}"
    db psql -U matlao_admin -d matlao -c 'ANALYZE'
    ```
 
-   The administrator is the `POSTGRES_USER` of the settings. The backup brings its owners and rights with it.
+   Go on only after `restore ended with 0`; with any other number nothing of the backup was kept. The administrator is the `POSTGRES_USER` of the settings. The backup brings its owners and rights with it.
 4. Run the schedule "Matlao backup". Compare the counts of members, posts, orders and payments with the old server.
 5. Deploy app, which sets the rights again and brings the database up to date. An alert that the worker has not been heard is expected from here until step 8.
 6. In Cloudflare point matlao.com and www to the app server. Leave every other record alone, `_accesslobby-verify` too.
@@ -223,7 +227,7 @@ While the API starts again in a release, some requests fail for a few seconds.
 | The workers server is away | Pages go on. Uploads and notices wait. **No backup is made**: the alert comes after two and a half hours |
 | Dokploy or its server is away | matlao.com goes on. **No backup is made** and no release is possible: the alert comes after two and a half hours |
 | A release is refused | Read the end of its log in Dokploy. The version before is still running |
-| The database server is lost | A new server with the same private address and the set-up of step 1, then the newest [hourly backup](knowledge/INCIDENT_AND_RECOVERY.md#the-worst-day-rebuilding). **Everything saved since that backup is gone, up to an hour, confirmed orders and payments too.** The owner accepted this on 28 December. Afterwards compare paid orders with Paystack and Medusa, and run the [removals](knowledge/INCIDENT_AND_RECOVERY.md#after-any-restore-what-was-removed-stays-removed) before opening |
+| The database server is lost | Follow [rebuilding the split servers](knowledge/INCIDENT_AND_RECOVERY.md#rebuilding-matlaocom-on-its-split-servers) with the newest hourly backup. **Everything saved since that backup is gone, up to an hour, confirmed orders and payments too.** The owner accepted this on 28 December. |
 | The app or workers server is lost | A new one with the same private address, steps 2 and 3, then a release. The settings are in Dokploy, so its own backup matters; on the workers server are also the passphrase and two days of hourly backups |
 | Pages are slow and the app server's processors are full | A bigger app server, or web and API on two servers. The database and worker need no change |
 

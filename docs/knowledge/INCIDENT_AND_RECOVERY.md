@@ -1,6 +1,6 @@
 # When something goes wrong
 
-A plan for the first hour and for the worst day. RECOMMENDED: put together on 24 December 2026 from the scripts and guides in this repository. **The rebuild was practised with made-up data on 25 December 2026** ([result](#the-worst-day-rebuilding)); the rest has not been. Commands that change the live site are in the [production runbook](../PRODUCTION-RUNBOOK.md) and need the owner's yes.
+A plan for the first hour and for the worst day. RECOMMENDED: put together on 24 December 2026 from the scripts and guides in this repository. **The rebuild was practised with made-up data on 25 December 2026** ([result](#the-worst-day-rebuilding)); the rest has not been. Commands that change the live site are in the page of [its own servers](../PRODUCTION-SPLIT.md) and need the owner's yes.
 
 ## The first hour
 
@@ -70,7 +70,7 @@ Stop it, keep the evidence, and tell the owner immediately. Our [privacy notice]
 
 | What | Where the copy is | You can lose at most | State |
 | --- | --- | --- | --- |
-| Database, production | Encrypted, in a separate storage bucket | About six hours | VERIFIED in the scripts; the nightly restore test was recorded as passing on 19 December |
+| Database, production | Encrypted, in a separate storage bucket | About an hour | VERIFIED on 29 December: hourly backups arrive, and one was restored from the bucket as a test |
 | Database, staging | Only on that server | Everything, if the server is lost | VERIFIED (TD-16) |
 | Original uploads | The storage provider. A second copy once [media-copy.sh](../../scripts/media-copy.sh) is switched on (M-172) | Everything, if the bucket is lost before that; after it, one day | VERIFIED: built and tried between two local stores. **Not switched on:** it needs a second bucket and its key ([what to bring](../PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers)) |
 | Public copies on R2 | Can be made again from the cleaned files on B2 | Nothing for good | INFERRED. It does not happen by itself: the database still lists the lost copies as made, so an operator must clear that list, and the record that the first copying is finished. Never tried |
@@ -78,7 +78,7 @@ Stop it, keep the evidence, and tell the owner immediately. Our [privacy notice]
 | Settings and keys | The server and the owner's private record | | UNKNOWN: the private record was not checked |
 | The password that opens the backups | Must be kept away from the server **and** away from the backups | Everything, if it is lost | UNKNOWN |
 
-An unencrypted copy of recent production backups also stays on the server for some days ([runbook](../PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers)). If someone broke into the server, assume they have it.
+An unencrypted copy of recent production backups also stays on the workers server, up to 14 days. If someone broke into the server, assume they have it.
 
 **The command is [scripts/recover.sh](../../scripts/recover.sh)** (M-172). It fills an empty server from one backup, encrypted or not: it makes the database and its logins, restores the data with owners and rights, runs the migration step, takes away again what was removed after the backup (from releases that have M-166), and starts the API and the web. The worker stays off until you start it, because it sends emails and checks payments. It refuses a server that already has this project's containers or database volume.
 
@@ -111,7 +111,7 @@ An unencrypted copy of recent production backups also stays on the server for so
 
 The Recovery rehearsal workflow runs this same command against a made-up backup store, with a wrong password first. VERIFIED on 28 December 2026 on one computer: 23 seconds with 500 made-up members and the images already there.
 
-What to do:
+What to do **on one server**; for matlao.com as it is today, see [its split servers](#rebuilding-matlaocom-on-its-split-servers):
 
 1. Write down the name of the last good backup, and keep a second copy of it. Keep the old server untouched if it still exists.
 2. Prepare the server with steps 0 to 4 of the [production runbook](../PRODUCTION-RUNBOOK.md), but use the **old** settings file, backup password and encryption keys if they are safe. New ones cannot open the old backup. Leave the runbook's first install (step 5) out: `recover.sh` replaces it.
@@ -130,6 +130,29 @@ What to do:
 7. Look for payments made after the backup at Medusa and Paystack, and for uploads with no record.
 8. Only now switch on the backup and file copy timers. Earlier, the newest backup would be a copy of an empty database.
 
+### Rebuilding matlao.com on its split servers
+
+`recover.sh` puts everything on one server. matlao.com has three ([own servers](../PRODUCTION-SPLIT.md)), so there the same is done by hand, in this order. INFERRED from the move of 29 December 2026, which put a backup back the same way; **the whole of it was never practised.** It needs the owner's yes.
+
+1. Note the name of the newest good backup and keep a second copy. It is encrypted in the bucket's folder `daily`, and unencrypted on the workers server in `/opt/matlao-prod/backups` (every hour of two days, then one a day up to 14 days). Check it with its `.sha256`. An encrypted one is opened with `gpg --batch --pinentry-mode loopback --passphrase-file /etc/matlao/backup-passphrase --decrypt --output <name>.dump <name>.dump.gpg`.
+2. **Nothing may use the database meanwhile.** In Dokploy switch both backup schedules off, set `MATLAO_WORKERS=0` and deploy workers. On the app server remove the running app, because it would find the new database by itself and open the site too early:
+
+   ```bash
+   for s in api web; do docker rm -f $(docker ps -aq --filter label=com.docker.compose.service=$s); done
+   ```
+3. Make a lost server again with the **same private address** (sections 1 to 3 of the operator page). On a new database server deploy the part database, which makes an empty one.
+4. On the database server put the backup in with step 3 of [section 5](../PRODUCTION-SPLIT.md#5-move-matlaocom-owner-yes-in-typed-words). A database that is still there but damaged becomes `matlao_empty` in those lines: use another name for it, and keep it until the owner says it may go.
+5. If the file bucket is lost too, bring the files back first, as in step 4 of the list above.
+6. On the app server, bring the database up to the release and set its rights:
+
+   ```bash
+   cd /etc/dokploy/compose/<name of the app service>/code
+   docker compose --env-file ops/split/base.env --env-file ops/.env run --rm migrate
+   ```
+7. Take away again what was removed after the backup, with the commands [below](#after-any-restore-what-was-removed-stays-removed).
+8. Compare the counts, run the schedule "Matlao backup" once by hand, and deploy app. That opens the site.
+9. Look for payments made after the backup at Medusa and Paystack, and for uploads with no record. Then set `MATLAO_WORKERS=1`, deploy workers, and switch both schedules on.
+
 ### After any restore: what was removed stays removed
 
 A backup is a copy of an earlier moment. Put back, it shows posts, comments, reviews and accounts that were removed later, and it forgets that a member cancelled the deletion of an account. It also shows again what was made private or hidden later: posts, collections and files, profiles, deactivated and suspended accounts, and products staff hid from the shop. So the worker copies every removal, within about a minute, to `removals/<site address>/<day>.json` in the private file storage. The files hold ids, states, times, whether a deleted member gave up wallet money (never how much), and the code of a hidden shop product or owner: no names, no text, no reasons and no share links. For a block or a person taken off a share list that is the ids of both.
@@ -139,9 +162,13 @@ A backup is a copy of an earlier moment. Put back, it shows posts, comments, rev
 With the restored database running and **the old server's worker stopped for good** (`docker update --restart=no` and then `docker stop` on its container; otherwise it starts again with Docker):
 
 ```bash
-matlao-deploy-production --yes-production --compose run --rm --no-deps worker node dist/removals.js --check
-matlao-deploy-production --yes-production --compose run --rm --no-deps worker node dist/removals.js
+# matlao.com, on the workers server, with MATLAO_WORKERS=0 deployed
+cd /etc/dokploy/compose/<name of the workers service>/code
+docker compose --env-file ops/split/base.env --env-file ops/.env run --rm --no-deps worker node dist/removals.js --check
+docker compose --env-file ops/split/base.env --env-file ops/.env run --rm --no-deps worker node dist/removals.js
 ```
+
+(On a single server that the release script manages: `matlao-deploy-production --yes-production --compose run --rm --no-deps worker node dist/removals.js`, with and without `--check`.)
 
 The first only counts. The second removes the same things again and must end with `REMOVALS UP TO DATE` and `failed=0`. Do not open the site before that. `NOT CHECKED` means the storage could not be read: open nothing, fix the storage settings and run it again.
 
