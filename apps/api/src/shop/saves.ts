@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseService, SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { forShelf, type Product, type ShopService } from './shop.service.js';
+import { loadShopVisibility } from './shop-visibility.js';
 import { MEDUSA_PRODUCT_ID } from './medusa.js';
 import { WOO_STORE_PRODUCT_ID } from './stores.js';
 
@@ -91,7 +92,12 @@ export class ShopSaves {
     const { products, source, down } = await this.shop.products('every');
     if (source === 'none') return { sent: 0 };
     const byId = new Map(products.map((p) => [p.id, p]));
-    const rows = await this.db.query<SaveRow>('SELECT * FROM shop_saves WHERE notify_stock OR notify_price ORDER BY updated_at LIMIT $1', [limit]);
+    // M-218: no news of the Shop to people it is hidden from. They are left out here, so they do not hold up the
+    // others; their old values stay, so the news comes once the Shop is back. Same rule as shopShownToAccount.
+    const { settings } = await loadShopVisibility(this.db);
+    if (!settings.enabled) return { sent: 0 };
+    const rows = await this.db.query<SaveRow>(`SELECT s.* FROM shop_saves s JOIN accounts a ON a.id=s.account_id WHERE (s.notify_stock OR s.notify_price)
+      AND CASE WHEN a.country IS NULL THEN $2::boolean ELSE a.country <> ALL($3::text[]) END ORDER BY s.updated_at LIMIT $1`, [limit, settings.showUnknown, settings.hiddenCountries]);
     let sent = 0;
     for (const row of rows.rows) {
       const product = byId.get(row.product_id);

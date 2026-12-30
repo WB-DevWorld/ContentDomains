@@ -7,6 +7,7 @@ import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { postPath } from "./mode";
 import { DailyBars, Periods, Tiles, type Measure } from "./insights-view";
+import { useShopShown } from "./use-shop-shown";
 
 // A member's own insights (M-125): how their posts and profile did. Never who viewed them.
 // Insights are paid: Free sees what each plan unlocks, and each higher plan sees more.
@@ -37,6 +38,8 @@ function InsightsContent() {
   const [days, setDays] = useState<number | null>(null);
   const result = useResource<MemberInsights>(session ? `/api/insights?days=${days ?? ""}` : null, viewerScope(session));
   const view = result.data;
+  const shop = useShopShown() === "on";
+  const surfaces = view && !view.locked ? (view.surfaces ?? []).filter(row => shop || row.surface !== "shop") : [];
   return <div className="ct-page ct-settings-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Your account</span><h1>Insights</h1>
       <p>How your posts and profile are doing. Matlao never shows you who viewed them, and never shows anyone else your numbers.</p></div></header>
@@ -59,8 +62,8 @@ function InsightsContent() {
         {view.topPosts.length === 0 ? <p className="ct-muted">No views, likes or saves in this period yet. <Link className="ct-text-link" href="/studio/">Create a post</Link></p>
           : <ul className="in-list">{view.topPosts.map(p => <li key={p.id}><Link href={postPath(p.id)}>{p.caption || "Untitled post"}</Link><span>{many(p.views, "view")} · {many(p.saves, "save")} · {many(p.likes, "like")}</span></li>)}</ul>}
       </section>}
-      {view.surfaces && view.surfaces.length > 0 && <section className="ap-section" aria-labelledby="in-where"><h2 id="in-where">Where people saw your posts</h2>
-        <ul className="in-list">{view.surfaces.map(s => <li key={s.surface}>{SURFACE[s.surface] ?? s.surface}<span>{many(s.views, "view")}</span></li>)}</ul></section>}
+      {surfaces.length > 0 && <section className="ap-section" aria-labelledby="in-where"><h2 id="in-where">Where people saw your posts</h2>
+        <ul className="in-list">{surfaces.map(s => <li key={s.surface}>{SURFACE[s.surface] ?? s.surface}<span>{many(s.views, "view")}</span></li>)}</ul></section>}
       <More access={view.access} />
       <ul className="in-notes">{view.notes.map(note => <li key={note}>{note}</li>)}</ul>
     </>}

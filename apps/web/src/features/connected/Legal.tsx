@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { inForce, legalLayout, pageBlocks, parseLegal, type Block, type Inline, type LegalDocument } from "./legal-markdown";
 import { legalSources, type LegalKey } from "./legal-sources";
+import { TextLink } from "./WhenShop";
 import { isShopPolicy, LegalLinks } from "./legal-links";
 
 /**
@@ -22,7 +23,7 @@ function InlineText({ parts }: { parts: Inline[] }) {
     if (part.kind === "code") return <code key={index}>{part.text}</code>;
     if (part.kind === "link") return part.external
       ? <a key={index} href={part.href} target="_blank" rel="noopener noreferrer">{part.text}<span className="sf-sr"> (opens in a new tab)</span></a>
-      : <Link key={index} href={part.href}>{part.text}</Link>;
+      : <TextLink key={index} href={part.href}>{part.text}</TextLink>;
     return <span key={index}>{part.text}</span>;
   })}</>;
 }

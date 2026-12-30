@@ -15,6 +15,9 @@ import "./connected.css";
 import "./admin.css";
 import { AdminFrame, isAdminPath } from "./AdminNav";
 import { canSeeAdmin } from "./admin-sections";
+import NotFound from "@/app/not-found";
+import { isShopPath } from "./shop-shown";
+import { useShopShown } from "./use-shop-shown";
 import { menuGroups, sheetGroups, type MenuGroup, type MenuViewer } from "./menu-groups";
 import { CuratedSessionBanner } from "./Curated";
 import { setDataSaver, useDataSaver } from "./data-saver";
@@ -50,7 +53,7 @@ function HomeGlyph({ active }: { active: boolean }) {
 }
 
 function NavItem({ item, active }: { item: Destination; active: boolean }) {
-  return <Link href={item.href} title={item.label} className={"mn-nav-item" + (active ? " current" : "") + (item.icon === "plus" ? " compose" : "")} aria-current={active ? "page" : undefined}>
+  return <Link href={item.href} title={item.label} className={"mn-nav-item" + (active ? " current" : "") + (item.icon === "plus" ? " compose" : "") + (item.href === "/shop/" ? " mn-shop-item" : "")} aria-current={active ? "page" : undefined}>
     <span className="mn-nav-glyph">{item.icon === "home" ? <HomeGlyph active={active} /> : <Icon name={item.icon as IconName} size={23} />}</span>
     <span>{item.label}</span>
   </Link>;
@@ -66,7 +69,7 @@ function MenuSections({ groups, pathname, prefix }: { groups: MenuGroup[]; pathn
 
 /** Phone navigation (M-093): the main destinations scroll sideways under a More button that stays put
  *  and opens every other destination in place above the bar. */
-function BottomBar({ items, isActive, pathname, viewer, staff }: { items: Destination[]; isActive: (item: Destination) => boolean; pathname: string; viewer: MenuViewer; staff: boolean }) {
+function BottomBar({ items, isActive, pathname, viewer, staff, shop }: { shop: boolean; items: Destination[]; isActive: (item: Destination) => boolean; pathname: string; viewer: MenuViewer; staff: boolean }) {
   const [open, setOpen] = useState(false);
   const bar = useRef<HTMLElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -87,7 +90,7 @@ function BottomBar({ items, isActive, pathname, viewer, staff }: { items: Destin
       <span className="mn-nav-glyph"><Icon name={open ? "x" : "menu"} size={23} /></span><span>More</span>
     </button>
     {open && <div id="ct-bottom-sheet" className="ct-bottom-sheet">
-      <MenuSections groups={sheetGroups(viewer, items.map(item => item.href))} pathname={pathname} prefix="ct-more-" />
+      <MenuSections groups={sheetGroups(viewer, items.map(item => item.href), shop)} pathname={pathname} prefix="ct-more-" />
       <div className="mn-group"><div className="mn-group-links">
         {viewer && <Link href="/account/" aria-current={pathname.startsWith("/account") ? "page" : undefined}><Icon name="filter" size={19} />Account and settings</Link>}
         {staff && <Link href="/admin/" aria-current={isAdminPath(pathname) ? "page" : undefined}><Icon name="info" size={19} />Admin</Link>}
@@ -128,14 +131,32 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   useEffect(() => { startErrorReports(); }, []);
   // M-213: keyboard and screen reader users keep their place after every press.
   useEffect(() => startFocusKeeper(), []);
+  // Enlarged letters may put the top bar on two rows; the style sheet then lets it scroll away (M-213).
+  // Only then: at normal size a member's full bar is squeezed onto one row on purpose.
+  const mast = useRef<HTMLDivElement>(null);
+  const [mastText, setMastText] = useState<"large" | "wrapped">();
+  useEffect(() => {
+    const inner = mast.current;
+    if (!inner || typeof ResizeObserver === "undefined") return;
+    const first = inner.firstElementChild as HTMLElement, last = inner.lastElementChild as HTMLElement;
+    const watch = new ResizeObserver(() => {
+      const large = parseFloat(getComputedStyle(document.documentElement).fontSize) > 16.5;
+      setMastText(!large ? undefined : last.offsetTop >= first.offsetTop + first.offsetHeight ? "wrapped" : "large");
+    });
+    watch.observe(inner); watch.observe(first);
+    return () => watch.disconnect();
+  }, []);
   const pathname = usePathname();
   const { session, status, reauthenticating, reauthenticate, refresh } = useSession();
   const recovering = status === "expired" || status === "error" || reauthenticating;
+  // M-218: not in the menus where the Shop is hidden. Until the server has said so its place is kept empty (v10-shell.css).
+  const shop = useShopShown();
+  const withShop = (items: Destination[]) => shop === "off" ? items.filter(item => item.href !== "/shop/") : items;
   // Owner, 13 Dec 19:02: the header's primary navigation is exactly Feed, Explore, Shop, Rankings.
   // Saved stays in the profile links, the account menu and the masthead bookmark on phones.
-  const desktopItems = [destinations[0], destinations[1], extraDestinations[3], extraDestinations[0]];
+  const desktopItems = withShop([destinations[0], destinations[1], extraDestinations[3], extraDestinations[0]]);
   // Phones: the first five fit a 390 px screen; the rest scroll in under a fixed More (M-093).
-  const mobileItems = [destinations[0], destinations[1], destinations[2], extraDestinations[3], extraDestinations[0], destinations[3], extraDestinations[1], destinations[4]];
+  const mobileItems = withShop([destinations[0], destinations[1], destinations[2], extraDestinations[3], extraDestinations[0], destinations[3], extraDestinations[1], destinations[4]]);
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const dataSaver = useDataSaver();
   const search = useRef<HTMLInputElement>(null);
@@ -219,7 +240,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
       <div className="mn-context-panel" onClick={event => { if ((event.target as Element).closest("a, button") && accountMenu.current) accountMenu.current.open = false; }}>
         <div className="mn-session"><strong>{session ? session.account.displayName : status === "loading" ? "Account" : "Guest"}</strong><small>{session ? kind + " · " + session.account.plan : status === "loading" ? "Opening your account…" : "Browsing as a guest"}</small></div>
         {session ? null : status !== "loading" && <Suspense fallback={<GuestLinks destination={headerReturn(pathname)} />}><GuestRouteLinks /></Suspense>}
-        {status !== "loading" && <MenuSections groups={menuGroups(viewer)} pathname={pathname} prefix="mn-menu-" />}
+        {status !== "loading" && <MenuSections groups={menuGroups(viewer, shop === "on")} pathname={pathname} prefix="mn-menu-" />}
         <div className="mn-group" role="group" aria-labelledby="mn-menu-settings"><span className="mn-group-title" id="mn-menu-settings">{session ? "Settings and help" : "Help and this device"}</span>
           <div className="mn-group-links">
           {session && <Link href="/account/"><Icon name="filter" size={19} />Account and settings</Link>}
@@ -243,7 +264,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     </details>;
   return <div className="mn-social-shell ct-shell" data-feed={pathname === "/"} data-admin={isAdminPath(pathname)}>
     <a className="skip-link" href="#content">Skip to content</a>
-    <header className="mn-masthead"><div className="mn-mast-inner" data-search={mobileSearch}>
+    <header className="mn-masthead" data-text={mastText}><div className="mn-mast-inner" ref={mast} data-search={mobileSearch}>
       <Link href="/" className="mn-brand" aria-label="Matlao home"><BrandMark /><span>Matlao</span></Link>
       <nav className="mn-desktop-nav" aria-label="Main navigation">{desktopItems.map(item => <NavItem key={item.href} item={item} active={isActive(item)} />)}</nav>
       <form className="mn-search" id="mn-site-search" role="search" action="/explore/" method="get">
@@ -267,8 +288,8 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     {(pathname === "/" || pathname.startsWith("/account")) && <TwoStepReminder />}
     <InstallOffer />
     <PendingActionPrompt />
-    <main className="mn-main" id="content" tabIndex={-1}><AdminFrame><PasswordCheckNotice /><SignInExpiredNotice />{children}</AdminFrame></main>
-    <BottomBar items={mobileItems} isActive={isActive} pathname={pathname} viewer={viewer} staff={canSeeAdmin(session)} />
+    <main className="mn-main" id="content" tabIndex={-1}><AdminFrame><PasswordCheckNotice /><SignInExpiredNotice />{shop === "off" && isShopPath(pathname) ? <NotFound /> : children}</AdminFrame></main>
+    <BottomBar items={mobileItems} isActive={isActive} pathname={pathname} viewer={viewer} staff={canSeeAdmin(session)} shop={shop === "on"} />
   </div>;
 }
 

@@ -22,6 +22,7 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 | [plan](plan.spec.ts) | A member looks at a plan change and leaves it, upgrades, steps down and cancels; a change that moved while they were reading is refused and shown again |
 | [checkout](checkout.spec.ts) | A visitor's bag goes into the account they sign in to; a typed delivery address survives a refresh until the order is placed; after a sign-in ends, the same member finds their things again and another member finds nothing; what a guest picks while the page still asks who they are stays theirs. "Add to bag" adds to what another device put there, and an order whose answer was lost is found. In the first part the delivery choices and the placed order are stand-in answers, because a connected shop needs Medusa |
 | [sponsor](sponsor.spec.ts) | A business books a page at the price it saw; a price that went up is refused and shown again, and a lost answer or a repeated request pays once |
+| [availability](availability.spec.ts) | An admin hides the Shop from one country: there the menus, pages and texts show no sign of it, and its pages and addresses answer "not found"; another country keeps it; turned on again, all of it is back (M-218) |
 | [invite](invite.spec.ts) | A member invites somebody on WhatsApp by name and number, in their own words, and finds, invites again and removes them in their contacts; an admin sends a code and sees whom it went to. WhatsApp itself is never opened (M-216). |
 
 A page error or a server error (5xx) anywhere also fails the journey.
@@ -65,4 +66,5 @@ Safari, and every browser on an iPhone, runs WebKit. The workflow [Safari journe
 1. Open the failed check. The artifact `failed-journeys` holds a picture of each open page. On your computer it is in `test-results/`.
 2. If the app is wrong, fix the app.
 3. If the page changed on purpose, change the journey **in the same pull request**. Find things by role and name, never by class or position.
-4. Never skip a journey, add a retry or lengthen a wait to get a green run. A journey that fails now and then has found something.
+4. Close a window only after its page shows. Chromium's headless shell, the browser of this check, now and then gets stuck when a window closes while it still loads, and the next step waits until the time is up (29 December).
+5. Never skip a journey, add a retry or lengthen a wait to get a green run. A journey that fails now and then has found something.

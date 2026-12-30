@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { useFocusReturn } from "./focus-return";
 import { useResource } from "./resource";
+import { useShopShown } from "./use-shop-shown";
 import { useSession } from "./session";
 import { Loading, Problem } from "./Shell";
 import "./ask-look.css";
@@ -12,10 +13,11 @@ export type OwnWhatsapp = { number: string | null };
 
 /** Settings › WhatsApp number (M-178). Read only when opened. */
 export function WhatsappSetting() {
+  const shop = useShopShown() === "on";
   const [open, setOpen] = useState(false);
   const { trigger, close } = useFocusReturn(setOpen);
   const [receipt, setReceipt] = useState("");
-  return <li className="al-setting"><div><strong>WhatsApp number</strong><small>Private. It is never on your posts or profile. It fills in your shop checkout, and clients who paid to book you can write to you there on the plans that include it.</small></div>
+  return <li className="al-setting"><div><strong>WhatsApp number</strong><small>Private. It is never on your posts or profile. {shop && "It fills in your shop checkout. "}Clients who paid to book you can write to you there on the plans that include it.</small></div>
     {!open && <button ref={trigger} type="button" className="ct-text-button" aria-expanded={false} aria-label="Change WhatsApp number" onClick={() => { setReceipt(""); setOpen(true); }}>Change</button>}
     {open && <div className="al-settings"><WhatsappNumberForm onClose={close} onSaved={() => { setReceipt("Saved."); close(); }} /></div>}
     <small role="status">{receipt}</small>

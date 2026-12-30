@@ -46,10 +46,14 @@ export async function sitemapCounts(deps: SitemapDeps = {}): Promise<SitemapCoun
   return counts;
 }
 
+/** M-218: the site map says nothing of the Shop while it is hidden. It has no country, so it follows "country not known". */
+const shopListed = async (deps: SitemapDeps) => (await read("/api/availability", deps)).shop !== false;
+
 /** The addresses in one file, or null when there is no such file. */
 export async function sitemapEntries(file: string, deps: SitemapDeps = {}): Promise<SitemapEntry[] | null> {
-  if (file === "pages.xml") return PUBLIC_PAGES.map(path => ({ path }));
+  if (file === "pages.xml") { const shop = await shopListed(deps); return PUBLIC_PAGES.filter(path => shop || path !== "/shop/").map(path => ({ path })); }
   if (file === "products.xml") {
+    if (!await shopListed(deps)) return [];
     const shop = await read("/api/shop", deps);
     const products = Array.isArray(shop.products) ? shop.products : [];
     // The shop still answers when a store is down, so an empty list may not be the real one.

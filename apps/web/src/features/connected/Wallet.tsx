@@ -7,6 +7,7 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { promoteHref, readProgress } from "./promote-plan";
+import { useShopShown } from "./use-shop-shown";
 import { budgetMinor, typedMinor } from "./promotion-rules";
 import "./v10-promote.css";
 
@@ -35,12 +36,16 @@ const RETURNED: Record<string, string> = {
   unknown: "We could not find that payment. If money left your account, contact Matlao from Help.",
 };
 
+/** The same rule for somebody who has no Shop (M-218). */
+const withoutShop = (rule: string) => rule.replace("withdrawn, sent to other members or spent in the shop", "withdrawn or sent to other members");
+
 export default function Wallet() {
   return <AccountRequired><WalletContent /></AccountRequired>;
 }
 
 function WalletContent() {
   const { session } = useSession();
+  const shop = useShopShown() === "on";
   const view = useResource<WalletView>(session ? "/api/wallet" : null, viewerScope(session));
   const [amount, setAmount] = useState("");
   const [agreedTo, setAgreedTo] = useState<number | null>(null);
@@ -115,7 +120,7 @@ function WalletContent() {
         {asked === null ? <p className={amount.trim() ? "ct-error-text" : "mb-fine"} role="status">{!amount.trim() ? "Choose an amount to see the rules and pay." : typed === null ? "Write the amount in numbers, for example 50 or 50.50." : `Choose between ${walletMoney(data.currency, t.minimumMinor)} and ${walletMoney(data.currency, t.maximumMinor)}.`}</p> : <>
         <div className="mb-model wl-rules" role="note">
           <strong>Before you top up</strong>
-          <ul>{data.rules.map(rule => <li key={rule}>{rule}</li>)}</ul>
+          <ul>{data.rules.map(rule => <li key={rule}>{shop ? rule : withoutShop(rule)}</li>)}</ul>
         </div>
         <label className="wl-accept"><input type="checkbox" checked={accepted} onChange={e => setAgreedTo(e.target.checked ? asked : null)} /> <span>I understand that this money normally can’t be withdrawn or refunded. <a href="/wallet/rules/" target="_blank" rel="noopener">Wallet rules<span className="sf-sr"> (opens in a new tab)</span></a></span></label>
         <button type="submit" className="ct-button" disabled={busy || !accepted}>{busy ? "Working…" : t.simulated ? "Top up (simulated)" : `Top up ${walletMoney(data.currency, asked)} by card or mobile money`}</button>

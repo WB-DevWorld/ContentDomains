@@ -295,7 +295,8 @@ html {
 .mn-sign-out small {
   padding: 4px 13px 8px;
 }
-@media (max-width: 1170px) {
+/* Up to 1240: a member's full bar needs about 1205 px, and pushed the page sideways from 1171 (M-213). */
+@media (max-width: 1240px) {
   .mn-mast-inner {
     gap: 22px;
     padding-inline: 22px;
@@ -454,6 +455,35 @@ html {
     flex: 0 1 auto;
     min-width: 34px;
     overflow: hidden;
+  }
+}
+/* A wider window with very large text: the bar takes a second row instead of pushing the page sideways (M-213).
+   Shell sets data-text only when letters are enlarged; a wrapped bar scrolls away, so two rows never stand over the page. */
+@media (min-width: 761px) {
+  .mn-masthead[data-text] .mn-mast-inner {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: calc(var(--mast-height) - 1px);
+  }
+  .mn-masthead[data-text] .mn-desktop-nav {
+    flex-wrap: wrap;
+  }
+  .mn-masthead[data-text] .mn-desktop-nav .mn-nav-item {
+    min-height: 44px;
+  }
+  .mn-masthead[data-text="wrapped"] {
+    position: relative;
+  }
+  .mn-masthead[data-text="wrapped"] .mn-mast-actions {
+    margin-left: auto;
+  }
+  /* Nothing stands at the top any more, so what sticks below the bar sticks to the edge instead. */
+  html:has(.mn-masthead[data-text="wrapped"]) {
+    --mast-height: 0px;
+    scroll-padding-block-start: 14px;
+  }
+  .mn-masthead[data-text="wrapped"] .mn-context-panel {
+    max-height: calc(100dvh - 160px);
   }
 }
 /* A short window (200% to 400% zoom, a phone on its side): the bar scrolls away, so the page keeps its room (M-213). */
@@ -772,3 +802,7 @@ html {
     font-size: 0.75rem;
   }
 }
+
+/* M-218: the Shop's place in the menus. Empty until the server has said that this visitor has one. */
+html:not([data-shop="on"]) .mn-shop-item { visibility: hidden; }
+html[data-shop="off"] .mn-shop-item { display: none; }

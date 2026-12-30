@@ -34,6 +34,7 @@ export const ADMIN_HUBS = {
       { href: "/admin/shop/", label: "Orders", count: "orders" },
       { href: "/admin/shop/requests/", label: "What members ask for", count: "requests" },
       { href: "/admin/shop/hidden/", label: "Hidden products" },
+      { href: "/admin/shop/availability/", label: "Availability", admin: true },
       { href: "/admin/shop/settings/", label: "Settings", admin: true },
     ] },
 } satisfies Record<string, Hub>;
