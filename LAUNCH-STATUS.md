@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 30 Dec 2026, 01:04 Ghana time (UTC)
+**Last updated:** 30 Dec 2026, 01:37 Ghana time (UTC)
 **Other teams' repositories last read:** 28 Dec 2026, 22:32
 **Overall: not ready yet.** The owner said on 28 December: no fixed date, Matlao and its shop open as soon as they are ready. On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs release 9 (`753f9af`) on its own servers since 29 Dec, 18:56, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -54,7 +54,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | **Release 8** ([363](https://github.com/WB-DevWorld/ContentDomains/pull/363)): the shop's opening path, pull requests 349 to 362, booking refunds, wallet top-ups through Medusa (switched off), invites on WhatsApp, search in all of Ghana; nine migrations | **On `main` and staging since 29 December, 01:10 UTC (`604dec7`),** on the owner's yes. All nine migrations ran, all signals are good. Public pages, search, shop, product and bag checked signed out on phone and desktop size. Signed-in checks still to do |
 | **Release 9** ([368](https://github.com/WB-DevWorld/ContentDomains/pull/368), `777a2b8`): matlao.com's own servers prepared (364), the launch tracker (365), safer restores and database connections (366), Medusa's word on the last minute to order; no database change | **On `main` and staging since 29 December, before 13:58 UTC (`753f9af`),** on the owner's yes of 13:32. Public pages, shop and bag checked signed out |
 | **Release 10** ([372](https://github.com/WB-DevWorld/ContentDomains/pull/372), `5b487a4`): larger text (370), hiding the Shop everywhere or by country (371); no database change | **On `main` and staging since 30 December, 01:04 UTC (`d4eeec4`),** on the owner's yes of 29 December. Public pages checked signed out on phone and desktop sizes. The staff page is still to be checked signed in |
-| **Release 11** ([376](https://github.com/WB-DevWorld/ContentDomains/pull/376), `153c5b7`): feed photos and voice player on phones (373), the record of the move (374), lessons edition 7 (375); no database change, no owner path | All checks green, reviewed. Waits for a fresh reading of staging's free space |
+| **Release 11** ([376](https://github.com/WB-DevWorld/ContentDomains/pull/376), `153c5b7`): feed photos and voice player on phones (373), the record of the move (374), lessons edition 7 (375); no database change, no owner path | **On `main` and staging since 30 December, 01:34 UTC (`9854cdd`).** The feed measured there at phone size and in a low window: photo full width, arrows at the foot, player under it. A real phone is still to be tried |
 | Moving matlao.com to servers of its own | **Done on 29 December.** Away from 18:53 to about 18:56 UTC; every table arrived with the same number of rows; the owner signed in at 18:57. The old database is kept for 14 days as the way back |
 | matlao.com | Runs release 9 (`753f9af`) since 29 December, about 18:56 UTC, on its own servers, approved by the owner in typed words. Shop and payments closed |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
@@ -181,6 +181,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **30 Dec, 01:37.** Release 11 is on staging since 01:34 UTC (feed photos and voice player on phones). No further build of ours before Thursday's opening.
 - **30 Dec, 01:04.** Release 10 is on staging since 01:04 UTC (larger text, hiding the Shop by country). Release 11, pull request 376, is ready and waits for its turn.
 - **30 Dec, 00:32.** 23.0 GiB free on staging. Medusa is building; our release 10 follows.
 - **29 Dec, 23:32.** Both sites answer. Medusa builds first tonight, then our release 10.
