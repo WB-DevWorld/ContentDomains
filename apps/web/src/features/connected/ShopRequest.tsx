@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, errorText } from "./api";
 import { SignupConsent } from "./legal-links";
 import { signInPath, signupPath } from "./mode";
@@ -14,7 +14,7 @@ import { Loading, Problem } from "./Shell";
 import { ShopBar, ShopToast } from "./ShopParts";
 import type { Product } from "./shop-catalog";
 import { productPath } from "./shop-helpers";
-import { REQUEST_STATUS, dayWords, isWaiting, readQuantity, requestLine, requestPath, type ShopRequest as Request } from "./shop-requests";
+import { REQUEST_STATUS, dayWords, isWaiting, quantityIssue, readQuantity, requestLine, requestPath, type ShopRequest as Request } from "./shop-requests";
 
 // /shop/request/ (M-182): asks the shop for something it doesn't have, or not enough of, and shows
 // what became of earlier requests. From a product page the product is already filled in.
@@ -37,13 +37,14 @@ function RequestFor({ productId, words, wanted, business }: { business: boolean;
   const [area, setArea] = useState("");
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
-  const [issue, setIssue] = useState("");
+  const [issue, setIssue] = useState<ReactNode>("");
   const [sent, setSent] = useState<Request | null>(null);
   // A request sent before the list had arrived still stands on top of it.
   const requests = changed ?? (mine.data ? sent ? [sent, ...mine.data.requests.filter(item => item.id !== sent.id)] : mine.data.requests : null);
   const [message, setMessage] = useState("");
   const [today, setToday] = useState("");
   useEffect(() => { setToday(new Date().toISOString().slice(0, 10)); }, []);
+  const howMany = useRef<HTMLInputElement>(null);
   const done = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (sent) done.current?.focus(); }, [sent]);
@@ -59,7 +60,11 @@ function RequestFor({ productId, words, wanted, business }: { business: boolean;
     event.preventDefault();
     if (busy || !session) return;
     const count = readQuantity(quantity);
-    if (count === null) { setIssue("Say how many you want, from 1 to 100,000."); return; }
+    if (count === null) {
+      setIssue(quantityIssue(quantity) === "large" ? <>That is a very large number. <Link href="/help/contact/">Contact Matlao</Link> and we’ll arrange it with you.</> : "Enter a whole number, such as 10.");
+      howMany.current?.focus();
+      return;
+    }
     setBusy(true); setIssue("");
     try {
       const { request } = await api<{ request: Request }>("/api/shop/requests", { method: "POST", csrfToken: session.csrfToken, body: { ...(known ? { productId } : { title }), quantity: count, forBusiness, neededBy: neededBy || null, area, details } });
@@ -97,7 +102,7 @@ function RequestFor({ productId, words, wanted, business }: { business: boolean;
             <span id="shp-what-note" className="ct-field-note">The brand, size and colour help the shop find the right one.</span>
           </label></>}
       <label className="ct-field">How many?
-        <input required inputMode="numeric" value={quantity} onChange={event => { setQuantity(event.target.value); setIssue(""); }} autoComplete="off" />
+        <input ref={howMany} required inputMode="numeric" value={quantity} onChange={event => { setQuantity(event.target.value); setIssue(""); }} autoComplete="off" />
       </label>
       <label className="ct-check"><input type="checkbox" checked={forBusiness} onChange={event => setForBusiness(event.target.checked)} /><span>It’s for a business</span></label>
       <label className="ct-field"><span>Needed by <span className="ct-optional">Optional</span></span>

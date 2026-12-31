@@ -185,12 +185,12 @@ export class ContentController {
 
   @Delete('collections/:id')
   async deleteCollection(@Req() request: Request, @Param('id') id: string) {
-    return this.content.deleteCollection(await this.auth.assertRecentPassword(request), id);
+    return this.auth.withDeletionCheck(request, actor => this.content.deleteCollection(actor, id));
   }
 
   @Delete('posts/:id')
   async deletePost(@Req() request: Request, @Param('id') id: string) {
-    return this.content.deletePost(await this.auth.assertRecentPassword(request), id);
+    return this.auth.withDeletionCheck(request, actor => this.content.deletePost(actor, id));
   }
 
   @Patch('posts/:id/article')
@@ -245,6 +245,11 @@ export class ContentController {
     return this.content.createOffering(await this.auth.assertMutation(request), body);
   }
 
+  /** Somebody else's service to recommend in a post (M-220). */
+  @Get('offerings/find')
+  async findService(@Req() request: Request, @Query('q') q?: string) {
+    return this.content.servicesToRecommend(await this.auth.requireAccount(request), q);
+  }
   @Get('offerings/:id')
   async offering(@Req() request: Request, @Param('id') id: string) {
     return this.content.getOffering(id, await this.optionalAccount(request));
@@ -286,7 +291,7 @@ export class ContentController {
   }
 
   @Get('enquiries')
-  async enquiries(@Req() request: Request) { return this.content.listEnquiries(await this.auth.requireAccount(request)); }
+  async enquiries(@Req() request: Request, @Query('box') box: unknown) { return this.content.listEnquiries(await this.auth.requireAccount(request), box); }
 
   @Post('enquiries')
   async createEnquiry(@Req() request: Request, @Body() body: unknown) {
@@ -301,6 +306,11 @@ export class ContentController {
   @Post('enquiries/:id/replies')
   async reply(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
     return this.content.replyToEnquiry(await this.auth.assertMutation(request), id, body);
+  }
+
+  @Post('enquiries/:id/read')
+  async readEnquiry(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.content.readEnquiryMessages(await this.auth.assertMutation(request), id, body);
   }
 
   @Post('enquiries/:id/close')
@@ -360,7 +370,7 @@ export class ContentController {
 
   @Delete('comments/:id')
   async deleteComment(@Req() request: Request, @Param('id') id: string) {
-    return this.engagement.deleteComment(await this.auth.assertMutation(request), id);
+    return this.auth.withDeletionCheck(request, actor => this.engagement.deleteComment(actor, id));
   }
 
   @Get('me/interests')
@@ -384,13 +394,19 @@ export class ContentController {
   async saveContact(@Req() request: Request, @Body() body: unknown) { return this.content.saveContact(await this.auth.assertMutation(request), body); }
 
   @Delete('me/contacts/:id')
-  async removeContact(@Req() request: Request, @Param('id') id: string) { return this.content.removeContact(await this.auth.assertMutation(request), id); }
+  async removeContact(@Req() request: Request, @Param('id') id: string) { return this.auth.withDeletionCheck(request, actor => this.content.removeContact(actor, id)); }
 
   @Get('me/asks')
   async askSettings(@Req() request: Request) { return this.content.askSettings((await this.auth.requireAccount(request)).accountId); }
 
   @Put('me/asks')
   async setAskSettings(@Req() request: Request, @Body() body: unknown) { return this.content.setAskSettings(await this.auth.assertMutation(request), body); }
+
+  @Get('me/recommendations')
+  async recommendationSettings(@Req() request: Request) { return this.content.recommendationSettings((await this.auth.requireAccount(request)).accountId); }
+
+  @Put('me/recommendations')
+  async setRecommendationSettings(@Req() request: Request, @Body() body: unknown) { return this.content.setRecommendationSettings(await this.auth.assertMutation(request), body); }
 
   @Get('me/blocks')
   async blocks(@Req() request: Request) {

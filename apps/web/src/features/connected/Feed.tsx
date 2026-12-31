@@ -12,6 +12,7 @@ import { FirstScreen, useFirstScreen } from "./FirstScreen";
 import { postPhotoPath, slideGesture, slideIndex, tileImageUrl, visualCountLabel, visualItemLabel, visualMedia } from "./media-selection";
 import { collectionPath, feedRequest, postPath, profilePath, safeMediaUrl } from "./mode";
 import { PublicNarration } from "./NarrationPlayer";
+import { OfferLine, OthersLine } from "./OfferLine";
 import { FollowControl, PostActions, signInHere } from "./PostActions";
 import { MediaCarousel } from "./PostMedia";
 import { setDataSaver, useDataSaver } from "./data-saver";
@@ -36,6 +37,8 @@ import { contextStems, feedGroupAfter, feedGroupEvery } from "./shop-helpers";
 import { useCatalog } from "./shop-catalog";
 import { PostSafety } from "./Safety";
 import { useFocusReturn } from "./focus-return";
+import { PersonField, PlaceField } from "./PickField";
+import type { PickOption } from "./pick-options";
 
 
 function regionName(code: string) {
@@ -57,7 +60,7 @@ function captionTags(caption: string) {
 function FeedMedia({ post, index, setIndex, priority }: { post: Post; index: number; setIndex: (value: number) => void; priority: boolean }) {
   const visual = visualMedia(post.media);
   if (!visual.length) return null;
-  return <MediaCarousel items={visual} index={index} onIndex={setIndex} authorName={post.author.displayName} title={post.caption.split(/\n/u)[0].trim() || "this post"} priority={priority} />;
+  return <MediaCarousel items={visual} index={index} onIndex={setIndex} authorName={post.author.displayName} title={post.caption.split(/\n/u)[0].trim() || "this post"} priority={priority} postHref={postPhotoPath(post, index)} />;
 }
 
 /**
@@ -118,6 +121,8 @@ function FeedConversation({ post }: { post: Post }) {
   }
   const composerId = "feed-compose-" + post.id;
   const count = post.commentCount ?? 0;
+  // The way into the post, in words, on every card (M-220).
+  const intoPost = <Link className="ct-feed-all-comments" href={postPath(post) + (count > 1 ? "#comments" : "")}>{count > 1 ? "View all " + count + " comments" : "View post"}<span className="ma-social-sr"> by {post.author.displayName}</span></Link>;
   return <div className="ct-feed-conversation">
     <div className="ma-preview">
       {comment && <div className="ma-preview-note"><b className="ac-monogram" aria-hidden="true">{initials(comment.displayName).slice(0, 1)}</b><p><strong>{comment.displayName}</strong> {comment.body}</p></div>}
@@ -125,8 +130,9 @@ function FeedConversation({ post }: { post: Post }) {
         {comment ? "Reply…" : "Add a comment…"}
         <span className="ma-social-sr">{comment ? " to " + comment.displayName : ""} on {post.caption || "this post"}</span>
       </button>}
+      {!open && !comment && intoPost}
     </div>
-    {count > 1 && !open && <Link className="ct-feed-all-comments" href={postPath(post) + "#comments"}>View all {count} comments</Link>}
+    {!open && comment && intoPost}
     {open && <form id={composerId} className="ma-comment-compose ct-feed-compose" onSubmit={event => void send(event)} onKeyDown={event => { if (event.key === "Escape" && !busy) close(); }}>
       {target && <div className="ma-reply-target">Replying to {target.displayName}<button type="button" disabled={busy} onClick={() => { setTarget(null); editor.current?.focus(); }}>Comment instead</button></div>}
       <label className="ma-comment-field"><span className="ma-social-sr">{target ? "Write a reply to " + target.displayName : "Write a comment"}</span><textarea ref={editor} value={body} onChange={event => setBody(event.target.value)} rows={2} maxLength={2000} placeholder={target ? "Write a reply…" : "Add a comment…"} required disabled={busy} /></label>
@@ -160,7 +166,6 @@ export function ConnectedPostCard({ post, priority = false, label }: { post: Pos
   const place = [post.place?.name, post.place ? regionName(post.place.countryCode) : ""].filter(Boolean).join(", ");
   const when = postedOn(post.publishedAt ?? post.createdAt);
   const tag = captionTags(post.caption)[0];
-  const offering = post.ownOfferingKind === "service" ? "1 service" : post.ownOfferingKind === "product" ? "1 product" : "";
   if (blocked) return <p className="ct-safety-gone" role="status">You blocked {post.author.displayName}. Their posts and comments are hidden. <a className="ct-text-link" href="/account/#blocked">Manage blocked accounts</a></p>;
   // experience-ok: a pointer shortcut only; keyboard users open the post with the date and caption links inside the card.
   return <article id={"post-" + post.id} className="sf-post sf-feature ct-card-open" aria-label={(post.caption || "Post") + " posted by " + post.author.displayName} onPointerDown={event => { press.current = event.isPrimary ? { x: event.clientX, y: event.clientY } : null; }}
@@ -194,10 +199,11 @@ export function ConnectedPostCard({ post, priority = false, label }: { post: Pos
       <div className="sf-post-links">
         {post.collection && <Link className="sf-collection" href={collectionPath(post.collection.id)}><Icon name="collection" size={15} />{post.collection.name}</Link>}
         {tag && <Link className="sf-hashtag" href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>}
-        {canAsk(post) && session?.account.id !== post.author.id && !session?.account.managed && <Link className="sf-ask" href={postPath(post) + "#ask"}>Ask for this look<span className="sf-sr">: {post.caption || "this post"}</span></Link>}
-        {offering && <Link className="sf-attached" href={postPath(post) + "#services"} aria-label={offering + " attached"}><Icon name="pin" size={14} />{offering}</Link>}
+        {canAsk(post) && post.ownOfferingKind !== "service" && session?.account.id !== post.author.id && !session?.account.managed && <Link className="sf-ask" href={postPath(post) + "#ask"}>Ask for this look<span className="sf-sr">: {post.caption || "this post"}</span></Link>}
       </div>
       <FeedConversation post={post} />
+      {post.attached && <OfferLine post={post} offering={post.attached} photoIndex={photo} inFeed />}
+      <OthersLine post={post} />
     </div>
   </article>;
 }
@@ -217,7 +223,7 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
   narrowed: boolean;
 }) {
   const catalog = useCatalog();
-  const { session } = useSession();
+  const { session, status } = useSession();
   const scope = viewerScope(session);
   const [extra, setExtra] = useState<Post[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
@@ -269,7 +275,12 @@ function Results({ request, page, loading, error, reload, mode, followingCount, 
       {next && <button type="button" className="sf-more-posts" aria-controls="organic-cards" disabled={loadingMore || loading} onClick={() => void more()}>{loadingMore ? "Opening more posts…" : "Show more posts"}</button>}
       {moreError && <Problem message={moreError} retry={() => void more()} />}
       {posts.length > (page?.items.length ?? 0) && <span className="sf-sr" role="status">Showing {posts.length} posts.</span>}
-      {!loading && !posts.length && (mode === "following" && !followingCount ? <div className="sf-empty">
+      {!loading && !posts.length && (mode === "following" && !session && status === "loading" ? <Loading text="Opening the feed…" /> : mode === "following" && !session ? <div className="sf-empty">
+        <Icon name="makers" size={27} />
+        <h2>Follow people to see their new work here</h2>
+        <p>Sign in to follow people and find their latest posts in one place.</p>
+        <div className="sf-empty-choices"><button type="button" onClick={signInHere}>Sign in</button><button type="button" className="sf-empty-second" onClick={reset}>Browse all posts</button></div>
+      </div> : mode === "following" && !followingCount ? <div className="sf-empty">
         <Icon name="makers" size={27} />
         <h2>Whose posts do you want to see?</h2>
         <p>Follow someone to see their posts here.</p>
@@ -325,6 +336,10 @@ function FeedContent() {
   // Choosing styles gives For you a new order, so pages opened in the old one start again.
   const [ranked, setRanked] = useState(0);
   const [authorId, setAuthorId] = useState("");
+  // Chosen by typing, so perhaps not among the people and places that came with the feed.
+  // Reset filters also empties words left in those two boxes.
+  const [cleared, setCleared] = useState(0);
+  const [picked, setPicked] = useState<{ person?: PickOption | null; place?: PickOption | null }>({});
   const [style, setStyle] = useState<string>(allStyles);
   const [placeId, setPlaceId] = useState("");
   const [tag, setTag] = useState("");
@@ -353,6 +368,8 @@ function FeedContent() {
     const params = new URLSearchParams(location.search);
     if (params.get("q") || params.get("area") || params.get("style")) location.replace("/explore/" + location.search);
   }, []);
+  // The address keeps Following, so signing in, a refresh and Back return to it.
+  useEffect(() => { if (new URLSearchParams(location.search).get("feed") === "following") setMode("following"); }, []);
   useEffect(() => {
     if (feed.data?.people) setKnownPeople(feed.data.people);
     if (feed.data?.places) setKnownPlaces(feed.data.places);
@@ -362,9 +379,10 @@ function FeedContent() {
   // Until the effect above has run (never on the server), the first answer's people stand in.
   const everyone = knownPeople.length ? knownPeople : feed.data?.people ?? [];
   const people = mode === "following" ? following : everyone;
-  const selected = people.find(person => person.id === authorId) ?? knownPeople.find(person => person.id === authorId);
+  const selected = people.find(person => person.id === authorId) ?? knownPeople.find(person => person.id === authorId)
+    ?? (authorId && picked.person?.id === authorId ? { id: authorId, displayName: picked.person.name } : undefined);
   const filterCount = [placeId, tag, style !== allStyles, domain !== "Hair"].filter(Boolean).length;
-  const place = knownPlaces.find(item => item.id === placeId);
+  const place = knownPlaces.find(item => item.id === placeId) ?? (placeId && picked.place?.id === placeId ? picked.place : undefined);
   function switchMode(value: "discover" | "following" | "surprise") {
     if (value === "surprise") {
       const generated = Math.floor(Math.random() * 2 ** 31);
@@ -379,8 +397,12 @@ function FeedContent() {
     }
     if (value === "following" && !following.some(person => person.id === authorId)) setAuthorId("");
     setMode(value);
+    const address = new URL(location.href);
+    if (value === "following") address.searchParams.set("feed", value); else address.searchParams.delete("feed");
+    if (address.href !== location.href) history.replaceState(history.state, "", address);
   }
   function reset() {
+    setCleared(times => times + 1);
     switchMode("discover");
     setDomain("Hair");
     setStyle(allStyles);
@@ -415,7 +437,7 @@ function FeedContent() {
           <h2 id="sf-people-label">Filter by person or account</h2>
           <button type="button" className="sf-all-creators" aria-pressed={!authorId} onClick={() => { setAuthorId(""); peopleDialog.current?.close(); }}>All accounts</button>
           {people.map(person => <div className="sf-person" key={person.id}>
-            <button type="button" aria-pressed={authorId === person.id} onClick={() => { setAuthorId(person.id); setMode("discover"); peopleDialog.current?.close(); }}>
+            <button type="button" aria-pressed={authorId === person.id} onClick={() => { setAuthorId(person.id); switchMode("discover"); peopleDialog.current?.close(); }}>
               <span className="sf-avatar" aria-hidden="true">{initials(person.displayName)}</span>
               <span><strong>{person.displayName}</strong>{person.publishedCount !== undefined && <small>{person.publishedCount} published</small>}</span>
             </button>
@@ -430,16 +452,16 @@ function FeedContent() {
           <button type="button" className="close-dialog" aria-label="Close feed filters" onClick={() => filterDialog.current?.close()}><Icon name="x" /></button>
           <h2 id="home-filter-title">Filter your feed</h2>
           <label>Domain <select value={domain} onChange={event => { setDomain(event.target.value); if (event.target.value !== "Hair") setStyle(allStyles); }}>{[...feedDomains.map(item => item.name), "All domains"].map(name => <option key={name}>{name}</option>)}</select></label>
-          <label>Person or account<select value={authorId} onChange={event => setAuthorId(event.target.value)}><option value="">Everyone</option>{people.map(person => <option key={person.id} value={person.id}>{person.displayName}</option>)}</select></label>
+          <PersonField key={"person" + cleared + (mode === "following")} value={selected ? { id: selected.id, name: selected.displayName } : null} known={people} only={mode === "following"} onChoose={person => { setPicked(current => ({ ...current, person })); setAuthorId(person?.id ?? ""); }} />
           <nav className="sf-topic-rail" aria-label="Quick topic filters"><div id="quick-chips">
             {domain === "Hair" && topicStyles.map(name => <button type="button" key={name} aria-pressed={name === style} onClick={() => setStyle(name)}>{name}</button>)}
             {topicTags.map(name => <button type="button" key={name} aria-pressed={name === tag} onClick={() => setTag(name === tag ? "" : name)}>#{name}</button>)}
           </div></nav>
           <label className="sf-data"><input type="checkbox" checked={dataSaver} onChange={event => setDataSaver(event.target.checked)} /> Data saver · use smaller photos</label>
-          <label>Post location<select value={placeId} onChange={event => setPlaceId(event.target.value)}><option value="">All locations</option>{knownPlaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          <PlaceField key={"place" + cleared} value={place ? { id: place.id, name: place.name } : null} known={knownPlaces} onChoose={chosen => { setPicked(current => ({ ...current, place: chosen })); setPlaceId(chosen?.id ?? ""); }} />
           <label>Hashtag<select value={tag} onChange={event => setTag(event.target.value)}><option value="">All hashtags</option>{tags.map(name => <option value={name} key={name}>#{name}</option>)}</select></label>
           <div className="sf-filter-actions">
-            <button type="button" onClick={() => { setStyle(allStyles); setTag(""); setPlaceId(""); setAuthorId(""); setDomain("Hair"); }}>Reset filters</button>
+            <button type="button" onClick={() => { setCleared(times => times + 1); setStyle(allStyles); setTag(""); setPlaceId(""); setAuthorId(""); setDomain("Hair"); }}>Reset filters</button>
             <button type="button" className="solid-control" onClick={() => filterDialog.current?.close()}>Show feed</button>
           </div>
         </div>

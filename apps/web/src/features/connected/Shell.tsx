@@ -8,6 +8,7 @@ import { errorText, splitReference } from "./api";
 import { signOut, type SignOutScope } from "./signout";
 import { headerReturn, signInPath, signupPath } from "./mode";
 import { useRouteReturn } from "./route-return";
+import { IdentityCheck } from "./IdentityCheck";
 import { PasswordCheckNotice, SignInExpiredNotice, useSession } from "./session";
 import { PendingActionPrompt } from "./pending-action";
 import "./v10-shell.css";
@@ -30,6 +31,7 @@ import { rememberSource } from "./referral";
 import { isPlanLimit } from "./plan-hint";
 import { useMediaFallback } from "./media-fallback";
 import { startFocusKeeper } from "./focus-keeper";
+import { startHashArrival } from "./hash-arrival";
 
 const destinations = [
   { href: "/", label: "Feed", icon: "home" },
@@ -45,6 +47,8 @@ const extraDestinations = [
   { href: "/people/", label: "People", icon: "makers" },
   { href: "/shop/", label: "Shop", icon: "bag" },
 ] as const;
+
+const SEARCH_HINT = "Search posts and people";
 
 type Destination = (typeof destinations)[number] | (typeof extraDestinations)[number];
 
@@ -73,7 +77,9 @@ function BottomBar({ items, isActive, pathname, viewer, staff, shop }: { shop: b
   const [open, setOpen] = useState(false);
   const bar = useRef<HTMLElement>(null);
   const more = useRef<HTMLButtonElement>(null);
-  useEffect(() => { setOpen(false); }, [pathname]);
+  // Closes on the way to another page only: when the page starts, More may just have been pressed.
+  const shownOn = useRef(pathname);
+  useEffect(() => { if (shownOn.current !== pathname) { shownOn.current = pathname; setOpen(false); } }, [pathname]);
   useEffect(() => {
     if (!open) return;
     const away = (event: PointerEvent) => { if (bar.current && !bar.current.contains(event.target as Node)) setOpen(false); };
@@ -94,6 +100,7 @@ function BottomBar({ items, isActive, pathname, viewer, staff, shop }: { shop: b
       <div className="mn-group"><div className="mn-group-links">
         {viewer && <Link href="/account/" aria-current={pathname.startsWith("/account") ? "page" : undefined}><Icon name="filter" size={19} />Account and settings</Link>}
         {staff && <Link href="/admin/" aria-current={isAdminPath(pathname) ? "page" : undefined}><Icon name="info" size={19} />Admin</Link>}
+        <InstallMenuItem hint={false} onPress={() => { more.current?.focus(); setOpen(false); }} />
         <Link href="/help/" aria-current={pathname.startsWith("/help") ? "page" : undefined}><Icon name="info" size={19} />Help and contact</Link>
       </div></div>
     </div>}
@@ -131,6 +138,8 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   useEffect(() => { startErrorReports(); }, []);
   // M-213: keyboard and screen reader users keep their place after every press.
   useEffect(() => startFocusKeeper(), []);
+  // M-222: a link to a part of a page ends at that part, also when it loads late.
+  useEffect(() => startHashArrival(), []);
   // Enlarged letters may put the top bar on two rows; the style sheet then lets it scroll away (M-213).
   // Only then: at normal size a member's full bar is squeezed onto one row on purpose.
   const mast = useRef<HTMLDivElement>(null);
@@ -146,6 +155,23 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     watch.observe(inner); watch.observe(first);
     return () => watch.disconnect();
   }, []);
+  const search = useRef<HTMLInputElement>(null);
+  // The whole hint, or a shorter one where it would be cut off (M-222).
+  const [hint, setHint] = useState(SEARCH_HINT);
+  useEffect(() => {
+    const field = search.current;
+    if (!field || typeof ResizeObserver === "undefined") return;
+    const pen = document.createElement("canvas").getContext("2d");
+    const watch = new ResizeObserver(() => {
+      if (!pen || !field.clientWidth) return;
+      const style = getComputedStyle(field);
+      pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const room = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      setHint(pen.measureText(SEARCH_HINT).width + 2 <= room ? SEARCH_HINT : "Search");
+    });
+    watch.observe(field);
+    return () => watch.disconnect();
+  }, []);
   const pathname = usePathname();
   const { session, status, reauthenticating, reauthenticate, refresh } = useSession();
   const recovering = status === "expired" || status === "error" || reauthenticating;
@@ -159,7 +185,6 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   const mobileItems = withShop([destinations[0], destinations[1], destinations[2], extraDestinations[3], extraDestinations[0], destinations[3], extraDestinations[1], destinations[4]]);
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const dataSaver = useDataSaver();
-  const search = useRef<HTMLInputElement>(null);
   const searchToggle = useRef<HTMLButtonElement>(null);
   const [mobileSearch, setMobileSearch] = useState(false);
   const [query, setQuery] = useState("");
@@ -193,13 +218,17 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
       document.removeEventListener("keydown", dismiss);
     };
   }, []);
+  const syncedOn = useRef(pathname);
   useEffect(() => {
+    const addressQuery = () => location.pathname.replace(/\/$/, "") === "/explore" ? (new URL(location.href).searchParams.get("q") ?? "") : "";
     function sync() {
       if (accountMenu.current) accountMenu.current.open = false;
-      setQuery(location.pathname.replace(/\/$/, "") === "/explore" ? (new URL(location.href).searchParams.get("q") ?? "") : "");
+      setQuery(addressQuery());
       setMobileSearch(false);
     }
-    sync();
+    // When the page starts, the menu may already be open and words typed: both worked before the scripts came.
+    if (syncedOn.current === pathname) setQuery(search.current?.value || addressQuery());
+    else { syncedOn.current = pathname; sync(); }
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, [pathname]);
@@ -269,7 +298,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
       <nav className="mn-desktop-nav" aria-label="Main navigation">{desktopItems.map(item => <NavItem key={item.href} item={item} active={isActive(item)} />)}</nav>
       <form className="mn-search" id="mn-site-search" role="search" action="/explore/" method="get">
         <button aria-label="Submit search" type="submit"><Icon name="search" size={18} /></button>
-        <input name="q" type="search" ref={search} aria-label="Search posts and creators" placeholder="Search posts and people" value={query} onChange={event => setQuery(event.target.value)} />
+        <input name="q" type="search" ref={search} aria-label="Search posts and creators" placeholder={hint} value={query} onChange={event => setQuery(event.target.value)} />
         <kbd aria-hidden="true">/</kbd>
         <button className="mn-dismiss" type="button" aria-label="Dismiss search" onClick={() => { setMobileSearch(false); searchToggle.current?.focus(); }}><Icon name="x" size={18} /></button>
       </form>
@@ -288,6 +317,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     {(pathname === "/" || pathname.startsWith("/account")) && <TwoStepReminder />}
     <InstallOffer />
     <PendingActionPrompt />
+    <IdentityCheck />
     <main className="mn-main" id="content" tabIndex={-1}><AdminFrame><PasswordCheckNotice /><SignInExpiredNotice />{shop === "off" && isShopPath(pathname) ? <NotFound /> : children}</AdminFrame></main>
     <BottomBar items={mobileItems} isActive={isActive} pathname={pathname} viewer={viewer} staff={canSeeAdmin(session)} shop={shop === "on"} />
   </div>;

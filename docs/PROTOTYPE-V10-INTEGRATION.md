@@ -75,6 +75,8 @@ The entire BrandMark function in src/components/Icon.tsx and all five files unde
 public/icons are byte-identical to v7. The mark retains #5D2748 with #FFE4C6 strokes.
 V10 tokens include paper #FBFAF7, panel #F6F4EF, ink #2A2026 and plum #65324F.
 This is an actual source restoration, not a new raspberry recolour.
+Since 31 December 2026 the files under public/icons are drawn from BrandMark instead (M-227);
+the v7 files showed a letter M.
 
 The connected shell restored the shared v7 mark and v10 warm tokens at
 06d3821e7ef9e94c670483bba24d3207f937f6b2. That historical slice used v8-shell.css
@@ -183,7 +185,7 @@ acting contexts; a prototype selector does not implement that backend capability
 ### 4. Keep narration private where required
 
 Reuse the narration player's presentation behind the existing PublicNarration gate:
-public visibility, an allowed media URL and an available equivalent transcript.
+public visibility and an allowed media URL. It plays before its transcript is ready (M-221).
 Do not pass owner-only narration or context into the public player. Preserve separate
 narration, standard minimum 60 seconds, Ultra 30, current maximum limits, per-use reuse
 consent and the requirement for at least 300 grounded useful article words.

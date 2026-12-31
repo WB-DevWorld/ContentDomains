@@ -23,6 +23,10 @@ export class ProductReviewsController {
   @Put('shop/products/:id/review')
   async write(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.reviews.write(await this.auth.assertMutation(request), id, body); }
 
+  // The list is read afterwards: if that fails, the review is gone all the same and the check stays used (M-219).
   @Delete('shop/products/:id/review')
-  async remove(@Req() request: Request, @Param('id') id: string) { return this.reviews.remove(await this.auth.assertMutation(request), id); }
+  async remove(@Req() request: Request, @Param('id') id: string) {
+    const accountId = await this.auth.withDeletionCheck(request, async actor => { await this.reviews.remove(actor, id); return actor.accountId; });
+    return this.reviews.list(id, accountId);
+  }
 }

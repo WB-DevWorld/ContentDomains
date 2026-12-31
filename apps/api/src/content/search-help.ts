@@ -58,6 +58,11 @@ export const HAIR_WORDS = new Set(`afro attachment bald balayage bangs barber ba
   protective puff rasta relaxer retouch retwist salon school senegalese shampoo shave silk sisterlocks spring steaming stitch straight straightening styling stylist
   treatment trim twist twists undercut wash waves weave weaves weaving weavon wedding wigs`.split(/\s+/u).filter(Boolean));
 
+/** Words about the work, not about a person, so that an account called "Cornrow Corner" does not lead a search for cornrows (M-223). */
+const WORK_WORDS = new Set(`beauty box boxed cornrowed fix glam hair haircare home lashes locked makeover makeup mua nail nails pedicure manicure henna sew sewin sewn shop spa studio style styles
+  fashion tailor tailoring dress cake cakes decor event events photo photography video design interior furniture gifts catering jewellery`.split(/\s+/u).filter(Boolean));
+export const isWorkWord = (typed: string) => HAIR_WORDS.has(typed) || WORK_WORDS.has(typed);
+
 /** Who the hair is for or what it is for: left out before the look itself. */
 const OCCASION = /^(?:kids?|child(?:ren)?s?|girls?|boys?|mens?|ladies|bridal|bride|wedding|party|school|graduation|funeral)$/;
 

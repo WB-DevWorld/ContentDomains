@@ -11,8 +11,8 @@ import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { useStillHere, useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
-import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product, type ShopLink } from "./shop-catalog";
-import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, type Choice } from "./shop-helpers";
+import { money, productPrice, sellerName, storeHref, useMarket, writeMarket, type Bag, type Catalog, type Product, type ShopLink } from "./shop-catalog";
+import { addable, categoryName, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, stockWords, type Choice } from "./shop-helpers";
 import ProductReviews from "./ProductReviews";
 import { CompareProduct, isCompareMessage } from "./ShopCompare";
 import LengthGuide from "./LengthGuide";
@@ -166,13 +166,13 @@ function ProductFor() {
 
   return <div className="ms-shop shp-shop ms-product-page">
     {back}
-    <nav className="shp-crumbs" aria-label="You are here"><Link href="/shop/">Shop</Link><span aria-hidden="true">›</span><Link href={"/shop/?category=" + encodeURIComponent(product.category)}>{product.category}</Link></nav>
+    <nav className="shp-crumbs" aria-label="You are here"><Link href="/shop/">Shop</Link>{categoryName(product.category) && <><span aria-hidden="true">›</span><Link href={"/shop/?category=" + encodeURIComponent(product.category)}>{product.category}</Link></>}</nav>
     {payments.simulated && <p className="ms-preview">Staging preview: a v10 sample product with simulated payments. No money moves.</p>}
     <div className="ms-product">
       <ShopGallery key={product.id} images={images} title={product.title} category={product.category} show={chosen?.image ?? null} />
       <section className="ms-product-info" aria-labelledby="ms-product-title">
         <small>{product.seller ? "Sold by " : ""}{sellerName(product) || "Matlao"}{product.sample ? " · Sample" : ""}</small>
-        <h1 id="ms-product-title">{product.title}</h1>
+        <h1 id="ms-product-title" tabIndex={-1}>{product.title}</h1>
         <p className="ms-product-price" aria-live="polite"><strong>{chosen ? money(chosen.price, product.currency) : productPrice(product)}</strong>{perUnit(product, chosen)}<WasPrice product={product} chosen={chosen} /></p>
         {(steps.length > 0 || wholesaleFrom) && <section className="shp-qty-prices" aria-labelledby="shp-steps-title"><h2 id="shp-steps-title">Price by quantity</h2>
           <dl>{shownSteps(steps, wholesaleFrom).map(step => <div key={step.from} data-now={inBag + amount >= step.from && (step.to === null || inBag + amount <= step.to) || undefined}><dt>{stepWords(step)}</dt><dd>{money(step.price, product.currency)} each</dd></div>)}
@@ -190,7 +190,7 @@ function ProductFor() {
                 return <label key={option} className="ms-option" data-state={state}>
                   <input type="radio" name={"ms-option-" + attribute.name} value={option} checked={choice[attribute.name] === option} disabled={busy || state === "none"}
                     onChange={() => { setChoice(current => ({ ...current, [attribute.name]: option })); setQuantity(1); setStatus(""); }} />
-                  <span>{option}{state === "out" && <small> · out of stock</small>}{state === "none" && <span className="ms-sr"> (not sold with your other choices)</span>}</span>
+                  <span>{option}{state === "out" && <small> · sold out</small>}{state === "none" && <span className="ms-sr"> (not sold with your other choices)</span>}</span>
                 </label>;
               })}
             </div>
@@ -203,17 +203,17 @@ function ProductFor() {
           : product.canBuy === false
           ? <p className="ms-stock" role="status">This can’t be bought in US dollars yet. <button type="button" className="ms-linkish" onClick={() => { chooseCurrency("GHS"); document.querySelector<HTMLSelectElement>(".shp-currency select")?.focus(); /* This button goes away. */ }}>See it in cedis</button></p>
           : product.stock <= 0
-          ? <><p className="ms-stock ms-stock-out" role="status">Out of stock. It can’t be added to the bag right now.</p>
+          ? <><p className="ms-stock ms-stock-out" role="status">Sold out. It can’t be added to the bag right now.</p>
             <BackInStock product={product} saves={saves} /></>
           : !sellsHere
-            ? <p className="ms-stock" role="status">The official shop doesn’t sell in {countryName}. Change your shopping country on the <Link href="/shop/">shop page</Link>.</p>
+            ? <p className="ms-stock" role="status">The official shop doesn’t sell in {countryName}. {settings.officialCountries.includes("GH") ? <button type="button" className="ms-linkish" onClick={() => { writeMarket("GH"); document.querySelector<HTMLElement>(".ms-product h1")?.focus(); /* This button goes away. */ }}>Shop in Ghana</button> : <>Change your shopping country on the <Link href="/shop/">shop page</Link>.</>}</p>
             : product.askFirst
             ? <><p className="ms-stock">Ask the shop before you buy this. It says how you can get it.</p>
               <div className="ms-buy-row" ref={buyRow}><Link className="ms-primary" href={requestPath({ productId: itemId ?? product.id })}>Ask the shop</Link></div></>
             : <>
               {reason
-                ? <p className={"ms-stock ms-stock-choose" + (/out of stock/.test(reason) ? " ms-stock-out" : "")} role="status">{reason}</p>
-                : <p className="ms-stock" role="status">{itemStock < 10 ? `${itemStock} left` : "In stock"}{inBag ? ` · ${inBag} in your bag` : ""}</p>}
+                ? <p className={"ms-stock ms-stock-choose" + (/sold out/.test(reason) ? " ms-stock-out" : "")} role="status">{reason}</p>
+                : <p className="ms-stock" role="status">{stockWords(itemStock, inBag, amount)}</p>}
               <div className="ms-buy-row" ref={buyRow}>
                 <div className="ms-stepper" role="group" aria-label="Quantity">
                   <button type="button" disabled={busy || amount <= 1} aria-label="One fewer" onClick={() => setQuantity(amount - 1)}>−</button>
@@ -253,7 +253,7 @@ function ProductFor() {
     {!redirect && <ProductReviews key={"reviews-" + product.id} productId={product.id} />}
     {tag && <ShopLooks key={tag} tag={tag} />}
     {related.length > 0 && <section className="ms-related" aria-labelledby="ms-related-title">
-      <div className="ms-heading"><h2 id="ms-related-title">More in {product.category}</h2></div>
+      <div className="ms-heading"><h2 id="ms-related-title">{categoryName(product.category) ? "More in " + product.category : "More from the shop"}</h2></div>
       <div className="ms-products shp-products">{related.map(p => <ShopCard key={p.id} product={p} inBag={bagged(p.id)} busy={busy} now={now} saves={saves} onAdd={item => void put(item.id, 1, `${item.title} is in your bag.`)} />)}</div>
     </section>}
     <RecentlyViewed except={product.id} />

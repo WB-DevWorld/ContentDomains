@@ -9,8 +9,9 @@ import { listsAreAMembers } from "./member-device";
 import { Loading } from "./Shell";
 import { SignupConsent } from "./legal-links";
 import { bottomCover, money, productPrice, sellerName, storeHref, type Bag, type Catalog, type Product } from "./shop-catalog";
-import { addable, productPath, type ShopVariation } from "./shop-helpers";
-import { clearSeen, guestBagRaw, moveGuestBag, movedMessage, parseGuestBag, parseSeen, seenRaw, setGuestQuantity, subscribeShopLocal, type GuestLine } from "./shop-local";
+import { addable, categoryName, productPath, type ShopVariation } from "./shop-helpers";
+import { compareLabel } from "./shop-compare";
+import { clearSeen, compareRaw, guestBagRaw, moveGuestBag, movedMessage, parseCompare, parseGuestBag, parseSeen, seenRaw, setGuestQuantity, subscribeShopLocal, type GuestLine } from "./shop-local";
 import { choicesLine, deliverySentence, isNew, lowStock, pricedBeforePayment } from "./shop-journey";
 import { priceAt } from "./shop-steps";
 import { conditionBadge, perUnit, wasPrice } from "./shop-facts";
@@ -25,6 +26,12 @@ const none = () => "";
 export function useGuestBag(): GuestLine[] {
   const raw = useSyncExternalStore(subscribeShopLocal, guestBagRaw, none);
   return useMemo(() => parseGuestBag(raw), [raw]);
+}
+
+/** The products chosen for Compare on this device; empty on the server and until the page is live. */
+export function useCompared(): string[] {
+  const raw = useSyncExternalStore(subscribeShopLocal, compareRaw, none);
+  return useMemo(() => parseCompare(raw), [raw]);
 }
 
 /** After sign-in, moves what a visitor chose into their account's bag, once, and says so. */
@@ -46,16 +53,22 @@ export function useGuestBagMove(bag: Bag | null, done: (message: string) => void
   }, [ready, waiting, session, bag]);
 }
 
-/** The shop's own bar: the shelf, saved products, orders and the bag, on every shop page and at every size. */
+/** The shop's own bar: the shelf, saved products, orders, the bag, asking the shop and, while products are chosen, Compare, on every shop page and at every size. */
 export function ShopBar({ current, count, onShelf }: { current: "shelf" | "product" | "saved" | "compare" | "request" | "bag" | "orders"; /** Left out where the page does not read the bag. */ count?: number; onShelf?: () => void }) {
-  return <nav className="shp-bar" aria-label="Matlao shop">
-    <Link href="/shop/" aria-current={current === "shelf" ? "page" : undefined} onClick={onShelf}>{current === "product" && <span aria-hidden="true">‹ </span>}Shop</Link>
-    <Link href="/shop/saved/" aria-current={current === "saved" ? "page" : undefined}>Saved</Link>
-    {current === "compare" && <Link href="/shop/compare/" aria-current="page">Compare</Link>}
-    {current === "request" && <Link href="/shop/request/" aria-current="page">Ask</Link>}
-    <Link href="/shop/orders/" aria-current={current === "orders" ? "page" : undefined}>Orders</Link>
-    <Link href="/shop/bag/" className="shp-bar-bag" aria-current={current === "bag" ? "page" : undefined} aria-label={count === undefined ? "Bag" : "Bag, " + (count === 1 ? "1 item" : count + " items")}><Icon name="bag" size={20} />Bag{Boolean(count) && <b>{count}</b>}</Link>
-  </nav>;
+  const chosen = useCompared().length;
+  // Two rows on a phone, where only the first stays in view; one row where there is room.
+  return <div className="shp-bars">
+    <nav className="shp-bar" aria-label="Matlao shop">
+      <Link href="/shop/" aria-current={current === "shelf" ? "page" : undefined} onClick={onShelf}>{current === "product" && <span aria-hidden="true">‹ </span>}Shop</Link>
+      <Link href="/shop/saved/" aria-current={current === "saved" ? "page" : undefined}>Saved</Link>
+      <Link href="/shop/orders/" aria-current={current === "orders" ? "page" : undefined}>Orders</Link>
+      <Link href="/shop/bag/" className="shp-bar-bag" aria-current={current === "bag" ? "page" : undefined} aria-label={count === undefined ? "Bag" : "Bag, " + (count === 1 ? "1 item" : count + " items")}><Icon name="bag" size={20} />Bag{Boolean(count) && <b>{count}</b>}</Link>
+    </nav>
+    <nav className="shp-bar shp-bar-more" aria-label="Help choosing">
+      <Link href="/shop/request/" aria-current={current === "request" ? "page" : undefined}>Ask the shop</Link>
+      {(chosen > 0 || current === "compare") && <Link href="/shop/compare/" aria-current={current === "compare" ? "page" : undefined} aria-label={compareLabel(chosen)}>Compare{chosen > 0 && ` (${chosen})`}</Link>}
+    </nav>
+  </div>;
 }
 
 /** M-157: cedis or dollars, on the shelf and product pages while the shop offers both. */
@@ -89,7 +102,7 @@ export function ShopPhoto({ src, alt = "", category, size = 400, eager = false, 
   // The page may arrive with its photos in it (M-175): one that failed before React was ready sent its error unheard.
   const failedEarly = useCallback((photo: HTMLImageElement | null) => { if (photo?.complete && photo.currentSrc && !photo.naturalWidth) setFailed(src); }, [src]);
   if (src && failed !== src) return <img ref={failedEarly} srcSet={sizes?.map(one => `${one.src} ${one.width}w`).join(", ") || undefined} sizes={sizes?.length ? shown ?? size + "px" : undefined} src={src} alt={alt} width={size} height={size} loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setFailed(src)} />;
-  return <span className="shp-nophoto" role={alt ? "img" : undefined} aria-label={alt ? alt + ", no photo yet" : undefined}><span aria-hidden="true">{category}</span><small aria-hidden="true">No photo yet</small></span>;
+  return <span className="shp-nophoto" role={alt ? "img" : undefined} aria-label={alt ? alt + ", no photo yet" : undefined}>{categoryName(category) && <span aria-hidden="true">{category}</span>}<small aria-hidden="true">No photo yet</small></span>;
 }
 
 /** M-161: the price before a sale, crossed out and said in words for screen readers. */
@@ -99,7 +112,7 @@ export function WasPrice({ product, chosen = null }: { product: Product; chosen?
 }
 
 /** One product on a shelf. The whole card leads to its page; the button adds it without leaving. */
-export function ShopCard({ product, inBag, busy, onAdd, impression, eager = false, now, saves }: { product: Product; inBag: number; busy: boolean; onAdd: (product: Product) => void; impression?: (element: Element | null) => void; eager?: boolean; now: number; saves?: ShopSaves }) {
+export function ShopCard({ product, inBag, busy, onAdd, impression, eager = false, now, saves, askBack = true }: { product: Product; inBag: number; busy: boolean; onAdd: (product: Product) => void; impression?: (element: Element | null) => void; eager?: boolean; now: number; saves?: ShopSaves; /** False where the page has its own "Back in stock" choice. */ askBack?: boolean }) {
   const seller = sellerName(product);
   const redirect = product.store?.mode === "redirect";
   const choices = product.variable ? choicesLine(product.variationAttributes) : "";
@@ -107,20 +120,25 @@ export function ShopCard({ product, inBag, busy, onAdd, impression, eager = fals
   // M-161: goods that are not new say so, and are never marked as new arrivals.
   const badge = conditionBadge(product);
   const room = addable(product.stock, inBag);
+  const soldOut = product.stock <= 0;
+  const waiting = soldOut && saves?.notices(product.id).notifyStock;
   return <article id={"item-" + product.id} ref={impression} className="shp-card">
     {/* The picture repeats the title link below, so it is skipped by keyboards and screen readers (M-136). */}
     <Link href={productPath(product.id)} className="shp-card-photo" tabIndex={-1} aria-hidden="true">
       <ShopPhoto src={product.image} sizes={product.images?.find(image => image.src === product.image)?.sizes} shown="(max-width: 760px) 50vw, 300px" category={product.category} eager={eager} />
-      {product.stock <= 0 ? <em>Out of stock</em> : !badge && isNew(product.createdAt, now) && <em>New</em>}
+      {product.stock <= 0 ? <em>Sold out</em> : !badge && isNew(product.createdAt, now) && <em>New</em>}
     </Link>
     <div className="shp-card-text">
-      <small>{product.category}</small>
+      {categoryName(product.category) && <small>{product.category}</small>}
       <h3><Link href={productPath(product.id)}>{product.title}</Link></h3>
       {product.description && <p>{product.description}</p>}
       <span className="shp-price-line"><strong className="shp-price">{productPrice(product)}</strong>{perUnit(product)}<WasPrice product={product} /></span>
       <span className="shp-card-note">{[badge, few, choices, seller && (redirect ? "On " : product.seller ? "Sold by " : "From ") + seller].filter(Boolean).join(" · ")}</span>
     </div>
-    {redirect
+    {soldOut && saves && askBack && !redirect
+      // One button throughout, so the keyboard stays on it when its words change.
+      ? <button type="button" className="shp-card-action is-quiet" disabled={!saves.ready} aria-disabled={saves.busy || undefined} aria-label={(waiting ? "Stop telling me about " : "Tell me when it’s back: ") + product.title} onClick={() => waiting ? void saves.setNotices(product.id, { notifyStock: false }) : saves.waitFor(product)}>{waiting ? "We’ll tell you · Stop" : "Tell me when it’s back"}</button>
+      : redirect && !soldOut
       ? <a className="shp-card-action" href={storeHref(product.id, "shop")} target="_blank" rel="nofollow noopener noreferrer" aria-label={`Buy on ${seller}: ${product.title} (opens in a new tab)`}>Buy on {seller} <span aria-hidden="true">↗</span></a>
       : product.stock <= 0 || product.canBuy === false || product.askFirst
       ? <Link className="shp-card-action is-quiet" href={productPath(product.id)} aria-label={"See details: " + product.title}>See details</Link>
@@ -187,7 +205,7 @@ export function GuestBag({ lines, products, closed, loading }: { lines: GuestLin
       return <li key={line.id}>
         <span className="shp-line"><ShopPhoto src={item?.variation?.image ?? item?.product.image ?? null} category={item?.product.category ?? "Shop"} size={72} />
           <span><strong>{item ? <Link href={productPath(line.id)} className="ms-card-link">{title}</Link> : title}</strong>{options && <small className="ms-line-options">{options}</small>}{item && <small>{money(priceAt(item.variation ?? item.product, line.quantity))} each{item.product.seller ? ` · Sold by ${item.product.seller.name}` : ""}</small>}
-            {item && stock < line.quantity && <small className="shp-line-issue">{item.product.askFirst ? <Link href={productPath(line.id)}>Ask the shop about this first</Link> : stock > 0 ? `Only ${stock} left` : "Out of stock"}</small>}
+            {item && stock < line.quantity && <small className="shp-line-issue">{item.product.askFirst ? <Link href={productPath(line.id)}>Ask the shop about this first</Link> : stock > 0 ? `Only ${stock} left` : "Sold out"}</small>}
             <button type="button" className="ms-linkish" aria-label={`Remove ${title}${options ? ", " + options : ""}`} onClick={() => setGuestQuantity(line.id, 0)}>Remove</button></span></span>
         <div className="ms-stepper">
           <button type="button" aria-label={"Remove one " + title} onClick={() => setGuestQuantity(line.id, line.quantity - 1)}>−</button><BagCount title={title} count={line.quantity} />

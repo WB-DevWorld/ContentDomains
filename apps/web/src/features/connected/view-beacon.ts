@@ -7,7 +7,7 @@ import { useEffect } from "react";
 // network changes nothing on the page. The server ignores the owner's own views and counts
 // one view per person per subject in 30 minutes. Views are tiny, so Data Saver leaves them on.
 
-export type ViewName = "post_viewed" | "profile_viewed" | "profile_shared";
+export type ViewName = "post_viewed" | "profile_viewed" | "profile_shared" | "offer_opened";
 export type ViewSurface = "post" | "feed" | "explore" | "profile" | "search" | "share" | "saved" | "shop";
 export const VIEW_MS = 1000;
 export const VIEW_BATCH = 20;
@@ -68,6 +68,9 @@ const queue = () => (shared ??= new ViewQueue());
 
 /** A page that was shared, or whose link was copied (M-202). The maker's own share counts too. */
 export function reportShare(accountId: string) { queue().add("profile_shared", accountId, "profile"); }
+
+/** Somebody opened the product or service of a post, from its line in the feed, in a paid result of Explore or on the post page (M-220). */
+export function reportOpened(postId: string) { queue().add("offer_opened", postId, location.pathname === "/" ? "feed" : /^\/(guest\/)?explore\/?$/.test(location.pathname) ? "explore" : "post"); }
 
 /**
  * Counts one view of a post or profile after it has been on screen for a second in a

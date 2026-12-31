@@ -241,9 +241,15 @@ test('a measured audience is required when the setting is on', async () => {
   await assert.rejects(promo.create(payer, { postId: crownPost, country: 'GH', budget: '15' }), /Too few people explored/);
   await search(viewer, 'anything');
   await search(viewer2, 'anything');
-  await assert.rejects(promo.create(payer, { postId: crownPost, country: 'GH', budget: '15' }), /more than this audience can see/);
-  const quote: any = await promo.quote(payer, { postId: crownPost, country: 'GH', budget: '15' });
+  // M-226: a budget that buys more views than last week's visits is no reason to refuse, and the
+  // answer holds the prices only, never a number worked out from visits.
+  const quote: any = await promo.quote(payer, { postId: crownPost, country: 'GH', budget: '1500' });
   assert.equal(quote.audience.viewers, 2);
+  assert.equal(quote.audience.problem, null);
+  assert.ok(quote.guaranteedImpressions > quote.audience.viewers * 7);
+  assert.equal('reach' in quote, false);
+  const draft: any = await promo.create(payer, { postId: crownPost, country: 'GH', budget: '1500' });
+  await promo.cancel(payer, draft.id);
   await setSettings({ requireMeasuredAudience: false });
 });
 
@@ -341,6 +347,116 @@ test('a full simulated campaign: review, relevant sponsored slot with organic de
   const extended: any = await promo.extend(payer, campaign.id);
   assert.deepEqual([extended.status, extended.extensionsUsed, extended.settlement], ['active', 1, null]);
   assert.equal((await search(viewer3, 'braids')).sponsored.length, 1, 'an extended campaign serves again');
+});
+
+test('enquiries can be counted only for a service that the post shows (M-220)', async () => {
+  const post = await publishedPost(creator, 'Fulani braids #fulani');
+  const service = randomUUID();
+  await sql.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id) VALUES($1,$2,$3,'x','service','Fulani braids','By hand.',$4)", [service, other.accountId, randomUUID(), osu]);
+  await sql.query("INSERT INTO post_attachments(id,post_id,offering_id,provider_account_id,kind,status) VALUES($1,$2,$3,$4,'recommended','active')", [randomUUID(), post, service, other.accountId]);
+  const plan = (await sql.query('SELECT plan FROM accounts WHERE id=$1', [other.accountId])).rows[0].plan;
+  const offered = async () => ((await promo.postOptions(payer, post)) as any).beneficiaries.map((one: any) => one.offeringId);
+  assert.deepEqual(await offered(), [service]);
+  const hides: [string, string, string][] = [
+    ['UPDATE accounts SET recommendations_open=false WHERE id=$1', 'UPDATE accounts SET recommendations_open=true WHERE id=$1', other.accountId],
+    ["UPDATE accounts SET profile_status='hidden' WHERE id=$1", "UPDATE accounts SET profile_status='visible' WHERE id=$1", other.accountId],
+    ['UPDATE content_offerings SET flagged_at=now() WHERE id=$1', 'UPDATE content_offerings SET flagged_at=NULL WHERE id=$1', service],
+  ];
+  for (const [off, on, id] of hides) {
+    await sql.query(off, [id]);
+    assert.deepEqual(await offered(), []);
+    await assert.rejects(promo.create(payer, { postId: post, country: 'GH', budget: '15', beneficiaryOfferingId: service }), /beneficiary must be/);
+    await sql.query(on, [id]);
+  }
+  // A Free account shows only its first services, also here.
+  await sql.query("UPDATE accounts SET plan='Free' WHERE id=$1", [other.accountId]);
+  const earlier = [randomUUID(), randomUUID(), randomUUID()];
+  for (const id of earlier) await sql.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,created_at) VALUES($1,$2,$3,'x','service','Earlier','By hand.',$4,now()-interval '1 year')", [id, other.accountId, randomUUID(), osu]);
+  assert.deepEqual(await offered(), []);
+  await sql.query("UPDATE content_offerings SET status='archived' WHERE id=ANY($1::uuid[])", [earlier]);
+  assert.deepEqual(await offered(), [service]);
+
+  // While a campaign runs, an enquiry costs its payer only while the post shows the service.
+  await activeCampaign(payer, { postId: post, beneficiaryOfferingId: service });
+  const slot = (await search(viewer, 'fulani')).sponsored[0];
+  assert.deepEqual(await promo.recordImpression(as(viewer), { token: slot.token, visible: true }), { counted: true });
+  const asks = (id: string) => promo.attributeEnquiry({ enquiryId: id, senderAccountId: viewer.accountId, recipientAccountId: other.accountId, offeringId: service } as any);
+  const enquiryId = randomUUID();
+  await sql.query("INSERT INTO enquiries(id,sender_account_id,recipient_account_id,offering_id,client_request_id,request_fingerprint,offering_snapshot) VALUES($1,$2,$3,$4,$5,'x','{}')", [enquiryId, viewer.accountId, other.accountId, service, randomUUID()]);
+  await sql.query('UPDATE accounts SET recommendations_open=false WHERE id=$1', [other.accountId]);
+  assert.equal(await asks(enquiryId), 0);
+  await sql.query('UPDATE accounts SET recommendations_open=true WHERE id=$1', [other.accountId]);
+  assert.equal(await asks(enquiryId), 1);
+
+  // Added by its provider: only while their plan allows it, and from Plus and Pro only outside the area of the post.
+  await sql.query("UPDATE post_attachments SET kind='third_party_service' WHERE post_id=$1", [post]);
+  await sql.query("UPDATE accounts SET plan='Free' WHERE id=$1", [other.accountId]);
+  assert.deepEqual(await offered(), []);
+  await sql.query("UPDATE accounts SET plan='Max' WHERE id=$1", [other.accountId]);
+  assert.deepEqual(await offered(), [service]);
+  await sql.query('INSERT INTO offering_areas(offering_id,place_id) VALUES($1,$2)', [service, osu]);
+  await sql.query("UPDATE accounts SET plan='Pro' WHERE id=$1", [other.accountId]);
+  assert.deepEqual(await offered(), []);
+  await sql.query('UPDATE accounts SET plan=$2 WHERE id=$1', [other.accountId, plan]);
+});
+
+test('bookings from people who saw a promotion are counted, never charged, and leave the count when refunded (the owner, 31 Dec 2026)', async () => {
+  const post = await publishedPost(creator, 'Goddess locs #goddess');
+  const service = async (name: string) => {
+    const id = randomUUID();
+    await sql.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,price_minor,price_currency) VALUES($1,$2,$3,'x','service',$4,'By hand.',$5,40000,'GHS')", [id, creator.accountId, randomUUID(), name, osu]);
+    return id;
+  };
+  const locs = await service('Goddess locs');
+  const wash = await service('Wash and set');
+  await sql.query("INSERT INTO post_attachments(id,post_id,offering_id,provider_account_id,kind,status,created_at) VALUES($1,$2,$3,$4,'own','active',$5)", [randomUUID(), post, locs, creator.accountId, new Date(clock - DAY).toISOString()]);
+  const campaign = await activeCampaign(creator, { postId: post });
+  const others = await activeCampaign(payer, { postId: await publishedPost(creator, 'Another look') });
+  const shown = async () => ((await promo.mine(creator)) as any).campaigns.find((one: any) => one.id === campaign.id).delivery;
+  assert.equal((await shown()).bookings, null, 'nobody can book it yet');
+  await sql.query('INSERT INTO offering_booking_fees(offering_id,salon_fee_bps) VALUES($1,1000)', [locs]);
+  assert.equal((await shown()).bookings, 0);
+  assert.equal(((await promo.mine(payer)) as any).campaigns.find((one: any) => one.id === others.id).delivery.bookings, null, 'another seller’s bookings are not shown');
+
+  let visit = clock + 9 * DAY;
+  const book = async (who: typeof viewer, at: number, offering = locs, status = 'requested') => {
+    const id = randomUUID();
+    visit += 2 * HOUR;
+    await sql.query(`INSERT INTO bookings(id,client_account_id,seller_account_id,offering_id,client_request_id,offering_snapshot,mode,starts_at,ends_at,currency,fee_minor,basis_minor,fee_reason,new_client,status,paid_at,payment_expires_at,created_at)
+      VALUES($1,$2,$3,$4,$5,'{}','salon',$6,$7,'GHS',4000,40000,'intro_free',true,$8,$9,$10,$10)`, [id, who.accountId, creator.accountId, offering, randomUUID(),
+      new Date(visit).toISOString(), new Date(visit + HOUR).toISOString(), status, status === 'awaiting_payment' ? null : new Date(at).toISOString(), new Date(at).toISOString()]);
+    return id;
+  };
+  await book(viewer, clock - HOUR); // before seeing it
+  const slot = (await search(viewer, 'goddess')).sponsored[0];
+  assert.deepEqual(await promo.recordImpression(as(viewer), { token: slot.token, visible: true }), { counted: true });
+  const spent = (await shown()).spentMicros;
+  await book(viewer2, clock + HOUR); // never saw it
+  await book(viewer, clock + HOUR, locs, 'awaiting_payment'); // not paid
+  await book(viewer, clock + HOUR, locs, 'needs_review'); // paid another amount than the fee
+  await book(viewer, clock + 25 * HOUR); // a day later
+  assert.equal((await shown()).bookings, 0);
+  const first = await book(viewer, clock + HOUR);
+  await book(viewer, clock + 2 * HOUR, wash); // another service of the same maker
+  assert.equal((await shown()).bookings, 2);
+  assert.equal((await shown()).spentMicros, spent, 'a booking costs the promotion nothing');
+  await sql.query("UPDATE bookings SET status='declined',refund_status='due' WHERE id=$1", [first]);
+  assert.equal((await shown()).bookings, 1);
+
+  // An enquiry costs nothing once the post stopped being shown: private, flagged by staff, or its author hidden.
+  await sql.query('UPDATE promotion_campaigns SET beneficiary_account_id=$2,beneficiary_offering_id=$3 WHERE id=$1', [campaign.id, creator.accountId, locs]);
+  const enquiryId = randomUUID();
+  await sql.query("INSERT INTO enquiries(id,sender_account_id,recipient_account_id,offering_id,client_request_id,request_fingerprint,offering_snapshot) VALUES($1,$2,$3,$4,$5,'x','{}')", [enquiryId, viewer.accountId, creator.accountId, locs, randomUUID()]);
+  const asks = () => promo.attributeEnquiry({ enquiryId, senderAccountId: viewer.accountId, recipientAccountId: creator.accountId, offeringId: locs } as any);
+  await sql.query("UPDATE posts SET visibility='private' WHERE id=$1", [post]);
+  assert.equal(await asks(), 0);
+  await sql.query("UPDATE posts SET visibility='public',flagged_at=now() WHERE id=$1", [post]);
+  assert.equal(await asks(), 0);
+  await sql.query('UPDATE posts SET flagged_at=NULL WHERE id=$1', [post]);
+  await sql.query("UPDATE accounts SET profile_status='hidden' WHERE id=$1", [creator.accountId]);
+  assert.equal(await asks(), 0);
+  await sql.query("UPDATE accounts SET profile_status='visible' WHERE id=$1", [creator.accountId]);
+  assert.equal(await asks(), 1);
 });
 
 test('the hard cap refuses impressions it cannot fund, and a met guarantee refunds only what is unspent', async () => {
@@ -533,6 +649,9 @@ test('monthly plan credit (M-131): paid Pro, Max and Ultra only, never the walle
   await sql.query('UPDATE accounts SET plan=$2 WHERE id=$1', [payer.accountId, plan]);
 });
 
+/** A bundle as its page sends it: with the stamp of the quote the buyer has just seen. */
+const agreedTo = async (service: any, by: any, request: any) => ({ ...request, agreed: (await service.bundleQuote(by, request)).agreed });
+
 test('several posts and places at once from the wallet (M-108): quoted per campaign, paid all or nothing', async () => {
   const second = await publishedPost(payer, 'Short twists for school #twists');
   await sql.query("DELETE FROM wallet_entries WHERE account_id=$1", [payer.accountId]);
@@ -542,16 +661,16 @@ test('several posts and places at once from the wallet (M-108): quoted per campa
   assert.equal(quote.campaigns, 4);
   assert.equal(quote.totalMinor, 6000);
   assert.equal(quote.walletMinor, 0);
-  await assert.rejects(promo.payBundleFromWallet(payer, request), /cost GHS 60.00; your wallet has GHS 0.00/);
+  await assert.rejects(promo.payBundleFromWallet(payer, await agreedTo(promo, payer, request)), /cost GHS 60.00; your wallet has GHS 0.00/);
   await sql.query("INSERT INTO wallet_entries(id,account_id,kind,amount_minor,currency,reference_type,reference_id,simulated) VALUES($1,$2,'top_up',7000,'GHS','wallet_topup',$3,true)", [randomUUID(), payer.accountId, randomUUID()]);
   const before = (await sql.query<{ n: number }>("SELECT count(*)::int AS n FROM promotion_campaigns WHERE payer_account_id=$1", [payer.accountId])).rows[0].n;
-  const paid: any = await promo.payBundleFromWallet(payer, request);
+  const paid: any = await promo.payBundleFromWallet(payer, await agreedTo(promo, payer, request));
   assert.deepEqual([paid.campaigns, paid.totalMinor, paid.walletMinor], [4, 6000, 1000]);
   const rows = (await sql.query<{ status: string; paid_from_wallet: boolean }>("SELECT status,paid_from_wallet FROM promotion_campaigns WHERE payer_account_id=$1 ORDER BY created_at DESC LIMIT 4", [payer.accountId])).rows;
   assert.ok(rows.every((row) => row.status === 'in_review' && row.paid_from_wallet));
   assert.equal((await sql.query<{ n: number }>("SELECT count(*)::int AS n FROM promotion_campaigns WHERE payer_account_id=$1", [payer.accountId])).rows[0].n, before + 4);
   // A post that can't be promoted fails the whole bundle, and nothing is spent.
-  await assert.rejects(promo.payBundleFromWallet(payer, { postIds: [crownPost, randomUUID()], targets: [{ country: 'GH' }], budget: '5' }), /public, published posts|minimum budget/);
+  await assert.rejects(promo.payBundleFromWallet(payer, await agreedTo(promo, payer, { postIds: [crownPost, randomUUID()], targets: [{ country: 'GH' }], budget: '5' })), /public, published posts|minimum budget/);
   assert.equal((await walletLeft(payer)), 1000);
   await assert.rejects(promo.bundleQuote(payer, { postIds: Array.from({ length: 11 }, () => randomUUID()), targets: [{ country: 'GH' }], budget: '15' }), /at most 10 posts/);
   await assert.rejects(promo.bundleQuote(payer, { postIds: Array.from({ length: 10 }, () => randomUUID()), targets: [{ country: 'GH' }, { country: 'NG' }, { country: 'US' }], budget: '15' }), /makes 30 campaigns; the most at once is 20/);
@@ -565,7 +684,7 @@ test('several at once by card or mobile money: one prepaid order, campaigns wait
   const second = await publishedPost(payer, 'Knotless braids for holidays #braids');
   const request = { postIds: [crownPost, second], targets: [{ country: 'GH' }], budget: '15' };
   // Staging: a labelled simulated payment for the whole bundle.
-  const sim: any = await promo.buyBundle(payer, request, 'checkout');
+  const sim: any = await promo.buyBundle(payer, await agreedTo(promo, payer, request), 'checkout');
   assert.deepEqual([sim.status, sim.campaigns, sim.totalMinor, sim.simulated, sim.paymentUrl], ['awaiting_payment', 2, 3000, true, null]);
   const waiting = (await sql.query<{ id: string; status: string }>("SELECT id,status FROM promotion_campaigns WHERE bundle_id=$1", [sim.bundleId])).rows;
   assert.ok(waiting.every((row) => row.status === 'awaiting_payment'), 'nothing runs before payment');
@@ -575,7 +694,7 @@ test('several at once by card or mobile money: one prepaid order, campaigns wait
 
   // WooCommerce: one order for the total, read back before anything moves.
   await setSettings({ basePriceApproved: true });
-  const real: any = await wooPromo.buyBundle(payer, request, 'checkout');
+  const real: any = await wooPromo.buyBundle(payer, await agreedTo(wooPromo, payer, request), 'checkout');
   assert.ok(real.paymentUrl?.startsWith('https://shop.example.test/'));
   const bundleOrder = [...orders.values()].find((o: any) => o.meta_data.some((m: any) => m.key === '_matlao_promotion_bundle' && m.value === real.bundleId));
   assert.equal(bundleOrder.total, '30.00');
@@ -587,14 +706,168 @@ test('several at once by card or mobile money: one prepaid order, campaigns wait
   assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [real.bundleId])).rows.every((row) => row.status === 'in_review'));
 
   // A short payment is never accepted; cancelling one unpaid campaign cancels the bundle.
-  const short: any = await wooPromo.buyBundle(payer, request, 'checkout');
+  const short: any = await wooPromo.buyBundle(payer, await agreedTo(wooPromo, payer, request), 'checkout');
   const shortOrder = [...orders.values()].find((o: any) => o.meta_data.some((m: any) => m.value === short.bundleId));
   Object.assign(shortOrder, { status: 'processing', total: '15.00' });
   await deliver(shortOrder.id);
   assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [short.bundleId])).rows.every((row) => row.status === 'needs_review'));
-  const cancel: any = await wooPromo.buyBundle(payer, request, 'checkout');
+  const cancel: any = await wooPromo.buyBundle(payer, await agreedTo(wooPromo, payer, request), 'checkout');
   const one = (await sql.query<{ id: string }>("SELECT id FROM promotion_campaigns WHERE bundle_id=$1 LIMIT 1", [cancel.bundleId])).rows[0].id;
   await wooPromo.cancel(payer, one);
   assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [cancel.bundleId])).rows.every((row) => row.status === 'cancelled'));
   await setSettings({ basePriceApproved: false });
+});
+
+test('"Change who sees it": nothing is charged, the views stay, and only the payer may do it (M-226)', async () => {
+  await setSettings({ requireMeasuredAudience: false });
+  const post = await publishedPost(creator, 'Fulani braids with beads #braids');
+  // Explore is the only page that knows the area somebody looks at, so an area without it could never show.
+  await assert.rejects(promo.create(payer, { postId: post, country: 'GH', budget: '15', placeId: osu, placements: ['feed'] }), /shows in Explore results/);
+  const running: any = await activeCampaign(payer, { postId: post, placeId: osu });
+  const id = running.id;
+  const sees = async (who: typeof viewer, extra = {}) => (await search(who, 'fulani beads', extra)).sponsored.map((slot: any) => slot.token) as string[];
+  assert.equal((await sees(viewer)).length, 0, 'an area promotion is not in the results of the whole country');
+  const [token] = await sees(viewer, { area: 'Osu' });
+  assert.deepEqual(await promo.recordImpression(as(viewer), { token, visible: true }), { counted: true });
+  const mine: any = await promo.campaign(payer, id);
+  assert.deepEqual([mine.canChangeAudience, mine.place.id, mine.delivery.impressions], [true, osu, 1]);
+  const wallet = await walletLeft(payer);
+  const everyone = { country: 'GH', placeId: null, interests: [], hours: [], frequencyCap: 3, placements: ['search', 'feed'] };
+  const changed: any = await promo.changeAudience(payer, id, everyone);
+  assert.deepEqual([changed.place, changed.targeting], [null, { interests: [], hours: [], frequencyCap: 3, placements: ['search', 'feed'] }]);
+  for (const key of ['status', 'budgetMinor', 'baseImpressionMicros', 'maxMultiple', 'endsAt', 'startsAt', 'delivery', 'unspentMinor'] as const) assert.deepEqual(changed[key], mine[key], key);
+  assert.equal(await walletLeft(payer), wallet);
+  assert.equal((await sees(viewer2)).length, 1, 'and now everyone in the country can see it');
+  const logged = () => sql.query<{ n: number }>("SELECT count(*)::int AS n FROM audit_events WHERE action='promotion.audience_changed' AND resource_id=$1", [id]);
+  assert.equal((await logged()).rows[0].n, 1);
+  await promo.changeAudience(payer, id, everyone);
+  assert.equal((await logged()).rows[0].n, 1, 'the same audience again changes nothing');
+
+  await assert.rejects(promo.changeAudience(other, id, everyone), /not found/i);
+  await assert.rejects(promo.changeAudience(payer, id, { ...everyone, placements: ['people'] }), /only your own posts/);
+  await assert.rejects(promo.changeAudience(payer, id, { ...everyone, placeId: osu, placements: ['feed'] }), /shows in Explore results/);
+  await assert.rejects(promo.changeAudience(payer, id, { ...everyone, placeId: randomUUID() }), /Choose a town or area/);
+
+  // The check on quiet places holds here too, but never stops a wider audience in the same country.
+  await sql.query('DELETE FROM promotion_audience');
+  await setSettings({ requireMeasuredAudience: true, minimumWeeklyViewers: 20 });
+  await assert.rejects(promo.changeAudience(payer, id, { ...everyone, placeId: osu }), /Too few people explored Osu/);
+  assert.equal(((await promo.campaign(payer, id)) as any).place, null);
+  await sql.query('UPDATE promotion_campaigns SET place_id=$2 WHERE id=$1', [id, osu]);
+  assert.equal(((await promo.changeAudience(payer, id, everyone)) as any).place, null);
+  await setSettings({ requireMeasuredAudience: false });
+
+  const draft: any = await promo.create(payer, { postId: post, country: 'GH', budget: '15' });
+  assert.equal(draft.canChangeAudience, false);
+  await assert.rejects(promo.changeAudience(payer, draft.id, everyone), /running, or has budget left/);
+  await promo.cancel(payer, draft.id);
+});
+
+test('ways to reach more people are named only for slow promotions, and only when the counts show more (M-226)', async () => {
+  await sql.query('DELETE FROM ad_traffic'); await sql.query('DELETE FROM promotion_audience');
+  await setSettings({ minimumWeeklyViewers: 5 });
+  const ideasFor = async (id: string) => ((await promo.audienceIdeas(payer)) as any).campaigns.find((c: any) => c.campaignId === id);
+  const kinds = async (id: string) => (await ideasFor(id))?.ideas.map((idea: any) => idea.kind);
+  await sql.query("UPDATE promotion_campaigns SET status='cancelled' WHERE payer_account_id=$1", [payer.accountId]);
+  const post = await publishedPost(creator, 'Goddess braids for a naming day #braids');
+  const { id }: any = await activeCampaign(payer, { postId: post, placeId: osu, hours: [8] });
+  assert.equal(await ideasFor(id), undefined, 'nothing is said in the first day');
+  clock += 2 * DAY;
+  assert.deepEqual(await kinds(id), [], 'slow, but nobody was counted anywhere, so no change is promised');
+
+  const madina = randomUUID();
+  await sql.query("INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source) VALUES($1,'Madina','Accra','GH','neighbourhood',true,'approved','test-fixture')", [madina]);
+  const day = (back: number) => new Date(clock - back * DAY).toISOString().slice(0, 10);
+  const looked = (surface: string, area: string, hour: number, people: number, scope = 'filtered') => sql.query(`INSERT INTO ad_traffic(day,hour,surface,scope,country,area,viewer_key,signed_in,views)
+    SELECT $1,$2,$3,CASE $3::text WHEN 'explore' THEN $6 ELSE '' END,'GH',$4,'g:'||gen_random_uuid(),false,1 FROM generate_series(1,$5::int)`, [day(1), hour, surface, area, people, scope]);
+  await looked('explore', 'osu', 8, 2);
+  assert.deepEqual(await kinds(id), [], 'the same two people everywhere: no change reaches more');
+  await looked('explore', '', 8, 50, '');
+  await looked('explore', 'osu', 20, 3);
+  assert.deepEqual(await kinds(id), [], 'openings that show nothing paid don’t count, and three people more are chance');
+  await looked('explore', 'osu', 20, 4);
+  await looked('explore', 'madina', 8, 9);
+  await sql.query("INSERT INTO promotion_audience(day,country,area,viewer_key) SELECT $1,'GH','madina','g:'||gen_random_uuid() FROM generate_series(1,9)", [day(1)]);
+  const found = await ideasFor(id);
+  assert.deepEqual(found.ideas.map((idea: any) => [idea.kind, idea.name]), [['country', 'Ghana'], ['place', 'Madina'], ['hours', null]]);
+  // Each answer is a whole audience that can be sent back as it is.
+  const moved: any = await promo.changeAudience(payer, id, found.ideas[1].audience);
+  assert.deepEqual([moved.place.name, moved.targeting.hours], ['Madina', [8]]);
+  await promo.changeAudience(payer, id, { country: 'GH', placeId: null, interests: ['Braids'], hours: [], frequencyCap: 7, placements: ['search'] });
+  await looked('feed', '', 12, 30);
+  const wider = (await ideasFor(id)).ideas;
+  assert.deepEqual(wider.map((idea: any) => idea.kind), ['interests'], 'signed-out visitors match no interest, wherever it shows');
+  await promo.changeAudience(payer, id, wider[0].audience);
+  const last = (await ideasFor(id)).ideas;
+  assert.deepEqual(last.map((idea: any) => [idea.kind, idea.added]), [['placements', ['feed']]], 'People lists are only for a creator’s own post');
+  // Interests and Explore each hide the people the other would let in: together they are named, as one change.
+  await sql.query("DELETE FROM ad_traffic WHERE surface='explore'");
+  await promo.changeAudience(payer, id, { country: 'GH', placeId: null, interests: ['Braids'], hours: [], frequencyCap: 7, placements: ['search'] });
+  const widest = (await ideasFor(id)).ideas;
+  assert.deepEqual(widest.map((idea: any) => [idea.kind, idea.name, idea.audience.placements, idea.audience.interests]), [['widest', 'Ghana', ['search', 'feed'], []]]);
+  // One area, Explore only, nothing else narrowed: the whole country in Explore helps nobody, with the Feed it does.
+  await promo.changeAudience(payer, id, { country: 'GH', placeId: osu, interests: [], hours: [], frequencyCap: 7, placements: ['search'] });
+  assert.deepEqual((await ideasFor(id)).ideas.map((idea: any) => idea.kind), ['widest']);
+  assert.equal(((await promo.audienceIdeas(other)) as any).campaigns.length, 0);
+});
+
+test('several at once are paid only at the prices the buyer saw, and only once', async () => {
+  const second = await publishedPost(payer, 'Box braids for a graduation #braids');
+  const request = { postIds: [crownPost, second], targets: [{ country: 'GH' }], budget: '15' };
+  await sql.query('DELETE FROM wallet_entries WHERE account_id=$1', [payer.accountId]);
+  await sql.query("INSERT INTO wallet_entries(id,account_id,kind,amount_minor,currency,reference_type,reference_id,simulated) VALUES($1,$2,'top_up',9000,'GHS','wallet_topup',$3,true)", [randomUUID(), payer.accountId, randomUUID()]);
+  const bundles = async () => (await sql.query('SELECT count(*)::int AS n FROM promotion_bundles WHERE payer_account_id=$1', [payer.accountId])).rows[0].n;
+  const before = await bundles();
+  const seen = await agreedTo(promo, payer, request);
+  for (const method of ['wallet', 'checkout'] as const) await assert.rejects(promo.buyBundle(payer, request, method), /Refresh this page/);
+  // Any price that decides what the budget buys counts, for both ways to pay.
+  for (const change of [{ baseImpressionMicros: 30000 }, { clickMultiplier: 5 }, { deliveryDays: 5 }]) {
+    const was = (await sql.query("SELECT value FROM commercial_settings WHERE key='promotion'")).rows[0].value as any;
+    await setSettings(change);
+    for (const method of ['wallet', 'checkout'] as const) await assert.rejects(promo.buyBundle(payer, seen, method), /has changed since you looked\. Nothing was charged/);
+    await sql.query("UPDATE commercial_settings SET value=$1::jsonb WHERE key='promotion'", [JSON.stringify(was)]);
+  }
+  await assert.rejects(promo.payBundleFromWallet(payer, { ...seen, budget: '20' }), /has changed since you looked/);
+  await assert.rejects(promo.payBundleFromWallet(other, seen), /has changed since you looked/);
+  clock += 16 * 60_000;
+  await assert.rejects(promo.payBundleFromWallet(payer, seen), /a while ago, so nothing was charged/);
+  assert.deepEqual([await bundles(), await walletLeft(payer)], [before, 9000]);
+
+  const now = await agreedTo(promo, payer, request);
+  const paid: any = await promo.payBundleFromWallet(payer, now);
+  clock += HOUR;
+  const again: any = await promo.payBundleFromWallet(payer, now);
+  assert.deepEqual([again.bundleId, again.status, again.campaigns, again.totalMinor], [paid.bundleId, 'paid', 2, 3000], 'a repeated request answers with the first purchase');
+  assert.deepEqual([await bundles(), await walletLeft(payer)], [before + 1, 6000]);
+  await assert.rejects(promo.payBundleFromWallet(other, now), /Nothing was charged/);
+  await assert.rejects(promo.payBundleFromWallet(payer, { ...now, budget: '20' }), /has changed since you looked/, 'a used confirmation buys nothing else');
+  await assert.rejects(promo.payBundleFromWallet(payer, { ...now, targets: [{ country: 'GH', placeId: osu }] }), /has changed since you looked/, 'nor the same number elsewhere');
+  assert.equal(((await promo.buyBundle(payer, now, 'checkout')) as any).status, 'paid', 'asked the other way, it still says what happened');
+  const waiting = await agreedTo(promo, payer, request);
+  const [one, two]: any[] = await Promise.all([promo.buyBundle(payer, waiting, 'checkout'), promo.buyBundle(payer, waiting, 'checkout')]);
+  assert.equal(one.bundleId, two.bundleId);
+  assert.equal(((await promo.payBundleFromWallet(payer, waiting)) as any).status, 'awaiting_payment', 'an unpaid card purchase never reads as paid');
+  await promo.cancel(payer, (await sql.query('SELECT id FROM promotion_campaigns WHERE bundle_id=$1 LIMIT 1', [one.bundleId])).rows[0].id);
+  await assert.rejects(promo.payBundleFromWallet(payer, waiting), /was cancelled\. Nothing was charged/);
+  assert.equal(await walletLeft(payer), 6000);
+});
+
+test('one promotion is drafted and paid only on the terms its summary showed', async () => {
+  const post = await publishedPost(creator, 'Crochet braids for a birthday #braids');
+  const request = { postId: post, country: 'GH', budget: '15' };
+  const { baseImpressionMicros, maxMultiple, deliveryDays }: any = await promo.quote(payer, request);
+  const seen = { baseImpressionMicros, maxMultiple, deliveryDays };
+  const drafts = async () => (await sql.query('SELECT count(*)::int AS n FROM promotion_campaigns WHERE post_id=$1', [post])).rows[0].n;
+  await setSettings({ deliveryDays: deliveryDays + 1 });
+  await assert.rejects(promo.create(payer, { ...request, seen }), /prices changed since you looked/);
+  await setSettings({ deliveryDays, baseImpressionMicros: baseImpressionMicros + 1 });
+  await assert.rejects(promo.create(payer, { ...request, seen }), /prices changed since you looked/);
+  await setSettings({ baseImpressionMicros });
+  assert.equal(await drafts(), 0);
+  const draft: any = await promo.create(payer, { ...request, seen });
+  await setSettings({ deliveryDays: deliveryDays + 1 });
+  await assert.rejects(promo.checkout(payer, draft.id), /prices changed since this draft/);
+  await assert.rejects(promo.payFromWallet(payer, draft.id), /prices changed since this draft/);
+  await setSettings({ deliveryDays });
+  assert.equal(((await promo.checkout(payer, draft.id)) as any).status, 'awaiting_payment');
 });

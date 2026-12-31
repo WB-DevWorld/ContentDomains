@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { SqlClient } from '../database.js';
+import { resetDeletionCheck } from './deletion-check.js';
 import { hidePosts, restoreAccount } from '../content/account-data.js';
 
 // A person suspended in AccessLobby (M-149). AccessLobby decides who may use Matlao; Matlao ends
@@ -20,6 +21,7 @@ export async function holdSuspended(client: Pick<SqlClient, 'query'>, issuer: st
   const person = (await client.query<{ id: string; account_id: string }>('SELECT id,account_id FROM identities WHERE issuer=$1 AND subject=$2 FOR UPDATE', [issuer, subject])).rows[0];
   if (!person) return;
   await client.query('UPDATE auth_sessions SET revoked_at=now(),refresh_token_ciphertext=NULL,renewal_attempt_id=NULL WHERE identity_id=$1 AND revoked_at IS NULL', [person.id]);
+  await resetDeletionCheck(client, person.id);
   await client.query('DELETE FROM push_subscriptions WHERE identity_id=$1 OR account_id=$2', [person.id, person.account_id]);
   // A deactivation that is already there stays as it is, with its own reason and earlier profile state.
   const held = await client.query(

@@ -7,8 +7,10 @@ const read = (path: string) => readFileSync(new URL("../" + path, import.meta.ur
 test("several posts and places at once have their own page, and a blocked delete says how to spend down (M-108, M-148)", () => {
   const several = read("src/features/connected/PromoteSeveral.tsx");
   assert.match(several, /\/api\/promotions\/bundle\/quote/);
-  assert.match(several, /\/api\/promotions\/bundle\/wallet/);
-  assert.match(several, /\/api\/promotions\/bundle\/checkout/);
+  // Both ways to pay go through one request that carries the quote the buyer agreed to.
+  assert.match(several, /"\/api\/promotions\/bundle\/" \+ method, \{[^\n]*agreed: quote\?\.agreed/);
+  assert.match(several, /buy\("wallet"\)/);
+  assert.match(several, /buy\("checkout"\)/);
   assert.match(several, /by card or Mobile Money/i);
   assert.match(read("src/app/promote/several/page.tsx"), /PromoteSeveral/);
   // Old links and bookmarks to the one long page still arrive.

@@ -1,5 +1,10 @@
 name: matlao
+# Three files of 10 MB for each container, as the teams on the shared staging server agreed (A7). Production sets its own.
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
 x-app: &app
+  logging: *logging
   image: ${MATLAO_API_IMAGE:?Set immutable API image digest}
   # M-165: not unless-stopped. When Docker alone crashes, that leaves the containers down.
   restart: always
@@ -32,6 +37,7 @@ services:
   postgres:
     image: ${POSTGRES_IMAGE:-postgres:17-bookworm}
     restart: always
+    logging: *logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-matlao_admin}
       POSTGRES_DB: ${POSTGRES_DB:-matlao}
@@ -238,6 +244,7 @@ services:
   web:
     image: ${MATLAO_WEB_IMAGE:?Set immutable web image digest}
     restart: always
+    logging: *logging
     init: true
     environment:
       NODE_ENV: production

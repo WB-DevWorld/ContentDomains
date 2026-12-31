@@ -76,7 +76,6 @@ export class ProductReviews {
     const gone = await this.db.query("DELETE FROM shop_product_reviews WHERE product_id=$1 AND reviewer_account_id=$2 AND status='visible' AND flagged_at IS NULL RETURNING id", [id, account.accountId]);
     if (!gone.rows.length && (await this.db.query('SELECT 1 FROM shop_product_reviews WHERE product_id=$1 AND reviewer_account_id=$2', [id, account.accountId])).rows.length)
       throw new ConflictException('Matlao staff are looking at your review or moderated it, so it can’t be deleted now.');
-    return this.list(id, account.accountId);
   }
 
   /** GET /api/shop/compare?ids=a,b: up to four products side by side, sold out or not, with their ratings. */

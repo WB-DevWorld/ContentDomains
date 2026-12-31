@@ -56,9 +56,9 @@ test('media custody, private source authorization, retained quotas and worker fe
     },
     requireFreshAccount: async (req: any) => { freshReads++; return auth.requireAccount(req); },
     assertMutation: async (req: any) => auth.requireAccount(req),
-    assertRecentPassword: async (req: any) => {
-      if (req.passwordOld) throw new HttpException({ message: 'Password', error: 'reauth_required' }, 403);
-      return auth.requireAccount(req);
+    withDeletionCheck: async (req: any, work: any) => {
+      if (req.unconfirmed) throw new HttpException({ message: 'Confirm', error: 'deletion_check_required' }, 403);
+      return work(await auth.requireAccount(req));
     },
   };
   const media = new MediaService(database as any, auth as any);
@@ -238,14 +238,14 @@ test('media custody, private source authorization, retained quotas and worker fe
     }
   });
 
-  await t.test('a wrong upload goes with the sign-in alone; an older or used file still needs the password (M-186)', async () => {
+  await t.test('a wrong upload goes with the sign-in alone; an older or used file waits for the check (M-186, M-219)', async () => {
     const owner = await account(), stranger = await account();
     const storage = storageFixture();
-    const needsPassword = (error: any) => error.getStatus() === 403 && error.getResponse().error === 'reauth_required';
-    const old = (id: string) => ({ ...req(id), passwordOld: true });
+    const needsCheck = (error: any) => error.getStatus() === 403 && error.getResponse().error === 'deletion_check_required';
+    const old = (id: string) => ({ ...req(id), unconfirmed: true });
     try {
       const fresh = await asset(owner);
-      await assert.rejects(media.remove(old(stranger), fresh), needsPassword);
+      await assert.rejects(media.remove(old(stranger), fresh), needsCheck);
       assert.deepEqual(await media.remove(old(owner), fresh), { deleted: true });
       const aged = await asset(owner);
       await db.query("UPDATE media_assets SET created_at=now()-interval '25 hours' WHERE id=$1", [aged]);
@@ -255,8 +255,9 @@ test('media custody, private source authorization, retained quotas and worker fe
       const was = await post(owner, narration, [photo], 'published', 'public');
       await db.query("UPDATE posts SET status='deleted' WHERE id=$1", [was.id]);
       assert.deepEqual((await media.list(req(owner))).items.filter((item: any) => item.usedElsewhere).map((item: any) => item.id), [portrait]);
+      assert.deepEqual((await media.list(req(owner))).items.filter((item: any) => item.profilePicture).map((item: any) => item.id), [portrait]);
       for (const id of [aged, portrait, photo, narration]) {
-        await assert.rejects(media.remove(old(owner), id), needsPassword);
+        await assert.rejects(media.remove(old(owner), id), needsCheck);
         assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [id])).rows[0].status, 'ready');
       }
       assert.deepEqual(await media.remove(req(owner), aged), { deleted: true });
@@ -965,6 +966,69 @@ test('media custody, private source authorization, retained quotas and worker fe
     } finally {
       if (previous === undefined) delete process.env.MATLAO_AUTO_ARTICLES; else process.env.MATLAO_AUTO_ARTICLES = previous;
     }
+  });
+
+  await t.test('the words show while the article is written, are paid for once, and a voice note without a voice tells its author (M-221)', async () => {
+    const owner = await account(), readNarration = async () => new Uint8Array([1, 2, 3]);
+    const labels = { transcribeProvider: 'openai', transcribeModel: 'gpt-transcribe', writerProvider: 'anthropic', writerModel: 'claude-opus-5-5' };
+    const spoken = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'processing', 'public');
+    let transcriptions = 0;
+    const down = { labels, transcribe: async () => { transcriptions++; return 'I did these knotless braids at home on Sunday.'; }, write: async () => { throw new Error('writer down'); } };
+    await publishPost(database as any, await job('publish-post', { postId: spoken.id }), { enrichment: down as any, readNarration });
+    const first = await job('write-article', { postId: spoken.id });
+    await assert.rejects(writeLiveArticle(database as any, first, { enrichment: down as any, readNarration }), /writer down/);
+    const waiting: any = (await db.query('SELECT article_status,narration_transcript FROM posts WHERE id=$1', [spoken.id])).rows[0];
+    assert.deepEqual([waiting.article_status, waiting.narration_transcript], ['writing', 'I did these knotless braids at home on Sunday.']);
+    const payload = ((await db.query('SELECT payload FROM jobs WHERE id=$1', [first.id])).rows[0] as any).payload;
+    await writeLiveArticle(database as any, await job('write-article', payload, 3), { enrichment: down as any, readNarration });
+    assert.equal(transcriptions, 1);
+    const kept: any = (await db.query('SELECT article_status,narration_transcript FROM posts WHERE id=$1', [spoken.id])).rows[0];
+    assert.deepEqual([kept.article_status, kept.narration_transcript], ['needs_staff', 'I did these knotless braids at home on Sunday.']);
+    assert.equal(Number(((await db.query('SELECT audio_seconds FROM article_runs WHERE post_id=$1', [spoken.id])).rows[0] as any).audio_seconds), 90);
+
+    // The author's own words do not make a repeated attempt pay again.
+    const own = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'processing', 'public');
+    await db.query("UPDATE posts SET creator_transcript='My own words about these braids.' WHERE id=$1", [own.id]);
+    await publishPost(database as any, await job('publish-post', { postId: own.id }), { enrichment: down as any, readNarration });
+    const again = await job('write-article', { postId: own.id });
+    await assert.rejects(writeLiveArticle(database as any, again, { enrichment: down as any, readNarration }), /writer down/);
+    const kind = ((await db.query('SELECT payload FROM jobs WHERE id=$1', [again.id])).rows[0] as any).payload;
+    await assert.rejects(writeLiveArticle(database as any, await job('write-article', kind, 2), { enrichment: down as any, readNarration }), /writer down/);
+    assert.equal(transcriptions, 2);
+    assert.equal(((await db.query('SELECT narration_transcript FROM posts WHERE id=$1', [own.id])).rows[0] as any).narration_transcript, 'My own words about these braids.');
+
+    // A curated post keeps the article that was paid for, after its manager worked on it; a creator's own lock costs nothing.
+    const text = Array.from({ length: 320 }, (_, index) => 'word' + index).join(' ');
+    let written = 0;
+    const writer = { labels, transcribe: async () => 'I did these knotless braids at home on Sunday.', write: async () => { written++; return { article: text, grounded: true, keywords: ['from the writer'], usage: { inputTokens: 10, outputTokens: 900 } }; } };
+    const locked = async (managed: boolean) => {
+      const by = await account();
+      await db.query('UPDATE accounts SET managed=$2 WHERE id=$1', [by, managed]);
+      const row = await post(by, await asset(by, { kind: 'audio' }), [await asset(by)], 'published', 'public');
+      await db.query("UPDATE posts SET article_status='writing',creator_locked_at=now(),article_keywords=ARRAY['osu braids'] WHERE id=$1", [row.id]);
+      await writeLiveArticle(database as any, await job('write-article', { postId: row.id }), { enrichment: writer as any, readNarration });
+      return (await db.query('SELECT article,article_status,article_keywords,(SELECT array_agg(outcome) FROM article_runs WHERE post_id=posts.id) AS runs FROM posts WHERE id=$1', [row.id])).rows[0] as any;
+    };
+    assert.deepEqual(await locked(true), { article: text, article_status: 'ready', article_keywords: ['osu braids'], runs: ['published'] });
+    assert.deepEqual(await locked(false), { article: null, article_status: 'needs_staff', article_keywords: ['osu braids'], runs: null });
+    assert.equal(written, 1);
+
+    // A new article asked for on a post that has none ends its wait and tells the author.
+    await db.query("UPDATE posts SET article_regeneration='pending' WHERE id=$1", [spoken.id]);
+    await regenerateArticle(database as any, await job('regenerate-article', { postId: spoken.id }), { enrichment: writer as any });
+    const finished: any = (await db.query('SELECT article_status,processing_message FROM posts WHERE id=$1', [spoken.id])).rows[0];
+    assert.deepEqual([finished.article_status, finished.processing_message], ['ready', null]);
+    assert.equal(((await db.query("SELECT count(*)::int AS n FROM notifications WHERE post_id=$1 AND kind='article_ready'", [spoken.id])).rows[0] as any).n, 1);
+
+    const music = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'processing', 'public');
+    const song = { labels, transcribe: async () => '[Music]', write: async () => { throw new Error('must not write'); } };
+    await publishPost(database as any, await job('publish-post', { postId: music.id }), { enrichment: song as any, readNarration });
+    await writeLiveArticle(database as any, await job('write-article', { postId: music.id }), { enrichment: song as any, readNarration });
+    const live: any = (await db.query('SELECT status,article_status,narration_transcript FROM posts WHERE id=$1', [music.id])).rows[0];
+    assert.deepEqual([live.status, live.article_status, live.narration_transcript], ['published', 'needs_staff', null]);
+    const told: any = (await db.query("SELECT account_id,title FROM notifications WHERE post_id=$1 AND kind='narration_unclear'", [music.id])).rows;
+    assert.equal(told.length, 1);
+    assert.equal(told[0].account_id, owner);
   });
 
   await t.test('an expired or replaced worker cannot fail assets or replace a moderator decision', async () => {

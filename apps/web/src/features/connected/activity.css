@@ -1,0 +1,14 @@
+/* Activity > Enquiries (EA-307): which way a message went, what is new, and one thing at a time on a phone. */
+.av-boxes { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.av-boxes a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-bg-surface); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.av-boxes a:hover { border-color: var(--color-accent); }
+.av-boxes a[aria-current] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-text-on-accent); }
+.av-inbox .ct-inbox-list:focus, .av-inbox .ct-thread-panel h2:focus { outline: none; } /* experience-ok: focused by script only, so a screen reader starts here */
+.av-inbox .av-dot { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--color-accent); }
+.av-back { display: none; }
+.ct-message > time + .ct-text-button { margin-inline-start: var(--space-4); }
+.ct-message > time + .ct-field-note { display: block; margin-top: var(--space-1-5); }
+@media (max-width: 600px) {
+  .av-open .ct-inbox-list, .av-inbox:not(.av-open) .ct-thread-panel { display: none; }
+  .av-back { display: inline-flex; align-items: center; min-height: 40px; margin-bottom: var(--space-2); }
+}

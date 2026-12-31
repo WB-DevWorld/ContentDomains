@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
+import { readAfterRemoval } from "./identity-gate";
 import { useSession } from "./session";
 import { sessionRequestEpoch } from "./session-recovery";
 import { useFirstPart } from "./first-data";
@@ -52,6 +53,7 @@ export function useResource<T>(path: string | null, scope = "public", options: R
   if (carried !== fresh && state.key === carried && mustAskAgain(status, state)) uncarried.current = carried;
   const key = uncarried.current === carried ? fresh : carried;
   const reload = useCallback(() => setRevision(n => n + 1), []);
+  useEffect(() => path ? readAfterRemoval(reload) : undefined, [path, reload]);
   useEffect(() => {
     const controller = new AbortController();
     const first = unread.current;

@@ -15,9 +15,9 @@ export class AccountDataController {
   @Get('deletion')
   async deletion(@Req() request: Request) { return this.data.accountState(await this.auth.requireAccount(request)); }
 
-  // Deleting needs the password entered recently, like deleting library files.
+  // Closing the account always asks who it is, whatever the person chose for other deletions (M-219).
   @Post('deletion')
-  async requestDeletion(@Req() request: Request, @Body() body: unknown) { return this.data.requestDeletion(await this.auth.assertRecentPassword(request), body); }
+  async requestDeletion(@Req() request: Request, @Body() body: unknown) { return this.auth.withDeletionCheck(request, actor => this.data.requestDeletion(actor, body), true); }
 
   @Delete('deletion')
   async cancelDeletion(@Req() request: Request) { return this.data.cancelDeletion(await this.auth.assertMutation(request)); }

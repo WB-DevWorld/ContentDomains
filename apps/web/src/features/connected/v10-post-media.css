@@ -33,6 +33,16 @@
   display: grid;
   place-items: center;
 }
+.sf-lightbox-post {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-left: auto;
+  color: white;
+  font-weight: 600;
+  white-space: nowrap;
+  text-underline-offset: 3px;
+}
 .sf-full-photo {
   max-width: 100%;
   height: min(70dvh, 700px);

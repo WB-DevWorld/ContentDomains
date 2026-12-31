@@ -37,7 +37,7 @@ test('the shop packs and sends what members bought, one step after the other', a
   await page.getByRole('button', { name: 'It has left the shop' }).click();
   await expect(page.getByText(/Nothing was changed by this press/)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Finished' })).toBeVisible();
-  expect((await db.query("SELECT 1 FROM notifications WHERE account_id=$1 AND title='Your order is on its way'", [account])).rowCount).toBe(1);
+  expect((await db.query("SELECT 1 FROM notifications WHERE account_id=$1 AND title ~ '^Order [0-9A-F]{8} is on its way$'", [account])).rowCount).toBe(1);
 
   const member = await open(buyer, '/shop/orders/');
   await expect(member.getByText(/^It should arrive (today|tomorrow|on)/)).toHaveCount(1);

@@ -33,6 +33,7 @@
   --info-surface: #f1eaf0;
   --info-line: #e2d5de;
   --white: #fff;
+  --scrim-ink: #1c1018;         /* under words on a photo, and behind an open sheet (M-220) */
 
   /* Semantic colour. */
   --color-bg-page: var(--paper);
@@ -52,6 +53,7 @@
   --color-success: var(--success-ink);
   --color-warning: var(--warning-ink);
   --color-info: var(--info-ink);
+  --color-scrim: var(--scrim-ink);
 
   /* Type. Sizes are rem so they follow the person's text size. 0.75rem is the floor. */
   --font-display: var(--display);

@@ -11,10 +11,13 @@ export type MomoStatus = 'awaiting_payment' | 'submitted' | 'confirmed' | 'rejec
 export type MedusaMomo = {
   order_id: string; status: MomoStatus; amount: number; currency_code: string; expires_at: string; seconds_left: number; can_extend: boolean; extended: boolean;
   transaction_id: string | null; reason: string | null; account: { name: string; number: string; network: string } | null; check_hours: string | null; message: string;
+  /** CETECH_Medusa PR 116: whether the shopper may still cancel, and who ended it (a paid order the shop cancels says so too). A shop without them cannot do it yet. */
+  can_cancel?: boolean;
+  cancelled_by?: 'shopper' | 'shop' | 'time' | null;
 };
 export type MomoView = {
   status: MomoStatus; amount: number; currency: string; expiresAt: string; secondsLeft: number; canExtend: boolean; extended: boolean;
-  transactionId: string | null; reason: string | null; account: { name: string; number: string; network: string } | null; checkHours: string | null; message: string;
+  transactionId: string | null; reason: string | null; account: { name: string; number: string; network: string } | null; checkHours: string | null; message: string; canCancel: boolean; cancelledBy: 'shopper' | 'shop' | 'time' | null;
 };
 
 export function momoView(m: MedusaMomo): MomoView {
@@ -22,6 +25,7 @@ export function momoView(m: MedusaMomo): MomoView {
     status: m.status, amount: Number(m.amount), currency: String(m.currency_code ?? 'ghs').toUpperCase(), expiresAt: m.expires_at, secondsLeft: Math.max(0, Number(m.seconds_left) || 0),
     canExtend: m.can_extend === true, extended: m.extended === true, transactionId: m.transaction_id ?? null, reason: m.reason ?? null,
     account: m.account ? { name: m.account.name, number: m.account.number, network: m.account.network } : null, checkHours: m.check_hours ?? null, message: String(m.message ?? ''),
+    canCancel: m.can_cancel === true && m.status === 'awaiting_payment' && m.cancelled_by === null, cancelledBy: m.cancelled_by ?? null,
   };
 }
 

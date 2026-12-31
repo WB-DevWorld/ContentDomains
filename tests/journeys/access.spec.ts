@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { Page } from 'playwright/test';
-import { db, expect, giveRole, settled, test, unique, type Maker } from './fixtures.ts';
+import { confirmIdentity, db, expect, giveRole, settled, test, unique, type Maker } from './fixtures.ts';
 
 // Access: Matlao without a mouse, without sight of the screen, or with the screen enlarged (M-213).
 // These find what a machine can find. Hearing the pages with a real screen reader stays a person's work.
@@ -194,8 +194,40 @@ test('a question before something is removed is never answered by the same key',
   await page.keyboard.press('Tab');
   await expect(question.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(main.getByText('Which braiding hair is this?')).toHaveCount(0);
+  // Matlao then asks who it is (M-219). The key that chose "Remove" does not answer that either.
+  await expect(page.getByRole('heading', { name: 'Confirm it’s you to delete this' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Confirm it’s you to delete this' })).toBeFocused();
+  await expect(main.getByText('Which braiding hair is this?')).toHaveCount(1);
   expect(removals).toBe(1);
+  // The page reads itself again after the sign-in; here that answer is older than the deletion and comes after it.
+  await page.route('**/api/posts/*/page', async route => { const response = await route.fetch(); await new Promise(done => setTimeout(done, 2000)); await route.fulfill({ response }); }, { times: 1 });
+  await confirmIdentity(page, member);
+  await expect(main.getByText('Which braiding hair is this?')).toHaveCount(0);
+  await expect(main.getByText('Deleted by its author.')).toBeVisible();
+  expect(removals).toBe(2);
+});
+
+test('a deletion that fails after the person confirmed says so in the same window (M-219)', async ({ open, maker }) => {
+  const member = unique('Ama Member');
+  const page = await open(member, post(maker));
+  await known(page, member);
+  const main = page.getByRole('main');
+  await main.getByRole('textbox', { name: /comment/i }).first().fill('How long did this take?');
+  await main.getByRole('button', { name: 'Post comment' }).click();
+  await main.getByRole('button', { name: /^Remove your comment/ }).click();
+  await main.getByRole('button', { name: 'Remove', exact: true }).click();
+  const question = page.getByRole('dialog');
+  const [window] = await Promise.all([page.waitForEvent('popup'), question.getByRole('button', { name: 'Confirm it’s you' }).click()]);
+  await window.getByLabel('Who is signing in?').fill(member);
+  await window.getByRole('button', { name: 'Continue' }).click();
+  await page.route('**/api/comments/*', route => route.fulfill({ status: 429, contentType: 'application/json', body: '{"error":"rate_limited","message":"Please wait."}' }));
+  await question.getByRole('button', { name: 'Delete now' }).click();
+  await expect(question.getByRole('heading', { name: 'That didn’t work' })).toBeVisible();
+  await expect(question.getByRole('alert')).toContainText('You’re doing that a lot');
+  await question.getByRole('button', { name: 'Close' }).click();
+  await expect(question).toHaveCount(0);
+  await expect(main.getByText('How long did this take?')).toBeVisible();
 });
 
 test('a refused order is not sent again by the next key', async ({ open }) => {

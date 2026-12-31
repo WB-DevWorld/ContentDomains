@@ -8,11 +8,11 @@
 // One exception: "Share to Matlao" from another app hands the shared photos or
 // clips to Studio through a short-lived handoff (SHARE below). Studio removes
 // them as soon as it reads them, and anything unread is removed after an hour.
-const VERSION = "2";
+const VERSION = "3";
 const SHELL = "matlao-shell-v" + VERSION;
 const FILES = "matlao-files-v1";
 const OFFLINE_URL = "/offline.html";
-const SHELL_URLS = [OFFLINE_URL, "/icons/icon-192.png"];
+const SHELL_URLS = [OFFLINE_URL, "/icons/icon-192.png?v=2"];
 const FILE_LIMIT = 150;
 const SHARE = "matlao-share-v1";
 const SHARE_MAX_FILES = 10;
@@ -48,7 +48,8 @@ async function trim(cache) {
 
 async function appFile(event) {
   const cache = await caches.open(FILES);
-  const cached = await cache.match(event.request);
+  // The offline page's own icon is kept with that page, not with the other files.
+  const cached = await cache.match(event.request) ?? await (await caches.open(SHELL)).match(event.request);
   if (cached) return cached;
   const response = await fetch(event.request);
   if (response.ok && response.type === "basic" && !response.headers.has("set-cookie")) {
@@ -109,7 +110,7 @@ self.addEventListener("push", event => {
   const tag = typeof message.tag === "string" ? message.tag.slice(0, 64) : "matlao";
   event.waitUntil((async () => {
     if (Number.isInteger(message.unread) && self.navigator.setAppBadge) await self.navigator.setAppBadge(message.unread).catch(() => {});
-    await self.registration.showNotification(title, { body, tag, icon: "/icons/icon-192.png", data: { url } });
+    await self.registration.showNotification(title, { body, tag, icon: "/icons/icon-192.png?v=2", data: { url } });
   })());
 });
 

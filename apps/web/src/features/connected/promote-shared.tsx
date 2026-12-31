@@ -6,7 +6,7 @@ import { api, errorText } from "./api";
 import type { Page, Post } from "./contracts";
 import { safeMediaUrl } from "./mode";
 import { budgetMinor, formatMinor } from "./promotion-rules";
-import { budgetChoices, isPaused, moneyInput, shortMoney, viewsText } from "./promote-plan";
+import { NOT_A_PROMISE, budgetChoices, isPaused, moneyInput, shortMoney, viewsText, type Placement } from "./promote-plan";
 import { useResource } from "./resource";
 import "./promote.css";
 
@@ -22,8 +22,12 @@ export type Campaign = {
   id: string; status: string; simulated: boolean; post: { id: string; title: string; creator: { id: string; displayName: string } };
   country: string; place: { id: string; name: string } | null; beneficiary: { displayName: string; offeringName: string } | null;
   currency: string; budgetMinor: number; deliveryDays: number; paymentUrl: string | null; endsAt: string | null; canExtend: boolean; unspentMinor: number;
+  /** The prices it was paid at, which a later price change does not touch. */
+  baseImpressionMicros: number; maxMultiple: number;
+  targeting: { interests: string[]; hours: number[]; frequencyCap: number; placements: Placement[] }; canChangeAudience: boolean;
   decisionReason: string | null; createdAt: string; paidFromPlanCredit?: boolean; note?: string | null;
-  delivery: { impressions: number; clicks: number; enquiries: number; spentMicros: number; reservedMicros: number };
+  delivery: { impressions: number; clicks: number; enquiries: number; spentMicros: number; reservedMicros: number;
+    /** Paid bookings with the payer, by members who saw it. Never charged. Null for somebody else's post or service. */ bookings: number | null };
   settlement: null | { refundMinor: number | null; refundReason: string | null; refundStatus: string; deliveredImpressions: number | null };
 };
 export type PlanCredit = { month: string; plan: string | null; currency: string; grantedMinor: number; usedMinor: number; availableMinor: number; reason: string | null; lapsesAt: string };
@@ -104,18 +108,19 @@ export function PlaceSearch({ country, countryName, label = "Which town or area?
   </div>;
 }
 
-/** Three ready budgets and "Another amount". `maxMultiple` is the dearest result one view can become. */
-export function BudgetChoice({ terms, value, onChange, maxMultiple, legend }: { terms: Terms; value: string; onChange: (next: string) => void; maxMultiple: number; legend: string }) {
+/** Three ready budgets and "Another amount". `maxMultiple` is the dearest result one view can become; null while the post's own answer is on its way, so no range is shown that would change. */
+export function BudgetChoice({ terms, value, onChange, maxMultiple, legend }: { terms: Terms; value: string; onChange: (next: string) => void; maxMultiple: number | null; legend: string }) {
   const name = useId();
   const choices = budgetChoices(terms.minimumBudgetMinor, terms.maximumBudgetMinor);
   const minor = budgetMinor(value);
+  const buys = (amount: number) => maxMultiple === null ? "Working out the views…" : `Buys ${viewsText(amount, terms.baseImpressionMicros, maxMultiple)}`;
   const [other, setOther] = useState(() => minor === null || !choices.includes(minor));
   const problem = minor === null ? "Type an amount in numbers, for example 20." : minor < terms.minimumBudgetMinor ? `The smallest budget is ${shortMoney(terms.currency, terms.minimumBudgetMinor)}.`
     : minor > terms.maximumBudgetMinor ? `The biggest budget is ${shortMoney(terms.currency, terms.maximumBudgetMinor)}.` : "";
   return <fieldset className="prm-options"><legend className="sf-sr">{legend}</legend>
     {choices.map(choice => <label key={choice} className="prm-option">
       <input type="radio" name={name} checked={!other && minor === choice} onChange={() => { setOther(false); onChange(moneyInput(choice)); }} />
-      <span><strong>{shortMoney(terms.currency, choice)}</strong><small>Buys {viewsText(choice, terms.baseImpressionMicros, maxMultiple)}</small></span>
+      <span><strong>{shortMoney(terms.currency, choice)}</strong><small>{buys(choice)}</small></span>
     </label>)}
     <label className="prm-option">
       <input type="radio" name={name} checked={other} onChange={() => setOther(true)} />
@@ -123,8 +128,9 @@ export function BudgetChoice({ terms, value, onChange, maxMultiple, legend }: { 
     </label>
     {other && <label className="ct-field prm-amount">Your budget in {terms.currency}
       <input inputMode="decimal" value={value} aria-invalid={Boolean(value && problem)} aria-describedby={name + "-note"} onChange={event => onChange(event.target.value)} />
-      <small id={name + "-note"} className={value && problem ? "ct-error-text" : "ap-hint"}>{value && problem ? problem : minor !== null && !problem ? `Buys ${viewsText(minor, terms.baseImpressionMicros, maxMultiple)}` : `From ${shortMoney(terms.currency, terms.minimumBudgetMinor)}`}</small>
+      <small id={name + "-note"} className={value && problem ? "ct-error-text" : "ap-hint"}>{value && problem ? problem : minor !== null && !problem ? buys(minor) : `From ${shortMoney(terms.currency, terms.minimumBudgetMinor)}`}</small>
     </label>}
+    <p className="prm-note">{NOT_A_PROMISE}</p>
   </fieldset>;
 }
 export function budgetReady(terms: Terms, value: string): number | null {

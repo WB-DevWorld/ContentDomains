@@ -10,6 +10,7 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { postPath, profilePath } from "./mode";
+import { viewsText } from "./promote-plan";
 import { formatMicros, formatMinor, microsInput, parseMicros, typedMinor } from "./promotion-rules";
 
 // Admin > Promotions (M-058): campaign prices and rules, the review queue, suspensions,
@@ -24,9 +25,9 @@ type Settings = {
 type Campaign = {
   id: string; status: string; statusLabel: string; simulated: boolean; payer: { id: string; displayName: string };
   post: { id: string; title: string; creator: { id: string; displayName: string } }; country: string; place: { name: string } | null;
-  beneficiary: { displayName: string; offeringName: string } | null; currency: string; budgetMinor: number; guaranteedImpressions: number;
+  beneficiary: { displayName: string; offeringName: string } | null; currency: string; budgetMinor: number; baseImpressionMicros: number; maxMultiple: number;
   audienceViewers: number | null; audienceMeasured: boolean; endsAt: string | null; settlesAt: string | null; decisionReason: string | null; note: string | null; wooOrderId: number | null;
-  delivery: { impressions: number; clicks: number; enquiries: number; spentMicros: number; reservedMicros: number; availableMicros: number };
+  delivery: { impressions: number; clicks: number; enquiries: number; spentMicros: number; reservedMicros: number; availableMicros: number; bookings: number | null };
   settlement: null | { refundMinor: number | null; refundReason: string | null; refundStatus: string };
   invalidTraffic: Record<string, number>;
 };
@@ -138,7 +139,7 @@ function AdminPromotionsContent() {
         <thead><tr><th scope="col">Campaign</th><th scope="col">Audience</th><th scope="col">Decision</th></tr></thead>
         <tbody>{queue.map(c => <tr key={c.id}>
           <td><Link href={postPath(c.post.id)}><strong>{c.post.title}</strong></Link><small>By {c.post.creator.displayName}{c.payer.id !== c.post.creator.id ? ` · promoted by ${c.payer.displayName}` : ""} · {money(c)}{c.simulated ? " · simulated" : ""}{c.wooOrderId ? ` · WooCommerce ${c.wooOrderId}` : ""}</small>{c.note && <small>{c.note}</small>}</td>
-          <td>{c.place?.name ?? c.country}<small>At least {c.guaranteedImpressions.toLocaleString("en-GB")} impressions{c.audienceMeasured ? ` · ${c.audienceViewers ?? 0} searchers last week` : " · audience not measured"}{c.beneficiary ? ` · enquiries for ${c.beneficiary.displayName}` : ""}</small></td>
+          <td>{c.place?.name ?? c.country}<small>Buys {viewsText(c.budgetMinor, c.baseImpressionMicros, c.maxMultiple)}{c.audienceMeasured ? ` · ${c.audienceViewers ?? 0} searchers last week` : " · audience not measured"}{c.beneficiary ? ` · enquiries for ${c.beneficiary.displayName}` : ""}</small></td>
           <td>{!reviews ? <small>Someone who reviews campaigns decides this.</small> : <div className="ct-admin-plan-form">
             {reason(c, "Reason shown to the member")}
             {c.status === "in_review" && <button className="ct-button" type="button" disabled={busy} onClick={() => void step(c, "approve", "Campaign approved; delivery has started.")}>Approve</button>}
@@ -162,7 +163,7 @@ function AdminPromotionsContent() {
         <tbody>{view.campaigns.map(c => <tr key={c.id}>
           <td><Link href={postPath(c.post.id)}>{c.post.title}</Link><small><Link href={profilePath(c.payer.id)}>{c.payer.displayName}</Link> · {money(c)} · {c.place?.name ?? c.country}</small></td>
           <td><span className="ct-admin-badge">{c.statusLabel}{c.simulated ? " · simulated" : ""}</span>{c.decisionReason && <small>{c.decisionReason}</small>}{c.settlement && <small>Refund {c.settlement.refundMinor === null ? "owed" : formatMinor(c.currency, c.settlement.refundMinor)} · {c.settlement.refundStatus}</small>}</td>
-          <td>{c.delivery.impressions.toLocaleString("en-GB")} / {c.guaranteedImpressions.toLocaleString("en-GB")} impressions<small>{c.delivery.clicks} clicks · {c.delivery.enquiries} enquiries · spent {formatMicros(c.currency, c.delivery.spentMicros)} · reserved {formatMicros(c.currency, c.delivery.reservedMicros)}</small></td>
+          <td>{c.delivery.impressions.toLocaleString("en-GB")} impressions<small>Can buy {viewsText(c.budgetMinor, c.baseImpressionMicros, c.maxMultiple)} · {c.delivery.clicks} clicks · {c.delivery.enquiries} enquiries{c.delivery.bookings != null ? ` · ${c.delivery.bookings} bookings` : ""} · spent {formatMicros(c.currency, c.delivery.spentMicros)} · reserved {formatMicros(c.currency, c.delivery.reservedMicros)}</small></td>
           <td>{Object.keys(c.invalidTraffic).length ? Object.entries(c.invalidTraffic).map(([k, n]) => `${k.replace(/_/g, " ")} ${n}`).join(", ") : "None"}</td>
           <td><div className="ct-admin-plan-form">
             {reviews && c.status === "active" && <>{reason(c, "Reason for suspending")}<button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void step(c, "suspend", "Campaign suspended.")}>Suspend</button></>}
@@ -186,7 +187,7 @@ function AdminPromotionsContent() {
         {NUMBERS.map(([key, label, hint]) => <label className="ct-field" key={key}>{label}<NumberBox value={String(draft[key])} onText={value => setDraft({ ...draft, [key]: value })} />{hint && <small className="ap-hint">{hint}</small>}</label>)}
         {field("fallbackCountry", "Country when unknown", "Used when neither the network edge nor the searched place gives a country; empty for none")}
       </div>
-      {toggle("requireMeasuredAudience", "Refuse campaigns where too few people search (otherwise best effort, with the full refund)")}
+      {toggle("requireMeasuredAudience", "Refuse campaigns for a place where fewer people searched in 7 days than the minimum above")}
       <label className="ct-field">Audience countries (one per line, CODE=Name)<textarea rows={3} value={String(draft.countries)} onChange={event => setDraft({ ...draft, countries: event.target.value })} /></label>
       <div className="ap-save"><button className="ct-button" type="button" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save promotion settings"}</button>
         <small>{view.updated ? `Last changed ${new Date(view.updated.at).toLocaleDateString()}` : "Defaults from migration 0037; the base price is a placeholder"}</small></div>

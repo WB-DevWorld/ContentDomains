@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, errorText } from "./api";
-import { CONTACT_STATUS, CONTACT_TOPICS, MESSAGE_MAX, MESSAGE_MIN, topicForMember } from "./contact-topics";
+import { CONTACT_STATUS, CONTACT_TOPICS, MESSAGE_MAX, MESSAGE_MIN, contactNeeds, topicForMember } from "./contact-topics";
 import { useResource } from "./resource";
 import { useShopShown } from "./use-shop-shown";
 import { useSession } from "./session";
@@ -48,9 +48,11 @@ export default function ContactMatlao() {
   }, []);
   useEffect(() => { if (sent) done.current?.focus(); }, [sent]);
 
+  const needs = contactNeeds({ topic, message, email, signedIn: Boolean(session) });
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
+    if (needs) { document.getElementById("cm-" + needs.field)?.focus(); return; }
     setBusy(true); setIssue("");
     const value = { topic, message, name: session ? undefined : name, email: session ? undefined : email, link: link || undefined };
     const payload = JSON.stringify(value);
@@ -72,7 +74,6 @@ export default function ContactMatlao() {
     finally { setBusy(false); }
   }
 
-  const tooShort = message.trim().length < MESSAGE_MIN;
   return <div className="ct-page ct-narrow cm-page">
     <header className="ct-heading"><div>
       <span className="ct-eyebrow">Help</span>
@@ -90,23 +91,23 @@ export default function ContactMatlao() {
       </div>
     </section> : status === "loading" ? <Loading text="Opening the form…" /> : <form className="cm-form" onSubmit={submit} noValidate={false}>
       <label className="ct-field">What is it about?
-        <select required value={topic} onChange={e => setTopic(e.target.value)}>
+        <select id="cm-topic" required value={topic} onChange={e => setTopic(e.target.value)}>
           <option value="" disabled>Choose a topic</option>
           {CONTACT_TOPICS.map(t => <option key={t.key} value={t.key}>{topicForMember(t.key, shop)}</option>)}
         </select>
       </label>
       {topic === "safety" && <p className="cm-hint" role="note">If someone is in immediate danger, call 112 first.</p>}
       <label className="ct-field">What happened?
-        <textarea required rows={6} minLength={MESSAGE_MIN} maxLength={MESSAGE_MAX} value={message} onChange={e => setMessage(e.target.value)}
-          aria-describedby="cm-message-note" placeholder="What you were doing, what you expected and what happened instead" />
-        <span id="cm-message-note" className="ct-field-note">Never send your password or card number.</span>
+        <textarea id="cm-message" required rows={6} minLength={MESSAGE_MIN} maxLength={MESSAGE_MAX} value={message} onChange={e => setMessage(e.target.value)}
+          aria-describedby="cm-message-note cm-needs" placeholder="What you were doing, what you expected and what happened instead" />
+        <span id="cm-message-note" className="ct-field-note">At least {MESSAGE_MIN} characters. Never send your password or card number.</span>
       </label>
       <label className="ct-field">{shop ? "Link to the post, profile or order (optional)" : "Link to the post or profile (optional)"}
         <input type="text" inputMode="url" value={link} onChange={e => setLink(e.target.value)} placeholder="https://matlao.com/…" autoComplete="off" />
       </label>
       {!session && <>
         <label className="ct-field">Your email
-          <input type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} aria-describedby="cm-email-note" />
+          <input id="cm-email" type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} aria-describedby="cm-email-note" />
           <span id="cm-email-note" className="ct-field-note">We use it only to answer this message. Signed-in members get the answer in Matlao.</span>
         </label>
         <label className="ct-field">Your name (optional)
@@ -115,7 +116,8 @@ export default function ContactMatlao() {
       </>}
       {issue && <p className="cm-issue" role="alert">{issue}</p>}
       <div className="ct-actions">
-        <button className="ct-button" type="submit" disabled={busy || !topic || tooShort || (!session && !email.trim())}>{busy ? "Sending…" : "Send message"}</button>
+        <button className="ct-button" type="submit" disabled={busy} aria-disabled={needs ? true : undefined} aria-describedby={needs ? "cm-needs" : undefined}>{busy ? "Sending…" : "Send message"}</button>
+        {needs && !busy && <span id="cm-needs" className="ct-field-note cm-needs">{needs.text}</span>}
       </div>
       <p className="ct-field-note">Can’t use the form? Email and WhatsApp take longer to answer. Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>, or message us on <a href={WHATSAPP_LINK} target="_blank" rel="noopener noreferrer">WhatsApp {WHATSAPP_NUMBER}<span className="sf-sr"> (opens in a new tab)</span></a> (messages only, no calls; answered 9am to 4pm, Monday to Friday). For privacy requests, see the <Link href="/privacy/">privacy notice</Link>.</p>
     </form>}

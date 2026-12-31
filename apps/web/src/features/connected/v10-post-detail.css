@@ -65,8 +65,7 @@
 .ld-profile-top,
 .ld-post-destinations,
 .ld-profile-actions,
-.ld-album-summary,
-.ld-offer-actions {
+.ld-album-summary {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -130,8 +129,7 @@
   font-weight: 700;
 }
 .ld-post-destinations,
-.ld-profile-actions,
-.ld-offer-actions {
+.ld-profile-actions {
   flex-wrap: wrap;
 }
 .ld-post-destinations {
@@ -294,37 +292,12 @@
   border-radius: 12px;
   padding: 0.5rem 42px 0.5rem 0.7rem;
 }
-.ld-pinned-credit {
-  position: sticky;
-  top: calc(var(--mast-height, 56px) + 6px);
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 10px 13px;
-  border-radius: 12px;
-  background: var(--ld-tint);
-  color: var(--ld-accent);
-  font-size: 0.82rem;
-  font-weight: 710;
-}
-.ld-pinned-credit small {
-  display: block;
-  color: var(--ld-ink);
-  font-size: 0.76rem;
-  line-height: 1.4;
-  font-weight: 540;
-  margin-top: 3px;
-}
+
 .ld-services #original-service,
 .ld-services :is(input, textarea, select, button) {
   scroll-margin-top: calc(var(--mast-height, 56px) + 100px);
 }
-.ma-social-panel .ld-pinned-credit {
-  top: 0;
-}
-.ld-offer,
+
 .ld-services .ml-offer {
   border: 1px solid var(--ld-line);
   border-radius: 15px;
@@ -332,9 +305,7 @@
   background: white;
   min-width: 0;
 }
-.ld-original {
-  border-color: #d7cdd3;
-}
+
 .ld-makerlink {
   width: fit-content;
   font-size: 0.9rem;
@@ -373,12 +344,7 @@
   font-weight: 720;
   margin: 0.16rem 0 0;
 }
-.ld-offer-actions {
-  gap: 8px 16px;
-}
-.ld-offer-actions :is(.ac-inquire, .ac-report):has(form, .ac-report-fields) {
-  flex-basis: 100%;
-}
+
 .ld-services .ac-button {
   padding: 8px 19px;
   border-color: var(--ld-accent);
@@ -451,13 +417,9 @@
     scrollbar-color: #d5cbcd transparent;
     border-radius: 0 0 18px 18px;
   }
-  .ld-panel .ld-pinned-credit {
-    top: 0;
-  }
 }
 @media (max-height: 540px) {
-  .ld-panel,
-  .ld-pinned-credit {
+  .ld-panel {
     position: static;
   }
   .ld-panel .ld-pane {
@@ -546,9 +508,7 @@
   .ld-pane {
     padding: 13px;
   }
-  .ld-offer {
-    padding: 13px;
-  }
+
   .ld-filterhead select {
     font-size: 1rem;
   }
@@ -583,22 +543,13 @@
   border-radius: 12px; background: var(--ld-tint); color: var(--ld-accent);
   font-size: 0.82rem; font-weight: 750; letter-spacing: -0.02em;
 }
-.ld-offer-main { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
-.ld-offer-main > div { min-width: 0; }
-.ld-offer-main img { flex: none; width: 72px; height: 88px; object-fit: cover; border-radius: 10px; background: var(--ld-tint); }
-.ld-offer-kind { display: block; margin-top: 12px; color: var(--ld-muted); font-size: 0.75rem; font-weight: 650; }
-.ld-services .ld-offer-kind + h3 { margin-top: 2px; }
-.ld-offer-text { margin: 4px 0 0; color: var(--ld-ink); font-size: 0.9rem; line-height: 1.5; overflow-wrap: anywhere; }
-.ld-offer-actions { flex-wrap: wrap; }
-.ld-offer .ct-field-note { margin: 0; }
-.ld-offer .ct-reviews, .ld-offer > section { margin-top: 8px; }
 .ac-inquire-sent { margin: 4px 0 0; font-size: 0.88rem; line-height: 1.45; }
 .ac-inquire-sent a { color: var(--ld-accent); font-weight: 650; }
 /* The article opens like v10's "Read the full explanation". */
 .ld-post-notes.ct-article .ct-article-label { display: inline; margin: 0; font-size: 0.82rem; letter-spacing: 0; text-transform: none; color: var(--ld-muted); }
 .ld-post-notes .ct-rich { font-size: 0.95rem; line-height: 1.65; }
 /* Report or block opens under the actions, full width, like v10. */
-.ma-note-actions > .ac-report:has(.ac-report-fields), .ld-offer-actions > .ac-report:has(.ac-report-fields) { flex-basis: 100%; }
+.ma-note-actions > .ac-report:has(.ac-report-fields) { flex-basis: 100%; }
 .ma-discussion .ct-comment-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 12px; font-size: 0.8rem; color: var(--ld-muted, #686b70); }
 .ma-discussion .ct-comment-signin { display: flex; justify-content: center; margin-top: 12px; }
 .ld-pane .ld-services.ct-post-offerings { margin: 0; }

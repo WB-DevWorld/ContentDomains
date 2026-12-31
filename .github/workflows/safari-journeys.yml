@@ -44,6 +44,8 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Install ffmpeg for the worker, and the browser
+        # On 29 December this step hung until the whole job was stopped, and no journey ran.
+        timeout-minutes: 8
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg

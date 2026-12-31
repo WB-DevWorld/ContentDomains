@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, errorText } from "./api";
 import { BillingNameField, useBillingName } from "./BillingName";
 import { AddMoney, BackLink, BudgetChoice, PayRules, PayingNotice, PlaceSearch, PostPicture, budgetReady, usePostPictures, type Mine, type PostOptions, type WalletBrief } from "./promote-shared";
-import { isPaused, isUnpaid, viewsText } from "./promote-plan";
+import { NOT_A_PROMISE, isPaused, isUnpaid, viewsText } from "./promote-plan";
 import { formatMinor } from "./promotion-rules";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -14,7 +14,7 @@ import { viewerScope } from "./social-scope";
 
 // Several posts in several places in one payment (M-108), on its own page (M-148). One
 // promotion is made for each post and place, each with the same budget and checked by staff.
-type BundleQuote = { checkout: { reason: string | null; simulated: boolean }; currency: string; items: { postId: string; country: string; placeId?: string | null; place: { id: string; name: string } | null; problem: string | null }[]; campaigns: number; totalMinor: number; walletMinor: number };
+type BundleQuote = { checkout: { reason: string | null; simulated: boolean }; currency: string; baseImpressionMicros?: number; clickMultiplier?: number; deliveryDays?: number; items: { postId: string; country: string; placeId?: string | null; place: { id: string; name: string } | null; problem: string | null }[]; campaigns: number; totalMinor: number; walletMinor: number; agreed?: { id: string; at: string; digest: string } };
 type Target = { country: string; placeId: string | null; label: string };
 const MAX_POSTS = 10, MAX_PLACES = 5, MAX_ALL = 20, FIRST_POSTS = 8;
 
@@ -84,8 +84,12 @@ function SeveralForm({ mine, wallet, reloadWallet, pictures, csrfToken }: { mine
     working.current = true; setBusy(true); setIssue("");
     // A lost answer is not a failed payment, so never invite a second one.
     try { await fn(); } catch (error) {
-      if (paying && error instanceof ApiError && (error.status === 0 || error.status >= 500)) setUnsure(true);
-      else setIssue(errorText(error));
+      if (paying && error instanceof ApiError && (error.status === 0 || error.status >= 500)) { setUnsure(true); return; }
+      setIssue(errorText(error));
+      // Prices move while a member reads: show what the budget buys now, under the reason, before another try.
+      if (paying && error instanceof ApiError && error.status === 409) {
+        try { setQuote(await api<BundleQuote>("/api/promotions/bundle/quote", { method: "POST", csrfToken, body })); reloadWallet(); } catch { goBack(); }
+      }
     } finally { working.current = false; setBusy(false); }
   }
   const addLink = () => act(async () => {
@@ -99,16 +103,20 @@ function SeveralForm({ mine, wallet, reloadWallet, pictures, csrfToken }: { mine
     setLink("");
   });
   const review = () => act(async () => { setQuote(await api<BundleQuote>("/api/promotions/bundle/quote", { method: "POST", csrfToken, body })); reloadWallet(); });
-  const fromWallet = () => act(async () => {
-    const done = await api<{ campaigns: number; totalMinor: number; currency: string }>("/api/promotions/bundle/wallet", { method: "POST", csrfToken, body });
-    setPaid(`You paid ${formatMinor(done.currency, done.totalMinor)} for ${done.campaigns} promotions.`); setQuote(null); setChosen([]); reloadWallet();
-  }, true);
+  type Bought = { bundleId: string; status: string; campaigns: number; totalMinor: number; currency: string; simulated: boolean; paymentUrl: string | null };
+  // A repeated request answers with the first purchase, perhaps made the other way, so the page goes by what the server says happened.
+  const buy = (method: "wallet" | "checkout") => api<Bought>("/api/promotions/bundle/" + method, { method: "POST", csrfToken, body: { ...body, agreed: quote?.agreed } }).then(made => {
+    const total = formatMinor(made.currency, made.totalMinor);
+    if (made.status === "paid") setPaid(`You paid ${total} for ${made.campaigns} promotions.`);
+    else if (made.status === "awaiting_payment" && (made.simulated || made.paymentUrl)) setPending({ bundleId: made.bundleId, paymentUrl: made.paymentUrl, simulated: made.simulated, total });
+    else { router.push("/promote/results/"); return; }
+    setQuote(null); setChosen([]); reloadWallet();
+  });
+  const fromWallet = () => act(() => buy("wallet"), true);
   const checkout = (before?: () => Promise<void>) => act(async () => {
     // Saving the receipt name comes before any payment, so its failure is a plain one.
     if (before) try { await before(); } catch (error) { throw new Error(errorText(error)); }
-    const started = await api<{ bundleId: string; totalMinor: number; currency: string; simulated: boolean; paymentUrl: string | null }>("/api/promotions/bundle/checkout", { method: "POST", csrfToken, body });
-    setPending({ bundleId: started.bundleId, paymentUrl: started.paymentUrl, simulated: started.simulated, total: formatMinor(started.currency, started.totalMinor) });
-    setQuote(null); setChosen([]);
+    await buy("checkout");
   }, true);
   const askServer = () => act(async () => {
     const known = new Set(mine.campaigns.map(item => item.id));
@@ -117,10 +125,11 @@ function SeveralForm({ mine, wallet, reloadWallet, pictures, csrfToken }: { mine
     // The server may still be finishing the first try.
     if (!made.length) { await new Promise(resolve => setTimeout(resolve, 4000)); made = await look(); }
     const settled = made.filter(item => !isUnpaid(item.status) && item.status !== "cancelled");
-    setUnsure(false); reloadWallet();
-    if (settled.length) { setPaid(`Your payment for ${settled.length} promotions went through.`); setQuote(null); setChosen([]); }
+    reloadWallet();
+    if (settled.length) { setUnsure(false); setPaid(`Your payment for ${settled.length} promotions went through.`); setQuote(null); setChosen([]); }
     else if (made.some(item => isUnpaid(item.status))) router.push("/promote/results/");
-    else setIssue("That payment did not go through. You can try again.");
+    // The same quote stays: if the first request still arrives late, its confirmation makes the next press find it instead of paying twice.
+    else { setUnsure(false); setIssue("That payment did not go through. You can try again."); }
   });
   const simulate = (bundleId: string) => act(async () => {
     await api(`/api/promotions/bundle/${encodeURIComponent(bundleId)}/simulate`, { method: "POST", csrfToken });
@@ -128,7 +137,7 @@ function SeveralForm({ mine, wallet, reloadWallet, pictures, csrfToken }: { mine
   });
   const error = issue && <p className="ct-error-text" role="alert">{issue}</p>;
 
-  if (paid) return <section className="prm-done"><h2 ref={top} tabIndex={-1}>Paid. We’ve got it from here</h2><p>{paid} We check each one, then it runs for {terms.deliveryDays} days.</p><Link className="ct-button" href="/promote/results/">See your promotions</Link></section>;
+  if (paid) return <section className="prm-done"><h2 ref={top} tabIndex={-1}>Paid. We’ve got it from here</h2><p>{paid} We check each one before it runs.</p><Link className="ct-button" href="/promote/results/">See your promotions</Link></section>;
   if (pending) return <section className="prm-done"><h2 ref={top} tabIndex={-1}>One thing left: pay {pending.total}</h2><p>Your promotions are saved. They go to our team once the payment is confirmed.</p>
     {pending.simulated ? <button type="button" className="ct-button" disabled={busy} onClick={() => void simulate(pending.bundleId)}>Simulate payment of {pending.total}</button> : pending.paymentUrl && <a className="ct-button" href={pending.paymentUrl} rel="noopener">Pay {pending.total}</a>}<PayRules />{error}</section>;
   if (quote) {
@@ -143,7 +152,8 @@ function SeveralForm({ mine, wallet, reloadWallet, pictures, csrfToken }: { mine
       <ul className="prm-check-list">{quote.items.map(item => <li key={item.postId + item.country + (item.placeId ?? "")}><strong>{titleOf(item.postId)}</strong><span>{targets.find(t => t.country === item.country && t.placeId === (item.placeId ?? null))?.label ?? item.place?.name ?? item.country}</span>{item.problem && <small className="ct-error-text">{item.problem}</small>}</li>)}</ul>
       {problems.length ? <p className="ct-error-text" role="alert">{problems.length === 1 ? "One of these can’t run." : `${problems.length} of these can’t run.`} Go back and remove the post or place. Nothing is paid until every one can run.</p> : unsure ? <div className="prm-short"><p className="ct-error-text" role="alert">We couldn’t confirm this payment. Check whether it went through before you pay again.</p><button type="button" className="ct-button prm-main" disabled={busy} onClick={() => void askServer()}>{busy ? "Checking…" : "Check now"}</button></div>
       : isPaused(quote.checkout.reason) ? <p className="prm-short" role="status">Promoting is paused right now, so nothing can be paid for.</p> : <>
-        <dl className="prm-summary"><div><dt>{quote.campaigns} {quote.campaigns === 1 ? "promotion" : "promotions"}, {terms.deliveryDays} days each</dt><dd>{total}</dd></div></dl>
+        <dl className="prm-summary"><div><dt>{quote.campaigns} {quote.campaigns === 1 ? "promotion" : "promotions"}, {quote.deliveryDays ?? terms.deliveryDays} days each</dt><dd>{total}</dd></div>{minor !== null && <div><dt>Each budget buys</dt><dd>{viewsText(minor, quote.baseImpressionMicros ?? terms.baseImpressionMicros, quote.clickMultiplier ?? terms.clickMultiplier).replace(/^a/, "A")}</dd></div>}</dl>
+        <p className="prm-note">{NOT_A_PROMISE}</p>
         {useWallet && enough && <><button type="button" className="ct-button prm-main" disabled={busy} onClick={() => void fromWallet()}>{busy ? "Paying…" : `Pay ${total} from wallet`}</button><p className="prm-fine">Your wallet has {formatMinor(quote.currency, balance)}.</p></>}
         {!quote.checkout.reason && (quote.checkout.simulated ? <button type="button" className={"ct-button prm-main" + (useWallet && enough ? " ct-button-soft" : "")} disabled={busy} onClick={() => void checkout()}>Pay {total} (simulated)</button>
           : <CardPay label={`Pay ${total} by card or Mobile Money`} soft={useWallet && enough} busy={busy} pay={checkout} />)}

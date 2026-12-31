@@ -27,7 +27,7 @@ test("a full, in-stock combination is the only one that can be added, with a pla
   assert.equal(choiceReason(attributes, variations, {}), "Choose a length and colour to add this to your bag.");
   assert.equal(choiceReason(attributes, variations, { Length: "20 in" }), "Choose a colour to add this to your bag.");
   assert.equal(choiceReason(attributes, variations, { Length: "20 in", Colour: "27" }), "This combination isn’t sold. Choose another option.");
-  assert.equal(choiceReason(attributes, variations, { Length: "16 in", Colour: "27" }), "This combination is out of stock. Choose another option.");
+  assert.equal(choiceReason(attributes, variations, { Length: "16 in", Colour: "27" }), "This combination is sold out. Choose another option.");
   assert.equal(choiceReason(attributes, variations, { Length: "20 in", Colour: "1B" }), null);
   assert.equal(chosenVariation(attributes, variations, { Length: "20 in", Colour: "1B" })?.id, "woo-40-2");
   assert.equal(chosenVariation([], variations, {}), null);

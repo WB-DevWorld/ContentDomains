@@ -11,6 +11,14 @@ export const CONTACT_TOPICS = [
   { key: "other", label: "Something else" },
 ] as const;
 export const MESSAGE_MIN = 10;
+/** What a message still needs before it can be sent, said beside the button; empty when nothing. */
+export function contactNeeds(value: { topic: string; message: string; email: string; signedIn: boolean }): { field: "topic" | "message" | "email"; text: string } | null {
+  if (!value.topic) return { field: "topic", text: "Choose what your message is about." };
+  const missing = MESSAGE_MIN - value.message.trim().length;
+  if (missing > 0) return { field: "message", text: `Write at least ${MESSAGE_MIN} characters. ${missing} more to go.` };
+  if (!value.signedIn && !value.email.trim()) return { field: "email", text: "Add your email, so that we can answer you." };
+  return null;
+}
 export const MESSAGE_MAX = 4000;
 export const CONTACT_STATUS: Record<string, string> = { open: "Waiting for us", answered: "Answered", closed: "Closed" };
 /** What the topic is called for somebody who has no Shop (M-218). The key stays, so staff sort it the same way. */

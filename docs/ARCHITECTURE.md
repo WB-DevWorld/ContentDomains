@@ -9,7 +9,7 @@ One application, in one repository, with one database. The web app shows pages. 
 ```mermaid
 flowchart TB
   phone([Browser or installed app])
-  subgraph server["One server, one Compose project per environment"]
+  subgraph server["One server on staging; three for matlao.com"]
     web["web<br/>Next.js 16, React 19"]
     api["api<br/>NestJS 12"]
     worker["worker<br/>same code as the API"]
@@ -175,11 +175,11 @@ Exact versions are in [apps/api/package.json](../apps/api/package.json) and [app
 | Version | Yours | Newest green `main`, by itself, every five minutes | One commit the owner approved |
 | Images | None | Built on the server from source | The ones CI published |
 | Money | None | Simulated or test | Off until the owner opens it |
-| Backup | None | Each release and nightly, kept on that server | Every six hours, encrypted, kept elsewhere, restored every night as a test |
+| Backup | None | Each release and nightly, kept on that server | Every hour, encrypted, kept elsewhere, restored every night as a test |
 
 ## Known limits
 
-- One server per environment. If it stops, Matlao stops.
+- No spare server anywhere. Staging has one; matlao.com has three, each with its own work ([own servers](PRODUCTION-SPLIT.md)). If one with pages or the database stops, that Matlao stops.
 - The largest files are hard to change safely, and `features/connected` is one very large folder ([TD-40](retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#code)).
 - "Hair" is still written into some places that should be per subject (TD-30).
 - The shop reads at most 1,000 products from each Medusa store (TD-25).

@@ -19,6 +19,9 @@ import "./v10-social.css";
 import "./v10-account.css";
 import { useFocusReturn } from "./focus-return";
 
+const COMMENT_DELETED = "matlao:comment-deleted";
+/** Deleted on this page. An answer the server gave just before the deletion can still arrive after it. */
+const deletedHere = new Set<string>();
 type CommentNode = { comment: Comment; replies: CommentNode[] };
 
 /** Threads for display: replies sit under the comment they answer (at most three levels). */
@@ -63,7 +66,8 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
     if (draft) { setBody(current => current || draft.body); setReplyTo(current => current ?? draft.replyTo); }
   }, [postId, accountId]);
   const seen = new Set<string>();
-  const comments = orderComments([...(resource.data?.items ?? []), ...extra].filter(item => !seen.has(item.id) && Boolean(seen.add(item.id))));
+  const comments = orderComments([...(resource.data?.items ?? []), ...extra].filter(item => !seen.has(item.id) && Boolean(seen.add(item.id)))
+    .map(item => deletedHere.has(item.id) && item.message !== null ? { ...item, message: null, status: "deleted" } : item));
   const nextCursor = cursor === undefined ? resource.data?.nextCursor : cursor;
   // Loaded pages stay through a refresh of the same post (M-076); another post starts again.
   useEffect(() => { setExtra([]); setCursor(undefined); setPosted(""); }, [postId, linkKey]);
@@ -111,6 +115,17 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
     setExtra(previous => previous.map(item => item.id === id ? { ...item, message: null, status } : item));
     changed();
   }
+  // Confirming who it is before a deletion can read the page again (M-219), so the conversation that is
+  // shown now marks the comment, not the one in which "Remove" was pressed.
+  const gone = useRef(markGone);
+  gone.current = markGone;
+  useEffect(() => {
+    const deleted = (event: Event) => { const id: unknown = (event as CustomEvent<unknown>).detail; if (typeof id === "string") gone.current(id, "deleted"); };
+    window.addEventListener(COMMENT_DELETED, deleted);
+    // One deleted in the moment before this conversation listened.
+    if (deletedHere.size) setExtra(previous => [...previous]);
+    return () => window.removeEventListener(COMMENT_DELETED, deleted);
+  }, []);
   function changed() {
     if (session) window.dispatchEvent(new CustomEvent("matlao:comment", { detail: { scope: viewerScope(session), postId } }));
     resource.reload();
@@ -128,7 +143,7 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
             {session ? <button type="button" onClick={() => { setReplyTo(comment); setPosted(""); editor.current?.focus(); }}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></button>
               : status !== "loading" && <a href={signInPath(here)}>Reply<span className="ma-social-sr"> to {comment.author.displayName}</span></a>}
             {session && comment.author.id !== session.account.id && <ReportMember kind="comment" id={comment.id} linkKey={linkKey} label="Report" title={"Report " + comment.author.displayName + "’s comment"} />}
-            {session && comment.author.id === session.account.id && <DeleteComment commentId={comment.id} onDeleted={() => markGone(comment.id, "deleted")} />}
+            {session && comment.author.id === session.account.id && <DeleteComment commentId={comment.id} />}
             <ModerationPanel compact kind="comment" id={comment.id} onChanged={resource.reload} />
           </div>
         </>}
@@ -230,7 +245,7 @@ export function reportMemberPath(kind: "comment" | "profile", id: string) {
 }
 
 /** The author deletes their own comment; replies keep their place under "Deleted by its author". */
-export function DeleteComment({ commentId, onDeleted }: { commentId: string; onDeleted: () => void }) {
+export function DeleteComment({ commentId }: { commentId: string }) {
   const { session } = useSession();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -239,7 +254,7 @@ export function DeleteComment({ commentId, onDeleted }: { commentId: string; onD
   async function remove() {
     if (!session || busy) return;
     setBusy(true); setIssue("");
-    try { await api("/api/comments/" + encodeURIComponent(commentId), { method: "DELETE", csrfToken: session.csrfToken }); setConfirming(false); onDeleted(); }
+    try { await api("/api/comments/" + encodeURIComponent(commentId), { method: "DELETE", csrfToken: session.csrfToken }); deletedHere.add(commentId); setConfirming(false); window.dispatchEvent(new CustomEvent(COMMENT_DELETED, { detail: commentId })); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }

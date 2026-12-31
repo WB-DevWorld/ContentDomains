@@ -39,7 +39,7 @@ const FIELDS: [string, string, string?][] = [
   ["introFreeNewClients", "First new clients free, per seller", "Owner rule: 50."], ["monthlyFreeNewClients", "Then free new clients each month", "Owner rule: 5."],
   ["newClientRateBps", "Matlao fee, basis points of the first booking", "1000 = 10% (owner rule)."],
   ["newClientTierThresholdMinor", "Lower rate starts above this booking amount", "Owner rule: 1,000 (where the fee reaches 100)."],
-  ["newClientUpperRateBps", "Matlao fee above that amount, basis points", "500 = 5% (owner rule)."],
+  ["newClientUpperRateBps", "Matlao fee above that amount, basis points", "700 = 7% (owner rule)."],
   ["newClientMinimumMinor", "Matlao fee at least"], ["newClientMaximumMinor", "Matlao fee at most", "0 = no cap (owner rule)."],
   ["debtPauseMinor", "Pause a seller's new bookings when they owe Matlao more than"], ["debtPauseDays", "…or have owed anything for more than this many days"],
   ["paystackChargeRoomBps", "When the seller pays Paystack's charge, leave them this share of the fee, basis points", "300 = 3%; the rest of Matlao's fee is owed."],

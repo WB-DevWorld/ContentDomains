@@ -4,17 +4,18 @@ import Link from "next/link";
 import Icon from "@/components/Icon";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { RichView } from "@/features/studio/RichText";
+import RichText, { RichView } from "@/features/studio/RichText";
 import { api, errorText } from "./api";
 import { narrationPlaybackProps } from "./audio-guard";
 import type { Post } from "./contracts";
-import { PublicNarration } from "./NarrationPlayer";
+import { PublicNarration, SpokenWords } from "./NarrationPlayer";
 import "./v10-feed.css";
 import "./v10-post-media.css";
 import "./v10-social.css";
 import { Discussion } from "./Discussion";
 import { PostSafety } from "./Safety";
 import { PostOfferings } from "./Offerings";
+import { OfferLine } from "./OfferLine";
 import { lazyPart } from "./lazy-part";
 import { VISIBILITY_LABEL } from "./visibility";
 import { WhenNear } from "./WhenNear";
@@ -63,7 +64,7 @@ function detailHeading(post: Post) {
 }
 
 /** Comments and Services side by side with the post on wide screens, after v10. */
-function PostPanel({ post, linkKey }: { post: Post; linkKey?: string }) {
+function PostPanel({ post, linkKey, onChanged }: { post: Post; linkKey?: string; /** What the post shows has changed. */ onChanged: () => void }) {
   const [tab, setTab] = useState<PostTab>("comments");
   const [serviceCount, setServiceCount] = useState<number | null>(null);
   const panel = useRef<HTMLElement>(null);
@@ -96,7 +97,7 @@ function PostPanel({ post, linkKey }: { post: Post; linkKey?: string }) {
     </div>
     <div className="ld-pane" id="ld-pane-comments" role="tabpanel" tabIndex={0} aria-labelledby="ld-tab-comments" hidden={tab !== "comments"}><Discussion postId={post.id} linkKey={linkKey} authorId={post.author.id} /></div>
     <div className="ld-pane" id="ld-pane-services" role="tabpanel" tabIndex={0} aria-labelledby="ld-tab-services" hidden={tab !== "services"}>
-      <PostOfferings post={post} linkKey={linkKey} onCount={setServiceCount} />
+      <PostOfferings post={post} linkKey={linkKey} shown={tab === "services"} onCount={setServiceCount} onChanged={onChanged} />
     </div>
   </section>;
 }
@@ -196,6 +197,14 @@ export default function ConnectedPost({ postId }: { postId?: string }) {
     const timer = setInterval(() => { if (!document.hidden) result.reload(); }, 10000);
     return () => clearInterval(timer);
   }, [post?.status, result.reload]);
+  // The words of a voice note usually follow within a minute or two; they then appear without a refresh.
+  const wordsComing = post?.status === "published" && post.narration?.transcriptPending === true;
+  useEffect(() => {
+    if (!wordsComing) return;
+    let asked = 0;
+    const timer = setInterval(() => { if (document.hidden) return; if (++asked > 10) clearInterval(timer); else result.reload(); }, 30000);
+    return () => clearInterval(timer);
+  }, [wordsComing, result.reload]);
   async function copy() {
     if (!post || post.status !== "published") return;
     const selected = photo;
@@ -223,15 +232,18 @@ export default function ConnectedPost({ postId }: { postId?: string }) {
             {post.status === "published" && !owner && <FollowControl accountId={post.author.id} name={post.author.displayName} following={Boolean(post.authorFollowed)} />}
           </header>
           <PostMedia items={post.media} authorName={post.author.displayName} caption={post.caption} index={photo} onIndex={setPhoto} />
-          <PublicNarration post={post} />
+          <PublicNarration post={post} words="below" />
           <div className="ld-post-body">
             {owner && post.status === "published" && <JustPublished postId={post.id} />}
             {post.status === "published" && <PostActions post={post} photoIndex={photo} linkKey={key ?? undefined} more={!owner && <PostSafety compact postId={post.id} linkKey={key ?? undefined} author={post.author} title={detailHeading(post).title} />} />}
-            <AskForLook post={post} linkKey={key ?? undefined} />
+            {/* With the author’s own service attached, its line below leads to booking and asking (M-220). */}
+            {post.ownOfferingKind !== "service" && <AskForLook post={post} linkKey={key ?? undefined} />}
             <h1 id="ld-post-title" className="ld-title">{detailHeading(post).title}</h1>
             {detailHeading(post).rest && <p className="ld-caption ct-preserve-text">{detailHeading(post).rest}</p>}
+            <SpokenWords key={post.id} post={post} />
             {Boolean(post.hashtags?.length) && <p className="ld-tags">{post.hashtags!.map(tag => <Link key={tag} href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>)}</p>}
             {post.stylingCredit && <p className="ld-credit">Credit · <strong>{post.stylingCredit}</strong></p>}
+            {post.attached && post.status === "published" && <OfferLine post={post} offering={post.attached} photoIndex={photo} linkKey={key ?? undefined} />}
             {post.collection && <div className="ld-post-destinations"><Link href={collectionPath(post.collection.id)} className="ld-collection-link"><Icon name="collection" size={16} />{post.collection.name}</Link></div>}
             {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
             {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
@@ -260,7 +272,7 @@ export default function ConnectedPost({ postId }: { postId?: string }) {
             {staff && !owner && <StaffArticlePanel postId={post.id} onChanged={result.reload} />}
           </div>
         </article>
-        {post.status === "published" && <PostPanel post={post} linkKey={key ?? undefined} />}
+        {post.status === "published" && <PostPanel post={post} linkKey={key ?? undefined} onChanged={result.reload} />}
       </div>
       {/* M-075: after comments and services, a platform suggestion only when products fit this post. */}
       {post.status === "published" && <WhenNear><PostShopSuggestions post={post} /></WhenNear>}
@@ -349,8 +361,8 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
       {editable && !post.articleApprovedAt && <p className="ct-field-note">Until you approve or edit it, the AI writer may improve this article and its search keywords.</p>}
       {!editing && issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
     </> : <form className="ct-article-editor" onSubmit={event => { event.preventDefault(); void save(); }}>
-      <label htmlFor="article-text" className="ct-field-note">Plain text, at least 300 words, from what you said and know. Do not add facts you are unsure of.</label>
-      <textarea id="article-text" value={text} onChange={event => setText(event.target.value)} maxLength={50000} />
+      <p className="ct-field-note">At least 300 words, from what you said and know. Do not add facts you are unsure of.</p>
+      <RichText label="Article" value={text} onChange={setText} maxLength={50000} rows={14} />
       <p className="ct-field-note" role="status">{words} {words === 1 ? "word" : "words"}{words < 300 ? ", " + (300 - words) + " more needed" : ""}</p>
       {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
       <div className="ct-actions"><button className="ct-button" type="submit" disabled={busy || words < 300}>{busy ? "Saving…" : "Save article"}</button><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => { setEditing(false); setIssue(""); }}>Cancel</button></div>

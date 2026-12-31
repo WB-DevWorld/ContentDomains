@@ -7,6 +7,7 @@ import type { BookingPage } from "./bookings-shared";
 import type { Offering, Post, PublicProfile } from "./contracts";
 import { makerPagePath, nextFreeTime } from "./maker-link";
 import { postPath, safeMediaUrl } from "./mode";
+import { offersLabel } from "./offer-words";
 import { useInvites } from "./InviteFriends";
 import { withReferral } from "./referral";
 import { ReviewSummary, type ReviewTotals } from "./Reviews";
@@ -16,14 +17,13 @@ import "./maker-page.css";
 // What a profile adds for someone who offers services or products (M-202): the page a stylist
 // sends to clients. Looks, prices, free times and reviews on the address the profile already has.
 
-/** Under the name: the three things a client asks first, and one button to the prices. */
-export function MakerSummary({ reviews, booking }: { reviews: ReviewTotals | null; booking: BookingPage | null }) {
+/** Under the name: the three things a client asks first, and one button to what they offer. */
+export function MakerSummary({ reviews, booking, offered }: { reviews: ReviewTotals | null; booking: BookingPage | null; offered: Offering[] }) {
   const next = nextFreeTime(booking);
-  const bookable = Object.keys(booking?.services ?? {}).length > 0;
   return <div className="mp-summary">
     {Boolean(reviews?.count) && <a className="mp-fact" href="#reviews"><ReviewSummary summary={reviews!} /></a>}
     {next && <p className="mp-fact">Next free time: <strong>{slotText(next, booking!.timeZone)}</strong></p>}
-    <a className="ct-button" href="#products">{bookable ? "See prices and book" : "See prices"}</a>
+    <a className="ct-button" href="#products">{offersLabel(offered)}</a>
   </div>;
 }
 
@@ -51,12 +51,12 @@ export function MakerLooks({ posts }: { posts: Post[] }) {
   </section>;
 }
 
-/** The next free times of one service, each a link that opens the booking with that time filled in. */
+/** The next three free times of one service, each a link that opens the booking with that time filled in. */
 export function FreeTimes({ offering, times, timeZone, href }: { offering: Offering; times: string[]; timeZone: string; href: (at: string) => string }) {
   if (!times.length) return null;
   return <div className="mp-times" role="group" aria-label={"Next free times for " + offering.name}>
     <span className="mp-times-label">Next free times</span>
-    <ul>{times.map(at => <li key={at}><Link href={href(at)}>{slotText(at, timeZone)}</Link></li>)}</ul>
+    <ul>{times.slice(0, 3).map(at => <li key={at}><Link href={href(at)}>{slotText(at, timeZone)}</Link></li>)}</ul>
   </div>;
 }
 
