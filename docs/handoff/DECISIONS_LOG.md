@@ -3168,3 +3168,7 @@ The agent chose, and the owner may change:
 - **When staff join two places** in Admin › Places, sponsorships move too and every name of the place that goes becomes a search word of the one that stays.
 - **An address or filter with an old spelling or an old place id** shows the same results as the new one, and a post form or draft that was open meanwhile still saves.
 - **Not changed:** sponsor bands still compare the area in an address with the place's present name only; the area words kept with old advertising measurements, which are history, and places that members asked for and staff have not decided on.
+
+### M-226 addendum · 31 December 2026 · Sponsoring a page
+
+Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsorship doesn't change rankings, that an empty name uses the account's name, the booked days as dates beside the price, and every day that is already taken. Prices and rules did not change.

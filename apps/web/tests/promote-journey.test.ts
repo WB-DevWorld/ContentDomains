@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { NOT_A_PROMISE, PROGRESS_MS, boughtTogether, budgetChoices, isLive, isPaused, isUnpaid, moneyInput, parseProgress, promoteHref, promoteStep, shortMoney, viewRange, viewsText } from "../src/features/connected/promote-plan.ts";
+import { NOT_A_PROMISE, PROGRESS_MS, boughtTogether, budgetChoices, daysText, isLive, isPaused, isUnpaid, moneyInput, parseProgress, promoteHref, promoteStep, shortMoney, viewRange, viewsText } from "../src/features/connected/promote-plan.ts";
 
 const POST = "00000000-0000-4000-8000-000000000001", OWNER = "00000000-0000-4000-8000-0000000000aa", NOW = 1_800_000_000_000;
 const choices = { postId: POST, country: "GH", place: null, budget: "15", countFor: null, interests: [], dayparts: [], placements: ["search", "feed"], weekly: 7 };
@@ -39,6 +39,10 @@ test("the same range, from the prices alone, stands at the budget and the paymen
   for (const file of ["promote-shared.tsx", "PromoteFlow.tsx", "PromoteSeveral.tsx"]) assert.match(read(file), /className="prm-note">\{NOT_A_PROMISE\}/, file);
   // No number worked out from visits comes back beside it.
   for (const file of ["promote-shared.tsx", "PromoteFlow.tsx", "PromoteSeveral.tsx", "promote-plan.ts"]) assert.doesNotMatch(read(file), /forecastImpressions|ReachSummary|visitorsPerDay|Likely in/, file);
+});
+
+test("booked days read as dates, with gaps kept", () => {
+  assert.equal(daysText(["2027-01-01", "2027-01-02", "2027-01-03", "2027-01-08"]), "Fri 1 Jan 2027 to Sun 3 Jan 2027, Fri 8 Jan 2027");
 });
 
 test("a pause closes every way to pay, and the wallet message does not (M-142)", () => {

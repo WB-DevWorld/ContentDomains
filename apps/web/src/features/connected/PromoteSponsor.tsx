@@ -21,9 +21,9 @@ function Sponsor() {
   if (!mine.data || !reads.catalogue.data || !session) return <div className="ct-page"><Loading text="Opening the pages you can sponsor…" /></div>;
   return <div className="ct-page prm-page prm-narrow">
     <BackLink href="/promote/">Promote</BackLink>
-    <header className="prm-head"><h1>Sponsor a page</h1><p>Show “Presented by” and your name at the top of a page for the days you choose. It never changes the order of a list. <Link href="/help/rankings/">Why</Link></p></header>
+    <header className="prm-head"><h1>Sponsor a page</h1><p>Show “Presented by” and your name at the top of a page for the days you choose. It never changes the order of a list. <Link href="/help/rankings/">Why sponsorship doesn’t change rankings</Link></p></header>
     {!mine.data.canBuy ? <p className="ct-muted">{mine.data.buyReason}</p> : !reads.catalogue.data.enabled ? <p className="ct-muted">Sponsoring a page isn’t open right now.</p>
-      : <SponsorSpots csrfToken={session.csrfToken} reads={reads} posts={mine.data.posts} walletMinor={wallet.data?.payPromotions ? wallet.data.balanceMinor : null} done={wallet.reload} />}
+      : <SponsorSpots csrfToken={session.csrfToken} accountName={session.account.displayName} reads={reads} posts={mine.data.posts} walletMinor={wallet.data?.payPromotions ? wallet.data.balanceMinor : null} done={wallet.reload} />}
     <SponsoredPages csrfToken={session.csrfToken} mine={reads.mine} done={wallet.reload} />
   </div>;
 }

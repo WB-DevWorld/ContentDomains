@@ -40,6 +40,20 @@ export const NOT_A_PROMISE = "This is what your budget can buy, not a promise. I
 /** Only this answer closes every way to pay. The others just name the way that is open (M-142). */
 export const isPaused = (checkoutReason: string | null) => /promotions are paused/i.test(checkoutReason ?? "");
 
+// ---------- Booked days ----------
+
+/** 2027-01-02 as "Sat 2 Jan 2027". */
+export const dayText = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(iso + "T00:00:00Z")).replace(",", "");
+/** Booked days as runs: "Fri 1 Jan 2027 to Sun 3 Jan 2027, Fri 8 Jan 2027". */
+export function daysText(days: string[]): string {
+  const runs: [string, string][] = [];
+  for (const day of [...days].sort()) {
+    const last = runs.at(-1);
+    if (last && Date.parse(day) - Date.parse(last[1]) === 86_400_000) last[1] = day; else runs.push([day, day]);
+  }
+  return runs.map(([from, to]) => from === to ? dayText(from) : `${dayText(from)} to ${dayText(to)}`).join(", ");
+}
+
 /** What a member reads for each stage of a promotion. */
 export const STATUS_WORD: Record<string, string> = {
   draft: "Not paid yet", awaiting_payment: "Waiting for payment", in_review: "Being checked", active: "Running", ended: "Finished", settled: "Finished",

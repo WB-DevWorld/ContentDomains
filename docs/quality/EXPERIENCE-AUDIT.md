@@ -277,6 +277,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-307 | Activity, notices | Clarity, journey | Enquiries a member sent and received looked the same, nothing said which were new, and a notice opened the list instead of the conversation. On a phone the conversation stood below the whole list. | S2 | Fixed in source 31 Dec: All, Received and Sent; “Received from” or “Sent to” on each row, a dot for new, and notices open their conversation. A reply's notice from before this change still opens the list. Found by staff on staging. |
 | EA-308 | Follow buttons, People | Clarity | “This Free account can receive new follows after it follows 20 eligible accounts” did not say what to do, and accounts curated by Matlao were held to the same rule. | S2 | Fixed in source 31 Dec (M-225). Found by staff on staging. |
 | EA-290 | Places, search, Studio | Consistency | One neighbourhood was three places with three spellings, so its posts and services were spread and a search in one spelling missed the rest. | S2 | Fixed in source 31 Dec (M-223). |
+| EA-319 | Sponsor a page | Clarity | The rankings link read only “Why”, nothing said what an empty name does, and booked and taken days were codes like 2027-01-02, one taken day at a time. | S3 | Fixed in source 31 Dec: full link text, a hint, dates beside the price and every taken day named. |
 
 ## Design decisions recorded here
 

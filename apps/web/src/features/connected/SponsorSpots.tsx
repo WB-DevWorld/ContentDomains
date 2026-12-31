@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ApiError, api, errorText } from "./api";
 import { useResource } from "./resource";
+import { dayText, daysText } from "./promote-plan";
 import { formatMinor } from "./promotion-rules";
 import "./v10-promote.css";
 
@@ -19,6 +20,9 @@ const DAYPARTS: { label: string; hours: number[] }[] = [
 ];
 export type Targeting = { interests: string[]; dayparts: string[] };
 export const hoursOf = (dayparts: string[]) => DAYPARTS.filter(part => dayparts.includes(part.label)).flatMap(part => part.hours).sort((a, b) => a - b);
+
+/** The parts of the day that a promotion's saved hours cover. */
+export const daypartsOf = (hours: number[]) => DAYPARTS.filter(part => part.hours.every(hour => hours.includes(hour))).map(part => part.label);
 
 export type Reach = {
   basis: "measured" | "none"; measuredDays: number; visitorsPerDay: number; signedOutPercent: number; viewsPerDay: number; matchedViewsPerDay: number; interestMatchPercent: number;
@@ -77,7 +81,7 @@ export function useSponsorSpotsData(scope: string | null) {
 }
 
 /** "Sponsor a page": book a Presented-by band for chosen days, paid from the wallet before review. */
-export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { csrfToken: string; reads: ReturnType<typeof useSponsorSpotsData>; posts: { id: string; title: string }[]; walletMinor: number | null; done: () => void }) {
+export function SponsorSpots({ csrfToken, accountName, reads, posts, walletMinor, done }: { csrfToken: string; accountName: string; reads: ReturnType<typeof useSponsorSpotsData>; posts: { id: string; title: string }[]; walletMinor: number | null; done: () => void }) {
   const { catalogue, mine } = reads;
   const [spotKey, setSpotKey] = useState("");
   const [start, setStart] = useState(isoDay(1));
@@ -107,7 +111,7 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
   const body = {
     spotKey: spot.key, start, end, weekdays, mode: pricing === "best_effort" ? "co" : mode, sharePercent: Number(share), pricing, bidPerThousand: bid, budget, country,
     tab: spot.page === "rankings" ? tab : "everyone", interests: targeting.interests, hours: hoursOf(targeting.dayparts),
-    frequencyCap: cap ? Number(cap) : undefined, sponsorName: sponsorName || undefined, headline, linkPostId: linkPostId || null,
+    frequencyCap: cap ? Number(cap) : undefined, sponsorName: sponsorName.trim() || undefined, headline, linkPostId: linkPostId || null,
   };
   async function act(fn: () => Promise<void>, message = "") {
     setBusy(true); setIssue(""); setNotice("");
@@ -141,6 +145,7 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
     if (found) { setQuote(null); setNotice(booked); } else setIssue("That payment did not go through. You can try again.");
   });
   const shown = quote?.days.slice(0, 7) ?? [];
+  const taken = quote?.days.filter(line => line.problem) ?? [];
   const changed = [weekdays.length > 0, pricing !== "guaranteed", mode !== "co", tab !== "everyone", targeting.interests.length > 0, targeting.dayparts.length > 0, Boolean(cap), country !== "GH"].filter(Boolean).length;
   return <div className="prm-sponsor">
     {/* Nothing may change while a payment is on its way or unconfirmed: the price belongs to these exact choices. */}
@@ -150,7 +155,7 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
       <label className="ct-field">First day<input type="date" value={start} min={isoDay(0)} onChange={event => setStart(event.target.value)} /></label>
       <label className="ct-field">Last day<input type="date" value={end} min={start} onChange={event => setEnd(event.target.value)} /></label>
     </div>
-    <label className="ct-field">Name to show<input maxLength={60} value={sponsorName} placeholder="Your account name" onChange={event => setSponsorName(event.target.value)} /></label>
+    <label className="ct-field">Name to show<input maxLength={60} value={sponsorName} onChange={event => setSponsorName(event.target.value)} /><small className="ap-hint">Leave empty to use your account name.</small></label>
     <label className="ct-field">When people tap it, open<select value={linkPostId} onChange={event => setLinkPostId(event.target.value)}><option value="">Your profile</option>{posts.map(post => <option key={post.id} value={post.id}>{post.title}</option>)}</select></label>
     <details className="prm-details"><summary>More options{changed ? ` (${changed} changed)` : ""}</summary>
       <label className="ct-field">Line under your name<input maxLength={90} value={headline} onChange={event => setHeadline(event.target.value)} /></label>
@@ -179,6 +184,8 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
     {quote && <div className="pr-review" aria-live="polite">
       <h2>{quote.spot.label}, {quote.days.length} {quote.days.length === 1 ? "day" : "days"}</h2>
       <dl className="prm-summary">
+        <div><dt>Days you book</dt><dd>{daysText(quote.days.map(line => line.day))}</dd></div>
+        <div><dt>Name shown</dt><dd>{sponsorName.trim() || accountName}</dd></div>
         <div><dt>Price, paid now</dt><dd>{formatMinor(quote.currency, quote.priceMinor)}</dd></div>
         <div><dt>{pricing === "guaranteed" ? "Views reserved for you" : "Views it can buy, about"}</dt><dd>{quote.forecastViews.toLocaleString("en-GB")}</dd></div>
       </dl>
@@ -186,14 +193,15 @@ export function SponsorSpots({ csrfToken, reads, posts, walletMinor, done }: { c
         <ReachSummary reach={quote.reach} perDayLabel="sponsor views a day expected for this booking" />
         <div className="ct-table-scroll"><table className="pr-table">
           <thead><tr><th scope="col">Day</th><th scope="col">Views</th><th scope="col">Per 1,000</th><th scope="col">Sold</th><th scope="col">Note</th></tr></thead>
-          <tbody>{shown.map(line => <tr key={line.day}><td>{line.day}</td><td>{line.forecastViews.toLocaleString("en-GB")}</td><td>{formatMinor(quote.currency, Math.ceil(line.rateMicros * 1000 / 10_000))}</td><td>{line.soldPercent}%</td><td>{line.problem ? <span className="ct-error-text">{line.problem}</span> : line.season ?? ""}</td></tr>)}</tbody>
+          <tbody>{shown.map(line => <tr key={line.day}><td>{dayText(line.day)}</td><td>{line.forecastViews.toLocaleString("en-GB")}</td><td>{formatMinor(quote.currency, Math.ceil(line.rateMicros * 1000 / 10_000))}</td><td>{line.soldPercent}%</td><td>{line.problem ? <span className="ct-error-text">{line.problem}</span> : line.season ?? ""}</td></tr>)}</tbody>
         </table></div>
         {quote.days.length > shown.length && <p className="ct-muted">And {quote.days.length - shown.length} more days.</p>}
       </details>
       {pricing === "guaranteed" && <p className="mb-fine">If you get fewer views than reserved, we run it longer at no cost. We check every sponsor first; if we say no, the full amount goes back to your wallet. Payments are not refunded as cash.</p>}
       {pricing === "best_effort" && <p className="mb-fine">We check every sponsor first; if we say no, the full amount goes back to your wallet. What your bid doesn’t use by the last day goes back to your wallet too. Payments are not refunded as cash.</p>}
       {unsure ? <div className="prm-short"><p className="ct-error-text" role="alert">We couldn’t confirm this payment. Check whether it went through before you pay again.</p><button type="button" className="ct-button prm-main" disabled={busy} onClick={() => void askServer()}>{busy ? "Checking…" : "Check now"}</button></div>
-        : quote.problems.length ? <p className="ct-error-text" role="alert">{quote.problems[0]} Change the dates or the options above.</p>
+        : taken.length ? <div className="prm-short" role="alert"><p className="ct-error-text">{taken.length === 1 ? "One of these days can’t be booked" : `${taken.length} of these days can’t be booked`}. Change the dates or the options above.</p>
+          <ul className="prm-rules">{taken.map(line => <li key={line.day}>{dayText(line.day)}: {line.problem}</li>)}</ul></div>
         : quote.checkout.reason ? <p className="ct-muted">{quote.checkout.reason}</p>
         : <div className="pr-wallet">
           <button type="button" className="ct-button" disabled={busy || (walletMinor !== null && walletMinor < quote.priceMinor)} onClick={() => void book()}>{busy ? "Paying…" : `Book and pay ${formatMinor(quote.currency, quote.priceMinor)} from wallet${quote.checkout.simulated ? " (simulated)" : ""}`}</button>
@@ -222,7 +230,7 @@ export function SponsoredPages({ csrfToken, mine, done }: { csrfToken: string; m
       <h2>Pages you sponsor</h2>
       <ul className="pr-sponsorships">{mine.data.sponsorships.map(item => <li key={item.id} className="mb-model">
         <strong>{item.spot.label} · {item.statusLabel}{item.simulated ? " (simulated)" : ""}</strong>
-        <p>{item.firstDay === item.lastDay ? item.firstDay : `${item.firstDay} to ${item.lastDay}`} ({item.days.length} {item.days.length === 1 ? "day" : "days"}) · {MODES[item.mode] ?? item.mode}{item.pricing === "best_effort" ? " · bid" : ""} · {formatMinor(item.currency, item.priceMinor)}</p>
+        <p>{daysText(item.days)} ({item.days.length} {item.days.length === 1 ? "day" : "days"}) · {MODES[item.mode] ?? item.mode}{item.pricing === "best_effort" ? " · bid" : ""} · {formatMinor(item.currency, item.priceMinor)}</p>
         <p>{item.delivery.views.toLocaleString("en-GB")} of {item.forecastViews.toLocaleString("en-GB")} views · {item.delivery.people.toLocaleString("en-GB")} people · {item.delivery.clicks.toLocaleString("en-GB")} clicks{item.extensionsUsed ? ` · extended ${item.extensionsUsed}×` : ""}{item.creditedMinor ? ` · ${formatMinor(item.currency, item.creditedMinor)} back to wallet` : ""}</p>
         {item.decisionReason && <p className="ct-muted">Staff: {item.decisionReason}</p>}
         {item.status === "in_review" && <button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void cancel(item.id)}>Cancel and refund to wallet</button>}
