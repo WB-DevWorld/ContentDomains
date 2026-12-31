@@ -243,7 +243,8 @@ body.ct-app {
 .ct-offering-card > img { width: 125px; height: 150px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
 .ct-offering-copy { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .ct-offering-copy > h3 { font-size: 1.08rem; margin: 9px 0; }
-.ct-offering-copy > p { font-size: .86rem; line-height: 1.7; }
+.ct-offering-copy > :is(p, .ct-long-text) { font-size: .86rem; line-height: 1.7; }
+.ct-offering-copy > .ct-long-text { margin: 1em 0; }
 .ct-offering-provider { color: var(--muted); font-size: 0.75rem !important; }
 .ct-post-offerings { margin: 28px 0; }
 .ct-post-offerings > h2 { font-size: 1.2rem; font-weight: 650; }

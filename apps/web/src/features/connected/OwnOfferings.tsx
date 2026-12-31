@@ -10,6 +10,7 @@ import { lazyPart } from "./lazy-part";
 import { offeringTerms } from "./offering-terms";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
+import { LongText } from "./LongText";
 import { Empty, Loading, Problem } from "./Shell";
 import { ArchiveControl, OfferingReviews } from "./Reviews";
 import { OfferingPhotos } from "./OfferingPhotos";
@@ -162,7 +163,7 @@ function OfferingForm({ onSaved, onKept, existing: given, onCancel }: { onSaved(
 function OfferingCard({ offering, postId }: { offering: Offering; postId?: string }) {
   const image = offering.media.find(item => item.kind === "image");
   const source = safeMediaUrl(image?.url);
-  return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><OfferingFacts offering={offering} /><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><p className="ct-preserve-text">{offering.description}</p>{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<OfferingReviews offeringId={offering.id} sellerId={offering.accountId} /><ModerationPanel kind="offering" id={offering.id} /></div></article>;
+  return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><OfferingFacts offering={offering} /><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><LongText text={offering.description} about={offering.name} />{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<OfferingReviews offeringId={offering.id} sellerId={offering.accountId} /><ModerationPanel kind="offering" id={offering.id} /></div></article>;
 }
 
 /** On the author's own post: choose what it shows, their own product or service or somebody else's they recommend (M-220). */

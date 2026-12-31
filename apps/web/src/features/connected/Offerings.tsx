@@ -26,6 +26,7 @@ import { OfferLine } from "./OfferLine";
 import { calm, callName, firstWords, initialsOf, offerPlaces, offersLabel, summaryOf } from "./offer-words";
 import { PostFrame } from "./PostMedia";
 import { bookPath, nextFreeTime } from "./maker-link";
+import { LongText } from "./LongText";
 import { FreeTimes, OtherClock } from "./maker-page";
 import "./v10-post-detail.css";
 
@@ -176,7 +177,7 @@ function Story({ offering, postId, attachment, author, returnTo, linkKey, hideOw
         {added && <span>{mine ? "You" : offering.owner.displayName} added this to {author.displayName}’s post. The photos there may not be {mine ? "your" : "their"} work.</span>}
         {postHref && <Link href={postHref}>{recommended ? "View their post" : "View the post"}</Link>}
       </p>}
-      {offering.description && <p className="ct-offer-said ct-preserve-text">{calm(offering.description, names)}</p>}
+      {offering.description && <LongText className="ct-offer-said" text={calm(offering.description, names)} about={calm(offering.name, names)} />}
       {booking && !mine && <FreeTimes offering={offering} times={booking.times[offering.id] ?? []} timeZone={booking.timeZone} href={at => bookPath(offering, { linkKey: cameBy, at })} />}
       {video && <PostFrame item={video} label={"Video of " + calm(offering.name, names)} lazy />}
       <OfferingReviews offeringId={offering.id} sellerId={offering.accountId} summary={offering.reviews} preview={inSheet} />

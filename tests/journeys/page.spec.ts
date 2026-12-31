@@ -48,3 +48,24 @@ test('a maker copies the link to their page, and a client books a free time from
   expect(await times.getByRole('link').first().getAttribute('href')).not.toBe(booking);
   await expect.poll(async () => (await db.query("SELECT 1 FROM analytics_events WHERE name='profile_shared' AND account_id=$1", [maker.accountId])).rows.length).toBe(1);
 });
+
+// Found in staff testing: a very long description filled the profile.
+test('a long description stays short until it is opened, and the keyboard keeps its place', async ({ open, maker }) => {
+  await db.query('UPDATE content_offerings SET description=$2 WHERE id=$1', [maker.serviceId, 'Braids of every kind.\n\n' + 'Small, neat and light. '.repeat(500) + 'The very end.']);
+  const page = await open(unique('Abena Client'), '/profile/?id=' + maker.accountId);
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const words = page.getByText('Braids of every kind.');
+    const more = page.getByRole('button', { name: /^Read more about/ });
+    await more.focus();
+    expect((await words.boundingBox())!.height).toBeLessThan(140);
+    await page.keyboard.press('Enter');
+    const less = page.getByRole('button', { name: /^Show less about/ });
+    await expect(less).toBeFocused();
+    await expect(less).toHaveAttribute('aria-expanded', 'true');
+    expect((await words.boundingBox())!.height).toBeGreaterThan(1000);
+    await page.keyboard.press('Enter');
+    await expect(more).toBeFocused();
+    await expect(more).toBeInViewport();
+  }
+});

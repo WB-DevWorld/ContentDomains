@@ -83,6 +83,9 @@ html:has(.ct-offer-sheet[open]) { overflow: hidden; }
 .ct-offer-takeoff > :is(button, .ac-chips) { min-height: var(--target-min); }
 .ct-offer-takeoff p { margin: 0 0 var(--space-2); font-size: var(--text-md); }
 .ct-offer-said { font-size: var(--text-base); line-height: 1.55; overflow-wrap: anywhere; }
+.ct-long-text > p { margin: 0; scroll-margin-top: calc(var(--mast-height, 56px) + var(--space-3)); }
+.ct-long-text > .is-short { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; }
+.ct-long-text > .ct-text-button { padding-block: var(--space-3); }
 .ct-offer-told > video { width: 100%; max-height: 60dvh; border-radius: var(--radius-lg); background: var(--color-text-primary); }
 .ct-offer-told .mp-times { margin: 0; }
 .ct-review-quote { margin: 0 0 var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--color-bg-subtle); }

@@ -23,3 +23,13 @@ test("a decided review item says what happened and takes focus to that line (M-0
   assert.match(queue, /role="status" ref=\{receiptLine\} tabIndex=\{-1\}/);
   assert.equal((queue.match(/onChanged=\{\(\) => decided\(/g) ?? []).length, 3);
 });
+
+test("a long description is cut to four lines, and its one button opens and closes it without losing the keyboard", () => {
+  const long = source("LongText.tsx");
+  assert.match(source("offer.css"), /\.is-short \{[^}]*-webkit-line-clamp: 4/);
+  assert.match(long, /ct-preserve-text/, "line breaks are kept");
+  assert.match(long, /\(long \|\| open\) && <button type="button"[^>]*aria-expanded=\{open\} aria-controls=\{id\}/);
+  assert.equal((long.match(/<button/g) ?? []).length, 1);
+  assert.match(source("Offerings.tsx"), /<LongText className="ct-offer-said"/);
+  assert.match(source("OwnOfferings.tsx"), /<LongText text=\{offering\.description\}/);
+});
