@@ -7,11 +7,12 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { ContentService } from './content.service.js';
 import type { ActingAccount } from './content.service.js';
-import { ContentValidationError, encodeCursor, FOLLOW_GRACE_HOURS, INCOMING_FOLLOW_MESSAGE, INCOMING_FOLLOW_MINIMUM, OTHER_AREAS_ONLY, attachInput, objectInput, parseCursor, parseLimit, textInput, uuidInput } from './content.policy.js';
+import { ContentValidationError, encodeCursor, FOLLOW_GRACE_HOURS, incomingFollowMessage, INCOMING_FOLLOW_MINIMUM, OTHER_AREAS_ONLY, attachInput, objectInput, parseCursor, parseLimit, textInput, uuidInput } from './content.policy.js';
 import { authorChoiceSql, chooseForPost, providerAddedSql, takeOff, tellAuthorOfService, tellRecommended } from './attachments.js';
 import { requireDifferentServiceAreas, sameServiceAreas } from './content.attachment-policy.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
 import { enforceWriteLimit } from './write-limits.js';
+import { isShown, readPushSettings } from '../push/push-policy.js';
 
 export const CONTROL_PLANS = new Set(['Pro', 'Max', 'Ultra']);
 export const ATTACHMENT_PLANS = new Set(['Plus', 'Pro', 'Max', 'Ultra']);
@@ -366,8 +367,8 @@ export class ContentEngagementService {
     const target = uuidInput(targetValue, 'Account');
     if (target === account.accountId) throw new ContentValidationError('This is your account.');
     const result = await this.db.transaction(async (client) => {
-      const locked = await client.query<{ id: string; plan: string }>(
-        'SELECT id, plan FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
+      const locked = await client.query<{ id: string; plan: string; managed: boolean }>(
+        'SELECT id, plan, managed FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
         [[account.accountId, target].sort()],
       );
       if (locked.rows.length !== 2) throw new NotFoundException('Account not found.');
@@ -389,12 +390,13 @@ export class ContentEngagementService {
         await refuseWhileHeld(client, account.accountId);
         await enforceWriteLimit(client, account, 'follow');
         const targetAccount = locked.rows.find((row) => row.id === target);
-        if (targetAccount?.plan === 'Free') {
+        // Accounts curated by Matlao are there to welcome new members, so the rule is for members only (M-225).
+        if (targetAccount?.plan === 'Free' && !targetAccount.managed) {
           const outgoing = await this.outgoingFollowCount(client, target);
           const grace = await client.query(
             'SELECT 1 FROM account_follow_grace WHERE account_id=$1 AND until_at > now()', [target],
           );
-          if (outgoing < INCOMING_FOLLOW_MINIMUM && !grace.rows.length) return { limited: true as const };
+          if (outgoing < INCOMING_FOLLOW_MINIMUM && !grace.rows.length) return { limited: true as const, followed: outgoing, following: false };
         }
         await client.query(
           'INSERT INTO account_follows(follower_account_id, followee_account_id) VALUES($1,$2)',
@@ -410,14 +412,23 @@ export class ContentEngagementService {
       }
       return { following: true, followerCount: await this.followerCount(client, target) };
     });
-    if ('limited' in result) {
+    if (result.limited) {
       // M-098: tell the Free account, at most once a day, that someone wanted to follow it and how to accept followers.
       // Written after the refused transaction so the refusal itself changes nothing else.
-      await this.db.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'follow','Someone wants to follow you',$4,NULL) ON CONFLICT(event_key) DO NOTHING`,
-        [randomUUID(), target, `follow-limited:${target}:${new Date().toISOString().slice(0, 10)}`, `Free accounts receive new followers after following ${INCOMING_FOLLOW_MINIMUM} accounts. Follow more people you like, or choose a plan in Membership to receive followers now.`]).catch(() => undefined);
-      throw new ContentValidationError(INCOMING_FOLLOW_MESSAGE, 'incoming_follow_limited');
+      const told = await this.tellFollowWaits(target, result.followed).catch(() => false);
+      throw new ContentValidationError(incomingFollowMessage(result.followed, told), 'incoming_follow_limited');
     }
     return result;
+  }
+
+  /** True when the account has today's notice and can see it: members can switch notices about followers off. */
+  private async tellFollowWaits(target: string, followed: number) {
+    const left = INCOMING_FOLLOW_MINIMUM - followed;
+    await this.db.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'follow','Someone wants to follow you',$4,NULL) ON CONFLICT(event_key) DO NOTHING`,
+      [randomUUID(), target, `follow-limited:${target}:${new Date().toISOString().slice(0, 10)}`,
+        `You follow ${followed} of the ${INCOMING_FOLLOW_MINIMUM} people a Free account needs before new people can follow it. Follow ${left} more, or choose a plan in Membership to receive followers now.`]);
+    const settings = (await this.db.query<{ value: unknown }>('SELECT value FROM notification_settings WHERE account_id=$1', [target])).rows[0]?.value;
+    return isShown('follow', readPushSettings(settings));
   }
 
   /** Replies and comments for Activity and push (M-061): the post's owner, and the person replied to. Never yourself. */

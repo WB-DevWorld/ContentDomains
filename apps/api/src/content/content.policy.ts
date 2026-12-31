@@ -433,7 +433,10 @@ export function parseLimit(value: unknown, maximum = 50): number {
 
 export const INCOMING_FOLLOW_MINIMUM = 20;
 export const FOLLOW_GRACE_HOURS = 72;
-export const INCOMING_FOLLOW_MESSAGE = 'This Free account can receive new follows after it follows 20 eligible accounts.';
+/** Says why, how far they are and, only when it is so, that they have been told (EA-308). */
+export function incomingFollowMessage(followed: number, told: boolean): string {
+  return `This member can receive new followers after following ${INCOMING_FOLLOW_MINIMUM} people. They are at ${followed}.${told ? ' We’ve told them someone wants to follow.' : ''}`;
+}
 
 export type FeedModeName = 'discover' | 'following' | 'surprise';
 

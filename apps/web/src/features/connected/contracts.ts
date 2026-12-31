@@ -168,6 +168,7 @@ export type Thread = {
   status: "new" | "responded" | "closed" | "reported";
   createdAt: string;
   updatedAt?: string;
+  /** The other person wrote something this account has not opened yet. */ unread?: boolean;
   sender: { id: string; displayName: string };
   recipient: { id: string; displayName: string };
   offering: { id?: string; name: string; kind: "product" | "service" | "look" | "person"; description?: string; place?: Place };

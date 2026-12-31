@@ -26,7 +26,7 @@ This repository belongs to Eco MVP of Peers Apps. Matlao is an inclusive, social
 - Keep personal and organization ownership distinct. Public content must exclude private narration, its transcript and extra context. A public narration shows its transcript to everyone (M-018).
 - Posts require separate narration, collection, domain and a fine locality. Minimum narration is 60 seconds. Ultra permits 30 seconds. Articles require 300 grounded useful words. Do not invent missing facts.
 - A post shows at most one product or service chosen by its author: their own, or somebody else's service they recommend, always with the provider's name (M-220, 30 December 2026). The provider is told and can take it off for good. Products never attach to someone else's post. Geography exemption never overrides blocks/moderation.
-- The Free follow limit of 20 governs new incoming follows only. Preserve existing followers. Limit comments to three levels.
+- The Free follow limit of 20 governs new incoming follows only, and not accounts curated by Matlao (M-225). Preserve existing followers. Limit comments to three levels.
 - Cancellation and refund progress are separate. No dispatch while any required payment is missing. Never activate simulated payments outside staging: a plan changes only on a payment Matlao has verified with its provider (a WooCommerce order read back as paid, a Medusa plan payment read back as paid for the exact amount, M-150, or a Paystack transaction verified with matching amount and currency, M-119), except a server-recorded simulated payment on staging (`MATLAO_BILLING_MODE=simulate`, refused on matlao.com, M-056).
 
 ## Working together

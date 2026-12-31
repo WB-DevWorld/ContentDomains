@@ -11,6 +11,8 @@ const withId = (path: string, id: string) => `${path}?id=${encodeURIComponent(id
 
 const DECISIONS = new Set(['content_hidden', 'content_returned', 'content_removed', 'post_removed', 'content_review']);
 
+const ENQUIRY_KEY = new RegExp(`^enquiry(?:-message:${UUID})?:(${UUID})$`);
+
 /** The first match wins, so the specific keys stand above the general ones. */
 const RULES: [RegExp, (match: RegExpExecArray) => NotificationLink][] = [
   [/^shop:save:(?:stock|price):([a-zA-Z0-9_-]+):/, (m) => to(withId('/shop/product/', m[1]!), 'Open product')],
@@ -43,7 +45,11 @@ export function linkFor({ kind, eventKey, postId }: Source): NotificationLink | 
   // A post staff took down no longer opens, so these lead to the decision, where the owner can ask again.
   if (DECISIONS.has(kind)) return to('/activity/?tab=reports#decisions', 'See the decision');
   // An enquiry that began on a post is still about the conversation, not the post.
-  if (kind.startsWith('enquiry')) return to('/activity/?tab=enquiries', 'Open enquiries');
+  // A reply's notice from before EA-307 does not name its enquiry, so it opens the list.
+  if (kind.startsWith('enquiry')) {
+    const enquiry = ENQUIRY_KEY.exec(eventKey);
+    return enquiry ? to(`/activity/?thread=${enquiry[1]}`, 'Open the conversation') : to('/activity/?tab=enquiries', 'Open enquiries');
+  }
   if (postId) return to(withId('/post/', postId), 'Open post');
   for (const [pattern, link] of RULES) {
     const match = pattern.exec(eventKey);

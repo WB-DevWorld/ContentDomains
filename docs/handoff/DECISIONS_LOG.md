@@ -3124,3 +3124,11 @@ The agent chose, and the owner may change:
 - **From the independent review:** a provider whose profile is hidden, or whose service is reported and held, cannot add it, so no author hears of something nobody can see. A recommendation that the provider's setting hides no longer stops them adding the service themselves; it then counts as theirs, and one placement for each provider remains, so a service they had added before the author recommended it follows the setting until they add it again. Switching the setting on tells them of recommendations that went public while it was off. What was done is said where it stays, and the keyboard goes there.
 - **From the review of release 14:** a new write limit, `attachment`, covers putting somebody else's service in a post one already has, and one's own service on somebody else's, because each tells a person (a service sent with a new post counts as a post): 10 an hour and 20 a day, and 5 a day for an account's first day (agent's numbers, changed under Admin › Limits). Promote offers "Count enquiries about" only for services that the post shows, and a running campaign is charged for an enquiry only while the post still shows that service. The read of service areas no longer goes through every place.
 - **Open for the owner:** authors below Pro cannot keep other providers off a post, only report or block them.
+
+## M-225 · 31 December 2026 · Accounts curated by Matlao can be followed from the start
+
+**Authority:** the owner approved the staff testing plan in the project chat, 31 December 2026, 09:34 UTC, with its recommendation on this point. **Changes** the Free follow rule (20 outgoing follows before new followers) for curated accounts only.
+
+- **Why:** curated accounts are there to welcome new members, who could not follow them. On staging fewer than 20 accounts existed, so a new member could not reach the number either.
+- **Members keep the rule.** The refusal now says it in full: "This member can receive new followers after following 20 people. They are at 14. We’ve told them someone wants to follow." The last sentence is left out when they switched notices about followers off. Their own notice says how far they are.
+- **Unread enquiries** (agent's choice, EA-307): a conversation is new while its notice is unread, so opening either one settles both, and no column was added.

@@ -90,7 +90,7 @@ interface EnquiryRow {
   id: string; sender_account_id: string; recipient_account_id: string; offering_id: string | null;
   post_id: string | null; offering_snapshot: Record<string, unknown>; status: string;
   created_at: Date | string; updated_at: Date | string;
-  sender_name: string; recipient_name: string;
+  sender_name: string; recipient_name: string; unread: boolean;
 }
 
 /** Every column a post is shown from. Not p.*: search_words (migration 0149) is large and only for finding posts. */
@@ -109,7 +109,19 @@ const OFFER_SELECT = `SELECT o.*, a.plan AS owner_plan, a.display_name, a.kind A
 /** Who offers it. An organisation is never called by the first word of its name. */
 const offerOwner = (row: { account_id: string; display_name: string; account_kind: string }) =>
   ({ id: row.account_id, displayName: row.display_name, ...(row.account_kind === 'organization' ? { organization: true } : {}) });
-const ENQUIRY_SELECT = `SELECT e.*, sender.display_name AS sender_name, recipient.display_name AS recipient_name
+/**
+ * A person's notice about message `m` of enquiry `e`, whose event_key is one of these: the first message has the
+ * enquiry's own key, a reply names itself and, since EA-307, its enquiry. Reading the notice and reading the
+ * conversation are the same thing, so "unread" needs no mark of its own.
+ */
+const MESSAGE_NOTICE = `n.event_key IN ('enquiry-message:'||m.id||':'||e.id, 'enquiry-message:'||m.id,
+  CASE WHEN m.account_id=e.sender_account_id AND m.client_request_id=e.client_request_id THEN 'enquiry:'||e.id END)`;
+
+/** $1 is the account that looks. A message counts as read once they wrote after it. */
+const ENQUIRY_SELECT = `SELECT e.*, sender.display_name AS sender_name, recipient.display_name AS recipient_name,
+  EXISTS(SELECT 1 FROM enquiry_messages m JOIN notifications n ON n.account_id=$1 AND n.read_at IS NULL AND ${MESSAGE_NOTICE}
+    WHERE m.enquiry_id=e.id AND m.account_id<>$1
+      AND NOT EXISTS(SELECT 1 FROM enquiry_messages own WHERE own.enquiry_id=e.id AND own.account_id=$1 AND own.created_at>m.created_at)) AS unread
   FROM enquiries e JOIN accounts sender ON sender.id=e.sender_account_id
   JOIN accounts recipient ON recipient.id=e.recipient_account_id`;
 
@@ -1368,15 +1380,36 @@ export class ContentService {
       [randomUUID(), to, eventKey, kind, `${name} ${action}`, excerpt, postId]);
   }
 
-  async listEnquiries(account: ActingAccount) {
+  /** `box` keeps only what came in or what this account sent: with more than 100, the page could not sort them out itself. */
+  async listEnquiries(account: ActingAccount, box?: unknown) {
+    if (box !== undefined && box !== 'received' && box !== 'sent') throw new ContentValidationError('Choose received or sent.');
+    const mine = box === 'received' ? 'e.recipient_account_id=$1' : box === 'sent' ? 'e.sender_account_id=$1' : '(e.sender_account_id=$1 OR e.recipient_account_id=$1)';
     const rows = await this.db.query<EnquiryRow>(
-      `${ENQUIRY_SELECT} WHERE e.sender_account_id=$1 OR e.recipient_account_id=$1 ORDER BY e.updated_at DESC,e.id DESC LIMIT 100`, [account.accountId],
+      `${ENQUIRY_SELECT} WHERE ${mine} ORDER BY e.updated_at DESC,e.id DESC LIMIT 100`, [account.accountId],
     );
     return { items: rows.rows.map((row) => this.enquiryDto(row)) };
   }
 
   async getEnquiry(account: ActingAccount, id: unknown) {
     return { enquiry: await this.readEnquiry(this.db, uuidInput(id, 'Enquiry'), account.accountId) };
+  }
+
+  /**
+   * The person has the conversation open, down to the message they name: their notices about it are read.
+   * One that arrives while the page still shows the older ones stays unread.
+   */
+  async readEnquiryMessages(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Enquiry');
+    const messageId = uuidInput(objectInput(value).messageId, 'Message');
+    const last = await this.db.query(
+      `SELECT 1 FROM enquiries e JOIN enquiry_messages m ON m.enquiry_id=e.id
+       WHERE e.id=$1 AND m.id=$2 AND (e.sender_account_id=$3 OR e.recipient_account_id=$3)`, [id, messageId, account.accountId]);
+    if (!last.rows.length) throw new NotFoundException('Enquiry not found.');
+    await this.db.query(
+      `UPDATE notifications n SET read_at=now() FROM enquiries e JOIN enquiry_messages m ON m.enquiry_id=e.id
+       WHERE e.id=$1 AND n.account_id=$3 AND n.read_at IS NULL AND ${MESSAGE_NOTICE}
+         AND (m.created_at,m.id)<=(SELECT seen.created_at,seen.id FROM enquiry_messages seen WHERE seen.id=$2)`, [id, messageId, account.accountId]);
+    return { read: true };
   }
 
   async replyToEnquiry(account: ActingAccount, idValue: unknown, value: unknown) {
@@ -1407,8 +1440,12 @@ export class ContentService {
         'INSERT INTO enquiry_messages(id,enquiry_id,account_id,client_request_id,body) VALUES($1,$2,$3,$4,$5)',
         [messageId, id, account.accountId, clientRequestId, message],
       );
+      // Whoever answers has read what came before, so its notices are not new either.
+      await client.query(
+        `UPDATE notifications n SET read_at=now() FROM enquiries e JOIN enquiry_messages m ON m.enquiry_id=e.id
+         WHERE e.id=$1 AND n.account_id=$2 AND n.read_at IS NULL AND ${MESSAGE_NOTICE}`, [id, account.accountId]);
       const other = enquiry.sender_account_id === account.accountId ? enquiry.recipient_account_id : enquiry.sender_account_id;
-      await this.notifyEnquiry(client, other, `enquiry-message:${messageId}`, 'enquiry_reply', account.accountId, 'replied to your enquiry', message, null);
+      await this.notifyEnquiry(client, other, `enquiry-message:${messageId}:${id}`, 'enquiry_reply', account.accountId, 'replied to your enquiry', message, null);
       await client.query(
         `UPDATE enquiries SET status=CASE WHEN recipient_account_id=$2 THEN 'responded' ELSE status END,updated_at=now() WHERE id=$1`, [id, account.accountId],
       );
@@ -1454,7 +1491,7 @@ export class ContentService {
 
   private async readEnquiry(client: SqlClient, id: string, accountId: string) {
     const rows = await client.query<EnquiryRow>(
-      `${ENQUIRY_SELECT} WHERE e.id=$1 AND (e.sender_account_id=$2 OR e.recipient_account_id=$2)`, [id, accountId],
+      `${ENQUIRY_SELECT} WHERE e.id=$2 AND (e.sender_account_id=$1 OR e.recipient_account_id=$1)`, [accountId, id],
     );
     if (!rows.rows[0]) throw new NotFoundException('Enquiry not found.');
     const messages = await client.query<{ id: string; account_id: string; body: string; status: string; created_at: Date | string; reported: boolean }>(
@@ -2683,6 +2720,7 @@ export class ContentService {
       sender: { id: row.sender_account_id, displayName: row.sender_name },
       recipient: { id: row.recipient_account_id, displayName: row.recipient_name },
       offering: row.offering_snapshot, createdAt: dateString(row.created_at), updatedAt: dateString(row.updated_at),
+      ...(row.unread ? { unread: true } : {}),
     };
   }
 
