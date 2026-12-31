@@ -2144,7 +2144,7 @@ async function requireAdmin(client: Pick<SqlClient, 'query'>, account: ActingAcc
   if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
 }
 /** M-224: at most this many sold-out products are sent with a shelf. */
-const SOLD_OUT_SHOWN = 48;
+const SOLD_OUT_SHOWN = 24;
 /** M-151: how long delivery prices for one basket are kept, so opening the page twice asks Medusa once. */
 const QUOTE_MS = 60_000;
 /** "Circle" is said as "Circle station"; a name that already says station stays as it is. As stationName on the web. */
