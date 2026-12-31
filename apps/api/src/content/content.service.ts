@@ -1769,7 +1769,7 @@ export class ContentService {
         ...takesAsks(account.managed, account.asks_open && !profileHidden),
         // Described by the organisation's owner, shown as self-described, never verified (M-028).
         ...(account.kind === 'organization' && (account.organization_type || account.organization_business_category) ? { organizationType: organizationTypeView(account.organization_type ?? null, account.organization_business_category ?? null) } : {}),
-        ...(account.portrait_asset_id && showProfile ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content` } : {}),
+        ...(account.portrait_asset_id && showProfile ? { portraitUrl: `/api/media/${account.portrait_asset_id}/content?size=small` } : {}),
       },
       bio: showProfile ? biographyParts(storedBio, account.plan, bioLimit) : [],
       followerCount: counts.followers,
@@ -2549,7 +2549,7 @@ export class ContentService {
     const covers = options.covers ? await this.latestCovers('account_id', [...page, ...paidRows].map((row) => row.id), 3) : new Map<string, CoverImage[]>();
     const person = (row: typeof page[number]) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count), kind: row.kind, curated: row.managed, followedByViewer: row.followed, collections: row.collections ?? [],
         followerCount: Number(row.follower_count),
-        ...(row.portrait_asset_id && row.profile_status !== 'hidden' ? { portraitUrl: `/api/media/${row.portrait_asset_id}/content` } : {}),
+        ...(row.portrait_asset_id && row.profile_status !== 'hidden' ? { portraitUrl: `/api/media/${row.portrait_asset_id}/content?size=small` } : {}),
         ...(options.covers ? { covers: covers.get(row.id) ?? [] } : {}) });
     const sponsored = refs.flatMap((ref) => {
       const row = paidRows.find((item) => item.id === ref.creatorId);
@@ -2559,7 +2559,7 @@ export class ContentService {
       sponsoredEvery: sponsored.length ? (await loadAdsSettings(this.db)).settings.listEvery : undefined };
     return { items: page.map((row) => ({ id: row.id, displayName: row.display_name, publishedCount: Number(row.published_count), kind: row.kind, curated: row.managed, followedByViewer: row.followed, collections: row.collections ?? [],
         followerCount: Number(row.follower_count),
-        ...(row.portrait_asset_id && row.profile_status !== 'hidden' ? { portraitUrl: `/api/media/${row.portrait_asset_id}/content` } : {}),
+        ...(row.portrait_asset_id && row.profile_status !== 'hidden' ? { portraitUrl: `/api/media/${row.portrait_asset_id}/content?size=small` } : {}),
         ...(options.covers ? { covers: covers.get(row.id) ?? [] } : {}) })),
       nextCursor: more ? encodeOffsetCursor(offset + 40) : null };
   }

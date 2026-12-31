@@ -1454,7 +1454,7 @@ test('a profile keeps its handle, portrait and plan-limited biography on the act
   await assert.rejects(() => content.updateProfile(owner, { portraitAssetId: foreign }), /own library/);
   await assert.rejects(() => content.updateProfile(owner, { portraitAssetId: pending }), /own library/);
   const withPortrait = await content.updateProfile(owner, { portraitAssetId: portrait });
-  assert.equal(withPortrait.account.portraitUrl, '/api/media/' + portrait + '/content');
+  assert.equal(withPortrait.account.portraitUrl, '/api/media/' + portrait + '/content?size=small');
   assert.equal(withPortrait.editable?.portraitAssetId, portrait);
   const guest = await content.publicProfile(owner.accountId);
   assert.equal(guest.editable, undefined);
@@ -1649,7 +1649,7 @@ test('a profile picture is a photo everyone can open, and nobody is sent one the
   await publishedPost(owner);
   const row = async (id: string) => (await sql.query('SELECT visibility,privacy_from,link_token FROM media_assets WHERE id=$1', [id])).rows[0] as any;
   const setting = (id: string, visibility: string) => sql.query("UPDATE media_assets SET visibility=$2,privacy_from='own',link_token=$3 WHERE id=$1", [id, visibility, visibility === 'link' ? 'k'.repeat(40) : null]);
-  const photo = await media(owner), url = `/api/media/${photo}/content`;
+  const photo = await media(owner), url = `/api/media/${photo}/content?size=small`;
   const inPeople = async (viewerId?: string) => ((await content.listPeople({ q: 'Portrait owner' }, viewerId) as any).items as any[])[0].portraitUrl;
   for (const visibility of ['private', 'person', 'link']) {
     await setting(photo, visibility);
