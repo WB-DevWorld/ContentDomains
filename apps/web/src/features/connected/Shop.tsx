@@ -569,7 +569,7 @@ function ShopFor({ view }: { view: ShopView }) {
       </a>)}</div>
     </section>}
     {Math.max(products.length, external.length) > limit && <div className="shp-more"><p>{Math.min(limit, products.length) + Math.min(limit, external.length)} of {products.length + external.length} products shown</p><button type="button" onClick={() => setLimit(value => value + SHELF_STEP)}>Show more</button></div>}
-    {data && !hasStore && !hasExternal && !filtered && <div className="shp-empty"><h2>The shop hasn’t opened in {countries[market] ?? market} yet</h2><p>You can still see your earlier orders, or choose another shopping country above.</p>{market !== "GH" && settings && openIn(settings, "GH") && <button type="button" className="ms-primary" onClick={() => { shopIn("GH"); shelfTitle.current?.focus(); }}>Shop in Ghana</button>}<Link href="/explore/">Explore looks</Link></div>}
+    {data && !hasStore && !hasExternal && (!filtered || Boolean(settings && !openIn(settings, market))) && <div className="shp-empty"><h2>The shop hasn’t opened in {countries[market] ?? market} yet</h2><p>You can still see your earlier orders, or choose another shopping country above.</p>{market !== "GH" && settings && openIn(settings, "GH") && <button type="button" className="ms-primary" onClick={() => { shopIn("GH"); shelfTitle.current?.focus(); }}>Shop in Ghana</button>}<Link href="/explore/">Explore looks</Link></div>}
     <RecentlyViewed />
     <ShopFacts catalog={data} products={offered.current} />
     <ShopToast message={added} onClose={() => setAdded("")}>{isSavedMessage(added) ? <Link href="/shop/saved/">See saved</Link> : added.includes("in your bag.") && <Link href="/shop/bag/">View bag</Link>}</ShopToast>

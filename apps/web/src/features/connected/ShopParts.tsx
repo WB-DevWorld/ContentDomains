@@ -102,7 +102,7 @@ export function ShopPhoto({ src, alt = "", category, size = 400, eager = false, 
   // The page may arrive with its photos in it (M-175): one that failed before React was ready sent its error unheard.
   const failedEarly = useCallback((photo: HTMLImageElement | null) => { if (photo?.complete && photo.currentSrc && !photo.naturalWidth) setFailed(src); }, [src]);
   if (src && failed !== src) return <img ref={failedEarly} srcSet={sizes?.map(one => `${one.src} ${one.width}w`).join(", ") || undefined} sizes={sizes?.length ? shown ?? size + "px" : undefined} src={src} alt={alt} width={size} height={size} loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setFailed(src)} />;
-  return <span className="shp-nophoto" role={alt ? "img" : undefined} aria-label={alt ? alt + ", no photo yet" : undefined}><span aria-hidden="true">{category}</span><small aria-hidden="true">No photo yet</small></span>;
+  return <span className="shp-nophoto" role={alt ? "img" : undefined} aria-label={alt ? alt + ", no photo yet" : undefined}>{categoryName(category) && <span aria-hidden="true">{category}</span>}<small aria-hidden="true">No photo yet</small></span>;
 }
 
 /** M-161: the price before a sale, crossed out and said in words for screen readers. */

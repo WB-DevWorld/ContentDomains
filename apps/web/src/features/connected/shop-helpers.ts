@@ -48,7 +48,7 @@ export function filtersFromSearch(search: string): ShopFilters {
   const source = params.get("source");
   return {
     q: (params.get("q") ?? "").slice(0, 80),
-    category: params.get("category") || "All",
+    category: categoryName(params.get("category") ?? "") || "All",
     sort: SHOP_SORTS.some(s => s.value === sort) ? sort as ShopSort : "featured",
     inStock: params.get("stock") === "in",
     source: source === "matlao" || source === "flairoc" ? source : "all",

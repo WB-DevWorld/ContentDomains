@@ -12,7 +12,7 @@ import { productPrice, sellerName, type Bag, type Product } from "./shop-catalog
 import { ShopBar, ShopPhoto, useCompared, useGuestBag } from "./ShopParts";
 import { compareRows } from "./shop-compare";
 import { perUnit } from "./shop-facts";
-import { productPath } from "./shop-helpers";
+import { categoryName, productPath } from "./shop-helpers";
 import { COMPARE_LIMIT, setCompared } from "./shop-local";
 
 /** On a product's page: keeps it for comparing, on this device only. */
@@ -83,7 +83,7 @@ function CompareFor() {
           <CompareLine name="Reviews" products={products}>{product => <>{product.store?.mode === "redirect" ? "Not reviewed on Matlao" : <ReviewSummary summary={data.reviews[product.id] ?? { count: 0, average: null }} />}</>}</CompareLine>
           <CompareLine name="Availability" products={products}>{product => <>{product.stock > 0 ? "In stock" : "Sold out"}</>}</CompareLine>
           <CompareLine name="Sold by" products={products}>{product => <>{sellerName(product) || "Matlao"}{product.store?.mode === "redirect" && ", on its own site"}</>}</CompareLine>
-          <CompareLine name="Category" products={products}>{product => <>{product.category}</>}</CompareLine>
+          <CompareLine name="Category" products={products}>{product => <>{categoryName(product.category) || "Not stated"}</>}</CompareLine>
           {rows.map(row => <CompareLine key={row.name} name={row.name} products={products}>{(_, at) => row.values[at] || "Not stated"}</CompareLine>)}
         </tbody>
       </table></div>}

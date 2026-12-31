@@ -28,6 +28,8 @@ test('a country without a shop says so in the list, and one press goes back to G
   const main = page.getByRole('main'); const country = main.getByRole('combobox', { name: 'Shopping in' });
   await expect(country).toHaveValue('GH');
   await expect(country.getByRole('option', { name: 'Ghana', exact: true })).toHaveCount(1);
+  await main.getByRole('searchbox').fill('comb'); await main.getByRole('searchbox').press('Enter'); // Also with a search still on.
+  await expect(page).toHaveURL(/q=comb/);
   const closed = country.getByRole('option', { name: /not open yet/ }).first();
   await country.selectOption((await closed.getAttribute('value'))!);
   await expect(main.getByRole('heading', { name: /hasn’t opened in/ })).toBeVisible();

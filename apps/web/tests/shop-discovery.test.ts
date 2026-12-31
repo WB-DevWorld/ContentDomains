@@ -71,6 +71,7 @@ test("M-087: the feed group's spacing follows the admin setting, defaults to 12 
 test("sold-out products are hidden only on request, and an old address with stock=any still opens the shelf (M-224)", () => {
   assert.equal(filtersFromSearch("?stock=in").inStock, true);
   assert.equal(shopQuery(filtersFromSearch("?stock=any")), "");
+  assert.equal(filtersFromSearch("?category=Shop").category, "All");
 });
 
 test("products with a photo come first and keep the shop's order; Shop is not a category (M-224)", () => {
