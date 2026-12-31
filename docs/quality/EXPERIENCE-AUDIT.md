@@ -273,6 +273,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-321 | Installed app, notifications, link previews | Consistency | The app icon was the letter M of an earlier design, while the pages show the woven mark. | S2 | Fixed in source 31 Dec (M-227): four images drawn from the mark on the pages, with new addresses so that devices fetch them. |
 | EA-322 | Fields of inspiration | Clarity | The page called fields "proposals" and showed internal reasons ("the existing reference-to-local-maker journey"). | S3 | Fixed in source 31 Dec (M-227): plain words on what is open and what a saved field does. |
 | EA-323 | Rankings | Clarity | Without a published ranking the page said only "No rankings yet". | S3 | Fixed in source 31 Dec (M-227): "Rankings open soon", with a way to Explore. |
+| EA-315 | Promote | Trust | The budget step said 500 to 3,000 views and the payment step then about 21 “likely” ones, worked out in another way. | S2 | Fixed in source 31 Dec (M-226): one range from the prices at both steps, and its limit beside it before paying. |
 
 ## Design decisions recorded here
 

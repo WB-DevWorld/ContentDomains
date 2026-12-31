@@ -241,9 +241,15 @@ test('a measured audience is required when the setting is on', async () => {
   await assert.rejects(promo.create(payer, { postId: crownPost, country: 'GH', budget: '15' }), /Too few people explored/);
   await search(viewer, 'anything');
   await search(viewer2, 'anything');
-  await assert.rejects(promo.create(payer, { postId: crownPost, country: 'GH', budget: '15' }), /more than this audience can see/);
-  const quote: any = await promo.quote(payer, { postId: crownPost, country: 'GH', budget: '15' });
+  // M-226: a budget that buys more views than last week's visits is no reason to refuse, and the
+  // answer holds the prices only, never a number worked out from visits.
+  const quote: any = await promo.quote(payer, { postId: crownPost, country: 'GH', budget: '1500' });
   assert.equal(quote.audience.viewers, 2);
+  assert.equal(quote.audience.problem, null);
+  assert.ok(quote.guaranteedImpressions > quote.audience.viewers * 7);
+  assert.equal('reach' in quote, false);
+  const draft: any = await promo.create(payer, { postId: crownPost, country: 'GH', budget: '1500' });
+  await promo.cancel(payer, draft.id);
   await setSettings({ requireMeasuredAudience: false });
 });
 

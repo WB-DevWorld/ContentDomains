@@ -3133,3 +3133,17 @@ The agent chose, and the owner may change:
 - **How devices get it.** The icon addresses carry `?v=2`, because icons are kept for a week and the app worker keeps its own copies. The next time an icon changes, raise that number in the manifest, `layout.tsx`, `link-preview.ts`, `offline.html` and `app-sw.js` together, and raise `VERSION` in the worker. When an installed app takes the new icon is decided by the phone. An iPhone keeps the old one until Matlao is added to the Home Screen again.
 - **Rankings.** With nothing published, the page says "Rankings open soon". Invented rankings stay on staging, marked "Test data".
 - **Fields of inspiration.** The page speaks to members: what is open, what is not, and that saved fields are kept on the device. It does not say that saved fields decide what opens next, because nobody counts them. The internal reasons for each field are no longer shown.
+
+## M-226 · 31 December 2026 · A promotion's estimate comes from the prices alone, and its limit is said before paying
+
+**Authority:** the owner in the project thread, 31 December 2026, 09:23 UTC, on issue 9 of the staff test of staging: "it should be based on the lower and upper likely limits of what the amount being paid can buy according to the established pricings and it should be made clear that the reach will not reach the estimate if the number of actual views are [not] got from the locations and interest". The plan with the details was approved at 09:34.
+
+**Replaces**, for promoted posts only, the owner's wish of 21 December (M-132) that buyers see numbers from real traffic. Sponsored pages keep theirs, because their price is worked out from expected views.
+
+**Found:** the budget step showed 500 to 3,000 views, and the payment step added about 21 "likely" views from measured visits. Two methods, and the smaller number came last.
+
+- **One range, from the prices.** The most is when people only look; the fewest is when everyone also opens the post, or sends an enquiry if those are counted. It is the same at both steps. The payment step uses the prices of the server's own answer, and says so when an admin changed them in between. While the post's own answer is on its way no range is shown, because it could still change.
+- **The limit is said beside it**, before paying, also for several posts at once and on "How promoting works".
+- **The quote holds no forecast from visits** any more, so it also asks the database less. Only a refusal says how many people explored the place.
+- **One of the two refusals ends:** a budget that buys more views than last week's visits is accepted, and the words say what may happen. The other stays, as the approved plan says: a place that fewer than `minimumWeeklyViewers` (20) people explored in a week cannot be paid for, and the page offers the whole country.
+- Prices, reservations and what a payer is charged did not change.
