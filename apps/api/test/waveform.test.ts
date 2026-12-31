@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { waveformArgs, waveformPeaks, WAVEFORM_BARS } from '../dist/worker.js';
+import { audibleSeconds, waveformArgs, waveformPeaks, WAVEFORM_BARS } from '../dist/worker.js';
 
 function pcm(values: number[]) {
   const bytes = new Uint8Array(values.length * 2);
@@ -38,4 +38,13 @@ test('the worker decodes real audio to PCM for its waveform', { skip: (() => { t
     const firstHalf = bars.slice(4, 24), secondHalf = bars.slice(32, 52);
     assert.ok(Math.max(...firstHalf) < Math.min(...secondHalf), 'the quieter first second draws lower');
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('a recording without any sound is told from a quiet voice (M-221)', () => {
+  const tone = (level: number, seconds: number) => Array.from({ length: 4000 * seconds }, (_, i) => Math.sin(i) * level);
+  assert.equal(audibleSeconds(pcm(new Array(8000).fill(0))), 0);
+  assert.equal(audibleSeconds(pcm(tone(0.0005, 60))), 0, 'the hiss of an unplugged microphone is not sound');
+  assert.equal(audibleSeconds(pcm(tone(0.01, 2))), 2, 'a whisper is');
+  assert.equal(audibleSeconds(pcm([...tone(0.2, 1), ...new Array(4000 * 9).fill(0)])), 1, 'pauses are not counted');
+  assert.equal(audibleSeconds(pcm([])), 0);
 });

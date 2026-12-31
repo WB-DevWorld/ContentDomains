@@ -21,6 +21,13 @@ test('a new maker publishes a first look and a guest can see it', async ({ open,
   await next.click();
 
   await recordings.selectOption({ index: 1 });
+  // The formatting buttons change the words that are selected (M-221).
+  await studio.getByText('Add more context').click();
+  const context = studio.getByRole('textbox', { name: 'More context' });
+  await context.fill('light braids');
+  await context.evaluate((box: HTMLTextAreaElement) => box.setSelectionRange(0, 5));
+  await studio.getByRole('button', { name: 'Bold' }).click();
+  await expect(context).toHaveValue('**light** braids');
   await next.click();
 
   await studio.getByLabel(/post title/i).fill(title);
@@ -45,6 +52,10 @@ test('a new maker publishes a first look and a guest can see it', async ({ open,
   await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
   await expect(page.getByRole('main').getByText('Madina').first()).toBeVisible();
   await expectPhoto(page.getByRole('main').getByRole('article').getByRole('img').first());
+  // It has no transcript yet, and still plays for someone who is not signed in (M-221).
+  await expect(page.getByText('No transcript yet')).toBeVisible();
+  await page.getByRole('button', { name: /^Play/ }).first().click();
+  await expect(page.getByRole('button', { name: /^Pause/ }).first()).toBeVisible();
   // The voice note can be fetched by someone who is not signed in.
   const { post } = await (await page.request.get('/api/posts/' + id)).json();
   const voice = await page.request.get(post.narration.url);

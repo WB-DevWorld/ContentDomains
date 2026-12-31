@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import RichText from "@/features/studio/RichText";
-import { NarrationRecorder, type VoiceActivity } from "./NarrationRecorder";
+import { NarrationRecorder, VoiceGuide, type VoiceActivity } from "./NarrationRecorder";
 import { api, ApiError, errorText } from "./api";
 import { draftAbsenceChoice, draftLoadChoice, draftSaveAcknowledged } from "./draft-state";
 import type { Collection, MediaItem, Page, Place, PlaceSearch, Post } from "./contracts";
@@ -336,6 +336,7 @@ function StudioContent() {
   const [mediaNote, setMediaNote] = useState("");
   // Stays until the member closes it: the next upload must not wipe the news that a file was taken out.
   const [takenOut, setTakenOut] = useState<string[]>([]);
+  const [voiceOut, setVoiceOut] = useState(false);
   const [photoActivity, setPhotoActivity] = useState<UploadActivity>("idle");
   const [voiceActivity, setVoiceActivity] = useState<VoiceActivity>("idle");
   // A discarded post takes its unfinished uploads with it: the upload and recording panels start again.
@@ -386,7 +387,7 @@ function StudioContent() {
     rememberDraft(null);
     loaded.current = true;
     setDraftState("saved");
-    setIssue(""); setMediaNote(""); setDeletedNote(""); setRemoving(""); setTakenOut([]); setSharedNote(""); setArrivals([]); setShared(undefined);
+    setIssue(""); setMediaNote(""); setDeletedNote(""); setRemoving(""); setTakenOut([]); setVoiceOut(false); setSharedNote(""); setArrivals([]); setShared(undefined);
     setRound(current => current + 1);
   }
   const draftOpen = draftState !== "loading" && draftState !== "conflict";
@@ -413,7 +414,7 @@ function StudioContent() {
   useEffect(() => {
     if (!refused.length || !draftOpen || busy) return;
     setMediaIds(ids => ids.filter(id => !refused.some(item => item.id === id)));
-    if (refused.some(item => item.id === narrationId)) setNarrationId("");
+    if (refused.some(item => item.id === narrationId)) { setNarrationId(""); setVoiceOut(true); }
     setTakenOut(names => [...names, ...refused.map(item => item.fileName || "A file")]);
   }, [refused.map(item => item.id).join(), draftOpen, busy]);
   function changeNarration(value: string) {
@@ -536,6 +537,9 @@ function StudioContent() {
     } finally { operations.current.delete(operation); setBusy(false); }
   }
 
+  // An inactive Submit always has its reason beside it.
+  const needs = [!mediaIds.length && "a photo or clip", !curated && !narrationId && "your voice note", knownTooShort && `a voice note of at least ${minimum} seconds`, !place && "a place", !rights && "your permission to share"].filter(Boolean).join(", ");
+  const submitWaits = busy ? "" : voiceActivity === "recording" ? "Stop the recording first." : uploading ? "Your files are still uploading." : needs ? `Still needed: ${needs}.` : "";
   const selectedMedia = mediaIds.map(id => visuals.find(item => item.id === id)).filter((item): item is MediaItem => Boolean(item));
   const draftText = draftState === "loading" ? "Opening your draft…" : draftState === "saving" ? "Saving draft…" : draftState === "failed" ? (draftProblem === "load" ? "Could not open your draft." : "Could not save this draft.") : draftState === "conflict" ? (conflictDraft ? "This draft changed in another tab." : "This draft was discarded in another tab.") : draftVersion > 0 && draftMark === baseline.current ? "Draft saved" : "Not saved yet";
   const draftTone = draftState === "failed" || draftState === "conflict" ? "is-problem" : draftState === "saving" || draftState === "loading" ? "is-busy" : draftVersion > 0 && draftMark === baseline.current ? "is-saved" : "";
@@ -544,7 +548,7 @@ function StudioContent() {
     { label: "Spoken explanation", step: 1, value: voiceActivity === "uploading" ? "Uploading…" : narration ? (narration.fileName || "Recording") + (typeof narration.durationSeconds === "number" ? " · " + Math.round(narration.durationSeconds) + " sec" : "") : curated ? "Optional" : "Missing", done: complete[1] },
     { label: "Collection and place", step: 2, value: place ? `${collectionLabel} · ${place.name}` : "Choose a place", done: complete[2] },
   ];
-  const takenOutNote = takenOut.length > 0 && <p className="ct-info st-upload-note" role="alert">{takenOut.join(", ")} couldn’t be used and {takenOut.length === 1 ? "was" : "were"} taken out of this post. Choose or record another. <button className="ct-text-button" type="button" onClick={() => setTakenOut([])}>Close<span className="ct-sr"> this message</span></button></p>;
+  const takenOutNote = takenOut.length > 0 && <p className="ct-info st-upload-note" role="alert">{takenOut.join(", ")} couldn’t be used and {takenOut.length === 1 ? "was" : "were"} taken out of this post. Choose or record another.{voiceOut && " If there was no sound in your recording, check your microphone first."} <button className="ct-text-button" type="button" onClick={() => { setTakenOut([]); setVoiceOut(false); }}>Close<span className="ct-sr"> this message</span></button></p>;
   const thumbs = (items: MediaItem[], size: "small" | "large") => <div className={"st-thumbs st-thumbs-" + size} data-count={Math.min(items.length, 4)}>{items.slice(0, 4).map((item, index) => <span key={item.id} className="st-thumb">{item.kind === "image" && item.url ? <img src={item.url} alt="" loading="lazy" /> : <span aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}{index === 3 && items.length > 4 ? <b>+{items.length - 4}</b> : null}</span>)}</div>;
 
   return <div className="ct-page ct-composer st-page"><header className="ct-heading ct-type-studio st-head"><div><span className="ct-eyebrow">Studio</span><h1>Create a post</h1><p>There’s more to the look. Add your media, tell the story and place it in the world.</p></div><Link className="cc-pill st-head-link" href="/library/">Open your library</Link></header>
@@ -566,7 +570,8 @@ function StudioContent() {
           {selectedMedia.map((item, index) => <label className="ct-field st-describe-row" key={item.id}>{item.kind === "image" && item.url ? <img src={item.url} alt="" /> : <span className="st-describe-kind" aria-hidden="true">{item.kind === "video" ? "Video" : "File"}</span>}<span>{item.kind === "video" ? "Clip" : "Photo"} {index + 1} description<textarea rows={2} maxLength={500} value={descriptions[item.id] ?? ""} onChange={event => { const text = event.target.value; setDescriptions(current => ({ ...current, [item.id]: text })); }} placeholder="Describe the shape, texture and details someone would see." /></span></label>)}
         </details>}
       </section>
-      <section className="ct-form-section st-card" hidden={step !== 1}><div className="ct-step-heading"><span>02</span><div><h2 id="studio-step-1" tabIndex={-1}>Tell the story</h2><p>{curated ? `Narration is optional for curated accounts. If you add one, it must be at least ${minimum} seconds.` : `Add a separate spoken explanation of at least ${minimum} seconds.`}</p></div></div>
+      <section className="ct-form-section st-card" hidden={step !== 1}><div className="ct-step-heading"><span>02</span><div><h2 id="studio-step-1" tabIndex={-1}>Tell the story</h2><p>{curated ? `Narration is optional for curated accounts. If you add one, it must be at least ${minimum} seconds.` : `Talk for at least ${minimum} seconds, as you would to a friend or a client.`}</p></div></div>
+        <VoiceGuide />
         <NarrationRecorder key={"voice-" + round} minimum={minimum} chosenId={narrationId} deletedIds={gone} onUploaded={item => arrived(item, true)} onActivity={setVoiceActivity} />
         <div className="st-or" aria-hidden="true"><span>or</span></div>
         <label className="ct-field">Choose a recording from your library<select value={narrationId} onChange={event => changeNarration(event.target.value)} required={!curated}><option value="">{curated ? "No narration" : "Choose a new audio recording"}</option>{available.filter(item => item.kind === "audio" && !item.usedAsNarration).map(item => <option key={item.id} value={item.id}>{item.fileName || "Spoken explanation"}{typeof item.durationSeconds === "number" ? ` · ${Math.round(item.durationSeconds)} sec` : " · " + mediaStatus(item.status)}</option>)}</select></label>
@@ -582,10 +587,11 @@ function StudioContent() {
         {(privateAllowed || visibility === "private") && <label className="ct-check st-option"><input type="checkbox" checked={visibility === "private"} disabled={!privateAllowed && visibility !== "private"} onChange={event => changeVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>{privateAllowed ? "The recording can still inform the article on your post." : "This plan cannot publish private narration. Turn this off to use public playback."}</small></span></label>}
         {visibility === "private" && !privateAllowed && <p className="ct-error-text" role="status">This draft keeps the recording private. It will not be changed to public unless you turn private playback off.</p>}
         <details className="ct-context"><summary>Add more context <span>Optional · private</span></summary><p>Share details that will help explain this post. These notes are not displayed publicly.</p><RichText label="More context" value={privateContext} onChange={setPrivateContext} /></details>
+        {!articlesSpent(use) && <p className="ct-field-note">We normally write the transcript for you.</p>}
         {narrationId && <details className="ct-context" open={Boolean(details.transcript)}><summary>Add or correct the transcript <span>Optional</span></summary>
           <label className="ct-field">Exact words of your recording<textarea rows={4} maxLength={16000} value={details.transcript} onChange={event => changeDetails({ transcript: event.target.value })} /><small className="ct-field-note">{visibility === "private" ? "Only your account sees the recording and transcript." : "When you add the exact words, they are shown with your public recording in place of the automatic transcript."}</small></label>
         </details>}
-        <p className="ct-field-note st-fine">Each recording belongs to one post only and cannot be downloaded. Public audio appears with an equivalent transcript. Your recording will be checked before the post becomes public.</p>
+        <p className="ct-field-note st-fine">Each recording belongs to one post only and cannot be downloaded. A public recording can be played as soon as your post is live, and its transcript follows. Your recording will be checked before the post becomes public.</p>
       </section>
       <section className="ct-form-section st-card" hidden={step !== 2}><div className="ct-step-heading"><span>03</span><div><h2 id="studio-step-2" tabIndex={-1}>Give it a place</h2><p>Check where this look was done and confirm you may share it. The rest is optional.</p></div></div>
         <div className="st-group"><h3 className="st-group-title">Place</h3><PlacePicker value={place} onChange={setPlace} allowProvisional />{samePlace && <p className="ct-field-note">Filled in from your last post. Change it if this one is from somewhere else.</p>}</div>
@@ -638,11 +644,12 @@ function StudioContent() {
       {step !== 0 && photoActivity !== "idle" && <p className="ct-info st-upload-note" role="status">{photoActivity === "uploading" ? "Your photos and clips are still uploading. You can carry on." : <>A photo or clip has not finished uploading. <button className="ct-text-button" type="button" onClick={() => go(0)}>Go back to it</button></>}</p>}
       {step !== 1 && voiceActivity !== "idle" && <p className="ct-info st-upload-note" role="status">{voiceActivity === "uploading" ? "Your recording is still uploading. You can carry on." : <>{voiceActivity === "recording" ? "You are still recording." : "Your latest recording has not been added to this post."} <button className="ct-text-button" type="button" onClick={() => { setStepProblem(""); moved.current = true; setStep(1); }}>Go back to it</button></>}</p>}
       {stepProblem && <p className="ct-error-text st-problem" role="alert">{stepProblem}<PlanHint message={stepProblem} /></p>}
+      {step === 3 && submitWaits && <p id="st-needs" className="ct-field-note st-needs" role="status">{submitWaits}</p>}
       <div className="ct-actions ct-step-actions st-bar">
         {step > 0 ? <button className="ct-button ct-button-soft" type="button" onClick={() => go(step - 1)}>Back</button> : <span />}
         <span className={"st-draft " + draftTone} role="status">{draftText}</span>
         {/* Separate keys: React must not turn the clicked Continue button into Submit mid-click, or the form would publish. */}
-        {step < 3 ? <button key="continue" className="ct-button" type="button" onClick={() => go(step + 1)}>Continue</button> : <button key="submit" className="ct-button st-submit" type="submit" disabled={busy || uploading || !mediaIds.length || (!curated && !narrationId) || !place || !rights || knownTooShort}>{busy ? "Submitting your post…" : voiceActivity === "recording" ? "Still recording…" : uploading ? "Waiting for your files…" : "Submit post"}</button>}
+        {step < 3 ? <button key="continue" className="ct-button" type="button" onClick={() => go(step + 1)}>Continue</button> : <button key="submit" className="ct-button st-submit" type="submit" aria-describedby={submitWaits ? "st-needs" : undefined} disabled={busy || Boolean(submitWaits)}>{busy ? "Submitting your post…" : voiceActivity === "recording" ? "Still recording…" : uploading ? "Waiting for your files…" : "Submit post"}</button>}
       </div>
     </fieldset></form>
     <aside className="st-aside" aria-label="Your post so far">

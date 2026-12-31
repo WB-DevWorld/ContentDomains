@@ -980,6 +980,8 @@ export class ContentService {
         authorFollowed: followed.has(post.account_id),
         ...(preview ? { latestComment: { id: preview.id, accountId: preview.account_id, displayName: preview.display_name, body: preview.body } } : {}),
         ...(narration ? { narration: { ...this.assetDto(narration, post.id, undefined, mediaKey), transcript: post.narration_transcript ?? undefined,
+          // The voice note plays before its words are ready; the page says that they are coming (M-221).
+          ...(!post.narration_transcript && post.article_status === 'writing' ? { transcriptPending: true } : {}),
           // Bar heights measured by the worker (0 to 100); absent until measured.
           ...(Array.isArray(narration.waveform) && narration.waveform.length ? { waveform: narration.waveform.map(Number) } : {}) } } : {}),
         // A list never shows the article: it would send every visitor pages of text they did not open (M-198).

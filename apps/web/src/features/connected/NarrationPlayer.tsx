@@ -257,9 +257,38 @@ export function waveformBarPx(level: number) {
   return Math.round(3 + value * 0.17);
 }
 
-/** A post's explanation, only when it is public and has the transcript everyone may read (M-018). */
-export function PublicNarration({ post }: { post: Post }) {
+/** The voice note everyone may hear, or nothing: a private one never reaches these parts, for its author either. */
+function publicVoice(post: Post) {
   const source = post.narrationVisibility === "public" ? safeMediaUrl(post.narration?.url) : undefined;
-  if (!source || !post.narration?.transcript) return null;
-  return <NarrationPlayer audio={source} seconds={post.narration.durationSeconds ?? 0} transcript={post.narration.transcript} subject={post.caption || "this post"} waveform={post.narration.waveform?.length ? post.narration.waveform : undefined} includeTranscript />;
+  return source && post.narration ? { source, narration: post.narration, words: post.narration.transcript?.trim() || undefined } : null;
+}
+
+/**
+ * A post's public voice note. It plays as soon as the post is live, before its transcript is
+ * ready (M-221, which changes M-018). `words="below"`: the page shows the transcript itself.
+ */
+export function PublicNarration({ post, words = "button" }: { post: Post; words?: "button" | "below" }) {
+  const voice = publicVoice(post);
+  if (!voice) return null;
+  const { narration } = voice;
+  return <>
+    <NarrationPlayer audio={voice.source} seconds={narration.durationSeconds ?? 0} transcript={words === "button" ? voice.words : undefined} subject={post.caption || "this post"} waveform={narration.waveform?.length ? narration.waveform : undefined} includeTranscript />
+    {!voice.words && <p className="mv-wait">{narration.transcriptPending ? "Transcript is being prepared" : "No transcript yet"}</p>}
+  </>;
+}
+
+/** Longer than this, the words start with their first lines and Read more. */
+const LONG_WORDS = 220;
+/** The transcript of a public voice note, open on the post's own page. The whole text is always in the page (M-221). */
+export function SpokenWords({ post }: { post: Post }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const words = publicVoice(post)?.words;
+  if (!words) return null;
+  const long = words.length > LONG_WORDS;
+  return <section className="mv-words" aria-labelledby={id + "-title"}>
+    <h2 id={id + "-title"}>In their own words</h2>
+    <p id={id} className={long && !open ? "is-short" : undefined}>{words}</p>
+    {long && <button type="button" className="ct-text-button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? "Show less" : "Read more"}<span className="sf-sr"> of what {post.author.displayName} says</span></button>}
+  </section>;
 }

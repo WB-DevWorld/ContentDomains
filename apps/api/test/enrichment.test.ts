@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cleanArticle, enrich, loadEnrichment, registerTranscriber, registerWriter, wordCount } from '../dist/enrichment/enrichment.js';
+import { cleanArticle, enrich, hasSpeech, loadEnrichment, registerTranscriber, registerWriter, wordCount } from '../dist/enrichment/enrichment.js';
 
 test('automatic articles stay off unless explicitly enabled with a known provider', () => {
   assert.equal(loadEnrichment({}), null);
@@ -27,4 +27,18 @@ test('articles are plain text, and an empty transcript or a short article goes t
   assert.equal((await enrich(silent, new Uint8Array(), 'audio/mpeg', source)).kind, 'review');
   const short = { transcribe: async () => 'Some words.', write: async () => ({ article: 'Only a few words.', grounded: true }) };
   assert.equal((await enrich(short, new Uint8Array(), 'audio/mpeg', source)).kind, 'review');
+});
+
+test('silence and music are not taken for somebody talking, and no article is paid for them (M-221)', async () => {
+  for (const text of ['', '[Music]', '(upbeat music) [Applause] *humming*', 'Thank you for watching.', '♪ ♪ ♪']) assert.equal(hasSpeech(text), false, text);
+  assert.equal(hasSpeech('I did these knotless braids at home on Sunday.'), true);
+  const source = { caption: 'Braids', privateContext: '', collectionName: 'Hair', placeName: 'Osu', domain: 'hair' } as any;
+  const heard: string[] = [];
+  const silent = await enrich({ transcribe: async () => '[Music]', write: async () => { throw new Error('must not write'); } } as any, new Uint8Array([1]), 'audio/mpeg', source, async words => { heard.push(words); });
+  assert.equal(silent.kind === 'review' && silent.noSpeech, true);
+  assert.equal(silent.transcript, null);
+  assert.deepEqual(heard, []);
+  const order: string[] = [];
+  await enrich({ transcribe: async () => 'I did these knotless braids at home.', write: async () => { order.push('write'); return { article: 'short', grounded: true }; } } as any, new Uint8Array([1]), 'audio/mpeg', source, async () => { order.push('heard'); });
+  assert.deepEqual(order, ['heard', 'write'], 'the words are saved before the article is written');
 });

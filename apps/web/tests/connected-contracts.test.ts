@@ -305,7 +305,8 @@ test("staff keywords stay in a staff-only panel that locks once the creator appr
   const post = readFileSync(new URL("../src/features/connected/Post.tsx", import.meta.url), "utf8");
   assert.match(panel, /capabilities\.editorialReview === true/);
   assert.match(panel, /staff && open \?/);
-  assert.match(panel, /disabled=\{busy \|\| locked/);
+  assert.match(panel, /disabled=\{busy \|\| !canEdit/);
+  assert.match(panel, /view\?\.post\.canEdit === true/);
   assert.match(panel, /\/regenerate/);
   assert.match(post, /\{staff && !owner && <StaffArticlePanel/);
   assert.match(post, /\/article\/approve/);

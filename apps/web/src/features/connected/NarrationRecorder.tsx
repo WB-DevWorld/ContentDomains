@@ -8,6 +8,7 @@ import { sessionWorkEpoch } from "./session-recovery";
 import { uploadFile, type UploadReservation } from "./upload";
 import { PlanHint } from "./plan-hint";
 import type { UploadActivity } from "./Library";
+import { isSilent, listenTo } from "./hearing";
 
 /** "recording" also covers asking for the microphone. */
 export type VoiceActivity = UploadActivity | "recording";
@@ -32,6 +33,18 @@ export function recordingFile(type: string, at: Date) {
 /** Smaller than this, a take holds no usable sound: only the file header (a 4-second take is about 50 KB). */
 export const MIN_RECORDING_BYTES = 2048;
 
+const CANNOT_HEAR = "We can’t hear you. Check your microphone and record again.";
+
+/** Why a voice note matters and what to say in it (owner, 31 December, M-221). */
+export function VoiceGuide() {
+  return <div className="ct-voice-guide">
+    <h3>Say it in your own voice</h3>
+    <p>Talk as if you are sending a voice note to a friend, or speaking with a client on a call. Your voice helps people connect with you, and your words help more people find your post.</p>
+    <p>Talk about what is in your photos, video or text. You can also share how you did it, who it suits, what you think or what you prefer.</p>
+    <p>Please don’t upload music, silence or an empty recording.</p>
+  </div>;
+}
+
 type Take = { blob: Blob; url: string; seconds: number | null; recorded: number; type: string; at: Date };
 
 /**
@@ -52,6 +65,8 @@ export function NarrationRecorder({ minimum, chosenId, deletedIds, onUploaded, o
   const [added, setAdded] = useState<MediaItem | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const started = useRef(0);
+  const hearing = useRef<ReturnType<typeof listenTo>>(null);
+  const [unheard, setUnheard] = useState(false);
   const reservation = useRef<UploadReservation | null>(null);
   const controller = useRef<AbortController | null>(null);
   const mounted = useRef(true);
@@ -64,6 +79,7 @@ export function NarrationRecorder({ minimum, chosenId, deletedIds, onUploaded, o
       const current = recorder.current;
       if (current && current.state !== "inactive") current.stop();
       current?.stream.getTracks().forEach(track => track.stop());
+      hearing.current?.stop(); hearing.current = null;
     };
   }, []);
   useEffect(() => () => { if (take) URL.revokeObjectURL(take.url); }, [take]);
@@ -72,6 +88,8 @@ export function NarrationRecorder({ minimum, chosenId, deletedIds, onUploaded, o
     const timer = setInterval(() => {
       const seconds = (Date.now() - started.current) / 1000;
       setElapsed(seconds);
+      const heard = hearing.current?.check();
+      setUnheard(Boolean(heard && isSilent(heard)));
       if (seconds >= RECORDING_LIMIT_SECONDS && recorder.current?.state === "recording") recorder.current.stop();
     }, 250);
     return () => clearInterval(timer);
@@ -95,17 +113,20 @@ export function NarrationRecorder({ minimum, chosenId, deletedIds, onUploaded, o
       next.onstop = () => {
         next.stream.getTracks().forEach(track => { track.onended = null; track.stop(); });
         recorder.current = null;
+        const heard = hearing.current?.stop(); hearing.current = null;
+        setUnheard(false);
         // A page hidden by an ended session keeps what was said, ready when it shows again.
         const hidden = !mounted.current;
         const blob = new Blob(chunks, { type: next.mimeType || type || chunks[0]?.type || "audio/webm" });
         const recorded = (Date.now() - started.current) / 1000;
         if (blob.size < MIN_RECORDING_BYTES || recorded < 1) { setStage("idle"); setIssue("Nothing was recorded. Check your microphone and try again."); return; }
-        void review(blob, interrupted || hidden, recorded);
+        void review(blob, interrupted || hidden, recorded, Boolean(heard && isSilent(heard)));
       };
       recorder.current = next;
       started.current = Date.now();
-      setElapsed(0);
+      setElapsed(0); setUnheard(false);
       next.start(1000);
+      hearing.current = listenTo(stream);
       setStage("recording");
     } catch (error) {
       stream?.getTracks().forEach(track => track.stop());
@@ -118,14 +139,16 @@ export function NarrationRecorder({ minimum, chosenId, deletedIds, onUploaded, o
     }
   }
 
-  async function review(blob: Blob, interrupted: boolean, recorded: number) {
+  async function review(blob: Blob, interrupted: boolean, recorded: number, silent: boolean) {
     let seconds: number | null = null;
     try { seconds = await measureNarration(blob); } catch { seconds = null; }
     reservation.current = null;
     const next: Take = { blob, url: URL.createObjectURL(blob), seconds, recorded, type: blob.type, at: new Date() };
     setTake(next);
     setStage("review");
-    if (interrupted) setIssue("Recording stopped before you ended it. Listen back before you use it.");
+    // Not put on the post by itself. The member can listen back and still use it: the server checks it too.
+    if (silent) setIssue(CANNOT_HEAR);
+    else if (interrupted) setIssue("Recording stopped before you ended it. Listen back before you use it.");
     else if (mounted.current && (seconds ?? recorded) >= minimum) void send(next);
   }
 
@@ -176,7 +199,7 @@ export function NarrationRecorder({ minimum, chosenId, deletedIds, onUploaded, o
       <span className={"ct-recorder-dot" + (stage === "recording" ? " live" : "")} aria-hidden="true" />
       <div className="ct-recorder-copy">
         <strong>{stage === "recording" ? "Recording" : stage === "added" ? (chosen ? "Your recording is on this post" : "Your recording is in your library") : listening ? "Listen back" : "Record your explanation"}</strong>
-        <span>{stage === "recording" ? <><span className="ct-recorder-time" aria-live="off">{timeLabel(elapsed)}</span> · {elapsed < minimum ? `keep going, at least ${timeLabel(minimum)}` : "long enough, stop when you’re finished"}</> : listening ? (length != null ? timeLabel(length) + (short ? ` · shorter than ${timeLabel(minimum)}` : stage === "added" ? "" : " · long enough") : "Length is checked after upload") : `Speak for at least ${timeLabel(minimum)}, up to ${timeLabel(RECORDING_LIMIT_SECONDS)}.`}</span>
+        <span>{stage === "recording" ? <><span className="ct-recorder-time" aria-live="off">{timeLabel(elapsed)}</span> · {elapsed < minimum ? `keep going, ${timeLabel(Math.ceil(minimum - elapsed))} to go` : `long enough, stop when you’re finished (${timeLabel(RECORDING_LIMIT_SECONDS - elapsed)} left)`}</> : listening ? (length != null ? timeLabel(length) + (short ? ` · shorter than ${timeLabel(minimum)}` : stage === "added" ? "" : " · long enough") : "Length is checked after upload") : `Speak for at least ${timeLabel(minimum)}, up to ${timeLabel(RECORDING_LIMIT_SECONDS)}.`}</span>
       </div>
       {stage === "recording"
         ? <button className="ct-button" type="button" onClick={() => recorder.current?.stop()}>Stop</button>
@@ -185,7 +208,9 @@ export function NarrationRecorder({ minimum, chosenId, deletedIds, onUploaded, o
           : null}
     </div>
     {stage === "recording" && <progress className="ct-recorder-meter" max={minimum} value={Math.min(elapsed, minimum)} aria-label="Progress towards the minimum length" />}
-    {(stage === "idle" || stage === "asking" || stage === "recording") && <div className="ct-recorder-prompts"><p>Not sure what to say? Try:</p><ul><li>what this look is, and who it suits</li><li>how it was done, and how long it took</li><li>the hair, tools or products used</li><li>how to look after it</li></ul></div>}
+    {stage === "recording" && <span className="sf-sr" role="status">{elapsed >= minimum ? "Long enough. Stop when you’re finished." : ""}</span>}
+    {stage === "recording" && unheard && <p className="ct-error-text" role="alert">We can’t hear you. Check your microphone, or move closer to it.</p>}
+    {!enabled && status === "authenticated" && <p className="ct-field-note">Recording is off for now, because files can’t be uploaded at the moment.</p>}
     {take && listening && <>
       <audio className="ct-recorder-audio" controls src={take.url} preload="metadata" />
       {short && <p className="ct-error-text" role="alert">This take is shorter than {timeLabel(minimum)}. Record again and say a little more about the look, the steps or the products.</p>}

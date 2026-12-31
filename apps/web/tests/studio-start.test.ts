@@ -42,7 +42,8 @@ test("the voice rule is unchanged: only a take of the full length is added by it
 
 test("a post is never sent while its files are still on their way", () => {
   assert.match(read("Studio.tsx"), /!place \|\| !rights \|\| uploading\) \{/);
-  assert.match(read("Studio.tsx"), /disabled=\{busy \|\| uploading \|\|/);
+  assert.match(read("Studio.tsx"), /: uploading \? "Your files are still uploading\."/);
+  assert.match(read("Studio.tsx"), /disabled=\{busy \|\| Boolean\(submitWaits\)\}/);
 });
 
 test("Studio says that a post in a collection that is not public is itself public (M-174)", () => {
