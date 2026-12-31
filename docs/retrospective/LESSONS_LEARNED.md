@@ -2,7 +2,7 @@
 
 Each lesson comes from something that happened in Matlao. Part of the [retrospective](README.md). Ease-of-use lessons are in the [cross-app record](../quality/CROSS-APP-LEARNING.md) and are not repeated. Numbers from XL-009 up arrived there with [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276) on 24 December.
 
-- [Main lessons](#main-lessons), L-01 to L-62. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
+- [Main lessons](#main-lessons), L-01 to L-67. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
 - [Lessons thread by thread](#lessons-thread-by-thread), one row for each of the project's 59 threads.
 
 Numbers are never reused. New lessons are added at the end of the main list.
@@ -397,6 +397,30 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **When two servers keep a connection open, the one that answers must be the last to close it.**
 - *What happened:* a request ended in an error 500, "read ECONNRESET". The web server keeps idle connections to the API without a limit, and the API closed them after about 6 seconds. When the API was busy at that moment, it closed a connection on which a request already waited. A first repair of 30 seconds only moved the moment. That this was also the cause in the failed test is likely, not proved (M-199). We told the other teams, and AccessLobby found the same between the proxy in front and the web server. We had repaired one of our two doors and never looked at the other: Traefik keeps connections for 90 seconds, Next.js closed them after 6. Of 2,400 forms sent on purpose at that moment, 217 got no answer; with 95 seconds, none was lost (M-199 addendum).
 - *Do this:* walk the whole way from the visitor to the database and compare both sides at every door. For Next.js behind Traefik or Dokploy set `KEEP_ALIVE_TIMEOUT=95000`, and then stop the server while a request is running: without more it waits those 95 seconds and is cut off (ours: `ops/web-connections.mjs`). Let the answering side keep idle connections longer than the asking side does, and close them at once when it is told to stop. Don't repeat failed requests by themselves; something could be done twice.
+
+### L-64
+
+**Let people who have never seen the product use it without help, before you call it ready.**
+- *What happened:* on 30 December 2026 four people used staging without a guide. They finished the main tasks, and still wrote down 44 separate points. All our checks had passed. Our tests know the right button; nobody had asked what a person sees who presses at the wrong moment, waits, or doesn't know the rule. A link to a part of a page jumped before that part was there. A grey button didn't say what was missing. An estimate shrank just before payment. Several people asked for things that already existed. 40 repairs reached staging the next day ([PR 378](https://github.com/WB-DevWorld/ContentDomains/pull/378), M-219 to M-227). AccessLobby and the CETECH shop then went through their own pages with our list, and found several of the same faults.
+- *Do this:* four people, a phone or a laptop, no instructions. Ask what they did, what they expected and what they saw. Keep the problem apart from the solution they suggest, and check each point yourself. In tests, press a control and look at the result; that a button is there proves nothing.
+
+### L-65
+
+**A new standard value does not reach a server that has saved the old one.**
+- *What happened:* the booking fee above GHS 1,000 went from 5% to 7%. The number stands in the code, but saving the staff page stores every number of that page, also those that nobody changed. A server with saved settings would have gone on charging 5% while the code, the tests and the documents said 7%. Migration 0179 changes a saved 5% to 7% and leaves any other number alone, because a person chose it (M-228, [PR 385](https://github.com/WB-DevWorld/ContentDomains/pull/385)).
+- *Do this:* before you change a standard value that people can also set, ask what is already saved. Change only the old standard, write down how to go back, and decide what happens to what was agreed at the old number. Afterwards read the value on the server, not in the code.
+
+### L-66
+
+**After an import, look for one thing under several names.**
+- *What happened:* our own list of places held a neighbourhood in one spelling, and the weekly import added it twice more in two others. Its posts and services were spread over three places, and a search in one spelling missed the rest. Joining them once is not enough: the next import would have brought them back (M-223, migration 0172).
+- *Do this:* after each import list names that are nearly the same and close together. Join only what is certain, and give the rest to a person who knows the place. Keep the other spellings as search words, note each thing that was moved, and make the import follow the joined entry.
+
+### L-67
+
+**"Not paid yet" is something only the payment company can say.**
+- *What happened:* an unpaid order could not be cancelled, and its goods left the bag for a day. The simple repair would have been to close the order when Matlao's own record says unpaid. But a payment can be made a moment earlier and reach us later. So the payment company is asked first: plainly unpaid closes the order, paid lets it go on, and doubt or silence changes nothing. Closing and giving the goods back is one step in the database, so pressing twice gives them back once. Money that still arrives later goes to staff (M-224).
+- *Do this:* give each waiting payment a way out, and ask the company that holds the money before you take it. Test four answers: unpaid, paid, in doubt, none. No real payment has gone through ours yet.
 
 ## Lessons thread by thread
 
