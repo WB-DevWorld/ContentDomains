@@ -3208,6 +3208,7 @@ The agent chose, and the owner may change:
 - **Neutral words** until the stock is mainly hair: "The Matlao shop", "Useful products, delivered in Ghana". "Shop" is what a product without a category is filed under, so it is never shown as a category. In the shop's own order, products with a photo come first. Which products have photos and categories is decided in the shop's product system, not here.
 - **Sold-out products come last**, after everything that can be bought, with the label "Sold out" and "Tell me when it's back". `GET /api/shop` sends them as `soldOut`, apart from `products`, so the feed, posts, search in Explore and the site map stay without them. The filter "Show out of stock too" became "Hide sold-out products". Older addresses with `stock=any` still open the shelf.
 - **Countries where nothing is sold** read "not open yet" in the list, and an empty shelf offers "Shop in Ghana" in one press. A browser that never chose still starts on Ghana. Why one tester started on Nigeria is not known.
+- **Notifications are offered** (EA-309) on the orders page when a payment came in within the last 30 minutes, and once MoMo proof is sent. Never on an ordinary visit.
 
 ## M-221 · 31 December 2026 · Voice notes play before their words are ready, and staff can see why an article is missing
 

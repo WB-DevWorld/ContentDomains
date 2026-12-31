@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_FEED_GROUP_EVERY, DEFAULT_FILTERS, addable, categoryName, openIn, photosFirst, feedGroupAfter, feedGroupEvery, contextStems, feedShopGroup, filtersFromSearch, postShopSuggestions, productPath, sendProductView, shopQuery, stems } from "../src/features/connected/shop-helpers.ts";
+import { DEFAULT_FEED_GROUP_EVERY, DEFAULT_FILTERS, addable, categoryName, justPaid, openIn, photosFirst, feedGroupAfter, feedGroupEvery, contextStems, feedShopGroup, filtersFromSearch, postShopSuggestions, productPath, sendProductView, shopQuery, stems } from "../src/features/connected/shop-helpers.ts";
 
 // M-075: product pages, shop discovery, the feed product group and post suggestions.
 const product = (id: string, title: string, category: string, stock = 5) => ({ id, title, description: "", category, price: 10, stock, categories: [category] });
@@ -84,4 +84,10 @@ test("a country is open when Matlao or a partner sells there (M-224)", () => {
   const settings = { officialEnabled: true, officialCountries: ["GH"], externalEnabled: true, externalCountries: ["NG"] };
   assert.deepEqual(["GH", "NG", "KE"].map(country => openIn(settings, country)), [true, true, false]);
   assert.equal(openIn({ ...settings, officialEnabled: false }, "GH"), false);
+});
+
+test("notifications are offered only after a payment that has just come in (M-224)", () => {
+  const now = Date.parse("2026-12-31T12:00:00Z"); const paid = (at: string | null) => [{ goodsPaidAt: null }, { goodsPaidAt: at }];
+  assert.deepEqual([justPaid(paid("2026-12-31T11:45:00Z"), now), justPaid(paid("2026-12-31T12:01:00Z"), now)], [true, true], "also one confirmed while the page is open");
+  assert.deepEqual([justPaid(paid("2026-12-30T12:00:00Z"), now), justPaid(paid(null), now), justPaid(paid("2026-12-31T11:45:00Z"), 0)], [false, false, false]);
 });

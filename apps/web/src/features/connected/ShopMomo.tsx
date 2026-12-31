@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { PushOffer } from "./PushOffer";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
@@ -61,6 +62,9 @@ function MomoPage() {
     document.addEventListener("visibilitychange", returned);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", returned); };
   }, [answer, waiting, reload]);
+  // The offer stays while the page is open, also when the shop confirms before it is answered.
+  const [proofSent, setProofSent] = useState(false);
+  useEffect(() => { if (status === "submitted") setProofSent(true); }, [status]);
   // Nothing of a finished payment stays on the device.
   useEffect(() => { if (id && answer && (!waiting || status === "submitted")) keepDraft(id, EMPTY_DRAFT); }, [id, answer, waiting, status]);
 
@@ -105,6 +109,7 @@ function MomoPage() {
       </>}
       {momo?.status !== "awaiting_payment" && problem && <p role="alert" className="shp-bag-note">{problem}</p>}
       {momo?.status === "submitted" && <p>You can close this page. We’ll send you a notification as soon as the shop has checked it.</p>}
+      {proofSent && (status === "submitted" || status === "confirmed") && <PushOffer about="order" />}
       {momo?.status !== "awaiting_payment" && <p className="shp-momo-next">
         <Link className="ms-primary" href="/shop/orders/">See your orders</Link>
         {(momo?.status === "expired" || (momo?.status === "rejected" && momo.cancelledBy === "shopper") || (!momo && order.stage === "cancelled" && !order.momoExpiresAt)) && <Link className="shp-quiet" href="/shop/bag/">Open your bag</Link>}

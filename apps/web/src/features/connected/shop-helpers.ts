@@ -21,6 +21,8 @@ export const photosFirst = <P extends { image: string | null }>(products: P[]): 
 /** M-224: whether anything is sold in this country: Matlao's own shop, or a partner's links. */
 export const openIn = (settings: { officialEnabled: boolean; officialCountries: string[]; externalEnabled: boolean; externalCountries: string[] }, country: string) =>
   (settings.officialEnabled && settings.officialCountries.includes(country)) || (settings.externalEnabled && settings.externalCountries.includes(country));
+/** M-224: a payment that has just come in, so the orders page offers notifications then and not on every visit. */
+export const justPaid = (orders: { goodsPaidAt?: string | null }[], now: number) => now > 0 && orders.some(order => order.goodsPaidAt && Date.parse(order.goodsPaidAt) > now - 30 * 60_000);
 export type ShopSort = typeof SHOP_SORTS[number]["value"];
 export type ShopFilters = { q: string; category: string; sort: ShopSort; inStock: boolean; source: "all" | "matlao" | "flairoc" };
 export const DEFAULT_FILTERS: ShopFilters = { q: "", category: "All", sort: "featured", inStock: false, source: "all" };

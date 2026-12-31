@@ -17,8 +17,9 @@ import { notAddedText } from "./shop-bag";
 import { useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { useProductImpressions } from "./product-impressions";
-import { DEFAULT_FILTERS, categoryName, filtersFromSearch, openIn, photosFirst, productPath, shopQuery, type ShopFilters } from "./shop-helpers";
+import { DEFAULT_FILTERS, categoryName, filtersFromSearch, justPaid, openIn, photosFirst, productPath, shopQuery, type ShopFilters } from "./shop-helpers";
 import "./v10-shop.css";
+import { PushOffer } from "./PushOffer";
 import { QuickQuestion } from "./QuickQuestion";
 import { soldByLine } from "./shop-journey";
 import { useShopCurrency, withCurrency } from "./shop-currency";
@@ -519,6 +520,7 @@ function ShopFor({ view }: { view: ShopView }) {
     </section>}
     {session && <section id="ms-orders">
       <div className="ms-heading"><h1>Your orders</h1><small>{session.account.displayName}</small></div>
+      {bag && justPaid(bag.orders, now) && <PushOffer about="order" />}
       {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} offerCheck={checksDone} asked={o.id === askedOrder} />) : <div className="shp-empty"><h2>No orders yet</h2><p>When you buy something, you can pay, follow and collect it from here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>)}
       {/* M-134: one question once an order has reached its buyer (dispatched or collected). */}
       {(() => { const arrived = bag?.orders.find(o => o.stage === "dispatched" || o.stage === "collected"); return arrived ? <QuickQuestion placement="after_delivery" subject={arrived.id} /> : null; })()}

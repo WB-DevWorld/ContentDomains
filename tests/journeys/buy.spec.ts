@@ -6,7 +6,16 @@ import { accountOf, db, expect, giveRole, test, unique } from './fixtures.ts';
 test('a member buys a comb in the shop, collects it, and finds the order as it is', async ({ open }) => {
   const buyer = unique('Akua Buyer');
   const page = await open(buyer, '/shop/');
-  const main = page.getByRole('main');
+  // The test browser refuses notifications, so its own answers are stand-ins (as in the ask journey).
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+    Object.defineProperty(navigator, 'serviceWorker', { value: Object.assign(new EventTarget(), { getRegistration: async () => undefined, getRegistrations: async () => [], register: async () => { throw new Error('none'); }, ready: new Promise(() => {}) }) });
+  });
+  const main = page.getByRole('main'); const offer = page.getByRole('region', { name: 'Notifications' });
+  await page.goto('/shop/orders/');
+  await expect(main.getByRole('heading', { name: 'No orders yet' })).toBeVisible();
+  await expect(offer).toHaveCount(0);
+  await page.goto('/shop/');
   await main.getByRole('link', { name: /amber detangling comb/i }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'Amber detangling comb' })).toBeVisible();
   await main.getByRole('button', { name: 'One more' }).click();
@@ -21,6 +30,11 @@ test('a member buys a comb in the shop, collects it, and finds the order as it i
   // A tap: the delivery step fits the phone since EA-192.
   await main.getByRole('button', { name: 'Simulate payment' }).click();
   await expect(main.getByText('Paid · being prepared for pickup').first()).toBeVisible();
+  // Notifications are offered now that they are useful, and only once (EA-309).
+  await expect(offer).toContainText('Want to know when your order moves on?');
+  if (process.env.SHOTS) for (const width of [1280, 320]) { await page.setViewportSize({ width, height: 700 }); await page.screenshot({ path: `${process.env.SHOTS}/offer-${width}.png` }); }
+  await offer.getByRole('button', { name: 'Not now' }).click();
+  await expect(page.getByText('You can turn them on any time.')).toBeFocused();
   // One press, one order, and the bag is empty again.
   const { rows } = await db.query('SELECT id,goods_total FROM shop_orders WHERE account_id=$1', [await accountOf(buyer)]);
   expect(rows.map(row => Number(row.goods_total))).toEqual([76]);
