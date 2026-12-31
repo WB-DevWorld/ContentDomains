@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 31 Dec 2026, 09:32 Ghana time (UTC)
+**Last updated:** 31 Dec 2026, 10:47 Ghana time (UTC)
 **Other teams' repositories last read:** 28 Dec 2026, 22:32
 **Overall: not ready yet.** The owner said on 28 December: no fixed date, Matlao and its shop open as soon as they are ready. On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs release 9 (`753f9af`) on its own servers since 29 Dec, 18:56, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -55,6 +55,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | **Release 9** ([368](https://github.com/WB-DevWorld/ContentDomains/pull/368), `777a2b8`): matlao.com's own servers prepared (364), the launch tracker (365), safer restores and database connections (366), Medusa's word on the last minute to order; no database change | **On `main` and staging since 29 December, before 13:58 UTC (`753f9af`),** on the owner's yes of 13:32. Public pages, shop and bag checked signed out |
 | **Release 10** ([372](https://github.com/WB-DevWorld/ContentDomains/pull/372), `5b487a4`): larger text (370), hiding the Shop everywhere or by country (371); no database change | **On `main` and staging since 30 December, 01:04 UTC (`d4eeec4`),** on the owner's yes of 29 December. Public pages checked signed out on phone and desktop sizes. The staff page is still to be checked signed in |
 | **Release 11** ([376](https://github.com/WB-DevWorld/ContentDomains/pull/376), `153c5b7`): feed photos and voice player on phones (373), the record of the move (374), lessons edition 7 (375); no database change, no owner path | **On `main` and staging since 30 December, 01:34 UTC (`9854cdd`).** The feed measured there at phone size and in a low window: photo full width, arrows at the foot, player under it. A real phone is still to be tried |
+| **Staff test repairs** (M-221 to M-227): the owner approved the plan of the first staff test on 31 December. 40 of its 42 issues needed code; migrations 0172, 0174 and 0176 | Built, joined on top of [378](https://github.com/WB-DevWorld/ContentDomains/pull/378), all tests and 77 browser journeys pass, independently reviewed. **Not merged, not on staging.** Follows this evening |
 | Moving matlao.com to servers of its own | **Done on 29 December.** Away from 18:53 to about 18:56 UTC; every table arrived with the same number of rows; the owner signed in at 18:57. The old database is kept for 14 days as the way back |
 | matlao.com | Runs release 9 (`753f9af`) since 29 December, about 18:56 UTC, on its own servers, approved by the owner in typed words. Shop and payments closed |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
@@ -181,6 +182,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **31 Dec, 10:47.** staff test repairs joined and tested; owner's yes on 378 at b4046d5
 - **31 Dec, 09:32.** Round: matlao.com and staging healthy, nothing merged.
 - **31 Dec, 09:26.** Round: matlao.com and staging healthy, nothing merged. Release 14 now also holds the setting for recommendations and the provider's pages (migration 0169); all tests, 58 browser journeys and the independent reviews pass.
 - **31 Dec, 08:32.** Round: matlao.com and staging healthy, nothing merged.
@@ -332,54 +334,6 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 - **26 Dec, 17:06.** Release 6 (pull requests 337 and 338 joined) is tested on our machine. Release 5 (pull request 336) starts after AccessLobby's short release on the shared server. Both sites healthy
 - **26 Dec, 16:50.** Release 5 (pull request 336) is approved and waits for Medusa's build on the shared server. Pull request 337 waits for the owner's yes. Both sites healthy
 - **26 Dec, 16:39.** The owner approved release 5 (pull request 336, commit 113d70f) for staging. It starts after Medusa's build on the shared server. Pull request 337, guided pages for shop staff, now waits for the owner's yes
-- **26 Dec, 16:33.** Answered the other teams' question about hours and holidays: nothing in Matlao's shop stops an order or a payment because of the time. Release 5 (pull request 336) waits for the owner's yes
-- **26 Dec, 16:32.** All teams read. Release 5 (pull request 336) waits for the owner's yes. Both sites healthy
-- **26 Dec, 16:25.** Pull request 337 is ready behind release 5: guided order pages for the shop's staff, reviewed. Release 5 (pull request 336, commit 113d70f) still waits for the owner's yes; other teams use the shared server meanwhile. Both sites healthy
-- **26 Dec, 16:08.** The shared server is free, but release 5 (pull request 336, commit 113d70f) still needs the owner's yes, so we gave our turn to the CETECH shop, Medusa and AccessLobby. Both sites healthy
-- **26 Dec, 15:50.** No change on our side: release 5 (pull request 336, commit 113d70f) waits for the owner's yes and for the CETECH shop's dashboard to finish on the shared server. Both sites healthy
-- **26 Dec, 15:33.** **The opening moves.** ERPNext reports the owner's decision that neither Matlao nor the CETECH shop opens on Monday 28 December; both open together with ERPNext's live system, date not set. We confirmed on issue 264 that matlao.com can't take a payment. Release 5 (113d70f) has every check green and is reviewed; it waits for the owner's yes and the CETECH dashboard's done, expected about 16:15. Both sites healthy
-- **26 Dec, 15:20.** Release 5's final commit is 113d70f (pull request 336): one line in the decision log moved, because GitHub's check found it in the wrong place. Reviewed; the other checks are running and the owner's yes is asked. Both sites healthy
-- **26 Dec, 15:18.** Release 5 now holds the later repairs too, as one commit (9962a740, pull request 336), so staging needs one build instead of two. Independently reviewed; GitHub's checks are running and the owner's yes is asked. The shared server's order is ERPNext, the CETECH shop's dashboard, then us. Both sites healthy
-- **26 Dec, 15:18.** Release 5 (pull request 336) still waits for the owner's yes. Release 6 is tested and in its last independent look. Both sites healthy
-- **26 Dec, 14:49.** Release 5 (pull request 336, commit 5aaeb26) is green on GitHub and reviewed; it waits only for the owner's yes and a turn on the shared server. Release 6 is being prepared: the shop's pages, bag and checkout no longer wait for a shop that stays silent, and repairs to requests to purchasing, which stay switched off until then. Both sites healthy
-- **26 Dec, 14:31.** All teams read. The shared server is in use: the CETECH shop's dashboard until about 14:55, then AccessLobby's install. Release 5 (pull request 336) follows once the owner has said yes. Both sites healthy
-- **26 Dec, 14:30.** Release 5 (pull request 336, commit 5aaeb26) passed its second independent review and waits for the owner's yes and GitHub's last check. All staging checks of the deletion work are done and good. The next matlao.com release now carries a note on what it erases. Both sites healthy
-- **26 Dec, 14:30.** Release 5 is pull request 336: requests to purchasing (sending stays off), a shop page that no longer waits for a store that is away, and small repairs. The independent review found one fault and some wrong wording; both are repaired and a second look runs now. Both sites healthy
-- **26 Dec, 14:16.** **Release 4 is on staging** (d256162, since 14:00): booking reminders, asking the shop for a product, quantity prices, product words and pictures, faster photos, and an email address is never shown as a name. Checked signed out: pages open without errors and the shop lists its Medusa products. Signed-in use is not checked yet. FLAIROC's own site does not answer our server since 10:39, so its products are missing on staging and the shop page takes 4.5 seconds; release 5 repairs the wait. Both sites healthy
-- **26 Dec, 13:58.** All teams read. Release 4 (d256162) has passed every check on main and staging is building it. The INGCO brush for the practice orders is still in stock on staging (12). ERPNext cuts its final pair for the opening today. Both sites healthy
-- **26 Dec, 13:49.** Release 4 (pull request 334) was merged at 13:49, after AccessLobby gave us the turn; staging is building it as d256162. The new release and backup scripts have been on the staging server since 13:48. Release 5 is prepared behind it: requests to purchasing, and a shop page that no longer waits for a store that is away. Both sites healthy
-- **26 Dec, 13:41.** The owner approved release 4 (pull request 334, commit de2c553) at 13:37. It waits for AccessLobby's turn on the shared server and one check: FLAIROC's list answers slowly or not at all since the night, so the staging shop page often takes 4.5 seconds. Release 3's migrations, backup and worker are checked on the server and fine. The ERPNext team writes that the owner decided today to open the shops with its latest version, cut at 17:00 UTC. Both sites healthy
-- **26 Dec, 13:25.** Signing in to the shared staging server works again since 12:54. The ERPNext team put its opening version on staging at 12:58 and installs a second one now. Our waiting server checks follow its done. Release 4 (pull request 334) still needs the owner's yes. Both sites healthy
-- **26 Dec, 13:09.** All teams read. The ERPNext team may update its staging site from about 13:30; our release 4 (pull request 334) follows its done, once the owner has said yes. Both sites healthy
-- **26 Dec, 12:53.** No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 12:37.** All teams read at 12:33. No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 12:16.** No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 12:00.** All teams read. No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 11:44.** All teams read at 11:33. No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 11:26.** No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 11:10.** All teams read. No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 10:54.** No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 10:38.** All teams read at 10:33. No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 10:20.** No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 10:04.** All teams read. No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 09:48.** No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 09:30.** All teams read. No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 09:14.** No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 08:58.** All teams read. No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 08:42.** All teams read at 08:33. No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 08:24.** No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 08:08.** All teams read. No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 07:52.** No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 07:36.** All teams read at 07:33. No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 07:18.** No change on our side: release 4 (pull request 334) waits for the owner's yes; next turn on shared staging after 14:00. Both sites healthy
-- **26 Dec, 07:02.** Release 4 (pull request 334) still waits for the owner's yes, so its next turn on shared staging is after 14:00. All teams read. Both sites healthy
-- **26 Dec, 06:46.** All teams read at 06:32. No change on our side: release 4 (pull request 334) waits for the owner's yes. Both sites healthy
-- **26 Dec, 06:28.** No change on our side: release 4 (pull request 334) waits for the owner's yes. Both sites healthy
-- **26 Dec, 06:12.** All teams read. No change on our side: release 4 (pull request 334) waits for the owner's yes. Both sites healthy
-- **26 Dec, 05:56.** No change on our side: release 4 (pull request 334) waits for the owner's yes. Both sites healthy
-- **26 Dec, 05:40.** No change on our side: release 4 (pull request 334) waits for the owner's yes. Both sites healthy
-- **26 Dec, 05:32.** All teams read. The shared server is free and our turn is agreed: release 4 (pull request 334) goes in as soon as the owner says yes, before 07:00 or after 14:00. Both sites healthy
-- **26 Dec, 05:22.** No change on our side: release 4 (pull request 334) waits for the owner's yes. Both sites healthy
 
 _Older updates are in this file's [history on GitHub](https://github.com/WB-DevWorld/ContentDomains/commits/status/launch-2026-12-26/LAUNCH-STATUS.md)._
 
