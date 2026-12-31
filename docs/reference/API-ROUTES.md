@@ -267,6 +267,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/enquiries/:id` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/enquiries/:id/close` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/enquiries/:id/messages/:messageId/report` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| POST | `/api/enquiries/:id/read` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/enquiries/:id/replies` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/events` | Anyone; knows a signed-in viewer | [analytics.controller.ts](../../apps/api/src/analytics/analytics.controller.ts) |
 | GET | `/api/featured` | Anyone; knows a signed-in viewer | [featured.controller.ts](../../apps/api/src/content/featured.controller.ts) |

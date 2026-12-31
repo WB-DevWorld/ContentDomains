@@ -13,8 +13,24 @@ test('a member asks a maker about a look and gets an answer', async ({ open, mak
   await asking.getByRole('button', { name: /^send/i }).click();
   await expect(asking.getByRole('status').filter({ hasText: /sent/i })).toBeVisible();
 
-  const making = await open(maker.name, '/activity/?tab=enquiries');
-  await making.getByRole('main').getByText(client).first().click();
+  // The notice opens this conversation. On a phone the list steps aside, and comes back with the message no longer new.
+  const making = await open(maker.name, '/activity/?tab=enquiries&box=sent');
+  await expect(making.getByText('Enquiries you send will appear here.')).toBeVisible();
+  await making.getByRole('link', { name: 'Received', exact: true }).click();
+  const row = making.getByRole('link', { name: 'Received from ' + client });
+  await expect(row).toContainText('New message');
+  await making.getByRole('link', { name: 'Updates' }).click();
+  await making.getByRole('article').filter({ hasText: client }).getByRole('link', { name: 'Open the conversation' }).click();
+  await expect(making.getByText(question).last()).toBeVisible();
+  await expect(making.getByText('Received from ' + client).last()).toBeVisible();
+  await expect(making.getByRole('heading', { level: 2 })).toBeFocused();
+  await making.getByRole('link', { name: 'Back to your enquiries' }).click();
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText('New message');
+  await making.goto('/activity/');
+  await expect(making.getByRole('article').filter({ hasText: client }).getByRole('button', { name: 'Mark read' })).toHaveCount(0);
+  await making.goBack();
+  await row.click();
   await expect(making.getByText(question).last()).toBeVisible();
   await making.getByRole('textbox').last().fill(answer);
   await making.getByRole('button', { name: /send/i }).click();
@@ -22,6 +38,6 @@ test('a member asks a maker about a look and gets an answer', async ({ open, mak
   await expect(making.getByText(answer).last()).toBeVisible();
 
   await asking.goto('/activity/?tab=enquiries');
-  await asking.getByRole('main').getByText(maker.name).first().click();
+  await asking.getByRole('link', { name: 'Sent to ' + maker.name }).click();
   await expect(asking.getByText(answer).last()).toBeVisible();
 });

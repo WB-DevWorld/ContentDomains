@@ -291,7 +291,7 @@ export class ContentController {
   }
 
   @Get('enquiries')
-  async enquiries(@Req() request: Request) { return this.content.listEnquiries(await this.auth.requireAccount(request)); }
+  async enquiries(@Req() request: Request, @Query('box') box: unknown) { return this.content.listEnquiries(await this.auth.requireAccount(request), box); }
 
   @Post('enquiries')
   async createEnquiry(@Req() request: Request, @Body() body: unknown) {
@@ -306,6 +306,11 @@ export class ContentController {
   @Post('enquiries/:id/replies')
   async reply(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
     return this.content.replyToEnquiry(await this.auth.assertMutation(request), id, body);
+  }
+
+  @Post('enquiries/:id/read')
+  async readEnquiry(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) {
+    return this.content.readEnquiryMessages(await this.auth.assertMutation(request), id, body);
   }
 
   @Post('enquiries/:id/close')

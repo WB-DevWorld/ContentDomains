@@ -3147,3 +3147,11 @@ The agent chose, and the owner may change:
 - **The quote holds no forecast from visits** any more, so it also asks the database less. Only a refusal says how many people explored the place.
 - **One of the two refusals ends:** a budget that buys more views than last week's visits is accepted, and the words say what may happen. The other stays, as the approved plan says: a place that fewer than `minimumWeeklyViewers` (20) people explored in a week cannot be paid for, and the page offers the whole country.
 - Prices, reservations and what a payer is charged did not change.
+
+## M-225 · 31 December 2026 · Accounts curated by Matlao can be followed from the start
+
+**Authority:** the owner approved the staff testing plan in the project chat, 31 December 2026, 09:34 UTC, with its recommendation on this point. **Changes** the Free follow rule (20 outgoing follows before new followers) for curated accounts only.
+
+- **Why:** curated accounts are there to welcome new members, who could not follow them. On staging fewer than 20 accounts existed, so a new member could not reach the number either.
+- **Members keep the rule.** The refusal now says it in full: "This member can receive new followers after following 20 people. They are at 14. We’ve told them someone wants to follow." The last sentence is left out when they switched notices about followers off. Their own notice says how far they are.
+- **Unread enquiries** (agent's choice, EA-307): a conversation is new while its notice is unread, so opening either one settles both, and no column was added.
