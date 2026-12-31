@@ -62,10 +62,10 @@ export async function cachedFile(config:MediaCacheConfig,key:string,make:()=>Pro
  const fetching=(async()=>{
   const bytes=await make();
   if(!bytes||bytes.byteLength>MAX_CACHED_FILE_BYTES)return null;
-  await mkdir(config.dir,{recursive:true});
+  await mkdir(config.dir,{recursive:true,mode:0o700});
   // Write then rename, so another API process never serves half a file.
   const temp=path+'.'+randomUUID()+'.part';
-  await writeFile(temp,bytes);
+  await writeFile(temp,bytes,{flag:'wx',mode:0o600});
   await rename(temp,path);
   if(++writesSincePrune>=25){writesSincePrune=0;pruneMediaCache(config).catch(()=>{});}
   return path;

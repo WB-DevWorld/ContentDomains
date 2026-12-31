@@ -126,6 +126,8 @@ test('what the next person picks while the page still asks who they are stays wi
   const held = new Promise<void>(done => { answer = done; });
   await page.route('**/api/auth/me', async route => { await held; await route.continue(); });
   await page.goto('/shop/product/?id=' + COMB);
+  // The page works from here on, but does not know yet who is there. Before that it keeps only the last press (early-press.ts).
+  await page.waitForFunction(() => [...document.querySelectorAll('main button')].some(button => Object.keys(button).some(key => key.startsWith('__reactProps'))));
   await page.getByRole('button', { name: /^Add to bag/ }).first().click();
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
   answer();

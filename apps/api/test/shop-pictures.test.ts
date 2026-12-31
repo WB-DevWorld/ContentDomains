@@ -45,8 +45,9 @@ test('M-229: only photos on the shops’ own sites get copies, and the PIM’s o
 test('M-229: whatever goes wrong, the original is the answer, and it is not tried again at once', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'matlao-pictures-test-'));
   try {
+    let first = true;
     for (const answer of [
-      () => new Response('no', { status: 403 }), () => new Response('<html>', { headers: { 'content-type': 'text/html' } }),
+      () => new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } }), () => new Response('no', { status: 403 }), () => new Response('<html>', { headers: { 'content-type': 'text/html' } }),
       () => new Response('#EXTM3U\nfile:///etc/passwd', { headers: { 'content-type': 'image/png' } }),
       () => new Response('x', { headers: { 'content-type': 'image/png', 'content-length': String(1e9) } }), () => { throw new Error('unreachable'); },
     ]) {
@@ -56,9 +57,11 @@ test('M-229: whatever goes wrong, the original is the answer, and it is not trie
       assert.deepEqual(await pictures.picture(id, small), { original: SRC });
       await pictures.picture(id, small);
       assert.equal(asked, 1);
+      if (first) { await pictures.picture(ids(pictures, SRC + '?other')![0][0], small); assert.equal(asked, 2, 'the site’s other photos are still tried'); asked = 1; }
       now += 11 * 60_000;
       await pictures.picture(id, small);
       assert.equal(asked, 2);
+      first = false;
     }
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

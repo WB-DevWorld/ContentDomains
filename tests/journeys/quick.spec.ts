@@ -35,7 +35,7 @@ test('photos further down wait for the scripts, but not when somebody scrolls', 
   const lazy = page.getByRole('main').locator('img[loading=lazy]');
   await expectPhoto(page.getByRole('main').locator('img[fetchpriority=high]').first());
   expect(await lazy.first().evaluate((photo: HTMLImageElement) => photo.complete && photo.naturalWidth > 0)).toBe(false);
-  await page.mouse.wheel(0, 300);
+  await page.evaluate(() => scrollBy(0, 300));
   await expect(lazy.first()).toBeVisible();
   await expect.poll(() => lazy.first().evaluate((photo: HTMLImageElement) => photo.naturalWidth)).toBeGreaterThan(0);
 });

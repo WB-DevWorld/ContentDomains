@@ -109,7 +109,8 @@ export class ShopPictures {
     const site = new URL(src).hostname;
     // The site stopped answering while this photo waited its turn.
     if (this.failedLately(site)) throw new Busy();
-    const response = await this.fetcher(src, { headers: { accept: 'image/webp,image/png,image/jpeg' }, redirect: 'error', signal: AbortSignal.timeout(FETCH_MS) })
+    // A redirect is not followed: it is an answer that is no photo, and says nothing about the site's other photos.
+    const response = await this.fetcher(src, { headers: { accept: 'image/webp,image/png,image/jpeg' }, redirect: 'manual', signal: AbortSignal.timeout(FETCH_MS) })
       .catch((error: unknown) => { this.fail(site); throw error; });
     const tooBig = Number(response.headers.get('content-length') ?? 0) > MAX_CACHED_FILE_BYTES;
     if (!response.ok || tooBig || !/^image\/(?:jpeg|png|webp)\b/i.test(response.headers.get('content-type') ?? '') || !response.body) {
