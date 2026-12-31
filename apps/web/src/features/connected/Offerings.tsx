@@ -26,6 +26,7 @@ import { calm, callName, firstWords, initialsOf, offerPlaces, summaryOf } from "
 import { PostFrame } from "./PostMedia";
 import { bookPath, nextFreeTime } from "./maker-link";
 import { FreeTimes, OtherClock } from "./maker-page";
+import { PushOffer } from "./PushOffer";
 import "./v10-post-detail.css";
 
 // Visitors never add or attach anything, so that code loads only for the person whose post it is (M-180).
@@ -244,7 +245,7 @@ export function EnquiryButton({ offering, postId, returnTo, asking = false }: { 
   if (!session) return <a className="ac-button" href={signInPath(returnTo ?? (postId ? postPath(postId) + "#services" : "/"))}>{ask}</a>;
   if (session.account.managed) return <span className="ct-field-note">Curated accounts don’t send messages.</span>;
   if (!session.capabilities.enquiries) return <span className="ct-field-note">Messages are temporarily unavailable.</span>;
-  if (sent) return <p className="ac-inquire-sent" role="status">Sent to {offering.owner.displayName}. Their reply arrives in Activity. <Link className="ac-text" href={"/activity/?thread=" + encodeURIComponent(sent)}>Open your message</Link></p>;
+  if (sent) return <><p className="ac-inquire-sent" role="status">Sent to {offering.owner.displayName}. Their reply arrives in Activity. <Link className="ac-text" href={"/activity/?thread=" + encodeURIComponent(sent)}>Open your message</Link></p><PushOffer about="enquiry" /></>;
   return <div className="ac-inquire">
     {open ? <form onSubmit={event => void send(event)} onKeyDown={event => { if (event.key !== "Escape") return; event.preventDefault(); /* not the sheet around it */ if (!busy) closeEnquiry(); }}>
       <label htmlFor={fieldId}>Message to {offering.owner.displayName}</label>

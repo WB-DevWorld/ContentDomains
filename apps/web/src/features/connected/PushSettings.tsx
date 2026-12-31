@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { openInstallGuide } from "./InstallOffer";
 import { hourLabel } from "./hour-label";
+import { deviceKey, devicePush, turnOnPush, type DevicePush } from "./push-device";
+import { devicePushNow } from "./push-offer";
 import { useSession } from "./session";
 
 // Notifications on this device (M-061). Permission is asked only when the member presses
@@ -20,24 +22,7 @@ const GROUPS: [keyof Groups, string][] = [
   ["updates", "Your posts going live, articles ready and being featured"],
 ];
 
-type State = "checking" | "unsupported" | "install-first" | "blocked" | "off" | "on" | "busy";
-
-function iPhoneWithoutInstall() {
-  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  const installed = window.matchMedia?.("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  return apple && !installed;
-}
-
-function keyBytes(value: string) {
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (value.length % 4)) % 4);
-  return Uint8Array.from(atob(padded), char => char.charCodeAt(0));
-}
-
-/** The same fingerprint the server gives for a device's address. */
-async function deviceKey(endpoint: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint));
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-}
+type State = "checking" | "busy" | DevicePush;
 
 export default function PushSettings({ onChange, ready = true }: { onChange?: () => void; /** The updates above have loaded or failed, so this section stays where it is. */ ready?: boolean }) {
   const { session } = useSession();
@@ -52,19 +37,16 @@ export default function PushSettings({ onChange, ready = true }: { onChange?: ()
   const [open, setOpen] = useState(false);
   useEffect(() => {
     (navigator as Navigator & { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => {});
-    if (!("serviceWorker" in navigator) || !("Notification" in window) || !("PushManager" in window)) { setState(iPhoneWithoutInstall() ? "install-first" : "unsupported"); return; }
-    if (Notification.permission === "denied") { setState("blocked"); return; }
-    void navigator.serviceWorker.getRegistration().then(async registration => {
-      const subscription = await registration?.pushManager.getSubscription();
-      if (subscription) setOwnKey(await deviceKey(subscription.endpoint));
-      setState(subscription && Notification.permission === "granted" ? "on" : "off");
+    void devicePush().then(async ({ state: found, endpoint }) => {
+      if (endpoint) setOwnKey(await deviceKey(endpoint));
+      setState(found);
     }).catch(() => setState("off"));
   }, []);
   useEffect(() => {
     if (!session) return;
     void api<{ settings: Groups; rules?: Rules; deviceKeys?: string[] }>("/api/notification-settings").then(result => { setGroups(result.settings); setKeys(result.deviceKeys ?? null); setRules(result.rules ?? null); }).catch(() => {});
   }, [session]);
-  useEffect(() => { if (state === "on" && ownKey && keys && !keys.includes(ownKey)) setState("off"); }, [state, ownKey, keys]);
+  useEffect(() => { if (state === "on" && devicePushNow(state, ownKey, keys) === "off") setState("off"); }, [state, ownKey, keys]);
   useEffect(() => {
     // Account > Settings links here as /activity/#notification-settings.
     if (state !== "checking" && window.location.hash === "#notification-settings") setOpen(true);
@@ -83,17 +65,10 @@ export default function PushSettings({ onChange, ready = true }: { onChange?: ()
   async function turnOn() {
     if (!session) return;
     setIssue("");
-    // Asked straight from the press, as iPhone and iPad require.
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") { setState(permission === "denied" ? "blocked" : "off"); return; }
-    setState("busy");
     try {
-      const { publicKey } = await api<{ publicKey: string }>("/api/push/key");
-      const registration = await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
-      await api("/api/push/subscriptions", { method: "POST", csrfToken: session.csrfToken, body: subscription.toJSON() });
-      setOwnKey(null);
-      setState("on");
+      const result = await turnOnPush(session.csrfToken, () => setState("busy"));
+      if (result === "on") setOwnKey(null);
+      setState(result);
     } catch (error) { setIssue(errorText(error)); setState("off"); }
   }
   async function turnOff() {
