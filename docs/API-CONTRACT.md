@@ -564,6 +564,9 @@ A post's author and a profile's account carry `takesAsks: true` when they take q
 GET and PUT /me/asks {open} hold the member's own choice. Managed accounts take no messages.
 A service offering has `homeVisits`, true when the seller goes to the client.
 
+A public `narration` without a transcript carries `transcriptPending: true` while its words are being made (M-221).
+Its `url` plays from the moment the post is live.
+
 Every post carries `attached` when its author shows a product or service in it (M-220), their own (then also `ownOfferingKind`)
 or somebody else's service they recommend (`recommended: true`, and `paid: true` when they are paid or given something for it):
 {id, accountId, kind, name, owner:{id,displayName,organization?}, price, durationMinutes, homeVisits?, bookable?,
@@ -623,7 +626,7 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   status every minute. The web page is /admin/settings/articles/. options lists each writer's models with list price, the
   admin's price and an estimated cost per article. worker holds only yes/no
   flags for the keys the worker can see, never a key. lastThirtyDays sums the
-  estimated cost recorded for each automatic article.
+  estimated cost recorded for each automatic article, and withoutArticleUsd the part that gave none (M-221).
   health also carries providerLimit ({provider,reason,since,lastSeen} or null)
   when OpenAI or Anthropic last refused for a rate limit, overload or empty
   credit, and suggestions: [{level:"action"|"info",text,link?}], plain-language
@@ -682,9 +685,15 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   bigger changes wait for an admin. Migration 0025_ai_controls.sql adds
   media_assets.generation_cost_usd.
 - GET /admin/posts/:id/article (staff) -> {post:{id,status,version,article,
-  keywords,articleOrigin,creatorLockedAt,regeneration},versions}. Keywords are
+  keywords,articleOrigin,creatorLockedAt,regeneration,lockedBy,canEdit,needsStaff,
+  transcriptMissing,littleMaterial,attemptsSpent},versions,attempts}. canEdit is the server's own
+  answer for this member of staff; attemptsSpent is the reason the AI writer stopped after three paid
+  attempts without an article, or null; attempts lists the last 20 ({id,written,model,estimatedCostUsd,
+  createdAt}, M-221). Keywords are
   staff-only and never appear in member or public projections (M-020).
-- PUT /admin/posts/:id/article (staff) with {version,article?,keywords?}.
+- PUT /admin/posts/:id/article (staff) with {version,article?,keywords?,transcript?}.
+  transcript is taken only for a live, public voice note that has none and is not waiting for one
+  (409 otherwise); its author is told (M-221).
   POST /admin/posts/:id/article/regenerate (staff) with {version,keywords?}
   queues a regenerate-article job that rewrites from the stored transcript,
   post details and keywords, keeping the current article if the writer cannot
