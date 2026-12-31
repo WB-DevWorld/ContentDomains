@@ -42,7 +42,7 @@ export function MakerLooks({ posts }: { posts: Post[] }) {
       const source = safeMediaUrl(photo?.smallUrl ?? photo?.url);
       return <li key={post.id}><Link href={postPath(post)}>
         <span className="mp-photo">{source
-          ? <img src={source} alt={photo?.description ?? ""} width={photo?.smallWidth ?? photo?.width} height={photo?.smallHeight ?? photo?.height} loading={index < 3 ? undefined : "lazy"} fetchPriority={index < 3 ? "high" : undefined} decoding="async" />
+          ? <img src={source} alt={photo?.description ?? ""} width={photo?.smallWidth ?? photo?.width} height={photo?.smallHeight ?? photo?.height} loading={index < 3 ? undefined : "lazy"} fetchPriority={index < 2 ? "high" : undefined} decoding="async" />
           : <span className="mp-no-photo">{post.media.some(item => item.kind === "video") ? "Video" : "No photo yet"}</span>}</span>
         <span className="mp-title">{title}</span>
       </Link></li>;

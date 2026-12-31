@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import type { MediaItem, Offering, Page, Post, ProfileCover, PublicProfile } from "./contracts";
+import { POST_PHOTO_SIZES } from "./media-selection";
 import { collectionPath, postPath, profilePath } from "./mode";
 import { AskPerson } from "./AskForLook";
 import { FollowControl, PostActions } from "./PostActions";
@@ -66,7 +67,7 @@ const inOrder = (first: boolean) => (first ? { fetchPriority: "high" as const } 
 
 function WorkCover({ post, first }: { post: Post; first: boolean }) {
   const image = post.media.find((item) => item.kind === "image" && item.status === "ready" && item.url);
-  if (image?.url) return <img src={image.smallUrl ?? image.url} alt="" width={image.width} height={image.height} {...inOrder(first)} />;
+  if (image?.url) return <img src={image.url} srcSet={image.smallUrl ? `${image.smallUrl} ${image.smallWidth ?? 720}w, ${image.url} ${Math.min(image.width ?? 1600, 1600)}w` : undefined} sizes={image.smallUrl ? POST_PHOTO_SIZES : undefined} alt="" width={image.width} height={image.height} {...inOrder(first)} />;
   if (post.media.some((item) => item.kind === "video" && item.status === "ready")) return <span className="ct-work-fallback">Video</span>;
   if (post.media.some((item) => item.status === "pending" || item.status === "uploaded" || item.status === "processing")) {
     return <span className="ct-work-fallback">This photo is being prepared.</span>;
@@ -96,7 +97,7 @@ function AlbumCover({ name, covers, lowData, first }: { name: string; covers: Pr
   const shown = covers.slice(0, lowData ? 1 : 3);
   const count = String(Math.max(shown.length, 1));
   return <div className="ct-album-cover" data-count={count} aria-hidden="true">
-    {shown.length ? shown.map((cover) => <img key={cover.url} src={cover.url} alt="" width={cover.width} height={cover.height} {...inOrder(first)} />) : <span className="ct-album-fallback">{initials(name)}</span>}
+    {shown.length ? shown.map((cover, index) => <img key={cover.url} src={cover.url} alt="" width={cover.width} height={cover.height} {...(first && index === 2 ? {} : inOrder(first))} />) : <span className="ct-album-fallback">{initials(name)}</span>}
   </div>;
 }
 
