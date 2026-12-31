@@ -15,6 +15,11 @@ const absolute = (origin: string, url?: string | null) => url ? url.startsWith("
 const count = (type: string, total?: number) => typeof total === "number" ? { "@type": "InteractionCounter", interactionType: `${CONTEXT}/${type}`, userInteractionCount: total } : undefined;
 const price = (minor: number) => (minor / 100).toFixed(2);
 
+/** An article's bold, italic and list marks are not part of its words. */
+const withoutMarks = (text: string) => text.replace(/\*\*([^*\n]+)\*\*/gu, "$1").replace(/(?<![\p{L}\p{N}])_([^_\n]+)_(?![\p{L}\p{N}])/gu, "$1").replace(/^[-*] /gmu, "");
+/** 64 seconds is "PT64S": ISO 8601 allows seconds alone. */
+const isoDuration = (seconds?: number | null) => typeof seconds === "number" && seconds > 0 ? `PT${Math.round(seconds)}S` : undefined;
+
 export function siteFacts(origin: string): Facts {
   return { "@context": CONTEXT, "@type": "WebSite", name: "Matlao", url: origin + "/" };
 }
@@ -26,13 +31,16 @@ export function postFacts(post: Post, origin: string, kind?: string): Facts {
   const path = lookAddress(post);
   return known({
     "@context": CONTEXT, "@type": "SocialMediaPosting",
-    headline: title && truncateText(title, 110), text: plainText(post.caption), articleBody: post.article ? plainText(post.article) : undefined,
+    headline: title && truncateText(title, 110), text: plainText(post.caption), articleBody: post.article ? plainText(withoutMarks(post.article)) : undefined,
     url: path ? origin + path : undefined, datePublished: post.publishedAt, keywords: post.hashtags,
     author: known({ "@type": authorType(kind), name: plainText(post.author.displayName), url: authorPath ? origin + authorPath : undefined }),
     image: post.media.filter(item => item.kind === "image" && item.status === "ready" && item.url).map(item => known({
       "@type": "ImageObject", url: absolute(origin, item.url), width: item.width, height: item.height, caption: item.description?.trim(),
       digitalSourceType: item.madeWithAi ? `${CONTEXT}/TrainedAlgorithmicMediaDigitalSource` : undefined,
     })),
+    audio: post.narrationVisibility === "public" && post.narration?.url ? known({
+      "@type": "AudioObject", contentUrl: absolute(origin, post.narration.url), duration: isoDuration(post.narration.durationSeconds), uploadDate: post.publishedAt, transcript: post.narration.transcript?.trim(),
+    }) : undefined,
     contentLocation: post.place ? { "@type": "Place", name: post.place.name, address: known({ "@type": "PostalAddress", addressLocality: post.place.parentName ?? undefined, addressRegion: post.place.regionName ?? undefined, addressCountry: post.place.countryCode }) } : undefined,
     interactionStatistic: [count("LikeAction", post.likeCount), count("CommentAction", post.commentCount)].filter(Boolean),
   });

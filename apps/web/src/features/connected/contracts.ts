@@ -55,6 +55,8 @@ export type MediaItem = {
   height?: number;
   url?: string;
   transcript?: string;
+  /** A post's voice note: its transcript is still being made. */
+  transcriptPending?: boolean;
   /** Owner-only recovery hints. Absent on public projections and processing failures. */
   uploadRecovery?: "pending" | "expired";
   uploadExpiresAt?: string;

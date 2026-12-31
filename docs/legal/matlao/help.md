@@ -51,6 +51,12 @@ Matlao asks you to confirm it’s you before you delete a post, file, comment, c
 
 Your AccessLobby account and other apps are not deleted. For other privacy requests, use [Contact Matlao](/help/contact/) and choose **Privacy or my data**, or read the [privacy notice](privacy-notice.md).
 
+## Record a voice note for your post
+
+Talk for at least a minute, as if you are sending a voice note to a friend or speaking with a client on a call. Say what is in your photos, video or text, how you did it, who it suits, or what you think. Your voice helps people connect with you, and your words help more people find your post.
+
+Please don’t upload music, silence or an empty recording. Your voice note can be played as soon as your post is live, and we write its transcript for you.
+
 ## Choose or add a place
 
 Choose the town, neighbourhood or area your post belongs to. A country, region or large city on its own is not specific enough. Other names work too, such as Labadi for La.
