@@ -3137,3 +3137,15 @@ The agent chose, and the owner may change:
 - **When staff join two places** in Admin › Places, sponsorships move too and every name of the place that goes becomes a search word of the one that stays.
 - **An address or filter with an old spelling or an old place id** shows the same results as the new one, and a post form or draft that was open meanwhile still saves.
 - **Not changed:** sponsor bands still compare the area in an address with the place's present name only; the area words kept with old advertising measurements, which are history, and places that members asked for and staff have not decided on.
+
+### M-223, second part · 31 December 2026 · Finding people and places by typing, and Following for visitors
+
+**Authority:** as above; issues 20 and 30 of the approved plan.
+
+**Found:** the feed's and Explore's filters were long lists to scroll, holding only what came with the page (EA-291). In Explore people stood last, below every photo and the shop, also when somebody's name was typed (EA-292). A visitor who opened Following was asked whose posts they want to see, with no way to sign in there (EA-293).
+
+- **One field** (`PickField.tsx`) for a person and for a place: type the start of the name; a place in any of its spellings. It works with the keyboard alone and says how many matches there are. Escape closes the list, not the filters. A name typed out in full counts without being pressed, also when the connection is slow, unless two share it; other words left in Explore's place field are searched as they are, and in the feed a note says to choose.
+- **Results** have the headings People, Services and Posts, each with its number; "24+" means that there are more. People come first when the words are somebody's name: the server says so in `peopleFirst`. A word for a look, a trade or a place that is surely meant is no name by itself, so "Ashale" and "braids in osu" lead with the work, and nobody leads a search for braids by taking the handle @braids. Every typed word must be in the name, so "Benjamin osu" shows Benjamin below. Above the other results four people show, the rest on request.
+- **Following** for a visitor says "Follow people to see their new work here", with Sign in and Browse all posts. The address keeps `?feed=following`, so signing in, a refresh and Back return there.
+- **Place suggestions** put places on Matlao's own list, then larger ones, before unknown hamlets.
+- **Speed:** median of 20 searches on a local PostgreSQL with 23,000 places and 6,000 made-up posts, before and after: "Ashale" 26 and 27 ms, "Benjamin" 12 and 10 ms, "braids in osu" 24 and 25 ms. No page makes a new request when it opens; typing in a field makes one after a short pause. Following opened from an address reads the ordinary feed first, one request more.

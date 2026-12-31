@@ -1,0 +1,19 @@
+/* A type-to-search choice (M-223), in the feed's and Explore's filters. */
+.pf-field { display: grid; gap: 7px; margin: 15px 0; min-width: 0; color: var(--ink); }
+.pf-field label { margin: 0; font-weight: 650; }
+.pf-box { position: relative; }
+.pf-box input { width: 100%; min-width: 0; min-height: 44px; padding: 8px 36px 8px 12px; border: 1px solid var(--color-border-field); border-radius: 11px; background: white; color: inherit; font: inherit; font-size: 1rem; text-overflow: ellipsis; }
+.pf-box input::placeholder { color: var(--ink); opacity: 1; }
+.pf-box input:focus::placeholder { color: var(--muted); }
+.pf-box > svg { position: absolute; inset-block: 0; inset-inline-end: 12px; margin-block: auto; pointer-events: none; }
+.pf-panel { box-sizing: border-box; border: 1px solid var(--color-border-field); border-radius: 11px; background: white; overflow: hidden; }
+.pf-panel.pf-held { visibility: hidden; }
+.pf-panel ul { max-height: 216px; margin: 0; padding: 4px; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.pf-panel li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+.pf-panel li[data-active="true"] { background: var(--color-bg-accent-soft); }
+.pf-panel li > span { min-width: 0; overflow-wrap: anywhere; }
+.pf-panel strong { display: block; font-weight: 620; }
+.pf-panel small { display: block; color: var(--muted); font-size: .84rem; font-weight: 400; }
+.pf-panel > p { margin: 0; padding: 8px 14px 10px; color: var(--muted); font-size: .88rem; font-weight: 400; }
+.pf-panel > p[role="alert"] { color: var(--ink); }
+.pf-field .pf-note { margin: 0; color: var(--muted); font-size: .88rem; font-weight: 400; }

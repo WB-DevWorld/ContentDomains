@@ -620,6 +620,9 @@
   border-radius: 24px;
   font-weight: 620;
 }
+.sf-empty-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.sf-empty-choices button { min-height: 44px; }
+.sf-empty button.sf-empty-second { background: white; color: var(--sf-plum); border: 1px solid var(--sf-line); }
 .sf-domain {
   color: var(--sf-plum);
   border: 1px solid var(--sf-line);

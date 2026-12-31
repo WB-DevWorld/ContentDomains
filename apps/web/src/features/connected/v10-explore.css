@@ -260,6 +260,13 @@
 .ct-ex-empty { padding: 36px 0; }
 .ct-ex-empty h2 { margin: 0 0 6px; font: 650 1.3rem/1.2 var(--sans); }
 .ct-ex-people { margin-top: 28px; }
+/* M-223: every kind of result has a heading with its number. */
+.ct-ex-people h2, .ct-ex-posts { margin: 0 0 12px; font: 650 1.3rem/1.2 var(--sans); }
+.ct-ex-people h2 span, .ct-ex-services h2 span, .ct-ex-posts span { color: var(--muted); font-weight: 500; }
+.ct-ex-people.is-first { margin: 0 0 28px; }
+.ct-ex-people.is-first .ct-profile-links { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 10px; margin-bottom: 0; }
+.ct-ex-people.is-first .ct-profile-links > a { padding: 14px 16px; gap: 3px; }
+.ct-ex-people > button { min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--color-accent); font: 650 .94rem var(--sans); text-decoration: underline; text-underline-offset: 3px; }
 /* Services that match a search (M-168). */
 .ct-ex-nearby { margin: 0 0 14px; color: var(--ink); font-weight: 600; }
 .ct-ex-services { margin-bottom: 28px; }
