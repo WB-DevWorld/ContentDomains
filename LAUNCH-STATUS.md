@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 31 Dec 2026, 21:55 Ghana time (UTC)
+**Last updated:** 31 Dec 2026, 22:32 Ghana time (UTC)
 **Other teams' repositories last read:** 28 Dec 2026, 22:32
 **Overall: not ready yet.** The owner said on 28 December: no fixed date, Matlao and its shop open as soon as they are ready. On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs release 9 (`753f9af`) on its own servers since 29 Dec, 18:56, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -60,6 +60,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | **A removed comment leaves the screen at once** ([386](https://github.com/WB-DevWorld/ContentDomains/pull/386), `b6f1e95`, EA-330); the Safari journeys run in four parts | **On `main` and staging since 31 December, 16:47 UTC (`6474822`).** Main pages checked signed out; the removal itself still to be tried signed in. Not on matlao.com |
 | **Repairs of the staff retest and faster pages** ([389](https://github.com/WB-DevWorld/ContentDomains/pull/389), `d32b811`): M-229 to M-231, EA-332 to EA-348, fewer needless alerts (M-172), lessons; joins 387, 388, 390 and 391 | **On `main` and staging since 31 December, 21:46 UTC (`e061338`),** on the owner's yes of 21:26. Main pages, small shop photos checked signed out; signed-in points are with the staff. Not on matlao.com |
 | **Next build**: ([393](https://github.com/WB-DevWorld/ContentDomains/pull/393), `8ec4eb3`) names of eighteen Accra places (joins 392, M-223, migration 0181) and lengths in whole seconds on Safari | **Joined, tested and independently reviewed.** Waits for the owner's yes and for a turn on Friday |
+| **The build after that**: [394](https://github.com/WB-DevWorld/ContentDomains/pull/394) (M-232, documents and one test) and [395](https://github.com/WB-DevWorld/ContentDomains/pull/395) (smaller profile pictures) | Main content of a profile takes 3.4 s on a slow phone on staging, the target is 2.5 s; home, Explore, a post, the shop and a product are under 2 s |
 | Moving matlao.com to servers of its own | **Done on 29 December.** Away from 18:53 to about 18:56 UTC; every table arrived with the same number of rows; the owner signed in at 18:57. The old database is kept for 14 days as the way back |
 | matlao.com | Runs release 9 (`753f9af`) since 29 December, about 18:56 UTC, on its own servers, approved by the owner in typed words. Shop and payments closed |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
@@ -186,6 +187,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **31 Dec, 22:32.** speed on staging, 394 and 395 queued
 - **31 Dec, 21:55.** 393 ready for the owner
 - **31 Dec, 21:47.** 389 on staging
 - **31 Dec, 21:26.** 389 at d32b811 approved
