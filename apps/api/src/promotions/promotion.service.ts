@@ -16,6 +16,7 @@ import { DEFAULT_PROMOTION_SETTINGS, loadPromotionSettings, parsePromotionSettin
 import { loadAdsSettings } from './ads-settings.js';
 import { parseHours, parseInterests } from './ads-math.js';
 import { CountBudget } from '../content/install.service.js';
+import { agreedId, changedSince, readAgreed, requireSame, stamp, type AgreedWords } from '../billing/agreed-change.js';
 import { addressGroup, trustCloudflareClientIp } from '../content/client-address.js';
 import { recordTraffic, viewerInterests, viewerKeyFor, type Surface } from './ad-traffic.js';
 import {
@@ -78,6 +79,14 @@ export type PromotionOptions = { env?: NodeJS.ProcessEnv; fetcher?: Fetcher; now
 
 /** Signed-out views one connection can cost one campaign a day. Phone networks share addresses, so not too few. */
 export const GUEST_VIEWS_PER_ADDRESS = 20;
+
+/** Buying several at once happens only at the prices the buyer saw, and once however often it is asked (as M-211). */
+const BUNDLE_WORDS: AgreedWords = {
+  error: 'bundle_quote_changed',
+  missing: 'Refresh this page and check the price again before you pay. Nothing was charged.',
+  old: 'You looked at this a while ago, so nothing was charged. Check it again, then pay.',
+  different: 'What your budget buys has changed since you looked. Nothing was charged. Check it again, then pay.',
+};
 
 @Injectable()
 export class PromotionService {
@@ -534,7 +543,7 @@ export class PromotionService {
     const { settings } = await loadPromotionSettings(this.db);
     const q = await this.prepare(this.db, account, value, settings);
     return {
-      currency: settings.currency, budgetMinor: q.budget, baseImpressionMicros: settings.baseImpressionMicros, maxMultiple: q.mult,
+      currency: settings.currency, budgetMinor: q.budget, baseImpressionMicros: settings.baseImpressionMicros, maxMultiple: q.mult, deliveryDays: settings.deliveryDays,
       guaranteedImpressions: q.guaranteed, audience: q.audience, beneficiary: q.beneficiary, targeting: { interests: q.interests, hours: q.hours, frequencyCap: q.frequencyCap, placements: q.placements }, checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() },
     };
   }
@@ -547,6 +556,9 @@ export class PromotionService {
       if (!await this.isOwner(client, account)) throw new ForbiddenException('Only people who can post for this account can promote with it.');
       const q = await this.prepare(client, account, value, settings);
       if (q.audience.problem) throw new ConflictException(q.audience.problem);
+      // What the summary on the screen said the budget buys. A draft with other terms is never made, so none can be paid unseen.
+      const seen = (value as { seen?: Record<string, unknown> | null } | null)?.seen;
+      if (seen && (seen.baseImpressionMicros !== settings.baseImpressionMicros || seen.maxMultiple !== q.mult || seen.deliveryDays !== settings.deliveryDays)) throw new ConflictException('Campaign terms or prices changed since you looked. Nothing was charged. Check them again, then pay.');
       const drafts = await client.query<{ n: string }>("SELECT count(*)::text AS n FROM promotion_campaigns WHERE payer_account_id=$1 AND status='draft'", [account.accountId]);
       if (Number(drafts.rows[0]?.n ?? 0) >= 10) throw new ConflictException('You have 10 unpaid drafts. Pay for or cancel one first.');
       const id = randomUUID();
@@ -589,8 +601,8 @@ export class PromotionService {
       const check = await this.eligibility(client, account.accountId, row.post_id);
       if (check.reason) throw new ForbiddenException(check.reason);
       // Terms may have changed since the draft was priced: the member reviews them again.
-      if (Number(row.base_micros) !== settings.baseImpressionMicros || row.click_multiplier !== settings.clickMultiplier || row.enquiry_multiplier !== settings.enquiryMultiplier || row.currency !== settings.currency) {
-        throw new ConflictException('Campaign prices changed since this draft. Cancel it and start a new one.');
+      if (Number(row.base_micros) !== settings.baseImpressionMicros || row.click_multiplier !== settings.clickMultiplier || row.enquiry_multiplier !== settings.enquiryMultiplier || row.currency !== settings.currency || row.delivery_days !== settings.deliveryDays) {
+        throw new ConflictException('Campaign terms or prices changed since this draft. Cancel it and start a new one.');
       }
       await enforceWriteLimit(client, account, 'checkout');
       await client.query("UPDATE promotion_campaigns SET status='awaiting_payment',simulated=$2,version=version+1,updated_at=now() WHERE id=$1", [id, simulated]);
@@ -648,8 +660,8 @@ export class PromotionService {
     if (!await this.isOwner(client, account)) throw new ForbiddenException('Only people who can post for this account can promote with it.');
     const check = await this.eligibility(client, account.accountId, row.post_id);
     if (check.reason) throw new ForbiddenException(check.reason);
-    if (Number(row.base_micros) !== settings.baseImpressionMicros || row.click_multiplier !== settings.clickMultiplier || row.enquiry_multiplier !== settings.enquiryMultiplier || row.currency !== settings.currency) {
-      throw new ConflictException('Campaign prices changed since this draft. Cancel it and start a new one.');
+    if (Number(row.base_micros) !== settings.baseImpressionMicros || row.click_multiplier !== settings.clickMultiplier || row.enquiry_multiplier !== settings.enquiryMultiplier || row.currency !== settings.currency || row.delivery_days !== settings.deliveryDays) {
+      throw new ConflictException('Campaign terms or prices changed since this draft. Cancel it and start a new one.');
     }
     if (row.status === 'draft') await enforceWriteLimit(client, account, 'checkout');
     return row;
@@ -709,6 +721,31 @@ export class PromotionService {
     return { postIds, targets, budget: body.budget };
   }
 
+  /** Everything the buyer of a bundle agrees to: each post and place, what it costs, and what that buys at which prices. */
+  private bundleTerms(account: ActingAccount, prepared: { postId: string; country: string; place: { id: string } | null; budget: number; guaranteed: number }[], settings: PromotionSettings) {
+    return {
+      account: account.accountId, currency: settings.currency, baseMicros: settings.baseImpressionMicros, clickMultiplier: settings.clickMultiplier, days: settings.deliveryDays,
+      campaigns: prepared.map((q) => ({ post: q.postId, country: q.country, place: q.place?.id ?? null, budget: q.budget, least: q.guaranteed })),
+    };
+  }
+
+  /** What an earlier request with this confirmation bought, or null. The bundle's id is the confirmation's id. */
+  private async boughtBefore(client: Pick<SqlClient, 'query'>, account: ActingAccount, id: string | null, value: unknown) {
+    if (!id) return null;
+    const row = (await client.query<{ payer_account_id: string; method: string; status: string; campaigns: number; total_minor: string; currency: string; simulated: boolean; payment_url: string | null }>(
+      'SELECT payer_account_id,method,status,campaigns,total_minor::text,currency,simulated,payment_url FROM promotion_bundles WHERE id=$1', [id])).rows[0];
+    if (!row) return null;
+    if (row.payer_account_id !== account.accountId) throw changedSince(BUNDLE_WORDS.different, BUNDLE_WORDS.error);
+    // One confirmation belongs to one purchase: other posts, places or budgets need their own.
+    const asked = this.bundleRequest(value);
+    const count = asked.postIds.length * asked.targets.length;
+    const bought = await client.query<{ post_id: string; country: string; place_id: string | null }>('SELECT post_id,country,place_id FROM promotion_campaigns WHERE bundle_id=$1', [id]);
+    const same = bought.rows.length === count && bought.rows.every((item) => asked.postIds.includes(item.post_id) && asked.targets.some((t) => t.country === item.country.trim() && t.placeId === item.place_id));
+    if (!same || Number(row.total_minor) !== (parseMoneyMinor(asked.budget) ?? 0) * count) throw changedSince(BUNDLE_WORDS.different, BUNDLE_WORDS.error);
+    if (row.status === 'cancelled') throw changedSince('That payment was cancelled. Nothing was charged. Check the price again, then pay.', BUNDLE_WORDS.error);
+    return { bundleId: id, method: row.method, campaigns: row.campaigns, totalMinor: Number(row.total_minor), currency: row.currency, simulated: row.simulated, paymentUrl: row.payment_url, status: row.status };
+  }
+
   /**
    * Prices every campaign of a bundle without saving anything, with the reason any one of
    * them can't run, so the member can drop it before paying.
@@ -717,10 +754,12 @@ export class PromotionService {
     const { settings } = await loadPromotionSettings(this.db);
     const request = this.bundleRequest(value);
     const items = [];
+    const prepared = [];
     for (const postId of request.postIds) {
       for (const target of request.targets) {
         try {
           const q = await this.prepare(this.db, account, { postId, country: target.country, placeId: target.placeId, budget: request.budget }, settings);
+          prepared.push(q);
           items.push({ postId, country: q.country, placeId: target.placeId, place: q.place, budgetMinor: q.budget, guaranteedImpressions: q.guaranteed, problem: q.audience.problem });
         } catch (error) {
           items.push({ postId, country: target.country, placeId: target.placeId, place: null, budgetMinor: 0, guaranteedImpressions: 0, problem: error instanceof Error ? error.message : 'This campaign cannot run.' });
@@ -729,8 +768,8 @@ export class PromotionService {
     }
     const ok = items.filter((item) => !item.problem);
     const wallet = await walletBalance(this.db, account.accountId);
-    return { currency: settings.currency, baseImpressionMicros: settings.baseImpressionMicros, clickMultiplier: settings.clickMultiplier, items, campaigns: ok.length, totalMinor: ok.reduce((sum, item) => sum + item.budgetMinor, 0), walletMinor: wallet.balanceMinor,
-      checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() } };
+    return { currency: settings.currency, baseImpressionMicros: settings.baseImpressionMicros, clickMultiplier: settings.clickMultiplier, deliveryDays: settings.deliveryDays, items, campaigns: ok.length, totalMinor: ok.reduce((sum, item) => sum + item.budgetMinor, 0), walletMinor: wallet.balanceMinor,
+      agreed: stamp(this.bundleTerms(account, prepared, settings), this.now()), checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() } };
   }
 
   /**
@@ -738,8 +777,12 @@ export class PromotionService {
    * prepaid (owner, 14 Dec): from the wallet the campaigns go straight to review; by card or
    * mobile money they wait, like a single campaign, until the one WooCommerce order is read
    * back as paid (or, on staging, a labelled simulated payment). Each is a normal campaign.
+   * `value.agreed` is the stamp of the quote the buyer saw: everything is worked out again, and
+   * any difference buys and charges nothing. A repeated request answers with the first purchase.
    */
   async buyBundle(account: ActingAccount, value: unknown, method: 'wallet' | 'checkout') {
+    const first = await this.boughtBefore(this.db, account, agreedId(value), value);
+    if (first) return { ...first, walletMinor: (await walletBalance(this.db, account.accountId)).balanceMinor };
     const { settings } = await loadPromotionSettings(this.db);
     if (method === 'wallet') {
       const { settings: wallet } = await loadWalletSettings(this.db);
@@ -752,10 +795,13 @@ export class PromotionService {
       if (closed) throw new ServiceUnavailableException(closed);
     }
     const request = this.bundleRequest(value);
+    const agreed = readAgreed(value, true, this.now(), BUNDLE_WORDS)!;
     const simulatedCheckout = method === 'checkout' && this.simulated();
     const done = await this.db.transaction(async (client) => {
       await client.query('SELECT 1 FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
       if (!await this.isOwner(client, account)) throw new ForbiddenException('Only people who can post for this account can promote with it.');
+      const twice = await this.boughtBefore(client, account, agreed.id, value);
+      if (twice) return { twice };
       const prepared = [];
       for (const postId of request.postIds) {
         for (const target of request.targets) {
@@ -764,13 +810,14 @@ export class PromotionService {
           prepared.push(q);
         }
       }
+      requireSame(agreed, this.bundleTerms(account, prepared, settings), BUNDLE_WORDS);
       const total = prepared.reduce((sum, q) => sum + q.budget, 0);
       if (method === 'wallet') {
         const held = await walletBalance(client, account.accountId);
         if (held.balanceMinor < total) throw new ConflictException(`These ${prepared.length} campaigns cost ${settings.currency} ${formatMinor(total)}; your wallet has ${settings.currency} ${formatMinor(held.balanceMinor)}. Lower the budget or choose fewer.`);
       }
       await enforceWriteLimit(client, account, 'checkout');
-      const bundleId = randomUUID();
+      const bundleId = agreed.id;
       const at = this.nowDate().toISOString();
       await client.query(`INSERT INTO promotion_bundles(id,payer_account_id,currency,total_minor,campaigns,method,status,simulated)
         VALUES($1,$2,$3,$4,$5,$6,'awaiting_payment',$7)`, [bundleId, account.accountId, settings.currency, total, prepared.length, method, simulatedCheckout]);
@@ -801,6 +848,7 @@ export class PromotionService {
       const payer = await client.query<{ name: string }>('SELECT coalesce(billing_name,display_name) AS name FROM accounts WHERE id=$1', [account.accountId]);
       return { bundleId, campaigns: prepared.length, totalMinor: total, currency: settings.currency, simulated, email: email.rows[0]?.email ?? null, name: payer.rows[0]?.name ?? account.displayName };
     });
+    if ('twice' in done && done.twice) return { ...done.twice, walletMinor: (await walletBalance(this.db, account.accountId)).balanceMinor };
     let paymentUrl: string | null = null;
     if (method === 'checkout' && !simulatedCheckout) {
       const woo = this.woo()!;

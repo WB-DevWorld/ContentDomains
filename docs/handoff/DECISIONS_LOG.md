@@ -3265,3 +3265,9 @@ Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsors
 - **Following** for a visitor says "Follow people to see their new work here", with Sign in and Browse all posts. The address keeps `?feed=following`, so signing in, a refresh and Back return there.
 - **Place suggestions** put places on Matlao's own list, then larger ones, before unknown hamlets.
 - **Speed:** median of 20 searches on a local PostgreSQL with 23,000 places and 6,000 made-up posts, before and after: "Ashale" 26 and 27 ms, "Benjamin" 12 and 10 ms, "braids in osu" 24 and 25 ms. No page makes a new request when it opens; typing in a field makes one after a short pause. Following opened from an address reads the ordinary feed first, one request more.
+
+### M-226 addendum · 31 December 2026 · What a buyer agrees to when paying for promotions
+
+- **Several at once** use the stamp that plan changes (M-190) and sponsor pages (M-211) already use: the server works everything out again and buys only what the quote showed. The stamp's id is the bundle's id, so asking twice pays once. No migration.
+- **A single promotion** keeps its draft, which is made and paid only on the prices and days its summary showed. The server checks this, not the page.
+- A page left open during the release: for several at once it is asked to refresh and nothing is charged; for a single promotion it does not send what it showed yet, so only a reloaded page is covered.

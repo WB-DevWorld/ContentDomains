@@ -105,3 +105,72 @@ test('a member reads the real counts of a running promotion and widens who sees 
   expect(row).toEqual({ place_id: null, interests: ['Braids'], budget: 7500, status: 'active' });
   expect(await recorded()).toBe(1);
 });
+
+// Several at once (M-108): the first quote is altered on its way, so it stands for prices that moved while the member read.
+test('several promotions are paid only after the member has seen what the budget buys now', async ({ maker, open }) => {
+  await explored('', 25);
+  const page = await open(maker.name, '/promote/several/');
+  let quotes = 0;
+  await page.route('**/api/promotions/bundle/quote', async route => {
+    const answer = await route.fetch(); const body = await answer.json();
+    if (++quotes === 1) { body.baseImpressionMicros /= 2; body.agreed.digest = 'older'; }
+    await route.fulfill({ response: answer, json: body });
+  });
+  await page.getByRole('checkbox').first().check();
+  await page.getByRole('radio', { name: /^GHS 75/ }).check();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('about 1,500 to 6,000 views', { exact: false })).toBeVisible();
+  const pay = page.getByRole('button', { name: /Mobile Money|simulated/i }).first();
+  await pay.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'What your budget buys has changed since you looked. Nothing was charged.' })).toBeVisible();
+  await expect(page.getByText('about 750 to 3,000 views', { exact: false })).toBeVisible();
+  const bundles = async () => (await db.query('SELECT count(*)::int AS n FROM promotion_bundles WHERE payer_account_id=$1', [maker.accountId])).rows[0].n;
+  expect(await bundles()).toBe(0);
+  await pay.click();
+  await expect(page.getByRole('heading', { name: /^One thing left: pay GHS 75/ })).toBeVisible();
+  expect(await bundles()).toBe(1);
+});
+
+test('one promotion is not paid when its prices moved after the summary was shown', async ({ maker, open }) => {
+  await explored('', 25);
+  const page = await open(maker.name, `/promote/?post=${maker.postId}&step=pay`);
+  let quotes = 0;
+  await page.route('**/api/promotions/quote', async route => {
+    const answer = await route.fetch(); const body = await answer.json();
+    if (++quotes === 1) body.baseImpressionMicros /= 2;
+    await route.fulfill({ response: answer, json: body });
+  });
+  await page.reload();
+  const pay = page.getByRole('button', { name: /^Pay GHS .*\(simulated\)/ });
+  await pay.click();
+  await expect.poll(() => quotes).toBeGreaterThan(1);
+  await expect(page.getByRole('alert').filter({ hasText: 'What your budget buys has just changed. Nothing was charged.' })).toBeVisible();
+  const states = async () => (await db.query('SELECT status FROM promotion_campaigns WHERE payer_account_id=$1 ORDER BY created_at', [maker.accountId])).rows.map(row => row.status);
+  expect(await states()).toEqual([]);
+  await pay.click();
+  await expect(page.getByRole('heading', { name: 'Paid. We’ve got it from here' })).toBeVisible();
+  expect(await states()).toEqual(['in_review']);
+});
+
+test('a payment for several that arrives late is found by the next press, not paid again', async ({ maker, open }) => {
+  await explored('', 25);
+  const page = await open(maker.name, '/promote/several/');
+  let late: { headers: Record<string, string>; data: unknown } | undefined;
+  await page.route('**/api/promotions/bundle/checkout', async route => {
+    if (late) return route.continue();
+    late = { headers: await route.request().allHeaders(), data: route.request().postDataJSON() };
+    await route.abort();
+  });
+  await page.getByRole('checkbox').first().check();
+  await page.getByRole('button', { name: 'Next' }).click();
+  const pay = page.getByRole('button', { name: /^Pay GHS .*\(simulated\)/ });
+  await pay.click();
+  await page.getByRole('button', { name: 'Check now' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'did not go through' })).toBeVisible();
+  // Only now does the first request reach the server.
+  expect(await page.evaluate(async ({ data, token }) => (await fetch('/api/promotions/bundle/checkout?late=1', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token }, body: JSON.stringify(data) })).status,
+    { data: late!.data, token: late!.headers['x-csrf-token'] })).toBeLessThan(300);
+  await pay.click();
+  await expect(page.getByRole('heading', { name: /^One thing left: pay/ })).toBeVisible();
+  expect((await db.query('SELECT count(*)::int AS n FROM promotion_bundles WHERE payer_account_id=$1', [maker.accountId])).rows[0].n).toBe(1);
+});
