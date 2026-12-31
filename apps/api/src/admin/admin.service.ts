@@ -477,7 +477,7 @@ export class AdminService {
         creator_locked_at=CASE WHEN $4 THEN coalesce(creator_locked_at,now()) ELSE creator_locked_at END WHERE id=$1`,
         [id, article ?? null, keywords ?? null, post.manager]);
       if (transcript !== undefined) {
-        const added = await client.query(`UPDATE posts SET narration_transcript=$2,processing_message=NULL WHERE id=$1 AND ${TRANSCRIPT_MISSING} RETURNING id`, [id, transcript]);
+        const added = await client.query(`UPDATE posts SET narration_transcript=$2,processing_message=CASE WHEN article_status='needs_staff' THEN NULL ELSE processing_message END WHERE id=$1 AND ${TRANSCRIPT_MISSING} RETURNING id`, [id, transcript]);
         if (!added.rows.length) throw new ConflictException('A transcript can be added only to a live, public voice note that has none.');
         await this.audit(client, account.identityId, post.account_id, 'staff.transcript_added', id, { characters: transcript.length });
         await this.notify(client, post.account_id, `post:${id}:transcript:staff`, 'article_ready', 'Your voice note has its words', 'The words of your voice note now show on your post. Open it to check them, and contact Matlao if something is wrong.', id);

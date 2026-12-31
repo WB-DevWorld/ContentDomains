@@ -470,10 +470,13 @@ test('staff can write the article for a post past its monthly AI articles, and t
   const { post } = await submittedPost();
   await sql.query("UPDATE posts SET status='published',published_at=now(),article=NULL,article_origin=NULL,article_status=NULL,processing_message='Your plan’s AI-written articles for this month are used.' WHERE id=$1", [post.id]);
   const version = (await sql.query('SELECT version FROM posts WHERE id=$1', [post.id])).rows[0].version;
-  await admin.staffEditArticle(moderator, post.id, { version, article: reviewBody().article });
+  // Adding the words of the voice note first does not lose that the author is still owed the news (M-221).
+  await sql.query('UPDATE posts SET narration_transcript=NULL WHERE id=$1', [post.id]);
+  const worded: any = await admin.staffEditArticle(moderator, post.id, { version, transcript: 'I did these braids at home on Sunday.' });
+  await admin.staffEditArticle(moderator, post.id, { version: worded.post.version, article: reviewBody().article });
   const saved: any = (await sql.query('SELECT article_status,article_origin,processing_message FROM posts WHERE id=$1', [post.id])).rows[0];
   assert.deepEqual([saved.article_status, saved.article_origin, saved.processing_message], ['ready', 'human_reviewed', null]);
-  assert.equal((await sql.query("SELECT count(*)::int AS n FROM notifications WHERE post_id=$1 AND kind='article_ready'", [post.id])).rows[0].n, 1);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM notifications WHERE post_id=$1 AND title='Your article is ready'", [post.id])).rows[0].n, 1);
 });
 
 async function liveWithoutArticle(extra: Record<string, unknown> = {}) {
