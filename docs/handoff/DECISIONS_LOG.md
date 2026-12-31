@@ -3138,7 +3138,7 @@ The agent chose, and the owner may change:
 - **`insufficient_inventory`** counts as sold out by its code as well as by its words.
 - **Notices name their order** ("Payment received for order 486"), show when they came and open that order. An order without the shop's number uses the short code on its card.
 - **One email** when the payment is confirmed, also when staff continue a late one. Migration 0174 keeps a row for each order from checkout, naming who ordered, and it becomes due in the same transaction that marks the order paid. The worker sends it, tries five times, and sends none about a payment older than two days. Simulated orders get none.
-- **Not covered:** orders of the older WooCommerce shop still give nothing back when they close, and cannot be cancelled before payment. An order placed before this release gets no email.
+- **Not covered:** orders of the older WooCommerce shop still give nothing back when they close, and cannot be cancelled before payment. If the mail provider takes an email but its answer is lost, the email is sent once more 15 minutes later. A payment of the wrong amount reads as not paid until Medusa settles it; Matlao then hands it to staff. An order placed before this release gets no email.
 
 **Second part: the shop's pages (issues 16, 21, 36, 37 and 38).**
 

@@ -66,6 +66,7 @@ function MomoPage() {
 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
   // A send that seemed to fail may still have arrived: once the payment moves on, the old problem is over.
   useEffect(() => setProblem(""), [status]);
   const quiet = status === "awaiting_payment" && now - heard.current > QUIET_MS;
@@ -81,7 +82,7 @@ function MomoPage() {
   async function cancel() {
     if (busy || !id) return;
     setBusy(true); setProblem("");
-    try { await api(`/api/shop/orders/${encodeURIComponent(id)}/steps`, { method: "POST", csrfToken: session!.csrfToken, body: { action: "cancel" } }); }
+    try { await api(`/api/shop/orders/${encodeURIComponent(id)}/steps`, { method: "POST", csrfToken: session!.csrfToken, body: { action: "cancel" } }); heading.current?.focus(); }
     catch (error) { setProblem(errorText(error)); }
     finally { reload(); setBusy(false); }
   }
@@ -91,7 +92,7 @@ function MomoPage() {
     <ShopBar current="orders" />
     {id === "" ? <Missing /> : !order ? (read.error ? <Problem message={read.error} retry={reload} /> : <Loading text="Opening your payment…" />) : <section className="shp-momo">
       <header><small>Order {order.orderNumber ? `No. ${order.orderNumber}` : order.id.slice(0, 8).toUpperCase()} · {order.lines.reduce((sum, line) => sum + line.quantity, 0)} {order.lines.reduce((sum, line) => sum + line.quantity, 0) === 1 ? "item" : "items"}</small>
-        <h1>{momo?.status === "rejected" && momo.cancelledBy === "shopper" ? "You cancelled this order" : momo ? HEADINGS[momo.status] : waiting ? "Your MoMo payment" : stageText(order)}</h1></header>
+        <h1 ref={heading} tabIndex={-1}>{momo?.status === "rejected" && momo.cancelledBy === "shopper" ? "You cancelled this order" : momo ? HEADINGS[momo.status] : waiting ? "Your MoMo payment" : stageText(order)}</h1></header>
       <p role="status" className="shp-momo-message" data-status={momo?.status}>{momo?.message ?? (waiting ? "" : afterPayment(order))}{momo?.reason && momo.status === "rejected" ? ` Reason: ${momo.reason}` : ""}</p>
       {quiet && !answer!.silent && <p role="status" className="shp-bag-note">We can’t reach Matlao just now. Check your connection. What you typed is kept, and we keep trying.</p>}
       {answer!.silent && <p role="status" className="shp-bag-note">The payment service isn’t answering just now. We keep trying. {momo ? "" : "Please don’t send money until the account shows here."}</p>}

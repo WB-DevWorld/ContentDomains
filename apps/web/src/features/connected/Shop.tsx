@@ -453,6 +453,8 @@ function ShopFor({ view }: { view: ShopView }) {
     void run(async () => {
       const next = await api<Order>(`/api/shop/orders/${encodeURIComponent(order.id)}/steps`, { method: "POST", csrfToken: session!.csrfToken, body: { action } });
       bagResource.reload();
+      // The button that was pressed goes away with the change.
+      if (action === "cancel") document.getElementById("order-" + order.id)?.focus({ preventScroll: true });
       return next;
     }, next => action === "accept-quote" && !order.simulated ? "Quote accepted. Choose Pay delivery on your order."
       : action === "cancel" ? cancelledMessage(next)
