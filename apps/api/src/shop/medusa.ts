@@ -515,13 +515,14 @@ export class MedusaClient {
    * `refused` means Medusa would not place the order for another reason than an unconfirmed
    * payment, such as stock so it says nothing about whether the member paid. `busy` is no answer at all: ask again later.
    */
-  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null; code?: string; refused?: boolean; busy?: boolean; momoRefusal?: string }> {
+  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null; code?: string; refused?: boolean; busy?: boolean; unclear?: boolean; momoRefusal?: string }> {
     try {
-      const result = await this.call<{ type: 'order' | 'cart'; order?: MedusaOrder; error?: { message?: string; code?: string } }>(`/store/carts/${encodeURIComponent(cartId)}/complete`, { method: 'POST', body: {} });
+      const result = await this.call<{ type: 'order' | 'cart'; order?: MedusaOrder; error?: { message?: string; code?: string; type?: string } }>(`/store/carts/${encodeURIComponent(cartId)}/complete`, { method: 'POST', body: {} });
       if (result.type === 'order' && result.order) return { order: result.order, error: null };
       const said = text(result.error?.message, 300); const code = text(result.error?.code, 60);
+      // A payment still on its way (requires_more), or no reason at all, does not say that nothing was paid.
       // Sold out is a refusal whichever way Medusa sends it (M-224).
-      return { order: null, error: said || 'Payment not confirmed yet.', ...(goodsGone(said, code) ? { code, refused: true } : {}) };
+      return { order: null, error: said || 'Payment not confirmed yet.', ...(goodsGone(said, code) ? { code, refused: true } : !said || /requires_more/i.test(result.error?.type ?? '') ? { unclear: true } : {}) };
     } catch (error) {
       // Medusa's usual answer for a payment page that was left: not paid, which is no refusal (M-158).
       if (error instanceof MedusaError && error.status === 400 && /was not authorized with the provider/i.test(error.message)) return { order: null, error: 'Payment not confirmed yet.' };

@@ -1120,9 +1120,10 @@ export class ShopService implements OnApplicationBootstrap {
     } catch { return 'unavailable'; }
     if (!result.order) {
       // Sold out after the member paid, for example: Medusa stops before it asks Paystack, so staff look.
-      if (late && !result.busy) await this.db.query('UPDATE shop_orders SET payment_refusal=$2 WHERE id=$1', [row.id, result.refused ? (result.error ?? 'No reason given.').slice(0, 300) : null]);
+      const declined = Boolean(result.refused && /payment sessions are required/i.test(result.error ?? ''));
+      if (late && !result.busy) await this.db.query('UPDATE shop_orders SET payment_refusal=$2 WHERE id=$1', [row.id, result.refused && !declined ? (result.error ?? 'No reason given.').slice(0, 300) : null]);
       else if (!late) await this.notPlacedYet(row, result);
-      told.unpaid = !late && !result.busy && (!result.refused || /payment sessions are required/i.test(result.error ?? ''));
+      told.unpaid = !late && !result.busy && !result.unclear && (!result.refused || declined);
       return 'waiting';
     }
     if (late) return this.latePayment(row, result.order.id, displayId(result.order));
@@ -1511,7 +1512,7 @@ export class ShopService implements OnApplicationBootstrap {
    * M-224: a card order nobody paid for a day. Its items go back in the bag, unless the member may have
    * paid (M-187). When Medusa's answer does not say, it is asked for a second day before the order closes.
    */
-  private async closeAfterADay(id: string, unpaid: boolean, older: boolean) {
+  private async closeAfterADay(id: string, saidUnpaid: boolean, older: boolean) {
     const row = (await this.db.query<OrderRow>("SELECT * FROM shop_orders WHERE id=$1 AND stage='awaiting-payment'", [id])).rows[0];
     if (!row) return;
     const source = { identity: null, source: 'medusa-unpaid' };
@@ -1520,8 +1521,10 @@ export class ShopService implements OnApplicationBootstrap {
       await this.closeUnpaid(row, note, { key: `shop:closed:${row.id}`, title: `Order ${orderRef(row)} closed`, body: note }, false, source);
       return;
     }
+    // Without a payment page nothing can have been paid, and nothing is looked for afterwards.
+    const unpaid = saidUnpaid || !row.goods_payment_url;
     if (!unpaid && !older) return;
-    await this.closeUnpaid(row, unpaid ? UNPAID_NOTE : 'No payment was confirmed.', { key: `shop:closed:${row.id}`, title: `Order ${orderRef(row)} closed`, body: `${unpaid ? 'No payment arrived within a day, so the order closed. Its items are back in your bag.' : 'We could not confirm a payment, so the order closed.'} If you did pay, please don’t pay again: we’re still checking.` }, unpaid, source);
+    await this.closeUnpaid(row, unpaid ? UNPAID_NOTE : 'No payment was confirmed.', { key: `shop:closed:${row.id}`, title: `Order ${orderRef(row)} closed`, body: `${unpaid ? 'No payment arrived within a day, so the order closed. Its items are back in your bag.' : 'We could not confirm a payment, so the order closed.'}${row.goods_payment_url ? ' If you did pay, please don’t pay again: we’re still checking.' : ''}` }, unpaid, source);
   }
 
   /**
@@ -2155,9 +2158,9 @@ const readyNotice = (row: Pick<OrderRow, 'id' | 'area' | 'medusa_display_id'>, c
 const REFUSED_THEN_PAID_NOTE = 'Your payment arrived, but something in this order had run out for a while. Please don’t pay again: the shop will either send this order or refund you in full.';
 /** An order without a payment page after this long was cut off half way (a restart), so it can be closed. */
 const PREPARING_MS = 5 * 60_000;
-/** M-224: how an unpaid order ended; both mean that its items went back in the bag. */
+/** M-224: how an unpaid order ended; both mean that its items went back in the bag. Releases before it wrote "Not paid within a day." and gave nothing back, so that note must never be used here. */
 const CANCELLED_NOTE = 'You cancelled this order. Its items are back in your bag.';
-const UNPAID_NOTE = 'Not paid within a day.';
+const UNPAID_NOTE = 'No payment arrived within a day. The items are back in the bag.';
 const LATE_PAYMENT_NOTE = 'Your payment arrived after this order had closed. Please don’t pay again: the shop will either send this order or refund you in full.';
 /** M-151: how long a MoMo answer that makes no sense must last before staff look, so one slow moment never counts. */
 const DOUBT_MS = 4 * 60_000;
