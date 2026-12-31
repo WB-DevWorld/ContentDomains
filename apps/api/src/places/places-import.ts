@@ -155,8 +155,10 @@ export function distanceMeters(aLat: number, aLng: number, bLat: number, bLng: n
   return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** GeoNames counts Madina, a part of Accra, as a town. What lies near it is shown as Accra (owner, 31 December 2026, M-223). */
+const MADINA = new Set(['Medina Estates', 'Madina']);
 /** A place's parent: the nearest larger town (50,000 people or more) within 30 km, else none. */
-function assignParents(list: Candidate[]) {
+export function assignParents(list: Candidate[]) {
   const towns = list.filter((c) => (c.population ?? 0) >= 50_000).sort((a, b) => (b.population ?? 0) - (a.population ?? 0));
   for (const c of list) {
     let best: Candidate | null = null;
@@ -167,7 +169,7 @@ function assignParents(list: Candidate[]) {
       const d = distanceMeters(c.latitude, c.longitude, town.latitude, town.longitude);
       if (d < bestDistance) { best = town; bestDistance = d; }
     }
-    c.parent = best?.name ?? c.region;
+    c.parent = best && best.country === 'GH' && best.region === 'Greater Accra' && MADINA.has(best.name) ? 'Accra' : best?.name ?? c.region;
   }
 }
 

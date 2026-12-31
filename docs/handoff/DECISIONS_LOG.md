@@ -3266,6 +3266,19 @@ Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsors
 - **Place suggestions** put places on Matlao's own list, then larger ones, before unknown hamlets.
 - **Speed:** median of 20 searches on a local PostgreSQL with 23,000 places and 6,000 made-up posts, before and after: "Ashale" 26 and 27 ms, "Benjamin" 12 and 10 ms, "braids in osu" 24 and 25 ms. No page makes a new request when it opens; typing in a field makes one after a short pause. Following opened from an address reads the ordinary feed first, one request more.
 
+### M-223, third part · 31 December 2026 · The names of eighteen Accra places
+
+**Authority:** the owner filled in the list "Accra place names to check" and sent it back on 31 December 2026, 21:11 UTC. For staging; a production release needs its own yes.
+
+**Found:** the import filed eighteen places under "Medina Estates", its name for Madina. Five of them were on Matlao's list already, some were misspelt and one was no real place (EA-294).
+
+- **Accra** is the town of all of them. The import now shows whatever lies near Madina as Accra too, so the label does not come back.
+- **One place instead of two:** Adjiringanor, Dome, East Legon, West Legon, and "La Bawaleshie", the owner's spelling, for Bawaleshie. Every other spelling stays a search word.
+- **Names:** Mempeasem, North Dzorwulu and "Parakuo Estate" (singular, as the owner wrote it). Paraku Estate is a different place and is not joined to it. Okpoi Gonno, Otinshi, Ayido, Tesa, Anumle, Nkwantanang, North Legon and Papao keep theirs.
+- **Oko** is the Okoman beside Dome and Kisseman. The Okoman in Ga South stays separate. The Dome near Amasaman is left alone too.
+- **"Industrial Area"** can't be chosen any more. If something uses it on the day of the release, it stays and the migration says so. North, South and Tema Industrial Area stay.
+- **Migration 0181** makes the confirmed places Matlao's own, with a position, and moves everything from the imported copies to them, written down in `place_moves` as in 0172. The counts of every place must agree, or all of it is undone. Where nothing was imported yet, the places are added, so a first import recognises them. A name that staff gave meanwhile is left alone. An import that is running, or that waits and touches these places, is dropped.
+
 ### M-226 addendum · 31 December 2026 · What a buyer agrees to when paying for promotions
 
 - **Several at once** use the stamp that plan changes (M-190) and sponsor pages (M-211) already use: the server works everything out again and buys only what the quote showed. The stamp's id is the bundle's id, so asking twice pays once. No migration.

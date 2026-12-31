@@ -313,6 +313,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-291 | Feed and Explore filters | Simplicity | A person or a place had to be found by scrolling a long list, which held only what came with the page. | S2 | Fixed in source 31 Dec (M-223): type the start of the name. |
 | EA-292 | Explore | Journey | People stood below every photo and the shop, also when a name was searched; posts had no visible heading and no kind had its number. | S2 | Fixed in source 31 Dec (M-223). |
 | EA-293 | Feed, Following | States | A visitor saw “Whose posts do you want to see?” with nothing to sign in with, and signing in elsewhere led to For you. | S3 | Fixed in source 31 Dec (M-223). |
+| EA-294 | Places, search, Studio | Trust | Eighteen Accra places were shown as parts of “Medina Estates”; five stood there twice, some were misspelt and one does not exist. | S2 | Fixed in source 31 Dec (M-223, third part), with the owner’s answers. |
 
 ## Design decisions recorded here
 
