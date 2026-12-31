@@ -3349,3 +3349,16 @@ No migration, setting or price changed.
 - **What counts as the file's fault:** no sound, damaged (ffprobe ends with 1, ffmpeg with 69), too long, too large, a voice note under the plan's minimum, an upload that was never finished. In the log and on the job these are `file_refused`.
 - **Unchanged.** What the member reads, and the alert for every other failure: storage, a program that is missing or fails in another way, a file that takes too long to prepare, a file that was not ready within 30 minutes.
 - **Known.** One silent recording in a submitted post makes two refusals of different kinds, counted apart. A member who tries three bad files in an hour does cause one alert. If something of ours refused good files on a quiet day, fewer than three in an hour, only the log would show it.
+
+### M-223, third part · 31 December 2026 · The names of eighteen Accra places
+
+**Authority:** the owner filled in the list "Accra place names to check" and sent it back on 31 December 2026, 21:11 UTC. For staging; a production release needs its own yes.
+
+**Found:** the import filed eighteen places under "Medina Estates", its name for Madina. Five of them were on Matlao's list already, some were misspelt and one was no real place (EA-294).
+
+- **Accra** is the town of all of them. The import now shows whatever lies near Madina as Accra too, so the label does not come back.
+- **One place instead of two:** Adjiringanor, Dome, East Legon, West Legon, and "La Bawaleshie", the owner's spelling, for Bawaleshie. Every other spelling stays a search word.
+- **Names:** Mempeasem, North Dzorwulu and "Parakuo Estate" (singular, as the owner wrote it). Paraku Estate is a different place and is not joined to it. Okpoi Gonno, Otinshi, Ayido, Tesa, Anumle, Nkwantanang, North Legon and Papao keep theirs.
+- **Oko** is the Okoman beside Dome and Kisseman. The Okoman in Ga South stays separate. Matlao's own Dome had been given the map position of another Dome, near Amasaman, 16 km west (found by the independent review); it gets its own position back, and the next import adds the other Dome as a place of its own.
+- **"Industrial Area"** can't be chosen any more. If something uses it on the day of the release, it stays and the migration says so. North, South and Tema Industrial Area stay.
+- **Migration 0181** makes the confirmed places Matlao's own, with a position, and moves everything from the imported copies to them, written down in `place_moves` as in 0172. The counts of every place must agree, or all of it is undone. Where nothing was imported yet, the places are added, so a first import recognises them. A name that staff gave meanwhile is left alone. An import that is running, or that waits and touches these places, is dropped.

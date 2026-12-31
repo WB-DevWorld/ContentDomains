@@ -12,7 +12,7 @@ import { safeMediaUrl } from "./mode";
 import { MorePosts, usePages } from "./post-pages";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
-import { shortVoice } from "@/features/studio/narration";
+import { secondsLong, shortVoice } from "@/features/studio/narration";
 import { fileKind, matchesUploadFile, resumeUpload, uploadFile, type UploadReservation } from "./upload";
 import { shrinkPhoto } from "./photo-shrink";
 import { useDataSaver } from "./data-saver";
@@ -131,7 +131,7 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
         const seconds = await shortVoice(file, minimumVoice);
         if (attempt.signal.aborted || sessionWorkEpoch() !== epoch) return;
         if (seconds !== null) {
-          setTooShort(earlier => `${earlier ? earlier + " " : ""}${file.name || "This recording"} is ${seconds < 2 ? "about 1 second" : Math.floor(seconds) + " seconds"} long. Record at least ${minimumVoice} seconds to continue.`);
+          setTooShort(earlier => `${earlier ? earlier + " " : ""}${file.name || "This recording"} is ${secondsLong(seconds)} long. Record at least ${minimumVoice} seconds to continue.`);
           skip();
           return;
         }

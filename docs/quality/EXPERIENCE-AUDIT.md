@@ -327,6 +327,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-346 | Own post, curated accounts | Journey | A curated account could fill in the whole form for a product or service, and Save refused it. | S3 | Found in the second staff test. Fixed in source 31 Dec (M-231): said in place of the button. |
 | EA-347 | Settings | Clarity | With recommendations switched off, the line under the title still said that people can show your services. | S3 | Found in the second staff test. Fixed in source 31 Dec (M-231): the line says what can be chosen, and the receipt says whether it is on or off. The setting is still read only when opened. |
 | EA-348 | How promoting works | Clarity | Nothing said that Explore shows no promotions when somebody filters by price or home visits. | S3 | Found in the second staff test. Fixed in source 31 Dec (M-231): said under “Where does it show?”. The rule itself did not change. |
+| EA-294 | Places, search, Studio | Trust | Eighteen Accra places were shown as parts of “Medina Estates”; five stood there twice, some were misspelt and one does not exist. | S2 | Fixed in source 31 Dec (M-223, third part), with the owner’s answers. |
 
 ## Design decisions recorded here
 
