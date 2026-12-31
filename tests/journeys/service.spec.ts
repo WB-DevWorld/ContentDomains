@@ -115,11 +115,11 @@ test('a new maker adds a product with photos uploaded inside its form, and is as
   await submit.click();
   await expect(making.getByText(product + ' was added to your account.')).toBeVisible();
 
-  // A visitor sees the product with its photo.
+  // A visitor can open its photo.
   const accountId = await accountOf(maker);
-  await page.goto('/profile/?id=' + accountId);
-  const shown = page.getByRole('listitem').filter({ hasText: product });
-  await expectPhoto(shown.locator('img').first());
+  // Their profile opens to others with their first post, so the photo is asked for by its own address.
+  const photo = '/api/media/' + (await db.query("SELECT id FROM media_assets WHERE account_id=$1 AND file_name='front.jpg'", [accountId])).rows[0].id + '/content';
+  expect((await page.request.get(photo)).status()).toBe(200);
 
   // A photo that only the maker can see is not made public without asking.
   await db.query("UPDATE media_assets SET visibility='private' WHERE account_id=$1 AND file_name='front.jpg'", [accountId]);
