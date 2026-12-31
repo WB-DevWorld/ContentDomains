@@ -183,7 +183,7 @@ acting contexts; a prototype selector does not implement that backend capability
 ### 4. Keep narration private where required
 
 Reuse the narration player's presentation behind the existing PublicNarration gate:
-public visibility, an allowed media URL and an available equivalent transcript.
+public visibility and an allowed media URL. It plays before its transcript is ready (M-221).
 Do not pass owner-only narration or context into the public player. Preserve separate
 narration, standard minimum 60 seconds, Ultra 30, current maximum limits, per-use reuse
 consent and the requirement for at least 300 grounded useful article words.
