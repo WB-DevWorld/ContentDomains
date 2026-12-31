@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 31 Dec 2026, 20:32 Ghana time (UTC)
+**Last updated:** 31 Dec 2026, 21:23 Ghana time (UTC)
 **Other teams' repositories last read:** 28 Dec 2026, 22:32
 **Overall: not ready yet.** The owner said on 28 December: no fixed date, Matlao and its shop open as soon as they are ready. On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs release 9 (`753f9af`) on its own servers since 29 Dec, 18:56, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -58,7 +58,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | **Joined release** ([378](https://github.com/WB-DevWorld/ContentDomains/pull/378), `ce4fed8`): releases 12 to 14 and the repairs of the first staff test (M-219 to M-227; 40 of its 42 issues needed code); migrations 0167, 0168, 0169, 0172, 0174 and 0176 | **On `main` and staging since 31 December, 13:44 UTC (`6a52388`),** on the owner's yes of 13:03. Main pages checked signed out. The staff retest is open since 13:55; the menus and Compare were checked there signed out on phone sizes, no fault. Not on matlao.com |
 | **Booking fee and Promote** ([385](https://github.com/WB-DevWorld/ContentDomains/pull/385), `b497b29`): 7% booking fee above GHS 1,000 (M-228, migration 0179), services and bookings in Promote | **On `main` and staging since 31 December, 15:52 UTC (`b9cadf8`),** on the owner's yes of 15:19. Main pages checked signed out; the fee and Promote still to be checked signed in. Not on matlao.com |
 | **A removed comment leaves the screen at once** ([386](https://github.com/WB-DevWorld/ContentDomains/pull/386), `b6f1e95`, EA-330); the Safari journeys run in four parts | **On `main` and staging since 31 December, 16:47 UTC (`6474822`).** Main pages checked signed out; the removal itself still to be tried signed in. Not on matlao.com |
-| **Next build** ([389](https://github.com/WB-DevWorld/ContentDomains/pull/389), `fda4bb9`): faster pages and shop on slow phones (M-229) and what was asked for kept beside the code (M-230); joins 387 and 388 | **Tested and independently reviewed.** All checks passed. The owner said yes at 20:14. Merges after tonight's clean-up of the shared server, at about 01:05 |
+| **Next build** ([389](https://github.com/WB-DevWorld/ContentDomains/pull/389), `d32b811`): faster pages and shop (M-229), requirements (M-230), **repairs of the second staff test (M-231, EA-340 to EA-348)**, fewer needless alerts (M-172), lessons; joins 387, 388, 390 and 391 | **Tested and independently reviewed.** The owner approved the faster pages (`fda4bb9`) at 20:14 and is asked for the joined version. Merges after tonight's clean-up of the shared server, at about 01:05 |
 | Moving matlao.com to servers of its own | **Done on 29 December.** Away from 18:53 to about 18:56 UTC; every table arrived with the same number of rows; the owner signed in at 18:57. The old database is kept for 14 days as the way back |
 | matlao.com | Runs release 9 (`753f9af`) since 29 December, about 18:56 UTC, on its own servers, approved by the owner in typed words. Shop and payments closed |
 | Left out | 278 (its test database version does not match the servers) and 292 (storage tooling; waits for the teams' shared storage plan) |
@@ -185,6 +185,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **31 Dec, 21:23.** 389 with the retest repairs
 - **31 Dec, 20:32.** 389 approved
 - **31 Dec, 19:32.** 389 checks passed
 - **31 Dec, 18:38.** 389 joins 387 and 388
