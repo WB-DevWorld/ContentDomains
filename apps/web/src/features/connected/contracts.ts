@@ -43,6 +43,8 @@ export type MediaItem = {
   usedOnPost?: boolean;
   /** Now a profile picture, or on a product or service (M-186). */
   usedElsewhere?: boolean;
+  /** This photo is the account's profile picture now. */
+  profilePicture?: boolean;
   /** M-037: the owner's own setting for this file. Absent means public. */
   privacy?: { visibility: "public" | "private" | "person" | "link"; sharedWith?: { id: string; displayName: string; handle?: string | null }[]; linkKey?: string; follows?: "collection" | "post" };
   fileName?: string;
@@ -147,6 +149,8 @@ export type PublicProfile = {
     bio: string;
     handle: string | null;
     portraitAssetId: string | null;
+    /** The photo's own privacy keeps the profile picture from other people. */
+    portraitHidden?: boolean;
     bioLimit: number;
     linksAllowed: boolean;
     bioHidden: boolean;
