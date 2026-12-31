@@ -192,6 +192,8 @@ export function OwnAttachment({ postId, current, onChanged }: { postId: string; 
     finally { setBusy(false); }
   }
   const same = choice?.offeringId === current?.offering.id && (choice?.paid ?? false) === (current?.paid ?? false);
+  // The server refuses it for these accounts, so it is said before anything is chosen (M-231).
+  if (session?.account.managed && !current) return <p className="ct-field-note">Curated accounts can’t show a product or service in their posts.</p>;
   return <div className="ct-attach">
     {open ? <section aria-label="What this post shows">
       <ServicePicker value={choice} known={current?.offering} onChange={setChoice} />

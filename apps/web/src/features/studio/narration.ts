@@ -59,3 +59,18 @@ export function timeLabel(seconds: number) {
   const whole = Math.max(0, Math.floor(seconds));
   return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
 }
+
+/** Larger files are left to the server: decoding one would take a phone's memory. */
+const DECODE_LIMIT = 20 * 1024 * 1024;
+
+/**
+ * The length in seconds of a voice note that is surely shorter than `minimum`, or null when it is long enough or
+ * nobody can tell here (M-231). A header can be wrong, so a short one is decoded before it is refused.
+ */
+export async function shortVoice(file: Blob, minimum: number): Promise<number | null> {
+  try {
+    if (file.size > DECODE_LIMIT || await measureNarration(file) >= minimum) return null;
+    const { duration } = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await file.arrayBuffer());
+    return duration < minimum ? duration : null;
+  } catch { return null; }
+}

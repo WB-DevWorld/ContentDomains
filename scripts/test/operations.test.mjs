@@ -293,3 +293,31 @@ test('a stop waits for the answer that is under way, not for its connection (M-1
     assert.match(answer, /done/);
   } finally { clearTimeout(guard); child.kill('SIGKILL'); }
 });
+
+test('a page that is under way can still ask its own server after the stop signal (M-229)', async () => {
+  const program = `
+    const http = require('node:http');
+    const server = http.createServer((q, r) => {
+      if (q.url === '/inner') return r.end('inner');
+      process.stdout.write('asked ');
+      setTimeout(() => http.get({ host: '127.0.0.1', port: globalThis.matlaoInnerPort, path: '/inner', agent: false }, (a) => a.on('data', (d) => r.end('made of ' + d))).on('error', (e) => r.end(e.code)), 400);
+    });
+    process.on('SIGTERM', () => server.close(() => process.exit(0)));
+    server.listen(0, '127.0.0.1', () => process.stdout.write('port ' + server.address().port + ' '));`;
+  const child = spawn(process.execPath, ['--import', pathToFileURL(join(root, 'ops/web-connections.mjs')).href, '-e', program]);
+  const ended = new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+  let out = ''; let answer = '';
+  const until = async (ready) => { while (!ready()) await new Promise((r) => setTimeout(r, 20)); };
+  child.stdout.on('data', (d) => { out += d; });
+  const guard = setTimeout(() => child.kill('SIGKILL'), 10_000);
+  try {
+    await until(() => /port \d+ /.test(out) || child.exitCode !== null);
+    const socket = connect(Number(/port (\d+)/.exec(out)[1]), '127.0.0.1');
+    socket.on('data', (d) => { answer += d; }); socket.on('error', () => {});
+    socket.write('GET / HTTP/1.1\r\nHost: x\r\n\r\n');
+    await until(() => out.includes('asked') || child.exitCode !== null);
+    child.kill('SIGTERM');
+    assert.equal(await ended, 0, 'the inner door does not keep the program running');
+    assert.match(answer, /made of inner/);
+  } finally { clearTimeout(guard); child.kill('SIGKILL'); }
+});

@@ -62,7 +62,7 @@ If Matlao started again from nothing with what we know now. Part of the [retrosp
 ## 7. Partners and integrations
 
 - **Could be better:** partner behaviour was assumed and tested against stand-ins.
-- **Why the first way fell short:** stand-ins agree with us. Real ones have limits, delays, daily caps, HTML in text and one webhook address per account.
+- **Why the first way fell short:** stand-ins agree with us. Real ones have limits, delays, daily caps, HTML in text and one secret key for every shop on an account.
 - **Better way:** for each partner keep a short contract: calls and fields used, what "paid" means, limits, what happens when it is slow, how test and real money are told apart. Run one real call from staging every day.
 - **Benefit:** faults show within a day, not on launch day.
 - **When:** now for Medusa and Paystack.

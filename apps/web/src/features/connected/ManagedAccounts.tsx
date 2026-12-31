@@ -12,7 +12,7 @@ import { NameControls } from "./AdminUsers";
 // Account-manager portal (M-020): create curated accounts and switch into them.
 // No passwords exist for these accounts; every switch and change is logged.
 const PLANS = ["Free", "Basic", "Plus", "Pro", "Max", "Ultra"];
-type Item = { id: string; displayName: string; handle: string | null; plan: string; createdAt: string; managedBy: string; posts: number; published: number };
+type Item = { id: string; displayName: string; handle: string | null; plan: string; createdAt: string; managedBy: string; posts: number; published: number; canSwitchIn: boolean };
 type Portal = { items: Item[]; isAdmin: boolean; staffCanCreate: boolean; defaultPlan: string };
 
 export default function ManagedAccounts() {
@@ -78,7 +78,8 @@ function Portal() {
           {item.handle && <p className="ct-field-note">@{item.handle}</p>}
           <NameControls item={item} onChanged={list.reload} />
           {manager && <AiPhotos accountId={item.id} />}</div>
-        {manager && <button className="ct-button" type="button" onClick={() => void switchInto(item.id)} disabled={Boolean(busy)}>{busy === item.id ? "Switching…" : "Switch in"}</button>}
+        {manager && item.canSwitchIn === false && <p className="ct-field-note">This is a sample organisation. Nobody can switch into it.</p>}
+        {manager && item.canSwitchIn !== false && <button className="ct-button" type="button" onClick={() => void switchInto(item.id)} disabled={Boolean(busy)}>{busy === item.id ? "Switching…" : "Switch in"}</button>}
       </li>)}</ul>}
   </div>;
 }

@@ -385,6 +385,11 @@ test('account managers run curated accounts that post without narration, keep ba
   const curated = { identityId: manager.identityId, accountId: created.accountId, plan: 'Pro', displayName: 'Curated Osu Braids' };
   assert.deepEqual((await sql.query('SELECT plan,managed,managed_by FROM accounts WHERE id=$1', [curated.accountId])).rows[0], { plan: 'Pro', managed: true, managed_by: manager.identityId });
   assert.ok((await admin.managedAccounts(manager) as any).items.some((item: any) => item.id === curated.accountId));
+  const sample = randomUUID();
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,managed) VALUES($1,'organization','Sample studio','Free',true)", [sample]);
+  const canSwitch = new Map((await admin.managedAccounts(manager) as any).items.map((item: any) => [item.id, item.canSwitchIn]));
+  assert.deepEqual([canSwitch.get(curated.accountId), canSwitch.get(sample)], [true, false]);
+  await sql.query('DELETE FROM accounts WHERE id=$1', [sample]);
   await assert.rejects(admin.managedAccounts(moderator), /account manager role/);
   // M-109: curated accounts start on Basic. An admin's own change applies at once; an account manager's waits.
   const defaulted: any = await admin.createManagedAccount(administrator, { displayName: 'Curated default plan' });

@@ -519,8 +519,8 @@ function StudioContent() {
         return;
       }
       if (draftGeneration && draftRevision >= 1) {
-        try { await api("/api/studio/draft", { method: "DELETE", csrfToken: session!.csrfToken, body: { expectedGeneration: draftGeneration, expectedVersion: draftRevision } }); }
-        catch { /* The post exists. A newer draft in another tab stays in place. */ }
+        // The post exists, so nobody waits for this (M-229). A newer draft in another tab stays in place.
+        void api("/api/studio/draft", { method: "DELETE", csrfToken: session!.csrfToken, body: { expectedGeneration: draftGeneration, expectedVersion: draftRevision } }).catch(() => undefined);
       }
       window.dispatchEvent(new Event("matlao:posted"));
       // M-090: the post page offers to send the new post, with an invite, to friends.
@@ -557,7 +557,7 @@ function StudioContent() {
       <nav className="st-steps" aria-label="Publishing steps">{STEPS.map((label, index) => <button key={label} type="button" aria-current={index === step ? "step" : undefined} data-done={complete[index] ? "" : undefined} disabled={index > step && !passable.slice(0, index).every(Boolean)} onClick={() => go(index)}><span aria-hidden="true">{complete[index] ? "✓" : index + 1}</span>{label}{complete[index] ? <span className="ct-sr"> (done)</span> : null}</button>)}</nav>
       <section className="ct-form-section st-card" hidden={step !== 0}><div className="ct-step-heading"><span>01</span><div><h2 id="studio-step-0" tabIndex={-1}>Start with the visual</h2><p>Take or choose photos and clips, up to {mediaLimit}. New ones go on your post by themselves.</p></div></div>
         {sharedNote && <p className="ct-info" role="status">{sharedNote}</p>}
-        <UploadPanel key={"files-" + round} onUploaded={(item, file) => arrived(item, false, file)} camera incoming={shared} room={mediaLimit - mediaIds.length} onActivity={setPhotoActivity} />
+        <UploadPanel key={"files-" + round} onUploaded={(item, file) => arrived(item, false, file)} camera incoming={shared} room={mediaLimit - mediaIds.length} minimumVoice={minimum} onActivity={setPhotoActivity} />
         {mediaNote && <p className="ct-info" role="status">{mediaNote}</p>}
         {step === 0 && takenOutNote}
         {library.loading && !library.data ? <Loading text="Opening your media…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <>

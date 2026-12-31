@@ -22,7 +22,13 @@ Matlao is a social web app for sharing visual ideas, explaining them by voice, a
 
 ## Which source wins
 
-The running system, then the code on `main`, then a merged pull request, then a dated test record. Documents come after these. Among documents, the decision log says what was intended and the status page says what was done. If a document disagrees with the code, correct the document.
+Ask first which question it is (M-230):
+
+- **What should Matlao do?** The owner's decisions, newest first: the [decision log](docs/handoff/DECISIONS_LOG.md) and [what was asked for](docs/knowledge/REQUIREMENTS.md). Code never changes the answer.
+- **What does Matlao do?** The running system, then the code on `main`, then a merged pull request, then a dated test record. If a page describes the code wrongly, correct the page.
+- **Why?** The decision log and the [project history](docs/retrospective/PROJECT_HISTORY.md).
+
+If the first two answers differ, neither is corrected in silence: write **Different** in [what was asked for](docs/knowledge/REQUIREMENTS.md) and ask the owner. Old records, open proposals and new advice come after all of these.
 
 ## Where each kind of knowledge lives
 
@@ -34,6 +40,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | --- | --- | --- |
 | Layout, quick start | [README](README.md) | Current |
 | What it is, for whom, what is in and out | [Project overview](docs/knowledge/PROJECT_OVERVIEW.md) | Current |
+| What was asked for, and whether it exists | [Requirements](docs/knowledge/REQUIREMENTS.md) | Current, checked on every pull request that carries a decision |
 | Risks | [Risks](docs/knowledge/RISKS.md) | Read again every three months |
 | Against recognised standards | [Standards assessment](docs/knowledge/STANDARDS.md) | Our own reading, every three months |
 | For other teams | [Knowledge transfer](docs/knowledge/KNOWLEDGE_TRANSFER.md) | Current |

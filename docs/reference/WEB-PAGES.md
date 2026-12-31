@@ -53,6 +53,8 @@ Every page and answer in the app folder. The web server also passes on `/api/` a
 | `/curated-accounts` | Page | [code](../../apps/web/src/app/curated-accounts/page.tsx) |
 | `/domains` | Page | [code](../../apps/web/src/app/domains/page.tsx) |
 | `/explore` | Page | [code](../../apps/web/src/app/explore/page.tsx) |
+| `/first-view/[[...path]]` | Answer | [code](../../apps/web/src/app/first-view/[[...path]]/route.ts) |
+| `/guest/bag` | Page | [code](../../apps/web/src/app/guest/bag/page.tsx) |
 | `/guest/collections` | Page | [code](../../apps/web/src/app/guest/collections/page.tsx) |
 | `/guest/explore` | Page | [code](../../apps/web/src/app/guest/explore/page.tsx) |
 | `/guest/home` | Page | [code](../../apps/web/src/app/guest/home/page.tsx) |

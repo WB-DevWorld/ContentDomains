@@ -1,0 +1,48 @@
+# What was asked for, and what exists
+
+One line for each thing the owner asked of Matlao. The left side is **business truth**: only the owner changes it, through a decision. The right side is **technical truth**: whoever changes the code keeps it right. Why a rule exists is in the [decision log](../handoff/DECISIONS_LOG.md). If the two sides differ, write **Different** and ask; never change the request to fit the code (M-230).
+
+**How the state is read**
+
+| State | Means |
+| --- | --- |
+| Verified | The code was read and there are tests around it. It doesn't mean that a real member has used it |
+| Not proven | Built; the proof that counts, such as a real payment, is missing |
+| Partly | Some of it exists |
+| Different | Built in another way than asked. The request stands until the owner changes it |
+| Not in effect | Built, and switched off or not started |
+
+Read on 31 December 2026 at `b9cadf8`. The numbers belong to a longer list for the whole ecosystem that the owner's team keeps privately.
+
+| No. | Asked for | Decision | Where | State |
+| --- | --- | --- | --- | --- |
+| R-101 | A post has its own voice story of at least 60 seconds (Ultra 30), a collection, a field and a fine place | M-017, M-174 | [content.policy.ts](../../apps/api/src/content/content.policy.ts) | Verified |
+| R-102 | An article of at least 300 useful words from that story; no invented facts | M-018 | [enrichment](../../apps/api/src/enrichment/enrichment.ts) | Verified |
+| R-103 | Posts and pages are found through search engines and shared links | M-175 | [layout.tsx](../../apps/web/src/app/layout.tsx) | Not in effect: pages are ready, `MATLAO_INDEXING_ENABLED` is off until the owner opens it |
+| R-104 | Visitors may look before they sign in | M-153, M-175 | [Feed.tsx](../../apps/web/src/features/connected/Feed.tsx) | Verified |
+| R-105 | Six plans, with prices and limits that staff can change | M-050, M-052 | [plan-settings.ts](../../apps/api/src/billing/plan-settings.ts) | Verified |
+| R-106 | A Free account gets new followers only once it follows 20 others; followers it has stay; accounts curated by Matlao can be followed from the start | M-011, M-225 | [content.engagement.ts](../../apps/api/src/content/content.engagement.ts) | Verified |
+| R-107 | An author shows at most one product or service on a post, their own or one they recommend, with the provider's name. Providers from Plus may add their own service beside it; authors from Pro can refuse | M-037, M-220 | [attachments.ts](../../apps/api/src/content/attachments.ts) | Verified |
+| R-108 | Comments go three levels deep at most | M-017 | [content.engagement.ts](../../apps/api/src/content/content.engagement.ts) | Verified |
+| R-109 | Goods are sold by the shop's staff; a member's goods lead to an enquiry | M-006, M-017 | [shop](../../apps/api/src/shop/shop.service.ts) | Verified |
+| R-110 | Staff decide in which countries the shop exists | M-218 | [shop-visibility.ts](../../apps/api/src/shop/shop-visibility.ts) | Verified |
+| R-111 | FLAIROC's goods are labelled and open in FLAIROC's own shop | M-073 | [flairoc.ts](../../apps/api/src/commerce/flairoc.ts) | Verified |
+| R-112 | Promotion is paid beforehand by the view, and its limit is said before paying | M-131, M-226 | [promotions](../../apps/api/src/promotions/promotion.service.ts) | Not proven: no real payment |
+| R-113 | The customer pays first; cancelling and refunding are two things | M-006, M-147 | [shop.service.ts](../../apps/api/src/shop/shop.service.ts) | Not proven: no real refund |
+| R-114 | Bookings with a seller's fee; for a new client 10%, and 7% on the part above GHS 1,000 | M-133, M-228 | [booking-fees.ts](../../apps/api/src/bookings/booking-fees.ts) | Not proven: no real payment |
+| R-115 | One client for each time and seller, opening hours, reminders, moving a booking | M-167, M-169, M-170, M-179, M-200 | [bookings](../../apps/api/src/bookings/booking.service.ts) | Verified |
+| R-116 | WhatsApp only after an order or a booking; the number is never on a profile | M-178 | [whatsapp.ts](../../apps/api/src/content/whatsapp.ts) | Verified |
+| R-117 | Deleted means erased, with a check who is asking | M-177, M-219 | [erase-text.ts](../../apps/api/src/content/erase-text.ts), [deletion-check.ts](../../apps/api/src/auth/deletion-check.ts) | Verified |
+| R-118 | Members from any country by February 2027 | M-129 | [pricing.ts](../../apps/api/src/billing/pricing.ts) | Partly: how members abroad pay is not settled |
+| R-119 | Staff can change every number that a member pays or is limited by | M-050 | [plan-settings.ts](../../apps/api/src/billing/plan-settings.ts), [content.policy.ts](../../apps/api/src/content/content.policy.ts) | Partly: prices, quotas and fees are settings. Some limits are fixed in the code, among them the 60 and 30 seconds, the 20 follows, the three comment levels, the 14 days between name changes and the 20 waiting shop requests |
+| R-120 | The quality standard applies to every change | M-136 | [quality gate](../quality/QUALITY-GATE.md) | Verified |
+| R-016 | Plans are chosen in Matlao and paid through Medusa | M-150 | [medusa-plans.ts](../../apps/api/src/billing/medusa-plans.ts) | Not proven: no completed plan order |
+| R-020 | Members can ask for goods the shop doesn't have, and buyers hear of it | M-182, M-184 | [product-requests.ts](../../apps/api/src/shop/product-requests.ts), [purchasing.ts](../../apps/api/src/shop/purchasing.ts) | Not proven: buyers hear of it only where both purchasing settings are filled |
+| R-038 | Guests can buy, and make an account at the end | - | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) | Different: Matlao's shop asks for sign-in first. Asked of the owner on 31 December |
+
+## Decisions that change no request
+
+Every decision from M-230 on stands either in the table above or here; the [documents check](../../scripts/docs/check-docs.mjs) refuses a pull request that forgets it. Name the decision and say in a few words why nothing above changes.
+
+- M-231: repairs after the second staff test. They bring the product closer to lines above and change none.
+- M-230: how the three truths are kept. It asks nothing of the product.

@@ -29,6 +29,8 @@ export function canReadAsset(ownerId:string,actorAccountId:string|undefined,publ
 export function checkStoredLength(expected:number,actual:number|undefined):void {
  if(!Number.isSafeInteger(actual)||actual!==expected)throw new Error('Uploaded file size did not match. Upload again.');
 }
+/** The uploaded file itself can't be used: broken, too long or too large. Matlao is not at fault (M-172). */
+export class UnusableMedia extends Error{}
 /**
  * Checks what ffprobe read from a file. A recording made in the browser (MediaRecorder WebM)
  * has no duration in its header, so with deferDuration a missing duration is allowed here and
@@ -40,13 +42,13 @@ export function inspectProbe(kind:MediaKind,probe:any,options:{deferDuration?:bo
  const video=streams.find((s:any)=>s.codec_type==='video' && !s.disposition?.attached_pic);
  const audio=streams.find((s:any)=>s.codec_type==='audio');
  const duration=Number(probe?.format?.duration ?? audio?.duration ?? video?.duration);
- if(kind==='audio'&&!audio)throw new Error('The recording has no decodable audio.');
- if((kind==='image'||kind==='video')&&!video)throw new Error('The visual media could not be decoded.');
+ if(kind==='audio'&&!audio)throw new UnusableMedia('The recording has no decodable audio.');
+ if((kind==='image'||kind==='video')&&!video)throw new UnusableMedia('The visual media could not be decoded.');
  const unknown=!Number.isFinite(duration);
- if(kind!=='image'&&!(unknown&&options.deferDuration)&&(unknown||duration<=0||duration>(kind==='audio'?MAX_SECONDS.audio:MAX_SECONDS.video)))throw new Error(unknown?'The length of this recording could not be read. Record or export it again.':'Media duration is outside the accepted limit.');
+ if(kind!=='image'&&!(unknown&&options.deferDuration)&&(unknown||duration<=0||duration>(kind==='audio'?MAX_SECONDS.audio:MAX_SECONDS.video)))throw new UnusableMedia(unknown?'The length of this recording could not be read. Record or export it again.':'Media duration is outside the accepted limit.');
  const width=video?Number(video.width):null,height=video?Number(video.height):null;
- if(video&&(!width||!height||width*height>40_000_000||width>12000||height>12000))throw new Error('The image dimensions are outside the accepted limit.');
- if(kind==='video'&&width!*height!>MAX_VIDEO_PIXELS)throw new Error('This video is larger than 4K. Save it as 4K or smaller and upload it again.');
+ if(video&&(!width||!height||width*height>40_000_000||width>12000||height>12000))throw new UnusableMedia('The image dimensions are outside the accepted limit.');
+ if(kind==='video'&&width!*height!>MAX_VIDEO_PIXELS)throw new UnusableMedia('This video is larger than 4K. Save it as 4K or smaller and upload it again.');
  // The stream that was checked is the one to render: a file can hold several pictures of different sizes.
  const videoStream=video&&Number.isSafeInteger(video.index)?Number(video.index):null;
  return {durationSeconds:kind==='image'||unknown?null:duration,width,height,videoStream};

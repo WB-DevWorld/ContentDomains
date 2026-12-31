@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { accountOf, confirmIdentity, db, expect, signIn, test, unique } from './fixtures.ts';
+import { accountOf, confirmIdentity, db, expect, giveRole, signIn, test, unique } from './fixtures.ts';
 
 const look = readFileSync(new URL('./files/look.jpg', import.meta.url));
 
@@ -122,4 +123,33 @@ test('a member chooses how often Matlao asks before a deletion', async ({ open }
   await choices.getByRole('radio', { name: /^Every time/ }).check();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved. Matlao asks before every deletion.')).toBeVisible();
+});
+
+// Staff acting for a curated account came back as themselves and could delete nothing (M-231).
+test('a deletion in a curated account comes back to that account, also when AccessLobby ended the old sign-in meanwhile', async ({ open }) => {
+  const manager = unique('Yaw Manager');
+  await open(manager, '/');
+  await giveRole(manager, 'account_manager');
+  const curated = randomUUID();
+  const name = unique('Curated Picks');
+  await db.query("INSERT INTO accounts(id,kind,display_name,plan,managed) VALUES($1,'personal',$2,'Basic',true)", [curated, name]);
+  // A new sign-in, because staff need a recent password.
+  const page = await open(manager, '/curated-accounts/');
+  await page.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Switch in' }).click();
+  await page.waitForURL(url => url.pathname === '/studio/');
+  await page.goto('/library/');
+  await page.locator('input[type=file][aria-label]').first().setInputFiles({ name: 'old.jpg', mimeType: 'image/jpeg', buffer: look });
+  await expect(page.getByRole('button', { name: 'Delete old.jpg' })).toBeVisible();
+  await page.getByRole('button', { name: 'Delete old.jpg' }).click();
+  // Everything in a curated account asks, but an unused new file does not: make it an older one.
+  await db.query("UPDATE media_assets SET created_at=now()-interval '2 days' WHERE account_id=$1", [curated]);
+  await page.getByRole('group', { name: 'Delete old.jpg' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  const question = page.getByRole('dialog', { name: /^Confirm it’s you/ });
+  const [window] = await Promise.all([page.waitForEvent('popup'), question.getByRole('button', { name: 'Confirm it’s you' }).click()]);
+  await db.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1', [curated]);
+  await window.getByLabel('Who is signing in?').fill(manager);
+  await window.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete now' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(async () => (await db.query('SELECT status FROM media_assets WHERE account_id=$1', [curated])).rows[0].status).toBe('deleted');
 });

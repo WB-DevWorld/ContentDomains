@@ -8,7 +8,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { GuestActions } from "./guest-prompt";
 import { Loading, Problem } from "./Shell";
-import { bookingNote, lowestFee } from "./offer-price";
+import { bookingNote } from "./offer-price";
 import { bookingFeeText, bookingMoney, bookingOptionsPath, bookingPercent, type BookingOptionsView } from "./bookings-shared";
 import { daysText, hoursLines, instantText, lengthText, localClock, localDay, type DayView } from "./booking-words";
 import { viewerScope } from "./social-scope";
@@ -64,10 +64,6 @@ export default function Book() {
   </div>;
 }
 
-function feeLine(c: Pick<Choice, "salonFeeMinor" | "homeFeeMinor" | "salonFeeBps" | "homeFeeBps" | "currency">) {
-  return [c.salonFeeMinor !== null && `Salon visit fee ${bookingFeeText(c.currency, c.salonFeeMinor, c.salonFeeBps)}`, c.homeFeeMinor !== null && `Home service fee ${bookingFeeText(c.currency, c.homeFeeMinor, c.homeFeeBps)}`].filter(Boolean).join(" · ");
-}
-
 function BookForm({ choice, startAt, rules, linkKey, back }: { choice: Choice; startAt: Date | null; rules: string[]; linkKey?: string; back?: () => void }) {
   const { session } = useSession();
   const [mode, setMode] = useState<"salon" | "home">(choice.salonFeeMinor !== null ? "salon" : "home");
@@ -88,7 +84,7 @@ function BookForm({ choice, startAt, rules, linkKey, back }: { choice: Choice; s
   const fee = mode === "home" ? choice.homeFeeMinor : choice.salonFeeMinor;
   const feeBps = mode === "home" ? choice.homeFeeBps : choice.salonFeeBps;
   const here = typeof window === "undefined" ? "/book/" : window.location.pathname + window.location.search;
-  if (!session) return <section className="mb-card"><p>{bookingNote(choice, choice.price)}</p>{lowestFee(choice).varies && <p>{feeLine(choice)}</p>}<GuestActions to={here} signInLabel="Sign in to book" /></section>;
+  if (!session) return <section className="mb-card"><p>{bookingNote(choice, choice.price)}</p><GuestActions to={here} signInLabel="Sign in to book" /></section>;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
