@@ -182,6 +182,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **31 Dec, 10:47.** correct the time of the last update
 - **31 Dec, 10:47.** staff test repairs joined and tested; owner's yes on 378 at b4046d5
 - **31 Dec, 09:32.** Round: matlao.com and staging healthy, nothing merged.
 - **31 Dec, 09:26.** Round: matlao.com and staging healthy, nothing merged. Release 14 now also holds the setting for recommendations and the provider's pages (migration 0169); all tests, 58 browser journeys and the independent reviews pass.
