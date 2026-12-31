@@ -477,7 +477,7 @@ export class AdminService {
         creator_locked_at=CASE WHEN $4 THEN coalesce(creator_locked_at,now()) ELSE creator_locked_at END WHERE id=$1`,
         [id, article ?? null, keywords ?? null, post.manager]);
       if (transcript !== undefined) {
-        const added = await client.query(`UPDATE posts SET narration_transcript=$2 WHERE id=$1 AND ${TRANSCRIPT_MISSING} RETURNING id`, [id, transcript]);
+        const added = await client.query(`UPDATE posts SET narration_transcript=$2,processing_message=NULL WHERE id=$1 AND ${TRANSCRIPT_MISSING} RETURNING id`, [id, transcript]);
         if (!added.rows.length) throw new ConflictException('A transcript can be added only to a live, public voice note that has none.');
         await this.audit(client, account.identityId, post.account_id, 'staff.transcript_added', id, { characters: transcript.length });
         await this.notify(client, post.account_id, `post:${id}:transcript:staff`, 'article_ready', 'Your voice note has its words', 'The words of your voice note now show on your post. Open it to check them, and contact Matlao if something is wrong.', id);
@@ -505,7 +505,7 @@ export class AdminService {
       await this.requireArticleEditor(client, account, id);
       const post = await this.lockEditablePost(client, id, version, account);
       if (post.article_regeneration === 'pending') throw new ConflictException('A new article is already being written.');
-      if ((await this.failedAttempts(client, [id])).get(id)! >= ATTEMPT_LIMIT) throw new ConflictException(ATTEMPTS_SPENT);
+      if (((await this.failedAttempts(client, [id])).get(id) ?? 0) >= ATTEMPT_LIMIT) throw new ConflictException(ATTEMPTS_SPENT);
       const blocked = await aiBlock(client, 'rewrites');
       if (blocked) throw new ConflictException(blocked);
       if (keywords !== undefined) await client.query('UPDATE posts SET article_keywords=$2 WHERE id=$1', [id, keywords]);
@@ -560,16 +560,25 @@ export class AdminService {
   }
 
   /**
-   * M-221: attempts by the AI writer, since its last article or since somebody added the words of the
-   * voice note, that were paid for and gave no article. A provider that did not answer does not count.
+   * M-221: attempts by the AI writer that were paid for and gave no article, since the last article by
+   * anybody or since the words of the voice note were added. A provider that did not answer does not count.
    */
   private async failedAttempts(client: SqlClient, ids: string[]) {
-    const rows = await client.query<{ id: string; failed: number }>(
-      `SELECT p.id,(SELECT count(*)::int FROM article_runs r WHERE r.post_id=p.id AND r.outcome='review' AND (r.output_tokens>0 OR r.audio_seconds>0)
-         AND r.created_at>greatest(coalesce((SELECT max(d.created_at) FROM article_runs d WHERE d.post_id=p.id AND d.outcome='published'),'-infinity'::timestamptz),
-           coalesce((SELECT max(e.created_at) FROM audit_events e WHERE e.resource_id=p.id::text AND e.action='staff.transcript_added'),'-infinity'::timestamptz))) AS failed
-       FROM posts p WHERE p.id=ANY($1::uuid[])`, [ids]);
-    return new Map(rows.rows.map(row => [row.id, Number(row.failed)]));
+    const count = async (since: Map<string, Date>) => {
+      const rows = await client.query<{ id: string; failed: number }>(
+        `SELECT r.post_id AS id,count(*)::int AS failed FROM article_runs r LEFT JOIN unnest($1::uuid[],$2::timestamptz[]) AS s(id,since) ON s.id=r.post_id
+         WHERE r.post_id=ANY($1::uuid[]) AND r.outcome='review' AND (r.output_tokens>0 OR r.audio_seconds>0)
+           AND r.created_at>greatest(s.since,(SELECT max(v.created_at) FROM article_versions v WHERE v.post_id=r.post_id)) GROUP BY r.post_id`,
+        [ids, ids.map(id => since.get(id)?.toISOString() ?? '-infinity')]);
+      return new Map(rows.rows.map(row => [row.id, Number(row.failed)]));
+    };
+    const failed = await count(new Map());
+    // The audit record is long: it is read only when a post has reached the limit.
+    const spent = [...failed].filter(([, times]) => times >= ATTEMPT_LIMIT).map(([id]) => id);
+    if (!spent.length) return failed;
+    const added = await client.query<{ id: string; at: Date | string }>(
+      "SELECT resource_id AS id,max(created_at) AS at FROM audit_events WHERE action='staff.transcript_added' AND resource_id=ANY($1::text[]) GROUP BY resource_id", [spent]);
+    return added.rows.length ? count(new Map(added.rows.map(row => [row.id, new Date(row.at)]))) : failed;
   }
 
   private generateBlock(row: { article_status: string | null; has_article: boolean; regeneration: string | null; locked: boolean; managed: boolean }, failed = 0) {

@@ -508,8 +508,17 @@ test('staff see why a post has no article, and the AI writer stops after three p
   assert.deepEqual([row.runs, row.published, row.withoutArticleUsd], [4, 0, 0.08]);
   // The words of the voice note are new material, so the writer may try again.
   const added: any = await admin.staffEditArticle(moderator, id, { version: spent.post.version, transcript: 'I did these knotless braids at home on Sunday.' });
-  assert.deepEqual([added.post.attemptsSpent, added.post.transcriptMissing], [null, false]);
+  assert.deepEqual([added.post.attemptsSpent, added.post.transcriptMissing, added.post.needsStaff], [null, false, null]);
   assert.equal(((await admin.generateArticles(moderator, { postIds: [id] })) as any).queued, 1);
+});
+
+test('an article by staff also lets the AI writer try again (M-221)', async () => {
+  const id = await liveWithoutArticle();
+  for (let i = 0; i < 3; i++) await attempt(id);
+  const spent: any = await admin.staffArticle(moderator, id);
+  assert.match(spent.post.attemptsSpent, /three times/);
+  const saved: any = await admin.staffEditArticle(moderator, id, { version: spent.post.version, article });
+  assert.equal(saved.post.attemptsSpent, null);
 });
 
 test('staff write down the words of a public voice note that has none, never of a private one (M-221)', async () => {

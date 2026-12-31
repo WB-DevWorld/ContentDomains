@@ -435,6 +435,13 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
  const postId=job.payload.postId;
  const r=await db.query<any>('SELECT p.*,a.managed FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$1',[postId]);
  const post=r.rows[0];if(!post||post.status==='deleted'||post.article_status!=='writing')return;
+ // Somebody wrote the article, or its creator took it over, while the job waited: nothing is paid for. On a curated post
+ // the lock only keeps other staff out (M-020), and a post without an article still needs one.
+ const taken=(row:{article:string|null;creator_locked_at:Date|null})=>Boolean(row.article||(row.creator_locked_at&&!post.managed));
+ if(taken(post)){
+  await withJobLease(db,job,client=>client.query("UPDATE posts SET article_status=$2,processing_message=NULL,updated_at=now() WHERE id=$1 AND article_status='writing'",[postId,post.article?'ready':'needs_staff']));
+  return;
+ }
  const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
  const settings:ArticleSettings=storedArticleSettings(stored.rows[0]?.value);
  let enrichment:Enrichment|null;
@@ -467,13 +474,14 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
   const described=await db.query<{description:string}>("SELECT description FROM post_media WHERE post_id=$1 AND description<>'' ORDER BY position",[postId]);
   const source={caption:post.caption??'',privateContext:post.private_context??'',collectionName:row?.collection_name??'',
    placeName:[row?.place_name,row?.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',
-   mediaDescriptions:described.rows.map(item=>item.description),hashtags:post.hashtags??[]};
+   mediaDescriptions:described.rows.map(item=>item.description),hashtags:post.hashtags??[],...(post.article_keywords?.length?{keywords:post.article_keywords as string[]}:{})};
   if(unnarrated)result=await writeArticle(enrichment,'',source);
   else{
    const narration=(await db.query<any>('SELECT * FROM media_assets WHERE id=$1',[post.narration_asset_id])).rows[0];
    if(!narration)throw new PermanentProcessingFailure('The narration for this post is no longer available.');
-   // Words already made, or typed by staff, are used again instead of being paid for again.
-   const known=post.creator_transcript?null:post.narration_transcript;
+   // Words already made, or typed by staff, are used again instead of being paid for again. The article comes from the
+   // recording even when its author typed the words (M-105); only a repeated attempt writes from the author's own.
+   const known=post.creator_transcript?(transcribed?post.creator_transcript:null):post.narration_transcript;
    if(known)result=await writeArticle(enrichment,known,source);
    else{result=await enrich(enrichment,await (options.readNarration??readRendition)(narration),narration.rendered_content_type||narration.content_type,source,async transcript=>{
     transcribed=true;
@@ -492,36 +500,37 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
   result={kind:'review',transcript:null,message:'Automatic article writing was paused. The Matlao team will add the article.',usage:{inputTokens:0,outputTokens:0}};
  }
  await withJobLease(db,job,async client=>{
-  const current=await client.query<{article_status:string|null;article:string|null;creator_locked_at:Date|null;version:number;status:string}>('SELECT article_status,article,creator_locked_at,version,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
+  const current=await client.query<{article_status:string|null;article:string|null;article_keywords:string[]|null;creator_locked_at:Date|null;version:number;status:string}>('SELECT article_status,article,article_keywords,creator_locked_at,version,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
   const live=current.rows[0];
   if(!live||live.article_status!=='writing')return;
+  const kept=result.kind==='publish'&&live.status!=='deleted'&&!taken(live);
   // The cost ledger shown in admin settings. Estimates only; the provider bill is authoritative.
   const labels=enrichment?.labels;
   if(labels){
    const audioSeconds=unnarrated||!transcribed?0:Number((await client.query<{duration_seconds:string}>('SELECT duration_seconds FROM media_assets WHERE id=$1',[post.narration_asset_id])).rows[0]?.duration_seconds)||0;
    const usage={audioSeconds,...result.usage};
    await client.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[postId,result.kind==='publish'?'published':'review',labels.transcribeProvider,labels.transcribeModel,labels.writerProvider,labels.writerModel,
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[postId,kept?'published':'review',labels.transcribeProvider,labels.transcribeModel,labels.writerProvider,labels.writerModel,
     usage.audioSeconds,usage.inputTokens,usage.outputTokens,articleCost(settings,labels.writerModel,usage)]);
   }
   // Deleted while the writer worked: its text is erased and must not come back (M-177).
   if(live.status==='deleted')return;
   // M-221: a voice note with no voice in it stays up, and its author is asked for a new one. Staff see the post among those without an article.
-  if(result.kind==='review'&&result.noSpeech)await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'narration_unclear',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
-   [randomUUID(),post.account_id,`post:${postId}:no-speech`,'We couldn’t hear you in your voice note','Your post is live, but nobody can be heard speaking in its voice note, so it has no transcript or article. Please post it again with a new recording: talk about your look as if to a friend. You can then delete this post.',postId]);
+  if(result.kind==='review'&&result.noSpeech&&!live.article)await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'narration_unclear',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
+   [randomUUID(),post.account_id,`post:${postId}:no-speech`,'We couldn’t hear you in your voice note','Your post is live, but nobody can be heard speaking in its voice note. Please post it again with a new recording: talk about your look as if to a friend. You can then delete this post.',postId]);
   // The creator's own transcript, when given in Studio (M-105), is the one shown with the recording.
  const transcript=unnarrated?null:result.transcript;
   // Someone wrote the article by hand while the writer worked: keep theirs.
-  if(result.kind==='review'||live.article||live.creator_locked_at){
+  if(result.kind==='review'||!kept){
    const done=Boolean(live.article);
    await client.query(`UPDATE posts SET narration_transcript=coalesce(creator_transcript,$2,narration_transcript),article_status=$3,processing_message=$4,version=version+1,updated_at=now() WHERE id=$1`,
     [postId,transcript,done?'ready':'needs_staff',done||result.kind!=='review'?null:result.message]);
    return;
   }
-  const version=live.version+1;
-  await client.query(`UPDATE posts SET narration_transcript=coalesce(creator_transcript,$2),article=$3,article_origin='ai_assisted',article_keywords=$5,article_status='ready',processing_message=NULL,
-   version=$4,updated_at=now() WHERE id=$1`,[postId,transcript,result.article,version,result.keywords]);
-  await client.query("INSERT INTO article_versions(post_id,article,keywords,source) VALUES($1,$2,$3,'ai')",[postId,result.article,result.keywords]);
+  const version=live.version+1,keywords=live.article_keywords?.length?live.article_keywords:result.keywords; // Staff's own keywords stay.
+  await client.query(`UPDATE posts SET narration_transcript=coalesce(creator_transcript,$2,narration_transcript),article=$3,article_origin='ai_assisted',article_keywords=$5,article_status='ready',processing_message=NULL,
+   version=$4,updated_at=now() WHERE id=$1`,[postId,transcript,result.article,version,keywords]);
+  await client.query("INSERT INTO article_versions(post_id,article,keywords,source) VALUES($1,$2,$3,'ai')",[postId,result.article,keywords]);
   await client.query("DELETE FROM platform_settings WHERE key='provider_limit'");
   await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'article_ready',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
    [randomUUID(),post.account_id,`post:${postId}:article:ai`,'Your article is ready','The AI-assisted article for your post is now live. Open the post to check it, then approve it or edit it.',postId]);
@@ -558,23 +567,26 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
   placeName:[post.place_name,post.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',keywords,
   mediaDescriptions:(await db.query<{description:string}>("SELECT description FROM post_media WHERE post_id=$1 AND description<>'' ORDER BY position",[postId])).rows.map(item=>item.description),hashtags:post.hashtags??[]});
  await withJobLease(db,job,async client=>{
-  const current=await client.query<{version:number;creator_locked_at:Date|null;article_regeneration:string|null;status:string}>('SELECT version,creator_locked_at,article_regeneration,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
+  const current=await client.query<{version:number;article:string|null;creator_locked_at:Date|null;article_regeneration:string|null;status:string}>('SELECT version,article,creator_locked_at,article_regeneration,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
   const live=current.rows[0];
   if(!live||live.article_regeneration!=='pending')return;
   if(live.creator_locked_at&&!exempt&&!(await managerRequest())){await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1",[postId,'The creator approved or edited this article first.']);return;}
   const labels=enrichment.labels;
   if(labels)await client.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)
-   VALUES($1,$2,'none','none',$3,$4,0,$5,$6,$7)`,[postId,result.kind==='publish'?'published':'review',labels.writerProvider,labels.writerModel,result.usage.inputTokens,result.usage.outputTokens,
+   VALUES($1,$2,'none','none',$3,$4,0,$5,$6,$7)`,[postId,result.kind==='publish'&&live.status!=='deleted'?'published':'review',labels.writerProvider,labels.writerModel,result.usage.inputTokens,result.usage.outputTokens,
    articleCost(settings,labels.writerModel,{audioSeconds:0,...result.usage})]);
   if(live.status==='deleted')return;
   if(result.kind!=='publish'){
-   await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2,updated_at=now() WHERE id=$1",[postId,'The writer could not ground a new 300-word article from this material. The current article is unchanged.']);
+   await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2,updated_at=now() WHERE id=$1",[postId,'The AI writer could not write 300 supported words from this post. '+(live.article?'The current article is unchanged.':'It still has no article.')]);
    return;
   }
   const finalKeywords=Array.isArray(job.payload.keywords)?keywords:result.keywords;
   await client.query(`UPDATE posts SET article=$2,article_keywords=$3,article_origin='ai_assisted',article_edited_at=NULL,article_regeneration='done',article_regeneration_message=NULL,
-   version=version+1,updated_at=now() WHERE id=$1`,[postId,result.article,finalKeywords]);
+   article_status='ready',processing_message=NULL,version=version+1,updated_at=now() WHERE id=$1`,[postId,result.article,finalKeywords]);
   await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id) VALUES($1,$2,$3,'regenerated',$4)",[postId,result.article,finalKeywords,job.payload.requestedBy??null]);
+  // The first article of a post that had none: its author hears of it, as of any other first article.
+  if(!live.article&&live.status==='published')await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'article_ready',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
+   [randomUUID(),post.account_id,`post:${postId}:article:ai`,'Your article is ready','The AI-assisted article for your post is now live. Open the post to check it, then approve it or edit it.',postId]);
   await client.query("DELETE FROM platform_settings WHERE key='provider_limit'");
  });
 }

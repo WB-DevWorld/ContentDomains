@@ -985,6 +985,40 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.deepEqual([kept.article_status, kept.narration_transcript], ['needs_staff', 'I did these knotless braids at home on Sunday.']);
     assert.equal(Number(((await db.query('SELECT audio_seconds FROM article_runs WHERE post_id=$1', [spoken.id])).rows[0] as any).audio_seconds), 90);
 
+    // The author's own words do not make a repeated attempt pay again.
+    const own = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'processing', 'public');
+    await db.query("UPDATE posts SET creator_transcript='My own words about these braids.' WHERE id=$1", [own.id]);
+    await publishPost(database as any, await job('publish-post', { postId: own.id }), { enrichment: down as any, readNarration });
+    const again = await job('write-article', { postId: own.id });
+    await assert.rejects(writeLiveArticle(database as any, again, { enrichment: down as any, readNarration }), /writer down/);
+    const kind = ((await db.query('SELECT payload FROM jobs WHERE id=$1', [again.id])).rows[0] as any).payload;
+    await assert.rejects(writeLiveArticle(database as any, await job('write-article', kind, 2), { enrichment: down as any, readNarration }), /writer down/);
+    assert.equal(transcriptions, 2);
+    assert.equal(((await db.query('SELECT narration_transcript FROM posts WHERE id=$1', [own.id])).rows[0] as any).narration_transcript, 'My own words about these braids.');
+
+    // A curated post keeps the article that was paid for, after its manager worked on it; a creator's own lock costs nothing.
+    const text = Array.from({ length: 320 }, (_, index) => 'word' + index).join(' ');
+    let written = 0;
+    const writer = { labels, transcribe: async () => 'I did these knotless braids at home on Sunday.', write: async () => { written++; return { article: text, grounded: true, keywords: ['from the writer'], usage: { inputTokens: 10, outputTokens: 900 } }; } };
+    const locked = async (managed: boolean) => {
+      const by = await account();
+      await db.query('UPDATE accounts SET managed=$2 WHERE id=$1', [by, managed]);
+      const row = await post(by, await asset(by, { kind: 'audio' }), [await asset(by)], 'published', 'public');
+      await db.query("UPDATE posts SET article_status='writing',creator_locked_at=now(),article_keywords=ARRAY['osu braids'] WHERE id=$1", [row.id]);
+      await writeLiveArticle(database as any, await job('write-article', { postId: row.id }), { enrichment: writer as any, readNarration });
+      return (await db.query('SELECT article,article_status,article_keywords,(SELECT array_agg(outcome) FROM article_runs WHERE post_id=posts.id) AS runs FROM posts WHERE id=$1', [row.id])).rows[0] as any;
+    };
+    assert.deepEqual(await locked(true), { article: text, article_status: 'ready', article_keywords: ['osu braids'], runs: ['published'] });
+    assert.deepEqual(await locked(false), { article: null, article_status: 'needs_staff', article_keywords: ['osu braids'], runs: null });
+    assert.equal(written, 1);
+
+    // A new article asked for on a post that has none ends its wait and tells the author.
+    await db.query("UPDATE posts SET article_regeneration='pending' WHERE id=$1", [spoken.id]);
+    await regenerateArticle(database as any, await job('regenerate-article', { postId: spoken.id }), { enrichment: writer as any });
+    const finished: any = (await db.query('SELECT article_status,processing_message FROM posts WHERE id=$1', [spoken.id])).rows[0];
+    assert.deepEqual([finished.article_status, finished.processing_message], ['ready', null]);
+    assert.equal(((await db.query("SELECT count(*)::int AS n FROM notifications WHERE post_id=$1 AND kind='article_ready'", [spoken.id])).rows[0] as any).n, 1);
+
     const music = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'processing', 'public');
     const song = { labels, transcribe: async () => '[Music]', write: async () => { throw new Error('must not write'); } };
     await publishPost(database as any, await job('publish-post', { postId: music.id }), { enrichment: song as any, readNarration });

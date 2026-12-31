@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
@@ -24,6 +24,7 @@ export function StaffArticlePanel({ postId, onChanged }: { postId: string; onCha
   const [open, setOpen] = useState(false);
   const resource = useResource<View>(staff && open ? "/api/admin/posts/" + encodeURIComponent(postId) + "/article" : null, session?.user.id ?? "public");
   const [view, setView] = useState<View | null>(null);
+  const shown = useRef<View | null>(null);
   const [keywords, setKeywords] = useState("");
   const [article, setArticle] = useState("");
   const [spoken, setSpoken] = useState("");
@@ -37,12 +38,20 @@ export function StaffArticlePanel({ postId, onChanged }: { postId: string; onCha
     return () => clearInterval(timer);
   }, [view?.post.regeneration?.state, resource.reload]);
   if (!staff) return null;
-  function accept(next: View) { setView(next); setKeywords(next.post.keywords.join("\n")); setArticle(next.post.article); setSpoken(""); }
+  // An answer replaces a box only when its words were just saved or nobody changed them: half-typed words stay.
+  function accept(next: View, saved: Record<string, unknown> = {}) {
+    const last = shown.current?.post, lines = (list: string[]) => list.join("\n");
+    shown.current = next;
+    setView(next);
+    setKeywords(typed => !last || "keywords" in saved || typed === lines(last.keywords) ? lines(next.post.keywords) : typed);
+    setArticle(typed => !last || "article" in saved || typed === last.article ? next.post.article : typed);
+    if ("transcript" in saved) setSpoken("");
+  }
   const keywordList = () => keywords.split(/\n|,/u).map(item => item.trim()).filter(Boolean);
   async function send(path: string, method: "PUT" | "POST", body: Record<string, unknown>, done: string) {
     if (!session || !view) return;
     setBusy(true); setIssue(""); setReceipt("");
-    try { accept(await api<View>(path, { method, csrfToken: session.csrfToken, body: { version: view.post.version, ...body } })); setReceipt(done); onChanged(); }
+    try { accept(await api<View>(path, { method, csrfToken: session.csrfToken, body: { version: view.post.version, ...body } }), body); setReceipt(done); onChanged(); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
