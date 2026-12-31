@@ -4,7 +4,7 @@ import Icon from "@/components/Icon";
 import { GuestActions } from "./guest-prompt";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { api, errorText } from "./api";
+import { api, ApiError, errorText } from "./api";
 import type { MediaItem, Offering, Page, Post, ProfileCover, PublicProfile } from "./contracts";
 import { collectionPath, postPath, profilePath } from "./mode";
 import { AskPerson } from "./AskForLook";
@@ -30,6 +30,8 @@ import type { BookingPage } from "./bookings-shared";
 import { linkKeyOf, rememberLinkKey } from "./maker-link";
 import { MakerLooks, MakerSummary, ShareProfile, ShareYourPage } from "./maker-page";
 import { PlanHint } from "./plan-hint";
+import { Portrait } from "./Portrait";
+import { openToEveryone } from "./visibility";
 
 function useSocialRefresh(reload: () => void) {
   const { session } = useSession();
@@ -95,7 +97,38 @@ function AlbumCover({ name, covers, lowData }: { name: string; covers: ProfileCo
   </div>;
 }
 
-function ProfileEditor({ profile, onSaved }: { profile: PublicProfile; onSaved: () => void }) {
+/** Tells the owner that other people cannot open their profile picture. Only their own press makes it public. */
+function PortraitNotice({ profile, editing, onChoose, onOpened }: { profile: PublicProfile; editing: boolean; onChoose: () => void; onOpened: () => void }) {
+  const { session } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  const [opened, setOpened] = useState<string | null>(null);
+  const done = useRef<HTMLParagraphElement>(null);
+  const id = profile.editable?.portraitAssetId;
+  useEffect(() => { if (opened) done.current?.focus(); }, [opened]);
+  if (!session || !id || editing || profile.editable?.hiddenByMatlao) return null;
+  if (opened === id) return <p className="ct-success-text" role="status" ref={done} tabIndex={-1}>Everyone can see your profile picture now.</p>;
+  if (!profile.editable?.portraitHidden) return null;
+  async function open() {
+    if (!session || !id || busy) return;
+    setBusy(true); setIssue("");
+    try {
+      await api("/api/accounts/" + encodeURIComponent(profile.account.id) + "/profile", { method: "PATCH", csrfToken: session.csrfToken, body: { portraitAssetId: id, makePortraitPublic: true } });
+      setOpened(id); onOpened();
+    } catch (error) { setIssue(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <div className="ct-info ct-portrait-ask" role="group" aria-label="Your profile picture">
+    <p><strong>Other people see your initials, not this picture.</strong> The photo you chose is not public.</p>
+    <div className="ct-profile-actions">
+      <button className="ct-button" type="button" disabled={busy} onClick={() => void open()}>{busy ? "Saving…" : "Make this photo public"}</button>
+      <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={onChoose}>Choose another</button>
+    </div>
+    {issue && <p className="ct-error-text" role="alert">{issue}</p>}
+  </div>;
+}
+
+function ProfileEditor({ profile, atPortrait, onSaved }: { profile: PublicProfile; /** Opened to choose another picture. */ atPortrait: boolean; onSaved: () => void }) {
   const { session } = useSession();
   const editable = profile.editable;
   const label = useId();
@@ -103,16 +136,38 @@ function ProfileEditor({ profile, onSaved }: { profile: PublicProfile; onSaved: 
   const [displayName, setDisplayName] = useState(editable?.displayName ?? profile.account.displayName);
   const [bio, setBio] = useState(editable?.bio ?? "");
   const [portraitAssetId, setPortrait] = useState<string | null>(editable?.portraitAssetId ?? null);
+  const saved = editable?.portraitAssetId ?? null;
+  // A photo other people cannot open. The library says so; the server's own answer counts too.
+  const [closed, setClosed] = useState<string | null>(editable?.portraitHidden ? saved : null);
+  const [answer, setAnswer] = useState<{ id: string; use: boolean } | null>(null);
+  const portraits = useRef<HTMLFieldSetElement>(null);
+  const question = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (atPortrait) portraits.current?.focus(); }, [atPortrait]);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const library = useResource<{ items: MediaItem[] }>(session ? "/api/media" : null, session?.account.id ?? "guest");
   if (!editable || !session) return null;
   const photos = (library.data?.items ?? []).filter((item) => item.kind === "image" && item.status === "ready" && item.url);
+  const hidden = (id: string | null) => id !== null && (id === closed || !openToEveryone(photos.find((photo) => photo.id === id)?.privacy));
+  const agreed = answer?.use === true && answer.id === portraitAssetId;
+  const asking = hidden(portraitAssetId) && answer?.id !== portraitAssetId;
+  const toQuestion = () => requestAnimationFrame(() => question.current?.focus());
+  function pick(id: string | null) {
+    setPortrait(id); setAnswer(null);
+    if (hidden(id)) toQuestion();
+  }
+  function reply(use: boolean) {
+    if (!portraitAssetId) return;
+    setAnswer({ id: portraitAssetId, use });
+    if (use) { toQuestion(); return; }
+    setPortrait(saved);
+    requestAnimationFrame(() => (portraits.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? portraits.current)?.focus());
+  }
   const count = Array.from(bio).length;
   const limit = editable.bioLimit;
   const canWriteBio = limit !== 0;
   const bioHelp = count.toLocaleString("en-US") + " of " + limit.toLocaleString("en-US") + " characters. " + (editable.linksAllowed ? "Website addresses starting with https:// or http:// become links." : "Website addresses appear as plain text.");
-  async function save(body: { displayName?: string; handle?: string | null; bio?: string; portraitAssetId?: string | null }) {
+  async function save(body: { displayName?: string; handle?: string | null; bio?: string; portraitAssetId?: string | null; makePortraitPublic?: true }) {
     if (!session || !editable || busy) return;
     setBusy(true);
     setIssue("");
@@ -124,15 +179,18 @@ function ProfileEditor({ profile, onSaved }: { profile: PublicProfile; onSaved: 
       });
       onSaved();
     } catch (error) {
-      setIssue(errorText(error));
+      // Its privacy changed somewhere else since the library was read: ask here as well.
+      if (error instanceof ApiError && error.code === "portrait_not_public") { setClosed(portraitAssetId); setAnswer(null); toQuestion(); }
+      else setIssue(errorText(error));
       setBusy(false);
     }
   }
   const nameLocked = Boolean(editable.nameChangeAvailableAt);
   const nameChanged = Boolean(editable.nameEditable) && !nameLocked && displayName.trim() !== (editable.displayName ?? profile.account.displayName);
-  const identity = { ...(nameChanged ? { displayName: displayName.trim() } : {}), handle: handle.trim() ? handle.trim() : null, portraitAssetId };
+  const identity = { ...(nameChanged ? { displayName: displayName.trim() } : {}), handle: handle.trim() ? handle.trim() : null, portraitAssetId, ...(agreed ? { makePortraitPublic: true as const } : {}) };
   function submit(event: { preventDefault(): void }) {
     event.preventDefault();
+    if (asking && portraitAssetId !== saved) { question.current?.focus(); return; }
     void save(canWriteBio ? { ...identity, bio } : identity);
   }
   return <form className="ct-profile-editor" onSubmit={submit}>
@@ -152,13 +210,22 @@ function ProfileEditor({ profile, onSaved }: { profile: PublicProfile; onSaved: 
       <small id={label + "-bio-help"}>{bioHelp}</small>
     </div>}
     {!canWriteBio && <p>Profile bios are available with Plus and above.{editable.bioHidden ? " Your saved bio is hidden on this plan." : ""}</p>}
-    <fieldset>
+    <fieldset ref={portraits} tabIndex={-1}>
       <legend>Portrait</legend>
-      <p>Choose a ready photo from your library, or leave the initials.</p>
+      <p>Everyone can see your profile picture. Choose a ready photo from your library, or leave the initials.</p>
       {library.loading && !library.data ? <p role="status">Opening your library…</p> : library.error ? <Problem message={library.error} retry={library.reload} /> : photos.length ? <div className="ct-portrait-choices">
-        <button type="button" aria-pressed={portraitAssetId === null} onClick={() => setPortrait(null)}>Initials</button>
-        {photos.map((photo) => <button type="button" key={photo.id} aria-pressed={portraitAssetId === photo.id} onClick={() => setPortrait(photo.id)}><img src={photo.url} alt={photo.fileName || "Library photo"} /></button>)}
+        <button type="button" aria-pressed={portraitAssetId === null} onClick={() => pick(null)}>Initials</button>
+        {photos.map((photo) => <button type="button" key={photo.id} aria-pressed={portraitAssetId === photo.id} onClick={() => pick(photo.id)}><img src={photo.url} alt={photo.fileName || "Library photo"} /></button>)}
       </div> : <p>Your library has no ready photo yet. <Link href="/library/">Open your media library</Link></p>}
+      {(asking || agreed) && <div className="ct-info ct-portrait-ask" role="group" aria-label="Your profile picture" ref={question} tabIndex={-1}>
+        {agreed ? <p>This photo becomes public when you save your profile.</p> : <>
+          <p>Your profile picture is seen by everyone. Make this photo public?</p>
+          <div className="ct-profile-actions">
+            <button className="ct-button" type="button" onClick={() => reply(true)}>Use this photo</button>
+            <button className="ct-button ct-button-soft" type="button" onClick={() => reply(false)}>Choose another</button>
+          </div>
+        </>}
+      </div>}
     </fieldset>
     {issue && <p role="alert">{issue}<PlanHint message={issue} /></p>}
     <div className="ct-profile-actions">
@@ -172,6 +239,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
   const { session } = useSession();
   const lowData = useDataSaver();
   const [editing, setEditing] = useState(false);
+  const [atPortrait, setAtPortrait] = useState(false);
   // After Block the API stops serving this profile, so the page shows a blocked state at once.
   const [blockedNow, setBlockedNow] = useState<{ id: string; name: string } | null>(null);
   const [chosen, setChosen] = useState<ProfileChoice | null>(null);
@@ -251,7 +319,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
     <Link className="ct-portfolio-back" href={owner ? "/explore/" : "/"}><span aria-hidden="true">‹</span> {owner ? "Explore" : "Back to feed"}</Link>
     <header className="ct-portfolio-head">
       <div className="ct-portrait">
-        {profile.account.portraitUrl ? <img src={profile.account.portraitUrl} alt="" width={112} height={112} /> : <span aria-hidden="true">{initials(profile.account.displayName)}</span>}
+        <Portrait url={profile.account.portraitUrl} name={profile.account.displayName} size={112} />
       </div>
       <div>
         <div className="ct-portfolio-top">
@@ -259,13 +327,14 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
             <h1>{profile.account.displayName}</h1>{profile.account.curated && <CuratedBadge />}{profile.account.organizationType && <OrganizationTypeBadge type={profile.account.organizationType} />}{profile.editable?.hiddenByMatlao && <p className="ct-info">Matlao hid your profile photo and bio from other people. You still see them here.</p>}
             {profile.account.handle && <p className="ct-handle">@{profile.account.handle}</p>}
           </div>
-          {own ? <button type="button" className="ct-button" onClick={() => setEditing((open) => !open)} aria-expanded={editing}>{editing ? "Close editor" : "Edit profile"}</button> : <div className="ct-portfolio-actions"><FollowControl accountId={profile.account.id} name={profile.account.displayName} following={profile.followedByViewer} />
+          {own ? <button type="button" className="ct-button" onClick={() => { setAtPortrait(false); setEditing((open) => !open); }} aria-expanded={editing}>{editing ? "Close editor" : "Edit profile"}</button> : <div className="ct-portfolio-actions"><FollowControl accountId={profile.account.id} name={profile.account.displayName} following={profile.followedByViewer} />
           <ShareProfile account={profile.account} linkKey={makerKey} />
           {!own && <ProfileMenu id={profile.account.id} name={profile.account.displayName} onChoose={setChosen} />}</div>}
         </div>
         {!own && chosen && <ProfileAction action={chosen} id={profile.account.id} name={profile.account.displayName} onBlocked={() => setBlockedNow({ id: profile.account.id, name: profile.account.displayName })} />}
         {!own && !session?.account.managed && profile.account.takesAsks && <AskPerson person={profile.account} soft={maker} />}
-        {own && editing && profile.editable && <ProfileEditor profile={profile} onSaved={() => { setEditing(false); result.reload(); }} />}
+        {own && <PortraitNotice profile={profile} editing={editing} onChoose={() => { setAtPortrait(true); setEditing(true); }} onOpened={result.reload} />}
+        {own && editing && profile.editable && <ProfileEditor profile={profile} atPortrait={atPortrait} onSaved={() => { setEditing(false); result.reload(); }} />}
         <p className="ct-portfolio-counts">
           <span><strong>{profile.followerCount}</strong> {profile.followerCount === 1 ? "follower" : "followers"}</span>
           <span><strong>{profile.followingCount}</strong> following</span>
@@ -283,7 +352,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           <p>{profile.account.location}</p>
           {own && <Link href="/account/">Account settings</Link>}
         </div>
-        {!own && maker && <MakerSummary reviews={reviews.data?.summary ?? null} booking={booking.data} />}
+        {!own && maker && <MakerSummary reviews={reviews.data?.summary ?? null} booking={booking.data} offered={offered} />}
         {own && (maker ? <ShareYourPage profile={profile} booking={booking.data} hasService={offered.some(item => item.kind === "service")} /> : <InviteNudge place="profile" />)}
       </div>
     </header>
@@ -356,12 +425,23 @@ function ProfileMenu({ id, name, onChoose }: { id: string; name: string; onChoos
   const { session, status } = useSession();
   const menuId = useId();
   const [menu, setMenu] = useState(false);
+  const around = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // As the phone's More: a press beside it closes it and leaves the focus where the press puts it; Escape goes back to the button.
+  useEffect(() => {
+    if (!menu) return;
+    const away = (event: PointerEvent) => { if (!around.current?.contains(event.target as Node)) setMenu(false); };
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape") { setMenu(false); button.current?.focus(); } };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
+  }, [menu]);
   const staff = session?.capabilities.editorialReview === true;
   if (!session) return status === "loading" ? null : <ReportMember kind="profile" id={id} label="•••" title={"Report " + name + "’s profile"} />;
   function choose(value: ProfileChoice) { onChoose(value); setMenu(false); }
-  return <div className="ct-profile-menu">
-    <button type="button" className="ct-more-button" aria-label={"More for " + name} aria-expanded={menu} aria-controls={menuId} onClick={() => { setMenu(value => !value); onChoose(null); }}>•••</button>
-    {menu && <div id={menuId} className="ct-profile-menu-list" role="group" aria-label={"Actions for " + name} onKeyDown={event => { if (event.key === "Escape") setMenu(false); }}>
+  return <div ref={around} className="ct-profile-menu" onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenu(false); }}>
+    <button ref={button} type="button" className="ct-more-button" aria-label={"More for " + name} aria-expanded={menu} aria-controls={menuId} onClick={() => { setMenu(value => !value); onChoose(null); }}>•••</button>
+    {menu && <div id={menuId} className="ct-profile-menu-list" role="group" aria-label={"Actions for " + name}>
       <button type="button" onClick={() => choose("report")}>Report this profile</button>
       <button type="button" onClick={() => choose("block")}>Block {name}</button>
       {staff && <button type="button" onClick={() => choose("moderate")}>Moderate</button>}

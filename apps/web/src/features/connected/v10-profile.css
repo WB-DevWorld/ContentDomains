@@ -147,6 +147,8 @@
 }
 .ct-portrait-choices button[aria-pressed="true"] { border-color: var(--plum); }
 .ct-portrait-choices img { width: 100%; height: 100%; object-fit: cover; }
+.ct-info.ct-portrait-ask { display: grid; gap: 12px; margin: 12px 0 0; padding: 14px; }
+.ct-info.ct-portrait-ask p { margin: 0; }
 .ct-profile-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .ct-collections-block {
   padding-top: 22px;
@@ -254,6 +256,8 @@
     align-items: center;
   }
   .ct-portfolio-head > div:last-child { display: contents; }
+  /* Everything below the name takes the whole width; otherwise it widens the picture's column and pushes the name off the screen. */
+  .ct-portfolio-head > div:last-child > :not(.ct-portfolio-top) { grid-column: 1 / -1; }
   .ct-portfolio-counts,
   .ct-portfolio-bio,
   .ct-portfolio-place,

@@ -1,4 +1,5 @@
-import { db, expect, test, unique } from './fixtures.ts';
+import { readFileSync } from 'node:fs';
+import { accountOf, db, expect, expectPhoto, test, unique } from './fixtures.ts';
 
 // Service: somebody sees a service in the feed, opens it over the post, and books or asks without losing their place (M-220).
 test('a service opens over the feed, Back returns to the same post, and it leads to booking and asking', async ({ open, page, maker }) => {
@@ -74,4 +75,66 @@ test('a service opens over the feed, Back returns to the same post, and it leads
   const mine = making.getByRole('dialog', { name: maker.service });
   await expect(mine.getByRole('link', { name: 'Edit your service' })).toBeVisible();
   await expect(mine.getByRole('link', { name: 'Book', exact: true })).toBeHidden();
+});
+
+// Issue 10 of the staff test: sellers saw file names instead of photos, and could not add one in the form.
+test('a new maker adds a product with photos uploaded inside its form, and is asked before a private photo is shown', async ({ open, page }) => {
+  const maker = unique('Esi Maker');
+  const product = unique('Shea hair butter');
+  const buffer = readFileSync(new URL('./files/look.jpg', import.meta.url));
+  const making = await open(maker, '/listings/');
+  await making.getByRole('button', { name: 'Add a product or service' }).click();
+  await making.getByLabel('Name', { exact: true }).fill(product);
+  await making.getByLabel('Description', { exact: true }).fill('Whipped by hand, for dry ends.');
+  await expect(making.getByText('No photos yet. Upload the first one here.')).toBeVisible();
+  const submit = making.getByRole('button', { name: 'Add to my account' });
+  await expect(submit).toBeDisabled();
+  await expect(making.getByText('Still needed: a photo, a place and your permission, in the last box above.')).toBeVisible();
+
+  // The first photo loses its connection once. The second one goes on, and the first is tried again on its own.
+  let cut = false;
+  await making.route('**/journey-media/**', route => {
+    if (cut || route.request().method() !== 'PUT') return route.continue();
+    cut = true;
+    return route.abort();
+  });
+  await making.locator('input[type=file][aria-label="Upload photos"]').setInputFiles(['front.jpg', 'back.jpg'].map(name => ({ name, mimeType: 'image/jpeg', buffer })));
+  const [front, back] = [/front/, /back/].map(name => making.getByRole('checkbox', { name }));
+  await expect(back).toBeChecked();
+  await making.getByRole('button', { name: 'Try again front.jpg' }).click();
+  await expect(front).toBeChecked();
+  await expect(making.getByText('Photo 1, shown first')).toBeVisible();
+  await expectPhoto(making.locator('label', { has: front }).locator('img'));
+
+  await making.getByLabel(/town, neighbourhood or area/i).fill('Madina');
+  await making.getByRole('list', { name: 'Matching places' }).getByRole('button', { name: /Madina.*Accra/ }).first().click();
+  await making.getByRole('checkbox', { name: /permission to publish/i }).check();
+  // What was typed before the upload is still there.
+  await expect(making.getByLabel('Name', { exact: true })).toHaveValue(product);
+  await expect(submit).toBeEnabled({ timeout: 30_000 });
+  await submit.click();
+  await expect(making.getByText(product + ' was added to your account.')).toBeVisible();
+
+  // A visitor can open its photo.
+  const accountId = await accountOf(maker);
+  // Their profile opens to others with their first post, so the photo is asked for by its own address.
+  const photo = '/api/media/' + (await db.query("SELECT id FROM media_assets WHERE account_id=$1 AND file_name='front.jpg'", [accountId])).rows[0].id + '/content';
+  expect((await page.request.get(photo)).status()).toBe(200);
+
+  // A photo that only the maker can see is not made public without asking.
+  await db.query("UPDATE media_assets SET visibility='private' WHERE account_id=$1 AND file_name='front.jpg'", [accountId]);
+  const setting = async () => (await db.query("SELECT visibility FROM media_assets WHERE account_id=$1 AND file_name='front.jpg'", [accountId])).rows[0].visibility;
+  await making.reload();
+  await making.getByRole('button', { name: 'Add a product or service' }).click();
+  await front.check();
+  await expect(making.getByText('This photo is private. People will see it with your product. Make it public?')).toBeVisible();
+  await expect(making.getByText(/One of your photos isn’t public yet/)).toBeVisible();
+  await making.getByRole('button', { name: 'Leave it out' }).click();
+  await expect(front).not.toBeChecked();
+  expect(await setting()).toBe('private');
+  await front.check();
+  await making.getByRole('button', { name: 'Make it public' }).click();
+  await expect(front).toBeFocused();
+  await expect(front).toBeChecked();
+  expect(await setting()).toBe('public');
 });

@@ -36,7 +36,7 @@ export function OfferCover({ offering, photos, headingId, headingRef, level: Hea
     </div>}
     <div className="ct-offer-title">
       <Heading id={headingId} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{name}</Heading>
-      {(price || durationMinutes || homeVisits) && <p>{price && <span>From <strong>{formatPrice(price)}</strong></span>}{durationMinutes ? <span>About {offeringDuration(durationMinutes)}</span> : null}{homeVisits && <span>Comes to you</span>}</p>}
+      {(price || durationMinutes || homeVisits) && <p>{price && <span>From <strong>{formatPrice(price)}</strong></span>}{(durationMinutes || homeVisits) && <span>{[durationMinutes && "About " + offeringDuration(durationMinutes), homeVisits && "Comes to you"].filter(Boolean).join(" · ")}</span>}</p>}
       {photos.some(photo => photo.madeWithAi) && <small>Made with AI</small>}
     </div>
   </header>;

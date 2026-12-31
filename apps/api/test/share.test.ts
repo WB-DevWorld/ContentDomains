@@ -120,6 +120,10 @@ test('a visible profile with a public post gives name, handle, bio and a picture
   const portrait = await readyAsset(author, 'image', [720, 720]);
   await sql.query('UPDATE accounts SET portrait_asset_id=$2 WHERE id=$1', [author.accountId, portrait]);
   assert.deepEqual((await share.account(author.accountId)).account.image, { url: `/api/media/${portrait}/content?size=small`, width: 720, height: 720 });
+  // One others cannot open is never in a preview: the newest public photo is.
+  await sql.query("UPDATE media_assets SET visibility='private' WHERE id=$1", [portrait]);
+  const instead = (await share.account(author.accountId)).account.image?.url;
+  assert.ok(instead && !instead.includes(portrait));
 
   // Only a link-only post: nothing public to show.
   const linkOnly = await publishedPost(quiet, 'Quiet link post');

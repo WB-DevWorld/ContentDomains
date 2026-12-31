@@ -3125,6 +3125,19 @@ The agent chose, and the owner may change:
 - **From the review of release 14:** a new write limit, `attachment`, covers putting somebody else's service in a post one already has, and one's own service on somebody else's, because each tells a person (a service sent with a new post counts as a post): 10 an hour and 20 a day, and 5 a day for an account's first day (agent's numbers, changed under Admin › Limits). Promote offers "Count enquiries about" only for services that the post shows, and a running campaign is charged for an enquiry only while the post still shows that service. The read of service areas no longer goes through every place.
 - **Open for the owner:** authors below Pro cannot keep other providers off a post, only report or block them.
 
+## M-222 · 31 December 2026 · Profiles and selling pages, after the first staff test
+
+**Authority:** the owner approved the plan that followed the first staff test on staging, 31 December 2026, 09:34 UTC, and asked for it to be built, tested and put on staging at once. matlao.com is not part of that approval. The wording and the details below are the agent's choice and open to change.
+
+- **A profile picture is public.** Matlao took any ready photo, also one that only its owner may open, and other people then saw an empty place. Now a photo that others can't open is taken only after "Your profile picture is seen by everyone. Make this photo public?". A photo that follows its post is served as a public one, as before, so the editor says "Everyone can see your profile picture" above the choice. Nothing else is made public by itself: a member who already has such a picture reads on their own profile that others see their initials, and decides. The library warns before the picture is made private again. When a picture fails to load, initials show.
+- **Photos in the product and service form** are pictures, can be uploaded there, and a photo that is not public asks the same kind of question, because a visitor would otherwise see an offer without it.
+- **Links to a part of a page** arrive there, also when the part loads late. One helper does it for every link (`hash-arrival.ts`), and stops the moment the person scrolls, touches or types.
+- **A plan's saving** is rounded to the nearest percent. This replaces rounding down (M-098), which showed 19% and 9% for prices set to save 20% and 10%.
+- **The install bar** is one line, leaves its own height free under the page and is not shown in the Shop. This narrows M-053 once more, as M-154 did. "Install Matlao" also stands under More.
+- **Take bookings** begins with "Taking bookings: On" or the steps left. "On" is said only when the server's own public answer shows a service that can be booked. Opening hours are a step only on plans that have them, and never hold up "On", because bookings work without them.
+- **Prices:** the profile's button says "Services and prices", "Products and prices" or both. A booking fee reads "From" when there is more than one. Three free times are shown instead of four.
+- **Moderation's introduction** says "Every change needs a reason, and every decision is recorded", not "Every decision needs a reason" as planned: closing a report without action asks for none.
+
 ## M-227 · 31 December 2026 · Launch content after the staff test: app icon, rankings and fields
 
 **Authority:** the owner in the project chat, 31 December 2026, 09:34 UTC, approved the plan made from the staff test of 30 December and asked for it to be built and put on staging the same day. matlao.com still needs its own approval.

@@ -81,7 +81,7 @@ export function HoursCard({ info, canEdit, longest, onChanged }: { info: Schedul
   const length = (day: DayView) => { const at = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3)); return at(day.closes) - at(day.opens); };
   const longestDay = info.days ? Math.max(...info.days.map(day => day ? length(day) : 0)) : null;
   const neverFits = info.finishByClose && longest && longestDay !== null && longest.minutes > longestDay ? longest : null;
-  return <section className="mb-card" aria-labelledby="bk-hours-title"><h2 id="bk-hours-title">Opening hours</h2>
+  return <section className="mb-card" id="bk-hours" aria-labelledby="bk-hours-title"><h2 id="bk-hours-title">Opening hours</h2>
     {!editing && (info.days
       ? <><ul className="bk-hours-list">{hoursLines(info.days).map(line => <li key={line}>{line}</li>)}</ul>
         <p className="ct-muted">{info.timeZone.replace(/_/g, " ")} time. {info.finishByClose ? "Bookings must end by closing time." : "Bookings must start before closing time and may end after it."} {info.closedOnHolidays ? "Closed on public holidays." : "Open on public holidays."}</p></>

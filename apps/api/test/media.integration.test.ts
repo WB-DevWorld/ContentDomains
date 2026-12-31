@@ -255,6 +255,7 @@ test('media custody, private source authorization, retained quotas and worker fe
       const was = await post(owner, narration, [photo], 'published', 'public');
       await db.query("UPDATE posts SET status='deleted' WHERE id=$1", [was.id]);
       assert.deepEqual((await media.list(req(owner))).items.filter((item: any) => item.usedElsewhere).map((item: any) => item.id), [portrait]);
+      assert.deepEqual((await media.list(req(owner))).items.filter((item: any) => item.profilePicture).map((item: any) => item.id), [portrait]);
       for (const id of [aged, portrait, photo, narration]) {
         await assert.rejects(media.remove(old(owner), id), needsCheck);
         assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [id])).rows[0].status, 'ready');

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { nextPlanUp, openingTerm, paymentChoice } from "./plan-default";
+import { intervalSaving, nextPlanUp, openingTerm, paymentChoice } from "./plan-default";
 import { PLAN_GOAL, planPoints, splitPlans } from "./plan-goals";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
@@ -44,13 +44,6 @@ type Quote = ({ action: "pay"; kind: string; amount: number; currency: string; p
 
 const INTERVAL_LABEL: Record<Interval, string> = { monthly: "Monthly", quarterly: "Quarterly", annual: "Annual" };
 const INTERVAL_UNIT: Record<Interval, string> = { monthly: "month", quarterly: "quarter", annual: "year" };
-const MONTHS: Record<Interval, number> = { monthly: 1, quarterly: 3, annual: 12 };
-/** Whole-percent saving of a longer interval against paying monthly, from the admin prices (M-098). */
-export function intervalSaving(prices: Record<Interval, number>, interval: Interval): number {
-  const monthly = prices.monthly * MONTHS[interval];
-  if (interval === "monthly" || !monthly || !prices[interval]) return 0;
-  return Math.max(0, Math.floor((1 - prices[interval] / monthly) * 100));
-}
 // M-131: the plans page switch. One ladder; each view shows the rows that matter to that audience.
 type Audience = "creators" | "businesses";
 const AUDIENCE_ROWS: Record<Audience, Set<string>> = {

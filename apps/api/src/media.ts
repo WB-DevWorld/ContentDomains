@@ -1,5 +1,5 @@
 import {deleteStoredObjects} from './storage-deletions.js';
-import {deactivatedAmong,refuseWhileHeld} from './content/deactivation.js';
+import {deactivatedAmong} from './content/deactivation.js';
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpException, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -14,7 +14,7 @@ import { allowance, loadSettings } from './billing/plan-settings.js';
 import { enforceWriteLimit } from './content/write-limits.js';
 import { cachedObject, mediaCacheConfig } from './media-cache.js';
 import { edgeAddressFor, edgeConfig } from './media-edge.js';
-import { checkSharedPeople, linkKey, newLinkToken, parseSharedIds, parseVisibility, postSeenSql, privacyView, replaceShares, requirePlanFor, sharedPeople } from './content/privacy.js';
+import { linkKey, parseSharedIds, parseVisibility, postSeenSql, privacyView, setMediaVisibility, sharedPeople } from './content/privacy.js';
 // M-037: a post's own privacy decides who may load its media.
 const POST_SEEN=postSeenSql('$2::uuid','$4::text');
 /** Whether a viewer ($2, optional) may see the asset ($1) through a public use; $3 is its owner, $4 a post link key. */
@@ -119,6 +119,7 @@ export class MediaService {
    EXISTS(SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id WHERE pm.asset_id=m.id AND p.status NOT IN('failed','removed','deleted')) AS used_on_post
    ,(EXISTS(SELECT 1 FROM offering_media om JOIN content_offerings o ON o.id=om.offering_id WHERE om.asset_id=m.id AND o.status='active')
     OR EXISTS(SELECT 1 FROM accounts a WHERE a.portrait_asset_id=m.id)) AS used_elsewhere
+   ,EXISTS(SELECT 1 FROM accounts a WHERE a.id=m.account_id AND a.portrait_asset_id=m.id) AS is_portrait
    FROM media_assets m WHERE m.account_id=$1 AND m.status<>'deleted'
     AND ($4::text IS NULL OR m.kind=$4)
     AND ($5::text IS NULL OR lower(m.file_name) LIKE $5)) m
@@ -127,7 +128,7 @@ export class MediaService {
    ORDER BY ${filters.oldest?'m.created_at ASC,m.id ASC':'m.created_at DESC,m.id DESC'} LIMIT 201`,[actor.accountId,cursor?.createdAt??null,cursor?.id??null,filters.kind,filters.pattern,filters.use]);
   const page=result.rows.slice(0,200),last=page.at(-1);
   const people=await sharedPeople(this.db,'media',page.filter(a=>a.visibility==='person').map(a=>a.id));
-  return {nextCursor:result.rows.length>200&&last?encodeCursor(last.created_at,last.id):null,items:page.map(a=>({...assetDto(a),privacy:privacyView({visibility:a.visibility??'public',link_token:a.link_token,privacy_from:a.privacy_from},people.get(a.id)),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{usedOnPost:Boolean((a as OwnedAsset&{used_on_post?:boolean}).used_on_post)}),...((a as OwnedAsset&{used_elsewhere?:boolean}).used_elsewhere?{usedElsewhere:true}:{}),...(recoverable(a,a.has_processing_history)?{
+  return {nextCursor:result.rows.length>200&&last?encodeCursor(last.created_at,last.id):null,items:page.map(a=>({...assetDto(a),privacy:privacyView({visibility:a.visibility??'public',link_token:a.link_token,privacy_from:a.privacy_from},people.get(a.id)),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{usedOnPost:Boolean((a as OwnedAsset&{used_on_post?:boolean}).used_on_post)}),...((a as OwnedAsset&{used_elsewhere?:boolean}).used_elsewhere?{usedElsewhere:true}:{}),...((a as OwnedAsset&{is_portrait?:boolean}).is_portrait?{profilePicture:true}:{}),...(recoverable(a,a.has_processing_history)?{
    uploadRecovery:new Date(a.upload_expires_at).getTime()<=Date.now()?'expired':'pending',uploadExpiresAt:new Date(a.upload_expires_at).toISOString()
   }:{})}))};
  }
@@ -306,19 +307,7 @@ export class MediaService {
   }
   const visibility=parseVisibility(input.visibility);
   const ids=parseSharedIds(input);
-  return this.db.transaction(async c=>{
-   if(visibility!=='private')await refuseWhileHeld(c,actor.accountId);
-   await requirePlanFor(c,actor.accountId,visibility);
-   const current=(await c.query<{link_token:string|null}>("SELECT link_token FROM media_assets WHERE id=$1 AND account_id=$2 AND status<>'deleted' FOR UPDATE",[id,actor.accountId])).rows[0];
-   if(!current)throw new NotFoundException();
-   const people=visibility==='person'?ids??(await c.query<{account_id:string}>('SELECT account_id FROM media_shares WHERE asset_id=$1',[id])).rows.map(r=>r.account_id):[];
-   if(visibility==='person')await checkSharedPeople(c,actor.accountId,people);
-   const token=visibility==='link'?(current.link_token&&input.newLink!==true?current.link_token:newLinkToken()):null;
-   await c.query("UPDATE media_assets SET visibility=$3,shared_with_account_id=NULL,link_token=$4,privacy_from='own',updated_at=now() WHERE id=$1 AND account_id=$2",[id,actor.accountId,visibility,token]);
-   await replaceShares(c,'media',id,people,actor.accountId);
-   const named=await sharedPeople(c,'media',[id]);
-   return {media:{id,privacy:privacyView({visibility,link_token:token},named.get(id))}};
-  });
+  return this.db.transaction(async c=>({media:{id,privacy:await setMediaVisibility(c,actor.accountId,id,visibility,{people:ids,newLink:input.newLink===true})}}));
  }
  async content(req:Request,res:Response,id:string,reviewPostId?:string,size?:string,key?:string,mediaKey?:string) {
   uuid(id);

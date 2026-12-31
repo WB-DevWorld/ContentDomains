@@ -88,3 +88,26 @@ test("M-215: messages and bookings that wait are counted, safety above everythin
   const home = readFileSync(new URL("../src/features/connected/AdminHome.tsx", import.meta.url), "utf8");
   assert.ok(home.indexOf("Safety messages to answer") > 0 && home.indexOf("Safety messages to answer") < home.indexOf("ordersPath({ show: task })"));
 });
+
+test("group headings and the pages under them look different, and both can be read (staff testing, issue 33)", () => {
+  const css = readFileSync(new URL("../src/features/connected/admin.css", import.meta.url), "utf8");
+  const colours = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  const rule = (selector: string) => css.split("\n").find(line => line.startsWith(selector + " {")) ?? "";
+  const heading = rule(".ct-admin-side h2, .ct-admin-panel h2"), item = rule(".ct-admin-side section a, .ct-admin-panel section a");
+  const size = (text: string) => Number(/font-size: ([\d.]+)rem/.exec(text)?.[1]);
+  assert.ok(size(heading) >= 0.75 && size(item) > size(heading));
+  assert.match(item, /margin-left: 10px/);
+  assert.match(rule(".ct-admin-side section, .ct-admin-panel section"), /border-top: 1px solid/);
+  const light = (name: string) => {
+    const [r, g, b] = new RegExp(`--${name}: #(..)(..)(..);`).exec(colours)!.slice(1).map(part => parseInt(part, 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  for (const ink of ["muted", "ink", "plum"]) assert.ok((light("panel") + 0.05) / (light(ink) + 0.05) >= 4.5, ink + " on the menu's background");
+  assert.match(heading, /var\(--muted\)/);
+  assert.match(item, /var\(--color-text-primary\)/);
+});
+
+test("Moderation says only what is true: a report can be closed without a reason, a change cannot be made without one", () => {
+  const queue = readFileSync(new URL("../src/features/connected/ModerationQueue.tsx", import.meta.url), "utf8");
+  assert.match(queue, /Review content that was reported, flagged or hidden\. Every change needs a reason, and every decision is recorded\./);
+});

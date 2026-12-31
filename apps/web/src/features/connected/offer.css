@@ -55,8 +55,7 @@ html:has(.ct-offer-sheet[open]) { overflow: hidden; }
 .is-plain > .ct-offer-title { padding-top: var(--space-6); padding-right: 68px; background: none; }
 .ct-offer-cover .ct-offer-title :is(h2, h3) { margin: 0; color: inherit; font: 600 clamp(1.8rem, 7vw, 2.4rem) / 1.04 var(--font-display); letter-spacing: -0.02em; overflow-wrap: anywhere; text-wrap: balance; }
 .ct-offer-cover .ct-offer-title h2:focus-visible { outline: 2px solid var(--color-text-on-accent); outline-offset: 4px; }
-.ct-offer-title p { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); margin: var(--space-2) 0 0; font-size: var(--text-md); line-height: 1.4; }
-.ct-offer-title p > span:not(:last-child)::after { margin-left: var(--space-3); content: "·"; }
+.ct-offer-title p { display: grid; gap: var(--space-0-5); margin: var(--space-2) 0 0; font-size: var(--text-md); line-height: 1.4; }
 .ct-offer-title small { display: block; margin-top: var(--space-1); font-size: var(--text-xs); }
 
 /* What the seller says, and the step. */
@@ -84,6 +83,9 @@ html:has(.ct-offer-sheet[open]) { overflow: hidden; }
 .ct-offer-takeoff > :is(button, .ac-chips) { min-height: var(--target-min); }
 .ct-offer-takeoff p { margin: 0 0 var(--space-2); font-size: var(--text-md); }
 .ct-offer-said { font-size: var(--text-base); line-height: 1.55; overflow-wrap: anywhere; }
+.ct-long-text > p { margin: 0; scroll-margin-top: calc(var(--mast-height, 56px) + var(--space-3)); }
+.ct-long-text > .is-short { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; }
+.ct-long-text > .ct-text-button { padding-block: var(--space-3); }
 .ct-offer-told > video { width: 100%; max-height: 60dvh; border-radius: var(--radius-lg); background: var(--color-text-primary); }
 .ct-offer-told .mp-times { margin: 0; }
 .ct-review-quote { margin: 0 0 var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--color-bg-subtle); }
