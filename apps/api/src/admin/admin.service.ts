@@ -304,7 +304,7 @@ export class AdminService {
         );
       }
       const notificationId = await this.notify(client, post.account_id, `post:${post.id}:published:${version}`, 'post_published', 'Your post is live', 'Your post and its AI-written article are live. Open the post to review the result.', post.id);
-      await tellRecommended(client, post.id);
+      await tellRecommended(client, { postId: post.id });
       await this.audit(client, account.identityId, post.account_id, 'admin.post_published', post.id, { previousVersion: post.version, version, articleOrigin: 'human_reviewed', articleWordCount: input.wordCount, factsChecked: true, rightsReviewed: true, transcriptChecked: true });
       return { post: { id: post.id, status: 'published', version, articleOrigin: 'human_reviewed', publishedAt: new Date(published.rows[0]!.published_at).toISOString() }, notificationId };
     });

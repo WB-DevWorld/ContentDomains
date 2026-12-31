@@ -310,6 +310,8 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/me/export` | Signed in | [account-data.controller.ts](../../apps/api/src/content/account-data.controller.ts) |
 | GET | `/api/me/interests` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | PUT | `/api/me/interests` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| GET | `/api/me/recommendations` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| PUT | `/api/me/recommendations` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | GET | `/api/me/reports` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/me/reports/:kind/:id/appeal` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | GET | `/api/me/whatsapp` | Signed in | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |

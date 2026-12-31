@@ -22,6 +22,12 @@
 .ct-offer-who > span > span { position: relative; min-width: 0; padding-left: 12px; }
 .ct-offer-who > span > span::before { position: absolute; left: 4px; content: "·"; }
 
+/* Services other providers added: words only, apart from what the author chose. */
+.ct-offer-others { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--target-min); margin-top: var(--space-2); padding-top: var(--space-1); border-top: 1px solid var(--color-border); color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.4; overflow-wrap: anywhere; text-decoration: none; }
+.ct-offer-others:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.ct-offer-others:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.ct-offer-others svg { flex: none; }
+
 /* The sheet: from the bottom on a phone, beside its photo on a wide screen. */
 html:has(.ct-offer-sheet[open]) { overflow: hidden; }
 .ct-offer-sheet { box-sizing: border-box; width: 100%; max-width: 560px; max-height: 88dvh; margin: auto auto 0; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--color-bg-surface); color: var(--color-text-primary); text-align: start; box-shadow: var(--shadow-overlay); }
@@ -101,13 +107,13 @@ html:has(.ct-offer-sheet[open]) { overflow: hidden; }
 .ct-offer-actions textarea { max-height: 30dvh; font-size: var(--text-base); }
 
 /* Told in full on the post page and on a profile: the same story as a card of its own. */
-:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-story { overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
-:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-told { padding: var(--space-4) var(--space-4) 0; }
-:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-told:empty { display: none; }
-:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-actions { padding: var(--space-4); }
-:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-rail { height: auto; aspect-ratio: 4 / 5; max-height: 460px; }
+:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-story:not(.ct-offer-sheet *) { overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
+:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-told:not(.ct-offer-sheet *) { padding: var(--space-4) var(--space-4) 0; }
+:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-told:empty:not(.ct-offer-sheet *) { display: none; }
+:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-actions:not(.ct-offer-sheet *) { padding: var(--space-4); }
+:is(.ct-post-offerings, .ct-profile-offerings) .ct-offer-rail:not(.ct-offer-sheet *) { height: auto; aspect-ratio: 4 / 5; max-height: 460px; }
 /* The post’s own photo is beside or above it, so this one stays lower. */
-.ct-post-offerings .ct-offer-rail { aspect-ratio: 4 / 3; }
+.ct-post-offerings .ct-offer-rail:not(.ct-offer-sheet *) { aspect-ratio: 4 / 3; }
 .ct-post-offerings .ct-offer-line { margin: 0; }
 .ct-post-offerings li:first-child > .ct-offer-line { border-top: 0; }
 
@@ -149,6 +155,12 @@ html:has(.ct-offer-sheet[open]) { overflow: hidden; }
 .ct-pick input[type="search"] { box-sizing: border-box; width: 100%; min-height: 48px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-field); border-radius: var(--radius-md); background: var(--color-bg-surface); color: inherit; font-size: var(--text-base); }
 .ct-pick .ct-field-note { margin: 0; font-size: var(--text-sm); line-height: 1.5; }
 .ct-pick .ct-check { margin: 0; }
+.ct-pick p { margin: 0; }
+.ct-pick-own { display: grid; gap: var(--space-1); min-width: 0; margin: 0; padding: 0; border: 0; }
+.ct-pick-own legend { padding: 0; font-size: var(--text-md); font-weight: var(--weight-semibold); }
+.ct-pick-own label { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.ct-pick-own label > .ct-pick-row { flex: 1; min-width: 0; }
+.ct-pick-own svg { display: none; }
 .st-group > .ct-pick { margin-top: var(--space-3); }
 .ct-pick label small { display: block; }
 .ct-pick-steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-5); }

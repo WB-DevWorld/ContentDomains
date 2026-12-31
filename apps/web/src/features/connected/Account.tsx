@@ -14,7 +14,7 @@ import { postPath, profileSignInReturn } from "./mode";
 import { GuestActions } from "./guest-prompt";
 import { useSession } from "./session";
 import { initials, Loading, Problem } from "./Shell";
-import { AskSetting } from "./AskSetting";
+import { AskSetting, RecommendSetting } from "./AskSetting";
 import { WhatsappSetting } from "./WhatsappNumber";
 import { useResource } from "./resource";
 import type { Page, Post } from "./contracts";
@@ -90,6 +90,7 @@ function AccountSettings({ managed, canChange, personal, plan }: { managed: bool
       <li><div><strong>Privacy</strong><small>Choose who sees each collection and post. Open a collection or post to change it.</small></div><Link className="ct-text-link" href="/me/">Your collections</Link></li>
       <InterestsSetting />
       {!managed && <AskSetting />}
+      {!managed && <RecommendSetting />}
       {!managed && canChange && <WhatsappSetting />}
       <li><div><strong>Notifications</strong><small>Choose what reaches you. Safety, moderation and billing notices always do.</small></div><Link className="ct-text-link" href="/activity/#notification-settings">Choose</Link></li>
     </ul></div>

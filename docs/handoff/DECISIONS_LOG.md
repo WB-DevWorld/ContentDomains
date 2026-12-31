@@ -3097,3 +3097,29 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **A fault from before:** people could not ask about a service that its provider had added to a post, because the message still waited for a staff approval that M-037 had ended. Repaired.
 - **Database:** migration 0168 adds the kind `recommended`, the payment mark and the day a provider took it off, and allows one author's choice for each post.
 - **Not done:** asking the provider before a recommendation appears; a share of the booking for the person who recommends (the owner has not decided on such earnings); posts without a photo, which Matlao does not take, although the row was tried on one.
+
+### M-220, third part · 31 December 2026 · Every provider decides whether others may recommend their services
+
+**Authority:** the owner in the project chat, 31 December 2026, 08:21 UTC, on the open choices of the second part. Any plan can recommend: "yes lets do this too". The provider is told and can take their service off, but is not asked first: "okay lets do this also". A paid recommendation says "Paid partnership": "okay lets do this". A provider's setting "Let others recommend my services" starts on: "yes on". These four are now the owner's decisions.
+
+- **The setting** is in Settings beside "Questions about your looks", and "Take your service off this post" points to it. Migration 0169, on for every account, because nobody could choose before.
+- **Off** (agent's choice): nobody can add the member's services to a post, the search leaves them out, "Recommend this in a post" is not shown, and services already in other people's posts are not shown. On again brings those back. It works as "Let others promote my posts" does. The member's own posts, and services they put in somebody's post themselves, do not change.
+- Each choice is written in the audit record, as M-148 needed when it changed what accounts start with.
+- **"Let others promote my posts"** should start on, the owner said again the same day. It has since 23 December (migration 0116, M-148); members who had switched it off kept that. Nothing to build.
+
+### M-220, fourth part · 31 December 2026 · A provider's own service on somebody else's post
+
+**Authority:** the owner in the project chat, 31 December 2026, 08:26 UTC: "other users can attach their service to others' posts. you have not shown me how it will look it in this new design." Earlier owner rules kept: the author's own service comes first, "Service from" is kept apart from "Post by", and nothing says that the provider made the pictured work.
+
+**Found:** the server has allowed this from Plus since M-037, but no page let a provider do it, no page held the author's Pro switch, the author was never told, and the feed said nothing about other providers (EA-269).
+
+The agent chose, and the owner may change:
+
+- **In the feed**, one line of words below the author's row, "Similar services from Akosua and 2 others". It has no photo or price, because those would compete with the author's own service, and it opens the post, not a provider.
+- **On the post**, "Similar services" below what the author chose, with a sentence that names the post's author and says the photos may not be the providers' work. Each row says "Service from …". The sheet says who added it to whose post.
+- **Adding** is a quiet button under Services. "How does it fit this post?" is read by staff only, when somebody reports the service. Below Plus the button says from which plan.
+- **The author** is told once for each provider and can report the service. The switch "Let other providers add their services to this post" is on their own post from Pro, as M-037 set it.
+- The feed counts exactly the services that the list under the post shows: same areas, blocks, hidden or deactivated providers, plan and switch. The rule for service areas now has a form that reads many posts at once.
+- **Unchanged:** Plus and Pro only outside the post's area, Max and Ultra also inside it, one service for each provider on a post, no staff approval.
+- **From the independent review:** a provider whose profile is hidden, or whose service is reported and held, cannot add it, so no author hears of something nobody can see. A recommendation that the provider's setting hides no longer stops them adding the service themselves; it then counts as theirs, and one placement for each provider remains, so a service they had added before the author recommended it follows the setting until they add it again. Switching the setting on tells them of recommendations that went public while it was off. What was done is said where it stays, and the keyboard goes there.
+- **Open for the owner:** authors below Pro cannot keep other providers off a post, only report or block them.

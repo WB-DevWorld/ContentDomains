@@ -401,7 +401,7 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
   if(automatic)await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'write-article',$2::jsonb)",[randomUUID(),JSON.stringify({postId})]);
   await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'post_published',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
    [randomUUID(),post.account_id,`post:${postId}:published:${version}`,'Your post is live',note??'Your post is live. Its article is being written, and we will let you know when it is ready to check.',postId]);
-  await tellRecommended(client,postId);
+  await tellRecommended(client, { postId });
  });
 }
 

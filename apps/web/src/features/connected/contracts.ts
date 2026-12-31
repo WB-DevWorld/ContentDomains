@@ -105,6 +105,8 @@ export type Post = {
   ownOfferingKind?: "product" | "service";
   /** M-220: the product or service its author shows in the post: their own, or somebody else's they recommend. */
   attached?: AttachedOffering;
+  /** M-220: providers who added a service of their own, never part of what the author says. `name`: the first of them. */
+  otherServices?: { count: number; name: string };
   likeCount?: number;
   commentCount?: number;
   liked?: boolean;
@@ -179,6 +181,7 @@ export type Offering = {
   serviceAreas: Place[]; media: MediaItem[]; action: "enquiry";
   /** M-081: optional "From" price in minor units (pesewas for GHS) and approximate time. */
   price?: { minor: number; currency: string } | null; durationMinutes?: number | null; /** M-173: the seller goes to the client. */ homeVisits?: boolean;
+  /** M-220: a service whose provider lets others show it in their posts. */ recommendable?: boolean;
   /** Only when somebody has reviewed it. */ reviews?: { count: number; average: number };
 };
 export type OfferingOwner = { id: string; displayName: string; organization?: boolean };
@@ -200,6 +203,8 @@ export type ReviewQueueData = {
   /** Another account's service on a post, waiting for staff before anyone else sees it. */
   serviceAttachments?: { id: string; postId: string; postTitle: string; creator: string; provider: string; providerPlan: string; service: { name: string; description: string }; relevanceNote: string; createdAt: string }[];
 };
+/** `othersMayAdd`: other providers may put a service of their own on this post. Only for signed-in members. */
+export type Attachments = Page<Attachment> & { othersMayAdd?: boolean };
 export type Page<T> = { items: T[]; nextCursor?: string | null };
 
 export function parseSession(value: unknown): Session {

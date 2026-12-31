@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import type { OfferingSummary } from "../src/features/connected/contracts.ts";
-import { attribution, calm, callName, firstWords, initialsOf } from "../src/features/connected/offer-words.ts";
+import { addedBy, attribution, calm, callName, firstWords, initialsOf, similarServices } from "../src/features/connected/offer-words.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/features/connected/" + path, import.meta.url), "utf8");
 const owner = { id: "1", displayName: "Esi Mensah" };
@@ -52,4 +52,11 @@ test("the feed shows one line without a button, and the sheet keeps the reader's
   assert.ok(feed.indexOf("<FeedConversation post={post} />") < feed.indexOf("<OfferLine "));
   // The photos of a post never stand for somebody else's service.
   assert.match(line, /attachment \|\| offering\.recommended \? undefined/);
+});
+
+test("a provider's own service on somebody else's post never says who made the look", () => {
+  assert.deepEqual(addedBy({ owner: { id: "k", displayName: "Kojo Barber" }, place: { name: "Madina" } } as Parameters<typeof addedBy>[0]), ["Service from Kojo Barber", "Madina"]);
+  assert.equal(similarServices({ count: 1, name: "Kojo Barber" }), "Similar services from Kojo Barber");
+  assert.equal(similarServices({ count: 2, name: "Kojo Barber" }), "Similar services from Kojo Barber and 1 other");
+  assert.equal(similarServices({ count: 4, name: "Kojo Barber" }), "Similar services from Kojo Barber and 3 others");
 });

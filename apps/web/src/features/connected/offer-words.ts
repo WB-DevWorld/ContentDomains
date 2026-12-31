@@ -50,6 +50,16 @@ export function attribution(offering: Shared, author: string): string[] {
   return [by, (offering.paid ? "Paid partnership with " : "Recommended by ") + callName({ id: "", displayName: author })];
 }
 
+/** A service its provider added themselves: never "by", which could be read as who made the pictured look. */
+export function addedBy(offering: Pick<Offering, "owner" | "place">): string[] {
+  return ["Service from " + offering.owner.displayName, ...(offering.place?.name ? [offering.place.name] : [])];
+}
+
+/** The line in the feed for services other providers added to a post. */
+export function similarServices({ count, name }: { count: number; name: string }): string {
+  return "Similar services from " + name + (count > 2 ? " and " + (count - 1) + " others" : count === 2 ? " and 1 other" : "");
+}
+
 /** Two letters for somebody without a photo here. */
 export function initialsOf(name: string): string {
   return name.split(/\s+/u).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase();

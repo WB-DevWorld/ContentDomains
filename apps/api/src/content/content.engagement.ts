@@ -8,8 +8,8 @@ import type { SqlClient } from '../database.js';
 import { ContentService } from './content.service.js';
 import type { ActingAccount } from './content.service.js';
 import { ContentValidationError, encodeCursor, FOLLOW_GRACE_HOURS, INCOMING_FOLLOW_MESSAGE, INCOMING_FOLLOW_MINIMUM, OTHER_AREAS_ONLY, attachInput, objectInput, parseCursor, parseLimit, textInput, uuidInput } from './content.policy.js';
-import { authorChoiceSql, chooseForPost, takeOff, tellRecommended } from './attachments.js';
-import { requireDifferentServiceAreas } from './content.attachment-policy.js';
+import { authorChoiceSql, chooseForPost, providerAddedSql, takeOff, tellAuthorOfService, tellRecommended } from './attachments.js';
+import { requireDifferentServiceAreas, sameServiceAreas } from './content.attachment-policy.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
 import { enforceWriteLimit } from './write-limits.js';
 
@@ -530,14 +530,17 @@ export class ContentEngagementService {
         // Their own product or service, or somebody else's service they recommend (M-220).
         await enforceWriteLimit(client, account, 'reaction');
         const chosen = await chooseForPost(client, account.accountId, postId, attachInput(body));
-        await tellRecommended(client, postId);
+        await tellRecommended(client, { postId });
         return { attachment: chosen };
       }
-      const offerings = await client.query<{ kind: string }>(
-        "SELECT kind FROM content_offerings WHERE id=$1 AND account_id=$2 AND status='active' FOR SHARE", [offeringId, account.accountId],
+      const offerings = await client.query<{ kind: string; open: boolean }>(
+        `SELECT o.kind,(o.flagged_at IS NULL AND coalesce(a.profile_status,'visible')<>'hidden') AS open FROM content_offerings o JOIN accounts a ON a.id=o.account_id
+         WHERE o.id=$1 AND o.account_id=$2 AND o.status='active' FOR SHARE OF o`, [offeringId, account.accountId],
       );
       const offering = offerings.rows[0];
       if (!offering) throw new ContentValidationError('Choose an active offering owned by your current account.');
+      // Nobody would see it, and its author would be told of something that is not there.
+      if (!offering.open) throw new ForbiddenException('This service cannot be added to a post at the moment.');
       if (offering.kind === 'service' && plan === 'Free') {
         // Free lists a few services (M-131); only those shown to others can be attached.
         const shown = await client.query<{ shown: boolean }>("SELECT matlao_service_shown('Free',$1::uuid,$2::uuid) AS shown", [offeringId, account.accountId]);
@@ -547,7 +550,9 @@ export class ContentEngagementService {
       if (!ATTACHMENT_PLANS.has(plan)) throw new ForbiddenException('Plus or above is required to attach a service to another account’s post.');
       await this.assertUnblocked(client, account.accountId, post.account_id);
       if (CONTROL_PLANS.has(post.creator_plan) && !post.allow_service_attachments) throw new ForbiddenException('The creator does not allow service attachments on this post.');
-      const recommended = await client.query("SELECT 1 FROM post_attachments WHERE post_id=$1 AND provider_account_id=$2 AND kind='recommended' AND status='active'", [postId, account.accountId]);
+      // A recommendation that the provider's own setting hides does not stand in the way of their adding it themselves.
+      const recommended = await client.query(`SELECT 1 FROM post_attachments pa JOIN accounts a ON a.id=pa.provider_account_id
+         WHERE pa.post_id=$1 AND pa.provider_account_id=$2 AND pa.kind='recommended' AND pa.status='active' AND a.recommendations_open`, [postId, account.accountId]);
       if (recommended.rows.length) throw new ConflictException('The author already recommends your service in this post.');
       if (!relevanceNote) throw new ContentValidationError('Explain how your service and its examples relate to this post.');
       const quota = allowance((await loadSettings(client)).plans, plan, 'attachmentsOnOthers');
@@ -570,6 +575,7 @@ export class ContentEngagementService {
          RETURNING id,status,kind`, [id, postId, offeringId, account.accountId, 'third_party_service', 'active', relevanceNote],
       );
       if (!result.rows[0]) throw new ForbiddenException('Matlao removed your service from this post, so it cannot be attached here again.');
+      await tellAuthorOfService(client, result.rows[0].id);
       return { attachment: { ...result.rows[0], postId, offeringId } };
     });
   }
@@ -593,33 +599,32 @@ export class ContentEngagementService {
          -- How many members recommend this service in a public post of theirs.
          (SELECT count(DISTINCT rp.account_id)::int FROM post_attachments ra JOIN posts rp ON rp.id=ra.post_id JOIN accounts rc ON rc.id=rp.account_id
            WHERE ra.offering_id=pa.offering_id AND ra.kind='recommended' AND ra.status='active' AND NOT ra.paid_partnership
-             AND rp.status='published' AND rp.visibility='public' AND rc.deactivated_at IS NULL) AS recommended_by,a.plan AS provider_plan,p.place_id
+             AND a.recommendations_open AND rp.status='published' AND rp.visibility='public' AND rc.deactivated_at IS NULL) AS recommended_by,a.plan AS provider_plan,p.place_id
        FROM post_attachments pa JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
        JOIN accounts a ON a.id=pa.provider_account_id JOIN content_offerings o ON o.id=pa.offering_id
        WHERE pa.post_id=$1 AND pa.status='active' AND o.status='active'
        AND (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id))
        AND (a.deactivated_at IS NULL OR a.id=$2)
-       AND (${authorChoiceSql('p.account_id', 'a')} OR (pa.kind='third_party_service' AND a.plan IN ('Plus','Pro','Max','Ultra')
-         AND NOT(creator.plan IN ('Pro','Max','Ultra') AND p.allow_service_attachments=false)
-         AND NOT EXISTS(SELECT 1 FROM account_blocks b WHERE
-           (b.blocker_account_id=p.account_id AND b.blocked_account_id=pa.provider_account_id)
-           OR (b.blocker_account_id=pa.provider_account_id AND b.blocked_account_id=p.account_id))))
+       AND (${authorChoiceSql('p.account_id', 'a')} OR ${providerAddedSql('a')})
        AND ($2::uuid IS NULL OR pa.provider_account_id=$2 OR NOT EXISTS(SELECT 1 FROM account_blocks vb WHERE
            (vb.blocker_account_id=$2 AND vb.blocked_account_id=pa.provider_account_id)
            OR (vb.blocker_account_id=pa.provider_account_id AND vb.blocked_account_id=$2)))
        ORDER BY CASE WHEN pa.kind='third_party_service' THEN 1 ELSE 0 END,pa.created_at,pa.id LIMIT 100`, [postId, viewerAccountId ?? null],
     );
+    const same = await sameServiceAreas(this.db, result.rows.filter((row) => row.kind === 'third_party_service' && OTHER_AREAS_ONLY.has(row.provider_plan))
+      .map((row) => ({ offeringId: row.offering_id, placeId: row.place_id })));
+    // Whether other providers may add a service here: their button, and the author's own switch (Pro and above).
+    const open = viewerAccountId ? (await this.db.query<{ open: boolean }>(
+      `SELECT p.status='published' AND p.visibility='public' AND NOT (a.plan IN ('Pro','Max','Ultra') AND NOT p.allow_service_attachments) AS open
+       FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$1`, [postId])).rows[0]?.open === true : false;
     const items = [];
     for (const row of result.rows) {
-      if (row.kind === 'third_party_service' && OTHER_AREAS_ONLY.has(row.provider_plan)) {
-        try { await requireDifferentServiceAreas(this.db, row.offering_id, row.place_id); }
-        catch (error) { if (error instanceof ContentValidationError) continue; throw error; }
-      }
+      if (row.kind === 'third_party_service' && same.has(row.offering_id + ':' + row.place_id)) continue;
       const { offering } = await this.content.getOffering(row.offering_id, row.provider_account_id === viewerAccountId ? viewerAccountId : undefined);
       items.push({ id: row.id, postId, kind: row.kind, pinned: row.kind !== 'third_party_service', offering,
         ...(row.kind === 'recommended' && row.paid_partnership ? { paid: true } : {}), ...(row.recommended_by ? { recommendedBy: row.recommended_by } : {}) });
     }
-    return { items };
+    return { items, ...(viewerAccountId ? { othersMayAdd: open } : {}) };
   }
 
 

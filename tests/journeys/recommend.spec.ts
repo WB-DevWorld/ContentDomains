@@ -78,4 +78,18 @@ test('a member recommends somebody else’s service, people open the post, the s
   await expect(card).toBeVisible();
   await expect(card.getByRole('link', { name: maker.service })).toHaveCount(0);
   expect((await db.query("SELECT 1 FROM notifications WHERE post_id=$1 AND title='A service is no longer in your post'", [id])).rows).toHaveLength(1);
+
+  // They can also stop all recommendations. The service itself stays, for everybody.
+  await sharing.goto(`/post/?id=${maker.postId}#services`);
+  await expect(sharing.getByRole('link', { name: 'Recommend this in a post' })).toBeVisible();
+  await providing.goto('/account/#settings');
+  await providing.getByRole('button', { name: 'Change recommendations of your services' }).click();
+  const others = providing.getByRole('checkbox', { name: /Let others recommend my services/ });
+  await expect(others).toBeChecked();
+  await others.uncheck();
+  await providing.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(providing.getByText('Saved.')).toBeVisible();
+  await sharing.reload();
+  await expect(sharing.getByRole('heading', { name: maker.service })).toBeVisible();
+  await expect(sharing.getByRole('link', { name: 'Recommend this in a post' })).toHaveCount(0);
 });

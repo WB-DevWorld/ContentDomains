@@ -63,7 +63,7 @@ export class AccountDataService {
     const id = account.accountId;
     const q = async <T extends object>(sql: string) => (await this.db.query<T>(sql, [id])).rows;
     const [profile] = await q<Record<string, unknown>>(
-      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,asks_open AS "asksOpen",whatsapp_number AS "whatsappNumber",created_at AS "createdAt" FROM accounts WHERE id=$1`);
+      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,asks_open AS "asksOpen",recommendations_open AS "recommendationsOpen",whatsapp_number AS "whatsappNumber",created_at AS "createdAt" FROM accounts WHERE id=$1`);
     const looksOnly = await onlyLooks(this.db, account);
     if (profile && looksOnly) delete profile.whatsappNumber;
     // M-216: the people this account invited on WhatsApp, as its owner typed them.
@@ -406,7 +406,7 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       const freed = (await client.query<{ handle: string | null; owner: string | null }>(
         "SELECT a.handle,(SELECT i.id FROM identities i WHERE i.account_id=a.id ORDER BY i.created_at LIMIT 1) AS owner FROM accounts a WHERE a.id=$1", [id])).rows[0];
       if (freed?.handle) await holdHandle(client, freed.handle, { accountId: id, identityId: freed.owner }, 'deleted');
-      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,whatsapp_number=NULL,asks_open=false,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
+      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,whatsapp_number=NULL,asks_open=false,recommendations_open=false,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
       // M-173: an ask about a look or a person carries the name and the first line of a caption; neither outlives the account.
       await client.query(`UPDATE enquiries SET offering_snapshot=offering_snapshot || jsonb_build_object('name', CASE offering_snapshot->>'kind' WHEN 'look' THEN 'A look' ELSE 'General question' END,
         'owner', jsonb_build_object('id', $1::text, 'displayName', $2::text)) WHERE recipient_account_id=$1::uuid AND offering_snapshot->>'kind' IN ('look','person')`, [id, DELETED_NAME]);
@@ -597,7 +597,7 @@ export async function restoreAccount(client: Pick<SqlClient, 'query'>, accountId
   await client.query(`UPDATE accounts SET profile_status=CASE WHEN profile_flagged_at IS NOT NULL THEN profile_status ELSE coalesce(deactivated_profile_status,'visible') END,
       deactivated_at=NULL,deactivated_by=NULL,deactivation_reason=NULL,deactivated_profile_status=NULL WHERE id=$1`, [accountId]);
   const shown = await client.query("UPDATE posts SET visibility='public',hidden_by_deactivation=false,version=version+1,updated_at=now() WHERE account_id=$1 AND hidden_by_deactivation=true AND visibility='private' AND status<>'deleted' RETURNING id", [accountId]);
-  for (const post of shown.rows) await tellRecommended(client, post.id as string);
+  for (const post of shown.rows) await tellRecommended(client, { postId: post.id as string });
   await client.query('UPDATE posts SET hidden_by_deactivation=false WHERE account_id=$1 AND hidden_by_deactivation=true', [accountId]);
   return shown.rows.length;
 }

@@ -93,7 +93,7 @@ test("the post page asks once and hands each part the address it would have aske
   assert.equal(postRelatedPath(id), `/api/posts/${id}/related`);
   // The parts themselves read these same helpers, so the addresses cannot drift apart.
   assert.match(source("Discussion.tsx"), /useResource<Page<Comment>>\(postCommentsPath\(postId, linkKey\)/);
-  assert.match(source("Offerings.tsx"), /useResource<Page<Attachment>>\(postAttachmentsPath\(post\.id, linkKey\)/);
+  assert.match(source("Offerings.tsx"), /useResource<Attachments>\(postAttachmentsPath\(post\.id, linkKey\)/);
   const post = source("Post.tsx");
   assert.match(post, /postRelatedPath\(postId\)/);
   assert.match(post, /postPagePath\(id, key\)/);

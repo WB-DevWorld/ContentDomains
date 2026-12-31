@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import Icon from "@/components/Icon";
 import type { AttachedOffering, Attachment, MediaItem, Offering, Page, Post } from "./contracts";
@@ -7,9 +8,10 @@ import { lazyPart } from "./lazy-part";
 import { visualMedia } from "./media-selection";
 import { postPath, safeMediaUrl } from "./mode";
 import { OfferCover } from "./OfferCover";
-import { attribution, calm, initialsOf } from "./offer-words";
+import { addedBy, attribution, calm, initialsOf, similarServices } from "./offer-words";
 import { formatPrice } from "./offer-price";
 import { postAttachmentsPath, profileBookingPath } from "./page-paths";
+import { Receipt } from "./Receipt";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
@@ -26,13 +28,14 @@ export type OfferLineProps = {
   post: Post; offering: AttachedOffering; linkKey?: string;
   /** The photo of the post in view, shown when the author's own offering has none. */ photoIndex?: number;
   /** Set for a service its provider added: the whole of it is known already. */ attachment?: Attachment;
+  /** Its provider took it off here: the list it stands in is read again. */ onTakenOff?: () => void;
   /** In a list of posts: the sheet then leads into the post. */ inFeed?: boolean;
 };
 
 /** Where the history step of an open sheet is kept; `asking` opens the message with it. */
 type SheetStep = { matlaoSheet?: string; matlaoAsking?: boolean } | null;
 
-export function OfferLine({ post, offering, linkKey, photoIndex = 0, attachment, inFeed = false }: OfferLineProps) {
+export function OfferLine({ post, offering, linkKey, photoIndex = 0, attachment, inFeed = false, onTakenOff }: OfferLineProps) {
   const [open, setOpen] = useState(false);
   /** Its provider has just taken it off this post. */
   const [off, setOff] = useState(false);
@@ -65,21 +68,27 @@ export function OfferLine({ post, offering, linkKey, photoIndex = 0, attachment,
   const visual = visualMedia(post.media);
   // Only the author's own photos may stand for the author's own service; never for somebody else's.
   const fallback = attachment || offering.recommended ? undefined : visual[photoIndex] ?? visual[0];
-  if (off) return null;
+  if (off) return onTakenOff ? null : <Receipt words="Your service is off this post." />;
   return <>
     <a className="ct-offer-line" href={href} aria-haspopup="dialog" onClick={press}>
       {photo ? <img src={photo} alt="" width={44} height={44} loading="lazy" decoding="async" /> : <span className="ct-offer-mark" aria-hidden="true">{initialsOf(offering.owner.displayName)}</span>}
       <span className="ct-offer-words">
         <span className="ct-offer-what"><strong><span className="sf-sr">{offering.kind === "product" ? "Product: " : "Service: "}</span>{calm(offering.name, [offering.owner.displayName])}</strong>{offering.price && <span>from <b>{formatPrice(offering.price)}</b></span>}</span>
-        <span className="ct-offer-who"><span>{attribution(offering, post.author.displayName).map((part, index) => <span key={part}>{index > 0 && <span className="sf-sr">, </span>}{part}</span>)}</span></span>
+        <span className="ct-offer-who"><span>{(attachment ? addedBy(attachment.offering) : attribution(offering, post.author.displayName)).map((part, index) => <span key={part}>{index > 0 && <span className="sf-sr">, </span>}{part}</span>)}</span></span>
       </span>
       <Icon name="next" size={16} />
     </a>
-    {open && <OfferSheet post={post} offering={offering} linkKey={linkKey} attachment={attachment} place={place} fallback={fallback} inFeed={inFeed} onClosed={() => setOpen(false)} onTakenOff={() => setOff(true)} />}
+    {open && <OfferSheet post={post} offering={offering} linkKey={linkKey} attachment={attachment} place={place} fallback={fallback} inFeed={inFeed} onClosed={() => setOpen(false)} onTakenOff={() => { setOff(true); onTakenOff?.(); }} />}
   </>;
 }
 
-function OfferSheet({ post, offering, linkKey, attachment, place, fallback, inFeed, onClosed, onTakenOff }: Omit<OfferLineProps, "photoIndex"> & { place: string; fallback?: MediaItem; onClosed: () => void; onTakenOff: () => void }) {
+/** Below that, in the feed: other providers added a service here. One line of words that opens the post at its services. */
+export function OthersLine({ post }: { post: Post }) {
+  if (!post.otherServices) return null;
+  return <Link className="ct-offer-others" href={postPath(post.id) + "#services"}><span>{similarServices(post.otherServices)}</span><Icon name="next" size={16} /></Link>;
+}
+
+function OfferSheet({ post, offering, linkKey, attachment, place, fallback, inFeed, onClosed, onTakenOff }: Omit<OfferLineProps, "photoIndex" | "onTakenOff"> & { place: string; fallback?: MediaItem; onClosed: () => void; onTakenOff: () => void }) {
   const { session } = useSession();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);

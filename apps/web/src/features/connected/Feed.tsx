@@ -12,7 +12,7 @@ import { FirstScreen, useFirstScreen } from "./FirstScreen";
 import { postPhotoPath, slideGesture, slideIndex, tileImageUrl, visualCountLabel, visualItemLabel, visualMedia } from "./media-selection";
 import { collectionPath, feedRequest, postPath, profilePath, safeMediaUrl } from "./mode";
 import { PublicNarration } from "./NarrationPlayer";
-import { OfferLine } from "./OfferLine";
+import { OfferLine, OthersLine } from "./OfferLine";
 import { FollowControl, PostActions, signInHere } from "./PostActions";
 import { MediaCarousel } from "./PostMedia";
 import { setDataSaver, useDataSaver } from "./data-saver";
@@ -201,6 +201,7 @@ export function ConnectedPostCard({ post, priority = false, label }: { post: Pos
       </div>
       <FeedConversation post={post} />
       {post.attached && <OfferLine post={post} offering={post.attached} photoIndex={photo} inFeed />}
+      <OthersLine post={post} />
     </div>
   </article>;
 }

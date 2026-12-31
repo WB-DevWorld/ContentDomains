@@ -571,12 +571,21 @@ reviews:{count,average}?, photo?}. It is what the line in the feed says, so the 
 `bookable` needs a price, a booking fee, a payout account and bookings switched on. `photo` is the first ready photo
 of the offering that this viewer may see. A full offering also has `reviews`, `owner.organization` and small photos.
 
+A post on which other providers show a service of their own carries `otherServices: {count, name}`, the name of the first. It counts
+what GET /posts/:id/attachments shows this viewer as `third_party_service`. For a signed-in viewer that list also has `othersMayAdd`:
+false when the author, on Pro or above, switched it off with PATCH /posts/:id/attachment-policy {allow}. A provider adds
+theirs with POST /posts/:id/attachment {offeringId, relevanceNote}, from Plus; the author is told once for each provider.
+
 An author chooses it with POST /posts/:id/attachment {offeringId, paid?} on their own post, or with `attach: {offeringId, paid?}`
 in POST /posts and PUT /studio/draft. `offering_unavailable` is the one answer for a service that is hidden, blocked or gone.
 DELETE /posts/:id/attachment takes it off: the author's own choice, or, for its provider, their service on somebody else's
 post, which then stays off (also when the author had just removed it). The provider is told once for each public post. In GET /posts/:id/attachments such an item has kind `recommended`, `paid?` and `recommendedBy?`
 (members who recommend it in a public post, without payment). GET /offerings/find?q= (member) -> {items}: at most 10
 services of other people whose name, owner or handle has every word.
+
+GET and PUT /me/recommendations {open} hold whether others may recommend this account's services: on until the member says no.
+A service offering has `recommendable: true` while it is on. Off, `offering_unavailable` answers a new recommendation, and
+those already in posts are not shown until it is on again.
 
 GET /enquiries -> {items}; GET /enquiries/:id -> {enquiry:{...,messages}}.
 POST /enquiries/:id/replies uses {clientRequestId,message}, not /messages.

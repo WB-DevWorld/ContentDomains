@@ -11,7 +11,7 @@ import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/en
 import { ConflictException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
-import { authorChoiceSql, chooseForPost, tellRecommended } from './attachments.js';
+import { authorChoiceSql, chooseForPost, providerAddedSql, tellRecommended } from './attachments.js';
 import type { Rows, SqlClient } from '../database.js';
 import { placeKey } from './place-key.js';
 import { distanceMeters } from '../places/places-import.js';
@@ -23,7 +23,7 @@ import {
 } from './content.policy.js';
 import type { FeedModeName } from './content.policy.js';
 import type { AssetEvidence } from './content.policy.js';
-import { requireDifferentServiceAreas } from './content.attachment-policy.js';
+import { requireDifferentServiceAreas, sameServiceAreas } from './content.attachment-policy.js';
 import { requireOfferingRoom } from './content.reviews.js';
 import { MODERATION_REASONS } from '../admin/moderation.policy.js';
 import { readWhatsapp, saveWhatsapp } from './whatsapp.js';
@@ -84,7 +84,7 @@ interface OfferingRow {
   place_id: string; status: string; version: number; created_at: Date | string;
   price_minor?: number | null; price_currency?: string | null; duration_minutes?: number | null; home_visits?: boolean;
   display_name: string; place_name: string; parent_name: string | null;
-  region_name: string | null; country_code: string; owner_plan: string; account_kind: string;
+  region_name: string | null; country_code: string; owner_plan: string; account_kind: string; recommendations_open: boolean;
 }
 interface EnquiryRow {
   id: string; sender_account_id: string; recipient_account_id: string; offering_id: string | null;
@@ -103,7 +103,7 @@ const postSelect = (more = '') => `SELECT ${POST_COLUMNS}${more}, a.display_name
   FROM posts p JOIN accounts a ON a.id=p.account_id
   JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id`;
 export const POST_SELECT = postSelect();
-const OFFER_SELECT = `SELECT o.*, a.plan AS owner_plan, a.display_name, a.kind AS account_kind, l.name AS place_name,
+const OFFER_SELECT = `SELECT o.*, a.plan AS owner_plan, a.display_name, a.kind AS account_kind, a.recommendations_open, l.name AS place_name,
   l.parent_name, l.region_name, l.country_code
   FROM content_offerings o JOIN accounts a ON a.id=o.account_id JOIN places l ON l.id=o.place_id`;
 /** Who offers it. An organisation is never called by the first word of its name. */
@@ -286,7 +286,7 @@ export class ContentService {
       // A following post keeps a link of its own for its owner; others use the collection's.
       const token = collection.visibility === 'link' ? post.link_token ?? newLinkToken() : null;
       await client.query('UPDATE posts SET visibility=$2,shared_with_account_id=NULL,link_token=$3,hidden_by_deactivation=false,updated_at=now() WHERE id=$1', [post.id, collection.visibility, token]);
-      if (collection.visibility === 'public') await tellRecommended(client, post.id);
+      if (collection.visibility === 'public') await tellRecommended(client, { postId: post.id });
     }
     const ids = posts.rows.map((post) => post.id);
     if (ids.length) {
@@ -815,7 +815,7 @@ export class ContentService {
       // Chosen now, so the end of a deactivation must not open it.
       await client.query("UPDATE posts SET visibility=$3,shared_with_account_id=NULL,link_token=$4,privacy_from='own',hidden_by_deactivation=false,updated_at=now() WHERE id=$1 AND account_id=$2", [id, account.accountId, visibility, token]);
       await replaceShares(client, 'post', id, people, account.accountId);
-      if (visibility === 'public') await tellRecommended(client, id);
+      if (visibility === 'public') await tellRecommended(client, { postId: id });
       if (applyTo === 'everything') await this.followPost(client, account.accountId, [id]);
       else if (applyTo === 'each') {
         await client.query(
@@ -884,6 +884,7 @@ export class ContentService {
     ) : { rows: [] as (AssetRow & { waveform?: number[] | null })[] };
     const byNarration = new Map(narrations.rows.map((asset) => [asset.id, asset]));
     const attached = await this.attachedTo(client, posts.map((post) => post.id), viewerAccountId);
+    const others = await this.othersWhoOffer(client, posts.map((post) => post.id), viewerAccountId);
     const postIds = posts.map((post) => post.id);
     const authorIds = [...new Set(posts.map((post) => post.account_id))];
     const likeCounts = await client.query<{ post_id: string; count: string }>(
@@ -976,6 +977,7 @@ export class ContentService {
         ...(owner && post.creator_locked_at ? { articleApprovedAt: dateString(post.creator_locked_at) } : {}),
         ...(owner && articleSources.has(post.id) ? { articleSources: articleSources.get(post.id) } : {}),
         ...(attached.has(post.id) ? { attached: attached.get(post.id), ...(attached.get(post.id)!.recommended ? {} : { ownOfferingKind: attached.get(post.id)!.kind }) } : {}),
+        ...(others.has(post.id) ? { otherServices: others.get(post.id) } : {}),
         ...(owner ? { privateContext: post.private_context, processingMessage: post.processing_message ?? undefined, version: post.version } : {}),
       };
     });
@@ -1017,6 +1019,26 @@ export class ContentService {
       ...(row.media ? { photo: this.assetDto(row.media, undefined, row.id) } : {}),
       ...(row.attachment_kind === 'recommended' ? { recommended: true, ...(row.paid_partnership ? { paid: true } : {}) } : {}),
     }]));
+  }
+
+  /** How many providers added a service of their own to these posts, and who was first. Shown apart from what the author chose. */
+  private async othersWhoOffer(client: SqlClient, postIds: string[], viewerAccountId?: string) {
+    const { rows } = await client.query<{ post_id: string; offering_id: string; place_id: string; name: string; plan: string }>(
+      `SELECT * FROM (SELECT pa.post_id,pa.offering_id,p.place_id,a.display_name AS name,a.plan,row_number() OVER (PARTITION BY pa.post_id ORDER BY pa.created_at,pa.id) AS place
+       FROM post_attachments pa JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
+       JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts a ON a.id=pa.provider_account_id
+       WHERE pa.post_id=ANY($1::uuid[]) AND pa.status='active' AND o.status='active' AND a.deactivated_at IS NULL AND ${providerAddedSql('a')} AND matlao_service_shown(a.plan,o.id,o.account_id)
+       AND ($2::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM account_blocks vb WHERE (vb.blocker_account_id=$2 AND vb.blocked_account_id=a.id) OR (vb.blocker_account_id=a.id AND vb.blocked_account_id=$2)))
+       -- As many for one post as its own list shows.
+       ) found WHERE place<=100 ORDER BY post_id,place`, [postIds, viewerAccountId ?? null]);
+    const same = await sameServiceAreas(client, rows.filter((row) => OTHER_AREAS_ONLY.has(row.plan)).map((row) => ({ offeringId: row.offering_id, placeId: row.place_id })));
+    const found = new Map<string, { count: number; name: string }>();
+    for (const row of rows) {
+      if (OTHER_AREAS_ONLY.has(row.plan) && same.has(row.offering_id + ':' + row.place_id)) continue;
+      const so = found.get(row.post_id);
+      if (so) so.count += 1; else found.set(row.post_id, { count: 1, name: row.name });
+    }
+    return found;
   }
 
   private assetDto(asset: AssetRow & { width?: number | string | null; height?: number | string | null; source?: string | null; small_key?: string | null; small_width?: number | null; small_height?: number | null }, postId?: string, offeringId?: string, key: string | null = null) {
@@ -1193,6 +1215,7 @@ export class ContentService {
       price: row.price_minor === null || row.price_minor === undefined ? null : { minor: Number(row.price_minor), currency: row.price_currency ?? 'GHS' },
       durationMinutes: row.duration_minutes === null || row.duration_minutes === undefined ? null : Number(row.duration_minutes),
       ...(row.home_visits ? { homeVisits: true } : {}),
+      ...(row.kind === 'service' && row.recommendations_open ? { recommendable: true } : {}),
       owner: offerOwner(row),
       ...(reviews.has(row.id) ? { reviews: reviews.get(row.id) } : {}),
       place: placeDto({ ...row, id: row.place_id, name: row.place_name }),
@@ -1312,6 +1335,28 @@ export class ContentService {
     const settings = parseAskSettings(objectInput(value));
     await this.db.query('UPDATE accounts SET asks_open=$2 WHERE id=$1', [account.accountId, settings.open]);
     return settings;
+  }
+
+  /** GET and PUT /api/me/recommendations: whether others may show this account's services in their posts (M-220). */
+  async recommendationSettings(accountId: string) {
+    const row = (await this.db.query<{ open: boolean }>('SELECT recommendations_open AS open FROM accounts WHERE id=$1', [accountId])).rows[0];
+    if (!row) throw new NotFoundException('Account not found.');
+    return { open: row.open };
+  }
+
+  async setRecommendationSettings(account: ActingAccount, value: unknown) {
+    if (await this.isManaged(this.db, account.accountId)) throw new ForbiddenException('Matlao-managed accounts do not offer services.');
+    const { open } = objectInput(value);
+    if (typeof open !== 'boolean') throw new ContentValidationError('Choose whether others can recommend your services.');
+    await this.db.transaction(async (client) => {
+      await client.query('UPDATE accounts SET recommendations_open=$2 WHERE id=$1', [account.accountId, open]);
+      // Recommendations that went public while it was off: now they show, so now their provider hears of them.
+      if (open) await tellRecommended(client, { providerId: account.accountId });
+      // The record shows who chose it, should what new accounts start with ever change (as M-148 needed).
+      await client.query(`INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,'recommendations.permission',$4,$5::jsonb)`,
+        [randomUUID(), account.identityId, account.accountId, account.accountId, JSON.stringify({ open })]);
+    });
+    return { open };
   }
 
   /** Tells the other side of an enquiry (M-062). Members can switch enquiry notices off. */
@@ -2300,7 +2345,7 @@ export class ContentService {
     if (typed.length < 2) return { items: [] };
     const rows = await this.db.query<{ id: string }>(
       `SELECT o.id FROM content_offerings o JOIN accounts a ON a.id=o.account_id
-       WHERE o.kind='service' AND o.status='active' AND o.flagged_at IS NULL AND o.account_id<>$1
+       WHERE o.kind='service' AND o.status='active' AND o.flagged_at IS NULL AND o.account_id<>$1 AND a.recommendations_open
          AND NOT EXISTS (SELECT 1 FROM unnest($2::text[]) AS w(word) WHERE strpos(lower(o.name || ' ' || a.display_name || ' ' || coalesce(a.handle,'')), w.word)=0)
          AND a.deactivated_at IS NULL AND coalesce(a.profile_status,'visible')<>'hidden' AND matlao_service_shown(a.plan,o.id,o.account_id)
          AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=$1 AND b.blocked_account_id=o.account_id) OR (b.blocker_account_id=o.account_id AND b.blocked_account_id=$1))
@@ -2660,12 +2705,7 @@ export class ContentService {
        AND (o.kind='product' OR matlao_service_shown(provider.plan,o.id,o.account_id))
        AND ((pa.kind='own' AND pa.provider_account_id=p.account_id)
          OR (pa.kind='recommended' AND ${authorChoiceSql('p.account_id', 'provider')})
-         OR (pa.kind='third_party_service' AND o.kind='service' AND pa.provider_account_id<>p.account_id
-          AND provider.plan IN ('Plus','Pro','Max','Ultra')
-          AND NOT(creator.plan IN ('Pro','Max','Ultra') AND p.allow_service_attachments=false)
-          AND NOT EXISTS(SELECT 1 FROM account_blocks b WHERE
-            (b.blocker_account_id=p.account_id AND b.blocked_account_id=pa.provider_account_id)
-            OR (b.blocker_account_id=pa.provider_account_id AND b.blocked_account_id=p.account_id))))
+         OR ${providerAddedSql('provider')})
        FOR SHARE OF p,pa,o`, [postId, offeringId],
     );
     const placement = found.rows[0];

@@ -74,7 +74,7 @@ function Choices({ me, onChoose, onBack }: { me: string; onChoose(offering: Offe
   </div>;
 }
 
-function OfferRow({ offering, me }: { offering: Offering; me: string }) {
+export function OfferRow({ offering, me }: { offering: Offering; me: string }) {
   const image = offering.media.find(item => item.kind === "image" && item.url);
   const photo = safeMediaUrl(image?.smallUrl ?? image?.url);
   const place = offerPlaces(offering)[0];
