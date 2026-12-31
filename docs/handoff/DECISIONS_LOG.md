@@ -3169,7 +3169,7 @@ The agent chose, and the owner may change:
 - **Members keep the rule.** The refusal now says it in full: "This member can receive new followers after following 20 people. They are at 14. We’ve told them someone wants to follow." The last sentence is left out when they switched notices about followers off. Their own notice says how far they are.
 - **Unread enquiries** (agent's choice, EA-307): a conversation is new while its notice is unread, so opening either one settles both, and no column was added.
 
-### M-223 · 31 December 2026 · One "Ashaley Botwe, Accra"
+## M-223 · 31 December 2026 · One "Ashaley Botwe, Accra"
 
 **Authority:** the owner approved the plan made after the staff tests, 31 December 2026, 09:34 UTC ("I approve this plan. build, merge and deploy everything as soon as possible"), which keeps the spelling "Ashaley Botwe". For staging; a production release needs its own yes.
 
@@ -3182,7 +3182,7 @@ The agent chose, and the owner may change:
 - **An address or filter with an old spelling or an old place id** shows the same results as the new one, and a post form or draft that was open meanwhile still saves.
 - **Not changed:** sponsor bands still compare the area in an address with the place's present name only; the area words kept with old advertising measurements, which are history, and places that members asked for and staff have not decided on.
 
-### M-224 · 31 December 2026 · Orders and the shop after the staff test
+## M-224 · 31 December 2026 · Orders and the shop after the staff test
 
 **Authority:** the owner approved the plan of the staff testing review on 31 December 2026, 09:34 UTC, with its recommendations: one email when the payment of an order is confirmed, sold-out products last with a label, and neutral shop wording until the stock is mainly hair. The plan names the issues; how each is solved below is the agent's choice and open to change.
 
