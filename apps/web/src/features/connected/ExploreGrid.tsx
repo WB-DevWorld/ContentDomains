@@ -27,6 +27,7 @@ import { formatPrice } from "./offer-price";
 import { BookButton, BookingOptions, offeringDuration } from "./bookings-shared";
 import { SponsorBand, SponsoredLabel, interleave } from "./ads";
 import { widerHref, widerLabel, type WiderSearch } from "./explore-wider";
+import { OfferLine } from "./OfferLine";
 import { promotionEvent, useViewabilityBeacon } from "./promotion-beacon";
 
 type ExplorePlace = { id: string; name: string; parentName?: string | null; countryCode: string };
@@ -102,7 +103,8 @@ export function ExploreTile({ post, first, returnTo, areaHref }: { post: Post; f
 
 /**
  * A sponsored result. Its impression counts only after it has been at least half visible
- * for one continuous second in a foreground tab; opening the post from it is a click.
+ * for one continuous second in a foreground tab; opening the post, or its service or product
+ * (M-220), from it is a click, as between Feed posts.
  */
 function SponsoredTile({ slot, returnTo, areaHref }: { slot: SponsoredSlot; returnTo: string; areaHref: (name: string) => string }) {
   const ref = useViewabilityBeacon<HTMLElement>(slot.token, slot.viewability);
@@ -121,6 +123,7 @@ function SponsoredTile({ slot, returnTo, areaHref }: { slot: SponsoredSlot; retu
       <Link href={profilePath(post.author)}><span className="ct-ex-initial" aria-hidden="true">{initials(post.author.displayName)}</span><span>{post.author.displayName}</span></Link>{post.author.curated && <CuratedBadge />}
       {post.place && <Link className="ct-ex-place" href={areaHref(post.place.name)}>{post.place.name}</Link>}
     </div>
+    {post.attached && <div onClickCapture={event => { if (event.target instanceof Element && event.target.closest(".ct-offer-line")) promotionEvent("click", { token: slot.token }); }}><OfferLine post={post} offering={post.attached} inFeed /></div>}
   </article>;
 }
 

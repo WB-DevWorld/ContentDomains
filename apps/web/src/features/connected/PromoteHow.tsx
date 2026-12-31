@@ -26,7 +26,7 @@ export default function PromoteHow() {
     {t && <section><h2>What you pay for</h2>
       <dl className="prm-summary">
         <div><dt>Someone sees your post</dt><dd>{price(1)}</dd></div>
-        <div><dt>They see it and open it</dt><dd>{price(t.clickMultiplier)} in all</dd></div>
+        <div><dt>They see it and open it, or the service or product on it</dt><dd>{price(t.clickMultiplier)} in all</dd></div>
         <div><dt>They see it and send an enquiry</dt><dd>{price(t.enquiryMultiplier)} in all</dd></div>
       </dl>
       <p className="prm-fine">Each view is charged once, for the best result it leads to within {t.attributionHours} hours.</p>
@@ -38,6 +38,7 @@ export default function PromoteHow() {
       <details className="prm-details"><summary>Can I get my money back?</summary><p>If we don’t approve your promotion, the full amount goes to your Matlao wallet, or back to your plan credit if you used that. Payments are not refunded as cash.</p></details>
       <details className="prm-details"><summary>Where does it show?</summary><p>On a phone: in Explore when people search or filter, and in the Feed after several other posts. On a laptop it can also show beside the Feed. You can add People lists for your own posts. It never takes first place, and it isn’t repeated between the posts of a Feed that already has it. If you choose one area, it shows only in Explore, when people look at posts from there.</p></details>
       <details className="prm-details"><summary>What counts as a view?</summary><p>{t ? `At least ${t.viewabilityPercent}% of your post was on screen for ${t.viewabilityMs / 1000} second${t.viewabilityMs === 1000 ? "" : "s"}, at most once a day for each person.` : "Your post was properly on screen, at most once a day for each person."} Your own views and Matlao staff’s never count.</p></details>
+      <details className="prm-details"><summary>Are bookings counted?</summary><p>Yes, when you promote your own post, or count enquiries about your own service, and take bookings on Matlao. We count a booking when a signed-in member saw your promotion, booked one of your services{t ? ` within ${t.attributionHours} hours` : ""} and paid the booking fee. If the fee is refunded, the booking leaves the count. If somebody saw several of your promotions, their booking counts for each. A booking doesn’t use your budget.</p></details>
       <details className="prm-details"><summary>Does paying change Rankings?</summary><p>No. Rankings can’t be bought. <Link href="/help/rankings/">How Rankings work</Link></p></details>
     </section>
     <Link className="ct-button prm-main" href="/promote/">Choose a post</Link>

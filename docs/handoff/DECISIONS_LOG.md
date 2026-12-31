@@ -3265,3 +3265,29 @@ Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsors
 - **Following** for a visitor says "Follow people to see their new work here", with Sign in and Browse all posts. The address keeps `?feed=following`, so signing in, a refresh and Back return there.
 - **Place suggestions** put places on Matlao's own list, then larger ones, before unknown hamlets.
 - **Speed:** median of 20 searches on a local PostgreSQL with 23,000 places and 6,000 made-up posts, before and after: "Ashale" 26 and 27 ms, "Benjamin" 12 and 10 ms, "braids in osu" 24 and 25 ms. No page makes a new request when it opens; typing in a field makes one after a short pause. Following opened from an address reads the ordinary feed first, one request more.
+
+### M-226 addendum · 31 December 2026 · What a buyer agrees to when paying for promotions
+
+- **Several at once** use the stamp that plan changes (M-190) and sponsor pages (M-211) already use: the server works everything out again and buys only what the quote showed. The stamp's id is the bundle's id, so asking twice pays once. No migration.
+- **A single promotion** keeps its draft, which is made and paid only on the prices and days its summary showed. The server checks this, not the page.
+- A page left open during the release: for several at once it is asked to refresh and nothing is charged; for a single promotion it does not send what it showed yet, so only a reloaded page is covered.
+
+### M-226 addendum · 31 December 2026 · Services in Explore promotions, and bookings as results
+
+**Authority:** the owner, 31 December 2026, 13:03 UTC: "yes do this", to showing the service in Explore too and counting bookings in the results. This settles the two points the addendum on real counts left open. At 13:19 UTC the owner also decided that bookings stay free in promotions: "yes. only counted". The seller's new-client booking fee (M-133) is separate and applies as usual.
+
+- **Explore** shows the author's service or product at the foot of a promoted result, with the row of M-220 made smaller, so the post stays the main thing. Opening it counts as opening the post, as it already does between Feed posts. The prices did not change.
+- **A booking counts** when a member who saw the promotion booked any of the payer's own services within the promotion's window, the same one as for enquiries, and paid the booking fee. A refunded booking leaves the count. It is worked out from the bookings and views Matlao already keeps, so there is no migration and past promotions show theirs too. All of the payer's services count, not one, because the author may change the service on a post and Matlao keeps no history of that.
+- **Only for one's own post or service.** Somebody who promotes another person's post does not see that seller's paid bookings. This was chosen for privacy while building; the owner can change it.
+- **Repaired:** an enquiry about a promoted post that is no longer public, that staff flagged, or whose author's profile is hidden is no longer charged.
+
+## M-228 · 31 December 2026 · Matlao's booking fee above GHS 1,000 is 7%
+
+**Authority:** the owner in the project chat, 31 December 2026, 13:19 UTC, on "then 5% on the part above GHS 1,000": "make this 7% instead of 5%".
+
+**Replaces** only that rate in M-133 (21 December). The rest stays: each seller's first 50 new clients free, then 5 a month, then 10% of the service price up to GHS 1,000, at least GHS 5, no cap; returning clients and the seller's own link are never charged. A GHS 3,000 service now costs the seller GHS 240 instead of GHS 200.
+
+- **Two places hold the rate.** The code's own number is 700 now. Saving Admin › Bookings stores every number, so a server with saved settings would have kept 5%: migration 0179 changes a saved 500 to 700. Any other saved number was chosen by staff and stays.
+- **Bookings already made keep their fee** (agent's reading, told to the owner). The fee is written on the booking when it is made and never worked out again. A test pays and confirms an old booking after the change.
+- **What sellers read** in Bookings › Take bookings comes from the same setting, so it changes by itself. No help, legal or staff page names the rate.
+- **Rollback:** set the number back to 500 in Admin › Bookings.

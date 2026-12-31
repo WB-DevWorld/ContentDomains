@@ -17,7 +17,7 @@ import { viewerScope } from "./social-scope";
 
 // The three steps of promoting one post (M-148). Each asks one question; everything a member
 // rarely changes waits under "More options" with a sensible choice already made.
-type Quote = { baseImpressionMicros: number; maxMultiple: number; audience: { problem: string | null }; checkout: { reason: string | null; simulated: boolean } };
+type Quote = { baseImpressionMicros: number; maxMultiple: number; deliveryDays: number; audience: { problem: string | null }; checkout: { reason: string | null; simulated: boolean } };
 type PayWith = "credit" | "wallet" | "card";
 const STEP_NAME = { who: "Audience", budget: "Budget", pay: "Pay" } as const;
 const fresh = (postId: string, mine: Mine): PromoteChoices => ({
@@ -139,10 +139,11 @@ function PayStep({ mine, reloadMine, wallet, request, draftKey, minor, audience,
     const controller = new AbortController();
     setIssue("");
     api<Quote>("/api/promotions/quote", { method: "POST", csrfToken, body: JSON.parse(key), signal: controller.signal })
-      .then(answer => {
+      .then(sent => {
+        const answer = { ...sent, deliveryDays: sent.deliveryDays ?? terms.deliveryDays };
         setQuote(answer);
         // An admin changed the prices since the budget step: said here, because the range is no longer the one shown there.
-        if (answer.baseImpressionMicros !== terms.baseImpressionMicros || answer.maxMultiple !== (request.beneficiaryOfferingId ? terms.enquiryMultiplier : terms.clickMultiplier)) { reloadMine(); setRepricedNote(true); }
+        if (answer.baseImpressionMicros !== terms.baseImpressionMicros || answer.deliveryDays !== terms.deliveryDays || answer.maxMultiple !== (request.beneficiaryOfferingId ? terms.enquiryMultiplier : terms.clickMultiplier)) { reloadMine(); setRepricedNote(true); }
       }).catch(error => { if (!controller.signal.aborted) setIssue(errorText(error)); });
     return () => controller.abort();
   }, [key, csrfToken, attempt]);
@@ -151,15 +152,18 @@ function PayStep({ mine, reloadMine, wallet, request, draftKey, minor, audience,
 
   /** The unpaid promotion for exactly these choices: made once, then reused by every try. Null when an earlier try turns out to be paid. */
   async function draftId(): Promise<string | null> {
-    if (progress.draft?.key === draftKey) return progress.draft.id;
+    // The prices and days on the screen are part of what the draft was made for; the server refuses to make one with others.
+    const seen = { baseImpressionMicros: quote!.baseImpressionMicros, maxMultiple: quote!.maxMultiple, deliveryDays: quote!.deliveryDays };
+    const madeFor = draftKey + JSON.stringify(seen);
+    if (progress.draft?.key === madeFor) return progress.draft.id;
     const old = progress.draft;
     // The answer to an earlier try may have been lost, so it is read before anything new can be paid.
     if (old) {
       const before = await api<Campaign>(`/api/promotions/${encodeURIComponent(old.id)}`).catch(error => { if (error instanceof ApiError && error.status === 404) return null; throw error; });
       if (before && before.status !== "draft" && before.status !== "cancelled") { done(old.id); return null; }
     }
-    const made = await api<Campaign>("/api/promotions", { method: "POST", csrfToken, body: request });
-    const next = { ...progress, at: Date.now(), draft: { id: made.id, key: draftKey } };
+    const made = await api<Campaign>("/api/promotions", { method: "POST", csrfToken, body: { ...request, seen } });
+    const next = { ...progress, at: Date.now(), draft: { id: made.id, key: madeFor } };
     saveProgress(next); setProgress(next);
     // The earlier try with other choices was not paid for: tidy it away.
     if (old) void api(`/api/promotions/${encodeURIComponent(old.id)}/cancel`, { method: "POST", csrfToken }).catch(() => undefined);
@@ -185,8 +189,10 @@ function PayStep({ mine, reloadMine, wallet, request, draftKey, minor, audience,
       // The answer may have been lost after the payment went through, so ask before saying it failed.
       const now = id ? await api<Campaign>(`/api/promotions/${encodeURIComponent(id)}`).catch(() => null) : null;
       if (now && (!isUnpaid(now.status) && now.status !== "cancelled" || now.status === "awaiting_payment")) { done(id); return; }
-      const repriced = now?.status === "draft" && error instanceof ApiError && error.status === 409 && /prices changed/i.test(error.message);
-      if (repriced) { void api(`/api/promotions/${encodeURIComponent(id)}/cancel`, { method: "POST", csrfToken }).catch(() => undefined); reloadMine(); setAttempt(n => n + 1); setRepricedNote(true); }
+      // Said by the server before any payment step, so it holds even when the read just above failed.
+      const repriced = error instanceof ApiError && error.status === 409 && /prices changed/i.test(error.message);
+      const unpaid = id || progress.draft?.id;
+      if (repriced) { if (unpaid) void api(`/api/promotions/${encodeURIComponent(unpaid)}/cancel`, { method: "POST", csrfToken }).catch(() => undefined); reloadMine(); setAttempt(n => n + 1); setRepricedNote(true); }
       if (repriced || now?.status === "cancelled") { const next = { ...progress, draft: null }; saveProgress(next); setProgress(next); }
       wallet.reload();
       if (!repriced) setIssue(id && !now && error instanceof ApiError && (error.status === 0 || error.status >= 500) ? "We couldn’t confirm this payment. Before you try again, check Your promotions to see if it went through." : errorText(error));
@@ -213,14 +219,14 @@ function PayStep({ mine, reloadMine, wallet, request, draftKey, minor, audience,
   const paused = isPaused(quote.checkout.reason);
   const amount = formatMinor(terms.currency, minor);
   return <>
-    {repricedNote && !quote.audience.problem && !paused && <p className="prm-note" role="alert">Our prices have just changed. Nothing was charged. Check what your budget buys now, then pay.</p>}
+    {repricedNote && !quote.audience.problem && !paused && <p className="prm-note" role="alert">What your budget buys has just changed. Nothing was charged. Check it here, then pay.</p>}
     <dl className="prm-summary">
       <div><dt>Post</dt><dd>{title}</dd></div>
       <div><dt>Who sees it</dt><dd>{audience}<button type="button" className="ct-text-button" onClick={() => go("who")}>Change<span className="sf-sr"> who sees it</span></button></dd></div>
       {extras.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
       <div><dt>Budget</dt><dd>{shortMoney(terms.currency, minor)}<button type="button" className="ct-text-button" onClick={() => go("budget")}>Change<span className="sf-sr"> budget</span></button></dd></div>
       <div><dt>Your budget buys</dt><dd>{views[0].toUpperCase() + views.slice(1)}</dd></div>
-      <div><dt>Runs for</dt><dd>{terms.deliveryDays} days, once approved</dd></div>
+      <div><dt>Runs for</dt><dd>{quote.deliveryDays} days, once approved</dd></div>
     </dl>
     {quote.audience.problem ? <div className="prm-short"><p className="ct-error-text" role="alert">{quote.audience.problem}</p>
       <div className="mb-actions">{wholeCountry && <button type="button" className="ct-button" onClick={wholeCountry}>Show it to everyone in {countryName}</button>}<button type="button" className="ct-button ct-button-soft" onClick={() => go("who")}>Change who sees it</button></div></div>
@@ -236,7 +242,7 @@ function PayStep({ mine, reloadMine, wallet, request, draftKey, minor, audience,
           : !wallet.error && <p className="ct-muted">{quote.checkout.reason}</p>}
         {issue && <p className="ct-error-text" role="alert">{issue}{issue.includes("Your promotions") && <> <Link href="/promote/results/">Open Your promotions</Link></>}</p>}
         <PayRules credit={method?.key === "credit"} />
-        <p className="prm-fine">If some budget is left after {terms.deliveryDays} days, it stays on this promotion. You can run it for longer at no extra cost.</p>
+        <p className="prm-fine">If some budget is left after {quote.deliveryDays} days, it stays on this promotion. You can run it for longer at no extra cost.</p>
       </>}
     </>}
   </>;

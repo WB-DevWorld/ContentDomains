@@ -128,9 +128,9 @@ function PromotionCard({ campaign: c, picture, busy, step, follow, saved, return
       <span className={"prm-status is-" + status}>{STATUS_WORD[status] ?? "In progress"}</span></div>
     <p>{STATUS_HELP[status] ?? ""}{c.endsAt && c.status === "active" ? ` Ends ${day(c.endsAt)}.` : c.endsAt && ["ended", "settled"].includes(status) ? ` Ended ${day(c.endsAt)}.` : ""}{c.decisionReason ? ` Reason: ${c.decisionReason}` : ""}{c.settlement ? ` ${settlementText(c)}` : ""}</p>
     {ran && <>
-      <dl className="prm-numbers"><div><dt>Views</dt><dd>{d.impressions.toLocaleString("en-GB")}</dd></div><div><dt>Opens</dt><dd>{d.clicks.toLocaleString("en-GB")}</dd></div>{(c.beneficiary || d.enquiries > 0) && <div><dt>Enquiries</dt><dd>{d.enquiries.toLocaleString("en-GB")}</dd></div>}</dl>
+      <dl className="prm-numbers"><div><dt>Views</dt><dd>{d.impressions.toLocaleString("en-GB")}</dd></div><div><dt>Opens</dt><dd>{d.clicks.toLocaleString("en-GB")}</dd></div>{(c.beneficiary || d.enquiries > 0) && <div><dt>Enquiries</dt><dd>{d.enquiries.toLocaleString("en-GB")}</dd></div>}{d.bookings != null && <div><dt>Bookings</dt><dd>{d.bookings.toLocaleString("en-GB")}</dd></div>}</dl>
       <p className="prm-range">{viewsSoFar(d.impressions, running, viewsText(c.budgetMinor, c.baseImpressionMicros, c.maxMultiple))}</p>
-      <div className="prm-spent"><progress max={100} value={used.percent} aria-label="Budget used" aria-valuetext={used.text}>{used.text}</progress><small>{used.text[0].toUpperCase() + used.text.slice(1)} used: {formatMicros(c.currency, d.spentMicros)} of {shortMoney(c.currency, c.budgetMinor)}, {formatMinor(c.currency, c.unspentMinor)} {status === "suspended" ? "not used" : "left"}{d.reservedMicros > 0 ? `. ${formatMicros(c.currency, d.reservedMicros)} is held for a while in case recent viewers open your post` : ""}{c.beneficiary ? `. Enquiries count for ${c.beneficiary.offeringName}` : ""}</small></div>
+      <div className="prm-spent"><progress max={100} value={used.percent} aria-label="Budget used" aria-valuetext={used.text}>{used.text}</progress><small>{used.text[0].toUpperCase() + used.text.slice(1)} used: {formatMicros(c.currency, d.spentMicros)} of {shortMoney(c.currency, c.budgetMinor)}, {formatMinor(c.currency, c.unspentMinor)} {status === "suspended" ? "not used" : "left"}{d.reservedMicros > 0 ? `. ${formatMicros(c.currency, d.reservedMicros)} is held for a while in case recent viewers open your post` : ""}{resultsFor(c)}</small></div>
       {running && <details className="prm-details"><summary>Where people see it</summary><p>For {c.place ? `people looking at posts from ${c.place.name}` : `everyone in ${country}`}.{c.targeting.interests.length ? ` Only those into ${c.targeting.interests.join(", ")}.` : ""}{c.targeting.hours.length ? " Only at the times of day you chose." : ""}</p>{whereItShows(c.targeting.placements, c.place?.name ?? null).map(line => <p key={line}>{line}</p>)}</details>}
       {slow && canChange && <div className="prm-ideas"><h3>{running ? "Views are coming in slowly" : "There were fewer views than your budget can buy"}</h3>
         {slow.length ? <><p>Matlao counted clearly more visits for these. It costs nothing, and each button changes only what it says.</p><div className="mb-actions">{slow.map(idea => <button key={idea.kind} type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => void follow(c, idea)}>{ideaText(idea)}</button>)}</div></>
@@ -151,6 +151,11 @@ function PromotionCard({ campaign: c, picture, busy, step, follow, saved, return
     </div>
     {payable && <PayRules />}
   </article>;
+}
+
+/** What the enquiries and bookings are about, and that bookings are only counted. */
+function resultsFor(c: Campaign): string {
+  return (c.beneficiary ? `. Enquiries count for ${c.beneficiary.offeringName}` : "") + (c.delivery.bookings != null ? ". Bookings are with you, by people who saw this promotion, and don’t use your budget." : "");
 }
 
 /** Said on the card itself and given the focus, because the button that was pressed is gone. */

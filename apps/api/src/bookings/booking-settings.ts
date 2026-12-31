@@ -25,7 +25,7 @@ export type BookingSettings = {
   newClientRateBps: number;
   /** Booking amount where the lower rate starts (owner, 21 Dec: 10% until the fee reaches GHS 100, i.e. a GHS 1,000 booking). */
   newClientTierThresholdMinor: number;
-  /** Rate on the part of the booking above the threshold (owner: 5%). */
+  /** Rate on the part of the booking above the threshold (owner: 7% since 31 Dec 2026, M-228; 5% before). */
   newClientUpperRateBps: number;
   newClientMinimumMinor: number;
   /** Most Matlao takes from one booking. 0 = no cap (owner, 21 Dec: the GHS 30 cap is gone). */
@@ -86,7 +86,7 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   monthlyFreeNewClients: 5,
   newClientRateBps: 1000,
   newClientTierThresholdMinor: 100000,
-  newClientUpperRateBps: 500,
+  newClientUpperRateBps: 700,
   newClientMinimumMinor: 500,
   newClientMaximumMinor: 0,
   homeMustExceedSalon: true,

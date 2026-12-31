@@ -139,7 +139,7 @@ before(async () => {
 });
 after(async () => { await pg.close(); });
 
-test('Matlao fee: returning and own-link clients free; first N, then monthly free; then 10% of the service price to GHS 1,000 and 5% above, at least GHS 5, no cap unless set', () => {
+test('Matlao fee: returning and own-link clients free; first N, then monthly free; then 10% of the service price to GHS 1,000 and 7% above, at least GHS 5, no cap unless set', () => {
   const s = DEFAULT_BOOKING_SETTINGS;
   const base = { returning: false, viaSellerLink: false, introUsed: 50, monthlyUsed: 5, basisMinor: 40000 };
   assert.deepEqual(matlaoFee({ ...base, returning: true }, s), { reason: 'returning', newClient: false, dueMinor: 0 });
@@ -148,7 +148,7 @@ test('Matlao fee: returning and own-link clients free; first N, then monthly fre
   assert.equal(matlaoFee({ ...base, monthlyUsed: 4 }, s).reason, 'monthly_free');
   assert.deepEqual(matlaoFee(base, s), { reason: 'charged', newClient: true, dueMinor: 4000 }); // 10% of 400
   assert.equal(matlaoFee({ ...base, basisMinor: 100000 }, s).dueMinor, 10000); // 10% of 1,000 = 100
-  assert.equal(matlaoFee({ ...base, basisMinor: 300000 }, s).dueMinor, 20000); // 100 + 5% of 2,000, no cap
+  assert.equal(matlaoFee({ ...base, basisMinor: 300000 }, s).dueMinor, 24000); // 100 + 7% of 2,000, no cap
   assert.equal(matlaoFee({ ...base, basisMinor: 300000 }, { ...s, newClientMaximumMinor: 3000 }).dueMinor, 3000); // an admin cap still applies
   assert.equal(matlaoFee({ ...base, basisMinor: 2000 }, s).dueMinor, 500); // 10% of 20 = 2 → min 5
   assert.deepEqual([0, 3000].map((m) => parseBookingSettings({ ...s, newClientMaximumMinor: m }).newClientMaximumMinor), [0, 3000]);
@@ -1845,5 +1845,32 @@ test('M-211: a payment Matlao learned of late gives the seller their whole time 
   assert.equal((await live.paystackReturn('mtl-book-' + wrong)).outcome, 'needs_review');
   await live.staffAct(staff, wrong, { action: 'mark_refunded', note: 'Refunded in the Paystack dashboard' });
   assert.deepEqual(await entriesOf(wrong), {});
+  await setSettings({});
+});
+
+test('M-228: 7% above GHS 1,000 also where the old 5% was saved; a booking already made keeps its fee, and a rate staff chose stays', async () => {
+  const migrate = async () => pg.exec(await readFile(new URL('../migrations/0179_large_booking_fee.sql', import.meta.url), 'utf8'));
+  const saved = async () => (await sql.query("SELECT value FROM commercial_settings WHERE key='bookings'")).rows[0].value;
+  clock = Date.parse('2027-11-08T08:00:00Z');
+  await setSettings({ newClientUpperRateBps: 500, debtPauseMinor: 10_000_000, introFreeNewClients: 0, monthlyFreeNewClients: 0 });
+  const { seller, service } = await timedSeller('Bridal salon', 60);
+  await sql.query('UPDATE content_offerings SET price_minor=300000 WHERE id=$1', [service]);
+  const make = (n: number, hours: number): Promise<any> => sim.create(clients[n], { offeringId: service, mode: 'salon', startsAt: later(hours), clientRequestId: randomUUID(), acceptRules: true });
+  const old = await make(0, 48);
+  const before = await saved();
+  await migrate();
+  assert.deepEqual(await saved(), { ...before, newClientUpperRateBps: 700 }, 'nothing else changes');
+  assert.equal((await sim.sellerView(seller) as any).matlaoFee.upperRateBps, 700, 'what the seller reads');
+  // Paid and confirmed after the change: still 100 + 5% of 2,000.
+  await sim.simulatePayment(clients[0], old.id);
+  await sim.act(seller, old.id, { action: 'confirm' });
+  const kept = await row(old.id);
+  assert.equal(Number(kept.matlao_due_minor), 20000);
+  assert.equal(Number(kept.matlao_fee_minor) + ((await entriesOf(old.id)).shortfall ?? 0), 20000);
+  const next = await make(1, 72);
+  assert.equal(Number((await row(next.id)).matlao_due_minor), 24000); // 100 + 7% of 2,000
+  await setSettings({ newClientUpperRateBps: 600 });
+  await migrate();
+  assert.equal((await saved()).newClientUpperRateBps, 600);
   await setSettings({});
 });

@@ -108,7 +108,7 @@
 .prm-status.is-active { color: var(--color-text-on-accent); background: var(--color-success); }
 .prm-status:is(.is-draft, .is-awaiting_payment) { color: var(--color-warning); background: var(--warning-surface); }
 .prm-status:is(.is-declined, .is-suspended) { color: var(--color-danger); background: var(--danger-surface); }
-.prm-numbers { display: flex; gap: var(--space-8); margin: var(--space-4) 0 0; }
+.prm-numbers { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-8); margin: var(--space-4) 0 0; }
 .prm-numbers dt { color: var(--color-text-secondary); font-size: var(--text-sm); }
 .prm-numbers dd { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-semibold); }
 .prm-spent { display: grid; gap: var(--space-1-5); margin-top: var(--space-3); }

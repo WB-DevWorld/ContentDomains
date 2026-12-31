@@ -71,7 +71,7 @@ test('a long description stays short until it is opened, and the keyboard keeps 
 });
 
 // Found in staff testing: the menu stayed open.
-test('the profile menu closes on a press beside it, on Escape and when the keyboard moves on', async ({ open, maker }) => {
+test('the profile menu closes on a press beside it, on Escape and when the keyboard moves on', async ({ open, maker, browserName }) => {
   const page = await open(unique('Abena Client'), '/profile/?id=' + maker.accountId);
   const button = page.getByRole('button', { name: 'More for ' + maker.name });
   const menu = page.getByRole('group', { name: 'Actions for ' + maker.name });
@@ -85,7 +85,9 @@ test('the profile menu closes on a press beside it, on Escape and when the keybo
   await expect(button).toBeFocused();
   await button.press('Enter');
   await expect(menu).toBeVisible();
-  await page.keyboard.press('Shift+Tab');
+  // Forwards past the last choice, and backwards. Safari's engine doesn't move backwards from the button while the menu is open (EA-324).
+  if (browserName === 'webkit') for (let press = 0; press < 3; press++) await page.keyboard.press('Tab');
+  else await page.keyboard.press('Shift+Tab');
   await expect(menu).toBeHidden();
   await expect(button).not.toBeFocused();
 });
