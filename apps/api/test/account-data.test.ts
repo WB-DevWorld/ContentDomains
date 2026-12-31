@@ -71,6 +71,7 @@ test('members download their own data', async () => {
 
 /** Tables that name an account but are not in the download, each for a reason. */
 const NOT_IN_DOWNLOAD: Record<string, string[]> = {
+  'whether the one email about a paid order was sent; the order itself is in the download': ['shop_order_emails'],
   'counters and switches Matlao works with, holding nothing a member wrote or chose': ['account_follow_grace', 'usage_events', 'write_limit_counts', 'push_sends', 'promote_plan_credits', 'featured_activations'],
   'who saw or opened something, used only as counts (the download says so)': ['commerce_events', 'ad_sponsor_views', 'featured_appearances', 'shop_store_clicks'],
   'the same payment is in the download from its own list': ['paystack_transactions'],

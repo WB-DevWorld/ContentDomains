@@ -16,6 +16,7 @@ const RULES: [RegExp, (match: RegExpExecArray) => NotificationLink][] = [
   [/^shop:save:(?:stock|price):([a-zA-Z0-9_-]+):/, (m) => to(withId('/shop/product/', m[1]!), 'Open product')],
   [/^shop:request:/, () => to('/shop/request/', 'Open your requests')],
   [/^shop-store:/, () => to('/wallet/', 'Open your wallet')],
+  [new RegExp(`^shop:[a-z-]+:(${UUID})(?::|$)`), (m) => to(`/shop/orders/?order=${m[1]!}`, 'Open your order')],
   [/^shop:/, () => to('/shop/orders/', 'Open your orders')],
   [/^booking:refund_owed:/, () => to('/bookings/?tab=setup', 'See what you owe')],
   [new RegExp(`^booking:(?:review|lasted):(${UUID})$`), (m) => to(withId('/bookings/review/', m[1]!), 'Review your visit')],

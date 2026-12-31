@@ -53,6 +53,7 @@ import {nextUtcDay,pruneWriteLimits,reserveAiArticle} from './content/write-limi
 import {pruneAnalytics} from './analytics/analytics-events.js';
 import {pruneSurveyAnswers} from './surveys/surveys.js';
 import {pruneContactMessages,sendDueContactAnswers} from './contact/contact.js';
+import { sendDueOrderEmails } from './shop/order-emails.js';
 import {alertRelay} from './alerts/channels.js';
 import {reported,signal,startWatch} from './alerts/watch.js';
 import {Alerts,type LogWriter,logEvent,revision,scrub} from './observability.js';
@@ -783,6 +784,8 @@ async function runWorker() {
   await sendDueWaitlistInvites(db,{send:mail,origin:process.env.APP_ORIGIN}).catch(()=>process.stderr.write('Waitlist invites could not be sent.\n'));
   // Staff's answers to visitors who wrote from Contact Matlao (M-146).
   await sendDueContactAnswers(db,{send:mail,origin:process.env.APP_ORIGIN}).catch(()=>process.stderr.write('Contact answers could not be emailed.\n'));
+  // One email once the payment of a shop order is confirmed (M-224).
+  await sendDueOrderEmails(db,{send:mail,origin:process.env.APP_ORIGIN}).catch(()=>process.stderr.write('Order emails could not be sent.\n'));
   // Daily published-price check, only when an admin turned it on (M-032).
   await dailyPriceCheck(db).catch(()=>process.stderr.write('Daily price check failed.\n'));
   // Renewal reminders, grace, move to Free and waiting WooCommerce orders (M-052).

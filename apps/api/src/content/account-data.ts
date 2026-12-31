@@ -459,6 +459,7 @@ async function closeCommerce(client: SqlClient, id: string) {
   const cancelledOrders = await client.query(`UPDATE shop_orders SET stage='cancelled',note='Cancelled before payment because the account was deleted.',version=version+1,updated_at=now()
     WHERE account_id=$1 AND stage='awaiting-payment' AND goods_paid_at IS NULL AND momo_submitted_at IS NULL RETURNING id`, [id]);
   await client.query(`UPDATE shop_orders SET area=CASE WHEN method='delivery' THEN '' ELSE area END,delivery_address=NULL,contact_phone=NULL,contact_whatsapp=NULL WHERE account_id=$1 AND ((method='delivery' AND area<>'') OR delivery_address IS NOT NULL OR contact_phone IS NOT NULL OR contact_whatsapp IS NOT NULL) AND stage IN ('dispatched','collected','refunded','cancelled')`, [id]);
+  await client.query('DELETE FROM shop_order_emails WHERE order_id IN (SELECT id FROM shop_orders WHERE account_id=$1)', [id]);
   await client.query('UPDATE accounts SET allow_promotion=false WHERE id=$1', [id]);
   await client.query('UPDATE promotion_impressions SET viewer_account_id=NULL WHERE viewer_account_id=$1', [id]);
 

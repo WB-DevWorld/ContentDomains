@@ -380,7 +380,7 @@ export class MedusaError extends Error {
 export const notSoldHere = (error: unknown): error is MedusaError => error instanceof MedusaError && error.status < 500 && /not sold in this shop/i.test(error.message);
 
 /** M-187: Medusa could not place an order because its goods are sold out. It says so before it asks Paystack about the payment. */
-export const goodsGone = (message: string | null): boolean => /required inventory|not enough stock/i.test(message ?? '');
+export const goodsGone = (message: string | null, code = ''): boolean => code === 'insufficient_inventory' || /required inventory|not enough stock/i.test(message ?? '');
 
 /** M-151, CETECH_Medusa CM-045: Medusa refuses manual MoMo for this basket or this member, in words written for the customer. */
 export const momoRefusal = (error: unknown): string | null => error instanceof MedusaError && error.status === 400 && /mobile money/i.test(error.message) ? error.message : null;
@@ -477,6 +477,10 @@ export class MedusaClient {
   async extendMomo(orderId: string, email: string): Promise<MedusaMomo> {
     return (await this.call<{ momo: MedusaMomo }>(`/store/momo/${encodeURIComponent(orderId)}/extend`, { method: 'POST', body: { email } })).momo;
   }
+  /** M-224: the shopper changed their mind before sending any proof (CETECH_Medusa PR 116). */
+  async cancelMomo(orderId: string, email: string): Promise<MedusaMomo> {
+    return (await this.call<{ momo: MedusaMomo }>(`/store/momo/${encodeURIComponent(orderId)}/cancel`, { method: 'POST', body: { email } })).momo;
+  }
   /** "I have made payment": the transaction ID and the screenshot, for staff to check. */
   async sendMomoProof(orderId: string, email: string, proof: { transactionId: string; screenshot: string }): Promise<MedusaMomo> {
     return (await this.call<{ momo: MedusaMomo }>(`/store/momo/${encodeURIComponent(orderId)}/proof`, { method: 'POST', timeoutMs: 25_000, body: { email, transaction_id: proof.transactionId, screenshot: proof.screenshot } })).momo;
@@ -511,14 +515,17 @@ export class MedusaClient {
    * `refused` means Medusa would not place the order for another reason than an unconfirmed
    * payment, such as stock so it says nothing about whether the member paid. `busy` is no answer at all: ask again later.
    */
-  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null; refused?: boolean; busy?: boolean; momoRefusal?: string }> {
+  async complete(cartId: string): Promise<{ order: MedusaOrder | null; error: string | null; code?: string; refused?: boolean; busy?: boolean; momoRefusal?: string }> {
     try {
-      const result = await this.call<{ type: 'order' | 'cart'; order?: MedusaOrder; error?: { message?: string } }>(`/store/carts/${encodeURIComponent(cartId)}/complete`, { method: 'POST', body: {} });
-      return result.type === 'order' && result.order ? { order: result.order, error: null } : { order: null, error: text(result.error?.message, 300) || 'Payment not confirmed yet.' };
+      const result = await this.call<{ type: 'order' | 'cart'; order?: MedusaOrder; error?: { message?: string; code?: string } }>(`/store/carts/${encodeURIComponent(cartId)}/complete`, { method: 'POST', body: {} });
+      if (result.type === 'order' && result.order) return { order: result.order, error: null };
+      const said = text(result.error?.message, 300); const code = text(result.error?.code, 60);
+      // Sold out is a refusal whichever way Medusa sends it (M-224).
+      return { order: null, error: said || 'Payment not confirmed yet.', ...(goodsGone(said, code) ? { code, refused: true } : {}) };
     } catch (error) {
       // Medusa's usual answer for a payment page that was left: not paid, which is no refusal (M-158).
       if (error instanceof MedusaError && error.status === 400 && /was not authorized with the provider/i.test(error.message)) return { order: null, error: 'Payment not confirmed yet.' };
-      if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message, ...([401, 409, 429].includes(error.status) ? { busy: true } : { refused: true, momoRefusal: momoRefusal(error) ?? undefined }) };
+      if (error instanceof MedusaError && error.status < 500) return { order: null, error: error.message, code: error.code, ...([401, 409, 429].includes(error.status) ? { busy: true } : { refused: true, momoRefusal: momoRefusal(error) ?? undefined }) };
       throw error;
     }
   }

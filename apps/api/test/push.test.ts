@@ -210,7 +210,9 @@ test('every notice leads to the page it is about (M-146)', () => {
   const id = '95622b24-e369-4bc1-9f72-d0141039c0bc';
   const href = (kind: string, eventKey: string, postId: string | null = null) => linkFor({ kind, eventKey, postId })?.href ?? null;
   assert.equal(href('shop', 'shop:save:stock:med-main-prod_01ABC:2026-12-22'), '/shop/product/?id=med-main-prod_01ABC');
-  assert.equal(href('shop', `shop:dispatched:${id}`), '/shop/orders/');
+  assert.equal(href('shop', `shop:dispatched:${id}`), `/shop/orders/?order=${id}`);
+  assert.equal(href('shop', `shop:refunded:${id}:4000`), `/shop/orders/?order=${id}`);
+  assert.equal(href('shop', `shop:request:answered:${id}:1`), '/shop/request/');
   assert.equal(href('shop', 'shop-store:fee:main:period:2026-12-01'), '/wallet/');
   assert.equal(href('booking', `booking:new:${id}`), '/bookings/?tab=seller');
   assert.equal(href('booking', `booking:refund_owed:${id}`), '/bookings/?tab=setup');
