@@ -68,6 +68,7 @@ In the containers, the API and worker check their own rights when they start and
 9. **Think about size.** No list without a limit, and an index for each new way of searching. A migration keeps its locks until its file is finished, so [scripts/check-migrations.mjs](../scripts/check-migrations.mjs) refuses a new one that builds an index on, rewrites or checks a table that already holds rows (M-194). Choose a lighter way, or say at the statement why it is quick: `-- lock-ok: <reason>`. While it runs, a migration waits 5 seconds at most for a table in use, lets everyone pass, and tries again up to 12 times before the release goes back.
 10. Migrations, `database.ts` and `ops/` are owner paths: they wait for the owner's yes ([DELIVERY.md](DELIVERY.md#what-waits-for-the-owner)).
 11. Run `node scripts/docs/generate-reference.mjs` so the table list follows.
+12. **No temporary tables.** The migrator has no right to make them, though a test on PGlite or as a superuser passes. Try a new file with `ops/migrate-and-grant.mjs` on a real PostgreSQL (found with 0181).
 
 ## How it is tested
 
