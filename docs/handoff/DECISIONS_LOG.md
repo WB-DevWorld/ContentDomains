@@ -3275,7 +3275,7 @@ Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsors
 - **Accra** is the town of all of them. The import now shows whatever lies near Madina as Accra too, so the label does not come back.
 - **One place instead of two:** Adjiringanor, Dome, East Legon, West Legon, and "La Bawaleshie", the owner's spelling, for Bawaleshie. Every other spelling stays a search word.
 - **Names:** Mempeasem, North Dzorwulu and "Parakuo Estate" (singular, as the owner wrote it). Paraku Estate is a different place and is not joined to it. Okpoi Gonno, Otinshi, Ayido, Tesa, Anumle, Nkwantanang, North Legon and Papao keep theirs.
-- **Oko** is the Okoman beside Dome and Kisseman. The Okoman in Ga South stays separate. The Dome near Amasaman is left alone too.
+- **Oko** is the Okoman beside Dome and Kisseman. The Okoman in Ga South stays separate. Matlao's own Dome had been given the map position of another Dome, near Amasaman, 16 km west (found by the independent review); it gets its own position back, and the next import adds the other Dome as a place of its own.
 - **"Industrial Area"** can't be chosen any more. If something uses it on the day of the release, it stays and the migration says so. North, South and Tema Industrial Area stay.
 - **Migration 0181** makes the confirmed places Matlao's own, with a position, and moves everything from the imported copies to them, written down in `place_moves` as in 0172. The counts of every place must agree, or all of it is undone. Where nothing was imported yet, the places are added, so a first import recognises them. A name that staff gave meanwhile is left alone. An import that is running, or that waits and touches these places, is dropped.
 

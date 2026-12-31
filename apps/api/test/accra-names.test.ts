@@ -168,6 +168,24 @@ test('an "Industrial Area" in use stays, a name staff gave stays, and a waiting 
   await other.close();
 });
 
+test('Matlao’s own Dome, which an earlier import put at the Dome near Amasaman, gets its right position back', async () => {
+  const other = await database((n) => n < FILE); const db = wrap(other);
+  await importLike(db);
+  await db.query("UPDATE places SET latitude=5.72106,longitude=-0.36623 WHERE source_id='GH/area/accra/dome'");
+  await db.query("INSERT INTO place_sources(source,source_id,place_id) SELECT x.a,x.b,id FROM places,(VALUES('geonames','2301638'),('cetech-open-places','GH-AA-00507')) AS x(a,b) WHERE places.source_id='GH/area/accra/dome'");
+  await other.exec(migration); await other.exec(migration);
+  const dome = "SELECT id,latitude,longitude FROM places WHERE source_id='GH/area/accra/dome'";
+  const place = (await db.query(dome)).rows[0] as any;
+  assert.deepEqual([place.latitude, place.longitude], [5.655423, -0.232884]);
+  assert.deepEqual((await db.query('SELECT source_id FROM place_sources WHERE place_id=$1 ORDER BY 1', [place.id])).rows, [{ source_id: '2301639' }, { source_id: 'GH/area/accra/dome' }]);
+  assert.equal((await db.query("SELECT 1 FROM place_moves WHERE item='import record let go'")).rows.length, 2);
+  const west = { ...candidates().find((c) => c.name === 'Dome')!, sourceId: '2301638', latitude: 5.72106, longitude: -0.36623 };
+  const changes = await diffCandidates(db as any, settings, [west, ...candidates()] as any);
+  assert.deepEqual(changes.filter((c: any) => c.action === 'add').map((c: any) => [c.data.name, c.data.latitude]), [['Dome', 5.72106]], 'the next import gives the other Dome its own place');
+  assert.ok(changes.every((c: any) => c.action !== 'update' || Object.keys(c.data).join() === 'mappings'));
+  await other.close();
+});
+
 test('an import shows places near Madina as part of Accra', () => {
   const place = (name: string, latitude: number, longitude: number, population: number | null, region = 'Greater Accra') => ({ name, latitude, longitude, population, region, country: 'GH', parent: null }) as any;
   const list = [place('Accra', 5.556, -0.197, 2_000_000), place('Medina Estates', 5.686, -0.168, 100_000), place('Newplace', 5.69, -0.16, null), place('Tema', 5.67, -0.017, 160_000), place('Harbour', 5.66, -0.01, null)];
