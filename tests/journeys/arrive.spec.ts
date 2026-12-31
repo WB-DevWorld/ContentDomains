@@ -9,7 +9,7 @@ const PARTS = [
   ['/activity/#notification-settings', 'Notifications'],
 ] as const;
 
-test('links to a part of a page arrive there, from a menu and by address, on a slow connection', async ({ open }) => {
+test('links to a part of a page arrive there, from a menu and by address, on a slow connection', async ({ open, browserName }) => {
   test.slow();
   const member = await open(unique('Adjoa Arrives'));
   await member.route(/\/api\/(invites|contacts|my\/posts|organizations|blocks|account\/|notification-settings)/, async route => { await new Promise(done => setTimeout(done, 1200)); await route.continue(); });
@@ -35,7 +35,9 @@ test('links to a part of a page arrive there, from a menu and by address, on a s
   await member.goto('/help/');
   await member.goto('/account/#your-data');
   await expect(member.locator('#your-data')).toBeInViewport();
-  await member.mouse.wheel(0, -3000);
+  // An iPhone has no wheel, so there a finger moves the page.
+  if (browserName === 'webkit') await member.evaluate(() => { document.body.dispatchEvent(new Event('touchmove', { bubbles: true })); scrollBy(0, -3000); });
+  else await member.mouse.wheel(0, -3000);
   await member.waitForTimeout(1500);
   expect(await member.evaluate(() => scrollY)).toBeLessThan(400);
 });

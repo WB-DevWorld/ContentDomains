@@ -1,7 +1,7 @@
 import { db, expect, expectPhoto, test } from './fixtures.ts';
 
 // Profile picture: everyone sees it, or its owner knows that they do not (found in staff testing).
-test('a private photo becomes the profile picture only with a yes, and initials stand in for a picture nobody else can open', async ({ open, page, maker }) => {
+test('a private photo becomes the profile picture only with a yes, and initials stand in for a picture nobody else can open', async ({ open, page, maker, browser, contextOptions }) => {
   const { rows } = await db.query('SELECT asset_id FROM post_media WHERE post_id=$1', [maker.postId]);
   const photo = rows[0].asset_id as string;
   const setting = async () => (await db.query('SELECT visibility FROM media_assets WHERE id=$1', [photo])).rows[0].visibility;
@@ -30,11 +30,12 @@ test('a private photo becomes the profile picture only with a yes, and initials 
   await page.goto(profile);
   await expectPhoto(page.locator('.ct-portrait img'));
   // A picture that does not arrive leaves initials, not an empty tile.
-  const address = `**/api/media/${photo}/content**`;
-  await page.route(address, route => route.fulfill({ status: 404, body: '' }));
-  await page.reload();
-  await expect(page.locator('.ct-portrait')).toHaveText('EM');
-  await page.unroute(address);
+  // A new visitor, because a browser that has the photo already may show it from its own store.
+  const visitor = await (await browser.newContext(contextOptions)).newPage();
+  await visitor.route(`**/api/media/${photo}/content**`, route => route.fulfill({ status: 404, body: '' }));
+  await visitor.goto(profile);
+  await expect(visitor.locator('.ct-portrait')).toHaveText('EM');
+  await visitor.context().close();
 
   // The library warns before the picture is closed to others, and the profile says what they see.
   await db.query("UPDATE accounts SET plan='Pro' WHERE id=$1", [maker.accountId]);

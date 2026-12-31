@@ -47,6 +47,8 @@ test('after a first message Matlao offers notifications once, and asks the brows
   const page = await open(client, `/profile/?id=${maker.accountId}`);
   // The test browser refuses notifications and has no push service, so the device's own answers are stand-ins; everything on Matlao is real.
   await page.addInitScript(() => {
+    // Safari on an iPhone has neither of these in a tab; the page then offers the Home Screen instead.
+    (window as any).Notification ??= class {}; (window as any).PushManager ??= class {};
     let permission = 'default';
     Object.defineProperty(Notification, 'permission', { get: () => permission });
     Notification.requestPermission = async () => { if (!navigator.userActivation.isActive) throw new Error('asked without a press'); return permission = 'granted'; };

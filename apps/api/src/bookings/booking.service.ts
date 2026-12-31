@@ -23,8 +23,8 @@ import { requireDuty } from '../auth/staff-duties.js';
 //   Paystack. Home service must cost more than a salon visit when both are offered.
 // - The fee goes back to the client only when the seller declines, cancels or does not show.
 // - Matlao's new-client fee: each seller's first 50 new-client bookings free, then 5 free
-//   a month, then 10% of the first booking with a new client up to GHS 1,000 and 5% on the
-//   part above, at least GHS 5, no cap (owner's change the same day). Returning
+//   a month, then 10% of the first booking with a new client up to GHS 1,000 and 7% on the
+//   part above, at least GHS 5, no cap (owner's changes of 21 and 31 Dec, M-228). Returning
 //   clients and clients from the seller's own link are never charged.
 // Money goes to the seller's Paystack subaccount; Matlao's fee is the split's flat
 // transaction_charge, so Matlao never holds seller money. A booking counts as paid only

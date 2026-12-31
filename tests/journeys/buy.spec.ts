@@ -8,6 +8,8 @@ test('a member buys a comb in the shop, collects it, and finds the order as it i
   const page = await open(buyer, '/shop/');
   // The test browser refuses notifications, so its own answers are stand-ins (as in the ask journey).
   await page.addInitScript(() => {
+    // Safari on an iPhone has neither of these in a tab; the page then offers the Home Screen instead.
+    (window as any).Notification ??= class {}; (window as any).PushManager ??= class {};
     Object.defineProperty(Notification, 'permission', { get: () => 'default' });
     Object.defineProperty(navigator, 'serviceWorker', { value: Object.assign(new EventTarget(), { getRegistration: async () => undefined, getRegistrations: async () => [], register: async () => { throw new Error('none'); }, ready: new Promise(() => {}) }) });
   });

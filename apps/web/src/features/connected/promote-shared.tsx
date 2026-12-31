@@ -26,7 +26,8 @@ export type Campaign = {
   baseImpressionMicros: number; maxMultiple: number;
   targeting: { interests: string[]; hours: number[]; frequencyCap: number; placements: Placement[] }; canChangeAudience: boolean;
   decisionReason: string | null; createdAt: string; paidFromPlanCredit?: boolean; note?: string | null;
-  delivery: { impressions: number; clicks: number; enquiries: number; spentMicros: number; reservedMicros: number };
+  delivery: { impressions: number; clicks: number; enquiries: number; spentMicros: number; reservedMicros: number;
+    /** Paid bookings with the payer, by members who saw it. Never charged. Null for somebody else's post or service. */ bookings: number | null };
   settlement: null | { refundMinor: number | null; refundReason: string | null; refundStatus: string; deliveredImpressions: number | null };
 };
 export type PlanCredit = { month: string; plan: string | null; currency: string; grantedMinor: number; usedMinor: number; availableMinor: number; reason: string | null; lapsesAt: string };

@@ -27,7 +27,7 @@ type Campaign = {
   post: { id: string; title: string; creator: { id: string; displayName: string } }; country: string; place: { name: string } | null;
   beneficiary: { displayName: string; offeringName: string } | null; currency: string; budgetMinor: number; baseImpressionMicros: number; maxMultiple: number;
   audienceViewers: number | null; audienceMeasured: boolean; endsAt: string | null; settlesAt: string | null; decisionReason: string | null; note: string | null; wooOrderId: number | null;
-  delivery: { impressions: number; clicks: number; enquiries: number; spentMicros: number; reservedMicros: number; availableMicros: number };
+  delivery: { impressions: number; clicks: number; enquiries: number; spentMicros: number; reservedMicros: number; availableMicros: number; bookings: number | null };
   settlement: null | { refundMinor: number | null; refundReason: string | null; refundStatus: string };
   invalidTraffic: Record<string, number>;
 };
@@ -163,7 +163,7 @@ function AdminPromotionsContent() {
         <tbody>{view.campaigns.map(c => <tr key={c.id}>
           <td><Link href={postPath(c.post.id)}>{c.post.title}</Link><small><Link href={profilePath(c.payer.id)}>{c.payer.displayName}</Link> · {money(c)} · {c.place?.name ?? c.country}</small></td>
           <td><span className="ct-admin-badge">{c.statusLabel}{c.simulated ? " · simulated" : ""}</span>{c.decisionReason && <small>{c.decisionReason}</small>}{c.settlement && <small>Refund {c.settlement.refundMinor === null ? "owed" : formatMinor(c.currency, c.settlement.refundMinor)} · {c.settlement.refundStatus}</small>}</td>
-          <td>{c.delivery.impressions.toLocaleString("en-GB")} impressions<small>Can buy {viewsText(c.budgetMinor, c.baseImpressionMicros, c.maxMultiple)} · {c.delivery.clicks} clicks · {c.delivery.enquiries} enquiries · spent {formatMicros(c.currency, c.delivery.spentMicros)} · reserved {formatMicros(c.currency, c.delivery.reservedMicros)}</small></td>
+          <td>{c.delivery.impressions.toLocaleString("en-GB")} impressions<small>Can buy {viewsText(c.budgetMinor, c.baseImpressionMicros, c.maxMultiple)} · {c.delivery.clicks} clicks · {c.delivery.enquiries} enquiries{c.delivery.bookings != null ? ` · ${c.delivery.bookings} bookings` : ""} · spent {formatMicros(c.currency, c.delivery.spentMicros)} · reserved {formatMicros(c.currency, c.delivery.reservedMicros)}</small></td>
           <td>{Object.keys(c.invalidTraffic).length ? Object.entries(c.invalidTraffic).map(([k, n]) => `${k.replace(/_/g, " ")} ${n}`).join(", ") : "None"}</td>
           <td><div className="ct-admin-plan-form">
             {reviews && c.status === "active" && <>{reason(c, "Reason for suspending")}<button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={() => void step(c, "suspend", "Campaign suspended.")}>Suspend</button></>}
