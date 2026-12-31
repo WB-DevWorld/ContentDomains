@@ -32,6 +32,8 @@ test("library shows storage against the plan, own profile links membership and P
 test("plans show the saving of a longer interval, and the API gap reads as an update (M-098)", async () => {
   const page = read("Membership.tsx");
   assert.match(page, /export function intervalSaving/);
+  // To the nearest percent: 20% off must not read 19% because of how computers divide (M-222).
+  assert.match(page, /Math\.round\(\(1 - prices\[interval\] \/ monthly\) \* 100\)/);
   assert.match(page, /Save \{intervalSaving\(item\.prices, interval\)\}%/);
   assert.match(read("api.ts"), /\[502, 503, 504\]\.includes\(response\.status\)\) throw new ApiError\("Matlao is updating\. Please try again in a moment\."/);
   assert.match(read("ExploreGrid.tsx"), /count=\{count \+ placedSponsored\}/);

@@ -28,6 +28,7 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 | [checkout](checkout.spec.ts) | A visitor's bag goes into the account they sign in to; a typed delivery address survives a refresh until the order is placed; after a sign-in ends, the same member finds their things again and another member finds nothing; what a guest picks while the page still asks who they are stays theirs. "Add to bag" adds to what another device put there, and an order whose answer was lost is found. In the first part the delivery choices and the placed order are stand-in answers, because a connected shop needs Medusa |
 | [sponsor](sponsor.spec.ts) | A business books a page at the price it saw; a price that went up is refused and shown again, and a lost answer or a repeated request pays once |
 | [availability](availability.spec.ts) | An admin hides the Shop from one country: there the menus, pages and texts show no sign of it, and its pages and addresses answer "not found"; another country keeps it; turned on again, all of it is back (M-218) |
+| [arrive](arrive.spec.ts) | Links to a part of a page, such as the invites on the account page, end at that part on a slow connection, and the page never pulls somebody back (M-222) |
 | [invite](invite.spec.ts) | A member invites somebody on WhatsApp by name and number, in their own words, and finds, invites again and removes them in their contacts; an admin sends a code and sees whom it went to. WhatsApp itself is never opened (M-216). |
 
 A page error or a server error (5xx) anywhere also fails the journey.
