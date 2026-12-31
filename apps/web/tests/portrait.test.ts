@@ -28,7 +28,8 @@ test("every picture of a person falls back to initials when it does not load", (
 test("a photo that is not public is asked about in place, and becomes public only with the save", () => {
   const profile = read("ProfilePortfolio.tsx");
   const editor = profile.slice(profile.indexOf("function ProfileEditor"), profile.indexOf("function PortfolioView"));
-  assert.match(editor, /Your profile picture is seen by everyone\. Make this photo public\?/);
+  assert.match(editor, /Your profile picture is seen by everyone, and this photo is not public yet\. Make it public\?/);
+  assert.match(editor, /id !== saved && !photo\?\.shownPublicly/);
   assert.match(editor, />Use this photo</);
   assert.match(editor, />Choose another</);
   assert.match(editor, /if \(asking && portraitAssetId !== saved\) \{ question\.current\?\.focus\(\); return; \}/, "an open question is answered before saving");

@@ -16,7 +16,8 @@ A change is finished when its documents are too, in the same pull request.
 | A payment, shop, wallet or promotion rule | Its page under [docs/commerce](docs/commerce/MEDUSA.md) or the billing page, and the member policy if members are promised something |
 | A staff page's buttons or words, or a promise in a member policy | The [staff guide](docs/staff/README.md) that describes it |
 | What data is kept, shared or deleted | [Privacy notice](docs/legal/matlao/privacy-notice.md); the owner approves its words |
-| A significant choice | A new entry at the end of the [decision log](docs/handoff/DECISIONS_LOG.md). Never edit an old one |
+| A significant choice | A new entry at the end of the [decision log](docs/handoff/DECISIONS_LOG.md). Never edit an old one. Name it in [what was asked for](docs/knowledge/REQUIREMENTS.md): in the table, or in the list below it |
+| Something the owner asked for, or how far it is built | Its line in [what was asked for](docs/knowledge/REQUIREMENTS.md). The left side changes only by the owner's decision (M-230) |
 | Any work under `apps/`, `ops/` or `scripts/` | A row in the [implementation status](docs/handoff/IMPLEMENTATION_STATUS.md) |
 | Something you fixed that was a known issue | Move it to [Fixed](docs/retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md#fixed) with the pull request |
 
@@ -49,6 +50,7 @@ If none applies, say so in the pull request.
 - a link or heading that does not exist;
 - a document that cannot be reached from the [index](PROJECT_KNOWLEDGE_INDEX.md);
 - a generated list that no longer matches the code;
+- a decision from M-230 on that [what was asked for](docs/knowledge/REQUIREMENTS.md) doesn't name;
 - a setting the app reads that is missing from `.env.example`;
 - text that looks like a key, a server address or a folder path from someone's computer. This is a net for common mistakes, not a guarantee.
 
@@ -64,7 +66,7 @@ It cannot tell whether a sentence is true. The reviewer reads the changed pages 
 | About every 15 minutes during a launch | The launch status, on GitHub first and then the owner's local copy | The launch thread only |
 | The day it is learned | A lesson that would change what the next person does, in the pull request that taught it. If it can save another team money, data or a day, [tell them](docs/retrospective/FROM_OTHER_TEAMS.md#how-we-share) | Its author |
 | Once a day while work is active | What is new here and in the other teams' lessons; what applies to Matlao is checked and written down | The lessons thread ([steps](docs/retrospective/README.md#keeping-it-current)) |
-| Every three days while work is active | Fixed issues, finished recommendations, history. Walk the index for pages the last changes made wrong | The lessons thread ([steps](docs/retrospective/README.md#keeping-it-current)) |
+| Every three days while work is active | Fixed issues, finished recommendations, history. Compare [what was asked for](docs/knowledge/REQUIREMENTS.md) with the changes since the last time, and report only differences. Walk the index for pages the last changes made wrong | The lessons thread ([steps](docs/retrospective/README.md#keeping-it-current)) |
 | After each release to matlao.com | What was released and what it changed | Whoever released it |
 | After any failure members could notice | What happened, how it was found, the fix, and a lesson if it teaches one | Whoever fixed it |
 | Every three months | Read each "current" page of the index against the code. Try the README on a clean computer. Restore a backup | A named person, agreed with the owner |

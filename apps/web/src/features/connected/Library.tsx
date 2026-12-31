@@ -12,6 +12,7 @@ import { safeMediaUrl } from "./mode";
 import { MorePosts, usePages } from "./post-pages";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
+import { shortVoice } from "@/features/studio/narration";
 import { fileKind, matchesUploadFile, resumeUpload, uploadFile, type UploadReservation } from "./upload";
 import { shrinkPhoto } from "./photo-shrink";
 import { useDataSaver } from "./data-saver";
@@ -75,7 +76,7 @@ function LibraryContent() {
 /** What a panel is doing, for a page that lets the member carry on meanwhile (M-174). */
 export type UploadActivity = "idle" | "uploading" | "stopped";
 
-export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,audio/*", label = "Add to your library", camera = false, incoming, room, onActivity }: { onUploaded(item: MediaItem, file: File): void; onPending?(): void; accept?: string; label?: string; camera?: boolean; incoming?: File[]; /** Photos and clips the post being made can still take (M-174). */ room?: number; onActivity?(activity: UploadActivity): void }) {
+export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,audio/*", label = "Add to your library", camera = false, incoming, room, minimumVoice, onActivity }: { onUploaded(item: MediaItem, file: File): void; onPending?(): void; accept?: string; label?: string; camera?: boolean; incoming?: File[]; /** Photos and clips the post being made can still take (M-174). */ room?: number; /** The shortest voice note the post can have, in seconds: a shorter one is not sent (M-231). */ minimumVoice?: number; onActivity?(activity: UploadActivity): void }) {
   const { session, status } = useSession();
   const enabled = status === "authenticated" && Boolean(session?.capabilities.media);
   const dataSaver = useDataSaver();
@@ -93,6 +94,7 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
   // Files shared from another app arrive here one at a time (M-078).
   const [queue, setQueue] = useState<File[]>([]);
   const [left, setLeft] = useState("");
+  const [tooShort, setTooShort] = useState("");
   // Once each: this effect runs again when an ended session comes back.
   const taken = useRef<File[] | undefined>(undefined);
   useEffect(() => { if (incoming?.length && taken.current !== incoming) { taken.current = incoming; pick(incoming); } }, [incoming]);
@@ -106,6 +108,7 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
   /** Several files at once: the first starts now and the others follow, one after another. */
   function pick(files: File[]) {
     const chosen = room === undefined ? files : pickForPost(files, Math.max(room, 1), item => fileKind(item));
+    setTooShort("");
     setLeft(chosen.length < files.length ? `A post holds a set number of photos and clips, so only the first ${chosen.length === 1 ? "file was" : chosen.length + " files were"} taken.` : "");
     choose(chosen[0] ?? null);
     setQueue(waitingFiles => [...chosen.slice(1), ...waitingFiles]);
@@ -123,6 +126,16 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
     setBusy(true); setPercent(0); setIssue(""); setNote("");
     setStage(reservation.current?.id ? "Checking your saved file…" : "Preparing your upload…");
     try {
+      if (minimumVoice && !reservation.current?.id && fileKind(file) === "audio") {
+        // A browser that cannot read the length leaves it to the server.
+        const seconds = await shortVoice(file, minimumVoice);
+        if (attempt.signal.aborted || sessionWorkEpoch() !== epoch) return;
+        if (seconds !== null) {
+          setTooShort(earlier => `${earlier ? earlier + " " : ""}${file.name || "This recording"} is ${seconds < 2 ? "about 1 second" : Math.floor(seconds) + " seconds"} long. Record at least ${minimumVoice} seconds to continue.`);
+          skip();
+          return;
+        }
+      }
       // Reduce only a fresh upload, then keep the reduced copy so a retry sends the same bytes.
       let sending = file;
       if (!reservation.current?.id && dataSaver) {
@@ -170,6 +183,7 @@ export function UploadPanel({ onUploaded, onPending, accept = "image/*,video/*,a
     {!enabled && <p className="ct-info">{status === "authenticated" ? "Uploads are temporarily unavailable. You can keep this file selected and try again later." : "Sign in to resume your selected file."}</p>}
     {busy && <div className="ct-upload-progress up-progress"><progress max={100} value={percent} aria-label="Upload progress" /><span role="status">{stage}{queue.length ? ` · ${queue.length} more after this` : ""}</span><button className="ct-text-button" type="button" onClick={() => controller.current?.abort()}>Pause upload</button></div>}
     {left && <p className="ct-field-note" role="status">{left}</p>}
+    {tooShort && <p className="ct-error-text" role="alert">{tooShort}</p>}
     {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}{note && <p className="ct-success-text up-note" role="status">{note}</p>}
   </section>;
 }

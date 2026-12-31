@@ -59,7 +59,8 @@ const REFUND_LABEL: Record<string, string> = {
   failed: "delayed, Matlao staff are on it", simulated: "simulated",
 };
 const REASON_LABEL: Record<string, string> = {
-  returning: "returning client, no Matlao fee", seller_link: "came through your link, no Matlao fee", intro_free: "one of your first free new clients", monthly_free: "free new client this month", charged: "new client from Matlao",
+  returning: "This client has booked with you before, so there is no Matlao fee.", seller_link: "This client came through your link, so there is no Matlao fee.",
+  intro_free: "This is one of your first new clients, and those are free of Matlao’s fee.", monthly_free: "This is a new client without a Matlao fee this month.", charged: "This is a new client from Matlao.",
 };
 const NEEDS_REASON = new Set(["decline", "report_no_show"]);
 const when = (iso: string, timeZone?: string) => new Date(iso).toLocaleString("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -158,7 +159,7 @@ function BookingCard({ booking: b, owed, onChanged }: { booking: Booking; owed?:
     <div className="bk-card-head"><div><strong>{b.service.name}</strong><small>{b.mode === "home" ? "Home service" : "Salon visit"} · {when(b.startsAt)} · {b.role === "client" ? "with" : "for"} {other}</small></div><span className={"bk-status bk-" + b.status}>{b.statusLabel}</span></div>
     <p className="bk-money">Booking fee {bookingMoney(b.currency, b.feeMinor)}{b.simulated ? " · simulated" : ""}
       {b.feeBps ? ` (${bookingPercent(b.feeBps)} of the price)` : ""}
-      {b.role === "seller" && b.refundStatus === "none" && b.sellerGetsMinor !== undefined && <> · you get {bookingMoney(b.currency, b.sellerGetsMinor)}{b.feeReason ? <small> {REASON_LABEL[b.feeReason] ?? b.feeReason}</small> : null}</>}
+      {b.role === "seller" && b.refundStatus === "none" && b.sellerGetsMinor !== undefined && <> · You get {b.sellerGetsMinor === b.feeMinor ? "the full " : ""}{bookingMoney(b.currency, b.sellerGetsMinor)}.{b.feeReason ? <small> {REASON_LABEL[b.feeReason] ?? b.feeReason}</small> : null}</>}
       {b.role === "seller" && b.refundStatus === "none" && <MatlaoShare b={b} />}
       {b.refundStatus !== "none" && <small> Refund: {REFUND_LABEL[b.refundStatus] ?? b.refundStatus}</small>}
       {!!b.owedBackMinor && <small className="bk-share">Your share of the refund, {bookingMoney(b.currency, b.owedBackMinor)}, was added to what you owe Matlao.</small>}</p>

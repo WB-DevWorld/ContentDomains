@@ -8,7 +8,7 @@ import type { Post } from "./contracts";
 import { NOT_A_PROMISE, PLACEMENTS, PROMOTE_STEPS, clearProgress, isPaused, isUnpaid, placementsOf, promoteHref, promoteStep, readProgress, saveProgress, shortMoney, viewsText, type PromoteChoices, type PromoteProgress } from "./promote-plan";
 import { AddMoney, BackLink, BudgetChoice, PayRules, PayingNotice, PostPicture, budgetReady, creditEnds, pictureOf, type Campaign, type Mine, type PostOptions, type WalletBrief } from "./promote-shared";
 import { formatMinor } from "./promotion-rules";
-import { useResource } from "./resource";
+import { primeResource, useResource } from "./resource";
 import { useSession } from "./session";
 import { Loading } from "./Shell";
 import { WhoStep } from "./PromoteWho";
@@ -148,7 +148,13 @@ function PayStep({ mine, reloadMine, wallet, request, draftKey, minor, audience,
     return () => controller.abort();
   }, [key, csrfToken, attempt]);
 
-  const done = (id: string) => { clearProgress(); router.replace("/promote/results/?new=" + encodeURIComponent(id)); };
+  // The page after paying is fetched while the summary is read, so it opens at once (M-229).
+  useEffect(() => { router.prefetch("/promote/results/"); }, [router]);
+  /** `paid` is the server's answer to the payment: with it the next page has its list and asks for nothing first. */
+  const done = (id: string, paid?: Campaign) => {
+    if (paid) primeResource("/api/promotions/me", { ...mine, campaigns: [paid, ...mine.campaigns.filter(campaign => campaign.id !== paid.id)] });
+    clearProgress(); router.replace("/promote/results/?new=" + encodeURIComponent(id));
+  };
 
   /** The unpaid promotion for exactly these choices: made once, then reused by every try. Null when an earlier try turns out to be paid. */
   async function draftId(): Promise<string | null> {
@@ -182,9 +188,8 @@ function PayStep({ mine, reloadMine, wallet, request, draftKey, minor, audience,
       id = found;
       if (method === "card") {
         const opened = await act(id, "checkout");
-        if (opened.simulated) await act(id, "simulate");
-      } else await act(id, method);
-      done(id);
+        done(id, opened.simulated ? await act(id, "simulate") : opened);
+      } else done(id, await act(id, method));
     } catch (error) {
       // The answer may have been lost after the payment went through, so ask before saying it failed.
       const now = id ? await api<Campaign>(`/api/promotions/${encodeURIComponent(id)}`).catch(() => null) : null;

@@ -3291,3 +3291,61 @@ Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsors
 - **Bookings already made keep their fee** (agent's reading, told to the owner). The fee is written on the booking when it is made and never worked out again. A test pays and confirms an old booking after the change.
 - **What sellers read** in Bookings › Take bookings comes from the same setting, so it changes by itself. No help, legal or staff page names the rate.
 - **Rollback:** set the number back to 500 in Admin › Bookings.
+
+## M-229 · 31 December 2026 · Pages show what is seen first, first, and the speed targets
+
+**Authority:** the owner in the project chat, 31 December 2026: "learn from this" (15:16 UTC), on the CETECH shop's speed work, and "make this better too" (15:19 UTC), on the home page and Explore.
+
+**Targets, for a slow phone** (Lighthouse's slow 4G, processor four times slower): the main content of a page within 2.5 seconds; adding to the bag, and checkout after the address, in about 1 second and 2 at most. Better where possible.
+
+**What was wrong.** A page's first drawing waited for all 15 to 18 style sheets, and those, 230 KB of scripts, a font and every photo near the screen shared one slow connection.
+
+- **Visitors.** The web server sends a public page with the styles it uses inside it. The main photos come next, then the whole sheets and the scripts, then the other photos. A touch or a key starts the scripts at once, and the scripts never wait longer than 1.5 seconds. It changes only a page that looks exactly as expected; any other goes out as Next.js made it. `MATLAO_FIRST_VIEW=off` leaves the order as Next.js made it, without a release; the page still passes through the server's request to itself, which only a revert removes. That request has a door of its own (`ops/web-connections.mjs`), so that a restart cuts nobody off. M-175 had found that putting *all* styles inside the page made it slower; only the used ones are a third of that.
+- **Presses before the page works.** Seeing the page about 1.5 seconds sooner while its buttons answer about 0.4 later makes the time in which a press does nothing longer (0.9 to 2.8 seconds on the product page). So every press in that time is kept and done in order once the page runs, not only the last one as since M-175: "One more" and then "Add to bag" puts two in the bag. The same button again counts once, also when the second press comes just after the scripts have started, except where each press counts (`data-each-press`). Choosing something in a form drops the presses before it. A link leaves the page, and the presses with it.
+- **Members.** Their pages ask for their first answers as they open instead of after the scripts. Nothing about a member is read on the web server, as M-175 decided.
+- **The shop.** Matlao makes two small copies of a product photo and keeps them beside the members' photos. An address exists only for photos of products in the shop, on the shops' own sites, so nobody can have another file fetched. Without a copy within 2.5 seconds members get the original.
+- **Not changed.** Checkout still makes its Medusa and Paystack calls one after the other: about 1.5 of the 2.2 seconds of "Pay now" are theirs, and money comes before speed.
+
+**Rejected:** next/image for the shop's photos (the web server would do the work beside making pages, for any address of the allowed sites); reading a member's data on the web server (faster still, but it reverses M-175); loading the scripts before the photo (the photo then comes a second later).
+
+**Rollback:** `MATLAO_FIRST_VIEW=off` for the first part; `MATLAO_SHOP_PICTURES=off` for the photos (not an empty media folder, which would also stop the copies of members' photos); the rest is a revert. No migration (0180 unused).
+
+## M-230 · 31 December 2026 · Three truths kept apart: what was asked for, what exists, and why
+
+**Authority:** the owner in the project chat, 31 December 2026, 15:53 UTC: a complete audit of the project, and records that are "living, up to date regularly enough and not forgotten". Business truth, technical truth and decision history are to be compared continuously, and the latest code must never overwrite the original business intention.
+
+**Replaces** one rule of M-159: "If a document disagrees with the code, correct the document". It still holds for pages that describe the code. It no longer holds for what the owner asked for.
+
+- **One page of requests**, [what was asked for](../knowledge/REQUIREMENTS.md): 23 lines with their decision, code and state. Four are not met as asked: search engines are still kept out (R-103), Matlao's shop asks for sign-in before buying (R-038), how members abroad pay is not settled (R-118), and some limits can't be changed by staff (R-119). None is changed here.
+- **A check on every pull request** refuses a decision from M-230 on that this page doesn't name. It can't tell whether a line is true; the reviewer does.
+- **Every third day** the lessons task compares the page with what changed and reports only differences. No new scheduled task was added.
+- **The private part** (companies, money, other teams' systems, open weaknesses) stays outside this public repository. AGENTS.md says where it starts.
+- **Corrected on the way:** our Paystack page said one webhook address for each mode. An account can have several, by Paystack's guide read this day. Read, not tried.
+
+No product code, setting, data or server changed.
+
+## M-231 · 31 December 2026 · Repairs after the second staff test of staging
+
+**Authority:** the owner sent the result of the second staff test on 31 December 2026, 20:53 UTC, under the approval of 31 December, 09:34 UTC, to repair what staff find and put it on staging. About 34 of the numbered items worked. These are the ones that did not, each compared with the code first (EA-340 to EA-348).
+
+- **A sign-in that an open page waits for keeps the account the person acts for.** M-219 did this for a deletion, but only while the old sign-in was still open. AccessLobby can end that one while the new password is typed, and the page's own check, every three seconds, then closes it on our side first. The new sign-in found nothing to continue from. It now also reads one that ended within the last hour. The same holds for every sign-in that returns to `/auth-complete/`. An account the person may no longer act for is left out. We proved the fault and the repair with a test and a browser journey; that it was exactly this order on staging is our reading, not measured.
+- **A profile picture is asked about unless everybody has already been shown the photo.** New uploads can be opened by everyone who has the address, so the question of M-222 stayed away for them. The owner did not ask for this wording; staff did.
+- **A voice note that is too short is refused on the phone, with its length,** before it uses anybody's data. A file's header can be wrong, so a short one is decoded first; what the browser can't read, or is over 20 MB, goes to the server, whose own check stays.
+- **A control that would be refused says so first:** switching into a sample organisation, and a product or service on a curated account's post.
+- **Both booking fees stand on the opened service, and on the profile's service card,** when they differ. The Explore card keeps "fee from". This replaces "From GH₵15 to book" of M-222.
+
+**By design, not changed:** Explore shows no promotions when somebody filters by price or home visits, because a paid post is not matched against them; that is now said. The bar at the bottom of a phone 320 pixels wide scrolls sideways; the owner decided on 31 December, 20:54 UTC, to leave it.
+
+**Not built:** views of a promotion for each place it shows. It needs a new column.
+
+No migration, setting or price changed.
+
+### M-172 addendum · 31 December 2026 · One refused file no longer sends an alert
+
+**Authority:** the owner asked what a staging alert about one file was (31 December, 20:18 UTC). Chosen by the agents and told to the owner, who can change it.
+
+- **Why.** Since M-221 a recording without sound is refused, which is Matlao working as meant. It still sent the same alert as a real failure. Alerts that need nothing teach people to ignore the ones that do.
+- **Now.** A file refused for its own fault, and a post held back because of its file, alert nobody and are not sent to error tracking. Three or more of a kind within an hour send one alert, at most once an hour: then something of ours may be refusing good files. The number is in the code (`REFUSED_FILES_ALERT`).
+- **What counts as the file's fault:** no sound, damaged (ffprobe ends with 1, ffmpeg with 69), too long, too large, a voice note under the plan's minimum, an upload that was never finished. In the log and on the job these are `file_refused`.
+- **Unchanged.** What the member reads, and the alert for every other failure: storage, a program that is missing or fails in another way, a file that takes too long to prepare, a file that was not ready within 30 minutes.
+- **Known.** One silent recording in a submitted post makes two refusals of different kinds, counted apart. A member who tries three bad files in an hour does cause one alert. If something of ours refused good files on a quiet day, fewer than three in an hour, only the log would show it.

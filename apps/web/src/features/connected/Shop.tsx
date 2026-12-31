@@ -1,14 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { SignupConsent } from "./legal-links";
 import { signInPath, signupPath } from "./mode";
 import { api, ApiError, errorText } from "./api";
 import { findPlaced, unanswered } from "./checkout-answer";
 import { useResource } from "./resource";
 import { useFirstPart } from "./first-data";
-import { SHOP_PATH } from "./page-paths";
+import { SHOP_BAG_PATH, SHOP_PATH } from "./page-paths";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { type Product, type External, type Catalog, type Line, type Order, type Bag, stageText, money, useMarket, writeMarket, permitted, soldOutFor, externalFor, revealToast, flairocHref } from "./shop-catalog";
@@ -24,7 +24,7 @@ import { QuickQuestion } from "./QuickQuestion";
 import { soldByLine } from "./shop-journey";
 import { useShopCurrency, withCurrency } from "./shop-currency";
 import ShopFilterBar from "./ShopFilters";
-import { BagCount, EmptyBag, GuestBag, RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopFacts, ShopPhoto, ShopToast, catalogItem, useGuestBag, useGuestBagMove } from "./ShopParts";
+import { BagCount, EmptyBag, GuestBag, LinePhoto, RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopFacts, ShopToast, catalogItem, useGuestBag, useGuestBagMove } from "./ShopParts";
 import { NO_REFINE, refineFromSearch, refineProducts, withRefine, type Refine } from "./shop-refine";
 import { setGuestQuantity } from "./shop-local";
 import { useShopSaves } from "./ShopSaves";
@@ -114,14 +114,15 @@ function OrderReceipt({ order, act, busy, offerCheck = false, asked = false }: {
 export type ShopView = "shelf" | "bag" | "orders";
 /** Cards drawn at first and with each "Show more", so a long shelf stays light on slow phones. */
 const SHELF_STEP = 24;
+const never = () => () => {};
 /** Under this many products the shelf needs no filters or sorting (EA-035). */
 const FEW_PRODUCTS = 8;
 
 /** M-144: the shelf, the bag with checkout, and orders are separate pages over one state. */
-export default function Shop({ view = "shelf" }: { view?: ShopView }) {
-  return <ShopFor key={useViewerKey()} view={view} />;
+export default function Shop({ view = "shelf", visitor = false }: { view?: ShopView; /** M-229: the page was made for somebody without a sign-in, so it need not wait to hear that. */ visitor?: boolean }) {
+  return <ShopFor key={useViewerKey()} view={view} visitor={visitor} />;
 }
-function ShopFor({ view }: { view: ShopView }) {
+function ShopFor({ view, visitor }: { view: ShopView; visitor: boolean }) {
   const { session, status: sessionStatus } = useSession();
   const router = useRouter();
   const stillHere = useStillHere();
@@ -132,16 +133,15 @@ function ShopFor({ view }: { view: ShopView }) {
   const [typed, setTyped] = useState("");
   const [refine, setRefine] = useState<Refine>(NO_REFINE);
   // The address is read once before the first request, so a filtered link asks only once.
-  // M-175: the plain shelf came with the page, so it shows at once.
-  const sent = useFirstPart(SHOP_PATH) !== null;
-  const [ready, setReady] = useState(sent && view === "shelf");
+  // M-175: the plain shelf, or the bag’s products, came with the page, so it shows at once.
+  const sent = useFirstPart(view === "bag" ? SHOP_BAG_PATH : SHOP_PATH) !== null;
+  const [ready, setReady] = useState(sent);
   const [limit, setLimit] = useState(SHELF_STEP);
   const [now, setNow] = useState(0);
   // M-157: only the shelf is seen in another currency. The bag is bought, and paid, in cedis.
   const wantedCurrency = useShopCurrency();
   const currency = view === "shelf" ? wantedCurrency : "GHS";
-  // The bag asks for sold-out products too: one that is in it still has a name and a photo.
-  const catalog = useResource<Catalog>(ready && view !== "orders" ? withCurrency("/api/shop" + (view === "shelf" ? shopQuery(filters) : "?stock=any"), currency) : null, "shop");
+  const catalog = useResource<Catalog>(ready && view !== "orders" ? withCurrency(view === "shelf" ? SHOP_PATH + shopQuery(filters) : SHOP_BAG_PATH, currency) : null, "shop");
   // Keep showing the last shelf while a new filter loads, instead of flashing "Opening".
   const shown = useRef<Catalog | null>(null);
   if (catalog.data) shown.current = catalog.data;
@@ -295,7 +295,9 @@ function ShopFor({ view }: { view: ShopView }) {
   const hasStore = pool.length > 0 || soldOutFor(data, market).length > 0 || Boolean(marketOpen && data?.reason);
   const hasExternal = external.length > 0;
   const lines = bag?.lines ?? [];
-  const guest = !session && sessionStatus !== "loading";
+  // What a visitor chose is on their device, so the page made on the server never says that the bag is empty.
+  const onDevice = useSyncExternalStore(never, () => true, () => false);
+  const guest = !session && (sessionStatus !== "loading" || (visitor && onDevice));
   const qty = (session ? lines : guestLines).reduce((sum, l) => sum + l.quantity, 0);
   const sellers = Array.from(new Map(lines.map(l => [l.seller?.group ?? "woo", l.seller?.label ?? "Matlao"])).entries());
   const sellerGroup = sellers.some(([group]) => group === seller) ? seller : sellers[0]?.[0] ?? "woo";
@@ -559,7 +561,7 @@ function ShopFor({ view }: { view: ShopView }) {
     {products.length > 0 && <section aria-labelledby="shp-shelf-title">
       <div className="ms-heading"><h2 id="shp-shelf-title">{category !== "All" ? category : "All products"}</h2><small>Official shop · {countries[market] ?? market}</small></div>
       <div className="ms-products shp-products">
-        {products.slice(0, limit).map((p, index) => <ShopCard key={p.id} product={p} inBag={inBagOf(p.id)} busy={busy} onAdd={product => void addOne(product)} impression={impression(p.id)} eager={index < 4} now={now} saves={saves} />)}
+        {products.slice(0, limit).map((p, index) => <ShopCard key={p.id} product={p} inBag={inBagOf(p.id)} busy={busy} onAdd={product => void addOne(product)} impression={impression(p.id)} eager={index < 4} first={index < 2} now={now} saves={saves} />)}
       </div>
       </section>}
     {filtered && marketOpen && !products.length && !catalog.loading && filters.source !== "flairoc" && <div className="shp-empty" role="status"><h2>Nothing matches{filters.q ? ` “${filters.q}”` : " these filters"}</h2><p>Try fewer filters or another word{filters.q ? ", or see looks that members shared" : ""}.</p><button type="button" className="ms-primary" onClick={clearFilters}>Show everything</button>{filters.q && <Link href={requestPath({ title: filters.q })}>Ask the shop to get “{filters.q}”</Link>}{filters.q && <Link href={"/explore/?q=" + encodeURIComponent(filters.q)}>See looks for “{filters.q}”</Link>}</div>}
@@ -596,7 +598,7 @@ function ShopFor({ view }: { view: ShopView }) {
             {at === "bag" ? <>
             <ul>{lines.map(l => <li key={l.productId}>
               <span className="shp-line">
-                <ShopPhoto src={catalogItem(data?.products ?? [], l.productId)?.variation?.image ?? catalogItem(data?.products ?? [], l.productId)?.product.image ?? null} category={catalogItem(data?.products ?? [], l.productId)?.product.category ?? "Shop"} size={72} />
+                <LinePhoto item={catalogItem(data?.products ?? [], l.productId)} />
                 <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{[linePrice(offer, l).each === null ? "" : `${money(linePrice(offer, l).each!, l.currency)} each`, l.soldBy ? `Sold by ${l.soldBy}` : sellers.length > 1 && l.seller ? l.seller.label : ""].filter(Boolean).join(" · ")}</small>
                   {!l.available && <small className="shp-line-issue">{l.askFirst ? <Link href={requestPath({ productId: l.productId, quantity: l.quantity })}>Ask the shop about this first</Link> : l.stock > 0 ? `Only ${l.stock} left` : l.unitPrice > 0 ? "Sold out" : "No longer offered"}</small>}
                   <button type="button" className="ms-linkish" disabled={busy} aria-label={`Remove ${l.title}${l.options ? ", " + l.options : ""}`} onClick={() => removeLine(l)}>Remove</button></span>

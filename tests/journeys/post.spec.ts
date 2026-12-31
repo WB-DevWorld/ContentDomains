@@ -15,6 +15,11 @@ test('a new maker publishes a first look and a guest can see it', async ({ open,
   const photo = studio.getByRole('checkbox', { name: /twists/ });
   // Studio puts a new file on the post by itself, a moment after it shows it. A click in between takes it off again.
   await expect(photo).toBeChecked();
+  // Too short is said with its length, before anything is sent (M-231).
+  await upload.setInputFiles([2, 3].map(seconds => ({ name: seconds === 2 ? 'short.wav' : 'other.wav', mimeType: 'audio/wav', buffer: recording(seconds) })));
+  await expect(studio.getByText('other.wav is 3 seconds long.')).toBeVisible();
+  await expect(studio.getByText('short.wav is 2 seconds long. Record at least 60 seconds to continue.')).toBeVisible();
+  await expect(studio.getByRole('combobox', { name: /recording/i, includeHidden: true }).locator('option', { hasText: 'short' })).toHaveCount(0);
   await upload.setInputFiles({ name: 'explained.wav', mimeType: 'audio/wav', buffer: recording(62) });
   const recordings = studio.getByRole('combobox', { name: /recording/i, includeHidden: true });
   await expect(recordings.locator('option', { hasText: 'explained' })).toHaveCount(1);

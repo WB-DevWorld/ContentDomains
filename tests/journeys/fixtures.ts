@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { test as base, expect, type BrowserContext, type Locator, type Page } from 'playwright/test';
 import { ORIGIN } from './stack/ports.mjs';
@@ -13,7 +13,14 @@ export const unique = (name: string) => `${name} ${randomBytes(3).toString('hex'
 
 /** Signs in through Matlao's own sign-in, answered by the stand-in AccessLobby. */
 export async function signIn(page: Page, person: string, returnTo = '/') {
+  // Each person starts from an address of their own, as behind Cloudflare. From one address Matlao takes 100 sign-ins
+  // a minute, and on a fast computer all journeys together need more. Only this request carries it: a header on
+  // every request would also go to the file store.
+  const login = '**/api/auth/login?*';
+  const address = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
+  await page.route(login, route => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': address } }));
   await page.goto('/api/auth/login?returnTo=' + encodeURIComponent(returnTo));
+  await page.unroute(login);
   await page.getByLabel('Who is signing in?').fill(person);
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.waitForURL(url => url.origin === ORIGIN && !url.pathname.startsWith('/api/'));
@@ -151,8 +158,12 @@ export const test = base.extend<Journey & { faults: string[] }>({
 const stoppedByMovingOn = (context: BrowserContext, message: string) => context.browser()?.browserType().name() === 'webkit'
   && message.replace(/^.*?(?=localhost:)/, '').startsWith(new URL(ORIGIN).host + '/') && message.endsWith('due to access control checks.');
 
+// Not a fault: the browser says that it tells a watcher of sizes one frame later, so that the page can be drawn.
+// Matlao does not report it either (error-reports.ts). Seen once in WebKit, on 31 December.
+const oneFrameLater = (message: string) => message === 'ResizeObserver loop completed with undelivered notifications.';
+
 function watch(context: BrowserContext, faults: string[]) {
-  context.on('weberror', error => { const { message } = error.error(); if (!stoppedByMovingOn(context, message)) faults.push(message); });
+  context.on('weberror', error => { const { message } = error.error(); if (!stoppedByMovingOn(context, message) && !oneFrameLater(message)) faults.push(message); });
   context.on('response', response => { if (response.status() >= 500) faults.push(`${response.status()} ${new URL(response.url()).pathname}`); });
 }
 export { expect };

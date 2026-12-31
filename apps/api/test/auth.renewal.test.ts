@@ -537,7 +537,7 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
     };
     const browser = (setCookie?: string) => ({ headers: { cookie: (setCookie ? setCookie.split(';')[0] + '; ' : '') + cookies }, socket: { remoteAddress: '127.0.0.1' } });
     const acting = '5d0b7c1e-7a5e-4c0f-9a57-3f1f6e1f2a10';
-    await pg.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'organization','Osu Braid Bar','Free')", [acting]);
+    await pg.query("INSERT INTO accounts(id,kind,display_name,plan,accesslobby_organization_id) VALUES($1,'organization','Osu Braid Bar','Free',gen_random_uuid())", [acting]);
     await pg.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [f.original.identity_id, acting]);
     await pg.query('UPDATE auth_sessions SET active_account_id=i.account_id FROM identities i WHERE i.id=identity_id AND token_hash=$1', [hash(cookies.split('=')[1]!)]);
     const setUp = await f.service.startTwoStep(browser(), '/account/');
@@ -556,7 +556,8 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
     assert.deepEqual(await people(), before);
 
     const same = await f.service.start(browser(), '/account/?two_step=on', false, false, true);
-    const done = await f.service.callback(browser(same.setCookie), answer(same.url, 'renewal-person'));
+    process.env.MATLAO_ORGANIZATIONS = 'true';
+    const done = await f.service.callback(browser(same.setCookie), answer(same.url, 'renewal-person')).finally(() => { delete process.env.MATLAO_ORGANIZATIONS; });
     assert.ok(done.location.endsWith('/account/?two_step=on'));
     const token = done.cookies.find(value => value.startsWith('matlao_session='))!.split(';')[0]!.split('=')[1]!;
     assert.equal((await pg.query<{ id: string }>('SELECT active_account_id AS id FROM auth_sessions WHERE token_hash=$1', [hash(token)])).rows[0]!.id, acting);

@@ -9,7 +9,7 @@ import { viewerScope } from "./social-scope";
 import { useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
 import { productPrice, sellerName, type Bag, type Product } from "./shop-catalog";
-import { ShopBar, ShopPhoto, useCompared, useGuestBag } from "./ShopParts";
+import { ShopBar, ShopPhoto, photoSizes, useCompared, useGuestBag } from "./ShopParts";
 import { compareRows } from "./shop-compare";
 import { perUnit } from "./shop-facts";
 import { categoryName, productPath } from "./shop-helpers";
@@ -75,7 +75,7 @@ function CompareFor() {
       {missing.length > 0 && <p role="status">{data.incomplete ? "Some products’ shop can’t be reached just now." : missing.length === 1 ? "One product you chose is no longer offered." : `${missing.length} products you chose are no longer offered.`} <button type="button" className="ms-linkish" onClick={() => data.incomplete ? answer.reload() : dropMissing()}>{data.incomplete ? "Try again" : "Remove"}</button></p>}
       {products.length > 0 && <div className="shp-compare" role="region" aria-label="Comparison table" tabIndex={0}><table style={{ "--products": products.length } as CSSProperties}>
         <thead><tr><th scope="col"><span className="ms-sr">Detail</span></th>{products.map(product => <th key={product.id} scope="col">
-          <Link href={productPath(product.id)}><ShopPhoto src={product.image} category={product.category} /><span>{product.title}</span></Link>
+          <Link href={productPath(product.id)}><ShopPhoto src={product.image} sizes={photoSizes(product, product.image)} shown="200px" category={product.category} /><span>{product.title}</span></Link>
           <button type="button" className="ms-linkish" aria-label={"Remove " + product.title + " from Compare"} onClick={() => remove(product.id, product.title)}><Icon name="x" size={16} />Remove</button>
         </th>)}</tr></thead>
         <tbody>

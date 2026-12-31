@@ -148,7 +148,12 @@ function ProfileEditor({ profile, atPortrait, onSaved }: { profile: PublicProfil
   const library = useResource<{ items: MediaItem[] }>(session ? "/api/media" : null, session?.account.id ?? "guest");
   if (!editable || !session) return null;
   const photos = (library.data?.items ?? []).filter((item) => item.kind === "image" && item.status === "ready" && item.url);
-  const hidden = (id: string | null) => id !== null && (id === closed || !openToEveryone(photos.find((photo) => photo.id === id)?.privacy));
+  // A new upload may be opened by everyone, but nobody has been shown it yet: that is asked about too (M-231).
+  const hidden = (id: string | null) => {
+    if (id === null) return false;
+    const photo = photos.find((item) => item.id === id);
+    return id === closed || !openToEveryone(photo?.privacy) || (id !== saved && !photo?.shownPublicly);
+  };
   const agreed = answer?.use === true && answer.id === portraitAssetId;
   const asking = hidden(portraitAssetId) && answer?.id !== portraitAssetId;
   const toQuestion = () => requestAnimationFrame(() => question.current?.focus());
@@ -219,7 +224,7 @@ function ProfileEditor({ profile, atPortrait, onSaved }: { profile: PublicProfil
       </div> : <p>Your library has no ready photo yet. <Link href="/library/">Open your media library</Link></p>}
       {(asking || agreed) && <div className="ct-info ct-portrait-ask" role="group" aria-label="Your profile picture" ref={question} tabIndex={-1}>
         {agreed ? <p>This photo becomes public when you save your profile.</p> : <>
-          <p>Your profile picture is seen by everyone. Make this photo public?</p>
+          <p>Your profile picture is seen by everyone, and this photo is not public yet. Make it public?</p>
           <div className="ct-profile-actions">
             <button className="ct-button" type="button" onClick={() => reply(true)}>Use this photo</button>
             <button className="ct-button ct-button-soft" type="button" onClick={() => reply(false)}>Choose another</button>

@@ -45,6 +45,8 @@ export type MediaItem = {
   usedOnPost?: boolean;
   /** Now a profile picture, or on a product or service (M-186). */
   usedElsewhere?: boolean;
+  /** On a public post, product or service now, so everyone has already been shown it (M-231). */
+  shownPublicly?: boolean;
   /** This photo is the account's profile picture now. */
   profilePicture?: boolean;
   /** M-037: the owner's own setting for this file. Absent means public. */

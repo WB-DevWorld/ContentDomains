@@ -1,6 +1,6 @@
 // Checks the project's documents: links and headings resolve, every document can be reached from
 // PROJECT_KNOWLEDGE_INDEX.md, the generated reference matches the code, every setting is in
-// .env.example, and nothing that looks private was written down. That last part is a net, not a guarantee.
+// .env.example, every new decision is named beside what was asked for, and nothing that looks private was written down. That last part is a net, not a guarantee.
 // Run: node scripts/docs/check-docs.mjs   (needs pnpm install; no server, network or secrets)
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -10,6 +10,7 @@ import { settingsRead, staleReference, templateSettings } from './generate-refer
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 export const INDEX = 'PROJECT_KNOWLEDGE_INDEX.md';
+const REQUESTS = 'docs/knowledge/REQUIREMENTS.md';
 /** Prototypes are kept exactly as supplied; the pull request template is a form, not a document. */
 const NOT_OURS = /^references\/|^\.github\/pull_request_template\.md$/;
 /** Pages the app shows to members. Their links are app addresses or page names, not files. */
@@ -79,6 +80,12 @@ export function documentProblems(documents, read, exists) {
   return problems;
 }
 
+/** Decisions from M-230 on that the page of requests forgets. Older ones were compared by hand on 31 December 2026. */
+export function unnamedDecisions(log, requests) {
+  const named = new Set(requests.match(/\bM-\d+\b/g));
+  return [...log.matchAll(/^## (M-(\d+))\b/gm)].filter(([, id, number]) => Number(number) >= 230 && !named.has(id)).map(([, id]) => id);
+}
+
 export async function repositoryProblems() {
   // Files not yet added to Git count too, so the check is useful before a commit.
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).split('\n')
@@ -87,6 +94,7 @@ export async function repositoryProblems() {
   const problems = documentProblems(files.filter(file => file.endsWith('.md') && !NOT_OURS.test(file)), read,
     path => !relative(root, join(root, path)).startsWith('..') && existsSync(join(root, path)));
   for (const file of await staleReference()) problems.push(`${file}: out of date; run node scripts/docs/generate-reference.mjs`);
+  for (const id of unnamedDecisions(read('docs/handoff/DECISIONS_LOG.md'), read(REQUESTS))) problems.push(`${REQUESTS}: name ${id}, in the table or in the list of decisions that change no request`);
   for (const detail of privateDetails(read('.env.example'))) problems.push(`.env.example: looks like ${detail}; this repository is public`);
   const template = templateSettings(read('.env.example'));
   for (const [name, users] of settingsRead()) if (!template.has(name)) problems.push(`.env.example: add ${name}, which ${[...users][0]} reads`);

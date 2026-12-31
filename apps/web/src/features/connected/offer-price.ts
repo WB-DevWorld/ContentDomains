@@ -25,5 +25,13 @@ export function lowestFee(fees: BookingFees) {
 export function bookingNote(fees: BookingFees, price: { minor: number; currency: string } | null | undefined) {
   const { minor, varies } = lowestFee(fees);
   if (price && minor >= price.minor) return "You pay the full price when you book.";
-  return `${varies ? "From " : ""}${formatPrice({ minor, currency: fees.currency })} to book, the rest at your appointment.`;
+  const pay = (amount: number) => formatPrice({ minor: amount, currency: fees.currency });
+  // Both ways of being served, so that a home visit never costs more than the card said (M-231).
+  if (varies) {
+    const salon = fees.salonFeeMinor!, home = fees.homeFeeMinor!;
+    if (price && home >= price.minor) return `${pay(salon)} to book at the salon, the rest at your appointment. A home visit is paid in full when you book.`;
+    if (price && salon >= price.minor) return `${pay(home)} to book a home visit, the rest at your appointment. A salon visit is paid in full when you book.`;
+    return `${pay(salon)} to book at the salon, ${pay(home)} for a home visit. The rest at your appointment.`;
+  }
+  return `${pay(minor)} to book, the rest at your appointment.`;
 }

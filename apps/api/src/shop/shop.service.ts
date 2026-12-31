@@ -19,6 +19,7 @@ import { StoreBilling } from './store-billing.js';
 import { parseDeliveryContact, parsePickupPhone, parseStationContact } from './delivery-contact.js';
 import { parseWhatsapp } from '../content/whatsapp.js';
 import { ShopHides, isHidden } from './shop-hides.js';
+import { ShopPictures } from './pictures.js';
 import { WOO_STORE_PRODUCT_ID, connectedStores, listWooStoreProducts, productFromWooStore, sellerGroup, type ConnectedStore } from './stores.js';
 import { requireDuty } from '../auth/staff-duties.js';
 import { LATE_PAYMENT_DAYS, SHOP_TASKS, TASK_SQL, shopWork, type ShopTask } from './shop-work.js';
@@ -445,6 +446,8 @@ export class ShopService implements OnApplicationBootstrap {
   private readonly events: CommerceEvents | null;
   /** M-117 addendum: what connected stores pay Matlao. */
   readonly storeBilling: StoreBilling;
+  /** M-229: small copies of product photos. */
+  readonly pictures: ShopPictures;
   /** M-130: staff hides; Matlao can hide a product or an owner, never make one sellable. */
   readonly hides: ShopHides;
   constructor(private readonly db: DatabaseService, billing: BillingService | null, options?: ShopOptions) {
@@ -455,6 +458,7 @@ export class ShopService implements OnApplicationBootstrap {
     this.browseWaitMs = options?.browseWaitMs ?? 4000;
     this.storeBilling = new StoreBilling(db, options?.now);
     this.hides = new ShopHides(db);
+    this.pictures = new ShopPictures(this.env, this.fetcher, options?.now);
     billing?.onOtherOrder((orderId) => this.reconcileWooOrder(orderId));
   }
 
@@ -545,7 +549,8 @@ export class ShopService implements OnApplicationBootstrap {
     const under = this.storeReads.get(key);
     if (under) return under;
     const started = Date.now();
-    const read = this.fetchStore(store, currency).then((products) => {
+    const read = this.fetchStore(store, currency).then((read) => {
+      const products = read.map((product) => this.pictures.withSizes(product));
       this.storeCache.set(key, { at: Date.now(), products });
       this.storeFailed.delete(key);
       this.storeLate.delete(key);
@@ -636,6 +641,12 @@ export class ShopService implements OnApplicationBootstrap {
   }
 
   /** GET /shop/products/:id: one official product, in stock or not, and real related products. */
+  /** M-229: a small copy of a product photo. A server that has just started learns the photos from the shops' lists first. */
+  async picture(id: string, name: string) {
+    if (!this.pictures.isKnown(id)) await this.products('browse');
+    return this.pictures.picture(id, name);
+  }
+
   async product(idValue: unknown, currencyValue?: unknown): Promise<ProductPage> {
     if (typeof idValue !== 'string' || !PRODUCT_ID.test(idValue)) throw new NotFoundException('This product is not offered.');
     const { settings } = await loadShopSettings(this.db);

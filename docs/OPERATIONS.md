@@ -196,6 +196,11 @@ Access is still checked on every request. Set `MATLAO_MEDIA_CACHE_DIR=` (empty) 
 a signed redirect for every view. Clips and voice notes always use the redirect. A deploy
 recreates the container, which empties the folder.
 
+The same folder holds small copies of the shops' product photos (M-229). The API makes them with ffmpeg,
+one at a time, when somebody first asks for one, and again each week. While that fails, takes
+longer than 2.5 seconds, or `MATLAO_SHOP_PICTURES=off` is set, members get the shop's own photo. A site
+that does not answer is left alone for ten minutes.
+
 ### Public media on Cloudflare R2 (M-118)
 
 Public photos, clip stills, clips and voice notes can be served from a Cloudflare R2 bucket at a
@@ -423,7 +428,8 @@ Log lines are one JSON object each, on the containers' stderr:
   route fields, `status` and `durationMs`.
 - Worker `job_failed` (will retry), `job_blocked` (waiting for settings) and
   `job_failed_permanently`, with `jobId`, `kind`, `attempts`, `category` and a short
-  error; `worker_crashed` (level `fatal`) when the loop itself stops. The worker's
+  error (level `warn` when a member's own file was refused, else `error`);
+  `worker_crashed` (level `fatal`) when the loop itself stops. The worker's
   existing heartbeat for Admin settings is unchanged.
 
 Bodies, cookies, headers, query strings, emails and tokens are never logged. To find a
@@ -472,7 +478,11 @@ and on matlao.com since 27 December 2026.
 incoming-webhook address (Slack, Mattermost, Discord, or an `ntfy` host). It gets the same
 alerts. All channels also get, as before, at most one alert every 10 minutes for each kind of
 5xx answer and permanently failed job, and one when the worker's loop crashes; by email and
-phone at most 20 of these an hour. Delivery never holds a request and gives up after a few
+phone at most 20 of these an hour. A member's file that Matlao refuses (without sound, damaged, too
+long or too large, a voice note that is too short, or an upload that was never finished) tells nobody by itself and is not sent to error
+tracking; three or more within an hour send one alert, at most once an hour, because then good files
+may be refused too. Each refusal stays in the worker's log
+with `category` `file_refused`. Delivery never holds a request and gives up after a few
 seconds. An address that is not https is ignored (`alert_webhook_ignored`). Keep it out of the
 repository and chat.
 
@@ -551,7 +561,7 @@ server (address in the private operations record, Monitoring-Stack profile `erro
 of its own. In GlitchTip create the projects `matlao-staging` and `matlao-production`;
 put each project's DSN (`https://<key>@<errors-host>/<project>`) in that
 environment's Matlao env file as `MATLAO_ERROR_DSN`, and recreate the API and worker. The API then reports
-every 5xx, and the worker every permanently failed job and a crash, with the error type,
+every 5xx, and the worker every permanently failed job (not a refused file) and a crash, with the error type,
 a scrubbed message, the stack, route pattern, method, status, request id and revision.
 At most one report a minute per error and place; a failed delivery logs
 `error_report_failed`. An unusable DSN is ignored and the API logs `error_dsn_ignored`. The app also posts uncaught browser errors to `POST /api/client-errors` (at most 5 a page load, each message once, none from extensions or other sites' scripts); the API passes them on as `source: web` with the page path pattern (ids replaced), at most 30 a minute from everyone, and answers 204 whether GlitchTip is set up or not.

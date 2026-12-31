@@ -683,13 +683,13 @@ export class AdminService {
       const roles = await staffRoles(client, account);
       if (!roles.has('account_manager') && !roles.has('admin')) throw new ForbiddenException('An operator-assigned Matlao account manager role is required.');
       const settings = await curatedSettings(client);
-      const rows = await client.query<{ id: string; display_name: string; handle: string | null; plan: string; created_at: Date | string; manager: string | null; posts: string; published: string }>(
-        `SELECT a.id,a.display_name,a.handle,a.plan,a.created_at,i.display_name AS manager,
+      const rows = await client.query<{ id: string; kind: string; display_name: string; handle: string | null; plan: string; created_at: Date | string; manager: string | null; posts: string; published: string }>(
+        `SELECT a.id,a.kind,a.display_name,a.handle,a.plan,a.created_at,i.display_name AS manager,
            (SELECT count(*) FROM posts p WHERE p.account_id=a.id AND p.status<>'deleted')::text AS posts,
            (SELECT count(*) FROM posts p WHERE p.account_id=a.id AND p.status='published')::text AS published
          FROM accounts a LEFT JOIN identities i ON i.id=a.managed_by WHERE a.managed ORDER BY a.created_at DESC,a.id LIMIT 1000`);
       return { isAdmin: roles.has('admin'), staffCanCreate: settings.staffCanCreate, defaultPlan: CURATED_DEFAULT_PLAN,
-        items: rows.rows.map(row => ({ id: row.id, displayName: row.display_name, handle: row.handle, plan: row.plan, createdAt: new Date(row.created_at).toISOString(),
+        items: rows.rows.map(row => ({ id: row.id, displayName: row.display_name, handle: row.handle, plan: row.plan, canSwitchIn: row.kind === 'personal', createdAt: new Date(row.created_at).toISOString(),
         managedBy: row.manager ?? 'Staff member', posts: Number(row.posts), published: Number(row.published) })) };
     });
   }
