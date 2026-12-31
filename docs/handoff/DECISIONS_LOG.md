@@ -3224,7 +3224,9 @@ The agent chose, and the owner may change:
 - **Missing transcripts:** staff may write down the words of a live, public voice note that has none. The author is told and it is audited. They can never do this for private narration or change words that exist.
 - **Not done:** bold and italic that only partly overlap leave a loose mark; replacing the recording of a live post; telling songs from speech; a transcript for a post beyond its plan's monthly articles, unless staff add it.
 
-**Two-step sign-in is set up in the same tab** (31 December 2026, approved in the same plan; issue 15, migration 0176)
+### M-225 addendum · 31 December 2026 · Two-step sign-in is set up in the same tab
+
+Issue 15 of the staff test; same approval, 09:34 UTC. Migration 0176.
 
 - The person goes to AccessLobby's own set-up page and comes back to the page they were on, still acting for the same account or organisation. The reminder now also shows while acting for an organisation, because it protects the person.
 - **It is not a sign-in.** The answer is read before every rule about sessions, so staff whose last password is old are not asked again and nobody is signed in or out by it.
@@ -3233,7 +3235,9 @@ The agent chose, and the owner may change:
 - **Matlao keeps the time of the set-up** (`identities.two_step_set_at`), because AccessLobby's signed claims do not mention the new step until the next sign-in. The outcome passes through the browser, so this time only ends the reminder. It is no proof and must never give a right. A newer password-only sign-in brings the reminder back.
 - **Not proven:** the real AccessLobby. Everything ran against stand-ins that follow Keycloak's documented answers.
 
-**Notifications are offered after a first enquiry or order** (31 December 2026, same plan; issue 42, no migration). The offer comes once for each person on a device, never on arrival, and not when notifications are on, blocked, switched off by staff, or when the member does not want enquiry notices. A device counts as on only while Matlao still sends to it for this account, so the next person on a shared phone gets their own offer; somebody acting for an organisation is not offered to take a device from their own account. The browser is asked only after a press. That it was shown is kept on the device, not on the server (agent's choice).
+### M-225 addendum · 31 December 2026 · Notifications are offered after a first enquiry or order
+
+Issue 42 of the staff test, same plan, no migration. The offer comes once for each person on a device, never on arrival, and not when notifications are on, blocked, switched off by staff, or when the member does not want enquiry notices. A device counts as on only while Matlao still sends to it for this account, so the next person on a shared phone gets their own offer; somebody acting for an organisation is not offered to take a device from their own account. The browser is asked only after a press. That it was shown is kept on the device, not on the server (agent's choice).
 
 ### M-226 addendum · 31 December 2026 · Sponsoring a page
 
@@ -3249,3 +3253,15 @@ Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsors
 - **A change is suggested only when Matlao's counts show clearly more visits for it** (at least five and a quarter more) than for the audience chosen now, and no number is promised. Explore openings without a search or filter are recorded apart, because they show nothing paid. When nothing would help, the page says so.
 - **Unused money** stays on the promotion as before (M-099).
 - No migration. Not decided here: whether services show in Explore promotions, and whether bookings count as results.
+
+### M-223, second part · 31 December 2026 · Finding people and places by typing, and Following for visitors
+
+**Authority:** as above; issues 20 and 30 of the approved plan.
+
+**Found:** the feed's and Explore's filters were long lists to scroll, holding only what came with the page (EA-291). In Explore people stood last, below every photo and the shop, also when somebody's name was typed (EA-292). A visitor who opened Following was asked whose posts they want to see, with no way to sign in there (EA-293).
+
+- **One field** (`PickField.tsx`) for a person and for a place: type the start of the name; a place in any of its spellings. It works with the keyboard alone and says how many matches there are. Escape closes the list, not the filters. A name typed out in full counts without being pressed, also when the connection is slow, unless two share it; other words left in Explore's place field are searched as they are, and in the feed a note says to choose.
+- **Results** have the headings People, Services and Posts, each with its number; "24+" means that there are more. People come first when the words are somebody's name: the server says so in `peopleFirst`. A word for a look, a trade or a place that is surely meant is no name by itself, so "Ashale" and "braids in osu" lead with the work, and nobody leads a search for braids by taking the handle @braids. Every typed word must be in the name, so "Benjamin osu" shows Benjamin below. Above the other results four people show, the rest on request.
+- **Following** for a visitor says "Follow people to see their new work here", with Sign in and Browse all posts. The address keeps `?feed=following`, so signing in, a refresh and Back return there.
+- **Place suggestions** put places on Matlao's own list, then larger ones, before unknown hamlets.
+- **Speed:** median of 20 searches on a local PostgreSQL with 23,000 places and 6,000 made-up posts, before and after: "Ashale" 26 and 27 ms, "Benjamin" 12 and 10 ms, "braids in osu" 24 and 25 ms. No page makes a new request when it opens; typing in a field makes one after a short pause. Following opened from an address reads the ordinary feed first, one request more.

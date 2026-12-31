@@ -32,7 +32,7 @@ export type Session = {
 };
 export type Collection = { id: string; name: string; visibility?: "public" | "private" | "person" | "link" };
 /** provisional: a member-added place waiting for staff review; usable on that member's own posts (M-088). */
-export type Place = { id: string; name: string; parentName?: string; regionName?: string; countryCode: string; provisional?: boolean; latitude?: number; longitude?: number; distanceMeters?: number };
+export type Place = { id: string; name: string; parentName?: string; regionName?: string; countryCode: string; provisional?: boolean; latitude?: number; longitude?: number; distanceMeters?: number; /** Of broad places only: a region or a country is wider than a location filter reads. */ kind?: string };
 export type PlaceSearch = { items: Place[]; broad?: Place[]; suggestions?: Place[] };
 export type MediaItem = {
   id: string;

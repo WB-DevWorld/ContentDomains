@@ -1,6 +1,8 @@
 "use client";
 import { useEarlyText } from "./early-text";
 import { FeaturedMembers } from "./Featured";
+import { PlaceField } from "./PickField";
+import { countText, resultCounts, resultOrder } from "./pick-options";
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import { ShopSearchResults } from "./ShopRails";
@@ -31,7 +33,7 @@ type ExplorePlace = { id: string; name: string; parentName?: string | null; coun
 /** A paid slot (M-058): labelled "Sponsored", with a signed token for its viewability beacon. */
 type SponsoredSlot = { campaignId: string; token: string; promotedBy: { id: string; displayName: string } | null; viewability: { percent: number; ms: number }; post: Post };
 /** M-168, M-171: services that match the words, the place asked for when results come from around it, and the place that had nothing in or near it. EA-239: the same search in the whole country, when that finds something. M-173: what was changed to find something, and the filters in force, also when read from the words. */
-type ExplorePage = Page<Post> & { services?: Offering[]; nearby?: { place: string; withinKm?: number }; nothingNear?: { place: string; withinKm?: number }; wider?: WiderSearch; note?: { corrected?: string; leftOut?: string[] }; filters?: { maxPrice: number | null; homeVisits: boolean }; people: PublicPerson[]; places?: ExplorePlace[]; styleAvailable?: boolean; sponsored?: SponsoredSlot[]; sponsoredEvery?: number };
+type ExplorePage = Page<Post> & { services?: Offering[]; nearby?: { place: string; withinKm?: number }; nothingNear?: { place: string; withinKm?: number }; wider?: WiderSearch; note?: { corrected?: string; leftOut?: string[] }; filters?: { maxPrice: number | null; homeVisits: boolean }; people: PublicPerson[]; /** M-223: the words are somebody's name. */ peopleFirst?: boolean; places?: ExplorePlace[]; styleAvailable?: boolean; sponsored?: SponsoredSlot[]; sponsoredEvery?: number };
 /** The style category a search names, for its sponsor band (M-132): the style filter, or a search for exactly that style. */
 const categoryOf = (style: string, q: string) => styleCategories.find(name => name.toLowerCase() === style.trim().toLowerCase() || name.toLowerCase() === q.trim().replace(/^#/, "").toLowerCase()) ?? "";
 
@@ -125,7 +127,7 @@ function SponsoredTile({ slot, returnTo, areaHref }: { slot: SponsoredSlot; retu
 /** Services that match a search (M-168): what, who, where and how much, with the next step on the card. */
 function ServiceResults({ services }: { services: Offering[] }) {
   if (!services.length) return null;
-  return <section className="ct-ex-services" aria-labelledby="explore-services"><h2 id="explore-services">Services</h2>
+  return <section className="ct-ex-services" aria-labelledby="explore-services"><h2 id="explore-services">Services <span>{countText("services", services.length)}</span></h2>
     <BookingOptions offerings={services}><ul>{services.map(service => {
       const image = service.media.find(item => item.kind === "image" && item.status === "ready" && item.url);
       const places = [...new Set([service.place, ...service.serviceAreas].map(place => place.name))];
@@ -142,6 +144,21 @@ function ServiceResults({ services }: { services: Offering[] }) {
   </section>;
 }
 
+/** How many people show above the other results before "Show all". */
+const FIRST_PEOPLE = 4;
+
+/** People the words name, or who made what was found (M-223). */
+function PeopleResults({ people, short }: { people: PublicPerson[]; /** Above the other results: a few, then the rest on request. */ short: boolean }) {
+  const [all, setAll] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  if (!people.length) return null;
+  const shown = short && !all ? people.slice(0, FIRST_PEOPLE) : people;
+  return <section className={"ct-ex-people" + (short ? " is-first" : "")} aria-labelledby="explore-people"><h2 id="explore-people">People <span>{countText("people", people.length)}</span></h2>
+    <div className="ct-profile-links" ref={list}>{shown.map(person => <Link key={person.id} href={profilePath(person)}><strong>{person.displayName}</strong><span>{person.handle ? "@" + person.handle : "Published posts"}</span></Link>)}</div>
+    {shown.length < people.length && <button type="button" onClick={() => { setAll(true); requestAnimationFrame(() => list.current?.querySelectorAll("a")[FIRST_PEOPLE]?.focus()); }}>Show all {people.length} people</button>}
+  </section>;
+}
+
 export function ConnectedExplore() {
   const router = useRouter();
   const search = useSearchParams();
@@ -149,6 +166,9 @@ export function ConnectedExplore() {
   const { q, area, domain, style: chosenStyle, maxPrice, home } = exploreChoice(search);
   const [draftQ, setDraftQ] = useState(q);
   const [draftArea, setDraftArea] = useState(area);
+  // Words left in the place field without a choice. The search reads a place by any of its names, so they still count.
+  const [typedArea, setTypedArea] = useState("");
+  const [opened, setOpened] = useState(0);
   const [draftDomain, setDraftDomain] = useState(domain);
   const [draftPrice, setDraftPrice] = useState(maxPrice);
   const [draftHome, setDraftHome] = useState(home);
@@ -158,13 +178,14 @@ export function ConnectedExplore() {
   const result = usePostPages<ExplorePage>(explorePath({ q, area, domain, style: chosenStyle, maxPrice, home }), viewerScope(session));
   const returnTo = routeReturnTo("/explore/", search.toString() ? "?" + search.toString() : "");
   const places = result.data?.places ?? [];
-  const placeOptions = places.some(place => place.name === area) || !area ? places : [{ id: area, name: area, countryCode: "" }, ...places];
   const filtered = Boolean(q || area || domain !== "hair" || chosenStyle || maxPrice || home);
   const filterCount = [area, domain !== "hair", maxPrice, home].filter(Boolean).length;
   // A sponsored post is not repeated in the organic results, on any loaded page.
   const { organic, sponsored } = exploreResults(result.items, result.data?.sponsored ?? []);
   const count = organic.length;
   const services = result.data?.services ?? [];
+  const people = result.data?.people ?? [];
+  const peopleFirst = result.data?.peopleFirst === true;
   const note = result.data?.note;
   // The price and the visit in force: chosen here, or read from the words ("home service under 200 cedis").
   const terms = [result.data?.filters?.maxPrice ? "up to GHS " + result.data.filters.maxPrice.toLocaleString("en-GB") : "", result.data?.filters?.homeVisits ? "comes to you" : ""].filter(Boolean);
@@ -200,7 +221,7 @@ export function ConnectedExplore() {
         <input ref={box} id="explore-search" type="search" name="q" aria-label="Search posts, services and people" placeholder="Style and place, name or @handle" value={draftQ} onChange={event => setDraftQ(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setDraftQ(""); apply({ q: "", area, domain }); } }} />
         {(q || draftQ) && <button type="button" aria-label="Clear search" onClick={() => { setDraftQ(""); box.current?.focus(); apply({ q: "", area, domain }); }}><Icon name="x" size={18} /></button>}
       </form>
-      <button type="button" className="ct-ex-filter" aria-haspopup="dialog" onClick={() => { setDraftArea(area); setDraftDomain(domain); setDraftPrice(maxPrice); setDraftHome(home); dialog.current?.showModal(); }}>
+      <button type="button" className="ct-ex-filter" aria-haspopup="dialog" onClick={() => { setOpened(times => times + 1); setTypedArea(""); setDraftArea(area); setDraftDomain(domain); setDraftPrice(maxPrice); setDraftHome(home); dialog.current?.showModal(); }}>
         <Icon name="filter" size={18} /> Filters{filterCount > 0 && <span>{filterCount}</span>}
       </button>
     </div>
@@ -208,34 +229,33 @@ export function ConnectedExplore() {
       {topicStyles.map(name => <button type="button" key={name} aria-pressed={name === (chosenStyle || allStyles)} onClick={() => apply({ q, area, domain, style: name === allStyles ? "" : name })}>{name}</button>)}
     </div>}
     {filtered && <div className="ct-ex-results">
-      <span role="status">{result.loading && !result.data ? "Searching…" : count + placedSponsored === 0 && services.length ? "" : (count + placedSponsored) + (count + placedSponsored === 1 ? " post" : " posts")}{domain !== "hair" ? " · " + (domain === "all" ? "All domains" : domainName(domain)) : ""}{services.length ? (count + placedSponsored === 0 && domain === "hair" ? "" : " · ") + (services.length === 1 ? "1 service" : `${services.length} services`) : ""}{q ? (nearby ? " near “" : " matching “") + q + "”" : ""}{chosenStyle ? " · " + chosenStyle : ""}{area ? " in " + area : ""}{terms.map(term => " · " + term)}</span>
+      <span role="status">{result.loading && !result.data ? "Searching…" : resultCounts({ people: q ? people.length : 0, services: services.length, posts: count + placedSponsored, morePosts: Boolean(result.nextCursor) }, resultOrder(peopleFirst))}{domain !== "hair" ? " · " + (domain === "all" ? "All domains" : domainName(domain)) : ""}{q ? (nearby ? " near “" : " matching “") + q + "”" : ""}{chosenStyle ? " · " + chosenStyle : ""}{area ? " in " + area : ""}{terms.map(term => " · " + term)}</span>
       <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair", style: "", maxPrice: "", home: false })}>Clear search and filters</button>
     </div>}
     {category ? <SponsorBand page="category" scope={category} area={area} /> : domain !== "all" && !q && <SponsorBand page="hub" scope={domain} area={area} />}
     {!q && <FeaturedMembers area={area} />}
     {note && <p className="ct-ex-nearby" role="status">{note.corrected ? <>Showing results for “{note.corrected}”. </> : null}{note.leftOut?.length ? <>Nothing had all of these words, so {note.leftOut.map((part, index) => <span key={part}>{index ? (index === note.leftOut!.length - 1 ? " and " : ", ") : ""}“{part}”</span>)} {note.leftOut.length === 1 ? "was" : "were"} left out.</> : null}</p>}
     {nearby && <p className="ct-ex-nearby">No match in {nearby.place} yet. These are from {nearby.withinKm ? `within about ${nearby.withinKm} km` : "places nearby"}.</p>}
+    {q && peopleFirst && <PeopleResults key={q} people={people} short />}
     <ServiceResults services={services} />
     {result.loading && !result.data ? <Loading text={q || area ? "Searching…" : "Opening posts…"} /> : result.error ? <Problem message={result.error} retry={result.reload} /> : <>
-      {count > 0 && <h2 className="ma-social-sr">Posts</h2>}
+      {count > 0 && <h2 className={filtered ? "ct-ex-posts" : "ma-social-sr"}>Posts{filtered && <span> {countText("posts", count + placedSponsored, Boolean(result.nextCursor))}</span>}</h2>}
       {count ? <div className="ct-ex-grid">{tiles.map((tile, index) => tile.kind === "organic"
         ? <ExploreTile key={tile.item.id} post={tile.item} first={index < FIRST_ROW} returnTo={returnTo} areaHref={areaHref} />
-        : <SponsoredTile key={"ad-" + tile.item.campaignId} slot={tile.item} returnTo={returnTo} areaHref={areaHref} />)}</div> : services.length ? null : <div className="ct-ex-empty"><h2>{nothingNear ? `No match in ${nothingNear.withinKm ? "or near " : ""}${nothingNear.place} yet` : filtered ? "No matching posts" : "No published posts yet"}</h2><p>{maxPrice || home ? "Few makers have added a price or home visits yet. Search without them to see more." : nothingNear?.withinKm ? `We looked up to about ${nothingNear.withinKm} km around it. Try another style or a bigger town.` : filtered ? "Try fewer words, another style or a nearby place." : "Published posts will appear here."}</p>{wider && <button type="button" className="ct-ex-wider" onClick={() => router.push(widerHref(wider, { style: chosenStyle, domain, filters: result.data?.filters }))}>{widerLabel(wider, chosenStyle)}</button>}{(maxPrice || home) && <button type="button" onClick={() => apply({ q, area, domain, maxPrice: "", home: false })}>Search without price and visits</button>}{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair", style: "", maxPrice: "", home: false })}>Show all posts</button>}</div>}
+        : <SponsoredTile key={"ad-" + tile.item.campaignId} slot={tile.item} returnTo={returnTo} areaHref={areaHref} />)}</div> : services.length || (q && people.length && !nothingNear && !wider && !area && !chosenStyle && !maxPrice && !home) ? null : <div className="ct-ex-empty"><h2>{nothingNear ? `No match in ${nothingNear.withinKm ? "or near " : ""}${nothingNear.place} yet` : filtered ? "No matching posts" : "No published posts yet"}</h2><p>{maxPrice || home ? "Few makers have added a price or home visits yet. Search without them to see more." : nothingNear?.withinKm ? `We looked up to about ${nothingNear.withinKm} km around it. Try another style or a bigger town.` : filtered ? "Try fewer words, another style or a nearby place." : "Published posts will appear here."}</p>{wider && <button type="button" className="ct-ex-wider" onClick={() => router.push(widerHref(wider, { style: chosenStyle, domain, filters: result.data?.filters }))}>{widerLabel(wider, chosenStyle)}</button>}{(maxPrice || home) && <button type="button" onClick={() => apply({ q, area, domain, maxPrice: "", home: false })}>Search without price and visits</button>}{filtered && <button type="button" onClick={() => apply({ q: "", area: "", domain: "hair", style: "", maxPrice: "", home: false })}>Show all posts</button>}</div>}
       <MorePosts nextCursor={result.nextCursor} more={result.more} busy={result.loading || result.moreBusy} error={result.moreError} count={count + placedSponsored} label="Show more" />
     </>}
     {q && <ShopSearchResults query={q} />}
-    {q && <section className="ct-ex-people"><h2>People</h2>
-      {result.loading && !result.data ? null : result.data?.people.length ? <div className="ct-profile-links">{result.data.people.map(person => <Link key={person.id} href={profilePath(person)}><strong>{person.displayName}</strong><span>{person.handle ? "@" + person.handle : "Published posts"}</span></Link>)}</div> : <p>No published accounts match.</p>}
-    </section>}
+    {q && !peopleFirst && <PeopleResults key={q} people={people} short={false} />}
     <dialog className="ma-dialog ct-ex-filter-dialog" ref={dialog} aria-labelledby="explore-filter-title" onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }}>
       <div className="dialog-pad">
         <button type="button" className="close-dialog" aria-label="Close filters" onClick={() => dialog.current?.close()}><Icon name="x" /></button>
         <h2 id="explore-filter-title">Filter posts</h2>
         <label className="select-label">Content domain<select value={draftDomain} onChange={event => setDraftDomain(event.target.value)}>{feedDomains.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}<option value="all">All domains</option></select></label>
-        <label className="select-label">Post location<select value={draftArea} onChange={event => setDraftArea(event.target.value)}><option value="">All locations</option>{placeOptions.map(place => <option key={place.id} value={place.name}>{place.parentName ? place.name + " · " + place.parentName : place.name}</option>)}</select></label>
+        <PlaceField key={opened} towns value={draftArea ? { id: places.find(place => place.name === draftArea)?.id ?? draftArea, name: draftArea } : null} known={places.map(place => ({ ...place, parentName: place.parentName ?? undefined }))} onChoose={place => setDraftArea(place?.name ?? "")} onLeave={setTypedArea} />
         <label className="select-label">Highest price, GHS<input inputMode="numeric" maxLength={7} placeholder="Any price" value={draftPrice} onChange={event => setDraftPrice(event.target.value.replace(/\D/g, "").replace(/^0+/, ""))} /></label>
         <label className="ct-check"><input type="checkbox" checked={draftHome} onChange={event => setDraftHome(event.target.checked)} /><span>Comes to me (home visits)</span></label>
-        <button type="button" className="solid-control" onClick={() => { apply({ q: draftQ.trim(), area: draftArea, domain: draftDomain, maxPrice: draftPrice, home: draftHome }); dialog.current?.close(); }}>Apply filters</button>
+        <button type="button" className="solid-control" onClick={() => { apply({ q: draftQ.trim(), area: typedArea || draftArea, domain: draftDomain, maxPrice: draftPrice, home: draftHome }); dialog.current?.close(); }}>Apply filters</button>
       </div>
     </dialog>
     {status === "expired" && <p role="status">Sign in again to save posts. This page stays available.</p>}

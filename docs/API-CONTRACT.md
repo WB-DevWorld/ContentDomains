@@ -372,7 +372,7 @@ area matches a place name, one of its other spellings (M-223) or its parent exac
 posts and posts that are still processing, failed or removed are left out.
 Continuation uses the published time and post id. The first page also returns
 places that have a matching published post, and people only when text was
-searched. Ready media includes width and height when those were measured.
+searched. `peopleFirst` says that the words are somebody's name, so people are shown first (M-223). Ready media includes width and height when those were measured.
 style keeps the posts with that style category, as in the feed (M-146);
 styleAvailable is false only for a word that is not one of the eight.
 "@ama" as q finds only people whose handle starts with it, and their posts. A

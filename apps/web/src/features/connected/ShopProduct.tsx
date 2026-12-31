@@ -190,7 +190,7 @@ function ProductFor() {
                 return <label key={option} className="ms-option" data-state={state}>
                   <input type="radio" name={"ms-option-" + attribute.name} value={option} checked={choice[attribute.name] === option} disabled={busy || state === "none"}
                     onChange={() => { setChoice(current => ({ ...current, [attribute.name]: option })); setQuantity(1); setStatus(""); }} />
-                  <span>{option}{state === "out" && <small> · out of stock</small>}{state === "none" && <span className="ms-sr"> (not sold with your other choices)</span>}</span>
+                  <span>{option}{state === "out" && <small> · sold out</small>}{state === "none" && <span className="ms-sr"> (not sold with your other choices)</span>}</span>
                 </label>;
               })}
             </div>
@@ -212,7 +212,7 @@ function ProductFor() {
               <div className="ms-buy-row" ref={buyRow}><Link className="ms-primary" href={requestPath({ productId: itemId ?? product.id })}>Ask the shop</Link></div></>
             : <>
               {reason
-                ? <p className={"ms-stock ms-stock-choose" + (/out of stock/.test(reason) ? " ms-stock-out" : "")} role="status">{reason}</p>
+                ? <p className={"ms-stock ms-stock-choose" + (/sold out/.test(reason) ? " ms-stock-out" : "")} role="status">{reason}</p>
                 : <p className="ms-stock" role="status">{stockWords(itemStock, inBag, amount)}</p>}
               <div className="ms-buy-row" ref={buyRow}>
                 <div className="ms-stepper" role="group" aria-label="Quantity">

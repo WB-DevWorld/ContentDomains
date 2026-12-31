@@ -98,6 +98,39 @@ test('every spelling gives one suggestion and the same results', async () => {
   assert.deepEqual((await content.listRankedPosts({ placeId: joined, domainId: 'hair' }, 'discover')).items.map((post: any) => post.id).sort(), expected);
 });
 
+test('a place people know is suggested before an unknown hamlet of the same start', async () => {
+  const hamlet = randomUUID();
+  await sql.query("INSERT INTO places(id,name,country_code,is_fine,status,source) VALUES($1,'Madaa','NG',true,'approved','geonames')", [hamlet]);
+  const names = (await content.searchPlaces({ q: 'mad' })).items.map((place: any) => place.name);
+  assert.ok(names.indexOf('Madina') >= 0 && names.indexOf('Madina') < names.indexOf('Madaa'), names.join(', '));
+});
+
+test('people lead only when the words are somebody’s name', async () => {
+  const first = async (q: string) => { const found = await content.searchPublic({ q }) as any; return [found.peopleFirst, found.people.length > 0]; };
+  assert.deepEqual(await first('Nasira'), [true, true]);
+  assert.deepEqual(await first('nasir'), [true, true], 'the start of a name');
+  assert.deepEqual(await first('Nasira Hair'), [true, true]);
+  // A place, a look and both: their work leads, and who made it follows.
+  for (const q of ['Ashale', 'Ashaley Botwe', 'braids', 'braids in ashale', 'hair']) assert.deepEqual(await first(q), [false, true], q);
+  assert.deepEqual(await first('@nobody'), [false, false]);
+  // Nobody leads a search for a look or a place because of a handle or an account name made of that word.
+  const others: string[] = [];
+  for (const [name, handle] of [['Abena Mensah', 'braids'], ['Kojo Tetteh', 'ashale'], ['Cornrow Corner', 'cornerkumasi'], ['Beauty Studio', 'bstudio'], ['Esi Ponko', 'esip']]) {
+    const id = randomUUID(); others.push(id);
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan,handle) VALUES($1,'personal',$2,'Free',$3)", [id, name, handle]);
+    await sql.query('SET session_replication_role = replica');
+    await sql.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,caption,narration_asset_id,status,published_at) VALUES($1,$2,'o','x',$3,$4,$5,$6,'published',now())`,
+      [randomUUID(), id, collection, far, 'cornrows for Nasira', randomUUID()]);
+    await sql.query('SET session_replication_role = origin');
+  }
+  for (const q of ['braids', 'ashale', 'cornrows', 'cornrow', 'beauty', 'studio', 'nasty braids']) assert.equal((await first(q))[0], false, q);
+  assert.deepEqual(await first('@braids'), [true, true]);
+  assert.deepEqual(await first('cornerkumasi'), [true, true]);
+  assert.deepEqual(((await content.searchPublic({ q: 'Nasira' })) as any).people.map((person: any) => person.displayName), ['Nasira Hair'], 'only people of that name lead, not who mentions it');
+  await sql.query('DELETE FROM posts WHERE account_id=ANY($1::uuid[])', [others]);
+  await sql.query('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [others]);
+});
+
 test('the import does not bring the other spellings back, and rolling one back does not either', async () => {
   const record = (sourceId: string, name: string, latitude: number, longitude: number) => ({ source: 'geonames', sourceId, also: [], name, aliases: [], country: 'GH', region: 'Greater Accra', parent: 'Medina Estates', latitude, longitude, population: null, kind: 'village', fine: true });
   const again = [record('11103143', 'Ashaley Botwe', 5.686452, -0.136949), record('2304119', 'Ashalebotwe', 5.68, -0.15), record('new-id', 'Ashale Botwe', 5.69, -0.14)];

@@ -3,6 +3,7 @@
 .po-offer p { margin: 0 0 var(--space-2); }
 .po-offer div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .po-offer button { min-height: 44px; }
+.ms-shop .po-offer .ct-text-button { padding: 0; border: 0; border-radius: 0; background: none; color: var(--plum); }
 .po-answer { margin: var(--space-3) 0; line-height: 1.5; }
 /* The head of a profile lays its parts out in two columns on a phone; this one takes the whole width. */
 @media (max-width: 640px) { .ct-portfolio-head > div > :is(.po-offer, .po-answer) { grid-column: 1 / -1; margin: 0; } }

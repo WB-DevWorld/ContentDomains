@@ -1,4 +1,4 @@
-import { addPhoto, addVoiceNote, expect, expectPhoto, settled, test } from './fixtures.ts';
+import { addPhoto, addVoiceNote, expect, expectPhoto, settled, test, unique } from './fixtures.ts';
 
 // Find: someone with no account looks for a braider in their area and reaches the maker.
 test('a guest finds a maker by style and place, and opens their work', async ({ page, maker }) => {
@@ -176,4 +176,96 @@ test('a part that did not load says so, and Try again brings it back', async ({ 
   arrive();
   await expect(page.getByText('Who can see this post')).toBeVisible();
   await expect(details).toBeFocused();
+});
+
+// M-223: staff found people drawn last, long lists to scroll and places only by their whole name.
+test('results have headings with numbers, and people lead when the words are a name', async ({ page, maker }) => {
+  const main = page.getByRole('main');
+  const headings = () => main.getByRole('heading', { level: 2 }).allTextContents().then(all => all.map(text => text.replace(/[\d+]+$/, '').trim()).filter(text => ['People', 'Services', 'Posts'].includes(text)));
+  await page.goto('/explore/?q=' + encodeURIComponent(maker.name));
+  await expect(main.getByRole('heading', { name: 'People 1', exact: true })).toBeVisible();
+  expect(await headings()).toEqual(['People', 'Services', 'Posts']);
+  await page.goto('/explore/?q=' + encodeURIComponent('braids in osu'));
+  await expect(main.getByRole('heading', { name: /^Services \d/ })).toBeVisible();
+  expect(await headings()).toEqual(['Services', 'Posts', 'People']);
+});
+
+test('a place and a person are found by typing the start of the name, with the keyboard alone', async ({ page, maker }) => {
+  await page.goto('/explore/');
+  await settled(page);
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  const place = page.getByRole('combobox', { name: 'Post location' });
+  // An old spelling leads to the one place.
+  await place.fill('ashalebot');
+  await expect(page.getByRole('option', { name: /^Ashaley Botwe/ })).toHaveCount(1);
+  // Escape closes the list, not the filters.
+  await place.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Filter posts' })).toBeVisible();
+  // Pressing Apply while the list is still open applies: the dialog must not move under the press. The answer may still be on its way.
+  const apply = page.getByRole('button', { name: 'Apply filters' });
+  await page.route('**/api/places?**', async route => { await new Promise(done => setTimeout(done, 1200)); await route.continue(); });
+  await place.fill('Osu');
+  await apply.click();
+  await expect(page).toHaveURL(/area=Osu/);
+  await page.unroute('**/api/places?**');
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  // Words left in the box and then taken out again are not applied.
+  await expect(place).toHaveValue('Osu');
+  for (const undo of ['empty', 'Escape']) {
+    await place.fill('Tem');
+    await page.getByLabel('Highest price, GHS').focus();
+    await place.focus();
+    if (undo === 'empty') await place.fill(''); else { await place.press('ArrowDown'); await place.press('Escape'); }
+    await apply.click();
+    if (undo === 'empty') await expect(page).not.toHaveURL(/area=/); else await expect(page).not.toHaveURL(/Tem/);
+    await page.getByRole('button', { name: /^Filters/ }).click();
+  }
+  await place.fill('Tamal');
+  await expect(page.getByRole('option', { name: /^Tamale/ }).first()).toBeVisible();
+  await page.getByRole('option', { name: /^Tamale/ }).first().click();
+  await place.click();
+  await expect(page.getByRole('option', { name: /^All locations/ })).toBeVisible();
+  // Enter on the open list keeps the choice.
+  await place.press('Enter');
+  await expect(place).toHaveValue('Tamale');
+  await place.click();
+  await apply.click();
+  await expect(page).toHaveURL(/area=Tamale/);
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await place.fill('os');
+  await expect(page.getByRole('option', { name: /^Osu/ }).first()).toBeVisible();
+  await place.press('Enter');
+  await expect(place).toHaveValue('Osu');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(page).toHaveURL(/area=Osu/);
+  await expect(page.getByRole('main').getByRole('link', { name: maker.title }).first()).toBeVisible();
+
+  await page.goto('/');
+  await settled(page);
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  const person = page.getByRole('combobox', { name: 'Person or account' });
+  await person.fill(maker.name.slice(0, -2));
+  await expect(page.getByRole('option', { name: maker.name })).toBeVisible();
+  await person.press('Enter');
+  await expect(person).toHaveValue(maker.name);
+  await page.getByRole('button', { name: 'Show feed' }).click();
+  await expect(page.getByRole('article', { name: new RegExp('posted by ' + maker.name) })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Clear ${maker.name} filter` })).toBeVisible();
+});
+
+test('a visitor signs in from Following and comes back to it', async ({ page }) => {
+  await page.goto('/');
+  await settled(page);
+  await page.getByRole('button', { name: 'Following', exact: true }).click();
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'Follow people to see their new work here' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Browse all posts' })).toBeVisible();
+  await main.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('Who is signing in?').fill(unique('Yaa Visitor'));
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('button', { name: 'Following', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/feed=following/);
+  await main.getByRole('button', { name: 'Browse all posts' }).click();
+  await expect(page).not.toHaveURL(/feed=/);
 });

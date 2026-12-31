@@ -196,7 +196,7 @@ export function choiceReason(attributes: ShopOption[], variations: ShopVariation
   if (missing.length) return `Choose a ${joinNames(missing)} to add this to your bag.`;
   const variation = chosenVariation(attributes, variations, choice);
   if (!variation) return "This combination isn’t sold. Choose another option.";
-  if (variation.stock <= 0) return "This combination is out of stock. Choose another option.";
+  if (variation.stock <= 0) return "This combination is sold out. Choose another option.";
   return null;
 }
 

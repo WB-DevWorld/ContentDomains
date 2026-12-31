@@ -1,7 +1,7 @@
-import { MAX_SEARCH_WORDS, exactQuery, isTradeWord, searchWords, wordQuery, wordStyles } from './search-words.js';
+import { MAX_SEARCH_WORDS, exactQuery, isLookWord, isTradeWord, searchWords, wordQuery, wordStyles } from './search-words.js';
 import { SearchPlaces, countryLabel, type SearchArea } from './search-places.js';
 import { lookName, parseAskSettings } from './asks.js';
-import { HAIR_WORDS, closestWord, otherSearches, readSearch, type OfferTerms, type ReadSearch, type SearchNote } from './search-help.js';
+import { HAIR_WORDS, closestWord, isWorkWord, otherSearches, readSearch, type OfferTerms, type ReadSearch, type SearchNote } from './search-help.js';
 import { loadBookingSettings } from '../bookings/booking-settings.js';
 import { deactivatedAmong, deactivationNotice, refuseWhileHeld } from './deactivation.js';
 import { organizationTypeView } from '../auth/organization-types.js';
@@ -354,21 +354,22 @@ export class ContentService {
     const like = key;
     const words = like.split(' ').filter(Boolean);
     const compact = like.replace(/ /g, '');
-    const rows = await this.db.query<PlaceRow & { is_fine: boolean; name_keys: string }>(
-      `SELECT id,name,parent_name,region_name,country_code,is_fine,name_keys FROM places
+    // Among equals, places on Matlao's own list and larger ones come before unknown hamlets (M-223).
+    const rows = await this.db.query<PlaceRow & { is_fine: boolean; name_keys: string; kind: string }>(
+      `SELECT kind,id,name,parent_name,region_name,country_code,is_fine,name_keys FROM places
        WHERE status='approved' AND ($2::text IS NULL OR country_code=$2)
          AND ($1='' OR NOT EXISTS (SELECT 1 FROM unnest($3::text[]) AS w WHERE search_words NOT LIKE '% ' || w || '%')
               OR replace(search_words,' ','') LIKE '%' || $4 || '%')
        ORDER BY CASE WHEN name_keys LIKE '%|' || $1 || '|%' THEN 0
                      WHEN name_keys LIKE '%|' || $1 || '%' THEN 1
                      WHEN replace(name_keys,' ','') LIKE '%' || $4 || '%' THEN 2 ELSE 3 END,
-                lower(name), id
+                (source IS NOT DISTINCT FROM 'matlao-catalogue') DESC, population DESC NULLS LAST, lower(name), id
        LIMIT 60`,
       [like, country, words, compact],
     );
     const items = rows.rows.filter((row) => row.is_fine).slice(0, 30).map(placeDto);
     // A broad place counts only when its own name was typed, not when it is just the parent.
-    const broad = key.length < 2 ? [] : rows.rows.filter((row) => !row.is_fine && row.name_keys.includes('|' + key)).slice(0, 3).map(placeDto);
+    const broad = key.length < 2 ? [] : rows.rows.filter((row) => !row.is_fine && row.name_keys.includes('|' + key)).slice(0, 3).map((row) => ({ ...placeDto(row), kind: row.kind }));
     let suggestions: ReturnType<typeof placeDto>[] = [];
     if (!items.length && key.length >= 4) {
       const candidates = await this.db.query<PlaceRow & { name_keys: string }>(
@@ -2221,6 +2222,16 @@ export class ContentService {
        ORDER BY coalesce(lower(a.handle) = $4 AND coalesce(a.profile_status,'visible')<>'hidden', false) DESC, (a.id = ANY($5::uuid[])) DESC, lower(a.display_name), a.id LIMIT 20`,
       [[...new Set([...names.accounts, ...makers])], viewerAccountId ?? null, domain, exactHandle, names.accounts],
     ) : { rows: [] as { id: string; display_name: string; handle: string | null }[] };
+    // M-223: the words are somebody's name: "Benjamin", "Nasira Hair", a handle. Words for a look, a trade or a
+    // place that is surely meant name nobody by themselves ("Ashale", "braids in osu"), also not as a handle without its @.
+    const placeWords = new Set(meant?.sure ? meant.words : []);
+    const nameWord = words.some((word, index) => !isLookWord(word) && !isTradeWord(word.typed) && !isWorkWord(word.typed) && !placeWords.has(index));
+    const byName = new Set(names.accounts);
+    const wholeName = (person: { display_name: string }) => words.length > 1 && placeKey(person.display_name) === placeKey(q);
+    const called = people.rows.filter((person) => byName.has(person.id) && (handle !== null || nameWord || wholeName(person)));
+    const peopleFirst = called.length > 0;
+    // Who made what was found belongs below the work, not among the people of that name.
+    if (peopleFirst) people.rows = called;
     // Places named among the newest matching posts (M-116: not every match, which read every post).
     const placePosts = check || cursor || (secondTry && !ids.length) ? [] : both ? newestMatches : await this.searchPostIds({ ...match, areaPlaces: null }, null, SEARCH_PLACE_POSTS, limit + 1);
     const places = !placePosts.length ? { rows: [] as { id: string; name: string; parent_name: string | null; country_code: string }[] } : await this.db.query<{ id: string; name: string; parent_name: string | null; country_code: string }>(
@@ -2243,6 +2254,7 @@ export class ContentService {
       // M-132: paid results sit among the organic ones, never first; the page places them.
       sponsoredEvery: sponsored.length ? (await loadAdsSettings(this.db)).settings.listEvery : undefined,
       people: people.rows.map((person) => ({ id: person.id, displayName: person.display_name, ...(person.handle ? { handle: person.handle } : {}) })),
+      peopleFirst,
       places: places.rows.map((place) => ({ id: place.id, name: place.name, parentName: place.parent_name, countryCode: place.country_code.trim() })),
       // Every style in the list filters; any other word finds nothing and says so.
       styleAvailable: !style || (STYLE_CATEGORIES as readonly string[]).includes(style),
