@@ -6,7 +6,7 @@ import { api, errorText } from "./api";
 import type { Page, Post } from "./contracts";
 import { safeMediaUrl } from "./mode";
 import { budgetMinor, formatMinor } from "./promotion-rules";
-import { NOT_A_PROMISE, budgetChoices, isPaused, moneyInput, shortMoney, viewsText } from "./promote-plan";
+import { NOT_A_PROMISE, budgetChoices, isPaused, moneyInput, shortMoney, viewsText, type Placement } from "./promote-plan";
 import { useResource } from "./resource";
 import "./promote.css";
 
@@ -22,6 +22,9 @@ export type Campaign = {
   id: string; status: string; simulated: boolean; post: { id: string; title: string; creator: { id: string; displayName: string } };
   country: string; place: { id: string; name: string } | null; beneficiary: { displayName: string; offeringName: string } | null;
   currency: string; budgetMinor: number; deliveryDays: number; paymentUrl: string | null; endsAt: string | null; canExtend: boolean; unspentMinor: number;
+  /** The prices it was paid at, which a later price change does not touch. */
+  baseImpressionMicros: number; maxMultiple: number;
+  targeting: { interests: string[]; hours: number[]; frequencyCap: number; placements: Placement[] }; canChangeAudience: boolean;
   decisionReason: string | null; createdAt: string; paidFromPlanCredit?: boolean; note?: string | null;
   delivery: { impressions: number; clicks: number; enquiries: number; spentMicros: number; reservedMicros: number };
   settlement: null | { refundMinor: number | null; refundReason: string | null; refundStatus: string; deliveredImpressions: number | null };

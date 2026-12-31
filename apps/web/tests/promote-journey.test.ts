@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { NOT_A_PROMISE, PROGRESS_MS, boughtTogether, budgetChoices, isLive, isPaused, isUnpaid, moneyInput, parseProgress, promoteHref, promoteStep, shortMoney, viewRange, viewsText } from "../src/features/connected/promote-plan.ts";
+import { NOT_A_PROMISE, PROGRESS_MS, boughtTogether, budgetChoices, budgetUsed, daysText, ideaText, isLive, isPaused, isUnpaid, moneyInput, parseProgress, placementsOf, promoteHref, promoteStep, shortMoney, viewRange, viewsSoFar, viewsText, whereItShows, type Idea } from "../src/features/connected/promote-plan.ts";
 
 const POST = "00000000-0000-4000-8000-000000000001", OWNER = "00000000-0000-4000-8000-0000000000aa", NOW = 1_800_000_000_000;
 const choices = { postId: POST, country: "GH", place: null, budget: "15", countFor: null, interests: [], dayparts: [], placements: ["search", "feed"], weekly: 7 };
@@ -39,6 +39,37 @@ test("the same range, from the prices alone, stands at the budget and the paymen
   for (const file of ["promote-shared.tsx", "PromoteFlow.tsx", "PromoteSeveral.tsx"]) assert.match(read(file), /className="prm-note">\{NOT_A_PROMISE\}/, file);
   // No number worked out from visits comes back beside it.
   for (const file of ["promote-shared.tsx", "PromoteFlow.tsx", "PromoteSeveral.tsx", "promote-plan.ts"]) assert.doesNotMatch(read(file), /forecastImpressions|ReachSummary|visitorsPerDay|Likely in/, file);
+});
+
+test("a running promotion reads its real counts beside the range it bought (M-226)", () => {
+  assert.equal(viewsSoFar(21, true, viewsText(7500, 25_000, 6)), "21 views so far. Your budget can buy about 500 to 3,000 views.");
+  assert.equal(viewsSoFar(1, false, "about 600 views"), "1 view in all. Your budget could buy about 600 views.");
+  // Something spent never reads as nothing, and something left never reads as all of it.
+  assert.deepEqual(budgetUsed(0, 7500), { percent: 0, text: "0%" });
+  assert.deepEqual(budgetUsed(25_000, 7500), { percent: 1, text: "less than 1%" });
+  assert.deepEqual(budgetUsed(74_900_000, 7500), { percent: 99, text: "99%" });
+  assert.deepEqual(budgetUsed(75_000_000, 7500), { percent: 100, text: "100%" });
+});
+
+test("where a promotion shows is said for phones and laptops, and one area is only in Explore (M-226)", () => {
+  assert.deepEqual(placementsOf(["feed"], true, true), ["search", "feed"]);
+  assert.deepEqual(placementsOf(["people"], false, false), ["search"], "People lists are for the creator’s own posts");
+  assert.deepEqual(placementsOf(["feed"], true, false), ["feed"]);
+  const [phone, laptop] = whereItShows(["search", "feed"], null);
+  assert.equal(phone, "On a phone: in Explore when people search or filter and in the Feed after several other posts.");
+  assert.match(laptop!, /^On a laptop: .* and beside the Feed\.$/);
+  assert.deepEqual(whereItShows(["search"], null), ["On phones and laptops: in Explore when people search or filter."]);
+  assert.match(whereItShows(["search", "feed"], "Osu").join(" "), /posts from Osu\. .*doesn’t show in the Feed/);
+  assert.match(whereItShows(["feed"], "Osu")[0]!, /can’t show yet/);
+  const audience = { country: "GH", placeId: null, interests: [], hours: [], frequencyCap: 7, placements: [] };
+  const say = (idea: Partial<Idea>) => ideaText({ kind: "country", name: null, audience, ...idea });
+  assert.equal(say({ name: "Ghana" }), "Show it in all of Ghana");
+  assert.equal(say({ kind: "place", name: "Madina" }), "Show it in Madina instead");
+  assert.equal(say({ kind: "placements", added: ["feed", "people"] }), "Also show it in the Feed and People lists");
+});
+
+test("booked days read as dates, with gaps kept", () => {
+  assert.equal(daysText(["2027-01-01", "2027-01-02", "2027-01-03", "2027-01-08"]), "Fri 1 Jan 2027 to Sun 3 Jan 2027, Fri 8 Jan 2027");
 });
 
 test("a pause closes every way to pay, and the wallet message does not (M-142)", () => {

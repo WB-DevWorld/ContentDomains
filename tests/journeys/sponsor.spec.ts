@@ -46,3 +46,26 @@ test('a business books a page at the price it saw, and pays once when the answer
   expect(repeated).toBeLessThan(300);
   expect(await spent(maker.name)).toEqual({ times: 1, minor: price });
 });
+
+// Issue 41 of the staff test: an empty name uses the account's, and a day that is already taken is named beside the price.
+test('a business sees which days it books, which are taken, and the name that shows', async ({ maker, open }) => {
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const words = (iso: string) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z')).replace(',', '');
+  const taken = day(42);
+  await db.query(`INSERT INTO ad_sponsorships(id,spot_key,payer_account_id,payer_identity_id,sponsor_name,country,days,mode,share_percent,pricing,rate_micros,forecast_views,price_minor,currency,status)
+    SELECT gen_random_uuid(),'category:wigs',$1,(SELECT id FROM identities WHERE account_id=$1),'Somebody else','GH',ARRAY[$2::date],'exclusive',100,'guaranteed',37500,100,1500,'GHS','active'`, [maker.accountId, taken]);
+  const page = await open(maker.name, '/promote/sponsor/');
+  await expect(page.getByRole('link', { name: 'Why sponsorship doesn’t change rankings' })).toBeVisible();
+  await expect(page.getByLabel('Name to show')).toHaveAccessibleName(/Leave empty to use your account name\./);
+  await page.getByLabel('Which page?').selectOption('category:wigs');
+  await page.getByLabel('First day').fill(day(41));
+  await page.getByLabel('Last day').fill(day(43));
+  await page.getByRole('button', { name: 'See the price' }).click();
+  await expect(page.getByText(`${words(day(41))} to ${words(day(43))}`)).toBeVisible();
+  await expect(page.locator('dd').filter({ hasText: maker.name })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'One of these days can’t be booked' })).toContainText(`${words(taken)}: an exclusive sponsor already has it`);
+  await expect(page.getByRole('button', { name: /^Book and pay/ })).toHaveCount(0);
+  await page.getByLabel('Last day').fill(day(41));
+  await page.getByRole('button', { name: 'See the price' }).click();
+  await expect(page.getByRole('button', { name: /^Book and pay/ })).toBeVisible();
+});

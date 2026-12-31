@@ -655,3 +655,96 @@ test('several at once by card or mobile money: one prepaid order, campaigns wait
   assert.ok((await sql.query<{ status: string }>("SELECT status FROM promotion_campaigns WHERE bundle_id=$1", [cancel.bundleId])).rows.every((row) => row.status === 'cancelled'));
   await setSettings({ basePriceApproved: false });
 });
+
+test('"Change who sees it": nothing is charged, the views stay, and only the payer may do it (M-226)', async () => {
+  await setSettings({ requireMeasuredAudience: false });
+  const post = await publishedPost(creator, 'Fulani braids with beads #braids');
+  // Explore is the only page that knows the area somebody looks at, so an area without it could never show.
+  await assert.rejects(promo.create(payer, { postId: post, country: 'GH', budget: '15', placeId: osu, placements: ['feed'] }), /shows in Explore results/);
+  const running: any = await activeCampaign(payer, { postId: post, placeId: osu });
+  const id = running.id;
+  const sees = async (who: typeof viewer, extra = {}) => (await search(who, 'fulani beads', extra)).sponsored.map((slot: any) => slot.token) as string[];
+  assert.equal((await sees(viewer)).length, 0, 'an area promotion is not in the results of the whole country');
+  const [token] = await sees(viewer, { area: 'Osu' });
+  assert.deepEqual(await promo.recordImpression(as(viewer), { token, visible: true }), { counted: true });
+  const mine: any = await promo.campaign(payer, id);
+  assert.deepEqual([mine.canChangeAudience, mine.place.id, mine.delivery.impressions], [true, osu, 1]);
+  const wallet = await walletLeft(payer);
+  const everyone = { country: 'GH', placeId: null, interests: [], hours: [], frequencyCap: 3, placements: ['search', 'feed'] };
+  const changed: any = await promo.changeAudience(payer, id, everyone);
+  assert.deepEqual([changed.place, changed.targeting], [null, { interests: [], hours: [], frequencyCap: 3, placements: ['search', 'feed'] }]);
+  for (const key of ['status', 'budgetMinor', 'baseImpressionMicros', 'maxMultiple', 'endsAt', 'startsAt', 'delivery', 'unspentMinor'] as const) assert.deepEqual(changed[key], mine[key], key);
+  assert.equal(await walletLeft(payer), wallet);
+  assert.equal((await sees(viewer2)).length, 1, 'and now everyone in the country can see it');
+  const logged = () => sql.query<{ n: number }>("SELECT count(*)::int AS n FROM audit_events WHERE action='promotion.audience_changed' AND resource_id=$1", [id]);
+  assert.equal((await logged()).rows[0].n, 1);
+  await promo.changeAudience(payer, id, everyone);
+  assert.equal((await logged()).rows[0].n, 1, 'the same audience again changes nothing');
+
+  await assert.rejects(promo.changeAudience(other, id, everyone), /not found/i);
+  await assert.rejects(promo.changeAudience(payer, id, { ...everyone, placements: ['people'] }), /only your own posts/);
+  await assert.rejects(promo.changeAudience(payer, id, { ...everyone, placeId: osu, placements: ['feed'] }), /shows in Explore results/);
+  await assert.rejects(promo.changeAudience(payer, id, { ...everyone, placeId: randomUUID() }), /Choose a town or area/);
+
+  // The check on quiet places holds here too, but never stops a wider audience in the same country.
+  await sql.query('DELETE FROM promotion_audience');
+  await setSettings({ requireMeasuredAudience: true, minimumWeeklyViewers: 20 });
+  await assert.rejects(promo.changeAudience(payer, id, { ...everyone, placeId: osu }), /Too few people explored Osu/);
+  assert.equal(((await promo.campaign(payer, id)) as any).place, null);
+  await sql.query('UPDATE promotion_campaigns SET place_id=$2 WHERE id=$1', [id, osu]);
+  assert.equal(((await promo.changeAudience(payer, id, everyone)) as any).place, null);
+  await setSettings({ requireMeasuredAudience: false });
+
+  const draft: any = await promo.create(payer, { postId: post, country: 'GH', budget: '15' });
+  assert.equal(draft.canChangeAudience, false);
+  await assert.rejects(promo.changeAudience(payer, draft.id, everyone), /running, or has budget left/);
+  await promo.cancel(payer, draft.id);
+});
+
+test('ways to reach more people are named only for slow promotions, and only when the counts show more (M-226)', async () => {
+  await sql.query('DELETE FROM ad_traffic'); await sql.query('DELETE FROM promotion_audience');
+  await setSettings({ minimumWeeklyViewers: 5 });
+  const ideasFor = async (id: string) => ((await promo.audienceIdeas(payer)) as any).campaigns.find((c: any) => c.campaignId === id);
+  const kinds = async (id: string) => (await ideasFor(id))?.ideas.map((idea: any) => idea.kind);
+  await sql.query("UPDATE promotion_campaigns SET status='cancelled' WHERE payer_account_id=$1", [payer.accountId]);
+  const post = await publishedPost(creator, 'Goddess braids for a naming day #braids');
+  const { id }: any = await activeCampaign(payer, { postId: post, placeId: osu, hours: [8] });
+  assert.equal(await ideasFor(id), undefined, 'nothing is said in the first day');
+  clock += 2 * DAY;
+  assert.deepEqual(await kinds(id), [], 'slow, but nobody was counted anywhere, so no change is promised');
+
+  const madina = randomUUID();
+  await sql.query("INSERT INTO places(id,name,parent_name,country_code,kind,is_fine,status,source) VALUES($1,'Madina','Accra','GH','neighbourhood',true,'approved','test-fixture')", [madina]);
+  const day = (back: number) => new Date(clock - back * DAY).toISOString().slice(0, 10);
+  const looked = (surface: string, area: string, hour: number, people: number, scope = 'filtered') => sql.query(`INSERT INTO ad_traffic(day,hour,surface,scope,country,area,viewer_key,signed_in,views)
+    SELECT $1,$2,$3,CASE $3::text WHEN 'explore' THEN $6 ELSE '' END,'GH',$4,'g:'||gen_random_uuid(),false,1 FROM generate_series(1,$5::int)`, [day(1), hour, surface, area, people, scope]);
+  await looked('explore', 'osu', 8, 2);
+  assert.deepEqual(await kinds(id), [], 'the same two people everywhere: no change reaches more');
+  await looked('explore', '', 8, 50, '');
+  await looked('explore', 'osu', 20, 3);
+  assert.deepEqual(await kinds(id), [], 'openings that show nothing paid don’t count, and three people more are chance');
+  await looked('explore', 'osu', 20, 4);
+  await looked('explore', 'madina', 8, 9);
+  await sql.query("INSERT INTO promotion_audience(day,country,area,viewer_key) SELECT $1,'GH','madina','g:'||gen_random_uuid() FROM generate_series(1,9)", [day(1)]);
+  const found = await ideasFor(id);
+  assert.deepEqual(found.ideas.map((idea: any) => [idea.kind, idea.name]), [['country', 'Ghana'], ['place', 'Madina'], ['hours', null]]);
+  // Each answer is a whole audience that can be sent back as it is.
+  const moved: any = await promo.changeAudience(payer, id, found.ideas[1].audience);
+  assert.deepEqual([moved.place.name, moved.targeting.hours], ['Madina', [8]]);
+  await promo.changeAudience(payer, id, { country: 'GH', placeId: null, interests: ['Braids'], hours: [], frequencyCap: 7, placements: ['search'] });
+  await looked('feed', '', 12, 30);
+  const wider = (await ideasFor(id)).ideas;
+  assert.deepEqual(wider.map((idea: any) => idea.kind), ['interests'], 'signed-out visitors match no interest, wherever it shows');
+  await promo.changeAudience(payer, id, wider[0].audience);
+  const last = (await ideasFor(id)).ideas;
+  assert.deepEqual(last.map((idea: any) => [idea.kind, idea.added]), [['placements', ['feed']]], 'People lists are only for a creator’s own post');
+  // Interests and Explore each hide the people the other would let in: together they are named, as one change.
+  await sql.query("DELETE FROM ad_traffic WHERE surface='explore'");
+  await promo.changeAudience(payer, id, { country: 'GH', placeId: null, interests: ['Braids'], hours: [], frequencyCap: 7, placements: ['search'] });
+  const widest = (await ideasFor(id)).ideas;
+  assert.deepEqual(widest.map((idea: any) => [idea.kind, idea.name, idea.audience.placements, idea.audience.interests]), [['widest', 'Ghana', ['search', 'feed'], []]]);
+  // One area, Explore only, nothing else narrowed: the whole country in Explore helps nobody, with the Feed it does.
+  await promo.changeAudience(payer, id, { country: 'GH', placeId: osu, interests: [], hours: [], frequencyCap: 7, placements: ['search'] });
+  assert.deepEqual((await ideasFor(id)).ideas.map((idea: any) => idea.kind), ['widest']);
+  assert.equal(((await promo.audienceIdeas(other)) as any).campaigns.length, 0);
+});

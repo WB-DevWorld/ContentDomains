@@ -40,6 +40,68 @@ export const NOT_A_PROMISE = "This is what your budget can buy, not a promise. I
 /** Only this answer closes every way to pay. The others just name the way that is open (M-142). */
 export const isPaused = (checkoutReason: string | null) => /promotions are paused/i.test(checkoutReason ?? "");
 
+/** During and after a run: what was counted, beside what the budget buys at the prices it was paid at (M-226). */
+export function viewsSoFar(views: number, running: boolean, range: string): string {
+  return `${count(views)} ${views === 1 ? "view" : "views"} ${running ? "so far" : "in all"}. Your budget ${running ? "can" : "could"} buy ${range}.`;
+}
+/** The part of the budget used, for the bar and in words: something spent never reads as 0%, nor something left as 100%. */
+export function budgetUsed(spentMicros: number, budgetMinorUnits: number): { percent: number; text: string } {
+  const exact = budgetMinorUnits > 0 ? spentMicros / (budgetMinorUnits * MICROS_PER_MINOR) * 100 : 0;
+  if (exact > 0 && exact < 1) return { percent: 1, text: "less than 1%" };
+  const percent = exact >= 100 ? 100 : Math.min(99, Math.round(exact));
+  return { percent, text: `${percent}%` };
+}
+
+// ---------- Who sees it, and where ----------
+
+export type Placement = "search" | "feed" | "people";
+export const PLACEMENTS: [Placement, string][] = [["search", "Explore results"], ["feed", "Feed"], ["people", "People lists"]];
+/** The whole audience of a promotion, as the server reads it. */
+export type AudienceRequest = { country: string; placeId: string | null; interests: string[]; hours: number[]; frequencyCap: number; placements: Placement[] };
+/** Where the choices can really show. Only Explore knows which area somebody looks at, so one area always includes it. */
+export function placementsOf(chosen: string[], own: boolean, oneArea: boolean): Placement[] {
+  const kept = PLACEMENTS.map(([key]) => key).filter(key => chosen.includes(key) && (key !== "people" || own));
+  return !kept.length || oneArea && !kept.includes("search") ? ["search", ...kept] : kept;
+}
+/** Where a promotion shows on a phone and on a laptop, in the words of the pages themselves. */
+export function whereItShows(placements: string[], place: string | null): string[] {
+  if (place && !placements.includes("search")) return [`It can’t show yet: a promotion for one area shows only in Explore, and Explore isn’t chosen. Open “Change who sees it” and save to add it.`];
+  if (place) return [`On phones and laptops: in Explore, when people look at posts from ${place}. A promotion for one area doesn’t show in the Feed.`];
+  const explore = placements.includes("search"), feed = placements.includes("feed"), people = placements.includes("people");
+  const list = (parts: string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "";
+  const both = [...(explore ? ["in Explore when people search or filter"] : []), ...(people ? ["in people lists"] : [])];
+  if (!feed) return [`On phones and laptops: ${list(both)}.`];
+  return [
+    `On a phone: ${list([...both, "in the Feed after several other posts"])}.`,
+    `On a laptop: ${list([...both, "in the Feed after several other posts", "beside the Feed"])}.`,
+    "If your post is already in someone’s Feed, it isn’t repeated between their posts as Sponsored.",
+  ];
+}
+/** A wider or different audience that Matlao's own counts say would reach more people. */
+export type Idea = { kind: "country" | "place" | "interests" | "hours" | "placements" | "widest"; name: string | null; added?: Placement[]; audience: AudienceRequest };
+export function ideaText(idea: Idea): string {
+  if (idea.kind === "country") return `Show it in all of ${idea.name}`;
+  if (idea.kind === "place") return `Show it in ${idea.name} instead`;
+  if (idea.kind === "widest") return `Show it to everyone in ${idea.name}, all day, everywhere it can show`;
+  if (idea.kind === "interests") return "Show it to people with any interest";
+  if (idea.kind === "hours") return "Show it all day";
+  return `Also show it in ${PLACEMENTS.filter(([key]) => idea.added?.includes(key)).map(([key, label]) => key === "feed" ? "the Feed" : label).join(" and ")}`;
+}
+
+// ---------- Booked days ----------
+
+/** 2027-01-02 as "Sat 2 Jan 2027". */
+export const dayText = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(iso + "T00:00:00Z")).replace(",", "");
+/** Booked days as runs: "Fri 1 Jan 2027 to Sun 3 Jan 2027, Fri 8 Jan 2027". */
+export function daysText(days: string[]): string {
+  const runs: [string, string][] = [];
+  for (const day of [...days].sort()) {
+    const last = runs.at(-1);
+    if (last && Date.parse(day) - Date.parse(last[1]) === 86_400_000) last[1] = day; else runs.push([day, day]);
+  }
+  return runs.map(([from, to]) => from === to ? dayText(from) : `${dayText(from)} to ${dayText(to)}`).join(", ");
+}
+
 /** What a member reads for each stage of a promotion. */
 export const STATUS_WORD: Record<string, string> = {
   draft: "Not paid yet", awaiting_payment: "Waiting for payment", in_review: "Being checked", active: "Running", ended: "Finished", settled: "Finished",

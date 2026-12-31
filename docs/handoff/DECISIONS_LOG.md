@@ -3233,3 +3233,18 @@ The agent chose, and the owner may change:
 - **Not proven:** the real AccessLobby. Everything ran against stand-ins that follow Keycloak's documented answers.
 
 **Notifications are offered after a first enquiry or order** (31 December 2026, same plan; issue 42, no migration). The offer comes once for each person on a device, never on arrival, and not when notifications are on, blocked, switched off by staff, or when the member does not want enquiry notices. A device counts as on only while Matlao still sends to it for this account, so the next person on a shared phone gets their own offer; somebody acting for an organisation is not offered to take a device from their own account. The browser is asked only after a press. That it was shown is kept on the device, not on the server (agent's choice).
+
+### M-226 addendum · 31 December 2026 · Sponsoring a page
+
+Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsorship doesn't change rankings, that an empty name uses the account's name, the booked days as dates beside the price, and every day that is already taken. Prices and rules did not change.
+
+### M-226 addendum · 31 December 2026 · Real counts during and after a run, and "Change who sees it"
+
+(issue 26 of the staff test; same approval, 09:34 UTC; the owner asked for real counts and for suggestions of another or wider audience at 09:23).
+
+- **Real counts only**, beside the range the budget bought. Something spent reads "less than 1%", never 0%.
+- **Where it shows is said** for phones and laptops. Found: a phone shows a promoted post in the Feed only after every sixth post, so staff with a short Feed saw none; and an area promotion shows only in Explore, because no other page knows an area. A promotion for one area without Explore is now refused, as it could never show.
+- **"Change who sees it" is free.** The post, prices, dates, counts and charges stay, so staff do not review it again. Chosen instead of cancelling and buying again, which would need a refund and a second review. The refusal for places almost nobody explores applies to a new place, never to widening to the same country.
+- **A change is suggested only when Matlao's counts show clearly more visits for it** (at least five and a quarter more) than for the audience chosen now, and no number is promised. Explore openings without a search or filter are recorded apart, because they show nothing paid. When nothing would help, the page says so.
+- **Unused money** stays on the promotion as before (M-099).
+- No migration. Not decided here: whether services show in Explore promotions, and whether bookings count as results.

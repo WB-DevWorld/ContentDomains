@@ -5,13 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, errorText } from "./api";
 import { BillingNameField, useBillingName } from "./BillingName";
 import type { Post } from "./contracts";
-import { NOT_A_PROMISE, PROMOTE_STEPS, clearProgress, isPaused, isUnpaid, promoteHref, promoteStep, readProgress, saveProgress, shortMoney, viewsText, type PromoteChoices, type PromoteProgress } from "./promote-plan";
-import { AddMoney, BackLink, BudgetChoice, PayRules, PayingNotice, PlaceSearch, PostPicture, budgetReady, creditEnds, pictureOf, type Campaign, type Mine, type PostOptions, type WalletBrief } from "./promote-shared";
+import { NOT_A_PROMISE, PLACEMENTS, PROMOTE_STEPS, clearProgress, isPaused, isUnpaid, placementsOf, promoteHref, promoteStep, readProgress, saveProgress, shortMoney, viewsText, type PromoteChoices, type PromoteProgress } from "./promote-plan";
+import { AddMoney, BackLink, BudgetChoice, PayRules, PayingNotice, PostPicture, budgetReady, creditEnds, pictureOf, type Campaign, type Mine, type PostOptions, type WalletBrief } from "./promote-shared";
 import { formatMinor } from "./promotion-rules";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { Loading } from "./Shell";
-import { TargetingFields, hoursOf } from "./SponsorSpots";
+import { WhoStep } from "./PromoteWho";
+import { hoursOf } from "./SponsorSpots";
 import { viewerScope } from "./social-scope";
 
 // The three steps of promoting one post (M-148). Each asks one question; everything a member
@@ -19,7 +20,6 @@ import { viewerScope } from "./social-scope";
 type Quote = { baseImpressionMicros: number; maxMultiple: number; audience: { problem: string | null }; checkout: { reason: string | null; simulated: boolean } };
 type PayWith = "credit" | "wallet" | "card";
 const STEP_NAME = { who: "Audience", budget: "Budget", pay: "Pay" } as const;
-const PLACEMENTS = [["search", "Explore results"], ["feed", "Feed"], ["people", "People lists"]] as const;
 const fresh = (postId: string, mine: Mine): PromoteChoices => ({
   postId, country: mine.terms.countries.GH ? "GH" : Object.keys(mine.terms.countries)[0] ?? "GH", place: null, budget: String(mine.terms.minimumBudgetMinor / 100),
   countFor: null, interests: [], dayparts: [], placements: ["search", "feed"], weekly: 7,
@@ -58,10 +58,9 @@ export default function PromoteFlow({ postId, mine, reloadMine, options, wallet,
   const beneficiary = choices.countFor ?? options.data?.defaultBeneficiary ?? "";
   const maxMultiple = beneficiary ? terms.enquiryMultiplier : terms.clickMultiplier;
   const minor = budgetReady(terms, choices.budget);
-  const placements = choices.placements.filter(item => item !== "people" || own);
   const request = {
     postId, country: choices.country, placeId: choices.place?.id ?? null, budget: choices.budget.trim(), beneficiaryOfferingId: beneficiary || null,
-    placements: placements.length ? placements : ["search"], interests: choices.interests, hours: hoursOf(choices.dayparts), frequencyCap: choices.weekly,
+    placements: placementsOf(choices.placements, own, Boolean(choices.place)), interests: choices.interests, hours: hoursOf(choices.dayparts), frequencyCap: choices.weekly,
   };
   // Names the exact choices an unpaid promotion was made for. The service that counts by default
   // follows from the services on the post, so those stand in for it.
@@ -71,7 +70,7 @@ export default function PromoteFlow({ postId, mine, reloadMine, options, wallet,
   const extras: [string, string][] = [
     ...(choices.interests.length ? [["Only people into", choices.interests.join(", ")] as [string, string]] : []),
     ...(choices.dayparts.length ? [["Time of day", choices.dayparts.join(", ")] as [string, string]] : []),
-    ...([...request.placements].sort().join() !== "feed,search" ? [["Shows in", PLACEMENTS.filter(([key]) => request.placements.includes(key)).map(([, label]) => label).join(", ")] as [string, string]] : []),
+    ...(choices.place ? [["Shows in", "Explore results"] as [string, string]] : [...request.placements].sort().join() !== "feed,search" ? [["Shows in", PLACEMENTS.filter(([key]) => request.placements.includes(key)).map(([, label]) => label).join(", ")] as [string, string]] : []),
     ...(choices.weekly !== 7 ? [["Each person sees it", `On ${choices.weekly} ${choices.weekly === 1 ? "day" : "days"} a week at most`] as [string, string]] : []),
     ...(counted ? [["Counts enquiries about", counted.offeringName] as [string, string]] : []),
   ];
@@ -96,7 +95,7 @@ export default function PromoteFlow({ postId, mine, reloadMine, options, wallet,
         <h1 ref={heading} tabIndex={-1}>{step === "who" ? "Who should see it?" : step === "budget" ? "How much do you want to spend?" : "Check and pay"}</h1>
         {options.error && <p className="ct-error-text" role="alert">{options.error} <button type="button" className="ct-text-button" onClick={options.reload}>Try again</button></p>}
         {step === "who" && <form onSubmit={event => { event.preventDefault(); go("budget"); }}>
-          <WhoStep choices={choices} change={change} mine={mine} own={own} options={options.data} beneficiary={beneficiary} />
+          <WhoStep choices={choices} change={change} mine={mine} own={own} options={options.data} beneficiary={beneficiary} submit="Next" />
         </form>}
         {step === "budget" && !(options.error && !options.data) && <form onSubmit={event => { event.preventDefault(); if (minor !== null) go("pay"); }}>
           <BudgetChoice terms={terms} value={choices.budget} onChange={budget => change({ budget })} maxMultiple={options.data ? maxMultiple : null} legend="Budget" />
@@ -114,36 +113,6 @@ export default function PromoteFlow({ postId, mine, reloadMine, options, wallet,
       </aside>
     </div>
   </div>;
-}
-
-function WhoStep({ choices, change, mine, own, options, beneficiary }: { choices: PromoteChoices; change: (next: Partial<PromoteChoices>) => void; mine: Mine; own: boolean; options: PostOptions | null; beneficiary: string }) {
-  const [area, setArea] = useState(Boolean(choices.place));
-  // Picking or changing the area replaces the control just used, so the focus follows it.
-  const [moved, setMoved] = useState(false);
-  const { countries } = mine.terms;
-  const countryName = countries[choices.country] ?? choices.country;
-  const changed = [choices.interests.length > 0, choices.dayparts.length > 0, choices.weekly !== 7, choices.countFor !== null, [...choices.placements].sort().join() !== "feed,search"].filter(Boolean).length;
-  return <>
-    <fieldset className="prm-options"><legend className="sf-sr">Audience</legend>
-      <label className="prm-option"><input type="radio" name="prm-who" checked={!area} onChange={() => { setArea(false); change({ place: null }); }} /><span><strong>Everyone in {countryName}</strong><small>Reaches the most people</small></span></label>
-      <label className="prm-option"><input type="radio" name="prm-who" checked={area} onChange={() => setArea(true)} /><span><strong>One town or area</strong><small>Only people looking at posts from there</small></span></label>
-    </fieldset>
-    {area && (choices.place ? <p className="prm-chosen"><span><strong>{choices.place.name}</strong></span><button type="button" className="ct-text-button" autoFocus={moved} onClick={() => { setMoved(true); change({ place: null }); }}>Change<span className="sf-sr"> area</span></button></p>
-      : <PlaceSearch country={choices.country} countryName={countryName} focus={moved} onPick={place => { setMoved(true); change({ place }); }} />)}
-    <details className="prm-details"><summary>More options{changed ? ` (${changed} changed)` : ""}</summary>
-      {Object.keys(countries).length > 1 && <label className="ct-field">Country<select value={choices.country} onChange={event => change({ country: event.target.value, place: null })}>{Object.entries(countries).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>}
-      <TargetingFields value={{ interests: choices.interests, dayparts: choices.dayparts }} onChange={next => change(next)} />
-      <fieldset className="ct-field pr-chips"><legend>Where it shows</legend>
-        <div>{PLACEMENTS.filter(([key]) => key !== "people" || own).map(([key, label]) => <label key={key} className="pr-chip"><input type="checkbox" checked={choices.placements.includes(key)} disabled={choices.placements.length === 1 && choices.placements[0] === key}
-          onChange={() => change({ placements: choices.placements.includes(key) ? choices.placements.filter(item => item !== key) : [...choices.placements, key] })} /> {label}</label>)}</div>
-      </fieldset>
-      <label className="ct-field">Show it to the same person<select value={choices.weekly} onChange={event => change({ weekly: Number(event.target.value) })}>{[7, 6, 5, 4, 3, 2, 1].map(n => <option key={n} value={n}>{n === 7 ? "Once a day at most" : `On ${n} ${n === 1 ? "day" : "days"} a week at most`}</option>)}</select></label>
-      {Boolean(options?.beneficiaries.length) && <label className="ct-field">Count enquiries about<select value={beneficiary} onChange={event => change({ countFor: event.target.value })}>
-        <option value="">Nothing</option>{options!.beneficiaries.map(b => <option key={b.offeringId} value={b.offeringId}>{b.offeringName} · {b.displayName}</option>)}</select>
-        <small className="ap-hint">An enquiry about it counts as a result, and costs more than a view.</small></label>}
-    </details>
-    <button type="submit" className="ct-button prm-main" disabled={area && !choices.place}>Next</button>
-  </>;
 }
 
 function PayStep({ mine, reloadMine, wallet, request, draftKey, minor, audience, extras, title, progress, setProgress, go, wholeCountry, countryName }: {

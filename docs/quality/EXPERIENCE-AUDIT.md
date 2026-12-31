@@ -303,6 +303,10 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-302 | Shop front | Wording | The shop called itself a styling shelf while it sells mostly other goods, showed "Shop › Shop", and could open with products that have no photo. | S3 | Fixed in source 31 Dec (M-224). Missing photos and categories are filled in the shop's product system. |
 | EA-303 | Shop front | Trust | A product that sold out vanished from the shelf, so a member could neither find it again nor ask to be told. | S2 | Fixed in source 31 Dec (M-224). |
 | EA-304 | Shop front | Dead end | A country without a shop looked like any other in the list and led to an empty page. | S3 | Fixed in source 31 Dec (M-224). Why one tester started on Nigeria is not known. |
+| EA-316 | Your promotions | Trust | A promotion with views read “0% used” and never said what its views meant beside what was bought. | S2 | Fixed in source 31 Dec (M-226): real views beside the bought range, and “less than 1%”. |
+| EA-317 | Your promotions | Clarity | Nobody was told where a promoted post shows; on a phone with a short Feed it shows only in Explore, so staff thought it was not running. | S2 | Fixed in source 31 Dec: said on the card and in How promoting works, for phones and laptops. |
+| EA-318 | Your promotions | Control | A slow promotion could not be changed: the only way to another audience was to pay again. | S2 | Fixed in source 31 Dec: “Change who sees it” at no cost, and one-press changes that Matlao’s counts support. |
+| EA-319 | Sponsor a page | Clarity | The rankings link read only “Why”, nothing said what an empty name does, and booked and taken days were codes like 2027-01-02, one taken day at a time. | S3 | Fixed in source 31 Dec: full link text, a hint, dates beside the price and every taken day named. |
 
 ## Design decisions recorded here
 

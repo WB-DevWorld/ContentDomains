@@ -376,6 +376,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/promotion-events/impression` | Anyone; knows a signed-in viewer | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
 | POST | `/api/promotions` | Signed in, allowed to change | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
 | GET | `/api/promotions/:id` | Signed in | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
+| PUT | `/api/promotions/:id/audience` | Signed in, allowed to change | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
 | POST | `/api/promotions/:id/cancel` | Signed in, allowed to change | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
 | POST | `/api/promotions/:id/checkout` | Signed in, allowed to change | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
 | POST | `/api/promotions/:id/credit` | Signed in, allowed to change | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
@@ -386,6 +387,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/promotions/bundle/checkout` | Signed in, allowed to change | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
 | POST | `/api/promotions/bundle/quote` | Signed in | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
 | POST | `/api/promotions/bundle/wallet` | Signed in, allowed to change | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
+| GET | `/api/promotions/ideas` | Signed in | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
 | GET | `/api/promotions/me` | Signed in | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
 | PUT | `/api/promotions/permission` | Signed in, allowed to change | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
 | GET | `/api/promotions/posts/:postId` | Signed in | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
