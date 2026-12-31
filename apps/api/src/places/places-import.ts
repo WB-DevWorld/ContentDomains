@@ -536,8 +536,8 @@ export async function activateRun(client: SqlClient, runId: string, by: string) 
     const portion = [runId, start, start + 5000];
     await client.query(
       `INSERT INTO place_sources(source,source_id,place_id,source_version)
-       SELECT DISTINCT ON (x.source, x."sourceId") x.source, x."sourceId", c.place_id, x.version
-       FROM place_import_changes c, jsonb_to_recordset(coalesce(c.data->'mappings','[]'::jsonb)) AS x(source text, "sourceId" text, version text)
+       SELECT DISTINCT ON (x.source, x."sourceId") x.source, x."sourceId", CASE WHEN p.status='merged' THEN coalesce(p.replaced_by_id, p.id) ELSE p.id END, x.version
+       FROM place_import_changes c JOIN places p ON p.id=c.place_id, jsonb_to_recordset(coalesce(c.data->'mappings','[]'::jsonb)) AS x(source text, "sourceId" text, version text)
        WHERE c.run_id=$1 AND c.position>=$2 AND c.position<$3
        ORDER BY x.source, x."sourceId", c.position DESC
        ON CONFLICT (source,source_id) DO UPDATE SET place_id=excluded.place_id,source_version=excluded.source_version,updated_at=now()`, portion);
@@ -573,6 +573,7 @@ async function applyFields(client: SqlClient, placeId: string, data: Record<stri
     sets.push(`${column}=$${values.length}${column === 'aliases' ? '::text[]' : ''}`);
   }
   if (!sets.length) return;
-  // Staff corrections made after staging win over the import.
-  await client.query(`UPDATE places SET ${sets.join(',')},updated_at=now() WHERE id=$1 AND NOT staff_locked`, values);
+  // Staff corrections made after staging win over the import, and a place merged since then stays merged,
+  // also when an earlier import is rolled back (M-223).
+  await client.query(`UPDATE places SET ${sets.join(',')},updated_at=now() WHERE id=$1 AND NOT staff_locked AND status<>'merged'`, values);
 }

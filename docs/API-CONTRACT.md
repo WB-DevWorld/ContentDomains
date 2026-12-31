@@ -360,7 +360,7 @@ is tried again, at most seven times: with near spellings, with fewer words, then
 without the home visit. `note: { corrected?, leftOut? }` says what was searched instead. A place Matlao
 knows and the only look or trade named are never left out, and neither is a filter that was chosen.
 When a second try finds something the answer has `note` and no `nothingNear`; when none does, `nothingNear` and no `note`.
-area matches a place name or its parent exactly. Blocked accounts, unpublished
+area matches a place name, one of its other spellings (M-223) or its parent exactly; an old spelling or a merged place gives the results of the one that stays. Blocked accounts, unpublished
 posts and posts that are still processing, failed or removed are left out.
 Continuation uses the published time and post id. The first page also returns
 places that have a matching published post, and people only when text was
