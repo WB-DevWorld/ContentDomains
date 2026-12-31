@@ -230,7 +230,7 @@ function SetupStart({ view, state, onAsk }: { view: Seller; state: SetupState; o
   const { payout } = view;
   const withFee = view.services.filter(s => s.bookingEnabled && s.price).length;
   const [title, text] = state.kind === "on" ? ["Taking bookings: On", `Clients can book ${state.services === 1 ? "1 service" : `${state.services} services`}.${state.noTimes ? " Nothing is free in the coming days." : ""}`]
-    : state.kind === "steps" ? [state.left === 1 ? "1 step left" : `${state.left} steps left`, view.schedule.allowed && !steps.hours ? "Clients can book you once you get paid and a service has a booking fee. Opening hours show them your free times." : "Clients can book you once this is done."]
+    : state.kind === "steps" ? [state.left === 1 ? "1 step left" : `${state.left} steps left`, view.schedule.allowed && !steps.hours ? "Clients can book you once you’ve set where you get paid and a service has a booking fee. Opening hours show them your free times." : "Clients can book you once this is done."]
     : state.kind === "paused" ? ["Taking bookings: Paused", "Matlao has paused bookings for everyone. What you set up is kept."]
     : state.kind === "owed" ? ["Taking bookings: Paused", "Clients can’t book until you pay what you owe Matlao."]
     : state.kind === "closed" ? ["Taking bookings: Off", "Matlao can’t take booking payments right now. What you set up is kept."]

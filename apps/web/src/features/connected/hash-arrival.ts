@@ -48,6 +48,8 @@ export function startHashArrival(): () => void {
       const top = part && part.getClientRects().length ? part.getBoundingClientRect().top : null;
       const next = nextLook({ waited: now - started, still: now - moved, scrolled: Math.abs(scrollY - scrolledTo) > 2, top, before });
       if (next === "stop") return stop();
+      // The browser may scroll by itself to hold the part in place while the page grows above it.
+      if (next === "stay") scrolledTo = scrollY;
       if (next !== "move" || !part) return;
       part.scrollIntoView({ block: "start", behavior: "instant" });
       before = part.getBoundingClientRect().top;
