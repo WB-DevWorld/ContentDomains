@@ -77,4 +77,5 @@ Safari, and every browser on an iPhone, runs WebKit. The workflow [Safari journe
 2. If the app is wrong, fix the app.
 3. If the page changed on purpose, change the journey **in the same pull request**. Find things by role and name, never by class or position.
 4. Close a window only after its page shows. Chromium's headless shell, the browser of this check, now and then gets stuck when a window closes while it still loads, and the next step waits until the time is up (29 December).
-5. Never skip a journey, add a retry or lengthen a wait to get a green run. A journey that fails now and then has found something.
+5. Sign people in with `signIn` or `open`. They give each person an address of their own, because Matlao takes only 100 sign-ins a minute from one address. All journeys together need about 156, and on a fast computer the last one was refused (31 December).
+6. Never skip a journey, add a retry or lengthen a wait to get a green run. A journey that fails now and then has found something.
