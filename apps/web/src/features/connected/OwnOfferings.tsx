@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { ModerationPanel } from "./StaffModeration";
 import type { Attachment, MediaItem, Offering, Page, Place } from "./contracts";
@@ -12,6 +12,9 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
 import { ArchiveControl, OfferingReviews } from "./Reviews";
+import { OfferingPhotos } from "./OfferingPhotos";
+import { stillNeeded } from "./offering-photos";
+import { usePages } from "./post-pages";
 import { EnquiryButton, OfferingFacts } from "./Offerings";
 import { ServicePicker, type ServiceChoice } from "./ServicePicker";
 import { useFocusReturn } from "./focus-return";
@@ -27,7 +30,7 @@ import "./v10-post-detail.css";
 // Only the form for adding a product or service needs it, and it brings Studio along (M-175).
 const PlacePicker = lazyPart(() => import("./Studio").then(module => module.PlacePicker), "The list of places didn’t load.", "Loading places…");
 
-export default function ConnectedOfferings() { return <AccountRequired><OwnOfferings /></AccountRequired>; }
+export default function ConnectedOfferings() { return <AccountRequired preserveOnExpiry><OwnOfferings /></AccountRequired>; }
 
 function OwnOfferings() {
   const { session } = useSession();
@@ -52,7 +55,7 @@ function OfferingForm({ onSaved, onKept, existing: given, onCancel }: { onSaved(
   // add a second one nor change the version it was opened with.
   const [kept, setKept] = useState<Offering>();
   const existing = kept ?? given;
-  const library = useResource<Page<MediaItem>>("/api/media", session!.account.id);
+  const library = usePages<MediaItem>("/api/media", session!.account.id);
   const [kind, setKind] = useState<"product" | "service">(existing?.kind ?? "product");
   const [name, setName] = useState(existing?.name ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
@@ -63,14 +66,16 @@ function OfferingForm({ onSaved, onKept, existing: given, onCancel }: { onSaved(
   const [minutes, setMinutes] = useState(existing?.durationMinutes ? String(existing.durationMinutes % 60) : "");
   const [place, setPlace] = useState<Place | null>(existing?.place ?? null);
   const [images, setImages] = useState<string[]>(existing?.media.filter(item => item.kind === "image").map(item => item.id) ?? []);
+  const [photoWait, setPhotoWait] = useState("");
   const [videoId, setVideoId] = useState(existing?.media.find(item => item.kind === "video")?.id ?? "");
   const [homeVisits, setHomeVisits] = useState(Boolean(existing?.homeVisits));
   const [permission, setPermission] = useState(Boolean(existing));
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
+  const neededId = useId();
   const request = useRef<{ payload: string; id: string } | null>(null);
   const videoAllowed = ["Pro", "Max", "Ultra"].includes(session!.account.plan);
-  const ready = (library.data?.items ?? []).filter(item => item.status === "ready");
+  const ready = library.items.filter(item => item.status === "ready");
   // Services carry their booking fee as a share of the price (owner, 21 Dec 2026, M-133).
   const isService = (existing?.kind ?? kind) === "service";
   const booking = useResource<BookingOptionsView>(isService ? (existing ? bookingOptionsPath([existing.id]) : "/api/bookings/options") : null, "public");
@@ -92,6 +97,8 @@ function OfferingForm({ onSaved, onKept, existing: given, onCancel }: { onSaved(
   // Said beside the field once the person has left it, not while they are still typing.
   const priceProblem = priceLeft && typeof priceTerms === "string" ? priceTerms : "";
   const duration = (() => { const terms = offeringTerms("", hours, minutes); return typeof terms === "string" ? null : terms.durationMinutes; })();
+  // The button is off until this is empty, and it is said beside the button.
+  const needed = stillNeeded({ name: Boolean(name.trim()), description: Boolean(description.trim()), price: !isService || Boolean(price.trim()), photo: images.length > 0, place: Boolean(place), permission }, photoWait);
   async function saveBookingFees(offeringId: string, wanted: boolean, had: boolean) {
     const path = "/api/bookings/services/" + encodeURIComponent(offeringId);
     if (wanted) await api(path, { method: "PUT", csrfToken: session!.csrfToken, body: { salonPercent: salonPercent.trim() || null, homePercent: homePercent.trim() || null, ...(capacityDraft && seller.data?.capacity.allowed ? { capacity: capacityBody(capacityDraft) } : {}) } });
@@ -99,7 +106,7 @@ function OfferingForm({ onSaved, onKept, existing: given, onCancel }: { onSaved(
   }
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (busy || !name.trim() || !description.trim() || !place || !images.length || !permission) return;
+    if (busy || needed || !place) return;
     if (typeof priceTerms === "string") { setIssue(""); setPriceLeft(true); priceField.current?.focus(); return; }
     const terms = offeringTerms(price, kind === "service" ? hours : "", kind === "service" ? minutes : "");
     if (typeof terms === "string") { setIssue(terms); return; }
@@ -144,11 +151,11 @@ function OfferingForm({ onSaved, onKept, existing: given, onCancel }: { onSaved(
         : seller.error ? <Problem message={seller.error} retry={seller.reload} /> : <p className="ct-field-note">Opening your booking settings…</p>)}
       <p className="ct-field-note">Clients can book once you’ve set where you get paid, and your opening hours, in <Link className="ct-text-link" href="/bookings/?tab=setup">Bookings</Link>.</p>
     </fieldset>}
-    <h2 className="ct-small-heading">Choose at least one photo</h2><p className="ct-field-note">Use up to eight ready photos from <Link className="ct-text-link" href="/library/">your library</Link>. Photos added here become visible with it.</p>
-    {library.loading && !library.data ? <Loading text="Opening your photos…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <div className="ct-asset-choices">{ready.filter(item => item.kind === "image").map(item => <label className={"ct-asset-choice" + (images.includes(item.id) ? " selected" : "")} key={item.id}><input type="checkbox" checked={images.includes(item.id)} disabled={!images.includes(item.id) && images.length >= 8} onChange={event => setImages(previous => event.target.checked ? [...previous, item.id] : previous.filter(id => id !== item.id))} /><span>{item.fileName || "Photo"}</span></label>)}</div>}
+    <h2 className="ct-small-heading">Choose at least one photo</h2><p className="ct-field-note">Up to eight, new or from <Link className="ct-text-link" href="/library/">your library</Link>. The one you choose first is the main photo. Photos added here become visible with your {kind}.</p>
+    <OfferingPhotos library={library} value={images} saved={existing?.media ?? []} noun={kind} onChange={setImages} onWait={setPhotoWait} />
     {videoAllowed && <label className="ct-field">Video <span className="ct-optional">Optional</span><select value={videoId} onChange={event => setVideoId(event.target.value)}><option value="">No video</option>{ready.filter(item => item.kind === "video").map(item => <option key={item.id} value={item.id}>{item.fileName || "Video"}</option>)}</select></label>}
     {!existing && <><h2 className="ct-small-heading">{kind === "service" ? "Where this service is available" : "Where this product is offered"}</h2><PlacePicker value={place} onChange={setPlace} /></>}
-    <label className="ct-check"><input type="checkbox" checked={permission} onChange={event => setPermission(event.target.checked)} required /><span>I have permission to publish these photos and any selected video with it.</span></label>{issue && <Problem message={issue} />}<button className="ct-button" type="submit" disabled={busy || !name.trim() || !description.trim() || !place || !images.length || !permission}>{existing ? (busy ? "Saving changes…" : "Save changes") : busy ? "Adding…" : "Add to my account"}</button>{onCancel && <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={onCancel}>Cancel</button>}
+    <label className="ct-check"><input type="checkbox" checked={permission} onChange={event => setPermission(event.target.checked)} required /><span>I have permission to publish these photos and any selected video with it.</span></label>{issue && <Problem message={issue} />}<button className="ct-button" type="submit" disabled={busy || Boolean(needed)} aria-describedby={neededId}>{existing ? (busy ? "Saving changes…" : "Save changes") : busy ? "Adding…" : "Add to my account"}</button>{onCancel && <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={onCancel}>Cancel</button>}<p className="op-needed" id={neededId} role="status">{busy ? "" : needed}</p>
   </fieldset></form>;
 }
 
