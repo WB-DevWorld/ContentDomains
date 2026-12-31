@@ -72,6 +72,13 @@ export function checkedMessage(stages: string[]): string {
   return moved.every(stage => stage === "cancelled") ? "An order closed without a confirmed payment. See why below." : moved.some(stage => stage === "needs-review") ? "The shop is checking a payment. See the order below." : "Payment confirmed. Your order is placed.";
 }
 
+/** What to say after "Cancel order": the order may have been paid in the meantime (M-224). */
+export function cancelledMessage(order: { stage: string; goodsPaidAt?: string | null }): string {
+  if (order.stage === "cancelled") return "Order cancelled. Its items are back in your bag.";
+  if (order.stage === "needs-review") return "A payment arrived for this order, so it was not cancelled. The shop is checking it.";
+  return order.goodsPaidAt ? "This order is already paid, so it was not cancelled." : "This order was not cancelled. See where it stands below.";
+}
+
 type Tracked = { stage: string; method: "pickup" | "delivery"; backend?: "woocommerce" | "medusa"; readyAt?: string | null; deliveredAt?: string | null };
 export type OrderStep = { label: string; state: "done" | "now" | "next" };
 /** Where a live order is, as four or five steps; null once it is cancelled, refunded or under review. */

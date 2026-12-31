@@ -29,11 +29,12 @@ import { setGuestQuantity } from "./shop-local";
 import { useShopSaves } from "./ShopSaves";
 import { OrderHelp, PayingMeans, ReturnsPromise } from "./ShopPromise";
 import { isSavedMessage } from "./shop-saves";
-import { canReview, checkedMessage, dueText, orderSteps } from "./shop-journey";
+import { canReview, cancelledMessage, checkedMessage, dueText, orderSteps } from "./shop-journey";
 import { WHATSAPP_PATH, type OwnWhatsapp } from "./WhatsappNumber";
 import { CheckoutSteps, DeliveryChoices, DeliveryChosen, DeliveryFields, PaymentChoices, ReceiptName, type PayWith } from "./ShopCheckout";
 import { dayWords, requestPath } from "./shop-requests";
 import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, withSavedWhatsapp, type CheckoutOptions, type CheckoutStep } from "./shop-delivery";
+import CancelOrder from "./ShopCancel";
 import { MOMO_REVIEW, afterPayment } from "./shop-momo";
 import { NO_DRAFT, clearDelivery, keepDelivery, readDelivery, type DeliveryDraft } from "./delivery-draft";
 import { sessionOwnerKey } from "./session-recovery";
@@ -42,14 +43,14 @@ import { sessionOwnerKey } from "./session-recovery";
 // stock come from WooCommerce through the API; the bag and orders live on the server.
 // On staging (M-056) the API serves v10's sample shelf and simulated payment steps,
 // labelled as such; production only ever opens real WooCommerce checkout pages.
-function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; act(order: Order, action: string): void; busy: boolean; offerCheck?: boolean }) {
+function OrderReceipt({ order, act, busy, offerCheck = false, asked = false }: { order: Order; act(order: Order, action: string): void; busy: boolean; offerCheck?: boolean; /** The one a notification or email led to. */ asked?: boolean }) {
   const stage = order.stage;
   const [confirmDecline, setConfirmDecline] = useState(false);
   const steps = orderSteps(order);
   const sum = (amount: number) => money(amount, order.currency);
   const soldBy = soldByLine(order.lines.map(l => l.soldBy));
   const paid = order.goods + (order.deliveryPaidAt && order.quote ? order.quote : 0);
-  return <article className="ms-receipt">
+  return <article className="ms-receipt" id={"order-" + order.id} tabIndex={-1} data-asked={asked || undefined}>
     <header><small>{order.simulated ? "Simulated order" : "Order"} · {order.orderNumber ? `No. ${order.orderNumber}` : order.id.slice(0, 8).toUpperCase()}</small><h2>{stageText(order)}</h2><small className="shp-ordered">Ordered {new Date(order.createdAt).toLocaleDateString("en-GH", { dateStyle: "medium" })}</small></header>
     {steps && <ol className="shp-steps" aria-label="Order progress">{steps.map(step => <li key={step.label} data-state={step.state} aria-current={step.state === "now" ? "step" : undefined}>{step.label}{step.state === "done" && <span className="ms-sr"> (done)</span>}</li>)}</ol>}
     <p>{order.lines.map(l => l.quantity + " × " + l.title + (l.options ? ` (${l.options})` : "")).join(", ")}</p>
@@ -68,10 +69,11 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
     </>}
     {stage === "awaiting-payment" && order.backend === "medusa" && order.payment !== "momo" && <>
       {order.checkingPayment && <p>The shop couldn’t place this order: something in it may have just sold out. Please don’t pay for it now. If you already paid, the shop will send your order or refund you in full. <Link href="/help/contact/">Contact Matlao</Link></p>}
+      {!order.checkingPayment && order.goodsPaymentUrl && <p>We haven’t received a payment for this order. Pay now, or return the items to your bag.</p>}
       {!order.checkingPayment && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl}>Pay {sum(order.amountDue ?? order.goods)} on Paystack</a>}
-      {!order.checkingPayment && <p className="ms-fine">Goods and delivery are paid together. Your order is placed once Paystack confirms the payment, and this page updates by itself.</p>}
+      {!order.checkingPayment && <p className="ms-fine">Goods and delivery are paid together. Just paid? Please don’t pay again: this page updates by itself once Paystack confirms it.</p>}
       {!order.checkingPayment && offerCheck && <p className="ms-fine">Paid but still shown as unpaid? <button type="button" disabled={busy} onClick={() => act(order, "check-payment")}>Check again</button></p>}
-
+      {order.canCancel && <CancelOrder busy={busy} cancel={() => act(order, "cancel")} />}
     </>}
     {stage === "awaiting-payment" && order.backend !== "medusa" && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl} target="_blank" rel="noopener">Pay {sum(order.goods)} on checkout</a>}
     {stage === "awaiting-quote" && <>{order.simulated ? <><p>Goods payment recorded. Simulate the shop issuing a quote to continue.</p><button type="button" disabled={busy} onClick={() => act(order, "issue-quote")}>Simulate delivery quote</button></> : <p>Goods paid. The shop will send your delivery quote.</p>}</>}
@@ -94,7 +96,8 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
     {stage === "pickup" && (order.readyAt
       ? <p>Collect it at {order.area}. Bring the order number.{order.collectBy && <> The shop keeps it until <strong>{dayWords(order.collectBy)}</strong>.</>}</p>
       : <p className="ms-fine">The shop is preparing it. Please don’t travel yet: we’ll tell you when it’s ready to collect at {order.area}.</p>)}
-    {stage === "cancelled" && order.checkingPayment && <p className="ms-fine">This order closed without a confirmed payment. If you did pay, please don’t pay again: we’re still checking. If nothing changes, <Link href="/help/contact/">contact Matlao</Link> with this order number.</p>}
+    {order.closedBecause && <p>{order.closedBecause === "you" ? "You cancelled this order." : "No payment arrived within a day, so this order closed."} Its items went back to your bag. <Link href="/shop/bag/">Open your bag</Link></p>}
+    {stage === "cancelled" && order.checkingPayment && <p className="ms-fine">{order.closedBecause ? "" : "This order closed without a confirmed payment. "}If you did pay, please don’t pay again: we’re still checking. If nothing changes, <Link href="/help/contact/">contact Matlao</Link> with this order number.</p>}
     {stage === "cancelled" && order.payment === "momo" && <p>{afterPayment(order)} <Link href="/help/contact/">Contact us</Link></p>}
     {stage === "needs-review" && <p>{order.payment === "momo" ? MOMO_REVIEW : order.note ?? "The shop is checking this payment."}</p>}
     {order.goodsPaidAt && <OrderHelp />}
@@ -244,6 +247,17 @@ function ShopFor({ view }: { view: ShopView }) {
     if (location.search !== query) history.replaceState(history.state, "", location.pathname + query + location.hash);
   }, [filters, refine, ready, view]);
   useEffect(() => { setLimit(SHELF_STEP); }, [filters, refine]);
+  // M-224: a notification or an email leads to one order: it is brought into view once, and marked.
+  const [askedOrder, setAskedOrder] = useState("");
+  useEffect(() => {
+    if (view !== "orders" || !bag || askedOrder) return;
+    const id = new URLSearchParams(location.search).get("order");
+    if (!id) return;
+    setAskedOrder(id);
+    if (!bag.orders.some(order => order.id === id)) return setStatus("That order isn’t among your latest orders. Contact Matlao if you need help with it.");
+    const card = document.getElementById("order-" + id);
+    card?.scrollIntoView({ block: "start" }); card?.focus({ preventScroll: true });
+  }, [view, bag, askedOrder]);
   // Coming from checkout: say what is next once the new order is on the page.
   const newest = bag?.orders[0];
   useEffect(() => {
@@ -441,6 +455,7 @@ function ShopFor({ view }: { view: ShopView }) {
       bagResource.reload();
       return next;
     }, next => action === "accept-quote" && !order.simulated ? "Quote accepted. Choose Pay delivery on your order."
+      : action === "cancel" ? cancelledMessage(next)
       : action === "check-payment" ? (next.checkingPayment ? "The shop couldn’t place this order. Please don’t pay for it now." : next.stage === "awaiting-payment" ? "Paystack hasn’t confirmed this payment yet. If you’ve paid, it shows here within a minute." : checkedMessage([next.stage])) : "");
   }
   // M-117: an order waiting for Paystack is checked by itself, so members never have to
@@ -496,7 +511,7 @@ function ShopFor({ view }: { view: ShopView }) {
     </section>}
     {session && <section id="ms-orders">
       <div className="ms-heading"><h1>Your orders</h1><small>{session.account.displayName}</small></div>
-      {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} offerCheck={checksDone} />) : <div className="shp-empty"><h2>No orders yet</h2><p>When you buy something, you can pay, follow and collect it from here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>)}
+      {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} offerCheck={checksDone} asked={o.id === askedOrder} />) : <div className="shp-empty"><h2>No orders yet</h2><p>When you buy something, you can pay, follow and collect it from here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>)}
       {/* M-134: one question once an order has reached its buyer (dispatched or collected). */}
       {(() => { const arrived = bag?.orders.find(o => o.stage === "dispatched" || o.stage === "collected"); return arrived ? <QuickQuestion placement="after_delivery" subject={arrived.id} /> : null; })()}
     </section>}
