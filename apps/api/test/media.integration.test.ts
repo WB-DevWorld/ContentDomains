@@ -967,6 +967,35 @@ test('media custody, private source authorization, retained quotas and worker fe
     }
   });
 
+  await t.test('the words show while the article is written, are paid for once, and a voice note without a voice tells its author (M-221)', async () => {
+    const owner = await account(), readNarration = async () => new Uint8Array([1, 2, 3]);
+    const labels = { transcribeProvider: 'openai', transcribeModel: 'gpt-transcribe', writerProvider: 'anthropic', writerModel: 'claude-opus-5-5' };
+    const spoken = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'processing', 'public');
+    let transcriptions = 0;
+    const down = { labels, transcribe: async () => { transcriptions++; return 'I did these knotless braids at home on Sunday.'; }, write: async () => { throw new Error('writer down'); } };
+    await publishPost(database as any, await job('publish-post', { postId: spoken.id }), { enrichment: down as any, readNarration });
+    const first = await job('write-article', { postId: spoken.id });
+    await assert.rejects(writeLiveArticle(database as any, first, { enrichment: down as any, readNarration }), /writer down/);
+    const waiting: any = (await db.query('SELECT article_status,narration_transcript FROM posts WHERE id=$1', [spoken.id])).rows[0];
+    assert.deepEqual([waiting.article_status, waiting.narration_transcript], ['writing', 'I did these knotless braids at home on Sunday.']);
+    const payload = ((await db.query('SELECT payload FROM jobs WHERE id=$1', [first.id])).rows[0] as any).payload;
+    await writeLiveArticle(database as any, await job('write-article', payload, 3), { enrichment: down as any, readNarration });
+    assert.equal(transcriptions, 1);
+    const kept: any = (await db.query('SELECT article_status,narration_transcript FROM posts WHERE id=$1', [spoken.id])).rows[0];
+    assert.deepEqual([kept.article_status, kept.narration_transcript], ['needs_staff', 'I did these knotless braids at home on Sunday.']);
+    assert.equal(Number(((await db.query('SELECT audio_seconds FROM article_runs WHERE post_id=$1', [spoken.id])).rows[0] as any).audio_seconds), 90);
+
+    const music = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'processing', 'public');
+    const song = { labels, transcribe: async () => '[Music]', write: async () => { throw new Error('must not write'); } };
+    await publishPost(database as any, await job('publish-post', { postId: music.id }), { enrichment: song as any, readNarration });
+    await writeLiveArticle(database as any, await job('write-article', { postId: music.id }), { enrichment: song as any, readNarration });
+    const live: any = (await db.query('SELECT status,article_status,narration_transcript FROM posts WHERE id=$1', [music.id])).rows[0];
+    assert.deepEqual([live.status, live.article_status, live.narration_transcript], ['published', 'needs_staff', null]);
+    const told: any = (await db.query("SELECT account_id,title FROM notifications WHERE post_id=$1 AND kind='narration_unclear'", [music.id])).rows;
+    assert.equal(told.length, 1);
+    assert.equal(told[0].account_id, owner);
+  });
+
   await t.test('an expired or replaced worker cannot fail assets or replace a moderator decision', async () => {
     const owner = await account(), upload = await asset(owner, { status: 'uploaded' });
     const stale = await job('process-media', { assetId: upload }, 3);

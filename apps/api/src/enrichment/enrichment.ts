@@ -98,15 +98,24 @@ export function cleanArticle(value: unknown): string | null {
 
 export type EnrichmentResult =
   | { kind: 'publish'; transcript: string; article: string; words: number; keywords: string[]; usage: { inputTokens: number; outputTokens: number } }
-  | { kind: 'review'; transcript: string | null; message: string; usage: { inputTokens: number; outputTokens: number } };
+  | { kind: 'review'; transcript: string | null; message: string; /** Nobody speaks in the recording: silence, or music alone. */ noSpeech?: true; usage: { inputTokens: number; outputTokens: number } };
+
+/**
+ * A narration lasts at least half a minute, so four words or fewer are not somebody talking: for
+ * silence and music a transcriber answers with nothing, a note such as [Music], or a stray phrase.
+ */
+export function hasSpeech(transcript: string): boolean {
+  return wordCount(transcript.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/gu, ' ')) > 4;
+}
 
 /**
  * Runs one post through transcription and writing. It never pads: an article that is
  * short, ungrounded or malformed sends the post to staff review instead.
  */
-export async function enrich(enrichment: Enrichment, audio: Uint8Array, contentType: string, source: Omit<ArticleSource, 'transcript'>): Promise<EnrichmentResult> {
+export async function enrich(enrichment: Enrichment, audio: Uint8Array, contentType: string, source: Omit<ArticleSource, 'transcript'>, /** Told the words before the article is written. */ heard?: (transcript: string) => Promise<void>): Promise<EnrichmentResult> {
   const transcript = (await enrichment.transcribe(audio, contentType)).trim();
-  if (!transcript) return { kind: 'review', transcript: null, message: 'We could not make out the narration automatically. The Matlao team will add the article.', usage: { inputTokens: 0, outputTokens: 0 } };
+  if (!hasSpeech(transcript)) return { kind: 'review', transcript: null, noSpeech: true, message: 'Nobody could be heard speaking in this voice note. Its author was asked for a new recording.', usage: { inputTokens: 0, outputTokens: 0 } };
+  await heard?.(transcript);
   return writeArticle(enrichment, transcript, source);
 }
 

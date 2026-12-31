@@ -363,6 +363,8 @@ test('staff edit keywords and the article, regenerate, and lose editing once the
   const approved: any = await content.approveArticle(author, post.id, { version: queued.post.version });
   assert.ok(approved.post.articleApprovedAt);
   await assert.rejects(admin.staffEditArticle(moderator, post.id, { version: approved.post.version, keywords: ['other'] }), /can now only moderate/);
+  const lockedView: any = await admin.staffArticle(moderator, post.id);
+  assert.deepEqual([lockedView.post.lockedBy, lockedView.post.canEdit], ['creator', false]);
   await assert.rejects(admin.staffRegenerateArticle(moderator, post.id, { version: approved.post.version }), /can now only moderate/);
   const hidden: any = await admin.moderate(moderator, 'post', post.id, { action: 'hide', reason: 'misleading', version: approved.post.version });
   assert.equal(hidden.content.status, 'hidden');
@@ -435,6 +437,9 @@ test('account managers run curated accounts that post without narration, keep ba
   version = ((await admin.staffEditArticle(moderator, post.id, { version, keywords: ['knotless braids'] })) as any).post.version;
   version = ((await admin.staffEditArticle(manager, post.id, { version, keywords: ['knotless braids', 'Osu'] })) as any).post.version;
   await assert.rejects(admin.staffEditArticle(moderator, post.id, { version, keywords: ['other'] }), /account manager approved or edited/);
+  // What each one is told matches what they may do (G2).
+  const forModerator: any = await admin.staffArticle(moderator, post.id), forManager: any = await admin.staffArticle(manager, post.id);
+  assert.deepEqual([forModerator.post.lockedBy, forModerator.post.canEdit, forManager.post.lockedBy, forManager.post.canEdit], ['manager', false, 'manager', true]);
   version = ((await admin.staffEditArticle(manager, post.id, { version, keywords: ['knotless braids Osu'] })) as any).post.version;
   // Managers, switched into the account, can change the creator's words at any time.
   const edited: any = await content.editManagedPost(curated, post.id, { version, caption: 'Knotless braids, mid-back length.', hashtags: ['knotless'] });
@@ -469,6 +474,58 @@ test('staff can write the article for a post past its monthly AI articles, and t
   const saved: any = (await sql.query('SELECT article_status,article_origin,processing_message FROM posts WHERE id=$1', [post.id])).rows[0];
   assert.deepEqual([saved.article_status, saved.article_origin, saved.processing_message], ['ready', 'human_reviewed', null]);
   assert.equal((await sql.query("SELECT count(*)::int AS n FROM notifications WHERE post_id=$1 AND kind='article_ready'", [post.id])).rows[0].n, 1);
+});
+
+async function liveWithoutArticle(extra: Record<string, unknown> = {}) {
+  const { post } = await submittedPost(extra);
+  await sql.query("UPDATE posts SET status='published',published_at=now(),article=NULL,article_status='needs_staff',processing_message='The voice note does not say enough.' WHERE id=$1", [post.id]);
+  return post.id as string;
+}
+const attempt = (id: string, outcome = 'review', tokens = 900, audio = 0) => sql.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)
+  VALUES($1,$2,'openai','gpt-transcribe','anthropic','claude-opus-5-5',$4,100,$3,0.02)`, [id, outcome, tokens, audio]);
+
+test('staff see why a post has no article, and the AI writer stops after three paid attempts (M-221)', async () => {
+  const id = await liveWithoutArticle();
+  const first: any = await admin.staffArticle(moderator, id);
+  assert.deepEqual([first.post.canEdit, first.post.lockedBy, first.post.littleMaterial, first.post.transcriptMissing, first.post.attemptsSpent], [true, null, true, true, null]);
+  assert.match(first.post.needsStaff, /does not say enough/);
+  await attempt(id); await attempt(id, 'review', 0, 61);
+  await attempt(id, 'review', 0, 0); // The provider did not answer: nothing was paid.
+  const two: any = await admin.staffArticle(moderator, id);
+  assert.equal(two.post.attemptsSpent, null);
+  assert.equal(two.attempts.length, 3);
+  assert.deepEqual([two.attempts[0].written, two.attempts[0].model, two.attempts[0].estimatedCostUsd], [false, 'claude-opus-5-5', 0.02]);
+  await attempt(id);
+  const spent: any = await admin.staffArticle(moderator, id);
+  assert.match(spent.post.attemptsSpent, /three times/);
+  await assert.rejects(admin.staffRegenerateArticle(moderator, id, { version: spent.post.version }), /three times/);
+  const bulk: any = await admin.generateArticles(moderator, { postIds: [id] });
+  assert.equal(bulk.queued, 0);
+  const listed: any = await admin.articleList(moderator, {});
+  assert.ok(listed.items.some((item: any) => item.id === id && !item.canGenerate && /three times/.test(item.blockedReason)));
+  const settings: any = await admin.articleSettings(administrator);
+  const row = settings.lastThirtyDays.find((item: any) => item.model === 'claude-opus-5-5');
+  assert.deepEqual([row.runs, row.published, row.withoutArticleUsd], [4, 0, 0.08]);
+  // The words of the voice note are new material, so the writer may try again.
+  const added: any = await admin.staffEditArticle(moderator, id, { version: spent.post.version, transcript: 'I did these knotless braids at home on Sunday.' });
+  assert.deepEqual([added.post.attemptsSpent, added.post.transcriptMissing], [null, false]);
+  assert.equal(((await admin.generateArticles(moderator, { postIds: [id] })) as any).queued, 1);
+});
+
+test('staff write down the words of a public voice note that has none, never of a private one (M-221)', async () => {
+  const open = await liveWithoutArticle();
+  const view: any = await admin.staffArticle(moderator, open);
+  await assert.rejects(admin.staffEditArticle(moderator, open, { version: view.post.version, transcript: '   ' }));
+  const added: any = await admin.staffEditArticle(moderator, open, { version: view.post.version, transcript: 'I did these knotless braids at home on Sunday.' });
+  assert.equal(((await content.getPost(open, reader.accountId)).post as any).narration.transcript, 'I did these knotless braids at home on Sunday.');
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM notifications WHERE post_id=$1 AND title='Your voice note has its words'", [open])).rows[0].n, 1);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM audit_events WHERE resource_id=$1 AND action='staff.transcript_added'", [open])).rows[0].n, 1);
+  await assert.rejects(admin.staffEditArticle(moderator, open, { version: added.post.version, transcript: 'Other words.' }), /has none/);
+
+  const closed = await liveWithoutArticle({ narrationVisibility: 'private' });
+  const hidden: any = await admin.staffArticle(moderator, closed);
+  assert.equal(hidden.post.transcriptMissing, false);
+  await assert.rejects(admin.staffEditArticle(moderator, closed, { version: hidden.post.version, transcript: 'Secret words.' }), /public voice note/);
 });
 
 test('comments, profiles and reported private messages share the moderation tools', async () => {

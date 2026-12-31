@@ -48,6 +48,14 @@ const POST_SOURCE_SELECT = `SELECT p.*,a.display_name,c.name AS collection_name,
   l.name AS place_name,l.parent_name,l.country_code FROM posts p
   JOIN accounts a ON a.id=p.account_id JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id`;
 
+/** Paid attempts without an article before the AI writer stops on a post (M-221). */
+const ATTEMPT_LIMIT = 3;
+const ATTEMPTS_SPENT = 'The AI writer tried three times and could not write an article from what this post says. Add the words of the voice note if they are missing, or write the article yourself.';
+/** Fewer words than this from the creator seldom ground an article of 300. */
+const LITTLE_MATERIAL_WORDS = 60;
+/** A live post whose voice note everyone may hear, without its words and not waiting for them. */
+const TRANSCRIPT_MISSING = "status='published' AND narration_asset_id IS NOT NULL AND narration_visibility='public' AND coalesce(narration_transcript,creator_transcript,'')='' AND article_status IS DISTINCT FROM 'writing'";
+
 @Injectable()
 export class AdminService {
   constructor(private readonly db: DatabaseService) {}
@@ -445,7 +453,7 @@ export class AdminService {
     const id = reviewId(idValue, 'Post');
     return this.db.transaction(async (client) => {
       await this.requireArticleEditor(client, account, id);
-      return this.staffArticleView(client, id);
+      return this.staffArticleView(client, id, account);
     });
   }
 
@@ -459,13 +467,21 @@ export class AdminService {
     if (article !== undefined && wordCount(article) < MINIMUM_ARTICLE_WORDS) throw new BadRequestException('The article needs at least 300 grounded words.');
     const keywords = body.keywords === undefined ? undefined : cleanKeywords(body.keywords);
     if (keywords === null) throw new BadRequestException('Send keywords as a list of short phrases.');
-    if (article === undefined && keywords === undefined) throw new BadRequestException('Change the article or the keywords.');
+    // M-221: when no transcript could be made, staff who listened to a public voice note can write down its words.
+    const transcript = body.transcript === undefined ? undefined : reviewText(body.transcript, 'Transcript', 16000);
+    if (article === undefined && keywords === undefined && transcript === undefined) throw new BadRequestException('Change the article, the keywords or the transcript.');
     return this.db.transaction(async (client) => {
       await this.requireArticleEditor(client, account, id);
       const post = await this.lockEditablePost(client, id, version, account);
       await client.query(`UPDATE posts SET article=coalesce($2,article),article_keywords=coalesce($3,article_keywords),version=version+1,updated_at=now(),
         creator_locked_at=CASE WHEN $4 THEN coalesce(creator_locked_at,now()) ELSE creator_locked_at END WHERE id=$1`,
         [id, article ?? null, keywords ?? null, post.manager]);
+      if (transcript !== undefined) {
+        const added = await client.query(`UPDATE posts SET narration_transcript=$2 WHERE id=$1 AND ${TRANSCRIPT_MISSING} RETURNING id`, [id, transcript]);
+        if (!added.rows.length) throw new ConflictException('A transcript can be added only to a live, public voice note that has none.');
+        await this.audit(client, account.identityId, post.account_id, 'staff.transcript_added', id, { characters: transcript.length });
+        await this.notify(client, post.account_id, `post:${id}:transcript:staff`, 'article_ready', 'Your voice note has its words', 'The words of your voice note now show on your post. Open it to check them, and contact Matlao if something is wrong.', id);
+      }
       if (article !== undefined) await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id) SELECT id,article,article_keywords,'staff',$2 FROM posts WHERE id=$1", [id, account.identityId]);
       // M-023: the AI writer could not ground this live post's article, so staff wrote it. A post past
       // its plan's monthly AI articles (M-146) has no status, only the note saying why.
@@ -473,8 +489,8 @@ export class AdminService {
         const finished = await client.query("UPDATE posts SET article_status='ready',article_origin=coalesce(article_origin,'human_reviewed'),processing_message=NULL WHERE id=$1 AND (article_status IN ('needs_staff','writing') OR (article_status IS NULL AND article_origin IS NULL AND status='published' AND processing_message IS NOT NULL)) RETURNING version", [id]);
         if (finished.rows.length) await this.notify(client, post.account_id, `post:${id}:article:staff`, 'article_ready', 'Your article is ready', 'The AI writer added the article to your post. Open the post to check it, then approve it or edit it.', id);
       }
-      await this.audit(client, account.identityId, post.account_id, 'staff.article_edited', id, { article: article !== undefined, keywords: keywords ?? undefined, version: version + 1 });
-      return this.staffArticleView(client, id);
+      await this.audit(client, account.identityId, post.account_id, 'staff.article_edited', id, { article: article !== undefined, transcript: transcript !== undefined ? true : undefined, keywords: keywords ?? undefined, version: version + 1 });
+      return this.staffArticleView(client, id, account);
     });
   }
 
@@ -489,13 +505,14 @@ export class AdminService {
       await this.requireArticleEditor(client, account, id);
       const post = await this.lockEditablePost(client, id, version, account);
       if (post.article_regeneration === 'pending') throw new ConflictException('A new article is already being written.');
+      if ((await this.failedAttempts(client, [id])).get(id)! >= ATTEMPT_LIMIT) throw new ConflictException(ATTEMPTS_SPENT);
       const blocked = await aiBlock(client, 'rewrites');
       if (blocked) throw new ConflictException(blocked);
       if (keywords !== undefined) await client.query('UPDATE posts SET article_keywords=$2 WHERE id=$1', [id, keywords]);
       await client.query("UPDATE posts SET article_regeneration='pending',article_regeneration_message=NULL,version=version+1,updated_at=now() WHERE id=$1", [id]);
       await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'regenerate-article',$2::jsonb)", [randomUUID(), JSON.stringify({ postId: id, requestedBy: account.identityId, ...(keywords !== undefined ? { keywords } : {}) })]);
       await this.audit(client, account.identityId, post.account_id, 'staff.article_regenerate_requested', id, { keywords: keywords ?? undefined });
-      return this.staffArticleView(client, id);
+      return this.staffArticleView(client, id, account);
     });
   }
 
@@ -507,7 +524,7 @@ export class AdminService {
     const show = typeof query.show === 'string' && ARTICLE_FILTERS.includes(query.show as ArticleFilter) ? query.show as ArticleFilter : 'needs_article';
     const before = typeof query.before === 'string' && !Number.isNaN(Date.parse(query.before)) ? new Date(query.before).toISOString() : null;
     return this.db.transaction(async (client) => {
-      const { managedOnly } = await this.requireArticleStaff(client, account);
+      const { managedOnly, manager } = await this.requireArticleStaff(client, account);
       const rows = await client.query<{ id: string; caption: string | null; created_at: Date | string; article_status: string | null; has_article: boolean; regeneration: string | null;
         locked: boolean; managed: boolean; display_name: string; written_by: string }>(
         `WITH live AS (
@@ -524,8 +541,9 @@ export class AdminService {
            WHEN 'ai' THEN written_by='ai'
            ELSE true END
          ORDER BY created_at DESC,id DESC LIMIT 101`, [before, show, managedOnly]);
+      const failed = await this.failedAttempts(client, rows.rows.slice(0, 100).map(row => row.id));
       const items = rows.rows.slice(0, 100).map(row => {
-        const blockedReason = this.generateBlock(row);
+        const blockedReason = this.generateBlock({ ...row, locked: row.locked && !(row.managed && manager) }, failed.get(row.id));
         return { id: row.id, title: (row.caption || 'Untitled post').slice(0, 140), owner: row.display_name, managed: row.managed, createdAt: new Date(row.created_at).toISOString(),
           articleStatus: row.article_status ?? (row.has_article ? 'ready' : 'none'), writtenBy: row.written_by, creatorLocked: row.locked,
           regenerating: row.regeneration === 'pending', canGenerate: blockedReason === null, blockedReason };
@@ -541,10 +559,24 @@ export class AdminService {
     return { managedOnly: !roles.includes('admin') && !roles.includes('moderator'), manager: roles.includes('account_manager') };
   }
 
-  private generateBlock(row: { article_status: string | null; has_article: boolean; regeneration: string | null; locked: boolean }) {
-    if (row.locked) return 'The creator approved or edited this article.';
+  /**
+   * M-221: attempts by the AI writer, since its last article or since somebody added the words of the
+   * voice note, that were paid for and gave no article. A provider that did not answer does not count.
+   */
+  private async failedAttempts(client: SqlClient, ids: string[]) {
+    const rows = await client.query<{ id: string; failed: number }>(
+      `SELECT p.id,(SELECT count(*)::int FROM article_runs r WHERE r.post_id=p.id AND r.outcome='review' AND (r.output_tokens>0 OR r.audio_seconds>0)
+         AND r.created_at>greatest(coalesce((SELECT max(d.created_at) FROM article_runs d WHERE d.post_id=p.id AND d.outcome='published'),'-infinity'::timestamptz),
+           coalesce((SELECT max(e.created_at) FROM audit_events e WHERE e.resource_id=p.id::text AND e.action='staff.transcript_added'),'-infinity'::timestamptz))) AS failed
+       FROM posts p WHERE p.id=ANY($1::uuid[])`, [ids]);
+    return new Map(rows.rows.map(row => [row.id, Number(row.failed)]));
+  }
+
+  private generateBlock(row: { article_status: string | null; has_article: boolean; regeneration: string | null; locked: boolean; managed: boolean }, failed = 0) {
+    if (row.locked) return row.managed ? 'An account manager approved or edited this article.' : 'The creator approved or edited this article.';
     if (row.article_status === 'writing') return 'The AI writer is already writing this article.';
     if (row.regeneration === 'pending') return 'A new article is already being written.';
+    if (failed >= ATTEMPT_LIMIT) return ATTEMPTS_SPENT;
     return null;
   }
 
@@ -566,12 +598,13 @@ export class AdminService {
       const found = await client.query<{ id: string; account_id: string; status: string; article_status: string | null; has_article: boolean; regeneration: string | null; locked: boolean; managed: boolean }>(
         `SELECT p.id,p.account_id,p.status,p.article_status,p.article IS NOT NULL AS has_article,p.article_regeneration AS regeneration,p.creator_locked_at IS NOT NULL AS locked,a.managed
          FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=ANY($1::uuid[]) ORDER BY p.id FOR UPDATE OF p`, [ids]);
+      const failed = await this.failedAttempts(client, ids);
       const results: { id: string; queued: boolean; kind?: 'write' | 'rewrite'; reason?: string }[] = [];
       for (const id of ids) {
         const post = found.rows.find(row => row.id === id);
         if (!post || post.status !== 'published') { results.push({ id, queued: false, reason: 'Only live posts can get an AI article.' }); continue; }
         if (managedOnly && !post.managed) { results.push({ id, queued: false, reason: 'Account managers can only generate articles for managed accounts.' }); continue; }
-        const reason = this.generateBlock({ ...post, locked: post.locked && !(post.managed && manager) });
+        const reason = this.generateBlock({ ...post, locked: post.locked && !(post.managed && manager) }, failed.get(id));
         if (reason) { results.push({ id, queued: false, reason }); continue; }
         if (!post.has_article) {
           await client.query("UPDATE posts SET article_status='writing',processing_message=NULL,version=version+1,updated_at=now() WHERE id=$1", [id]);
@@ -605,19 +638,33 @@ export class AdminService {
     return { ...post, manager };
   }
 
-  private async staffArticleView(client: SqlClient, id: string) {
-    const found = await client.query<{ article: string | null; article_keywords: string[]; article_origin: string | null; status: string; version: number; creator_locked_at: Date | string | null; article_regeneration: string | null; article_regeneration_message: string | null }>(
-      'SELECT article,article_keywords,article_origin,status,version,creator_locked_at,article_regeneration,article_regeneration_message FROM posts WHERE id=$1', [id]);
+  private async staffArticleView(client: SqlClient, id: string, account: ActingAccount) {
+    const found = await client.query<{ article: string | null; article_keywords: string[]; article_origin: string | null; status: string; version: number; creator_locked_at: Date | string | null; article_regeneration: string | null; article_regeneration_message: string | null;
+      managed: boolean; manager: boolean; article_status: string | null; processing_message: string | null; transcript_missing: boolean; material: string }>(
+      `SELECT p.article,p.article_keywords,p.article_origin,p.status,p.version,p.creator_locked_at,p.article_regeneration,p.article_regeneration_message,p.article_status,p.processing_message,
+         a.managed,(a.managed AND EXISTS(SELECT 1 FROM staff_roles r WHERE r.identity_id=$2 AND r.role='account_manager')) AS manager,
+         (SELECT count(*)>0 FROM posts t WHERE t.id=p.id AND ${TRANSCRIPT_MISSING}) AS transcript_missing,
+         concat_ws(' ',p.narration_transcript,p.caption,p.private_context,(SELECT string_agg(m.description,' ') FROM post_media m WHERE m.post_id=p.id)) AS material
+       FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$1`, [id, account.identityId]);
     const post = found.rows[0];
     if (!post || post.status === 'deleted') throw new NotFoundException('Post not found.');
     const versions = await client.query<{ id: string; article: string; keywords: string[]; source: string; created_at: Date | string; staff: string | null }>(
       `SELECT v.id,v.article,v.keywords,v.source,v.created_at,i.display_name AS staff FROM article_versions v LEFT JOIN identities i ON i.id=v.actor_identity_id
        WHERE v.post_id=$1 ORDER BY v.created_at DESC,v.id LIMIT 20`, [id]);
+    const attempts = await client.query<{ id: string; outcome: string; writer_model: string; cost: string; created_at: Date | string }>(
+      'SELECT id,outcome,writer_model,estimated_cost_usd AS cost,created_at FROM article_runs WHERE post_id=$1 ORDER BY created_at DESC,id LIMIT 20', [id]);
+    const failed = (await this.failedAttempts(client, [id])).get(id) ?? 0;
     return {
       post: { id, status: post.status, version: post.version, article: post.article ?? '', keywords: post.article_keywords ?? [], articleOrigin: post.article_origin,
         creatorLockedAt: post.creator_locked_at ? new Date(post.creator_locked_at).toISOString() : null,
+        // The same rule as lockEditablePost: an account manager's own edit locks a curated post for other staff only (M-020).
+        lockedBy: post.creator_locked_at ? post.managed ? 'manager' : 'creator' : null, canEdit: !post.creator_locked_at || post.manager,
+        needsStaff: post.article_status === 'needs_staff' ? post.processing_message : null, transcriptMissing: post.transcript_missing,
+        // The writer uses only what the creator gave (M-018); an article needs 300 words of it.
+        littleMaterial: wordCount(post.material) < LITTLE_MATERIAL_WORDS, attemptsSpent: failed >= ATTEMPT_LIMIT ? ATTEMPTS_SPENT : null,
         regeneration: post.article_regeneration ? { state: post.article_regeneration, message: post.article_regeneration_message } : null },
       versions: versions.rows.map(row => ({ id: row.id, article: row.article, keywords: row.keywords, source: row.source, staff: row.staff, createdAt: new Date(row.created_at).toISOString() })),
+      attempts: attempts.rows.map(row => ({ id: row.id, written: row.outcome === 'published', model: row.writer_model, estimatedCostUsd: Number(row.cost), createdAt: new Date(row.created_at).toISOString() })),
     };
   }
 
@@ -979,8 +1026,9 @@ export class AdminService {
     const saved = rows.rows.find(row => row.key === 'articles');
     const worker = rows.rows.find(row => row.key === 'article_worker');
     const settings = storedArticleSettings(saved?.value);
-    const spend = await client.query<{ writer_provider: string; writer_model: string; runs: string; published: string; cost: string | null }>(
-      `SELECT writer_provider,writer_model,count(*) AS runs,count(*) FILTER (WHERE outcome='published') AS published,sum(estimated_cost_usd) AS cost
+    const spend = await client.query<{ writer_provider: string; writer_model: string; runs: string; published: string; cost: string | null; unwritten_cost: string | null }>(
+      `SELECT writer_provider,writer_model,count(*) AS runs,count(*) FILTER (WHERE outcome='published') AS published,sum(estimated_cost_usd) AS cost,
+         sum(estimated_cost_usd) FILTER (WHERE outcome='review') AS unwritten_cost
        FROM article_runs WHERE created_at>now()-interval '30 days' GROUP BY writer_provider,writer_model ORDER BY writer_provider,writer_model`);
     return {
       settings, version: saved?.version ?? 0, saved: Boolean(saved), updatedAt: saved ? new Date(saved.updated_at).toISOString() : null,
@@ -988,7 +1036,7 @@ export class AdminService {
       options: articleEstimates(settings),
       worker: worker ? worker.value : null,
       health: await this.articleHealth(client, (worker?.value ?? null) as WorkerStatus, settings.writer),
-      lastThirtyDays: spend.rows.map(row => ({ provider: row.writer_provider, model: row.writer_model, runs: Number(row.runs), published: Number(row.published), estimatedCostUsd: Number(row.cost ?? 0) })),
+      lastThirtyDays: spend.rows.map(row => ({ provider: row.writer_provider, model: row.writer_model, runs: Number(row.runs), published: Number(row.published), estimatedCostUsd: Number(row.cost ?? 0), withoutArticleUsd: Number(row.unwritten_cost ?? 0) })),
     };
   }
 
