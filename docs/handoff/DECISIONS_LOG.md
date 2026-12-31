@@ -3291,3 +3291,17 @@ Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsors
 - **Bookings already made keep their fee** (agent's reading, told to the owner). The fee is written on the booking when it is made and never worked out again. A test pays and confirms an old booking after the change.
 - **What sellers read** in Bookings › Take bookings comes from the same setting, so it changes by itself. No help, legal or staff page names the rate.
 - **Rollback:** set the number back to 500 in Admin › Bookings.
+
+## M-230 · 31 December 2026 · Three truths kept apart: what was asked for, what exists, and why
+
+**Authority:** the owner in the project chat, 31 December 2026, 15:53 UTC: a complete audit of the project, and records that are "living, up to date regularly enough and not forgotten". Business truth, technical truth and decision history are to be compared continuously, and the latest code must never overwrite the original business intention.
+
+**Replaces** one rule of M-159: "If a document disagrees with the code, correct the document". It still holds for pages that describe the code. It no longer holds for what the owner asked for.
+
+- **One page of requests**, [what was asked for](../knowledge/REQUIREMENTS.md): 23 lines with their decision, code and state. Three are not met as asked: search engines are still kept out (R-103), Matlao's shop asks for sign-in before buying (R-038), and paying from abroad is open (R-118). None is changed here.
+- **A check on every pull request** refuses a decision from M-230 on that this page doesn't name. It can't tell whether a line is true; the reviewer does.
+- **Every third day** the lessons task compares the page with what changed and reports only differences. No new scheduled task was added.
+- **The private part** (companies, money, other teams' systems, open weaknesses) stays outside this public repository. AGENTS.md says where it starts.
+- **Corrected on the way:** our Paystack page said one webhook address for each mode. An account can have several, by Paystack's guide read this day. Read, not tried.
+
+No product code, setting, data or server changed.
