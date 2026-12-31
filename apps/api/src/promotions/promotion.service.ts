@@ -2,6 +2,9 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { requireDuty } from '../auth/staff-duties.js';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
+import { authorChoiceSql, providerAddedSql } from '../content/attachments.js';
+import { sameServiceAreas } from '../content/content.attachment-policy.js';
+import { OTHER_AREAS_ONLY } from '../content/content.policy.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
 import type { ActingAccount, ContentService, CreatedEnquiry, SearchContext, SponsoredRef, SponsoredRequest } from '../content/content.service.js';
 import type { BillingService } from '../billing/billing.service.js';
@@ -331,15 +334,16 @@ export class PromotionService {
    */
   async attributeEnquiry(enquiry: CreatedEnquiry): Promise<number> {
     const now = this.nowDate().toISOString();
-    const matches = await this.db.query<{ impression_id: string; campaign_id: string }>(
-      `SELECT DISTINCT ON (c.id) i.id AS impression_id, c.id AS campaign_id
+    const matches = await this.db.query<{ impression_id: string; campaign_id: string; post_id: string; creator_account_id: string }>(
+      `SELECT DISTINCT ON (c.id) i.id AS impression_id, c.id AS campaign_id, c.post_id, c.creator_account_id
        FROM promotion_impressions i JOIN promotion_campaigns c ON c.id=i.campaign_id
        WHERE i.viewer_account_id=$1 AND c.beneficiary_account_id=$2 AND c.beneficiary_offering_id=$3
          AND c.status IN ('active','ended') AND i.at<=$4 AND i.window_ends_at>$4
-         AND EXISTS (SELECT 1 FROM post_attachments pa WHERE pa.post_id=c.post_id AND pa.offering_id=c.beneficiary_offering_id AND pa.status='active')
        ORDER BY c.id, i.at DESC`, [enquiry.senderAccountId, enquiry.recipientAccountId, enquiry.offeringId, now]);
     let charged = 0;
     for (const match of matches.rows) {
+      // Not for a service that has left the post, for whatever reason: the payer no longer gets it shown.
+      if (!(await this.beneficiaries(this.db, match.post_id, match.creator_account_id, enquiry.offeringId)).length) continue;
       const done = await this.db.transaction(async (client) => {
         const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 FOR UPDATE', [match.campaign_id]);
         const row = found.rows[0];
@@ -389,7 +393,7 @@ export class PromotionService {
   async setPermission(account: ActingAccount, value: unknown) {
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     if (typeof body.allowOthers !== 'boolean') throw new BadRequestException('Say whether others may promote your posts.');
-    if (!await this.isOwner(this.db, account)) throw new ForbiddenException('Only the account owner can change this.');
+    if (!await this.isOwner(this.db, account)) throw new ForbiddenException('Only people who can post for this account can change this.');
     await this.db.query('UPDATE accounts SET allow_promotion=$2 WHERE id=$1', [account.accountId, body.allowOthers]);
     await audit(this.db, account.identityId, account.accountId, 'promotion.permission', account.accountId, { allowOthers: body.allowOthers });
     return { allowOthers: body.allowOthers };
@@ -429,14 +433,19 @@ export class PromotionService {
     return { post, reason: null as string | null };
   }
 
-  private async beneficiaries(client: Pick<SqlClient, 'query'>, postId: string, creatorId: string) {
-    const rows = await client.query<{ offering_id: string; provider_account_id: string; display_name: string; name: string; kind: string }>(
-      `SELECT pa.offering_id,pa.provider_account_id,a.display_name,o.name,o.kind FROM post_attachments pa
+  /** What the post shows now, by the same rules as the post itself (M-220): only that can bring an enquiry and be charged for. */
+  private async beneficiaries(client: Pick<SqlClient, 'query'>, postId: string, creatorId: string, only: string | null = null) {
+    const rows = await client.query<{ offering_id: string; provider_account_id: string; display_name: string; name: string; kind: string; shown_as: string; plan: string; place_id: string }>(
+      `SELECT pa.kind AS shown_as,a.plan,p.place_id,pa.offering_id,pa.provider_account_id,a.display_name,o.name,o.kind FROM post_attachments pa
        JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts a ON a.id=pa.provider_account_id
+       JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
        WHERE pa.post_id=$1 AND pa.status='active' AND o.status='active'
+         AND ($3::uuid IS NULL OR pa.offering_id=$3) AND a.deactivated_at IS NULL AND (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id)) AND (${authorChoiceSql('p.account_id', 'a')} OR ${providerAddedSql('a')})
          AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=$2 AND b.blocked_account_id=pa.provider_account_id) OR (b.blocker_account_id=pa.provider_account_id AND b.blocked_account_id=$2))
-       ORDER BY (pa.provider_account_id=$2) DESC, pa.created_at LIMIT 20`, [postId, creatorId]);
-    return rows.rows.map((row) => ({ offeringId: row.offering_id, accountId: row.provider_account_id, displayName: row.display_name, offeringName: row.name, kind: row.kind, own: row.provider_account_id === creatorId }));
+       ORDER BY (pa.provider_account_id=$2) DESC, pa.created_at LIMIT 20`, [postId, creatorId, only]);
+    const byPlan = rows.rows.filter((row) => row.shown_as === 'third_party_service' && OTHER_AREAS_ONLY.has(row.plan));
+    const same = await sameServiceAreas(client, byPlan.map((row) => ({ offeringId: row.offering_id, placeId: row.place_id })));
+    return rows.rows.filter((row) => !byPlan.includes(row) || !same.has(row.offering_id + ':' + row.place_id)).map((row) => ({ offeringId: row.offering_id, accountId: row.provider_account_id, displayName: row.display_name, offeringName: row.name, kind: row.kind, own: row.provider_account_id === creatorId }));
   }
 
   /** Measured audience: distinct searchers in the target over the last 7 days, and their viewer-days. */

@@ -1,7 +1,7 @@
 // Admin > Limits (M-065). The shape the API returns from GET /api/admin/limits and
 // accepts at PUT /api/admin/limits/settings. Members never receive these numbers.
 export type LimitAction = "post" | "comment" | "report" | "enquiry" | "reply" | "follow" | "upload" | "offering" | "reaction"
-  | "place_request" | "collection" | "draft" | "review" | "push_device" | "checkout";
+  | "place_request" | "collection" | "draft" | "review" | "push_device" | "checkout" | "attachment";
 export type LimitPeriod = "minute" | "hour" | "day";
 export type WindowLimits = Record<LimitPeriod, number | null>;
 export type WriteLimitSettings = {
@@ -28,4 +28,5 @@ export const LIMIT_ACTIONS: [LimitAction, string][] = [
   ["review", "Reviews and review replies"],
   ["push_device", "Turning on notifications"],
   ["checkout", "Plan and shop checkouts"],
+  ["attachment", "Services put in posts between two people"],
 ];

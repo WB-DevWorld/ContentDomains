@@ -343,6 +343,57 @@ test('a full simulated campaign: review, relevant sponsored slot with organic de
   assert.equal((await search(viewer3, 'braids')).sponsored.length, 1, 'an extended campaign serves again');
 });
 
+test('enquiries can be counted only for a service that the post shows (M-220)', async () => {
+  const post = await publishedPost(creator, 'Fulani braids #fulani');
+  const service = randomUUID();
+  await sql.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id) VALUES($1,$2,$3,'x','service','Fulani braids','By hand.',$4)", [service, other.accountId, randomUUID(), osu]);
+  await sql.query("INSERT INTO post_attachments(id,post_id,offering_id,provider_account_id,kind,status) VALUES($1,$2,$3,$4,'recommended','active')", [randomUUID(), post, service, other.accountId]);
+  const plan = (await sql.query('SELECT plan FROM accounts WHERE id=$1', [other.accountId])).rows[0].plan;
+  const offered = async () => ((await promo.postOptions(payer, post)) as any).beneficiaries.map((one: any) => one.offeringId);
+  assert.deepEqual(await offered(), [service]);
+  const hides: [string, string, string][] = [
+    ['UPDATE accounts SET recommendations_open=false WHERE id=$1', 'UPDATE accounts SET recommendations_open=true WHERE id=$1', other.accountId],
+    ["UPDATE accounts SET profile_status='hidden' WHERE id=$1", "UPDATE accounts SET profile_status='visible' WHERE id=$1", other.accountId],
+    ['UPDATE content_offerings SET flagged_at=now() WHERE id=$1', 'UPDATE content_offerings SET flagged_at=NULL WHERE id=$1', service],
+  ];
+  for (const [off, on, id] of hides) {
+    await sql.query(off, [id]);
+    assert.deepEqual(await offered(), []);
+    await assert.rejects(promo.create(payer, { postId: post, country: 'GH', budget: '15', beneficiaryOfferingId: service }), /beneficiary must be/);
+    await sql.query(on, [id]);
+  }
+  // A Free account shows only its first services, also here.
+  await sql.query("UPDATE accounts SET plan='Free' WHERE id=$1", [other.accountId]);
+  const earlier = [randomUUID(), randomUUID(), randomUUID()];
+  for (const id of earlier) await sql.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,created_at) VALUES($1,$2,$3,'x','service','Earlier','By hand.',$4,now()-interval '1 year')", [id, other.accountId, randomUUID(), osu]);
+  assert.deepEqual(await offered(), []);
+  await sql.query("UPDATE content_offerings SET status='archived' WHERE id=ANY($1::uuid[])", [earlier]);
+  assert.deepEqual(await offered(), [service]);
+
+  // While a campaign runs, an enquiry costs its payer only while the post shows the service.
+  await activeCampaign(payer, { postId: post, beneficiaryOfferingId: service });
+  const slot = (await search(viewer, 'fulani')).sponsored[0];
+  assert.deepEqual(await promo.recordImpression(as(viewer), { token: slot.token, visible: true }), { counted: true });
+  const asks = (id: string) => promo.attributeEnquiry({ enquiryId: id, senderAccountId: viewer.accountId, recipientAccountId: other.accountId, offeringId: service } as any);
+  const enquiryId = randomUUID();
+  await sql.query("INSERT INTO enquiries(id,sender_account_id,recipient_account_id,offering_id,client_request_id,request_fingerprint,offering_snapshot) VALUES($1,$2,$3,$4,$5,'x','{}')", [enquiryId, viewer.accountId, other.accountId, service, randomUUID()]);
+  await sql.query('UPDATE accounts SET recommendations_open=false WHERE id=$1', [other.accountId]);
+  assert.equal(await asks(enquiryId), 0);
+  await sql.query('UPDATE accounts SET recommendations_open=true WHERE id=$1', [other.accountId]);
+  assert.equal(await asks(enquiryId), 1);
+
+  // Added by its provider: only while their plan allows it, and from Plus and Pro only outside the area of the post.
+  await sql.query("UPDATE post_attachments SET kind='third_party_service' WHERE post_id=$1", [post]);
+  await sql.query("UPDATE accounts SET plan='Free' WHERE id=$1", [other.accountId]);
+  assert.deepEqual(await offered(), []);
+  await sql.query("UPDATE accounts SET plan='Max' WHERE id=$1", [other.accountId]);
+  assert.deepEqual(await offered(), [service]);
+  await sql.query('INSERT INTO offering_areas(offering_id,place_id) VALUES($1,$2)', [service, osu]);
+  await sql.query("UPDATE accounts SET plan='Pro' WHERE id=$1", [other.accountId]);
+  assert.deepEqual(await offered(), []);
+  await sql.query('UPDATE accounts SET plan=$2 WHERE id=$1', [other.accountId, plan]);
+});
+
 test('the hard cap refuses impressions it cannot fund, and a met guarantee refunds only what is unspent', async () => {
   await setSettings({ baseImpressionMicros: 2_500_000 });
   const post = await publishedPost(creator, 'Cornrow lines #cornrows');

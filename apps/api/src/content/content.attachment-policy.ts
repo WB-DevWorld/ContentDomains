@@ -13,7 +13,7 @@ export async function requireDifferentServiceAreas(client: SqlClient, offeringId
   const overlap = await client.query<{ overlaps: boolean }>(
     `WITH RECURSIVE ancestors AS (
        SELECT p.id AS origin,p.id,p.parent_id,ARRAY[p.id] AS path FROM places p
-       WHERE p.id=$2 OR p.id IN (SELECT place_id FROM offering_areas WHERE offering_id=$1)
+       JOIN (SELECT $2::uuid AS id UNION SELECT place_id FROM offering_areas WHERE offering_id=$1) start ON start.id=p.id
        UNION ALL
        SELECT a.origin,p.id,p.parent_id,a.path || p.id FROM ancestors a JOIN places p ON p.id=a.parent_id
        WHERE NOT p.id=ANY(a.path) AND array_length(a.path,1)<64
@@ -28,13 +28,14 @@ export async function requireDifferentServiceAreas(client: SqlClient, offeringId
  * The same rule for many services at once, for reading: the pairs that would be refused now, as "offering:place".
  * One read for a whole page of posts (M-111).
  */
-export async function sameServiceAreas(client: SqlClient, pairs: { offeringId: string; placeId: string }[]): Promise<Set<string>> {
+export async function sameServiceAreas(client: Pick<SqlClient, 'query'>, pairs: { offeringId: string; placeId: string }[]): Promise<Set<string>> {
   if (!pairs.length) return new Set();
   const { rows } = await client.query<{ offering_id: string; place_id: string }>(
     `WITH RECURSIVE pairs AS (SELECT DISTINCT * FROM unnest($1::uuid[],$2::uuid[]) AS t(offering_id,place_id)),
      ancestors AS (
        SELECT p.id AS origin,p.id,p.parent_id,ARRAY[p.id] AS path FROM places p
-       WHERE p.id=ANY($2::uuid[]) OR p.id IN (SELECT place_id FROM offering_areas WHERE offering_id=ANY($1::uuid[]))
+       -- One set joined by id, never "in this list or in that one", which reads every place there is.
+       JOIN (SELECT unnest($2::uuid[]) AS id UNION SELECT place_id FROM offering_areas WHERE offering_id=ANY($1::uuid[])) start ON start.id=p.id
        UNION ALL
        SELECT a.origin,p.id,p.parent_id,a.path || p.id FROM ancestors a JOIN places p ON p.id=a.parent_id
        WHERE NOT p.id=ANY(a.path) AND array_length(a.path,1)<64

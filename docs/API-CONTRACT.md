@@ -1285,7 +1285,8 @@ moments, menu, phoneCode, hideDays }`, defaults all `true` and 7.
 
 Settings live in `commercial_settings` key `limits` (migration 0043): `{ newAccountHours,
 aiArticlesPerDay, standard, newAccount }`, where `standard` and `newAccount` map each of
-post, comment, report, enquiry, reply, follow, upload, offering and reaction (like or save)
+post, comment, report, enquiry, reply, follow, upload, offering, reaction (like or save), attachment
+(somebody else's service put in an existing post of one's own, or one's own on somebody else's, M-220) and the later kinds
 to `{ minute, hour, day }`, each a whole number or null (no limit). Counts are kept per
 account in fixed UTC windows in `write_limit_counts`; the worker prunes passed windows.
 

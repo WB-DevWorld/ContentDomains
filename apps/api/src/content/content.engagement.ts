@@ -528,8 +528,10 @@ export class ContentEngagementService {
       const own = post.account_id === account.accountId;
       if (own) {
         // Their own product or service, or somebody else's service they recommend (M-220).
-        await enforceWriteLimit(client, account, 'reaction');
+        // The same service saved again, for instance to add that it is paid, tells nobody and is not counted as another.
+        const already = (await client.query("SELECT 1 FROM post_attachments WHERE post_id=$1 AND offering_id=$2 AND kind='recommended' AND status='active'", [postId, offeringId])).rows.length > 0;
         const chosen = await chooseForPost(client, account.accountId, postId, attachInput(body));
+        await enforceWriteLimit(client, account, chosen.kind === 'recommended' && !already ? 'attachment' : 'reaction');
         await tellRecommended(client, { postId });
         return { attachment: chosen };
       }
@@ -575,6 +577,8 @@ export class ContentEngagementService {
          RETURNING id,status,kind`, [id, postId, offeringId, account.accountId, 'third_party_service', 'active', relevanceNote],
       );
       if (!result.rows[0]) throw new ForbiddenException('Matlao removed your service from this post, so it cannot be attached here again.');
+      // Each one tells an author, so there are only a few a day; a refusal here undoes the row above.
+      await enforceWriteLimit(client, account, 'attachment');
       await tellAuthorOfService(client, result.rows[0].id);
       return { attachment: { ...result.rows[0], postId, offeringId } };
     });

@@ -183,10 +183,49 @@ test('follows, likes, saves and reports each count against their own kind', asyn
   await assert.rejects(engagement.report(member, post, { clientRequestId: randomUUID(), reason: 'spam' }), RateLimitedException);
 });
 
+test('a service between two people is limited: neither authors nor providers hear from one account all day (M-220)', async () => {
+  const settings = unlimitedWrites();
+  settings.standard.attachment = { minute: null, hour: null, day: 2 };
+  await setLimits(settings);
+  const offers = async (owner: { accountId: string }) => {
+    const id = randomUUID();
+    await sql.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id) VALUES($1,$2,$3,'x','service','Braids','By hand.',$4)", [id, owner.accountId, randomUUID(), placeId]);
+    await sql.query('INSERT INTO offering_areas(offering_id,place_id) VALUES($1,$2)', [id, placeId]);
+    return id;
+  };
+  const rows = async (postId: string) => Number((await sql.query("SELECT count(*) AS n FROM post_attachments WHERE post_id=$1 AND status='active'", [postId])).rows[0].n);
+  const told = async (who: { accountId: string }) => Number((await sql.query("SELECT count(*) AS n FROM notifications WHERE account_id=$1 AND kind='service_attachment'", [who.accountId])).rows[0].n);
+
+  // One's own service on other people's posts. Taking it off gives nothing back.
+  const provider = await person('Busy provider');
+  await sql.query("UPDATE accounts SET plan='Max' WHERE id=$1", [provider.accountId]);
+  const authors = [await person('First author'), await person('Second author'), await person('Third author')];
+  const service = await offers(provider);
+  const posts = [];
+  for (const author of authors) posts.push(await publishedPost(author));
+  const add = (postId: string) => engagement.attachOffering(provider, postId, { offeringId: service, relevanceNote: 'I do this style.' });
+  for (const postId of posts.slice(0, 2)) { await add(postId); await engagement.removeAttachment(provider, postId); }
+  await assert.rejects(add(posts[2]!), RateLimitedException);
+  assert.deepEqual([await rows(posts[2]!), await told(authors[0]!), await told(authors[2]!)], [0, 1, 0], 'a refused one leaves nothing and tells nobody');
+
+  // Somebody else's service on one's own post, changed again and again. One's own service is not counted here.
+  const sharer = await person('Busy sharer');
+  const mine = await publishedPost(sharer);
+  const theirs = [];
+  for (const other of authors) theirs.push(await offers(other));
+  for (const offeringId of theirs.slice(0, 2)) await engagement.attachOffering(sharer, mine, { offeringId });
+  await assert.rejects(engagement.attachOffering(sharer, mine, { offeringId: theirs[2]! }), RateLimitedException);
+  assert.equal(await told(authors[2]!), 0);
+  assert.equal((await engagement.attachOffering(sharer, mine, { offeringId: theirs[1]!, paid: true })).attachment.kind, 'recommended', 'saying that it is paid is never refused for this');
+  assert.equal((await engagement.attachments(mine)).items[0]!.offering.id, theirs[1], 'the choice before stays');
+  await engagement.attachOffering(sharer, mine, { offeringId: await offers(sharer) });
+  assert.ok(DEFAULT_WRITE_LIMITS.newAccount.attachment.day! < DEFAULT_WRITE_LIMITS.standard.attachment.day!);
+});
+
 test('area requests and new collections have their own limits, and stored settings from 0043 gain the later kinds', async () => {
   // A limits row saved before these kinds existed falls back to their defaults.
   const legacy = structuredClone(DEFAULT_WRITE_LIMITS) as any;
-  for (const table of [legacy.standard, legacy.newAccount]) for (const key of ['place_request', 'collection', 'draft', 'review', 'push_device']) delete table[key];
+  for (const table of [legacy.standard, legacy.newAccount]) for (const key of ['place_request', 'collection', 'draft', 'review', 'push_device', 'attachment']) delete table[key];
   assert.deepEqual(parseWriteLimits(legacy), DEFAULT_WRITE_LIMITS);
   assert.equal(DEFAULT_WRITE_LIMITS.newAccount.place_request.day, 3);
   const settings = unlimitedWrites();

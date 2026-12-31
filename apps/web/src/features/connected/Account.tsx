@@ -89,9 +89,7 @@ function AccountSettings({ managed, canChange, personal, plan }: { managed: bool
       <li><div><strong>Profile</strong><small>Your Matlao name, @handle, photo and About you are set in Edit profile.</small></div><Link className="ct-text-link" href="/me/">Edit profile</Link></li>
       <li><div><strong>Privacy</strong><small>Choose who sees each collection and post. Open a collection or post to change it.</small></div><Link className="ct-text-link" href="/me/">Your collections</Link></li>
       <InterestsSetting />
-      {!managed && <AskSetting />}
-      {!managed && <RecommendSetting />}
-      {!managed && canChange && <WhatsappSetting />}
+      {!managed && canChange && <><AskSetting /><RecommendSetting /><WhatsappSetting /></>}
       <li><div><strong>Notifications</strong><small>Choose what reaches you. Safety, moderation and billing notices always do.</small></div><Link className="ct-text-link" href="/activity/#notification-settings">Choose</Link></li>
     </ul></div>
     <div className="ct-settings-group"><h3 id="settings-sign-in">Security, sign-in and this device</h3><ul className="ct-settings-list" aria-labelledby="settings-sign-in">
