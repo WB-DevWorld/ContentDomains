@@ -327,6 +327,15 @@ test('a closed order Medusa refuses to place is put in front of staff, and the m
   await age(o.id, 24 * 15); assert.equal((await shop.order(o.buyer, o.id)).checkingPayment, false);
 });
 
+test('M-224: a refusal staff should look at stays until somebody has asked about the payment', async () => {
+  const o = await ordered(pickup); await sql.query("UPDATE shop_orders SET stage='cancelled' WHERE id=$1", [o.id]);
+  soldOut.add(o.cart); await shop.recheckClosed(); assert.match((await row(o.id)).payment_refusal, /inventory/);
+  soldOut.delete(o.cart); declined.set(o.cart, 'Payment sessions are required to complete cart'); await again(); await shop.recheckClosed();
+  assert.match((await row(o.id)).payment_refusal, /inventory/);
+  declined.delete(o.cart); paidCarts.add(o.cart); await again(); await shop.recheckClosed();
+  assert.equal((await row(o.id)).stage, 'needs-review', 'a late payment is still found');
+});
+
 test('M-187: sold out while the member was paying: nobody is asked to pay again, and staff see it at once', async () => {
   const o = await ordered(pickup); soldOut.add(o.cart);
   const seen = async () => { const member = await shop.order(o.buyer, o.id); const admin = await shop.adminOrder(staff, o.id); return [member.stage, member.checkingPayment, admin.order.task]; };
