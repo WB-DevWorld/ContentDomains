@@ -18,6 +18,20 @@ test("the writing buttons change the chosen words, and take the marks off again 
   assert.equal(applyMark("wash $& go", 5, 7, "bold").value, "wash **$&** go");
 });
 
+test("the writing buttons leave no stray marks behind", () => {
+  // Bold on, two words, bold off: typing goes on outside the marks.
+  assert.deepEqual(applyMark("**soft**", 6, 6, "bold"), { value: "**soft**", start: 8, end: 8 });
+  assert.deepEqual(applyMark("a ****", 4, 4, "bold"), { value: "a ", start: 2, end: 2 }, "pressed twice on nothing");
+  assert.equal(applyMark("**soft** curls", 4, 4, "bold").value, "**soft** curls");
+  assert.equal(applyMark("- wash\n1. comb", 0, 14, "bold").value, "- **wash**\n1. **comb**", "a list stays a list");
+  assert.deepEqual(applyMark("**soft curls**", 2, 6, "bold"), { value: "soft **curls**", start: 0, end: 4 });
+  assert.equal(applyMark("a **b** c", 0, 9, "bold").value, "**a b c**");
+  assert.equal(applyMark("**a** b **c**", 5, 8, "bold").value, "**a b c**");
+  assert.equal(applyMark("_soft_ curls", 0, 12, "bold").value, "**_soft_ curls**");
+  assert.deepEqual(applyMark("a   b", 1, 4, "bold"), { value: "a   b", start: 1, end: 4 });
+  assert.equal(applyMark("\nwash", 0, 0, "bullets").value, "- \nwash");
+});
+
 test("Bullets and Numbers work on whole lines and replace each other", () => {
   assert.equal(applyMark("wash\ncomb\ndry", 2, 7, "bullets").value, "- wash\n- comb\ndry");
   assert.equal(applyMark("- wash\n- comb", 0, 13, "numbers").value, "1. wash\n2. comb");

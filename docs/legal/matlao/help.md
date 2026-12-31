@@ -55,7 +55,7 @@ Your AccessLobby account and other apps are not deleted. For other privacy reque
 
 Talk for at least a minute, as if you are sending a voice note to a friend or speaking with a client on a call. Say what is in your photos, video or text, how you did it, who it suits, or what you think. Your voice helps people connect with you, and your words help more people find your post.
 
-Please don’t upload music, silence or an empty recording. Your voice note can be played as soon as your post is live, and we write its transcript for you.
+Please don’t upload music, silence or an empty recording. Your voice note can be played as soon as your post is live, and we normally write its transcript for you.
 
 ## Choose or add a place
 
