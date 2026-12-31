@@ -200,8 +200,11 @@ test('a question before something is removed is never answered by the same key',
   await expect(page.getByRole('heading', { name: 'Confirm it’s you to delete this' })).toBeFocused();
   await expect(main.getByText('Which braiding hair is this?')).toHaveCount(1);
   expect(removals).toBe(1);
+  // The page reads itself again after the sign-in; here that answer is older than the deletion and comes after it.
+  await page.route('**/api/posts/*/page', async route => { const response = await route.fetch(); await new Promise(done => setTimeout(done, 2000)); await route.fulfill({ response }); }, { times: 1 });
   await confirmIdentity(page, member);
   await expect(main.getByText('Which braiding hair is this?')).toHaveCount(0);
+  await expect(main.getByText('Deleted by its author.')).toBeVisible();
   expect(removals).toBe(2);
 });
 
