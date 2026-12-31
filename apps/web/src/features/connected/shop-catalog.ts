@@ -73,6 +73,8 @@ export type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; c
   phone?: string | null; whatsapp?: string | null; address?: string | null; readyAt?: string | null; /** M-184: YYYY-MM-DD. */ collectBy?: string | null; deliveredAt?: string | null; refunded?: number;
   /** M-143: closed unpaid, but a late payment is still being looked for. */
   checkingPayment?: boolean;
+  /** M-224: nothing is paid yet and the member may still cancel, and how an unpaid order ended (its items are back in the bag). */
+  canCancel?: boolean; closedBecause?: "you" | "unpaid" | null;
   /** M-151: the delivery choice, how it is paid, and when the MoMo proof was sent. */
   deliveryOption?: { code: string; name: string } | null; /** The promised day while paid goods are still to come. */ due?: DueDay | null; payment?: "paystack" | "momo" | null; momoSubmittedAt?: string | null };
 export type Bag = { lines: Line[]; total: number; orders: Order[] };

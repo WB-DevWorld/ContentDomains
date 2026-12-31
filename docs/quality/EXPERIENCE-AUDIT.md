@@ -277,6 +277,11 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-307 | Activity, notices | Clarity, journey | Enquiries a member sent and received looked the same, nothing said which were new, and a notice opened the list instead of the conversation. On a phone the conversation stood below the whole list. | S2 | Fixed in source 31 Dec: All, Received and Sent; “Received from” or “Sent to” on each row, a dot for new, and notices open their conversation. A reply's notice from before this change still opens the list. Found by staff on staging. |
 | EA-308 | Follow buttons, People | Clarity | “This Free account can receive new follows after it follows 20 eligible accounts” did not say what to do, and accounts curated by Matlao were held to the same rule. | S2 | Fixed in source 31 Dec (M-225). Found by staff on staging. |
 | EA-290 | Places, search, Studio | Consistency | One neighbourhood was three places with three spellings, so its posts and services were spread and a search in one spelling missed the rest. | S2 | Fixed in source 31 Dec (M-223). |
+| EA-297 | Shop orders | Trust | An order that was not paid could not be cancelled: the member had to wait a day, and a card order then closed without giving the items back or saying so. | S2 | Fixed in source 31 Dec (M-224). WooCommerce orders are left as they were. |
+| EA-298 | Notifications, email | Clarity | Every paid order gave the same notice, "Payment received", without an order number or a time, and it opened the list of orders. No email confirmed a payment. | S2 | Fixed in source 31 Dec (M-224). |
+| EA-299 | Shop bar | Findability | Compare and "Ask the shop" could be reached only from some pages, and pressing "In Compare" removed the product. | S3 | Fixed in source 31 Dec (M-224). |
+| EA-300 | Checkout, MoMo payment | Clarity | The two ways to pay sounded alike, and the page for sending MoMo showed everything at once. | S2 | Fixed in source 31 Dec (M-224). To be tried with people who have not seen it. |
+| EA-301 | Shop | Wording | "VIP Station station"; no word that a member had chosen the last pieces; no word when the delivery time starts; "a whole number, up to 100000". | S3 | Fixed in source 31 Dec (M-224). |
 
 ## Design decisions recorded here
 

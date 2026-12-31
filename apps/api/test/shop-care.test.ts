@@ -7,8 +7,9 @@ import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ShopService } from '../dist/shop/shop.service.js';
 import { ghanaPhone } from '../dist/shop/delivery-contact.js';
-import { medusaOrderState } from '../dist/shop/medusa.js';
+import { goodsGone, medusaOrderState } from '../dist/shop/medusa.js';
 import { DEFAULT_DELIVERY_AREAS, loadShopSettings, parseShopSettings } from '../dist/shop/shop-settings.js';
+import { orderPaidMail, sendDueOrderEmails } from '../dist/shop/order-emails.js';
 import { walletBalance, walletCredit } from '../dist/wallet/wallet-ledger.js';
 
 // M-143: the shop's promises after "Continue to payment": a courier can find the member, a late
@@ -30,7 +31,7 @@ const product = { id: `prod_${'B'.padEnd(26, '0')}`, title: 'Lace glue', status:
 // One fake Medusa: carts by number, each paid or not; one order per paid cart.
 let carts = 0; let down = false; let busy = false; let bodies: any[] = []; let orderReads = 0; let completes = 0;
 const paidCarts = new Set<string>(); const broken = new Set<string>(); const soldOut = new Set<string>(); const placed = new Map<string, any>(); const shipping = new Map<string, number>();
-const leftUnpaid = new Set<string>(); let offerEnded = false; let refusal: Record<string, string> | null = null; const declined = new Map<string, string>();
+const leftUnpaid = new Set<string>(); const underWay = new Set<string>(); let offerEnded = false; let refusal: Record<string, string> | null = null; const declined = new Map<string, string>();
 const fetcher = async (url: string, init: any = {}) => {
   const path = new URL(url).pathname; const body = init.body ? JSON.parse(init.body) : null;
   if (path === '/store/regions') return Response.json({ regions: [{ id: 'reg', currency_code: 'ghs' }] });
@@ -50,6 +51,7 @@ const fetcher = async (url: string, init: any = {}) => {
     if (soldOut.has(cart[1])) return busy ? Response.json({ message: 'Too many requests' }, { status: 429 }) : Response.json({ message: 'Some variant does not have the required inventory' }, { status: 400 });
     if (declined.has(cart[1])) return Response.json({ type: 'invalid_data', message: declined.get(cart[1]) }, { status: 400 });
     if (leftUnpaid.has(cart[1])) return Response.json({ type: 'not_allowed', message: 'Session: payses_01 was not authorized with the provider.' }, { status: 400 });
+    if (underWay.has(cart[1])) return Response.json({ type: 'cart', error: { message: 'More information is required for payment', type: 'payment_requires_more_error' } });
     if (!paidCarts.has(cart[1])) return Response.json({ type: 'cart', error: { message: 'not paid' } });
     const id = `order_${cart[1]}`; const total = 100 + shipping.get(cart[1])!;
     if (!placed.has(id)) placed.set(id, { id, display_id: carts, total, currency_code: 'ghs', status: 'pending', payment_status: 'captured', fulfillment_status: 'not_fulfilled', payment_collections: [{ captured_amount: total, refunded_amount: 0 }] });
@@ -62,7 +64,7 @@ const fetcher = async (url: string, init: any = {}) => {
 const env = { MATLAO_BILLING_MODE: 'test', APP_ORIGIN: 'https://staging.example.test', MATLAO_SHOP_STORES: JSON.stringify([{ key: 'cetech', kind: 'medusa', mode: 'sell', label: 'CETECH', url: 'https://cetech.example.test', publishableKey: 'pk_0123456789abcdef0123' }]) };
 const shop: any = new ShopService(database as any, null, { env, fetcher: fetcher as any }); shop.soldOutPauseMs = 5;
 const row = async (id: string) => (await sql.query('SELECT * FROM shop_orders WHERE id=$1', [id])).rows[0] as any;
-const notices = async (account: any) => (await sql.query('SELECT title FROM notifications WHERE account_id=$1 ORDER BY created_at,title', [account.accountId])).rows.map((r: any) => r.title);
+const notices = async (account: any) => (await sql.query('SELECT title FROM notifications WHERE account_id=$1 ORDER BY created_at,title', [account.accountId])).rows.map((r: any) => r.title.replace(/ [0-9A-F]{8}\b| \d+\b/, ' #'));
 const age = (id: string, hours: number) => sql.query(`UPDATE shop_orders SET created_at=now()-($2::int*interval '1 hour'),updated_at=now()-interval '5 minutes' WHERE id=$1`, [id, hours]);
 const again = () => sql.query(`UPDATE shop_orders SET backend_checked_at=now()-interval '2 days' WHERE backend_checked_at IS NOT NULL`);
 
@@ -152,7 +154,7 @@ test('a payment that arrives after the order closed goes to staff, once, and the
   const held = await row(o.id);
   assert.equal(held.stage, 'needs-review'); assert.equal(held.goods_paid_at, null); assert.match(held.note, /don’t pay again/);
   await again(); assert.equal(await shop.recheckClosed(), 0);
-  assert.deepEqual(await notices(o.buyer), ['We received your payment']);
+  assert.deepEqual(await notices(o.buyer), ['Order # closed', 'We received your payment for order #']);
   // Members cannot continue it themselves; staff can.
   await assert.rejects(shop.act(o.buyer, o.id, { action: 'resume' }), /Staff continue/);
   const resumed = await shop.act(staff, o.id, { action: 'resume' }, true);
@@ -203,8 +205,8 @@ test('dispatch, delivery, packing and collection are read back; the member is to
   assert.equal(await shop.readBackMedusa(), 2);
   assert.ok((await row(d.id)).delivered_at); assert.equal((await row(p.id)).stage, 'collected');
   await again(); assert.equal(await shop.readBackMedusa(), 0);
-  assert.deepEqual((await notices(d.buyer)).sort(), ['Payment received', 'Your order is on its way']);
-  assert.deepEqual((await notices(p.buyer)).sort(), ['Payment received', 'Your order is ready to collect']);
+  assert.deepEqual((await notices(d.buyer)).sort(), ['Order # is on its way', 'Payment received for order #']);
+  assert.deepEqual((await notices(p.buyer)).sort(), ['Order # is ready to collect', 'Payment received for order #']);
 });
 
 test('staff can say a pickup order is ready; only once, only staff, and never for a delivery', async () => {
@@ -235,7 +237,7 @@ test('refunds are read back and the commission goes back in step, never more tha
   assert.deepEqual([now.stage, Number(now.refund_amount)], ['refunded', 130]);
   assert.equal(await balance(), 5000);
   assert.equal(await shop.storeBilling.returnSaleCommission('cetech', o.id, 10000, 13000), 0);
-  assert.deepEqual((await notices(o.buyer)).sort(), ['Order refunded', 'Part of your order was refunded', 'Payment received']);
+  assert.deepEqual((await notices(o.buyer)).sort(), ['Order # refunded', 'Part of order # was refunded', 'Payment received for order #']);
   // Each refund keeps its own amount and day.
   assert.deepEqual((await sql.query('SELECT amount::float8 AS a,total_after::float8 AS t FROM shop_order_refunds WHERE order_id=$1 ORDER BY total_after', [o.id])).rows, [{ a: 40, t: 40 }, { a: 90, t: 130 }]);
   // A commission the wallet never covered is reduced, then waived, and no money appears.
@@ -284,7 +286,7 @@ test('an order cancelled with part of its money back stops being dispatchable at
   await shop.readBackMedusa();
   const held = await row(o.id);
   assert.deepEqual([held.stage, Number(held.refunded_total), Number(held.refund_amount)], ['refund-pending', 40, 90]);
-  assert.ok((await notices(o.buyer)).includes('Order cancelled'));
+  assert.ok((await notices(o.buyer)).includes('Order # cancelled'));
   Object.assign(o.medusa, { payment_collections: [{ captured_amount: 130, refunded_amount: 80 }] }); await again();
   await shop.readBackMedusa(); assert.equal(Number((await row(o.id)).refund_amount), 50, 'what is still due');
   await assert.rejects(shop.act(staff, o.id, { action: 'dispatch' }, true), /waits for both payments/);
@@ -416,4 +418,134 @@ test('Medusa statuses are read cautiously', () => {
   assert.equal(medusaOrderState({ id: 'x', payment_status: 'captured', fulfillment_status: 'partially_fulfilled' }).fulfilment, 'none');
   assert.equal(medusaOrderState({ id: 'x', fulfillment_status: 'partially_delivered' }).fulfilment, 'none');
   assert.equal(medusaOrderState({ id: 'x', payment_status: 'partially_refunded', payment_collections: [{ captured_amount: 10, refunded_amount: 2.5 }] }).refunded, false);
+});
+
+// ---------- M-224: cancelling, closing after a day, notices with a number, one email ----------
+
+const bagOf = async (who: any) => (await sql.query('SELECT product_id,quantity FROM shop_bag_items WHERE account_id=$1', [who.accountId])).rows;
+const cancel = (o: any) => shop.act(o.buyer, o.id, { action: 'cancel' });
+
+test('M-224: no commission from here on, so the store stays listed', async () => {
+  const none = { kind: 'percent', value: 0 };
+  await shop.saveStoreTerms(staff, 'cetech', { ownerAccountId: owner.accountId, monthlyFeeMinor: 0, saleRate: none, outModel: 'none', clickRate: { kind: 'fixed', value: 0 }, trackedRate: { kind: 'fixed', value: 0 } });
+  await walletCredit(sql as any, { accountId: owner.accountId, kind: 'top_up', amountMinor: 50000, currency: 'GHS', referenceType: 'test', referenceId: randomUUID(), simulated: false, note: 'test' } as any);
+});
+
+test('M-224: an unpaid order is cancelled by its member, once, and its items come back once', async () => {
+  const o = await ordered(pickup); leftUnpaid.add(o.cart);
+  assert.equal((await shop.order(o.buyer, o.id)).canCancel, true);
+  assert.deepEqual(await bagOf(o.buyer), []);
+  const [first, second] = await Promise.all([cancel(o), cancel(o)]);
+  assert.deepEqual([first.stage, second.stage, first.canCancel, first.goodsPaymentUrl], ['cancelled', 'cancelled', false, null]);
+  assert.deepEqual(await bagOf(o.buyer), [{ product_id: ITEM, quantity: 1 }]);
+  await shop.setQuantity(o.buyer, ITEM, { quantity: 3 });
+  assert.equal((await cancel(o)).stage, 'cancelled');
+  assert.deepEqual(await bagOf(o.buyer), [{ product_id: ITEM, quantity: 3 }], 'a later press changes nothing');
+  assert.deepEqual(await notices(o.buyer), [], 'they did it themselves');
+  assert.equal((await sql.query("SELECT 1 FROM audit_events WHERE action='shop.order_stage' AND actor_id=$1 AND metadata->>'order'=$2", [o.buyer.identityId, o.id])).rows.length, 1);
+});
+
+test('M-224: a declined card can be cancelled too', async () => {
+  const o = await ordered(pickup); declined.set(o.cart, 'Payment sessions are required to complete cart');
+  assert.equal((await cancel(o)).stage, 'cancelled'); assert.equal((await bagOf(o.buyer)).length, 1);
+  await shop.recheckClosed(); assert.equal((await row(o.id)).payment_refusal, null, 'nothing for staff to look at');
+});
+
+test('M-224: a payment still on its way is not called unpaid', async () => {
+  const o = await ordered(pickup); underWay.add(o.cart);
+  await assert.rejects(cancel(o), /couldn’t check/); await age(o.id, 25); await shop.pollMedusa();
+  assert.equal((await row(o.id)).stage, 'awaiting-payment'); assert.deepEqual(await bagOf(o.buyer), []);
+});
+
+test('M-224: an order cut off before its payment page gives its items back after a day', async () => {
+  const o = await ordered(pickup); declined.set(o.cart, 'Payment collection has not been initiated'); await sql.query('UPDATE shop_orders SET goods_payment_url=NULL WHERE id=$1', [o.id]);
+  await age(o.id, 25); await shop.pollMedusa();
+  assert.equal((await row(o.id)).stage, 'cancelled'); assert.equal((await bagOf(o.buyer)).length, 1);
+});
+
+test('M-224: an order paid in the meantime is not cancelled', async () => {
+  const o = await ordered(pickup); paidCarts.add(o.cart);
+  assert.equal((await cancel(o)).stage, 'pickup'); assert.deepEqual(await bagOf(o.buyer), []);
+  assert.equal((await cancel(o)).stage, 'pickup');
+});
+
+test('M-224: a payment that lands after cancelling goes to staff and is never lost', async () => {
+  const o = await ordered(pickup); leftUnpaid.add(o.cart); await cancel(o);
+  assert.equal((await shop.order(o.buyer, o.id)).checkingPayment, true);
+  leftUnpaid.delete(o.cart); paidCarts.add(o.cart);
+  assert.equal(await shop.recheckClosed(), 1); assert.equal((await row(o.id)).stage, 'needs-review');
+});
+
+test('M-224: nothing changes while nobody knows whether money arrived', async () => {
+  const o = await ordered(pickup); leftUnpaid.add(o.cart); await shop.completeMedusa(o.id);
+  down = true; await assert.rejects(cancel(o), /couldn’t check/); down = false;
+  declined.set(o.cart, 'A valid publishable key is required to proceed with the request');
+  await assert.rejects(cancel(o), /couldn’t check/); declined.delete(o.cart);
+  soldOut.add(o.cart); busy = true; await assert.rejects(cancel(o), /couldn’t check/);
+  busy = false; await assert.rejects(cancel(o), /whether you already paid/);
+  assert.equal((await shop.order(o.buyer, o.id)).canCancel, false);
+  assert.equal((await row(o.id)).stage, 'awaiting-payment'); assert.deepEqual(await bagOf(o.buyer), []);
+  // Back in stock and plainly unpaid: now it can.
+  soldOut.delete(o.cart); assert.equal((await cancel(o)).stage, 'cancelled');
+});
+
+test('M-224: only the member who ordered can cancel, and staff have no such step', async () => {
+  const o = await ordered(pickup); leftUnpaid.add(o.cart);
+  await assert.rejects(shop.act(await person(actor('Somebody')), o.id, { action: 'cancel' }), /not found/i);
+  await assert.rejects(shop.act(staff, o.id, { action: 'cancel' }, true));
+  assert.equal((await row(o.id)).stage, 'awaiting-payment');
+});
+
+test('M-224: an order nobody paid for a day closes, says so, and gives the items back once', async () => {
+  const o = await ordered(pickup); leftUnpaid.add(o.cart); await age(o.id, 25);
+  await shop.pollMedusa(); await shop.pollMedusa();
+  assert.deepEqual([(await row(o.id)).stage, (await row(o.id)).note], ['cancelled', 'No payment arrived within a day. The items are back in the bag.']);
+  assert.equal((await shop.order(o.buyer, o.id)).closedBecause, 'unpaid');
+  // The release before wrote this note and gave nothing back, so nothing is claimed about the bag.
+  await sql.query("UPDATE shop_orders SET note='Not paid within a day.' WHERE id=$1", [o.id]); assert.equal((await shop.order(o.buyer, o.id)).closedBecause, null);
+  assert.deepEqual(await bagOf(o.buyer), [{ product_id: ITEM, quantity: 1 }]); assert.deepEqual(await notices(o.buyer), ['Order # closed']);
+  // The member may have paid: the order closes without promising the items back.
+  const s = await ordered(pickup); soldOut.add(s.cart); await shop.completeMedusa(s.id); await age(s.id, 25); await shop.pollMedusa();
+  assert.equal((await row(s.id)).stage, 'cancelled'); assert.deepEqual(await bagOf(s.buyer), []);
+  // Medusa does not say: asked for a second day first.
+  const f = await ordered(pickup); declined.set(f.cart, 'A valid publishable key is required to proceed with the request'); await age(f.id, 25); await shop.pollMedusa();
+  assert.equal((await row(f.id)).stage, 'awaiting-payment');
+  await age(f.id, 49); await shop.pollMedusa(); assert.equal((await row(f.id)).stage, 'cancelled'); assert.deepEqual(await bagOf(f.buyer), []);
+});
+
+test('M-224: one notice that names the order, and one email, however often it is reported paid', async () => {
+  await sql.query('UPDATE shop_order_emails SET sent_at=now()');
+  const mails: any[] = []; const options = { send: async (m: any) => { mails.push(m); }, origin: 'https://staging.example.test' };
+  const o = await ordered(delivery); leftUnpaid.add(o.cart); await shop.completeMedusa(o.id);
+  assert.equal(await sendDueOrderEmails(sql as any, options), 0, 'nothing before the payment');
+  leftUnpaid.delete(o.cart); paidCarts.add(o.cart);
+  await Promise.all([shop.completeMedusa(o.id), shop.completeMedusa(o.id)]); await shop.completeMedusa(o.id);
+  const number = (await row(o.id)).medusa_display_id;
+  assert.deepEqual((await sql.query('SELECT title FROM notifications WHERE account_id=$1', [o.buyer.accountId])).rows, [{ title: `Payment received for order ${number}` }]);
+  assert.equal(await sendDueOrderEmails(sql as any, { ...options, send: null }), 0);
+  assert.equal(await sendDueOrderEmails(sql as any, { ...options, send: async () => { throw new Error('mail is down'); } }), 0);
+  assert.equal(await sendDueOrderEmails(sql as any, options), 0, 'tried again later, not at once');
+  await sql.query('UPDATE shop_order_emails SET due_at=now() WHERE order_id=$1', [o.id]);
+  assert.equal(await sendDueOrderEmails(sql as any, options), 1); assert.equal(await sendDueOrderEmails(sql as any, options), 0);
+  assert.equal(mails.length, 1); assert.equal(mails[0].to, `${o.buyer.accountId}@example.test`); assert.equal(mails[0].subject, `Payment received for order ${number}`);
+  for (const part of [mails[0].text, mails[0].html]) for (const word of ['1 × Lace glue', 'GHS 100.00', 'GHS 30.00', 'GHS 130.00', '12 Palm Street', `/shop/orders/?order=${o.id}`]) assert.ok(part.includes(word), word);
+});
+
+test('M-224: staff continuing a late payment sends the email; an old payment does not', async () => {
+  await sql.query('UPDATE shop_order_emails SET sent_at=now()');
+  const send = async () => {}; const options = { send, origin: 'https://staging.example.test' };
+  const o = await ordered(pickup); await age(o.id, 25); leftUnpaid.add(o.cart); await shop.pollMedusa(); leftUnpaid.delete(o.cart); paidCarts.add(o.cart); await shop.recheckClosed();
+  assert.equal(await sendDueOrderEmails(sql as any, options), 0);
+  await shop.act(staff, o.id, { action: 'resume' }, true); assert.equal(await sendDueOrderEmails(sql as any, options), 1);
+  const old = await paid(pickup); await sql.query("UPDATE shop_orders SET goods_paid_at=now()-interval '3 days' WHERE id=$1", [old.id]);
+  assert.equal(await sendDueOrderEmails(sql as any, options), 0);
+});
+
+test('M-224: what a product is called cannot put markup in the email', () => {
+  const mail = orderPaidMail('https://m.example.test', { id: 'x', number: '7', method: 'pickup', area: 'Desk', optionName: null, address: null, lines: [{ title: '<b>Glue</b>', quantity: 1, unitPrice: 5 }], goods: 5, delivery: 0, currency: 'GHS' });
+  assert.ok(!mail.html.includes('<b>Glue')); assert.match(mail.text, /don’t travel yet/);
+});
+
+test('M-224: the code insufficient_inventory counts as sold out, whatever the words are', () => {
+  assert.equal(goodsGone('Something new', 'insufficient_inventory'), true); assert.equal(goodsGone('Something new'), false);
 });

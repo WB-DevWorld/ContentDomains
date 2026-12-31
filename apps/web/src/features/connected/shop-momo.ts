@@ -3,6 +3,8 @@ export type MomoStatus = "awaiting_payment" | "submitted" | "confirmed" | "rejec
 export type Momo = {
   status: MomoStatus; amount: number; currency: string; expiresAt: string; secondsLeft: number; canExtend: boolean; extended: boolean; transactionId: string | null; reason: string | null;
   account: { name: string; number: string; network: string } | null; checkHours: string | null; message: string;
+  /** M-224: whether the shop still lets the member cancel, and who ended it. */
+  canCancel?: boolean; cancelledBy?: "shopper" | "shop" | "time" | null;
 };
 
 /** "14:05". The clock counts from the seconds the shop says are left, never from the phone's own time. */
