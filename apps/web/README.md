@@ -71,5 +71,6 @@ For a visitor without a sign-in cookie the web server reads the page's first ans
 
 - The photo that fills the screen needs `fetchPriority="high"` (`first` on `ShopPhoto`). The scripts wait for photos marked so, so mark at most two.
 - A class that only a script adds has its styles a moment later, with the whole sheets.
+- Presses made before the scripts run are kept and done in order (`early-press.ts`). Give a button `data-each-press` when pressing it twice means two.
 - `EarlyReads` stands on a member's page and names the answers it needs first. Use the addresses of `page-paths.ts`; `api()` then takes each answer once. A wrong address costs one extra request.
 - Measure with Lighthouse's `devtools` throttling behind HTTP/2. Over HTTP/1 on localhost, or with simulated throttling, the order cannot be seen.

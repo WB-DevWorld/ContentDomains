@@ -40,6 +40,35 @@ test('photos further down wait for the scripts, but not when somebody scrolls', 
   await expect.poll(() => lazy.first().evaluate((photo: HTMLImageElement) => photo.naturalWidth)).toBeGreaterThan(0);
 });
 
+// M-229: the page is there early, so people press before it works. Nothing they pressed is lost.
+test('what somebody presses before the scripts arrive is done in order', async ({ page }) => {
+  let arrive = () => {};
+  const arrived = new Promise<void>(resolve => { arrive = resolve; });
+  await page.route(/\/_next\/static\/.*\.js$/, async route => { await arrived; await route.continue().catch(() => {}); });
+  await page.goto('/shop/product/?id=sample-comb', { waitUntil: 'commit' });
+  await page.getByRole('button', { name: 'One more' }).click();
+  await page.getByRole('button', { name: /^Add to bag/ }).first().click();
+  await page.getByRole('heading', { level: 1 }).click();
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  arrive();
+  await expect(page.getByRole('link', { name: 'Bag, 2 items' }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'In Compare' })).toBeVisible();
+});
+
+test('a press made while the page still asks who is there comes after the earlier ones', async ({ page }) => {
+  let arrive = () => {}, answer = () => {};
+  const [arrived, answered] = [new Promise<void>(resolve => { arrive = resolve; }), new Promise<void>(resolve => { answer = resolve; })];
+  await page.route(/\/_next\/static\/.*\.js$/, async route => { await arrived; await route.continue().catch(() => {}); });
+  await page.route('**/api/auth/me', async route => { await answered; await route.continue().catch(() => {}); });
+  await page.goto('/shop/product/?id=sample-comb', { waitUntil: 'commit' });
+  await page.getByRole('button', { name: 'One more' }).click();
+  arrive();
+  await page.waitForFunction(() => [...document.querySelectorAll('main button')].some(button => Object.keys(button).some(key => key.startsWith('__reactProps'))));
+  await page.getByRole('button', { name: /^Add to bag/ }).first().click();
+  answer();
+  await expect(page.getByRole('link', { name: 'Bag, 2 items' }).first()).toBeVisible();
+});
+
 test('a visitor’s bag shows what is in it without asking again', async ({ page }) => {
   await page.goto('/shop/');
   await page.getByRole('main').getByRole('button', { name: /^Add to bag/ }).first().click();

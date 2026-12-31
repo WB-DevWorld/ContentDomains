@@ -402,7 +402,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 
 **On a slow phone the order of things counts more than their size.**
 - *What happened:* a page needed 2.8 seconds to show its photo. The photo was small; it shared the connection with 18 style sheets, 230 KB of scripts and a dozen photos below the screen, all asked for at once. Sending the same things one after the other brought it to 1.7 seconds without removing any (M-229). The score of a simulated slow phone hardly moved, and over HTTP/1 on localhost the difference could not be seen.
-- *Do this:* before making files smaller, draw what is asked for when, with real throttling behind HTTP/2. Then decide what must come first, and check that buttons do not answer later than before: our first try made the photo quicker and the buttons almost two seconds slower.
+- *Do this:* before making files smaller, draw what is asked for when, with real throttling behind HTTP/2. Then decide what must come first, and check that buttons do not answer later than before: our first try made the photo quicker and the buttons almost two seconds slower. A page that is seen sooner is also pressed sooner: decide what happens to presses before the scripts run. We lost all but the last, and a browser test that failed on a slower machine showed it.
 
 ## Lessons thread by thread
 

@@ -216,9 +216,9 @@ function ProductFor() {
                 : <p className="ms-stock" role="status">{stockWords(itemStock, inBag, amount)}</p>}
               <div className="ms-buy-row" ref={buyRow}>
                 <div className="ms-stepper" role="group" aria-label="Quantity">
-                  <button type="button" disabled={busy || amount <= 1} aria-label="One fewer" onClick={() => setQuantity(amount - 1)}>−</button>
+                  <button type="button" data-each-press="" disabled={busy || amount <= 1} aria-label="One fewer" onClick={() => setQuantity(amount - 1)}>−</button>
                   <span aria-live="polite">{amount}</span>
-                  <button type="button" disabled={busy || amount >= room} aria-label="One more" onClick={() => setQuantity(amount + 1)}>+</button>
+                  <button type="button" data-each-press="" disabled={busy || amount >= room} aria-label="One more" onClick={() => setQuantity(amount + 1)}>+</button>
                 </div>
                 <button type="button" disabled={busy || room <= 0} onClick={() => void add(false)}>{!reason && itemId && room <= 0 ? "All in your bag" : "Add to bag"}</button>
                 <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(true)}>Buy now</button>
