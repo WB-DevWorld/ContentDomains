@@ -25,7 +25,7 @@ Version 1.0 · 12 December 2026 · Source of truth for Matlao interface work. To
 | Clear space | At least a quarter of the symbol's width on every side. *(new)* |
 | Minimum size | 24px symbol on screen; 32px with wordmark. *(new)* |
 | Don't | Recolour the symbol, put it on plum without a cream keyline, stretch it, or use `--brand-plum` as a UI colour (UI uses `--plum` `#65324F`). |
-| App icons | `public/icons/*` (192, 512, maskable 512, Apple touch) are the v7 files restored in v10. |
+| App icons | `public/icons/*` (192, 512, maskable 512, Apple touch) are drawn from the same lines as `BrandMark` in `Icon.tsx` (M-227). Their addresses carry `?v=`; raise it with every change. |
 
 ## 3. Colour
 

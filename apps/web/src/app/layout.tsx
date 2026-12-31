@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   description: "Discover hair inspiration, share your ideas and tell the story behind the look.",
   manifest: "/manifest.webmanifest",
   robots: { index: indexing, follow: indexing },
-  icons: { apple: "/icons/apple-touch-icon.png", icon: "/icons/icon-192.png" },
+  icons: { apple: "/icons/apple-touch-icon.png?v=2", icon: "/icons/icon-192.png?v=2" },
   // Home Screen web app on iPhone and iPad (M-053).
   appleWebApp: { capable: true, title: "Matlao", statusBarStyle: "default" },
 };

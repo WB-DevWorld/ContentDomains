@@ -22,7 +22,7 @@ const HEADING_CUT = 100;
 const SITE = "Matlao";
 export const GENERIC_DESCRIPTION = "Discover hair inspiration, share your ideas and tell the story behind the look.";
 /** The app icon: a 512 px PNG, which every preview reader accepts. */
-export const APP_ICON = { path: "/icons/icon-512.png", width: 512, height: 512, type: "image/png" };
+export const APP_ICON = { path: "/icons/icon-512.png?v=2", width: 512, height: 512, type: "image/png" };
 const NO_INDEX = { index: false, follow: false } as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const IMAGE_PATH = /^\/api\/media\/[0-9a-f-]{36}\/content\?size=(small|share)$/i;

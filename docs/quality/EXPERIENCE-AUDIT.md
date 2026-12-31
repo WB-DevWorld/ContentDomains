@@ -270,6 +270,9 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-267 | Services | Consistency | The same money was written two ways on one card (GH₵150 and GHS 15), the number of reviews was hidden behind the word Reviews, and names typed in capitals were shown as shouting. | S3 | Fixed in source 30 Dec (M-220) for posts, profiles and services found in Explore. |
 | EA-268 | Services | Performance | Photos of a product or service had no small version in the answers, so a 72 px picture loaded the full file. | S3 | Fixed in source 30 Dec (M-220). |
 | EA-269 | Post page, feed | Journey | From Plus a provider may show their service on somebody else's post, but no page let them add it, nor let the author on Pro switch it off; the author was not told and the feed did not mention other providers. A service opened inside the Services tab also took on the card's border, and its main button touched the edges. | S2 | Fixed in source 31 Dec (M-220, fourth part). |
+| EA-321 | Installed app, notifications, link previews | Consistency | The app icon was the letter M of an earlier design, while the pages show the woven mark. | S2 | Fixed in source 31 Dec (M-227): four images drawn from the mark on the pages, with new addresses so that devices fetch them. |
+| EA-322 | Fields of inspiration | Clarity | The page called fields "proposals" and showed internal reasons ("the existing reference-to-local-maker journey"). | S3 | Fixed in source 31 Dec (M-227): plain words on what is open and what a saved field does. |
+| EA-323 | Rankings | Clarity | Without a published ranking the page said only "No rankings yet". | S3 | Fixed in source 31 Dec (M-227): "Rankings open soon", with a way to Explore. |
 
 ## Design decisions recorded here
 
