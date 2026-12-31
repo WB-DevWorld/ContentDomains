@@ -98,9 +98,9 @@ export function isInstalled(state: Pick<InstallState, "now" | "standalone" | "in
 }
 
 // Shown while people look around, never over something they are doing (M-154): writing, choosing,
-// paying, booking, answering or changing a setting. On a phone the card covers an eighth of the
-// screen, often the very button they need. Never over staff tools or sign-in either.
-const quietPaths = /^\/(?:studio|promote|library|listings|offerings|activity|insights|account|settings|plans|wallet|book|bookings|questions|join|help\/contact|shop\/(?:bag|pay|return|orders)|admin|review-queue|moderation|curated-accounts|auth-complete|signin-problem)(?:\/|$)/;
+// paying, booking, answering or changing a setting. Never over staff tools or sign-in either, and
+// nowhere in the Shop, whose own bars and cards stand at the bottom of the screen.
+const quietPaths = /^\/(?:studio|promote|library|listings|offerings|activity|insights|account|settings|plans|wallet|book|bookings|questions|join|help\/contact|shop|admin|review-queue|moderation|curated-accounts|auth-complete|signin-problem)(?:\/|$)/;
 
 export function showsOffer(state: InstallState) {
   // The first screen says what Matlao is; the offer waits until they have looked at something (M-173).
@@ -146,9 +146,8 @@ export function offerText(route: InstallRoute, moment: InstallMoment | null, dat
 }
 
 export function actionLabel(route: InstallRoute) {
-  if (route === "prompt") return "Install Matlao";
-  if (route === "in-app-android") return "Open in Chrome";
-  return "Show me how";
+  // The same words everywhere: phones show the button without the sentence before it.
+  return route === "in-app-android" ? "Open in Chrome" : "Install Matlao";
 }
 
 export function installSteps(route: InstallRoute): { title: string; steps: string[] } {

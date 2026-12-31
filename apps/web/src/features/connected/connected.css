@@ -776,8 +776,10 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
     background: #fff; border: 1px solid var(--line); border-radius: 18px;
     box-shadow: 0 18px 40px rgba(32, 35, 34, 0.18);
   }
-  .ct-bottom-sheet a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px; border-radius: 12px; color: inherit; font-weight: 620; font-size: 0.9rem; text-decoration: none; }
+  .ct-bottom-sheet button { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+  .ct-bottom-sheet :is(a, button) { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px; border-radius: 12px; color: inherit; font-weight: 620; font-size: 0.9rem; text-decoration: none; }
   .ct-bottom-sheet a:hover, .ct-bottom-sheet a[aria-current="page"] { background: #f4eff2; color: var(--plum); }
+  .ct-bottom-sheet button:hover { background: var(--color-bg-accent-soft); color: var(--plum); }
 }
 /* Saved: the Explore link reads as a button (owner, 13 Dec). */
 .ct-saved .ct-saved-explore { gap: 7px; min-height: 42px; padding: 0 16px; border: 1px solid #dedfdd; border-radius: 999px; background: #fff; color: var(--plum); font-weight: 680; white-space: nowrap; }

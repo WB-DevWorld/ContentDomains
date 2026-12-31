@@ -100,6 +100,7 @@ function BottomBar({ items, isActive, pathname, viewer, staff, shop }: { shop: b
       <div className="mn-group"><div className="mn-group-links">
         {viewer && <Link href="/account/" aria-current={pathname.startsWith("/account") ? "page" : undefined}><Icon name="filter" size={19} />Account and settings</Link>}
         {staff && <Link href="/admin/" aria-current={isAdminPath(pathname) ? "page" : undefined}><Icon name="info" size={19} />Admin</Link>}
+        <InstallMenuItem hint={false} onPress={() => { more.current?.focus(); setOpen(false); }} />
         <Link href="/help/" aria-current={pathname.startsWith("/help") ? "page" : undefined}><Icon name="info" size={19} />Help and contact</Link>
       </div></div>
     </div>}

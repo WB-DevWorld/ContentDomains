@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEFAULT_SETTINGS, hideLabel, isComputer, readSettings, HIDE_MS, INSTALLED_MARK_MS, chromeIntentUrl, hideUntil, installRoute, installSteps, isInstalled, offerText, showsOffer, storedTime, type InstallRoute } from "../src/features/connected/install-rules.ts";
+import { DEFAULT_SETTINGS, actionLabel, hideLabel, isComputer, readSettings, HIDE_MS, INSTALLED_MARK_MS, chromeIntentUrl, hideUntil, installRoute, installSteps, isInstalled, offerText, showsOffer, storedTime, type InstallRoute } from "../src/features/connected/install-rules.ts";
+import { INSTALL_ENTRY } from "../src/features/connected/menu-groups.ts";
 
 const read = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const day = 24 * 60 * 60 * 1000;
@@ -68,8 +69,8 @@ test("installed apps, offline browsers and work in progress never see the offer"
   assert.equal(showsOffer({ ...base, standalone: true }), false);
   assert.equal(showsOffer({ ...base, installedAt: now - day }), false);
   assert.equal(showsOffer({ ...base, online: false }), false);
-  for (const pathname of ["/studio/", "/promote/", "/admin/featured/", "/review-queue/", "/auth-complete/", "/account/", "/activity/", "/library/", "/listings/", "/plans/", "/wallet/", "/bookings/", "/insights/", "/join/", "/shop/bag/", "/shop/pay/", "/help/contact/"]) assert.equal(showsOffer({ ...base, pathname }), false, pathname);
-  for (const pathname of ["/", "/explore/", "/post/", "/saved/", "/me/", "/people/", "/rankings/", "/collections/", "/shop/", "/shop/product/", "/help/"]) assert.equal(showsOffer({ ...base, pathname }), true, pathname);
+  for (const pathname of ["/studio/", "/promote/", "/admin/featured/", "/review-queue/", "/auth-complete/", "/account/", "/activity/", "/library/", "/listings/", "/plans/", "/wallet/", "/bookings/", "/insights/", "/join/", "/shop/", "/shop/product/", "/shop/saved/", "/shop/compare/", "/shop/bag/", "/shop/pay/", "/help/contact/"]) assert.equal(showsOffer({ ...base, pathname }), false, pathname);
+  for (const pathname of ["/", "/explore/", "/post/", "/saved/", "/me/", "/people/", "/rankings/", "/collections/", "/help/"]) assert.equal(showsOffer({ ...base, pathname }), true, pathname);
   // A removed app stops counting once its launch mark lapses.
   assert.equal(isInstalled({ now, standalone: false, installedAt: now - INSTALLED_MARK_MS }), false);
   assert.equal(isInstalled({ now, standalone: false, installedAt: now + day }), false);
@@ -104,6 +105,30 @@ test("the offer has no permanent dismissal and the menu entry stays until instal
   assert.match(shell, /<InstallOffer \/>/);
   assert.match(shell, /<InstallMenuItem \/>/);
   assert.match(read("src/features/connected/Studio.tsx"), /matlao:posted/);
+});
+
+test("the bar is one line and the page keeps its measured height free under itself (staff testing, issue 17)", () => {
+  // The action says what it does without the sentence, which phones leave out to stay on one line.
+  assert.equal(actionLabel("prompt"), "Install Matlao");
+  assert.equal(actionLabel("ios-safari"), "Install Matlao");
+  assert.equal(actionLabel("in-app-android"), "Open in Chrome");
+  const offer = read("src/features/connected/InstallOffer.tsx");
+  const css = read("src/features/connected/install.css");
+  assert.match(offer, /new ResizeObserver\(measure\)/, "measured again when text size, wrapping or the bottom menu changes");
+  assert.match(offer, /"--install-bar"/);
+  assert.match(offer, /"--bottom-nav"/);
+  assert.match(css, /\.mn-main \{ padding-bottom: calc\(var\(--install-bar, 0px\)/);
+  assert.match(css, /scroll-padding-block-end: calc\([^;]*var\(--install-bar, 0px\)/, "a field reached with Tab is not under the bar");
+  assert.doesNotMatch(css, /padding-bottom: (?:88|104)px/, "no guessed height");
+  assert.match(css, /:focus\) \.mn-install \{ visibility: hidden/, "never over a form somebody is filling in");
+});
+
+test("the phone's More sheet offers Install Matlao by the same rule as the account menu", () => {
+  const shell = read("src/features/connected/Shell.tsx");
+  const sheet = shell.slice(shell.indexOf('id="ct-bottom-sheet"'), shell.indexOf("function GuestLinks"));
+  assert.match(sheet, /<InstallMenuItem hint=\{false\}/);
+  assert.match(read("src/features/connected/InstallOffer.tsx"), /if \(install\.installed \|\| !install\.settings\.menu\) return null;/);
+  assert.equal(INSTALL_ENTRY.label, "Install Matlao");
 });
 
 test("the app worker never stores pages, API answers or media, and does not use the retired /sw.js", () => {

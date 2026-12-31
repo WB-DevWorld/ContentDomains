@@ -40,6 +40,7 @@ test('every menu is one column on a phone, a tablet and a laptop, and its last i
       await more.click();
       const sheet = view.locator('#' + await more.getAttribute('aria-controls'));
       await expectOneColumn(sheet, sheet.getByRole('link', { name: 'Help and contact' }), `More, ${where}`);
+      await expect(sheet.getByRole('button', { name: 'Install Matlao' }), `More, ${where}`).toBeVisible();
     }
   }
   for (const [width, height] of [[390, 844], [667, 375], [720, 450], [834, 1112]] as const) {
@@ -50,6 +51,29 @@ test('every menu is one column on a phone, a tablet and a laptop, and its last i
     const panel = staff.locator('[id="' + await all.getAttribute('aria-controls') + '"]');
     await expectOneColumn(panel, panel.getByRole('link').last(), `staff pages at ${width}`);
   }
+});
+
+// The install bar stood over the last cards and buttons of a page (found in staff testing).
+test('the install bar is one line and the page ends above it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('matlao:install-looked-around', '1'));
+  const bar = page.getByRole('complementary', { name: 'Install Matlao' });
+  for (const [width, height, text] of [[320, 568, '100%'], [390, 844, '100%'], [390, 844, '200%'], [834, 1112, '100%'], [1280, 800, '100%']] as const) {
+    const where = `${width} with text ${text}`;
+    await page.setViewportSize({ width, height });
+    await page.goto('/help/');
+    await expect(bar, where).toBeVisible();
+    await page.evaluate(size => { document.documentElement.style.fontSize = size; }, text);
+    if (text === '100%') expect((await bar.boundingBox())!.height, `${where}: one line`).toBeLessThan(66);
+    await expect.poll(() => page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const last = [...document.querySelectorAll('main a, main button')].filter(item => item.getClientRects().length).at(-1)!;
+      const nav = document.querySelector('.mn-mobile-nav')!, cover = document.querySelector('.mn-install')!.getBoundingClientRect();
+      return last.getBoundingClientRect().bottom <= cover.top && (!nav.getClientRects().length || cover.bottom <= nav.getBoundingClientRect().top);
+    }), { message: `${where}: the last link stands above the bar, and the bar above the menu` }).toBe(true);
+  }
+  await page.goto('/shop/');
+  await expect(page.getByRole('main')).toBeVisible();
+  await expect(bar).toHaveCount(0);
 });
 
 // The menu closed itself when the page started, also when somebody had pressed More a moment before.
