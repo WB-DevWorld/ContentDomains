@@ -48,7 +48,8 @@ async function trim(cache) {
 
 async function appFile(event) {
   const cache = await caches.open(FILES);
-  const cached = await cache.match(event.request);
+  // The offline page's own icon is kept with that page, not with the other files.
+  const cached = await cache.match(event.request) ?? await (await caches.open(SHELL)).match(event.request);
   if (cached) return cached;
   const response = await fetch(event.request);
   if (response.ok && response.type === "basic" && !response.headers.has("set-cookie")) {

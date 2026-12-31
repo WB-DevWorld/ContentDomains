@@ -75,6 +75,8 @@ The entire BrandMark function in src/components/Icon.tsx and all five files unde
 public/icons are byte-identical to v7. The mark retains #5D2748 with #FFE4C6 strokes.
 V10 tokens include paper #FBFAF7, panel #F6F4EF, ink #2A2026 and plum #65324F.
 This is an actual source restoration, not a new raspberry recolour.
+Since 31 December 2026 the files under public/icons are drawn from BrandMark instead (M-227);
+the v7 files showed a letter M.
 
 The connected shell restored the shared v7 mark and v10 warm tokens at
 06d3821e7ef9e94c670483bba24d3207f937f6b2. That historical slice used v8-shell.css
