@@ -256,6 +256,8 @@
     align-items: center;
   }
   .ct-portfolio-head > div:last-child { display: contents; }
+  /* Everything below the name takes the whole width; otherwise it widens the picture's column and pushes the name off the screen. */
+  .ct-portfolio-head > div:last-child > :not(.ct-portfolio-top) { grid-column: 1 / -1; }
   .ct-portfolio-counts,
   .ct-portfolio-bio,
   .ct-portfolio-place,

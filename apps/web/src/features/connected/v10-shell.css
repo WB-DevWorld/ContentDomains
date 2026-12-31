@@ -113,7 +113,8 @@ html {
 .mn-search:has(input:focus-visible) {
   /* Keyboard focus must be visible (M-136): the colour change alone was too faint. */
   outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
+  outline-offset: 0;
+  border-color: transparent;
 }
 .mn-search button:focus-visible {
   outline-offset: -3px;
