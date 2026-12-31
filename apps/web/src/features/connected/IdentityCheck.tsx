@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, errorText } from "./api";
-import { answerWith, type Attempt, type Purpose } from "./identity-gate";
+import { answerWith, removalConfirmed, type Attempt, type Purpose } from "./identity-gate";
 import { sessionOwnerKey } from "./session-recovery";
 import { signInPart, useSession } from "./session";
 import "./deletion-check.css";
@@ -71,7 +71,7 @@ export function IdentityCheck() {
     setBusy(true);
     try {
       const value = await asked.attempt(session.csrfToken);
-      if (open.current === asked) finish(() => asked.resolve(value));
+      if (open.current === asked) finish(() => { asked.resolve(value); if (asked.purpose === "item") removalConfirmed(); });
     } catch (error) {
       if (open.current !== asked) return;
       if (error instanceof ApiError && error.code === "deletion_check_required") {

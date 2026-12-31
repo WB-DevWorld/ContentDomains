@@ -123,7 +123,10 @@ test('accounts younger than 24 hours get the stricter numbers, and staff are exe
 });
 
 test('over the limit a comment is refused with 429 rate_limited, nothing is saved and a retry is not counted', async () => {
-  await setLimits(tight());
+  // By the hour: these comments use the real clock, and with one a minute the next minute could begin between two of them.
+  const limits = tight();
+  limits.newAccount.comment = { minute: null, hour: 1, day: null };
+  await setLimits(limits);
   const author = await person('Post author');
   const member = await person('Busy commenter', 1);
   const postId = await publishedPost(author);

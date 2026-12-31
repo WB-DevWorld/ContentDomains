@@ -20,6 +20,8 @@ import "./v10-account.css";
 import { useFocusReturn } from "./focus-return";
 
 const COMMENT_DELETED = "matlao:comment-deleted";
+/** Deleted on this page. An answer the server gave just before the deletion can still arrive after it. */
+const deletedHere = new Set<string>();
 type CommentNode = { comment: Comment; replies: CommentNode[] };
 
 /** Threads for display: replies sit under the comment they answer (at most three levels). */
@@ -64,7 +66,8 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
     if (draft) { setBody(current => current || draft.body); setReplyTo(current => current ?? draft.replyTo); }
   }, [postId, accountId]);
   const seen = new Set<string>();
-  const comments = orderComments([...(resource.data?.items ?? []), ...extra].filter(item => !seen.has(item.id) && Boolean(seen.add(item.id))));
+  const comments = orderComments([...(resource.data?.items ?? []), ...extra].filter(item => !seen.has(item.id) && Boolean(seen.add(item.id)))
+    .map(item => deletedHere.has(item.id) && item.message !== null ? { ...item, message: null, status: "deleted" } : item));
   const nextCursor = cursor === undefined ? resource.data?.nextCursor : cursor;
   // Loaded pages stay through a refresh of the same post (M-076); another post starts again.
   useEffect(() => { setExtra([]); setCursor(undefined); setPosted(""); }, [postId, linkKey]);
@@ -119,6 +122,8 @@ export function Discussion({ postId, linkKey, authorId }: { postId: string; link
   useEffect(() => {
     const deleted = (event: Event) => { const id: unknown = (event as CustomEvent<unknown>).detail; if (typeof id === "string") gone.current(id, "deleted"); };
     window.addEventListener(COMMENT_DELETED, deleted);
+    // One deleted in the moment before this conversation listened.
+    if (deletedHere.size) setExtra(previous => [...previous]);
     return () => window.removeEventListener(COMMENT_DELETED, deleted);
   }, []);
   function changed() {
@@ -249,7 +254,7 @@ export function DeleteComment({ commentId }: { commentId: string }) {
   async function remove() {
     if (!session || busy) return;
     setBusy(true); setIssue("");
-    try { await api("/api/comments/" + encodeURIComponent(commentId), { method: "DELETE", csrfToken: session.csrfToken }); setConfirming(false); window.dispatchEvent(new CustomEvent(COMMENT_DELETED, { detail: commentId })); }
+    try { await api("/api/comments/" + encodeURIComponent(commentId), { method: "DELETE", csrfToken: session.csrfToken }); deletedHere.add(commentId); setConfirming(false); window.dispatchEvent(new CustomEvent(COMMENT_DELETED, { detail: commentId })); }
     catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }

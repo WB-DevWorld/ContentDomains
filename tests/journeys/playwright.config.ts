@@ -27,6 +27,9 @@ export default defineConfig({
     actionTimeout: 15_000,
     screenshot: 'only-on-failure', trace: 'retain-on-failure',
   },
+  // WebKit gives back little memory until its browser closes: one long run filled a 16 GB machine and the last
+  // journeys ran out of time. Each part starts with new browsers.
+  ...(browserName === 'webkit' && { projects: ['a-e', 'f-o', 'p-q', 'r-z'].map(part => ({ name: 'webkit ' + part, testMatch: new RegExp(`/[${part}][^/]*\\.spec\\.ts$`) })) }),
   webServer: {
     command: 'node stack/start.mjs',
     url: ORIGIN + '/api/health/ready',
