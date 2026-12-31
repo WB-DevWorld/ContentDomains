@@ -33,8 +33,8 @@ test("presses are kept in order; the same button again counts once, unless every
   const names = () => window.matlaoEarly!.presses.map(kept => kept.name);
   for (const pressed of [more, more, add, add, { closest: () => null }, compare]) note({ target: pressed });
   assert.deepEqual(names(), ["One more", "One more", "Add to bag", "Compare"], "a tap beside a button changes nothing");
-  for (let i = 0; i < 20; i++) note({ target: more });
-  assert.equal(names().length, 8);
+  for (let i = 0; i < 40; i++) note({ target: more });
+  assert.equal(names().length, 30);
   note({ target: { closest: (what: string) => what.includes("input") ? {} : null } });
   assert.deepEqual(names(), [], "another choice was made since");
 });

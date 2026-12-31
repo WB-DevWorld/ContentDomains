@@ -16,7 +16,7 @@ export const FIELDS = "input,select,textarea,label";
  * Runs before anything else, so it is written for the page as it comes: no imports, nothing newer than the
  * browsers Matlao supports. Only plain buttons: a form's own button has already sent its form.
  * Nothing answers yet, so the same button again is somebody waiting, not a second wish; only a button marked
- * data-each-press (one more, one fewer) counts every time. At most eight are kept.
+ * data-each-press (one more, one fewer) counts every time. At most thirty are kept.
  */
 export const EARLY_PRESS_SCRIPT = `(function(){
   var name=function(b){return (b.getAttribute("aria-label")||b.textContent||"").replace(/\\s+/g," ").trim()};
@@ -29,7 +29,7 @@ export const EARLY_PRESS_SCRIPT = `(function(){
     if(!b||b.type!=="button"||b.disabled)return;
     var last=list[list.length-1];
     if(last&&last.button===b&&!b.hasAttribute("data-each-press")){last.at=Date.now();return}
-    if(list.length>=8)return;
+    if(list.length>=30)return;
     var called=name(b);
     var same=[].slice.call(document.querySelectorAll("button")).filter(function(x){return name(x)===called});
     list.push({button:b,name:called,nth:same.indexOf(b),at:Date.now(),page:location.href});

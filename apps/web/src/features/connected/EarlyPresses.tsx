@@ -26,7 +26,7 @@ export function EarlyPresses() {
     if (!watch) return;
     watch.stop();
     // A click that made React start is already being handled by the button itself.
-    if (window.event?.type === "click") watch.presses.pop();
+    if (window.event?.type === "click" && watch.presses.at(-1)?.button?.contains(window.event.target as Node)) watch.presses.pop();
     if (watch.presses.length) presses.current = watch.presses;
     watch.presses = [];
     const forget = () => { presses.current = []; };
@@ -34,7 +34,12 @@ export function EarlyPresses() {
     const click = (event: MouseEvent) => {
       if (!event.isTrusted || !presses.current.length) return;
       if (event.target instanceof Element && event.target.closest(FIELDS)) return forget();
-      if (started.current || !(event.target instanceof Element && event.target.closest("button,a"))) return;
+      const target = event.target instanceof Element ? event.target.closest<HTMLElement>("button,a") : null;
+      if (!target) return;
+      // The same button again is somebody who saw no answer yet: this press stands for the early one.
+      const last = presses.current.at(-1)!;
+      if (!target.hasAttribute("data-each-press") && find(last) === target) presses.current = presses.current.slice(0, -1);
+      if (started.current) return;
       const waiting = presses.current;
       forget();
       for (const press of waiting) flushSync(() => { const button = find(press); if (button && !button.disabled) button.click(); });
@@ -54,7 +59,8 @@ export function EarlyPresses() {
       started.current = true;
       const button = find(press);
       since ||= Date.now();
-      if (button?.disabled && Date.now() - since < WAIT_MS) { timer = setTimeout(next, 50); return; }
+      // Switched off while the press before it is being saved; a stepper is off because it can go no further.
+      if (button?.disabled && !button.hasAttribute("data-each-press") && Date.now() - since < WAIT_MS) { timer = setTimeout(next, 50); return; }
       presses.current = presses.current.slice(1);
       since = 0;
       if (button && !button.disabled) button.click();

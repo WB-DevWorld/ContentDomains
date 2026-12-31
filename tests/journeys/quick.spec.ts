@@ -55,17 +55,22 @@ test('what somebody presses before the scripts arrive is done in order', async (
   await expect(page.getByRole('link', { name: 'In Compare' })).toBeVisible();
 });
 
-test('a press made while the page still asks who is there comes after the earlier ones', async ({ page }) => {
+test('a press made while the page still asks who is there comes after the earlier ones, and pressing again adds nothing twice', async ({ page }) => {
   let arrive = () => {}, answer = () => {};
   const [arrived, answered] = [new Promise<void>(resolve => { arrive = resolve; }), new Promise<void>(resolve => { answer = resolve; })];
   await page.route(/\/_next\/static\/.*\.js$/, async route => { await arrived; await route.continue().catch(() => {}); });
   await page.route('**/api/auth/me', async route => { await answered; await route.continue().catch(() => {}); });
   await page.goto('/shop/product/?id=sample-comb', { waitUntil: 'commit' });
   await page.getByRole('button', { name: 'One more' }).click();
+  await page.getByRole('button', { name: /^Add to bag/ }).first().click();
   arrive();
   await page.waitForFunction(() => [...document.querySelectorAll('main button')].some(button => Object.keys(button).some(key => key.startsWith('__reactProps'))));
   await page.getByRole('button', { name: /^Add to bag/ }).first().click();
+  await expect(page.getByRole('link', { name: 'Bag, 2 items' }).first(), 'without waiting for that answer').toBeVisible();
+  const known = page.waitForResponse('**/api/auth/me');
   answer();
+  await known;
+  await page.waitForTimeout(300); // Longer than an early press waits once that is known.
   await expect(page.getByRole('link', { name: 'Bag, 2 items' }).first()).toBeVisible();
 });
 
