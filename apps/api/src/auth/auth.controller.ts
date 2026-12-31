@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Logger, Controller, Delete, ForbiddenException, Get, HttpException, Param, Post, Put, Query, Req, Res, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { safeReturnTo } from './auth.crypto.js';
-import { AuthService, CountryClosed, InviteNeeded, PasswordCheckNeeded, QuietReturnDeclined, SignInRefused, type SignInRefusal } from './auth.service.js';
+import { AuthService, CountryClosed, InviteNeeded, PasswordCheckNeeded, QuietReturnDeclined, SignInRefused, twoStepReturn, type SignInRefusal } from './auth.service.js';
 
 @Controller('auth')
 export class AuthController {
@@ -19,6 +19,22 @@ export class AuthController {
     @Query('quiet') quiet: unknown, @Query('invite') invite: unknown, @Res() res: Response) {
     this.privateResponse(res);
     const started = await this.auth.start(req, returnTo, false, reauth === 'deletion' ? 'deletion' : reauth === '1', quiet === '1', invite);
+    res.setHeader('Set-Cookie', started.setCookie);
+    res.redirect(303, started.url);
+  }
+  /** Sets up two-step sign-in at AccessLobby in the same tab and comes back to the page (M-225). */
+  @Get('two-step')
+  async twoStep(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Res() res: Response) {
+    this.privateResponse(res);
+    let started: Awaited<ReturnType<AuthService['startTwoStep']>>;
+    try { started = await this.auth.startTwoStep(req, returnTo); }
+    catch (error) {
+      if (!(error instanceof HttpException)) throw error;
+      // Too many tries, or AccessLobby does not answer: back to the page, which says so, and not to raw JSON.
+      const back = new URL(twoStepReturn('https://matlao.invalid', returnTo, 'unknown'));
+      res.redirect(303, back.pathname + back.search + back.hash);
+      return;
+    }
     res.setHeader('Set-Cookie', started.setCookie);
     res.redirect(303, started.url);
   }

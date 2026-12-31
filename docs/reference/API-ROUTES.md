@@ -204,6 +204,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | DELETE | `/api/auth/sign-ins/:id` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | GET | `/api/auth/signup` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | POST | `/api/auth/switch-account` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
+| GET | `/api/auth/two-step` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | GET | `/api/availability` | No member check | [shop-visibility.module.ts](../../apps/api/src/shop/shop-visibility.module.ts) |
 | POST | `/api/billing/choose` | Signed in, allowed to change | [billing.controller.ts](../../apps/api/src/billing/billing.controller.ts) |
 | POST | `/api/billing/extra-seats` | Signed in, allowed to change | [billing.controller.ts](../../apps/api/src/billing/billing.controller.ts) |

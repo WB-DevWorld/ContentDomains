@@ -55,7 +55,14 @@ test("tapping a notification opens the Matlao page it names", async () => {
 
 test("permission is asked only from a button, and iPhones are told to install first", () => {
   const settings = read("src/features/connected/PushSettings.tsx");
-  assert.match(settings, /requestPermission/);
+  const device = read("src/features/connected/push-device.ts");
+  assert.match(device, /requestPermission/);
+  assert.match(device, /"install-first"/);
+  // Only a press may lead to the browser's question.
+  for (const source of [settings, read("src/features/connected/PushOffer.tsx")]) {
+    assert.doesNotMatch(source, /requestPermission/);
+    assert.match(source, /onClick=\{\(\) => void turnOn\(\)\}/);
+  }
   assert.match(settings, /install-first/);
 });
 
