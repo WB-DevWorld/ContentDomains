@@ -30,6 +30,7 @@ const refundOf = async (person: string) => (await db.query('SELECT status,refund
 test('a maker sets opening hours and a day off, and nobody can book outside them', async ({ open, maker }) => {
   await db.query("UPDATE accounts SET plan='Pro' WHERE id=$1", [maker.accountId]);
   const making = await open(maker.name, '/bookings/?tab=setup');
+  await expect(making.getByRole('heading', { name: 'Taking bookings: On' })).toBeVisible();
   await making.getByRole('button', { name: 'Set your hours' }).click();
   await making.getByLabel('Monday opens').fill('09:00');
   await making.getByLabel('Monday closes').fill('17:00');
@@ -49,6 +50,16 @@ test('a maker sets opening hours and a day off, and nobody can book outside them
     await expect(client.getByRole('button', { name: /^pay .*fee/i })).toBeDisabled();
   }
   await book(client, maker, dayAhead(2), '09:00');
+});
+
+// The page opened with its rules, so a new seller had to look for what was still missing (found in staff testing).
+test('a new seller reads first what is left to do, and each step leads to its part', async ({ open }) => {
+  const page = await open(unique('New Seller'), '/bookings/?tab=setup');
+  await expect(page.getByRole('heading', { name: '2 steps left' })).toBeVisible();
+  for (const [step, part] of [[/^Where you get paid/, 'Where you get paid'], [/^Opening hours/, 'Opening hours'], [/^Booking fee on a service/, 'Booking fees and clients at once']] as const) {
+    await page.getByRole('link', { name: step }).click();
+    await expect(page.getByRole('heading', { name: part })).toBeInViewport();
+  }
 });
 
 // The booking fee follows whoever is the reason a visit doesn't happen (M-133).
