@@ -3155,3 +3155,16 @@ The agent chose, and the owner may change:
 - **Why:** curated accounts are there to welcome new members, who could not follow them. On staging fewer than 20 accounts existed, so a new member could not reach the number either.
 - **Members keep the rule.** The refusal now says it in full: "This member can receive new followers after following 20 people. They are at 14. We’ve told them someone wants to follow." The last sentence is left out when they switched notices about followers off. Their own notice says how far they are.
 - **Unread enquiries** (agent's choice, EA-307): a conversation is new while its notice is unread, so opening either one settles both, and no column was added.
+
+### M-223 · 31 December 2026 · One "Ashaley Botwe, Accra"
+
+**Authority:** the owner approved the plan made after the staff tests, 31 December 2026, 09:34 UTC ("I approve this plan. build, merge and deploy everything as soon as possible"), which keeps the spelling "Ashaley Botwe". For staging; a production release needs its own yes.
+
+**Found:** Matlao's own list of places said "Ashale Botwe". The weekly import knew the neighbourhood as "Ashaley Botwe" and as "Ashalebotwe" and added both. Posts and services of one neighbourhood were spread over three places, and a search in one spelling missed the others (EA-290).
+
+- **Migration 0172** keeps Matlao's own place and its id, gives it the right name and keeps the other spellings as search words. Posts, drafts, services, service areas, promotions, sponsorships and import records move to it. Each moved item is written down in the new table `place_moves`, by id only. The counts before and after must agree, or the whole migration is undone. If staff had joined the place to one of another name, nothing changes. An import that is running, or that waits and touches this neighbourhood, is dropped, because it was compared with the old list: staff start a new one.
+- **Only certain cases are joined:** the same name in Greater Accra, and close by or confirmed as the same place by the CETECH open places list. Other doubtful places go to the owner as a list. Nothing is guessed.
+- **The import** now follows a place that was merged to the one that replaced it, and neither an import nor its rollback changes a merged place. So the duplicates do not come back.
+- **When staff join two places** in Admin › Places, sponsorships move too and every name of the place that goes becomes a search word of the one that stays.
+- **An address or filter with an old spelling or an old place id** shows the same results as the new one, and a post form or draft that was open meanwhile still saves.
+- **Not changed:** sponsor bands still compare the area in an address with the place's present name only; the area words kept with old advertising measurements, which are history, and places that members asked for and staff have not decided on.

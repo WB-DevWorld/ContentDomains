@@ -31,6 +31,8 @@ function uuidFor(sourceId) {
   const h = createHash('sha1').update('matlao-place:' + sourceId).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
+/** Places whose name was corrected later keep the source id, and so the place id, of their first name. */
+const FIRST_IDS = { 'GH/area/accra/ashaley-botwe': 'GH/area/accra/ashale-botwe' }; // M-223, migration 0172
 const slug = value => placeKey(value).replace(/ /g, '-');
 const split = entry => { const [name, ...aliases] = entry.split('|').map(s => s.trim()); return { name, aliases }; };
 
@@ -39,7 +41,7 @@ export function buildRows() {
   const curated = JSON.parse(readFileSync(new URL('curated.json', dataDir), 'utf8'));
   const geonames = JSON.parse(readFileSync(new URL('geonames-gh-ng.json', dataDir), 'utf8'));
   const rows = [];
-  const add = row => { rows.push({ ...row, id: uuidFor(row.sourceId) }); return rows.at(-1); };
+  const add = row => { const sourceId = FIRST_IDS[row.sourceId] ?? row.sourceId; rows.push({ ...row, sourceId, id: uuidFor(sourceId) }); return rows.at(-1); };
 
   for (const [country, data] of Object.entries(curated)) {
     if (country.startsWith('_')) continue;
