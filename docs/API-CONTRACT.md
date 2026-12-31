@@ -299,7 +299,8 @@ If that read also fails, the outcome stays unconfirmed.
 
 POST and DELETE /accounts/:id/follow return {following,followerCount}. A Free
 account can receive a new incoming follow only after it follows 20 eligible
-accounts. Existing follows stay until an unfollow or a block. Unfollow and
+accounts; one curated by Matlao always can (M-225). The refusal (`incoming_follow_limited`)
+says how many they follow, and that they were told only when they see such notices. Existing follows stay until an unfollow or a block. Unfollow and
 block remain available. A block that drops a Free account from exactly 20
 outgoing follows opens a 72 hour grace for a new incoming follow. Reaching 20
 outgoing follows clears that grace. Self-follow is rejected. A block in either
@@ -367,7 +368,7 @@ is tried again, at most seven times: with near spellings, with fewer words, then
 without the home visit. `note: { corrected?, leftOut? }` says what was searched instead. A place Matlao
 knows and the only look or trade named are never left out, and neither is a filter that was chosen.
 When a second try finds something the answer has `note` and no `nothingNear`; when none does, `nothingNear` and no `note`.
-area matches a place name or its parent exactly. Blocked accounts, unpublished
+area matches a place name, one of its other spellings (M-223) or its parent exactly; an old spelling or a merged place gives the results of the one that stays. Blocked accounts, unpublished
 posts and posts that are still processing, failed or removed are left out.
 Continuation uses the published time and post id. The first page also returns
 places that have a matching published post, and people only when text was
@@ -594,7 +595,10 @@ GET and PUT /me/recommendations {open} hold whether others may recommend this ac
 A service offering has `recommendable: true` while it is on. Off, `offering_unavailable` answers a new recommendation, and
 those already in posts are not shown until it is on again.
 
-GET /enquiries -> {items}; GET /enquiries/:id -> {enquiry:{...,messages}}.
+GET /enquiries?box=received|sent -> {items}, both ways without box; GET /enquiries/:id -> {enquiry:{...,messages}}.
+An enquiry has `unread: true` while the viewer has an unread notice about a message in it and has not written since.
+POST /enquiries/:id/read {messageId} marks those notices read, down to the message named, and changes nothing else (EA-307).
+The notices about an enquiry link to `/activity/?thread=<id>`.
 POST /enquiries/:id/replies uses {clientRequestId,message}, not /messages.
 Only the two participants can read/reply; blocks prevent new contact.
 This is persisted correspondence, with no socket or live-chat claim.

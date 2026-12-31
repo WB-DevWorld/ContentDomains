@@ -107,7 +107,7 @@ export default function PublicRankings() {
     </header>
 
     {directory.error ? <Problem message={directory.error} retry={directory.reload} />
-      : directory.data && !countries.length ? <div className="rk-empty"><h2>No rankings yet</h2><p>When a ranking is published it appears here, with the evidence for every place.</p><Link className="ct-button" href="/explore/">Explore styles</Link></div>
+      : directory.data && !countries.length ? <div className="rk-empty"><h2>Rankings open soon</h2><p>Each ranking will show where its evidence comes from. Until then, see what people are posting.</p><Link className="ct-button" href="/explore/">Explore styles</Link></div>
       : overview ? (directory.data ? <CountryOverview countries={countries} onOpen={openCountry} /> : <RankingSkeleton />)
       : lists.error ? <Problem message={lists.error} retry={lists.reload} />
       : !lists.data ? <><div className="rk-tabs-wrap"><div className="rk-tabs rk-tabs-loading" aria-hidden="true"><span /><span /><span /></div></div><RankingSkeleton /></>

@@ -32,21 +32,13 @@ export function viewsText(minor: number, baseMicros: number, maxMultiple: number
   const { least, most } = viewRange(minor, baseMicros, maxMultiple);
   return least === most ? `about ${count(least)} views` : `about ${count(least)} to ${count(most)} views`;
 }
-/** What Matlao's measured visits point to in one run. Null while nothing has been measured, or when the budget runs out first and its own range says it all. */
-export function likelyViews(reach: { basis: string; forecastImpressions?: number } | undefined, most: number): number | null {
-  if (!reach || reach.basis !== "measured" || !reach.forecastImpressions) return null;
-  return reach.forecastImpressions < most ? reach.forecastImpressions : null;
-}
+/**
+ * Said beside every range before paying (M-226): the range comes from the prices alone, never from
+ * how many people visit Matlao, so its limit is said in the same breath.
+ */
+export const NOT_A_PROMISE = "This is what your budget can buy, not a promise. If fewer people view posts in the places and interests you choose, you will get fewer views.";
 /** Only this answer closes every way to pay. The others just name the way that is open (M-142). */
 export const isPaused = (checkoutReason: string | null) => /promotions are paused/i.test(checkoutReason ?? "");
-
-/** Said before paying when Matlao is too quiet for the budget to be used in one run. */
-export function quietNote(reach: { basis: string; forecastImpressions?: number } | undefined, least: number, days: number): string | null {
-  if (!reach) return null;
-  if (reach.basis !== "measured" || !reach.forecastImpressions) return `We can’t yet tell how many people will see it in ${days} days. If some of your budget is left, you can run it for longer at no extra cost.`;
-  if (reach.forecastImpressions >= least) return null;
-  return `Matlao is still growing. This budget will probably need longer than ${days} days. You can keep it running at no extra cost.`;
-}
 
 /** What a member reads for each stage of a promotion. */
 export const STATUS_WORD: Record<string, string> = {

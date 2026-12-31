@@ -3137,3 +3137,47 @@ The agent chose, and the owner may change:
 - **Take bookings** begins with "Taking bookings: On" or the steps left. "On" is said only when the server's own public answer shows a service that can be booked. Opening hours are a step only on plans that have them, and never hold up "On", because bookings work without them.
 - **Prices:** the profile's button says "Services and prices", "Products and prices" or both. A booking fee reads "From" when there is more than one. Three free times are shown instead of four.
 - **Moderation's introduction** says "Every change needs a reason, and every decision is recorded", not "Every decision needs a reason" as planned: closing a report without action asks for none.
+
+## M-227 · 31 December 2026 · Launch content after the staff test: app icon, rankings and fields
+
+**Authority:** the owner in the project chat, 31 December 2026, 09:34 UTC, approved the plan made from the staff test of 30 December and asked for it to be built and put on staging the same day. matlao.com still needs its own approval.
+
+- **App icon.** The installed app showed the letter M of an earlier design, while every page shows the woven mark. All four images and `monogram.svg` are now drawn from the same lines as `BrandMark` in `apps/web/src/components/Icon.tsx`. This replaces the earlier note that the v7 icon files are kept. The woven mark itself is unchanged.
+- **How devices get it.** The icon addresses carry `?v=2`, because icons are kept for a week and the app worker keeps its own copies. The next time an icon changes, raise that number in the manifest, `layout.tsx`, `link-preview.ts`, `offline.html` and `app-sw.js` together, and raise `VERSION` in the worker. When an installed app takes the new icon is decided by the phone. An iPhone keeps the old one until Matlao is added to the Home Screen again.
+- **Rankings.** With nothing published, the page says "Rankings open soon". Invented rankings stay on staging, marked "Test data".
+- **Fields of inspiration.** The page speaks to members: what is open, what is not, and that saved fields are kept on the device. It does not say that saved fields decide what opens next, because nobody counts them. The internal reasons for each field are no longer shown.
+
+## M-226 · 31 December 2026 · A promotion's estimate comes from the prices alone, and its limit is said before paying
+
+**Authority:** the owner in the project thread, 31 December 2026, 09:23 UTC, on issue 9 of the staff test of staging: "it should be based on the lower and upper likely limits of what the amount being paid can buy according to the established pricings and it should be made clear that the reach will not reach the estimate if the number of actual views are [not] got from the locations and interest". The plan with the details was approved at 09:34.
+
+**Replaces**, for promoted posts only, the owner's wish of 21 December (M-132) that buyers see numbers from real traffic. Sponsored pages keep theirs, because their price is worked out from expected views.
+
+**Found:** the budget step showed 500 to 3,000 views, and the payment step added about 21 "likely" views from measured visits. Two methods, and the smaller number came last.
+
+- **One range, from the prices.** The most is when people only look; the fewest is when everyone also opens the post, or sends an enquiry if those are counted. It is the same at both steps. The payment step uses the prices of the server's own answer, and says so when an admin changed them in between. While the post's own answer is on its way no range is shown, because it could still change.
+- **The limit is said beside it**, before paying, also for several posts at once and on "How promoting works".
+- **The quote holds no forecast from visits** any more, so it also asks the database less. Only a refusal says how many people explored the place.
+- **One of the two refusals ends:** a budget that buys more views than last week's visits is accepted, and the words say what may happen. The other stays, as the approved plan says: a place that fewer than `minimumWeeklyViewers` (20) people explored in a week cannot be paid for, and the page offers the whole country.
+- Prices, reservations and what a payer is charged did not change.
+
+## M-225 · 31 December 2026 · Accounts curated by Matlao can be followed from the start
+
+**Authority:** the owner approved the staff testing plan in the project chat, 31 December 2026, 09:34 UTC, with its recommendation on this point. **Changes** the Free follow rule (20 outgoing follows before new followers) for curated accounts only.
+
+- **Why:** curated accounts are there to welcome new members, who could not follow them. On staging fewer than 20 accounts existed, so a new member could not reach the number either.
+- **Members keep the rule.** The refusal now says it in full: "This member can receive new followers after following 20 people. They are at 14. We’ve told them someone wants to follow." The last sentence is left out when they switched notices about followers off. Their own notice says how far they are.
+- **Unread enquiries** (agent's choice, EA-307): a conversation is new while its notice is unread, so opening either one settles both, and no column was added.
+
+### M-223 · 31 December 2026 · One "Ashaley Botwe, Accra"
+
+**Authority:** the owner approved the plan made after the staff tests, 31 December 2026, 09:34 UTC ("I approve this plan. build, merge and deploy everything as soon as possible"), which keeps the spelling "Ashaley Botwe". For staging; a production release needs its own yes.
+
+**Found:** Matlao's own list of places said "Ashale Botwe". The weekly import knew the neighbourhood as "Ashaley Botwe" and as "Ashalebotwe" and added both. Posts and services of one neighbourhood were spread over three places, and a search in one spelling missed the others (EA-290).
+
+- **Migration 0172** keeps Matlao's own place and its id, gives it the right name and keeps the other spellings as search words. Posts, drafts, services, service areas, promotions, sponsorships and import records move to it. Each moved item is written down in the new table `place_moves`, by id only. The counts before and after must agree, or the whole migration is undone. If staff had joined the place to one of another name, nothing changes. An import that is running, or that waits and touches this neighbourhood, is dropped, because it was compared with the old list: staff start a new one.
+- **Only certain cases are joined:** the same name in Greater Accra, and close by or confirmed as the same place by the CETECH open places list. Other doubtful places go to the owner as a list. Nothing is guessed.
+- **The import** now follows a place that was merged to the one that replaced it, and neither an import nor its rollback changes a merged place. So the duplicates do not come back.
+- **When staff join two places** in Admin › Places, sponsorships move too and every name of the place that goes becomes a search word of the one that stays.
+- **An address or filter with an old spelling or an old place id** shows the same results as the new one, and a post form or draft that was open meanwhile still saves.
+- **Not changed:** sponsor bands still compare the area in an address with the place's present name only; the area words kept with old advertising measurements, which are history, and places that members asked for and staff have not decided on.

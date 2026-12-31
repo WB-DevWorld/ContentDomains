@@ -38,7 +38,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql', '0149_post_search_words.sql', '0090_bookings.sql', '0168_recommended_services.sql', '0169_recommendations_setting.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0041_push_notifications.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql', '0149_post_search_words.sql', '0090_bookings.sql', '0168_recommended_services.sql', '0169_recommendations_setting.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     // 0059 (wallet, deactivation) needs tables this file does not load; only these columns are read here.
     if (name === '0010_account_profiles.sql') await pg.exec('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_at timestamptz, ADD COLUMN IF NOT EXISTS deactivated_by text');
@@ -679,6 +679,36 @@ test('blocking stops new enquiries and replies without erasing the prior partici
   } finally { await engagement.block(provider, viewer.accountId, true); }
 });
 
+test('an enquiry says which way it went and stays new until it is opened, answered or its notice is read', async () => {
+  const offer = await offering(provider, 'service');
+  const ask = async (message: string) => (await content.createEnquiry(viewer, { clientRequestId: randomUUID(), offeringId: offer.id, message })).enquiry;
+  const first = await ask('Is Saturday free?');
+  const row = async (who: typeof viewer, id: string, box?: string) => (await content.listEnquiries(who, box)).items.find((item) => item.id === id);
+  assert.equal((await row(provider, first.id))?.unread, true);
+  assert.equal((await row(viewer, first.id))?.unread, undefined, 'not new to the person who wrote it');
+  assert.ok(await row(provider, first.id, 'received')); assert.equal(await row(provider, first.id, 'sent'), undefined);
+  assert.ok(await row(viewer, first.id, 'sent')); assert.equal(await row(viewer, first.id, 'received'), undefined);
+  await assert.rejects(content.listEnquiries(viewer, 'other'), /received or sent/);
+  // Opened: the notice about it is read too.
+  await assert.rejects(content.readEnquiryMessages(creator, first.id, { messageId: first.messages[0]!.id }), /not found/, 'only the two people in it');
+  await content.readEnquiryMessages(provider, first.id, { messageId: first.messages[0]!.id });
+  assert.equal((await row(provider, first.id))?.unread, undefined);
+  assert.ok((await sql.query('SELECT read_at FROM notifications WHERE event_key=$1', [`enquiry:${first.id}`])).rows[0].read_at);
+  // Two answers, of which the page showed only the first when it said what it had open.
+  const reply = async (who: typeof viewer, message: string) => (await content.replyToEnquiry(who, first.id, { clientRequestId: randomUUID(), message })).enquiry;
+  const shown = (await reply(provider, 'Yes, at ten.')).messages.at(-1)!;
+  await reply(provider, 'Or at two.');
+  await content.readEnquiryMessages(viewer, first.id, { messageId: shown.id });
+  assert.equal((await row(viewer, first.id))?.unread, true, 'the second one arrived meanwhile');
+  await reply(viewer, 'Ten is fine.');
+  assert.equal((await row(viewer, first.id))?.unread, undefined, 'they wrote after it');
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND kind='enquiry_reply' AND split_part(event_key,':',3)=$2 AND read_at IS NULL", [viewer.accountId, first.id])).rows[0].n, 0);
+  assert.equal((await row(provider, first.id))?.unread, true);
+  // Marking the notice as read in Updates does the same.
+  await sql.query("UPDATE notifications SET read_at=now() WHERE account_id=$1 AND kind='enquiry_reply'", [provider.accountId]);
+  assert.equal((await content.getEnquiry(provider, first.id)).enquiry.unread, undefined);
+});
+
 test('free incoming follows stay closed until 20 outgoing follows, and a block at that threshold opens a 72 hour grace', async () => {
   const free = actor('Free', 'Free member');
   const outsider = actor('Basic', 'Outside member');
@@ -688,12 +718,21 @@ test('free incoming follows stay closed until 20 outgoing follows, and a block a
   for (const account of [free, outsider, duringGrace, afterUnfollow, ...targets]) {
     await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
   }
-  await assert.rejects(engagement.setFollow(outsider, free.accountId, true), /follows 20 eligible accounts/);
+  await assert.rejects(engagement.setFollow(outsider, free.accountId, true), /after following 20 people/);
   // M-098: the Free account hears once a day that someone wanted to follow it, and nothing else changes.
-  await assert.rejects(engagement.setFollow(outsider, free.accountId, true), /follows 20 eligible accounts/);
+  await assert.rejects(engagement.setFollow(outsider, free.accountId, true), /after following 20 people/);
   const nudges = (await sql.query("SELECT title,body FROM notifications WHERE account_id=$1 AND event_key LIKE 'follow-limited:%'", [free.accountId])).rows;
   assert.equal(nudges.length, 1);
-  assert.match(nudges[0].body, /choose a plan in Membership/);
+  assert.match(nudges[0].body, /You follow 0 of the 20 people .* Follow 20 more, or choose a plan in Membership/);
+  const refusal = (target: string) => engagement.setFollow(outsider, target, true).then(() => '', (error: Error) => error.message);
+  assert.equal(await refusal(free.accountId), 'This member can receive new followers after following 20 people. They are at 0. We’ve told them someone wants to follow.');
+  // Somebody who switched notices about followers off is not said to have been told.
+  await sql.query(`INSERT INTO notification_settings(account_id,value) VALUES($1,'{"follows":false}'::jsonb)`, [free.accountId]);
+  assert.equal(await refusal(free.accountId), 'This member can receive new followers after following 20 people. They are at 0.');
+  // Accounts curated by Matlao welcome new members, so they can be followed from the start (M-225).
+  const curated = actor('Free', 'Curated account');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,managed) VALUES($1,'personal',$2,'Free',true)", [curated.accountId, curated.displayName]);
+  assert.equal((await engagement.setFollow(outsider, curated.accountId, true)).following, true);
   assert.equal((await sql.query('SELECT count(*)::int AS n FROM account_follows WHERE followee_account_id=$1', [free.accountId])).rows[0].n, 0);
   for (const target of targets) assert.equal((await engagement.setFollow(free, target.accountId, true)).following, true);
   assert.equal((await engagement.setFollow(free, targets[0].accountId, true)).following, true);
@@ -702,7 +741,7 @@ test('free incoming follows stay closed until 20 outgoing follows, and a block a
   assert.equal((await engagement.setFollow(duringGrace, free.accountId, true)).following, true);
   await assert.rejects(engagement.setFollow(free, targets[0].accountId, true), /unavailable/);
   await engagement.setFollow(free, targets[1].accountId, false);
-  await assert.rejects(engagement.setFollow(afterUnfollow, free.accountId, true), /follows 20 eligible accounts/);
+  await assert.rejects(engagement.setFollow(afterUnfollow, free.accountId, true), /after following 20 people/);
   await assert.rejects(engagement.setFollow(free, free.accountId, true), /your account/);
 });
 

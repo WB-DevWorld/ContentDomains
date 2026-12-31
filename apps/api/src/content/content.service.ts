@@ -90,7 +90,7 @@ interface EnquiryRow {
   id: string; sender_account_id: string; recipient_account_id: string; offering_id: string | null;
   post_id: string | null; offering_snapshot: Record<string, unknown>; status: string;
   created_at: Date | string; updated_at: Date | string;
-  sender_name: string; recipient_name: string;
+  sender_name: string; recipient_name: string; unread: boolean;
 }
 
 /** Every column a post is shown from. Not p.*: search_words (migration 0149) is large and only for finding posts. */
@@ -109,7 +109,19 @@ const OFFER_SELECT = `SELECT o.*, a.plan AS owner_plan, a.display_name, a.kind A
 /** Who offers it. An organisation is never called by the first word of its name. */
 const offerOwner = (row: { account_id: string; display_name: string; account_kind: string }) =>
   ({ id: row.account_id, displayName: row.display_name, ...(row.account_kind === 'organization' ? { organization: true } : {}) });
-const ENQUIRY_SELECT = `SELECT e.*, sender.display_name AS sender_name, recipient.display_name AS recipient_name
+/**
+ * A person's notice about message `m` of enquiry `e`, whose event_key is one of these: the first message has the
+ * enquiry's own key, a reply names itself and, since EA-307, its enquiry. Reading the notice and reading the
+ * conversation are the same thing, so "unread" needs no mark of its own.
+ */
+const MESSAGE_NOTICE = `n.event_key IN ('enquiry-message:'||m.id||':'||e.id, 'enquiry-message:'||m.id,
+  CASE WHEN m.account_id=e.sender_account_id AND m.client_request_id=e.client_request_id THEN 'enquiry:'||e.id END)`;
+
+/** $1 is the account that looks. A message counts as read once they wrote after it. */
+const ENQUIRY_SELECT = `SELECT e.*, sender.display_name AS sender_name, recipient.display_name AS recipient_name,
+  EXISTS(SELECT 1 FROM enquiry_messages m JOIN notifications n ON n.account_id=$1 AND n.read_at IS NULL AND ${MESSAGE_NOTICE}
+    WHERE m.enquiry_id=e.id AND m.account_id<>$1
+      AND NOT EXISTS(SELECT 1 FROM enquiry_messages own WHERE own.enquiry_id=e.id AND own.account_id=$1 AND own.created_at>m.created_at)) AS unread
   FROM enquiries e JOIN accounts sender ON sender.id=e.sender_account_id
   JOIN accounts recipient ON recipient.id=e.recipient_account_id`;
 
@@ -506,7 +518,9 @@ export class ContentService {
       );
       if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
       await assertOpenDomain(client, input.domainId);
-      await this.requireUsablePostPlace(client, account.accountId, input.placeId);
+      // A form left open while its place was joined to another keeps working (M-223).
+      const placeId = await this.placeNow(input.placeId, client);
+      await this.requireUsablePostPlace(client, account.accountId, placeId);
       const assets = await this.ownedAssets(client, account.accountId, input.narrationId ? [...input.mediaIds, input.narrationId] : input.mediaIds);
       validatePostAssets(input, plan, assets);
       // A narration belongs to one post only. It is never reused, public or private,
@@ -547,7 +561,7 @@ export class ContentService {
           title,style_category,styling_credit,styling_credit_self,creator_transcript)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'processing',$14,$15,$16,$17,$18,$19,$20)`,
         [id, account.accountId, input.clientRequestId, requestFingerprint, collectionId, input.domainId,
-          input.placeId, input.caption, input.privateContext, input.narrationId, input.narrationVisibility, account.identityId, false,
+          placeId, input.caption, input.privateContext, input.narrationId, input.narrationVisibility, account.identityId, false,
           input.hashtags, input.publishedAt, input.details.title, input.details.styleCategory,
           input.details.stylingCredit?.kind === 'other' ? input.details.stylingCredit.name : null, input.details.stylingCredit?.kind === 'self',
           input.narrationId ? input.details.transcript : null],
@@ -1368,15 +1382,36 @@ export class ContentService {
       [randomUUID(), to, eventKey, kind, `${name} ${action}`, excerpt, postId]);
   }
 
-  async listEnquiries(account: ActingAccount) {
+  /** `box` keeps only what came in or what this account sent: with more than 100, the page could not sort them out itself. */
+  async listEnquiries(account: ActingAccount, box?: unknown) {
+    if (box !== undefined && box !== 'received' && box !== 'sent') throw new ContentValidationError('Choose received or sent.');
+    const mine = box === 'received' ? 'e.recipient_account_id=$1' : box === 'sent' ? 'e.sender_account_id=$1' : '(e.sender_account_id=$1 OR e.recipient_account_id=$1)';
     const rows = await this.db.query<EnquiryRow>(
-      `${ENQUIRY_SELECT} WHERE e.sender_account_id=$1 OR e.recipient_account_id=$1 ORDER BY e.updated_at DESC,e.id DESC LIMIT 100`, [account.accountId],
+      `${ENQUIRY_SELECT} WHERE ${mine} ORDER BY e.updated_at DESC,e.id DESC LIMIT 100`, [account.accountId],
     );
     return { items: rows.rows.map((row) => this.enquiryDto(row)) };
   }
 
   async getEnquiry(account: ActingAccount, id: unknown) {
     return { enquiry: await this.readEnquiry(this.db, uuidInput(id, 'Enquiry'), account.accountId) };
+  }
+
+  /**
+   * The person has the conversation open, down to the message they name: their notices about it are read.
+   * One that arrives while the page still shows the older ones stays unread.
+   */
+  async readEnquiryMessages(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Enquiry');
+    const messageId = uuidInput(objectInput(value).messageId, 'Message');
+    const last = await this.db.query(
+      `SELECT 1 FROM enquiries e JOIN enquiry_messages m ON m.enquiry_id=e.id
+       WHERE e.id=$1 AND m.id=$2 AND (e.sender_account_id=$3 OR e.recipient_account_id=$3)`, [id, messageId, account.accountId]);
+    if (!last.rows.length) throw new NotFoundException('Enquiry not found.');
+    await this.db.query(
+      `UPDATE notifications n SET read_at=now() FROM enquiries e JOIN enquiry_messages m ON m.enquiry_id=e.id
+       WHERE e.id=$1 AND n.account_id=$3 AND n.read_at IS NULL AND ${MESSAGE_NOTICE}
+         AND (m.created_at,m.id)<=(SELECT seen.created_at,seen.id FROM enquiry_messages seen WHERE seen.id=$2)`, [id, messageId, account.accountId]);
+    return { read: true };
   }
 
   async replyToEnquiry(account: ActingAccount, idValue: unknown, value: unknown) {
@@ -1407,8 +1442,12 @@ export class ContentService {
         'INSERT INTO enquiry_messages(id,enquiry_id,account_id,client_request_id,body) VALUES($1,$2,$3,$4,$5)',
         [messageId, id, account.accountId, clientRequestId, message],
       );
+      // Whoever answers has read what came before, so its notices are not new either.
+      await client.query(
+        `UPDATE notifications n SET read_at=now() FROM enquiries e JOIN enquiry_messages m ON m.enquiry_id=e.id
+         WHERE e.id=$1 AND n.account_id=$2 AND n.read_at IS NULL AND ${MESSAGE_NOTICE}`, [id, account.accountId]);
       const other = enquiry.sender_account_id === account.accountId ? enquiry.recipient_account_id : enquiry.sender_account_id;
-      await this.notifyEnquiry(client, other, `enquiry-message:${messageId}`, 'enquiry_reply', account.accountId, 'replied to your enquiry', message, null);
+      await this.notifyEnquiry(client, other, `enquiry-message:${messageId}:${id}`, 'enquiry_reply', account.accountId, 'replied to your enquiry', message, null);
       await client.query(
         `UPDATE enquiries SET status=CASE WHEN recipient_account_id=$2 THEN 'responded' ELSE status END,updated_at=now() WHERE id=$1`, [id, account.accountId],
       );
@@ -1454,7 +1493,7 @@ export class ContentService {
 
   private async readEnquiry(client: SqlClient, id: string, accountId: string) {
     const rows = await client.query<EnquiryRow>(
-      `${ENQUIRY_SELECT} WHERE e.id=$1 AND (e.sender_account_id=$2 OR e.recipient_account_id=$2)`, [id, accountId],
+      `${ENQUIRY_SELECT} WHERE e.id=$2 AND (e.sender_account_id=$1 OR e.recipient_account_id=$1)`, [accountId, id],
     );
     if (!rows.rows[0]) throw new NotFoundException('Enquiry not found.');
     const messages = await client.query<{ id: string; account_id: string; body: string; status: string; created_at: Date | string; reported: boolean }>(
@@ -1482,6 +1521,7 @@ export class ContentService {
   }
 
   async listRankedPosts(query: Record<string, unknown>, mode: FeedModeName, viewerAccountId?: string) {
+    if (query.placeId) query = { ...query, placeId: await this.placeNow(uuidInput(query.placeId, 'Locality')) };
     const requested = {
       mode,
       seed: parseFeedSeed(query.seed),
@@ -1984,6 +2024,34 @@ export class ContentService {
          UNION SELECT place_id FROM offering_areas WHERE offering_id = ANY($3::uuid[]))) AS some`, [country, postIds, serviceIds])).rows[0].some;
   }
 
+  /** The place that a joined place became, or the same id (M-223). */
+  private async placeNow(id: string, client: Pick<SqlClient, 'query'> = this.db) {
+    return (await client.query<{ id: string }>("SELECT replaced_by_id AS id FROM places WHERE id=$1 AND status='merged' AND replaced_by_id IS NOT NULL", [id])).rows[0]?.id ?? id;
+  }
+
+  /**
+   * The places a location filter means: those called so and those that lie in it. A name that no approved
+   * place carries first may be another spelling of one, or of a place that was joined to it: then it means
+   * that place, under its own name, and what lies in it (M-223).
+   */
+  private async areaNamed(area: string): Promise<{ name: string; ids: string[] }> {
+    if (!area) return { name: '', ids: [] };
+    const found = (await this.db.query<{ id: string; replaced_by_id: string | null; own: boolean }>(
+      `SELECT id,replaced_by_id,(status='approved' AND lower(name)=lower($1)) AS own FROM places
+       WHERE lower(name)=lower($1) OR (lower(coalesce(parent_name,''))=lower($1) AND status<>'merged')`, [area])).rows;
+    const ids = found.map((row) => row.replaced_by_id ?? row.id);
+    if (found.some((row) => row.own)) return { name: area, ids };
+    const now = (await this.db.query<{ id: string; name: string; country_code: string }>(
+      `SELECT id,name,country_code FROM places WHERE status='approved'
+         AND (id=ANY($1::uuid[]) OR string_to_array(btrim(name_keys,'|'),'|') && ARRAY[$2::text]) ORDER BY id LIMIT 50`,
+      [found.flatMap((row) => row.replaced_by_id ?? []), placeKey(area)])).rows;
+    if (!now.length) return { name: area, ids };
+    const inside = (await this.db.query<{ id: string }>(
+      `SELECT p.id FROM places p WHERE p.status<>'merged' AND p.parent_name IS NOT NULL AND (lower(p.parent_name),p.country_code::text) IN (
+         SELECT lower(n.name),n.country FROM unnest($1::text[],$2::text[]) AS n(name,country))`, [now.map((row) => row.name), now.map((row) => row.country_code)])).rows;
+    return { name: now.every((row) => row.name === now[0].name) ? now[0].name : area, ids: [...new Set([...ids, ...now.map((row) => row.id), ...inside.map((row) => row.id)])] };
+  }
+
   /** The country of these places. Of namesakes in several countries, the visitor's own, then Ghana, or none. */
   private async countryOf(placeIds: string[], home: string | null) {
     const codes = (await this.db.query<{ country_code: string }>('SELECT DISTINCT country_code FROM places WHERE id = ANY($1::uuid[])', [placeIds])).rows.map((row) => row.country_code.trim());
@@ -2000,7 +2068,7 @@ export class ContentService {
     const q = read.q;
     const chosen = parseOfferTerms(query);
     const terms: OfferTerms = { maxPriceMinor: chosen.maxPriceMinor ?? read.maxPriceMinor, homeVisits: chosen.homeVisits || read.homeVisits };
-    const area = textInput(query.area, 'Location', 160, false).trim();
+    const { name: area, ids: areaIds } = await this.areaNamed(textInput(query.area, 'Location', 160, false).trim());
     const domain = query.domain === undefined || query.domain === '' ? 'hair' : parseFeedDomain(query.domain);
     const style = parseFeedStyle(query.style);
     const cursor = parseCursor(query.cursor);
@@ -2019,15 +2087,14 @@ export class ContentService {
     const tsQuery = queries.length ? queries.join(' & ') : null;
     // A plain word that is exactly someone's handle finds them too.
     const exactHandle = handle ?? (/^[a-z0-9_]+$/i.test(q) ? q.toLowerCase() : null);
-    const names = tsQuery || handle || area ? (await this.db.query<{ collections: string[]; places: string[]; accounts: string[]; area_places: string[] }>(
+    const names = { area_places: areaIds, ...(tsQuery || handle ? (await this.db.query<{ collections: string[]; places: string[]; accounts: string[] }>(
       `SELECT ARRAY(SELECT id FROM collections WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, name) @@ to_tsquery('simple', $1) LIMIT ${SEARCH_NAME_MATCHES}) AS collections,
               ARRAY(SELECT id FROM places WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', $1) LIMIT ${SEARCH_NAME_MATCHES}) AS places,
               ARRAY((SELECT id FROM accounts WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, display_name) @@ to_tsquery('simple', $1) LIMIT ${SEARCH_NAME_MATCHES})
-                    UNION SELECT id FROM accounts WHERE $3::text IS NOT NULL AND lower(handle) = $3 AND coalesce(profile_status,'visible')<>'hidden'
-                    UNION (SELECT id FROM accounts WHERE $4::text IS NOT NULL AND lower(handle) LIKE $4 AND coalesce(profile_status,'visible')<>'hidden' ORDER BY lower(handle) LIMIT ${SEARCH_NAME_MATCHES})) AS accounts,
-              ARRAY(SELECT id FROM places WHERE $2::text IS NOT NULL AND (lower(name)=lower($2) OR lower(coalesce(parent_name,''))=lower($2))) AS area_places`,
-      [tsQuery, area || null, exactHandle, handle ? handle.replace(/[\\%_]/g, '\\$&') + '%' : null],
-    )).rows[0] : { collections: [], places: [], accounts: [], area_places: [] };
+                    UNION SELECT id FROM accounts WHERE $2::text IS NOT NULL AND lower(handle) = $2 AND coalesce(profile_status,'visible')<>'hidden'
+                    UNION (SELECT id FROM accounts WHERE $3::text IS NOT NULL AND lower(handle) LIKE $3 AND coalesce(profile_status,'visible')<>'hidden' ORDER BY lower(handle) LIMIT ${SEARCH_NAME_MATCHES})) AS accounts`,
+      [tsQuery, exactHandle, handle ? handle.replace(/[\\%_]/g, '\\$&') + '%' : null],
+    )).rows[0] : { collections: [], places: [], accounts: [] }) };
     // A word that, as typed, is a whole word of a place's name means that place ("osu" is not Osun
     // State); only otherwise its start.
     const named = queries.length ? (await this.db.query<{ query: string; collections: string[]; places: string[]; exact_places: string[]; accounts: string[] }>(
@@ -2451,8 +2518,7 @@ export class ContentService {
     const style = typeof query.style === 'string' && query.style ? query.style : null;
     if (style && !(STYLE_CATEGORIES as readonly string[]).includes(style)) throw new ContentValidationError('Choose a style category from the list.');
     const area = textInput(query.area, 'Location', 160, false).trim();
-    const areaPlaces = area ? (await this.db.query<{ ids: string[] }>(
-      `SELECT ARRAY(SELECT id FROM places WHERE lower(name)=lower($1) OR lower(coalesce(parent_name,''))=lower($1)) AS ids`, [area])).rows[0].ids : null;
+    const areaPlaces = area ? (await this.areaNamed(area)).ids : null;
     const filtered = Boolean(q || kind || style || area);
     const pick = { name: q ? `%${escaped}%` : null, kind, style, areaPlaces };
     const found = await this.peopleByNewestPost(pick, viewerAccountId, offset);
@@ -2690,6 +2756,7 @@ export class ContentService {
       sender: { id: row.sender_account_id, displayName: row.sender_name },
       recipient: { id: row.recipient_account_id, displayName: row.recipient_name },
       offering: row.offering_snapshot, createdAt: dateString(row.created_at), updatedAt: dateString(row.updated_at),
+      ...(row.unread ? { unread: true } : {}),
     };
   }
 
@@ -2764,7 +2831,8 @@ export class ContentService {
         const collection = await client.query('SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL', [input.collectionId, account.accountId]);
         if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
       }
-      if (input.placeId) await this.requireUsablePostPlace(client, account.accountId, input.placeId);
+      const placeId = input.placeId && await this.placeNow(input.placeId, client);
+      if (placeId) await this.requireUsablePostPlace(client, account.accountId, placeId);
       const current = await client.query<DraftRow>(draftSelectSql + ' FOR UPDATE', [account.accountId]);
       if (!current.rows[0]) {
         if (input.expectedGeneration !== null || input.expectedVersion !== 0) throw new DraftConflictError(null);
@@ -2772,7 +2840,7 @@ export class ContentService {
           `INSERT INTO post_drafts(account_id,generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,details)
            VALUES($1,$2,1,$3,$4,$5::uuid[],$6,$7,$8,$9,$10::jsonb)
            RETURNING generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,details,updated_at`,
-          [account.accountId, randomUUID(), input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, input.placeId, JSON.stringify(input.details)],
+          [account.accountId, randomUUID(), input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, placeId, JSON.stringify(input.details)],
         );
         return { draft: await this.presentDraft(client, account.accountId, inserted.rows[0]!) };
       }
@@ -2784,7 +2852,7 @@ export class ContentService {
         `UPDATE post_drafts SET version=version+1,caption=$2,private_context=$3,media_ids=$4::uuid[],narration_asset_id=$5,narration_visibility=$6,collection_id=$7,place_id=$8,details=$11::jsonb,updated_at=now()
          WHERE account_id=$1 AND generation=$9 AND version=$10
          RETURNING generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,details,updated_at`,
-        [account.accountId, input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, input.placeId, input.expectedGeneration, input.expectedVersion, JSON.stringify(input.details)],
+        [account.accountId, input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, placeId, input.expectedGeneration, input.expectedVersion, JSON.stringify(input.details)],
       );
       if (!updated.rows[0]) throw new DraftConflictError(null);
       return { draft: await this.presentDraft(client, account.accountId, updated.rows[0]!) };

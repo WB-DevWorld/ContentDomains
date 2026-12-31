@@ -52,7 +52,7 @@ test("a missing post (private, link-only, failing) gets the generic preview with
   assert.equal(og.title, "Matlao");
   assert.equal(og.description, GENERIC_DESCRIPTION);
   assert.equal(og.url, origin + "/");
-  assert.deepEqual(og.images, [{ url: origin + "/icons/icon-512.png", width: 512, height: 512, type: "image/png", alt: "Matlao" }]);
+  assert.deepEqual(og.images, [{ url: origin + "/icons/icon-512.png?v=2", width: 512, height: 512, type: "image/png", alt: "Matlao" }]);
   assert.deepEqual(metadata.robots, { index: false, follow: false });
   assert.deepEqual(genericMetadata(origin, "Profile").openGraph, og);
 });
@@ -66,7 +66,7 @@ test("profiles use the name, the start of the bio, the profile address and their
   assert.equal(og.url, origin + personAddress(account));
   assert.ok(!og.description.includes("\n"));
   assert.ok(Array.from(og.description as string).length <= 80);
-  assert.equal(og.images[0].url, origin + "/icons/icon-512.png");
+  assert.equal(og.images[0].url, origin + "/icons/icon-512.png?v=2");
   assert.equal(profileMetadata({ ...account, bio: "" }, origin).description, "See Ama Mensah's posts on Matlao.");
   assert.equal(profileMetadata(null, origin).title, "Profile");
   assert.equal((profileMetadata(null, origin).openGraph as any).title, "Matlao");

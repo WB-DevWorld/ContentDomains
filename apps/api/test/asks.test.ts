@@ -78,7 +78,7 @@ test('anyone signed in can ask about a look that has no listing, and the maker i
   assert.equal(notices.length, 1);
   const reply = await content.replyToEnquiry(maker, enquiry.id, { clientRequestId: randomUUID(), message: 'GHS 200. Saturday?' }) as any;
   assert.equal(reply.enquiry.messages.length, 2);
-  assert.ok((await content.listEnquiries(maker, {}) as any).items.some((item: any) => item.id === enquiry.id));
+  assert.ok((await content.listEnquiries(maker) as any).items.some((item: any) => item.id === enquiry.id));
 });
 
 test('a post with its own service asks about that service', async () => {

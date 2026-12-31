@@ -57,7 +57,7 @@ test("domain shortlist ignores malformed storage and keeps titles separate from 
   const browser = read("../src/features/connected/DomainBrowser.tsx");
   const links = read("../src/features/connected/connected.css");
   assert.match(browser, /<h3>\{domain\.name\}<\/h3>/);
-  assert.match(browser, /Not open for publishing yet/);
+  assert.match(browser, /Not open yet/);
   assert.match(browser, /className="md-primary"/);
   assert.doesNotMatch(browser, /ct-profile-links/);
   assert.match(links, /\.ct-profile-links > a \{/);

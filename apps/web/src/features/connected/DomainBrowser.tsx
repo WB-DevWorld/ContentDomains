@@ -84,15 +84,15 @@ export function ConnectedDomains() {
       <nav className="md-breadcrumb" aria-label="Breadcrumb"><Link href="/explore/">Explore</Link><span aria-hidden="true">/</span><span aria-current="page">Fields of inspiration</span></nav>
       <header className="md-domain-intro">
         <div className="md-intro-copy">
-          <p className="md-kicker">The wider world of Matlao</p>
+          <p className="md-kicker">More than hair, in time</p>
           <h1>What would you<br className="md-title-break" /> like to <em>create?</em></h1>
-          <p>Start with Hair. The other fields are visible so you can save the ones that inspire you. Only Hair is open for publishing.</p>
-          <div className="md-intro-actions"><Link className="md-primary" href="/">Open Hair</Link><a className="md-text-link" href="#fields">Browse the possibilities</a></div>
+          <p>Look through every field and save the ones you’d like next.</p>
+          <div className="md-intro-actions"><Link className="md-primary" href="/">Open Hair</Link><a className="md-text-link" href="#fields">See all fields</a></div>
         </div>
         <aside className="md-intro-note" aria-label="What is open">
           <span className="md-note-mark"><Icon name="discover" size={27} /></span>
-          <strong>One community to start.<br />Room for many kinds of creativity.</strong>
-          <p>Hair is open. The other 19 fields are proposals, with no launch dates yet.</p>
+          <strong>Hair is open now.</strong>
+          <p>You can post and find people in Hair today. The other {contentDomains.length - 1} fields aren’t open yet, and no dates are set.</p>
         </aside>
       </header>
       <section className="md-field-section" id="fields" aria-labelledby="fields-heading">
@@ -108,7 +108,7 @@ export function ConnectedDomains() {
           return <article className={"md-domain-card" + (open ? "" : " is-planned")} key={domain.id} id={"field-" + domain.id}>
             <DomainArtwork domain={domain} />
             <div className="md-card-body">
-              <div className="md-card-meta"><span>{domain.family}</span><span className={"md-readiness " + domain.readiness}>{open ? "Open" : "Not open for publishing yet"}</span></div>
+              <div className="md-card-meta"><span>{domain.family}</span><span className={"md-readiness " + domain.readiness}>{open ? "Open" : "Not open yet"}</span></div>
               <div className="md-card-title"><h3>{domain.name}</h3><button type="button" aria-label={"Save " + domain.name + " to shortlist"} aria-pressed={saved} className={"md-save-field" + (saved ? " saved" : "")} onClick={() => save(domain)}><Icon name="saved" size={20} fill={saved} /></button></div>
               <p className="md-card-summary">{domain.summary}</p>
               <div className="md-example-tags" role="group" aria-label="Examples">{domain.examples.map(example => <span key={example}>{example}</span>)}</div>
@@ -116,8 +116,7 @@ export function ConnectedDomains() {
                 <p className="md-detail-examples">{domain.examples.join(" · ")}</p>
                 <h4>Ideas to look for</h4><ul>{domain.searchIdeas.map(idea => <li key={idea}>{idea}</li>)}</ul>
                 <h4>From inspiration to action</h4><p>{domain.nextAction}</p>
-                <h4>Why it is on the list</h4><p>{domain.rationale}</p>
-                {open ? <Link className="md-primary" href="/">Open Hair</Link> : <p className="md-proposed-note">This field is not open for publishing or provider enquiries yet. Saving it does not join a waitlist.</p>}
+                {open ? <Link className="md-primary" href="/">Open Hair</Link> : <p className="md-proposed-note">You can’t post or send enquiries here yet. Saving it keeps it in your own list. It isn’t a waiting list.</p>}
               </div></details>
             </div>
           </article>;

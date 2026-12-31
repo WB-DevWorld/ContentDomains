@@ -131,6 +131,14 @@ test("the phone's More sheet offers Install Matlao by the same rule as the accou
   assert.equal(INSTALL_ENTRY.label, "Install Matlao");
 });
 
+test("every place names the same version of the app icons, so devices fetch a changed one", () => {
+  const places = ["public/manifest.webmanifest", "public/offline.html", "public/app-sw.js", "src/app/layout.tsx", "src/features/connected/link-preview.ts"];
+  const named = places.flatMap(place => read(place).match(/\/icons\/[a-z0-9-]+\.png[^"]*/g) ?? []);
+  assert.ok(named.length >= places.length);
+  assert.equal(new Set(named.map(address => address.split("?")[1])).size, 1, named.join(" "));
+  assert.match(named[0], /\?v=\d+$/);
+});
+
 test("the app worker never stores pages, API answers or media, and does not use the retired /sw.js", () => {
   const worker = read("public/app-sw.js");
   assert.match(worker, /url\.pathname\.startsWith\("\/api\/"\)\) return;/);
