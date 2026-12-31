@@ -28,8 +28,10 @@ function pictureFormat(bytes: Buffer): string | null {
 /** The sites the shops' photos come from: what the pages' security policy allows (next.config.ts). */
 const PICTURE_HOST = /^(?:flairoc\.com|(?:[a-z0-9-]+\.)*cetechbpa\.com)$/;
 const PICTURE_ID = /^[A-Za-z0-9_-]{22}$/;
-const FETCH_MS = 10_000;
-/** A photo that could not be made small is not tried again for this long. */
+const FETCH_MS = 6_000;
+/** Nobody waits longer than this for a copy; the original goes out and the copy is there for the next person. */
+const WAIT_MS = 2_500;
+/** A photo that could not be made small, or a site that does not answer, is not tried again for this long. */
 const FAILED_MS = 10 * 60_000;
 /** People waiting for a photo to be made; from then on the original is the quicker answer. */
 const MOST_WAITING = 24;
@@ -37,20 +39,28 @@ const MOST_KNOWN = 20_000;
 const exec = promisify(execFile);
 const WEEK_MS = 7 * 86_400_000;
 
+/** Not a fault of the photo: it may be tried again at once. */
+class Busy extends Error {}
+
 export class ShopPictures {
   /** Only photos of products in the shop have an address here, so nobody can have another site's files fetched. */
   private readonly known = new Map<string, string>();
+  /** Photos by their id, sites by their name. */
   private readonly failed = new Map<string, number>();
   private last: Promise<unknown> = Promise.resolve();
   private waiting = 0;
-  constructor(private readonly env: NodeJS.ProcessEnv, private readonly fetcher: Fetcher = fetch, private readonly now = Date.now) {}
+  constructor(private readonly env: NodeJS.ProcessEnv, private readonly fetcher: Fetcher = fetch, private readonly now = Date.now, private readonly waitMs = WAIT_MS) {}
+
+  /** MATLAO_SHOP_PICTURES=off shows the originals again; addresses that browsers still hold lead to them. */
+  private on() { return this.env.MATLAO_SHOP_PICTURES?.trim().toLowerCase() !== 'off' && mediaCacheConfig(this.env) !== null; }
+  private failedLately(what: string) { const at = this.failed.get(what); return at !== undefined && this.now() - at < FAILED_MS; }
+  private fail(what: string) { if (this.failed.size > 1000) this.failed.clear(); this.failed.set(what, this.now()); }
 
   /** The product with small copies of its photos to choose from. */
   withSizes(product: Product): Product {
-    if (!mediaCacheConfig(this.env)) return product;
     return { ...product, images: product.images.map((image) => {
       const id = image.sizes ? null : this.remember(image.src);
-      return id ? { ...image, sizes: PICTURE_WIDTHS.map((width) => ({ src: `/api/shop/pictures/${id}/${width}.webp`, width })) } : image;
+      return id && this.on() ? { ...image, sizes: PICTURE_WIDTHS.map((width) => ({ src: `/api/shop/pictures/${id}/${width}.webp`, width })) } : image;
     }) };
   }
 
@@ -74,21 +84,21 @@ export class ShopPictures {
     const src = width && PICTURE_ID.test(id) ? this.known.get(id) : undefined;
     if (!width || !src) return null;
     const cache = mediaCacheConfig(this.env);
-    const failedAt = this.failed.get(id);
-    if (!cache || (failedAt !== undefined && this.now() - failedAt < FAILED_MS)) return { original: src };
-    try {
-      // The shop may put another photo at the same address, so a copy is made again every week.
-      const file = await cachedFile(cache, `shop-picture|${src}|${width}|${Math.floor(this.now() / WEEK_MS)}`, () => this.inTurn(() => this.small(src, width)));
-      if (file) return { file };
-    } catch { /* the original, below */ }
-    if (this.failed.size > 1000) this.failed.clear();
-    this.failed.set(id, this.now());
-    return { original: src };
+    const site = new URL(src).hostname;
+    if (!cache || !this.on() || this.failedLately(id) || this.failedLately(site)) return { original: src };
+    // The shop may put another photo at the same address, so a copy is made again every week.
+    const copy = cachedFile(cache, `shop-picture|${src}|${width}|${Math.floor(this.now() / WEEK_MS)}`, () => this.inTurn(() => this.small(src, width)))
+      .catch((error: unknown) => { if (!(error instanceof Busy)) this.fail(id); return null; });
+    let timer: NodeJS.Timeout | undefined;
+    const tired = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), this.waitMs); });
+    const file = await Promise.race([copy, tired]);
+    clearTimeout(timer);
+    return file ? { file } : { original: src };
   }
 
   /** One photo at a time: making one keeps a processor busy, and the pages come first. */
   private async inTurn(make: () => Promise<Buffer>): Promise<Buffer> {
-    if (this.waiting >= MOST_WAITING) throw new Error('Too many photos are being made.');
+    if (this.waiting >= MOST_WAITING) throw new Busy();
     this.waiting += 1;
     const mine = this.last.then(make, make);
     this.last = mine.catch(() => undefined);
@@ -96,7 +106,11 @@ export class ShopPictures {
   }
 
   private async small(src: string, width: number): Promise<Buffer> {
-    const response = await this.fetcher(src, { headers: { accept: 'image/webp,image/png,image/jpeg' }, redirect: 'error', signal: AbortSignal.timeout(FETCH_MS) });
+    const site = new URL(src).hostname;
+    // The site stopped answering while this photo waited its turn.
+    if (this.failedLately(site)) throw new Busy();
+    const response = await this.fetcher(src, { headers: { accept: 'image/webp,image/png,image/jpeg' }, redirect: 'error', signal: AbortSignal.timeout(FETCH_MS) })
+      .catch((error: unknown) => { this.fail(site); throw error; });
     const tooBig = Number(response.headers.get('content-length') ?? 0) > MAX_CACHED_FILE_BYTES;
     if (!response.ok || tooBig || !/^image\/(?:jpeg|png|webp)\b/i.test(response.headers.get('content-type') ?? '') || !response.body) {
       void response.body?.cancel().catch(() => undefined);

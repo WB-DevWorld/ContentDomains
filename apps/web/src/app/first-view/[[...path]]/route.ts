@@ -15,9 +15,10 @@ const OWN = new Set(["connection", "keep-alive", "transfer-encoding", "content-l
 const PASSED_ON = ["content-type", "cache-control", "location", "link", "set-cookie", "x-robots-tag", "retry-after"];
 
 type Answer = { status: number; headers: http.IncomingHttpHeaders; body: string };
+// The door that stays open while the server stops (ops/web-connections.mjs), else the ordinary one.
 function askOnce(path: string, headers: http.OutgoingHttpHeaders): Promise<Answer> {
   return new Promise((resolve, reject) => {
-    const request = http.get({ agent, host: "127.0.0.1", port: Number(process.env.PORT) || 3000, path, headers, timeout: 60_000 }, response => {
+    const request = http.get({ agent, host: "127.0.0.1", port: (globalThis as { matlaoInnerPort?: number }).matlaoInnerPort || Number(process.env.PORT) || 3000, path, headers, timeout: 60_000 }, response => {
       const parts: Buffer[] = [];
       response.on("data", (part: Buffer) => parts.push(part));
       response.on("error", reject);

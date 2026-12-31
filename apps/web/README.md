@@ -67,7 +67,7 @@ For a visitor without a sign-in cookie the web server reads the page's first ans
 
 ### What is seen first comes first (M-229)
 
-`next.config.ts` sends a visitor's page through `app/first-view`, which asks this same server for the page and changes the order in which the browser gets things (`features/first-view`): used styles inside the page, main photos, then whole sheets and scripts, then photos marked `lazy`. A page that does not look as expected goes out unchanged, and `MATLAO_FIRST_VIEW=off` sends all of them unchanged. After an update of Next.js check that the page still has `<style id="first-styles">`; journey `quick` does.
+`next.config.ts` sends a visitor's page through `app/first-view`, which asks this same server for the page and changes the order in which the browser gets things (`features/first-view`): used styles inside the page, main photos, then whole sheets and scripts, then photos marked `lazy`. A page that does not look as expected goes out unchanged, and `MATLAO_FIRST_VIEW=off` sends all of them unchanged (they still pass through that request). After an update of Next.js check that the page still has `<style id="first-styles">`; journey `quick` does.
 
 - The photo that fills the screen needs `fetchPriority="high"` (`first` on `ShopPhoto`). The scripts wait for photos marked so, so mark at most two.
 - A class that only a script adds has its styles a moment later, with the whole sheets.

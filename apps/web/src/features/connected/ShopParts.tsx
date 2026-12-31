@@ -102,9 +102,13 @@ export const photoSizes = (product: Product | undefined, src: string | null | un
 /** A photo, or an honest panel naming the category when the shop has no photo yet. */
 export function ShopPhoto({ src, alt = "", category, size = 400, eager = false, first = false, sizes, shown }: { src: string | null; alt?: string; category: string; size?: number; eager?: boolean; /** M-229: among the first things seen, so it is fetched before the rest. */ first?: boolean; /** M-181: smaller copies of the photo, and how wide the page shows it, so a phone loads no more than it needs. */ sizes?: { src: string; width: number }[]; shown?: string }) {
   const [failed, setFailed] = useState<string | null>(null);
+  // A small copy that does not load is no reason to show nothing: the shop's own photo is tried once.
+  const [plain, setPlain] = useState<string | null>(null);
+  const small = Boolean(sizes?.length) && plain !== src;
+  const missing = useCallback(() => small ? setPlain(src) : setFailed(src), [small, src]);
   // The page may arrive with its photos in it (M-175): one that failed before React was ready sent its error unheard.
-  const failedEarly = useCallback((photo: HTMLImageElement | null) => { if (photo?.complete && photo.currentSrc && !photo.naturalWidth) setFailed(src); }, [src]);
-  if (src && failed !== src) return <img ref={failedEarly} srcSet={sizes?.map(one => `${one.src} ${one.width}w`).join(", ") || undefined} sizes={sizes?.length ? shown ?? size + "px" : undefined} src={src} alt={alt} width={size} height={size} loading={eager || first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} decoding="async" onError={() => setFailed(src)} />;
+  const failedEarly = useCallback((photo: HTMLImageElement | null) => { if (photo?.complete && photo.currentSrc && !photo.naturalWidth) missing(); }, [missing]);
+  if (src && failed !== src) return <img ref={failedEarly} srcSet={small ? sizes?.map(one => `${one.src} ${one.width}w`).join(", ") : undefined} sizes={small ? shown ?? size + "px" : undefined} src={src} alt={alt} width={size} height={size} loading={eager || first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} decoding="async" onError={missing} />;
   return <span className="shp-nophoto" role={alt ? "img" : undefined} aria-label={alt ? alt + ", no photo yet" : undefined}>{categoryName(category) && <span aria-hidden="true">{category}</span>}<small aria-hidden="true">No photo yet</small></span>;
 }
 

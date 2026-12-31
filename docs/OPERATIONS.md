@@ -197,8 +197,9 @@ a signed redirect for every view. Clips and voice notes always use the redirect.
 recreates the container, which empties the folder.
 
 The same folder holds small copies of the shops' product photos (M-229). The API makes them with ffmpeg,
-one at a time, when somebody first asks for one, and again each week. While that fails, or without the
-folder, members get the shop's own photo as before.
+one at a time, when somebody first asks for one, and again each week. While that fails, takes
+longer than 2.5 seconds, or `MATLAO_SHOP_PICTURES=off` is set, members get the shop's own photo. A site
+that does not answer is left alone for ten minutes.
 
 ### Public media on Cloudflare R2 (M-118)
 

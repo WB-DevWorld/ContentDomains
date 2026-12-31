@@ -39,6 +39,7 @@ test('M-229: only photos on the shops’ own sites get copies, and the PIM’s o
   const own = [{ src: SRC + '?small', width: 300 }];
   assert.deepEqual(pictures.withSizes(product([{ src: SRC, alt: '', sizes: own }])).images[0].sizes, own);
   assert.equal(new ShopPictures({}).withSizes(product([{ src: SRC, alt: '' }])).images[0].sizes, undefined, 'without a folder to keep them there are none');
+  assert.equal(new ShopPictures({ MATLAO_MEDIA_CACHE_DIR: '/tmp/never-written', MATLAO_SHOP_PICTURES: 'off' }).withSizes(product([{ src: SRC, alt: '' }])).images[0].sizes, undefined);
 });
 
 test('M-229: whatever goes wrong, the original is the answer, and it is not tried again at once', async () => {
@@ -60,4 +61,31 @@ test('M-229: whatever goes wrong, the original is the answer, and it is not trie
       assert.equal(asked, 2);
     }
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('M-229: while a shop’s site hangs nobody waits long, and it is left alone for a while', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'matlao-pictures-test-'));
+  try {
+    let asked = 0, giveUp = () => {};
+    const pictures = new ShopPictures({ MATLAO_MEDIA_CACHE_DIR: dir }, () => { asked += 1; return new Promise((_, reject) => { giveUp = () => reject(new Error('timeout')); }); }, Date.now, 60);
+    const all = [1, 2, 3, 4].map((n) => ids(pictures, SRC + '?' + n)![0]);
+    const from = Date.now();
+    const answers = await Promise.all(all.map(([id, small]) => pictures.picture(id, small)));
+    assert.ok(Date.now() - from < 1000, 'together, not one after the other');
+    assert.deepEqual(answers, [1, 2, 3, 4].map((n) => ({ original: SRC + '?' + n })));
+    giveUp();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const next = ids(pictures, SRC + '?5')![0];
+    const again = Date.now();
+    assert.deepEqual(await pictures.picture(next[0], next[1]), { original: SRC + '?5' });
+    assert.ok(Date.now() - again < 40, 'at once');
+    assert.equal(asked, 1);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('M-229: an address that a browser still holds leads to the original once copies are off', async () => {
+  const [[id, small]] = ids(new ShopPictures({ MATLAO_MEDIA_CACHE_DIR: '/tmp/never-written' }), SRC)!;
+  const off = new ShopPictures({ MATLAO_MEDIA_CACHE_DIR: '/tmp/never-written', MATLAO_SHOP_PICTURES: 'off' });
+  off.withSizes(product([{ src: SRC, alt: '' }]));
+  assert.deepEqual(await off.picture(id, small), { original: SRC });
 });

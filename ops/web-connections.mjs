@@ -8,8 +8,19 @@ const servers = new Set();
 const listen = http.Server.prototype.listen;
 http.Server.prototype.listen = function (...args) {
   servers.add(this);
+  if (servers.size === 1) openInside(this);
   return listen.apply(this, args);
 };
+
+// A visitor's page is made by a request that the server sends to itself (M-229, apps/web/src/app/first-view).
+// From the stop signal on the server takes no new connection, so that request has a door of its own, on this
+// machine only. It stays open until the program ends, and never keeps the program running.
+function openInside(server) {
+  const inside = http.createServer((request, response) => server.emit('request', request, response));
+  inside.on('error', () => {}); // The page then uses the ordinary door.
+  listen.call(inside, 0, '127.0.0.1', () => { globalThis.matlaoInnerPort = inside.address().port; });
+  inside.unref();
+}
 
 for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130]]) {
   process.on(signal, () => {
