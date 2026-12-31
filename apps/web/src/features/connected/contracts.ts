@@ -10,6 +10,8 @@ export type Session = {
   expiresAt?: string;
   /** Present only when AccessLobby said this sign-in used a password and nothing else. */
   twoStepUrl?: string;
+  /** They set it up from Matlao since they last entered their password (M-225). */
+  twoStepSet?: true;
   capabilities: {
     publishing: boolean;
     media: boolean;

@@ -77,7 +77,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           // M-051: only when a page opens, never mid-page where unsent work could be lost.
           // The server offers this once; a declined quiet return removes the ended session.
           if (first && error instanceof ApiError && error.code === "session_resumable" && !location.pathname.startsWith(completionPath)) {
-            location.replace(quietReturnPath(routeReturnTo(location.pathname, location.search, location.hash)));
+            location.replace(quietReturnPath(routeReturnTo(location.pathname, location.search, location.hash, true)));
             return new Promise<never>(() => {});
           }
           throw error;

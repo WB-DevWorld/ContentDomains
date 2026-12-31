@@ -51,7 +51,7 @@ interface SessionRow {
   last_verified_at: Date | string; check_after_seconds: number; offline_grace_seconds: number;
   kind: string; plan: string; account_display_name: string; user_display_name: string; role: string;
   organization_id: string | null; organization_type: string | null; organization_business_category: string | null; home_account_id: string;
-  staff: boolean;
+  staff: boolean; two_step_set_at: Date | string | null;
 }
 interface FlowRow {
   nonce: string; verifier_ciphertext: string; return_to: string; intent: string; issuer: string; client_id: string; invite_code?: string | null; created_at: Date | string;
@@ -97,6 +97,15 @@ export function inviteCode(value: unknown): string | null {
   return /^[A-HJ-NP-Z2-9]{10}$/.test(code) ? code : null;
 }
 
+/** How a visit to AccessLobby for two-step sign-in ended; `unknown` when nobody can say. */
+export type TwoStepOutcome = 'on' | 'cancelled' | 'other' | 'unknown';
+/** The page the person came from, told how it ended. */
+export function twoStepReturn(origin: string, returnTo: unknown, outcome: TwoStepOutcome): string {
+  const location = new URL(safeReturnTo(returnTo), origin);
+  location.searchParams.set('two_step', outcome);
+  return location.toString();
+}
+
 export class QuietReturnDeclined extends Error {
   constructor(readonly returnTo: string, readonly cookies: string[]) { super('A quiet return was not possible'); }
 }
@@ -122,7 +131,7 @@ function rememberOrganizationCheck(key: string, role: string): void {
 const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS account_display_name, ' +
   'a.accesslobby_organization_id AS organization_id, a.organization_type, a.organization_business_category, i.account_id AS home_account_id, ' +
   'i.display_name AS user_display_name, i.accesslobby_person_id AS person_id, i.issuer AS identity_issuer, ' +
-  'i.subject AS identity_subject, m.role, ' +
+  'i.subject AS identity_subject, i.two_step_set_at, m.role, ' +
   'EXISTS(SELECT 1 FROM staff_roles sr WHERE sr.identity_id=s.identity_id) AS staff FROM auth_sessions s ' +
   'JOIN identities i ON i.id=s.identity_id JOIN accounts a ON a.id=s.active_account_id ' +
   'JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id ' +
@@ -216,28 +225,84 @@ export class AuthService {
     // Per-client budget plus a global backstop. A forwarding header is used only when the
     // deployment explicitly trusts Cloudflare's CF-Connecting-IP; see login-budget.ts.
     await this.spendSignInBudget(req);
-    const state = randomToken();
-    const binding = randomToken();
-    const nonce = randomToken();
-    const verifier = randomToken(48);
     let url: string;
+    const state = randomToken(), nonce = randomToken(), verifier = randomToken(48);
     const intent = signup ? 'signup' : reauth === 'deletion' ? 'deletion' : reauth ? 'reauth' : silent ? 'silent' : 'login';
     const waitSeconds = intent === 'signup' || intent === 'login' ? SIGN_IN_WAIT_SECONDS : CHECK_WAIT_SECONDS;
     const askPassword = !signup && !!cookieValue(req.headers.cookie, signedOutCookieName(config.secureCookies));
     try { url = await client.authorizationUrl(state, nonce, verifier, signup, !!reauth && !signup, askPassword, silent && !askPassword); }
     catch (e) { this.convertProviderError(e); }
-    await this.db.query(
-      'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at,invite_code) ' +
-      'VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+make_interval(secs => $10),$9)',
-      [hash(state), hash(binding), nonce, seal(verifier, config.encryptionKey, 'oidc-verifier'),
-        safeReturnTo(returnTo), intent, config.issuer, config.clientId,
-        inviteCode(invite), waitSeconds]);
+    const setCookie = await this.keepFlow({ state, nonce, verifier, returnTo, intent, waitSeconds, invite });
     // Only expired short-lived flow/budget records, never identities or sessions.
     await this.db.query('DELETE FROM auth_oidc_states WHERE expires_at < now()');
     await this.db.query('DELETE FROM auth_login_limits WHERE expires_at < now()');
+    // A quiet return still needs the session it comes back from: it says who may return, and to which account.
+    const returning = intent === 'silent' ? cookieValue(req.headers.cookie, sessionCookieName(config.secureCookies)) : undefined;
     await this.db.query('DELETE FROM auth_sessions WHERE id IN (' +
-      'SELECT id FROM auth_sessions WHERE expires_at < now()-interval \'24 hours\' ORDER BY expires_at LIMIT 1000)');
-    return { url: url!, setCookie: cookie(flowCookieName(state), binding, config.secureCookies, waitSeconds, '/api/auth') };
+      'SELECT id FROM auth_sessions WHERE expires_at < now()-interval \'24 hours\' AND token_hash IS DISTINCT FROM $1 ORDER BY expires_at LIMIT 1000)',
+      [returning ? hash(returning) : null]);
+    return { url: url!, setCookie };
+  }
+
+  /** Remembers a visit to AccessLobby that this browser alone can finish, once. Returns its cookie. */
+  private async keepFlow(flow: { state: string; nonce: string; verifier: string; returnTo: unknown; intent: string; waitSeconds: number; invite?: unknown }): Promise<string> {
+    const { config } = this.provider();
+    const binding = randomToken();
+    await this.db.query(
+      'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at,invite_code) ' +
+      'VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+make_interval(secs => $10),$9)',
+      [hash(flow.state), hash(binding), flow.nonce, seal(flow.verifier, config.encryptionKey, 'oidc-verifier'),
+        safeReturnTo(flow.returnTo), flow.intent, config.issuer, config.clientId,
+        inviteCode(flow.invite), flow.waitSeconds]);
+    return cookie(flowCookieName(flow.state), binding, config.secureCookies, flow.waitSeconds, '/api/auth');
+  }
+
+  /**
+   * Two-step sign-in is set up at AccessLobby in the same tab (M-225). This is not a sign-in: the person keeps
+   * the session, account or organisation they have. Somebody without a session signs in first.
+   */
+  async startTwoStep(req: AuthRequest, returnTo: unknown): Promise<{ url: string; setCookie: string }> {
+    const { client } = this.provider();
+    try { await this.localSession(req); }
+    catch (error) { if (error instanceof UnauthorizedException) return this.start(req, returnTo, false); throw error; }
+    await this.spendSignInBudget(req);
+    const state = randomToken(), nonce = randomToken(), verifier = randomToken(48);
+    let url: string;
+    try { url = await client.authorizationUrl(state, nonce, verifier, false, false, false, false, true); }
+    catch (e) { this.convertProviderError(e); }
+    // As long as a sign-in: the person may first have to install an app for the codes.
+    return { url: url!, setCookie: await this.keepFlow({ state, nonce, verifier, returnTo, intent: 'two_step', waitSeconds: SIGN_IN_WAIT_SECONDS }) };
+  }
+
+  /** Whose session this browser holds or held: also one that ran out, or that another tab has just replaced. */
+  private async subjectHere(req: AuthRequest, config: AuthConfig): Promise<string | undefined> {
+    const token = cookieValue(req.headers.cookie, sessionCookieName(config.secureCookies));
+    return token ? (await this.db.query<{ subject: string }>(
+      'SELECT subject FROM auth_sessions WHERE token_hash=$1 AND issuer=$2', [hash(token), config.issuer])).rows[0]?.subject : undefined;
+  }
+
+  /**
+   * Back from the set-up. Nothing here signs anybody in or ends a session, so neither the password rule for staff
+   * nor the acting account comes into it. The outcome travels through the browser and AccessLobby's signed claims
+   * do not carry it until the next sign-in, so it only ends a suggestion and must never give a right.
+   */
+  private async finishTwoStep(req: AuthRequest, query: Record<string, unknown>, flow: FlowRow, state: string): Promise<{ location: string; cookies: string[] }> {
+    const { config, client } = this.provider();
+    const back = (outcome: TwoStepOutcome) => ({ location: twoStepReturn(config.origin, flow.return_to, outcome),
+      cookies: [cookie(flowCookieName(state), '', config.secureCookies, 0, '/api/auth')] });
+    if (query.iss !== undefined && query.iss !== config.issuer) return back('unknown');
+    if (query.kc_action_status === 'cancelled') return back('cancelled');
+    if (query.kc_action_status !== 'success' || query.error !== undefined || typeof query.code !== 'string' || !query.code || query.code.length > 4096) return back('unknown');
+    let login: VerifiedLogin;
+    try { login = await client.exchange(query.code, unseal(flow.verifier_ciphertext, config.encryptionKey, 'oidc-verifier'), flow.nonce); }
+    catch (error) { if (error instanceof ProviderRejected || error instanceof ProviderUnavailable) return back('unknown'); throw error; }
+    // AccessLobby's page has "Not you?", so somebody else may have finished it: their choice says nothing about this person.
+    const here = await this.subjectHere(req, config);
+    if (here && here !== login.subject) return back('other');
+    const saved = await this.db.query(
+      `WITH done AS (UPDATE identities SET two_step_set_at=now() WHERE issuer=$1 AND subject=$2 RETURNING id,account_id)
+       INSERT INTO audit_events(actor_id,account_id,action) SELECT id,account_id,'auth.two_step_set_up' FROM done RETURNING actor_id`, [config.issuer, login.subject]);
+    return back(saved.rows.length ? 'on' : 'other');
   }
 
   async callback(req: AuthRequest, query: Record<string, unknown>): Promise<{ location: string; cookies: string[] }> {
@@ -253,14 +318,15 @@ export class AuthService {
     if (!flow || flow.issuer !== config.issuer || flow.client_id !== config.clientId) {
       throw new BadRequestException('This sign-in has expired or was already used');
     }
-    if (flow.intent === 'silent' && query.error !== undefined) {
-      // AccessLobby no longer remembers the person, or needs them to act. Forget the
-      // ended session so the page shows the ordinary sign-in and never tries again.
-      throw new QuietReturnDeclined(safeReturnTo(flow.return_to), [
-        cookie(flowCookieName(state), '', config.secureCookies, 0, '/api/auth'),
-        cookie(sessionCookieName(config.secureCookies), '', config.secureCookies, 0),
-      ]);
-    }
+    // Before anything that belongs to a sign-in, which this is not.
+    if (flow.intent === 'two_step') return this.finishTwoStep(req, query, flow, state);
+    // Forget the ended session so the page shows the ordinary sign-in and never tries again.
+    const declined = () => new QuietReturnDeclined(safeReturnTo(flow.return_to), [
+      cookie(flowCookieName(state), '', config.secureCookies, 0, '/api/auth'),
+      cookie(sessionCookieName(config.secureCookies), '', config.secureCookies, 0),
+    ]);
+    // AccessLobby no longer remembers the person, or needs them to act.
+    if (flow.intent === 'silent' && query.error !== undefined) throw declined();
     if ((query.iss !== undefined && query.iss !== config.issuer) || query.error !== undefined ||
         typeof query.code !== 'string' || query.code.length < 1 || query.code.length > 4096) {
       throw new BadRequestException('AccessLobby did not complete this sign-in');
@@ -270,8 +336,10 @@ export class AuthService {
     const startedAt = new Date(Date.now());
     try {
       login = await client.exchange(query.code, unseal(flow.verifier_ciphertext, config.encryptionKey, 'oidc-verifier'), flow.nonce);
+      // A quiet return shows nobody a page, so it may only bring back the person who was here (M-225).
+      if (flow.intent === 'silent' && await this.subjectHere(req, config) !== login.subject) throw declined();
       person = await client.resolveAndAdmit(login);
-    } catch (e) { await this.noteSuspension(e, config, login?.subject); this.convertProviderError(e); }
+    } catch (e) { if (e instanceof QuietReturnDeclined) throw e; await this.noteSuspension(e, config, login?.subject); this.convertProviderError(e); }
     // M-045: a password check must show a password entered just now. Staff powers last
     // only a short time after the last password entry, so an old remembered AccessLobby
     // sign-in is sent through a password check first.
@@ -359,9 +427,9 @@ export class AuthService {
             await resetDeletionCheck(tx, identityId);
             accountId = fresh;
           }
-          if (forDeletion && oldToken) {
-            // M-219: confirming a deletion must not move the person out of the organisation or curated
-            // account it is in. Every request still checks that they may act for it (authenticate).
+          if ((forDeletion || flow.intent === 'silent') && oldToken) {
+            // M-219, M-225: confirming a deletion, or coming back quietly after the session ran out, must not
+            // move the person out of the organisation or curated account it is in. Every request still checks that they may act for it (authenticate).
             const acting = (await tx.query<{ id: string }>(
               `SELECT s.active_account_id AS id FROM auth_sessions s JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id
                WHERE s.identity_id=$1 AND s.token_hash=$2 AND s.revoked_at IS NULL`, [identityId, hash(oldToken)])).rows[0];
@@ -989,6 +1057,8 @@ export class AuthService {
   async me(req: AuthRequest) {
     const { session, token, config } = await this.authenticate(req, false);
     const managed = (session as SessionRow & { managed?: boolean }).managed === true;
+    // Set up since they last entered their password, the sign-in's own claim is out of date; a newer password tells the truth again.
+    const twoStepSet = session.two_step_set_at !== null && (passwordAt(session) ?? 0) <= time(session.two_step_set_at);
     const twoStepUrl = accessLobbyPage('/two-step');
     const roles = (await this.db.query<{ role: string }>('SELECT role FROM staff_roles WHERE identity_id=$1', [session.identity_id])).rows.map(row => row.role);
     return {
@@ -998,7 +1068,7 @@ export class AuthService {
       user: { id: session.identity_id, displayName: session.user_display_name },
       csrfToken: accountCsrfToken(token, config.encryptionKey, session.active_account_id, session.home_account_id),
       // AccessLobby said a password was all this sign-in used: the page may suggest two-step sign-in.
-      ...(twoStepUrl && passwordOnly(unseal(session.id_token_ciphertext, config.encryptionKey, 'id-token')) ? { twoStepUrl } : {}),
+      ...(twoStepSet ? { twoStepSet } : twoStepUrl && passwordOnly(unseal(session.id_token_ciphertext, config.encryptionKey, 'id-token')) ? { twoStepUrl } : {}),
       capabilities: {
         publishing: ['owner', 'editor'].includes(session.role),
         media: ['B2_ENDPOINT', 'B2_REGION', 'B2_BUCKET', 'B2_ACCESS_KEY_ID', 'B2_SECRET_ACCESS_KEY'].every(key => Boolean(process.env[key])),

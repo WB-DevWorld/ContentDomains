@@ -589,6 +589,83 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       assert.equal((await service.me((await login()).req)).twoStepUrl, undefined, 'no link to offer');
     } finally { idClaims = {}; [subject, personId] = before; delete process.env.ACCESSLOBBY_ACCOUNT_URL; }
   });
+  await t.test('M-225: two-step sign-in is set up in the same tab, without touching who is signed in', async () => {
+    const before = [subject, personId] as const;
+    process.env.ACCESSLOBBY_ACCOUNT_URL = 'https://lobby.example/identity';
+    await db.query('DELETE FROM auth_login_limits');
+    const set = async (who: string) => (await db.query<{ at: Date | null }>('SELECT two_step_set_at AS at FROM identities WHERE subject=$1', [who])).rows[0]!.at !== null;
+    const sessions = async () => (await db.query("SELECT id,active_account_id,revoked_at,provider_auth_time FROM auth_sessions ORDER BY id")).rows;
+    // Goes to AccessLobby from a page and comes back with its answer.
+    const setUp = async (cookie: string, answer: Record<string, string>, code = true) => {
+      const started = await service.startTwoStep({ ...anonymous, headers: { cookie } }, '/account/?tab=plan');
+      const url = new URL(started.url);
+      assert.equal(url.searchParams.get('kc_action'), 'CONFIGURE_TOTP');
+      assert.equal(url.searchParams.get('prompt'), null, 'the same person is not asked to sign in again');
+      const query: Record<string, string> = { state: url.searchParams.get('state')!, iss: issuer, ...answer };
+      if (code) { query.code = randomBytes(12).toString('hex'); codes.set(query.code, { nonce: url.searchParams.get('nonce')!, challenge: url.searchParams.get('code_challenge')! }); }
+      const req = { headers: { cookie: cookie + '; ' + started.setCookie.split(';')[0]! } };
+      const kept = await sessions();
+      const done = await service.callback(req, query);
+      assert.deepEqual(await sessions(), kept, 'no session begins, ends or changes');
+      assert.ok(done.cookies.every(x => x.startsWith('matlao_oidc_')), 'the session cookie stays as it is');
+      await assert.rejects(() => service.callback(req, query), status(400), 'an answer counts once');
+      const back = new URL(done.location);
+      assert.equal(back.origin + back.pathname + back.searchParams.get('tab'), origin + '/account/plan');
+      return back.searchParams.get('two_step');
+    };
+    try {
+      idClaims = { amr: ['pwd'] }; passwordAge = 600; mode = 'normal';
+      subject = 'person-sets-up'; personId = newId();
+      const mine = (await login()).req.headers.cookie;
+      const me = () => service.me({ headers: { cookie: mine } });
+      assert.equal(await setUp(mine, { kc_action_status: 'cancelled' }), 'cancelled');
+      assert.equal(await setUp(mine, { kc_action_status: 'error' }), 'unknown');
+      assert.equal(await setUp(mine, {}), 'unknown', 'an AccessLobby that does not say how it ended');
+      assert.equal(await setUp(mine, { kc_action_status: 'success' }, false), 'unknown', 'a word in the address proves nothing');
+      assert.equal(await setUp(mine, { kc_action_status: 'success', code: 'invented' }, false), 'unknown');
+      assert.equal(await setUp(mine, { kc_action_status: 'success', iss: 'https://elsewhere.example' }), 'unknown');
+      // "Not you?" on AccessLobby's page: another member, and somebody Matlao does not know.
+      await login();
+      subject = 'person-two-step';
+      assert.equal(await setUp(mine, { kc_action_status: 'success' }), 'other');
+      subject = 'person-unknown-here';
+      assert.equal(await setUp(mine, { kc_action_status: 'success' }), 'other');
+      assert.equal(await set('person-sets-up') || await set('person-two-step'), false);
+      assert.equal((await db.query("SELECT 1 FROM identities WHERE subject='person-unknown-here'")).rows.length, 0, 'no account is made');
+      assert.equal((await me()).twoStepUrl, 'https://lobby.example/two-step', 'the suggestion stays');
+
+      // While acting for an organisation, as staff whose last password is older than a staff sign-in allows.
+      subject = 'person-sets-up';
+      process.env.MATLAO_ORGANIZATIONS = 'true';
+      const organization = newId();
+      organizations = [{ id: organization, name: 'Osu Braid Bar', role: 'owner' }];
+      const own = await me();
+      await service.openOrganization({ headers: { cookie: mine, origin, 'x-csrf-token': own.csrfToken } }, { organizationId: organization });
+      assert.equal((await me()).account.kind, 'organization');
+      const identity = (await db.query<{ id: string }>("SELECT id FROM identities WHERE subject='person-sets-up'")).rows[0]!.id;
+      await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'moderator')", [identity]);
+      passwordAge = 7200;
+      assert.equal(await setUp(mine, { kc_action_status: 'success' }), 'on');
+      await db.query('DELETE FROM staff_roles WHERE identity_id=$1', [identity]);
+      const after = await me();
+      assert.equal(after.account.displayName, 'Osu Braid Bar');
+      assert.deepEqual([after.twoStepSet, after.twoStepUrl], [true, undefined], 'the suggestion goes at once');
+      assert.equal((await db.query("SELECT 1 FROM audit_events WHERE actor_id=$1 AND action='auth.two_step_set_up'", [identity])).rows.length, 1);
+
+      // A quiet return keeps the old password time; a new password without a code means it was switched off again.
+      assert.equal((await service.me((await login()).req)).twoStepSet, true);
+      await db.query("UPDATE identities SET two_step_set_at=now()-interval '3 hours' WHERE id=$1", [identity]);
+      const later = await service.me((await login()).req);
+      assert.deepEqual([later.twoStepSet, later.twoStepUrl], [undefined, 'https://lobby.example/two-step']);
+      idClaims = { amr: ['pwd', 'otp'] };
+      const withCode = await service.me((await login()).req);
+      assert.deepEqual([withCode.twoStepSet, withCode.twoStepUrl], [undefined, undefined]);
+
+      // Without a session it is an ordinary sign-in.
+      const guest = new URL((await service.startTwoStep(anonymous, '/account/')).url);
+      assert.equal(guest.searchParams.get('kc_action'), null);
+    } finally { idClaims = {}; organizations = []; passwordAge = 0; delete process.env.MATLAO_ORGANIZATIONS; delete process.env.ACCESSLOBBY_ACCOUNT_URL; [subject, personId] = before; await db.query('DELETE FROM auth_login_limits'); }
+  });
   await t.test('M-045: password checks for sensitive actions and staff work', async () => {
     subject = 'person-c';
     personId = 'c4f0a7e2-35d1-4f39-9d55-2b0f6f3a8c11';

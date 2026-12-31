@@ -2,11 +2,11 @@ import { lookAddress, personAddress, type NamedPost } from "./readable-path.ts";
 
 type LinkedPost = NamedPost & { status: string; visibility?: string };
 
-export function safeReturnTo(value: string | null | undefined): string {
+export function safeReturnTo(value: string | null | undefined, account = false): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\r\n]/.test(value)) return "/";
   try {
     const url = new URL(value, "https://matlao.invalid");
-    if (url.origin !== "https://matlao.invalid" || /^\/(?:\/|(?:api\/auth|account)(?:\/|$))/.test(url.pathname)) return "/"; // "/..//x" only turns into "//x" here
+    if (url.origin !== "https://matlao.invalid" || /^\/(?:\/|api\/auth(?:\/|$))/.test(url.pathname) || (!account && /^\/account(?:\/|$)/.test(url.pathname))) return "/"; // "/..//x" only turns into "//x" here
     return url.pathname + url.search + url.hash;
   } catch {
     return "/";
@@ -27,9 +27,9 @@ export function deletionCheckPath(returnTo = "/") {
   return "/api/auth/login?reauth=deletion&returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
 }
 
-/** After a session ran out: ask AccessLobby, without showing any page, whether the person is still signed in (M-051). */
+/** After a session ran out: ask AccessLobby, without showing any page, whether the person is still signed in (M-051). They stay on their page, also in Account. */
 export function quietReturnPath(returnTo = "/") {
-  return "/api/auth/login?quiet=1&returnTo=" + encodeURIComponent(safeReturnTo(returnTo));
+  return "/api/auth/login?quiet=1&returnTo=" + encodeURIComponent(safeReturnTo(returnTo, true));
 }
 
 export function signupPath(returnTo = "/", invite?: string) {
@@ -44,11 +44,11 @@ export function inviteCodeText(value: string): string | null {
 }
 
 /** The current route, including a query and fragment, after open-redirect checks. */
-export function routeReturnTo(pathname: string, search = "", hash = "") {
+export function routeReturnTo(pathname: string, search = "", hash = "", account = false) {
   const path = pathname.startsWith("/") ? pathname : "/";
   const query = !search || search === "?" ? "" : search.startsWith("?") ? search : "?" + search;
   const fragment = !hash || hash === "#" ? "" : hash.startsWith("#") ? hash : "#" + hash;
-  return safeReturnTo(path + query + fragment);
+  return safeReturnTo(path + query + fragment, account);
 }
 
 /**

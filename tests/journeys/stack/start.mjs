@@ -37,6 +37,8 @@ const base = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.e
 const server = {
   ...base, NODE_ENV: 'test', APP_ORIGIN: ORIGIN, DATABASE_URL: databaseUrl, PORT: String(API_PORT),
   AUTH_MODE: 'accesslobby', ACCESSLOBBY_ISSUER: lobby.issuer, ACCESSLOBBY_API_URL: lobby.apiUrl, ACCESSLOBBY_CLIENT_ID: clientId,
+  // Only https links are ever offered; no journey follows this one.
+  ACCESSLOBBY_ACCOUNT_URL: 'https://accesslobby.invalid/account',
   AUTH_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
   // As behind Cloudflare: a journey says with cf-ipcountry where somebody connects from (M-218).
   AUTH_TRUST_CF_CONNECTING_IP: 'true',

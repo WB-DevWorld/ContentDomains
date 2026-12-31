@@ -461,6 +461,14 @@ GET /account/links returns {signInSecurityUrl|null,verifyEmailUrl|null}, both fr
 ACCESSLOBBY_ACCOUNT_URL (M-149: other AccessLobby pages use its origin).
 GET /auth/me adds twoStepUrl (AccessLobby's two-step page) only when AccessLobby's
 signed amr claim says a password was all this sign-in used, and that setting is set.
+After a set-up from Matlao it adds twoStepSet:true instead, until a newer password entry (M-225).
+GET /auth/two-step?returnTo= opens AccessLobby's set-up in the same tab (kc_action=CONFIGURE_TOTP)
+and comes back to that page with two_step=on|cancelled|other|unknown added. It begins, ends and
+changes no session. `other` means a different person finished it, and nothing is saved. The
+mark only ends a suggestion: it is no proof of a second step and must never give a right.
+Without a session it is an ordinary sign-in. When the session runs out during the set-up, the
+quiet return (/auth/login?quiet=1) follows: it keeps the acting account and the page, and
+never signs in anybody else than the person whose session it was. With renewal off they sign in again.
 GET /me/blocks returns {items:[{id,displayName,blockedAt}]}, the accounts the
 signed-in member blocked, newest first, so they can unblock them.
 GET /me/reports returns the member's own report receipts:

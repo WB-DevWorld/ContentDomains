@@ -1,0 +1,3 @@
+/* The two-step reminder after a visit to AccessLobby (M-225); its bar is in connected.css. */
+.ct-two-step div { flex-wrap: wrap; gap: .25rem 1rem; }
+.ct-two-step-link { display: inline-flex; align-items: center; min-height: 44px; }

@@ -3132,3 +3132,12 @@ The agent chose, and the owner may change:
 - **Why:** curated accounts are there to welcome new members, who could not follow them. On staging fewer than 20 accounts existed, so a new member could not reach the number either.
 - **Members keep the rule.** The refusal now says it in full: "This member can receive new followers after following 20 people. They are at 14. We’ve told them someone wants to follow." The last sentence is left out when they switched notices about followers off. Their own notice says how far they are.
 - **Unread enquiries** (agent's choice, EA-307): a conversation is new while its notice is unread, so opening either one settles both, and no column was added.
+
+**Two-step sign-in is set up in the same tab** (31 December 2026, approved in the same plan; issue 15, migration 0176)
+
+- The person goes to AccessLobby's own set-up page and comes back to the page they were on, still acting for the same account or organisation. The reminder now also shows while acting for an organisation, because it protects the person.
+- **It is not a sign-in.** The answer is read before every rule about sessions, so staff whose last password is old are not asked again and nobody is signed in or out by it.
+- **Only the same person counts.** AccessLobby's page lets somebody else take over ("Not you?"). Then nothing is saved.
+- **A session can run out during the set-up** (an app has to be installed first; found by the independent review). The quiet return (M-051) then brings back the same person, and only that person, to the same page and account, also an organisation or an Account page. Where session renewal is off, the person signs in again. Staff whose password limit passes meanwhile enter their password again and start in their own account.
+- **Matlao keeps the time of the set-up** (`identities.two_step_set_at`), because AccessLobby's signed claims do not mention the new step until the next sign-in. The outcome passes through the browser, so this time only ends the reminder. It is no proof and must never give a right. A newer password-only sign-in brings the reminder back.
+- **Not proven:** the real AccessLobby. Everything ran against stand-ins that follow Keycloak's documented answers.
