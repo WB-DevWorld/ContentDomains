@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 31 Dec 2026, 14:32 Ghana time (UTC)
+**Last updated:** 31 Dec 2026, 15:32 Ghana time (UTC)
 **Other teams' repositories last read:** 28 Dec 2026, 22:32
 **Overall: not ready yet.** The owner said on 28 December: no fixed date, Matlao and its shop open as soon as they are ready. On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs release 9 (`753f9af`) on its own servers since 29 Dec, 18:56, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -56,7 +56,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | **Release 10** ([372](https://github.com/WB-DevWorld/ContentDomains/pull/372), `5b487a4`): larger text (370), hiding the Shop everywhere or by country (371); no database change | **On `main` and staging since 30 December, 01:04 UTC (`d4eeec4`),** on the owner's yes of 29 December. Public pages checked signed out on phone and desktop sizes. The staff page is still to be checked signed in |
 | **Release 11** ([376](https://github.com/WB-DevWorld/ContentDomains/pull/376), `153c5b7`): feed photos and voice player on phones (373), the record of the move (374), lessons edition 7 (375); no database change, no owner path | **On `main` and staging since 30 December, 01:34 UTC (`9854cdd`).** The feed measured there at phone size and in a low window: photo full width, arrows at the foot, player under it. A real phone is still to be tried |
 | **Joined release** ([378](https://github.com/WB-DevWorld/ContentDomains/pull/378), `ce4fed8`): releases 12 to 14 and the repairs of the first staff test (M-219 to M-227; 40 of its 42 issues needed code); migrations 0167, 0168, 0169, 0172, 0174 and 0176 | **On `main` and staging since 31 December, 13:44 UTC (`6a52388`),** on the owner's yes of 13:03. Main pages checked signed out. The staff retest is open since 13:55; the menus and Compare were checked there signed out on phone sizes, no fault. Not on matlao.com |
-| **Next build** ([385](https://github.com/WB-DevWorld/ContentDomains/pull/385), `b497b29`): 7% booking fee above GHS 1,000 (M-228, migration 0179), services and bookings in Promote | **Ready:** all required checks passed, independent review passed. Waits for the owner's yes, then for our turn on the shared staging server (free space 21 GB at 14:28) |
+| **Next build** ([385](https://github.com/WB-DevWorld/ContentDomains/pull/385), `b497b29`): 7% booking fee above GHS 1,000 (M-228, migration 0179), services and bookings in Promote | **Ready:** all required checks passed, independent review passed. The owner said yes at 15:19. Waits for our turn on the shared staging server, about 15:40 |
 | **The build after it**: a comment removed right after confirming who you are leaves the screen at once (EA-330); the Safari journeys run in four parts, because one long run filled the machine's memory | **Built, tested and reviewed.** Its pull request opens after 385 |
 | Moving matlao.com to servers of its own | **Done on 29 December.** Away from 18:53 to about 18:56 UTC; every table arrived with the same number of rows; the owner signed in at 18:57. The old database is kept for 14 days as the way back |
 | matlao.com | Runs release 9 (`753f9af`) since 29 December, about 18:56 UTC, on its own servers, approved by the owner in typed words. Shop and payments closed |
@@ -184,6 +184,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **31 Dec, 15:32.** 385 approved, waits for its turn
 - **31 Dec, 14:32.** next build ready, staff retest open
 - **31 Dec, 13:46.** joined release on staging at 6a52388
 - **31 Dec, 10:47.** correct the time of the last update
