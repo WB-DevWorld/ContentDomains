@@ -306,7 +306,6 @@ test('Promote: interest and hour targeting, a weekly cap, and people lists for o
   await assert.rejects(promo.quote(brand3, { postId: own, country: 'GH', budget: '15', interests: ['Nope'] }), /interests/);
   await assert.rejects(promo.quote(brand3, { postId: others, country: 'GH', budget: '15', placements: ['people'] }), /own posts/);
   const quote: any = await promo.quote(brand3, { postId: own, country: 'GH', budget: '15', placements: ['people', 'feed'], interests: ['Braids'], hours: [8, 9, 10], frequencyCap: 2 });
-  assert.equal(quote.reach.basis === 'measured' || quote.reach.basis === 'none', true);
   assert.deepEqual(quote.targeting, { interests: ['Braids'], hours: [8, 9, 10], frequencyCap: 2, placements: ['people', 'feed'] });
   const draft: any = await promo.create(brand3, { postId: own, country: 'GH', budget: '15', placements: ['people', 'feed'], interests: ['Braids'], hours: [8, 9, 10], frequencyCap: 2 });
   await promo.checkout(brand3, draft.id);

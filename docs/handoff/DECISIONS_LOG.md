@@ -3124,3 +3124,17 @@ The agent chose, and the owner may change:
 - **From the independent review:** a provider whose profile is hidden, or whose service is reported and held, cannot add it, so no author hears of something nobody can see. A recommendation that the provider's setting hides no longer stops them adding the service themselves; it then counts as theirs, and one placement for each provider remains, so a service they had added before the author recommended it follows the setting until they add it again. Switching the setting on tells them of recommendations that went public while it was off. What was done is said where it stays, and the keyboard goes there.
 - **From the review of release 14:** a new write limit, `attachment`, covers putting somebody else's service in a post one already has, and one's own service on somebody else's, because each tells a person (a service sent with a new post counts as a post): 10 an hour and 20 a day, and 5 a day for an account's first day (agent's numbers, changed under Admin › Limits). Promote offers "Count enquiries about" only for services that the post shows, and a running campaign is charged for an enquiry only while the post still shows that service. The read of service areas no longer goes through every place.
 - **Open for the owner:** authors below Pro cannot keep other providers off a post, only report or block them.
+
+## M-226 · 31 December 2026 · A promotion's estimate comes from the prices alone, and its limit is said before paying
+
+**Authority:** the owner in the project thread, 31 December 2026, 09:23 UTC, on issue 9 of the staff test of staging: "it should be based on the lower and upper likely limits of what the amount being paid can buy according to the established pricings and it should be made clear that the reach will not reach the estimate if the number of actual views are [not] got from the locations and interest". The plan with the details was approved at 09:34.
+
+**Replaces**, for promoted posts only, the owner's wish of 21 December (M-132) that buyers see numbers from real traffic. Sponsored pages keep theirs, because their price is worked out from expected views.
+
+**Found:** the budget step showed 500 to 3,000 views, and the payment step added about 21 "likely" views from measured visits. Two methods, and the smaller number came last.
+
+- **One range, from the prices.** The most is when people only look; the fewest is when everyone also opens the post, or sends an enquiry if those are counted. It is the same at both steps. The payment step uses the prices of the server's own answer, and says so when an admin changed them in between. While the post's own answer is on its way no range is shown, because it could still change.
+- **The limit is said beside it**, before paying, also for several posts at once and on "How promoting works".
+- **The quote holds no number from visits** any more, so it also asks the database less.
+- **One of the two refusals ends:** a budget that buys more views than last week's visits is accepted, and the words say what may happen. The other stays, as the approved plan says: a place that fewer than `minimumWeeklyViewers` (20) people explored in a week cannot be paid for, and the page offers the whole country.
+- Prices, reservations and what a payer is charged did not change.

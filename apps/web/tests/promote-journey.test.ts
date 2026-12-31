@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { PROGRESS_MS, boughtTogether, budgetChoices, isLive, isPaused, isUnpaid, likelyViews, moneyInput, parseProgress, promoteHref, promoteStep, quietNote, shortMoney, viewRange, viewsText } from "../src/features/connected/promote-plan.ts";
+import { NOT_A_PROMISE, PROGRESS_MS, boughtTogether, budgetChoices, isLive, isPaused, isUnpaid, moneyInput, parseProgress, promoteHref, promoteStep, shortMoney, viewRange, viewsText } from "../src/features/connected/promote-plan.ts";
 
 const POST = "00000000-0000-4000-8000-000000000001", OWNER = "00000000-0000-4000-8000-0000000000aa", NOW = 1_800_000_000_000;
 const choices = { postId: POST, country: "GH", place: null, budget: "15", countFor: null, interests: [], dayparts: [], placements: ["search", "feed"], weekly: 7 };
@@ -31,15 +31,14 @@ test("the views shown never promise more than the money buys", () => {
   assert.equal(viewsText(1500, 25_000, 1), "about 600 views");
 });
 
-test("a quiet Matlao is said before paying, not after", () => {
-  assert.equal(quietNote(undefined, 150, 7), null);
-  assert.match(quietNote({ basis: "none" }, 150, 7)!, /can’t yet tell/);
-  assert.match(quietNote({ basis: "measured", forecastImpressions: 40 }, 150, 7)!, /longer than 7 days/);
-  assert.equal(quietNote({ basis: "measured", forecastImpressions: 150 }, 150, 7), null);
-  // The likely number comes from real visits and never passes what the money buys.
-  assert.equal(likelyViews({ basis: "measured", forecastImpressions: 160 }, 600), 160);
-  assert.equal(likelyViews({ basis: "measured", forecastImpressions: 6300 }, 600), null);
-  assert.equal(likelyViews({ basis: "none" }, 600), null);
+test("the same range, from the prices alone, stands at the budget and the payment with its limit beside it (M-226)", () => {
+  // GHS 75 with enquiries counted: the owner's example.
+  assert.equal(viewsText(7500, 25_000, 6), "about 500 to 3,000 views");
+  assert.match(NOT_A_PROMISE, /not a promise\. If fewer people view posts in the places and interests you choose/);
+  const read = (file: string) => readFileSync(new URL("../src/features/connected/" + file, import.meta.url), "utf8");
+  for (const file of ["promote-shared.tsx", "PromoteFlow.tsx", "PromoteSeveral.tsx"]) assert.match(read(file), /className="prm-note">\{NOT_A_PROMISE\}/, file);
+  // No number worked out from visits comes back beside it.
+  for (const file of ["promote-shared.tsx", "PromoteFlow.tsx", "PromoteSeveral.tsx", "promote-plan.ts"]) assert.doesNotMatch(read(file), /forecastImpressions|ReachSummary|visitorsPerDay|Likely in/, file);
 });
 
 test("a pause closes every way to pay, and the wallet message does not (M-142)", () => {

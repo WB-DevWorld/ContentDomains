@@ -17,7 +17,7 @@ import { loadAdsSettings } from './ads-settings.js';
 import { parseHours, parseInterests } from './ads-math.js';
 import { CountBudget } from '../content/install.service.js';
 import { addressGroup, trustCloudflareClientIp } from '../content/client-address.js';
-import { measuredReach, recordTraffic, viewerInterests, viewerKeyFor, type Surface } from './ad-traffic.js';
+import { recordTraffic, viewerInterests, viewerKeyFor, type Surface } from './ad-traffic.js';
 import {
   MICROS_PER_MINOR, balance, canAdmit, formatMinor, guaranteedImpressions, issueToken, maxMultiple, parseMoneyMinor, readToken, settle,
   tokenSecret, upgradeCharge, viewerTag, type Outcome,
@@ -494,23 +494,20 @@ export class PromotionService {
       : Array.isArray(body.placements) && body.placements.length && body.placements.every((item) => PLACEMENTS.includes(item as Placement)) ? Array.from(new Set(body.placements as Placement[])) : null;
     if (!placements) throw new BadRequestException('Choose where it shows: Explore, Feed or people lists.');
     if (placements.includes('people') && check.post.account_id !== account.accountId) throw new BadRequestException('People lists show the creator’s own card, so only your own posts can run there.');
-    const { settings: ads } = await loadAdsSettings(client);
-    const surfaces: Surface[] = placements.map((item) => (item === 'search' ? 'explore' : item));
-    const reach = await measuredReach(client, { surfaces, country, area: place?.name ?? null, hours, interests, capPerDay: 1, trafficDays: ads.trafficDays, now: this.now() });
     const multipliers = { clickMultiplier: settings.clickMultiplier, enquiryMultiplier: settings.enquiryMultiplier };
     const mult = maxMultiple(Boolean(beneficiary), multipliers);
     const guaranteed = guaranteedImpressions(budget, settings.baseImpressionMicros, mult);
     const measured = await this.audience(client, country, place?.name ?? null);
     let audienceProblem: string | null = null;
-    if (settings.requireMeasuredAudience) {
-      // A viewer counts at most once a campaign a day, so last week's viewer-days bound a week's delivery.
-      if (measured.viewers < settings.minimumWeeklyViewers) audienceProblem = `Too few people explored ${place ? place.name : settings.countries[country]} on Matlao in the last 7 days (${measured.viewers}) to promise delivery. ${place ? 'Try the whole country or a later date.' : 'Try a later date, when more people have explored it.'}`;
-      else if (guaranteed > measured.viewerDays * Math.max(1, Math.round(settings.deliveryDays / 7))) audienceProblem = `This budget promises ${guaranteed.toLocaleString('en-GB')} impressions, more than this audience can see in ${settings.deliveryDays} days. ${[budget > settings.minimumBudgetMinor ? 'Lower the budget' : '', place ? 'widen the area' : ''].filter(Boolean).join(' or ').replace(/^w/, 'W') || 'Try again when more people use Matlao there'}.`;
+    // The owner's rule (M-226): what a budget buys comes from the prices alone, and the page says so
+    // beside it, so a budget larger than last week's visits is no reason to refuse. A place that
+    // almost nobody explores still is: nobody should pay to reach almost no one (M-099).
+    if (settings.requireMeasuredAudience && measured.viewers < settings.minimumWeeklyViewers) {
+      audienceProblem = `Too few people explored ${place ? place.name : settings.countries[country]} on Matlao in the last 7 days (${measured.viewers} of the ${settings.minimumWeeklyViewers} needed), so you can’t promote there yet. ${place ? 'Try the whole country or another place.' : 'Try again when more people have explored it.'}`;
     }
     return {
       postId, creatorId: check.post.account_id, country, place, budget, beneficiary, guaranteed, mult, multipliers, interests, hours, frequencyCap, placements,
       audience: { ...measured, measured: settings.requireMeasuredAudience, problem: audienceProblem },
-      reach: { ...reach, deliveryDays: settings.deliveryDays, forecastImpressions: reach.matchedViewsPerDay * settings.deliveryDays },
     };
   }
 
@@ -519,7 +516,7 @@ export class PromotionService {
     const q = await this.prepare(this.db, account, value, settings);
     return {
       currency: settings.currency, budgetMinor: q.budget, baseImpressionMicros: settings.baseImpressionMicros, maxMultiple: q.mult,
-      guaranteedImpressions: q.guaranteed, audience: q.audience, reach: q.reach, beneficiary: q.beneficiary, targeting: { interests: q.interests, hours: q.hours, frequencyCap: q.frequencyCap, placements: q.placements }, checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() },
+      guaranteedImpressions: q.guaranteed, audience: q.audience, beneficiary: q.beneficiary, targeting: { interests: q.interests, hours: q.hours, frequencyCap: q.frequencyCap, placements: q.placements }, checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() },
     };
   }
 

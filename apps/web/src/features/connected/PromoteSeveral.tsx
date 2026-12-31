@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, errorText } from "./api";
 import { BillingNameField, useBillingName } from "./BillingName";
 import { AddMoney, BackLink, BudgetChoice, PayRules, PayingNotice, PlaceSearch, PostPicture, budgetReady, usePostPictures, type Mine, type PostOptions, type WalletBrief } from "./promote-shared";
-import { isPaused, isUnpaid, viewsText } from "./promote-plan";
+import { NOT_A_PROMISE, isPaused, isUnpaid, viewsText } from "./promote-plan";
 import { formatMinor } from "./promotion-rules";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -143,7 +143,8 @@ function SeveralForm({ mine, wallet, reloadWallet, pictures, csrfToken }: { mine
       <ul className="prm-check-list">{quote.items.map(item => <li key={item.postId + item.country + (item.placeId ?? "")}><strong>{titleOf(item.postId)}</strong><span>{targets.find(t => t.country === item.country && t.placeId === (item.placeId ?? null))?.label ?? item.place?.name ?? item.country}</span>{item.problem && <small className="ct-error-text">{item.problem}</small>}</li>)}</ul>
       {problems.length ? <p className="ct-error-text" role="alert">{problems.length === 1 ? "One of these can’t run." : `${problems.length} of these can’t run.`} Go back and remove the post or place. Nothing is paid until every one can run.</p> : unsure ? <div className="prm-short"><p className="ct-error-text" role="alert">We couldn’t confirm this payment. Check whether it went through before you pay again.</p><button type="button" className="ct-button prm-main" disabled={busy} onClick={() => void askServer()}>{busy ? "Checking…" : "Check now"}</button></div>
       : isPaused(quote.checkout.reason) ? <p className="prm-short" role="status">Promoting is paused right now, so nothing can be paid for.</p> : <>
-        <dl className="prm-summary"><div><dt>{quote.campaigns} {quote.campaigns === 1 ? "promotion" : "promotions"}, {terms.deliveryDays} days each</dt><dd>{total}</dd></div></dl>
+        <dl className="prm-summary"><div><dt>{quote.campaigns} {quote.campaigns === 1 ? "promotion" : "promotions"}, {terms.deliveryDays} days each</dt><dd>{total}</dd></div>{minor !== null && <div><dt>Each budget buys</dt><dd>{viewsText(minor, terms.baseImpressionMicros, terms.clickMultiplier).replace(/^a/, "A")}</dd></div>}</dl>
+        <p className="prm-note">{NOT_A_PROMISE}</p>
         {useWallet && enough && <><button type="button" className="ct-button prm-main" disabled={busy} onClick={() => void fromWallet()}>{busy ? "Paying…" : `Pay ${total} from wallet`}</button><p className="prm-fine">Your wallet has {formatMinor(quote.currency, balance)}.</p></>}
         {!quote.checkout.reason && (quote.checkout.simulated ? <button type="button" className={"ct-button prm-main" + (useWallet && enough ? " ct-button-soft" : "")} disabled={busy} onClick={() => void checkout()}>Pay {total} (simulated)</button>
           : <CardPay label={`Pay ${total} by card or Mobile Money`} soft={useWallet && enough} busy={busy} pay={checkout} />)}
