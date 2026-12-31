@@ -99,15 +99,25 @@ BEGIN
       CONTINUE;
     END IF;
 
+    -- An earlier import may have matched it to a namesake: Matlao's Dome took the position and records of the Dome
+    -- near Amasaman, 16 km west. Let those records go, written down; the next import gives them their own place.
+    IF abs(kept.latitude-answer.latitude)>=0.03 OR abs(kept.longitude-answer.longitude)>=0.03 THEN
+      INSERT INTO place_moves(reason,item,item_id,from_place_id,to_place_id,moved)
+        SELECT why,'import record let go',source || ' ' || source_id,kept.id,kept.id,false FROM place_sources
+        WHERE place_id=kept.id AND source<>'matlao-catalogue' AND NOT (source='geonames' AND source_id=answer.geonames) ON CONFLICT DO NOTHING;
+      DELETE FROM place_sources WHERE place_id=kept.id AND source<>'matlao-catalogue' AND NOT (source='geonames' AND source_id=answer.geonames);
+      RAISE NOTICE '%: the position belonged to another place of that name. Corrected.', answer.name;
+    END IF;
+
     -- The same place: the imported record itself, a copy within about 3 km, or one without a position that has
-    -- exactly this name in Accra. So neither the Okoman in Ga South nor the Dome further west is touched.
+    -- exactly this name in Accra. So neither the Okoman in Ga South nor a Dome further west is joined.
     SELECT coalesce(array_agg(id ORDER BY id), '{}') INTO others FROM (
       SELECT p.id FROM places p
       WHERE p.country_code='GH' AND p.status='approved' AND p.is_fine AND p.id<>kept.id AND split_part(p.name_keys,'|',2)=ANY(spellings)
         AND (p.id IN (SELECT place_id FROM place_sources WHERE source='geonames' AND source_id=answer.geonames)
           OR (coalesce(p.region_name,'Greater Accra')='Greater Accra' AND abs(p.latitude-answer.latitude)<0.03 AND abs(p.longitude-answer.longitude)<0.03)
           OR (coalesce(p.region_name,'Greater Accra')='Greater Accra' AND (p.latitude IS NULL OR p.longitude IS NULL) AND split_part(p.name_keys,'|',2)=lower(answer.name)
-            AND lower(btrim(split_part(p.parent_name,',',1))) IN ('accra','medina estates')))
+            AND lower(btrim(split_part(p.parent_name,',',1))) IN ('accra','madina','medina estates')))
       FOR UPDATE) same;
     everything := others || kept.id;
 
@@ -162,8 +172,7 @@ BEGIN
           UNION ALL SELECT o.name, 15 FROM places o WHERE o.id=ANY(others)
           UNION ALL SELECT word, 20 FROM places o, unnest(o.aliases) AS word WHERE o.id=ANY(others)) named
         WHERE lower(word)<>lower(answer.name) ORDER BY lower(word), rank) once ORDER BY rank, word LIMIT 8),
-      latitude=CASE WHEN p.latitude IS NULL OR p.longitude IS NULL THEN answer.latitude ELSE p.latitude END,
-      longitude=CASE WHEN p.latitude IS NULL OR p.longitude IS NULL THEN answer.longitude ELSE p.longitude END,
+      latitude=answer.latitude, longitude=answer.longitude,
       -- The owner's word: neither an import nor rolling one back changes it.
       staff_locked=true, updated_at=now()
     WHERE p.id=kept.id;
