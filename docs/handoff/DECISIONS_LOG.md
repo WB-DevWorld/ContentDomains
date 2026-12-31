@@ -3265,3 +3265,14 @@ Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsors
 - **Following** for a visitor says "Follow people to see their new work here", with Sign in and Browse all posts. The address keeps `?feed=following`, so signing in, a refresh and Back return there.
 - **Place suggestions** put places on Matlao's own list, then larger ones, before unknown hamlets.
 - **Speed:** median of 20 searches on a local PostgreSQL with 23,000 places and 6,000 made-up posts, before and after: "Ashale" 26 and 27 ms, "Benjamin" 12 and 10 ms, "braids in osu" 24 and 25 ms. No page makes a new request when it opens; typing in a field makes one after a short pause. Following opened from an address reads the ordinary feed first, one request more.
+
+## M-228 · 31 December 2026 · Matlao's booking fee above GHS 1,000 is 7%
+
+**Authority:** the owner in the project chat, 31 December 2026, 13:19 UTC, on "then 5% on the part above GHS 1,000": "make this 7% instead of 5%".
+
+**Replaces** only that rate in M-133 (21 December). The rest stays: each seller's first 50 new clients free, then 5 a month, then 10% of the service price up to GHS 1,000, at least GHS 5, no cap; returning clients and the seller's own link are never charged. A GHS 3,000 service now costs the seller GHS 240 instead of GHS 200.
+
+- **Two places hold the rate.** The code's own number is 700 now. Saving Admin › Bookings stores every number, so a server with saved settings would have kept 5%: migration 0179 changes a saved 500 to 700. Any other saved number was chosen by staff and stays.
+- **Bookings already made keep their fee** (agent's reading, told to the owner). The fee is written on the booking when it is made and never worked out again. A test pays and confirms an old booking after the change.
+- **What sellers read** in Bookings › Take bookings comes from the same setting, so it changes by itself. No help, legal or staff page names the rate.
+- **Rollback:** set the number back to 500 in Admin › Bookings.

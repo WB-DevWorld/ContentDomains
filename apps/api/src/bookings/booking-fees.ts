@@ -23,7 +23,7 @@ export type MatlaoFeeInput = {
  * Matlao's new-client fee for one booking (owner, 21 Dec 2026): returning clients and
  * clients from the seller's own link are never charged; a new client is free while the
  * seller's first-N allowance lasts, then while this month's allowance lasts; after that
- * 10% of the service price up to GHS 1,000 and 5% above, at least the minimum, at most the
+ * 10% of the service price up to GHS 1,000 and 7% above (M-228), at least the minimum, at most the
  * cap when one is set. The seller owes the whole amount; splitCharge decides how much of it
  * the booking payment covers.
  */
@@ -42,8 +42,8 @@ export function newClientFeeFor(priceMinor: number, settings: BookingSettings): 
 }
 
 /**
- * Matlao's new-client fee before the minimum and cap (owner, 21 Dec 2026): 10% of the price
- * up to the threshold (GHS 1,000, where the fee reaches GHS 100), then 5% on the part above it.
+ * Matlao's new-client fee before the minimum and cap (owner, 21 and 31 Dec 2026): 10% of the price
+ * up to the threshold (GHS 1,000, where the fee reaches GHS 100), then 7% on the part above it.
  */
 export function tieredFee(basisMinor: number, settings: Pick<BookingSettings, 'newClientRateBps' | 'newClientTierThresholdMinor' | 'newClientUpperRateBps'>): number {
   const lower = Math.min(basisMinor, settings.newClientTierThresholdMinor);
