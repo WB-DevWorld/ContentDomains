@@ -3203,6 +3203,12 @@ The agent chose, and the owner may change:
 - The payments are called "Pay now with card or MoMo" (recommended) and "Send MoMo yourself", which is three steps. "Check the name before you approve" and the exact amount stay in view because they protect money.
 - "station" is added to a name only when the name does not say it. "You have all 3 that are left." and "Delivery time starts when payment is confirmed." are said where the choice is made. A quantity that is not clear asks for "a whole number, such as 10"; very large needs lead to Contact.
 
+**Third part: the front of the shop (issues 24, 25 and 31).**
+
+- **Neutral words** until the stock is mainly hair: "The Matlao shop", "Useful products, delivered in Ghana". "Shop" is what a product without a category is filed under, so it is never shown as a category. In the shop's own order, products with a photo come first. Which products have photos and categories is decided in the shop's product system, not here.
+- **Sold-out products come last**, after everything that can be bought, with the label "Sold out" and "Tell me when it's back". `GET /api/shop` sends them as `soldOut`, apart from `products`, so the feed, posts, search in Explore and the site map stay without them. The filter "Show out of stock too" became "Hide sold-out products". Older addresses with `stock=any` still open the shelf.
+- **Countries where nothing is sold** read "not open yet" in the list, and an empty shelf offers "Shop in Ghana" in one press. A browser that never chose still starts on Ghana. Why one tester started on Nigeria is not known.
+
 ## M-221 · 31 December 2026 · Voice notes play before their words are ready, and staff can see why an article is missing
 
 **Authority:** the owner in the project chat on 31 December 2026. 09:05 UTC: "audio playback should be able to be possible even before the transcrription is ready." 09:12 UTC: transcripts should be discoverable by search engines and AI search; members should hear that their voice helps their post reach more people and connects them with their audience; no music, silence or empty audio; they should talk as to a friend, someone close or a client, about the post or related thoughts and preferences. 09:34 UTC: the staff testing plan is approved (issues 1, 3, 8, 18, 19 and 42 here).
@@ -3227,9 +3233,3 @@ The agent chose, and the owner may change:
 - **Not proven:** the real AccessLobby. Everything ran against stand-ins that follow Keycloak's documented answers.
 
 **Notifications are offered after a first enquiry or order** (31 December 2026, same plan; issue 42, no migration). The offer comes once for each person on a device, never on arrival, and not when notifications are on, blocked, switched off by staff, or when the member does not want enquiry notices. A device counts as on only while Matlao still sends to it for this account, so the next person on a shared phone gets their own offer; somebody acting for an organisation is not offered to take a device from their own account. The browser is asked only after a press. That it was shown is kept on the device, not on the server (agent's choice).
-
-**Third part: the front of the shop (issues 24, 25 and 31).**
-
-- **Neutral words** until the stock is mainly hair: "The Matlao shop", "Useful products, delivered in Ghana". "Shop" is what a product without a category is filed under, so it is never shown as a category. In the shop's own order, products with a photo come first. Which products have photos and categories is decided in the shop's product system, not here.
-- **Sold-out products come last**, after everything that can be bought, with the label "Sold out" and "Tell me when it's back". `GET /api/shop` sends them as `soldOut`, apart from `products`, so the feed, posts, search in Explore and the site map stay without them. The filter "Show out of stock too" became "Hide sold-out products". Older addresses with `stock=any` still open the shelf.
-- **Countries where nothing is sold** read "not open yet" in the list, and an empty shelf offers "Shop in Ghana" in one press. A browser that never chose still starts on Ghana. Why one tester started on Nigeria is not known.
