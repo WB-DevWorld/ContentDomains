@@ -75,7 +75,7 @@ export function ConnectedPeople() {
       <nav className="cc-head-actions" aria-label="More ways to browse"><Link className="cc-pill" href="/collections/">Collections</Link><Link className="cc-pill" href="/rankings/">Rankings</Link></nav></header>
     {session && own.data && <div className="cc-banner" role="status">
       <strong>{following} following · {followers} followers</strong>
-      <p>{session.account.plan === "Free" && following < FREE_FOLLOW_TARGET
+      <p>{session.account.plan === "Free" && !session.account.managed && following < FREE_FOLLOW_TARGET
         ? `Follow ${FREE_FOLLOW_TARGET - following} more ${FREE_FOLLOW_TARGET - following === 1 ? "person" : "people"}, and new people can follow you. You can post now.`
         : "New people can follow you."}</p>
     </div>}

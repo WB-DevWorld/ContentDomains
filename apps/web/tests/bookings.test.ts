@@ -13,9 +13,9 @@ test("service cards ask once per list which services take bookings, and Book lin
   assert.match(shared, /href=\{bookPath\(offering, \{ linkKey \}\)\}/);
   assert.match(shared, /session\?\.account\.id === offering\.accountId\) return null/);
   assert.equal((offerings.match(/<BookingOptions offerings=/g) ?? []).length, 1);
-  // A profile has the answer already, from its own booking part (M-202).
-  assert.equal((offerings.match(/<KnownBookingOptions services=/g) ?? []).length, 1);
-  assert.match(offerings, /<BookButton offering=\{offering\} linkKey=\{makerKey\} \/>/);
+  // A profile and the sheet over a post have the answer already, from the maker's booking part (M-202, M-220).
+  assert.equal((offerings.match(/<KnownBookingOptions services=/g) ?? []).length, 2);
+  assert.match(offerings, /<BookButton offering=\{offering\} linkKey=\{makerKey\} plain known=\{bookable\} \/>/);
 });
 
 test("booking asks the client to accept the non-refundable rule, supports the seller's own link and staging simulation", () => {
@@ -99,4 +99,37 @@ test("a seller reads what a refund will cost them before they decline or cancel 
   const page = read("features/connected/Bookings.tsx");
   assert.match(page, /sellerRefundWords\(b, owed, bookingMoney\)/);
   assert.match(read("features/connected/AdminBookings.tsx"), /draft\.sellerOwesRefunds === true/);
+});
+
+test("taking bookings starts with its state, and says On only when the server shows a service clients can book (staff testing, issue 27)", async () => {
+  const { setupSteps, setupState } = await import("../src/features/connected/booking-words.ts");
+  const service = (over = {}) => ({ bookingEnabled: true, price: { minor: 20000, currency: "GHS" }, ...over });
+  const fresh = { enabled: true, payout: null, payoutSetup: { simulated: false }, schedule: { allowed: true, set: false }, owed: { paused: false }, services: [] as ReturnType<typeof service>[] };
+  const ready = { ...fresh, payout: { simulated: false }, services: [service()] };
+  const page = { services: { a: {} }, times: {}, hoursSet: false, paused: false, closed: false };
+  assert.deepEqual(setupState(fresh, null, "checking"), { kind: "steps", left: 3 });
+  assert.deepEqual(setupState({ ...fresh, schedule: { allowed: false, set: false } }, null, "known"), { kind: "steps", left: 2 }, "hours the plan does not have are not asked for");
+  assert.deepEqual(setupState({ ...ready, services: [service({ price: null })] }, page, "known"), { kind: "steps", left: 2 });
+  assert.deepEqual(setupState({ ...ready, payout: { simulated: true }, schedule: { allowed: true, set: true } }, page, "known"), { kind: "steps", left: 1 }, "a test account takes no real money");
+  assert.deepEqual(setupSteps(ready), { payout: true, hours: false, fee: true });
+
+  assert.deepEqual(setupState(ready, page, "known"), { kind: "on", services: 1, noTimes: false }, "without hours clients can ask for any time");
+  assert.deepEqual(setupState(ready, { ...page, hoursSet: true }, "known"), { kind: "on", services: 1, noTimes: true });
+  assert.deepEqual(setupState(ready, { ...page, hoursSet: true, times: { a: ["x"] } }, "known"), { kind: "on", services: 1, noTimes: false });
+  // Never On while it is not known, or while something else keeps clients out.
+  assert.equal(setupState(ready, page, "checking").kind, "checking");
+  assert.equal(setupState(ready, page, "unknown").kind, "unknown");
+  assert.equal(setupState(ready, null, "known").kind, "checking");
+  assert.equal(setupState(ready, { services: { a: {} }, times: {}, hoursSet: false }, "known").kind, "unknown", "a visitor's answer says nothing about the seller's own state");
+  assert.equal(setupState(ready, { ...page, closed: true }, "known").kind, "closed");
+  assert.equal(setupState(ready, { ...page, paused: true }, "known").kind, "owed");
+  assert.equal(setupState({ ...ready, owed: { paused: true } }, page, "known").kind, "owed");
+  assert.equal(setupState({ ...ready, enabled: false }, page, "known").kind, "paused");
+  assert.equal(setupState(ready, { ...page, services: {} }, "known").kind, "hidden", "the plan shows other services");
+
+  const setup = read("features/connected/Bookings.tsx").split("function Setup(")[1].split("function PayoutForm(")[0];
+  const at = (text: string) => { const found = setup.indexOf(text); assert.ok(found >= 0, text); return found; };
+  const order = ["<SetupStart", "<OwedCard", 'id="bk-payout"', "<HoursCard", 'id="bk-fees"', 'id="bk-how"'].map(at);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "state and checklist first, how it works last");
+  for (const id of ["bk-payout", "bk-hours", "bk-fees", "bk-how"]) assert.ok((read("features/connected/Bookings.tsx") + read("features/connected/BookingSchedule.tsx")).includes(`id="${id}"`), id);
 });

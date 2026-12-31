@@ -45,3 +45,18 @@
   .ct-composer .st-steps button { flex-direction: column; gap: 2px; font-size: 0.78rem; }
   .ct-review-summary div { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* Photos of a product or service: Studio's tiles, with the name and state below so a phone shows them too. */
+.op-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
+.op-head > .ct-button { display: inline-flex; align-items: center; gap: var(--space-2); }
+.op-head > p { margin: 0; }
+.ct-asset-choices.st-tiles.op-grid { grid-template-columns: repeat(auto-fill, minmax(min(6.5rem, 100%), 1fr)); gap: var(--space-4) var(--space-2); }
+.op-photo { display: grid; align-content: start; justify-items: start; gap: var(--space-1); min-width: 0; font-size: var(--text-xs); line-height: 1.4; }
+.op-photo > .st-tile { width: 100%; }
+.op-name { max-width: 100%; overflow-wrap: anywhere; font-weight: var(--weight-semibold); }
+label.op-name { cursor: pointer; }
+.op-line { color: var(--color-text-secondary); }
+.op-photo > .ct-error-text { margin: 0; font-size: var(--text-xs); overflow-wrap: anywhere; }
+.op-photo > .ct-text-button { min-height: var(--target-min); }
+.op-progress { width: 100%; height: 8px; accent-color: var(--color-accent); }
+.op-needed { margin: var(--space-3) 0 0; font-size: var(--text-sm); }

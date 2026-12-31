@@ -13,7 +13,7 @@ One database belongs to Matlao. No other app reads or writes it, and Matlao read
 | Files | `media_assets`, `media_placements`, `storage_deletions` | A row for each upload. Originals stay in a private bucket; public copies are tracked in `media_placements` |
 | Offers and contact | `content_offerings`, `offering_areas`, `enquiries`, `enquiry_messages`, `offering_reviews` | A member's own products and services, and private messages about them, a look or a person (an enquiry without an offering, M-173) |
 | Social and safety | `account_follows`, `post_likes`, `post_saves`, `post_comments`, `account_blocks`, `content_reports`, `moderation_actions`, `report_appeals` | A block is checked on every read that could show one person to the other |
-| Places | `places`, `place_sources`, `place_requests`, `place_import_runs` | A catalogue filled from GeoNames, CountryStateCity and CETECH open places (M-171) each week, after staff review |
+| Places | `places`, `place_sources`, `place_requests`, `place_import_runs`, `place_moves` | A catalogue filled from GeoNames, CountryStateCity and CETECH open places (M-171) each week, after staff review. `place_moves` keeps what a migration moved from a duplicate to the place that stays (M-223) |
 | Plans and money | `account_subscriptions`, `billing_invoices`, `billing_events`, `paystack_transactions`, `wallet_entries`, `wallet_topups`, `extra_team_seats` | A plan changes only on a payment checked with its provider. The wallet is a list of entries; the balance is their sum |
 | Shop | `shop_orders`, `shop_bag_items`, `shop_order_refunds`, `shop_hides`, `shop_store_terms`, `shop_store_charges` | Matlao's record of an order. The shop system (Medusa) stays the authority for stock, price and payment. `contact_whatsapp` is the number given for that order (M-178) |
 | Promote and ads | `promotion_campaigns`, `promotion_impressions`, `promotion_ledger`, `ad_spots`, `ad_sponsorships` | Every charge is a ledger line tied to what was shown |
@@ -73,6 +73,6 @@ In the containers, the API and worker check their own rights when they start and
 
 - Most tests build the database in memory with pglite, from the same migrations. It stays at version 0.3, which is PostgreSQL 17 like the servers; 0.6 is PostgreSQL 19 (M-194). It runs as an administrator, so it cannot find missing rights.
 - CI then uses a real PostgreSQL 17: it creates the three logins, runs the migrations twice, checks the rights and runs [scripts/database-acceptance.mjs](../scripts/database-acceptance.mjs) as `matlao_runtime`.
-- **Production's dry run does not run migrations.** It checks the commit, its images and its settings ([scripts/deploy-production.sh](../scripts/deploy-production.sh)). Before a release with new migrations, run them on a restored copy of a recent backup and record the result.
+- **Nothing tries a migration on production's data beforehand.** A release checks the settings and that there is a fresh backup, then changes the database ([own servers](PRODUCTION-SPLIT.md#4-release-and-going-back)). Before a release with new migrations, run them on a restored copy of a recent backup and record the result.
 
-Backups and recovery: [production runbook](PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers) and [operations](OPERATIONS.md) for staging.
+Backups and recovery: [own servers](PRODUCTION-SPLIT.md) and [when something goes wrong](knowledge/INCIDENT_AND_RECOVERY.md#the-worst-day-rebuilding) for production, [operations](OPERATIONS.md) for staging.

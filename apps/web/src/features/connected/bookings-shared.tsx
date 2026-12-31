@@ -5,6 +5,7 @@ import type { Offering } from "./contracts";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { bookPath, rememberedLinkKey } from "./maker-link";
+import { formatPrice, lowestFee, offeringDuration } from "./offer-price";
 import "./bookings.css";
 
 // Bookings (M-133). Service cards show "Book" only when the seller takes bookings for that
@@ -52,16 +53,20 @@ export function bookingMoney(currency: string, minor: number) {
   return `${currency} ${Math.floor(minor / 100).toLocaleString("en-GB")}${minor % 100 ? "." + String(minor % 100).padStart(2, "0") : ""}`;
 }
 
-/** "Book" on a service card, with the lowest booking fee. Nothing when the service takes no bookings. */
-export function BookButton({ offering, linkKey: onPage }: { offering: Offering; linkKey?: string | null }) {
+/** The fees of one service, or undefined when it takes no bookings. */
+export function useBookingFees(offeringId: string): BookingFees | undefined { return useContext(BookingOptionsContext)[offeringId]; }
+
+/**
+ * "Book" on a service. With the lowest booking fee on the button in lists; `plain` where BookingNote
+ * says it in a sentence beside it (M-220). Nothing when the service takes no bookings.
+ */
+export function BookButton({ offering, linkKey: onPage, plain = false, known = false }: { offering: Offering; linkKey?: string | null; plain?: boolean; /** The list already said it takes bookings: no need to wait for the fees. */ known?: boolean }) {
   const { session } = useSession();
   const linkKey = useMakerLinkKey(offering.accountId, onPage);
-  const fees = useContext(BookingOptionsContext)[offering.id];
-  if (!fees || session?.account.id === offering.accountId) return null;
-  const salonFirst = fees.salonFeeMinor !== null && (fees.homeFeeMinor === null || fees.salonFeeMinor <= fees.homeFeeMinor);
-  const lowest = salonFirst ? fees.salonFeeMinor! : fees.homeFeeMinor!;
-  const bps = salonFirst ? fees.salonFeeBps : fees.homeFeeBps;
-  return <Link className="ac-button bk-book" href={bookPath(offering, { linkKey })}>Book · fee {bookingMoney(fees.currency, lowest)}{bps ? ` (${bookingPercent(bps)})` : ""}</Link>;
+  const fees = useBookingFees(offering.id);
+  if ((!fees && !(known && plain)) || session?.account.id === offering.accountId) return null;
+  const lowest = fees && lowestFee(fees);
+  return <Link className="ac-button bk-book" href={bookPath(offering, { linkKey })}>{plain || !fees || !lowest ? "Book" : <>Book · fee {lowest.varies && "from "}{formatPrice({ minor: lowest.minor, currency: fees.currency })}{lowest.bps ? ` (${bookingPercent(lowest.bps)})` : ""}</>}</Link>;
 }
 
 /** 1250 → "12.5" for an input; null → "". */
@@ -101,9 +106,4 @@ export function BookingPercentFields({ price, salon, home, onSalon, onHome, rang
   </>;
 }
 
-/** "4 hr", "3 hr 30 min" or "45 min", like v10. */
-export function offeringDuration(minutes: number) {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return [hours > 0 && hours + " hr", rest > 0 && rest + " min"].filter(Boolean).join(" ");
-}
+export { offeringDuration };

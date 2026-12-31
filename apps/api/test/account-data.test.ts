@@ -71,6 +71,7 @@ test('members download their own data', async () => {
 
 /** Tables that name an account but are not in the download, each for a reason. */
 const NOT_IN_DOWNLOAD: Record<string, string[]> = {
+  'whether the one email about a paid order was sent; the order itself is in the download': ['shop_order_emails'],
   'counters and switches Matlao works with, holding nothing a member wrote or chose': ['account_follow_grace', 'usage_events', 'write_limit_counts', 'push_sends', 'promote_plan_credits', 'featured_activations'],
   'who saw or opened something, used only as counts (the download says so)': ['commerce_events', 'ad_sponsor_views', 'featured_appearances', 'shop_store_clicks'],
   'the same payment is in the download from its own list': ['paystack_transactions'],
@@ -215,6 +216,11 @@ test('the download includes shop orders and paid campaigns; the purge keeps mone
   // M-151: a MoMo payment already sent for checking is not cancelled by the deletion.
   const checked = await order('awaiting-payment', 'pickup', 'The desk', false);
   await sql.query("UPDATE shop_orders SET payment_method='momo',momo_submitted_at=now() WHERE id=$1", [checked]);
+  const forStudio = await order('ready-to-dispatch', 'delivery', '18 Studio Road, Osu', true);
+  await sql.query('UPDATE shop_orders SET account_id=$2 WHERE id=$1', [forStudio, org.accountId]);
+  await sql.query('INSERT INTO shop_order_emails(order_id,identity_id) SELECT unnest($1::uuid[]),id FROM identities WHERE account_id=(SELECT account_id FROM shop_orders WHERE id=$2)', [[unpaid, open], open]);
+  // One that this member placed for an organisation: the order is the organisation's, the email was theirs.
+  await sql.query('INSERT INTO shop_order_emails(order_id,identity_id) SELECT $1,id FROM identities WHERE account_id=$2', [forStudio, buyer.accountId]);
   await sql.query("UPDATE shop_orders SET contact_phone='+233241234567',delivery_address='16 Done Lane' WHERE id=ANY($1::uuid[])", [[unpaid, open, done]]);
   await sql.query("UPDATE shop_orders SET delivery_option='delivery-next-day',goods_paid_at='2026-12-28T10:00:00Z',delivery_terms=$2::jsonb WHERE id=$1", [open, JSON.stringify({ orderBy: '17:00', freeBefore: null, countedFrom: 'payment', closedWeekdays: [0], closed: [], open: [], timezone: 'Africa/Accra' })]);
   const campaign = async (payer: typeof buyer, postId: string, creator: typeof buyer, status: string, paid: boolean, extra: Record<string, unknown> = {}) => {
@@ -270,6 +276,8 @@ test('the download includes shop orders and paid campaigns; the purge keeps mone
   const one = async (q: string, params: unknown[]) => (await sql.query(q, params)).rows[0] as any;
   assert.equal((await one('SELECT count(*)::int AS n FROM shop_bag_items WHERE account_id=$1', [buyer.accountId])).n, 0);
   assert.deepEqual(await one('SELECT stage FROM shop_orders WHERE id=$1', [unpaid]), { stage: 'cancelled' });
+  assert.equal((await sql.query('SELECT 1 FROM shop_order_emails')).rows.length, 0, 'no email to somebody who left (M-224)');
+  assert.equal((await one('SELECT stage FROM shop_orders WHERE id=$1', [forStudio])).stage, 'ready-to-dispatch', 'the organisation keeps its order');
   assert.deepEqual(await one('SELECT stage FROM shop_orders WHERE id=$1', [checked]), { stage: 'awaiting-payment' });
   assert.deepEqual(await one('SELECT stage,area,goods_total::float8 AS total FROM shop_orders WHERE id=$1', [open]), { stage: 'ready-to-dispatch', area: '14 Open Road, Osu', total: 25.5 }, 'a paid order stays for fulfilment');
   assert.deepEqual(await one('SELECT stage,area,goods_total::float8 AS total FROM shop_orders WHERE id=$1', [done]), { stage: 'collected', area: '', total: 25.5 }, 'finished: money kept, area cleared');

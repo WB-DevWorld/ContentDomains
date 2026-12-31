@@ -125,9 +125,15 @@ export function withSavedWhatsapp(details: DeliveryDetails, saved: string | null
   return { ...details, whatsapp: "+" + saved, phone: details.phone || (isGhanaPhone("+" + saved) ? "+" + saved : "") };
 }
 
+/** "Circle station". A name that already says so, as in "VIP Station" or "VIP station, Circle", stays as it was typed. */
+export function stationName(name: string): string {
+  const typed = name.trim();
+  return /\bstation\s*([.,]|$)/i.test(typed) ? typed : typed + " station";
+}
+
 /** Where an order goes and who gets a call, on its card. */
 export function placeLine(order: Placed): string {
   const station = order.deliveryOption?.code === "delivery-station";
-  const place = [order.address && (station ? `${order.address} station` : order.address), order.area].filter(Boolean).join(station ? " to " : ", ");
+  const place = [order.address && (station ? stationName(order.address) : order.address), order.area].filter(Boolean).join(station ? " to " : ", ");
   return place + (order.phone ? ` · ${order.method === "pickup" ? "WhatsApp" : station ? "The station calls" : "Courier calls"} ${order.phone}` : "") + (order.whatsapp ? ` · WhatsApp +${order.whatsapp}` : "");
 }

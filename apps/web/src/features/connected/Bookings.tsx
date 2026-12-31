@@ -10,9 +10,10 @@ import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
-import { BookingPercentFields, bookingMoney, bookingPercent, percentText } from "./bookings-shared";
+import { BookingPercentFields, bookingMoney, bookingPercent, percentText, type BookingPage } from "./bookings-shared";
+import { profileBookingPath } from "./page-paths";
 import { CapacityFields, DaysOffCard, HoursCard } from "./BookingSchedule";
-import { capacityBody, type CapacityInfo, type ScheduleInfo, planList, type BookingMoveInfo, sellerRefundWords } from "./booking-words";
+import { capacityBody, setupState, setupSteps, type CapacityInfo, type ScheduleInfo, type SetupState, planList, type BookingMoveInfo, sellerRefundWords } from "./booking-words";
 import { SuggestTime, WaitingMove } from "./BookingMove";
 import { ReviewVisitLink } from "./VisitReview";
 import "./v10-promote.css";
@@ -22,7 +23,7 @@ import "./bookings.css";
 // Bookings (M-133): a member's bookings as a client and as a seller, and the seller's set-up
 // (where booking money is paid, booking fees per service, their own booking link and how much
 // of Matlao's free new-client allowance is left). Reads: /api/bookings/me and /api/bookings/seller,
-// in parallel, one round.
+// in parallel, one round. Take bookings also reads what clients see, to say truly if they can book.
 type Booking = {
   id: string; role: "client" | "seller"; service: { name: string; price?: { minor: number; currency: string } | null; durationMinutes?: number | null }; mode: "salon" | "home"; startsAt: string; note: string;
   status: string; statusLabel: string; currency: string; feeMinor: number; simulated: boolean; refundStatus: string; cancelReason: string | null; actions: string[];
@@ -72,13 +73,18 @@ function BookingsContent() {
   const params = useSearchParams();
   const scope = viewerScope(session);
   const mine = useResource<Mine>(session ? "/api/bookings/me" : null, scope);
-  const seller = useResource<Seller>(session ? "/api/bookings/seller" : null, scope);
+  // After a change the answers on screen are old until the server has answered again (a failed refresh keeps them).
+  const [old, setOld] = useState({ seller: false, page: false });
+  const seller = useResource<Seller>(session ? "/api/bookings/seller" : null, scope, { onLoad: () => setOld(now => ({ ...now, seller: false })) });
   const [tab, setTab] = useState<"client" | "seller" | "setup">("client");
+  const shown = useResource<BookingPage>(session && tab === "setup" ? profileBookingPath(session.account.id) : null, scope, { onLoad: () => setOld(now => ({ ...now, page: false })) });
   const payment = params.get("payment");
   useEffect(() => { const tab = params.get("tab"); if (tab === "setup" || tab === "seller") setTab(tab); }, [params]);
   if (mine.error || seller.error) return <div className="ct-page"><Problem message={mine.error || seller.error} retry={() => { mine.reload(); seller.reload(); }} /></div>;
   if (!mine.data || !seller.data || !session) return <div className="ct-page"><Loading text="Opening your bookings…" /></div>;
-  const reload = () => { mine.reload(); seller.reload(); };
+  const askSetup = () => { setOld({ seller: true, page: true }); seller.reload(); shown.reload(); };
+  const reload = () => { mine.reload(); askSetup(); };
+  const answer = seller.loading || shown.loading ? "checking" : shown.error || old.seller || old.page ? "unknown" : "known";
   const waiting = mine.data.asSeller.filter(b => b.status === "requested" || (b.move && !b.move.mine)).length;
   const suggested = mine.data.asClient.filter(b => b.move && !b.move.mine).length;
   return <div className="ct-page mb-page bk-page">
@@ -99,7 +105,7 @@ function BookingsContent() {
     {tab === "client" && <BookingList items={mine.data.asClient} empty={<>No bookings yet. Look for <strong>Book</strong> on services in posts and profiles.</>} onChanged={reload} />}
     {tab === "client" && (() => { const booked = mine.data.asClient.find(b => b.status === "confirmed" || b.status === "completed"); return booked ? <QuickQuestion placement="after_booking" subject={booked.id} /> : null; })()}
     {tab === "seller" && <BookingList items={mine.data.asSeller} owed={seller.data.owed} empty={seller.data.payout ? <>No bookings yet. Share your booking link from <button type="button" className="ct-text-button" onClick={() => setTab("setup")}>Take bookings</button>.</> : <>Set up <button type="button" className="ct-text-button" onClick={() => setTab("setup")}>Take bookings</button> first.</>} onChanged={reload} />}
-    {tab === "setup" && <Setup view={seller.data} onChanged={reload} />}
+    {tab === "setup" && <Setup view={seller.data} state={setupState(seller.data, shown.data, answer)} onAsk={askSetup} onChanged={reload} />}
     </div>
   </div>;
 }
@@ -218,7 +224,40 @@ function OwedCard({ owed, canPay, onChanged }: { owed: Owed; canPay: boolean; on
   </section>;
 }
 
-function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
+/** The state first, then the three things clients need, each leading to its part of the page. */
+function SetupStart({ view, state, onAsk }: { view: Seller; state: SetupState; onAsk(): void }) {
+  const steps = setupSteps(view);
+  const { payout } = view;
+  const withFee = view.services.filter(s => s.bookingEnabled && s.price).length;
+  const [title, text] = state.kind === "on" ? ["Taking bookings: On", `Clients can book ${state.services === 1 ? "1 service" : `${state.services} services`}.${state.noTimes ? " Nothing is free in the coming days." : ""}`]
+    : state.kind === "steps" ? [state.left === 1 ? "1 step left" : `${state.left} steps left`, view.schedule.allowed && !steps.hours ? "Clients can book you once you’ve set where you get paid and a service has a booking fee. Opening hours show them your free times." : "Clients can book you once this is done."]
+    : state.kind === "paused" ? ["Taking bookings: Paused", "Matlao has paused bookings for everyone. What you set up is kept."]
+    : state.kind === "owed" ? ["Taking bookings: Paused", "Clients can’t book until you pay what you owe Matlao."]
+    : state.kind === "closed" ? ["Taking bookings: Off", "Matlao can’t take booking payments right now. What you set up is kept."]
+    : state.kind === "hidden" ? ["Taking bookings: Off", "Your plan shows clients only some of your services, and none of those has a booking fee."]
+    : state.kind === "unknown" ? ["We couldn’t check your bookings", "We don’t know if clients can book you right now."]
+    : ["Checking if clients can book you…", "This takes a moment."];
+  const items = [
+    { href: "#bk-payout", name: "Where you get paid", done: steps.payout, label: steps.payout ? "Done" : "To do",
+      text: payout ? steps.payout ? `${payout.settlementKind === "mobile_money" ? "Mobile Money" : "Bank"} ending ${payout.accountLast4}` : "This is a test account. Add your own." : "Your Mobile Money or bank account" },
+    { href: "#bk-hours", name: "Opening hours", done: steps.hours, label: steps.hours ? "Done" : state.kind === "steps" && view.schedule.allowed ? "To do" : "Optional",
+      text: steps.hours ? "Clients book only when you are open" : `Until you set them, clients can ask for any time${view.schedule.allowed ? "" : `. Comes with ${planList(view.schedule.plans)}`}` },
+    { href: "#bk-fees", name: "Booking fee on a service", done: steps.fee, label: steps.fee ? "Done" : "To do",
+      text: steps.fee ? `Set on ${withFee === 1 ? "1 service" : `${withFee} services`}` : view.services.length ? "What clients pay to hold a time" : "Add a service first" },
+  ];
+  return <section className="mb-card bk-start" aria-label="Your set-up">
+    <div role="status"><h2 className={state.kind === "on" ? "bk-on" : undefined}>{title}</h2><p>{text}</p></div>
+    {state.kind === "unknown" && <div className="mb-actions"><button type="button" className="ct-button" onClick={onAsk}>Try again</button></div>}
+    {state.kind === "hidden" && <p><Link className="ct-text-link" href="/plans/">See plans</Link></p>}
+    <ul className="bk-steps">{items.map(item => <li key={item.href}><a href={item.href}>
+      <span><strong>{item.name}</strong><small>{item.text}</small></span>
+      <span className={"bk-status" + (item.done ? " bk-completed" : item.label === "To do" ? " bk-requested" : "")}>{item.label}</span>
+    </a></li>)}</ul>
+    <p><a className="ct-text-link" href="#bk-how">How it works and what it costs</a></p>
+  </section>;
+}
+
+function Setup({ view, state, onAsk, onChanged }: { view: Seller; state: SetupState; onAsk(): void; onChanged(): void }) {
   const { session } = useSession();
   const [editingPayout, setEditingPayout] = useState(!view.payout);
   const f = view.matlaoFee;
@@ -226,21 +265,9 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
   const [copied, setCopied] = useState(false);
   const longest = view.services.filter(s => s.bookingEnabled).map(s => ({ name: s.name, minutes: s.durationMinutes ?? view.capacity.defaultMinutes })).sort((a, b) => b.minutes - a.minutes)[0] ?? null;
   return <>
-    {!view.enabled && <p className="mb-test" role="note">Bookings are paused by Matlao.</p>}
+    <SetupStart view={view} state={state} onAsk={onAsk} />
     <OwedCard owed={view.owed} canPay={view.canManage} onChanged={onChanged} />
-    <section className="mb-card"><h2>How it works</h2>
-      <ul className="bk-how">
-        <li>For each service you choose a booking fee as a share of its price, for example 20%. Clients see the amount before they book and pay it by card or Mobile Money, straight to your account through Paystack. It comes off the price, so they pay you the rest at the appointment.</li>
-        <li>The fee is not refundable if the client cancels or doesn’t come. If you decline, cancel, don’t answer in time or don’t show, the client gets all of it back{view.owed.sellerOwesRefunds ? ", and the share you were paid is added to what you owe Matlao and taken from your next bookings. The same goes when a client pays too late and the booking can’t happen" : ""}.</li>
-        {view.moving && <li>If a time doesn’t suit one of you, either side can suggest another. The booking moves only when the other accepts, and the fee stays the same.</li>}
-        <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the service price on the first booking with each new client{f.upperRateBps !== f.rateBps ? ` (${f.upperRateBps / 100}% on the part above ${bookingMoney(view.currency, f.thresholdMinor)})` : ""}, at least {bookingMoney(view.currency, f.minimumMinor)}{f.maximumMinor > 0 ? ` and at most ${bookingMoney(view.currency, f.maximumMinor)}` : ""}. It is taken from that booking fee. If the booking fee is smaller, the rest is added to what you owe Matlao and taken from your next bookings.</li>
-        <li>A booking holds your time for as long as the service takes. One client can book at a time{view.capacity.allowed ? ", unless you set below that you can take more" : ""}. A second client is refused before paying, and a payment that arrives after the time has gone is refunded in full.</li>
-        <li>Returning clients, and clients who book through your own link, never cost you a Matlao fee.</li>
-      </ul>
-      <p className="bk-allowance"><strong>{f.introLeft}</strong> of {f.introFree} first free new clients left · <strong>{f.monthlyLeft}</strong> of {f.monthlyFree} free this month</p>
-    </section>
-
-    <section className="mb-card"><h2>Where you get paid</h2>
+    <section className="mb-card" id="bk-payout"><h2>Where you get paid</h2>
       {view.payout && !editingPayout ? <>
         <p>{view.payout.businessName} · {view.payout.settlementKind === "mobile_money" ? "Mobile Money" : "Bank"} {view.payout.bankName ?? view.payout.bankCode} ending {view.payout.accountLast4}{view.payout.simulated ? " · staging test account" : ""}</p>
         {view.canManage && <button type="button" className="ct-button ct-button-soft" onClick={() => setEditingPayout(true)}>Change</button>}
@@ -252,19 +279,31 @@ function Setup({ view, onChanged }: { view: Seller; onChanged(): void }) {
         : session && <PayoutForm onSaved={() => { setEditingPayout(false); onChanged(); }} onCancel={view.payout ? () => setEditingPayout(false) : undefined} simulated={view.payoutSetup.simulated} />}
     </section>
 
+    <HoursCard info={view.schedule} canEdit={view.canEdit} longest={longest} onChanged={onChanged} />
+    <DaysOffCard info={view.schedule} canEdit={view.canEdit} onChanged={onChanged} />
+
+    <section className="mb-card" id="bk-fees"><h2>Booking fees and clients at once</h2>
+      {!view.services.length ? <p className="ct-muted">Add a service first. <Link className="ct-text-link" href="/listings/">Add a service</Link></p>
+        : <ul className="bk-services">{view.services.map(s => <li key={s.offeringId}><FeeEditor service={s} view={view} onSaved={onChanged} /></li>)}</ul>}
+      {!view.payout && view.services.length > 0 && <p className="ct-muted">Clients can book once you’ve set where you get paid.</p>}
+    </section>
+
     <section className="mb-card al-settings"><h2>Booking confirmations on WhatsApp</h2>
       {view.whatsapp.allowed ? <><p>A client who has paid your booking fee can send you the booking on WhatsApp. Only they get your number, and it is never on your posts or profile.</p>
         {view.canEdit ? <WhatsappNumberForm /> : <p className="ct-muted">Only an owner or editor can set the number.</p>}</>
         : <p>With {planList(view.whatsapp.plans)}, a client who has paid your booking fee can send you the booking on WhatsApp. <Link className="ct-text-link" href="/plans/">See plans</Link></p>}
     </section>
 
-    <HoursCard info={view.schedule} canEdit={view.canEdit} longest={longest} onChanged={onChanged} />
-    <DaysOffCard info={view.schedule} canEdit={view.canEdit} onChanged={onChanged} />
-
-    <section className="mb-card"><h2>Booking fees and clients at once</h2>
-      {!view.services.length ? <p className="ct-muted">Add a service first. <Link className="ct-text-link" href="/listings/">Add a service</Link></p>
-        : <ul className="bk-services">{view.services.map(s => <li key={s.offeringId}><FeeEditor service={s} view={view} onSaved={onChanged} /></li>)}</ul>}
-      {!view.payout && view.services.length > 0 && <p className="ct-muted">Clients can book once you’ve set where you get paid.</p>}
+    <section className="mb-card" id="bk-how"><h2>How it works</h2>
+      <ul className="bk-how">
+        <li>For each service you choose a booking fee as a share of its price, for example 20%. Clients see the amount before they book and pay it by card or Mobile Money, straight to your account through Paystack. It comes off the price, so they pay you the rest at the appointment.</li>
+        <li>The fee is not refundable if the client cancels or doesn’t come. If you decline, cancel, don’t answer in time or don’t show, the client gets all of it back{view.owed.sellerOwesRefunds ? ", and the share you were paid is added to what you owe Matlao and taken from your next bookings. The same goes when a client pays too late and the booking can’t happen" : ""}.</li>
+        {view.moving && <li>If a time doesn’t suit one of you, either side can suggest another. The booking moves only when the other accepts, and the fee stays the same.</li>}
+        <li>Matlao’s fee: your first {f.introFree} new clients from Matlao are free, then {f.monthlyFree} more free every month. After that, {f.rateBps / 100}% of the service price on the first booking with each new client{f.upperRateBps !== f.rateBps ? ` (${f.upperRateBps / 100}% on the part above ${bookingMoney(view.currency, f.thresholdMinor)})` : ""}, at least {bookingMoney(view.currency, f.minimumMinor)}{f.maximumMinor > 0 ? ` and at most ${bookingMoney(view.currency, f.maximumMinor)}` : ""}. It is taken from that booking fee. If the booking fee is smaller, the rest is added to what you owe Matlao and taken from your next bookings.</li>
+        <li>A booking holds your time for as long as the service takes. One client can book at a time{view.capacity.allowed ? ", unless you set above that you can take more" : ""}. A second client is refused before paying, and a payment that arrives after the time has gone is refunded in full.</li>
+        <li>Returning clients, and clients who book through your own link, never cost you a Matlao fee.</li>
+      </ul>
+      <p className="bk-allowance"><strong>{f.introLeft}</strong> of {f.introFree} first free new clients left · <strong>{f.monthlyLeft}</strong> of {f.monthlyFree} free this month</p>
     </section>
   </>;
 }

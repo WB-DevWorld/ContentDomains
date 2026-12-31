@@ -49,8 +49,8 @@ export function PostPrivacy({ postId, current, onChanged }: { postId: string; cu
 
 // A library item's own setting. Its link opens the file itself; inside a post a link-only
 // item shows only to its owner, because the post's link is a different link.
-export function MediaPrivacy({ mediaId, current, onChanged }: { mediaId: string; current: Privacy; onChanged(): void }) {
-  return <PrivacyControl noun="file" endpoint={"/api/media/" + encodeURIComponent(mediaId) + "/visibility"} current={current}
+export function MediaPrivacy({ mediaId, current, profilePicture, onChanged }: { mediaId: string; current: Privacy; profilePicture?: boolean; onChanged(): void }) {
+  return <PrivacyControl noun="file" profilePicture={profilePicture} endpoint={"/api/media/" + encodeURIComponent(mediaId) + "/visibility"} current={current}
     linkFor={key => "/api/media/" + encodeURIComponent(mediaId) + "/content?mediaKey=" + encodeURIComponent(key)} onChanged={onChanged} />;
 }
 
@@ -89,7 +89,7 @@ function PeoplePicker({ people, onChange }: { people: SharedPerson[]; onChange(n
 
 function plural(count: number, one: string, many: string) { return count + " " + (count === 1 ? one : many); }
 
-function PrivacyControl({ noun, endpoint, current, impactPath, linkFor, onChanged }: { noun: "collection" | "post" | "file"; endpoint: string; current: Privacy; impactPath?: string; linkFor(key: string): string; onChanged(): void }) {
+function PrivacyControl({ noun, profilePicture = false, endpoint, current, impactPath, linkFor, onChanged }: { noun: "collection" | "post" | "file"; profilePicture?: boolean; endpoint: string; current: Privacy; impactPath?: string; linkFor(key: string): string; onChanged(): void }) {
   const { session } = useSession();
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState<Visibility | null>(null);
@@ -141,6 +141,7 @@ function PrivacyControl({ noun, endpoint, current, impactPath, linkFor, onChange
         <label className="ct-check"><input type="radio" name={"apply-" + endpoint} checked={applyTo === "everything"} onChange={() => setApplyTo("everything")} /><span><strong>Apply to everything inside</strong><small> · they follow this setting, now and when it changes.</small></span></label>
         <label className="ct-check"><input type="radio" name={"apply-" + endpoint} checked={applyTo === "each"} onChange={() => setApplyTo("each")} /><span><strong>Let each keep its own setting</strong><small> · only this {noun} changes.</small></span></label>
       </fieldset>}
+      {profilePicture && selected !== "public" && <p className="ct-info" role="alert">This is your profile picture. With this setting, other people see your initials instead.</p>}
       {issue && <Problem message={issue} />}
       {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
       <div className="ct-actions"><button className="ct-button ct-button-soft" type="button" onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button>

@@ -52,7 +52,7 @@ const fees = (goods: number) => [
 const view = (id: string) => {
   const m = momos.get(id);
   return { order_id: id, status: m.status, amount: orders.get(id).total, currency_code: 'ghs', expires_at: new Date(m.ends).toISOString(), seconds_left: 600, can_extend: m.canExtend, extended: m.extended, transaction_id: null, reason: m.reason ?? null,
-    account: { name: 'Test Shop', number: '0550000000', network: 'MTN Mobile Money' }, check_hours: null, message: `msg:${m.status}` };
+    account: { name: 'Test Shop', number: '0550000000', network: 'MTN Mobile Money' }, check_hours: null, message: `msg:${m.status}`, ...(m.knows ? { can_cancel: m.status === 'awaiting_payment', cancelled_by: m.by ?? null } : {}) };
 };
 const fetcher = async (url: string, init: any = {}) => {
   const at = new URL(url); const path = at.pathname; const body = init.body ? JSON.parse(init.body) : null;
@@ -88,6 +88,7 @@ const fetcher = async (url: string, init: any = {}) => {
     const m = momos.get(momo[1]); const email = body?.email ?? at.searchParams.get('email');
     if (!m || email !== orders.get(momo[1]).email) return Response.json({ message: 'No MoMo payment for this order and email.' }, { status: 404 });
     if (momo[2] === 'extend') { if (!m.canExtend) return Response.json({ message: 'The time can be extended when 5 minutes or fewer are left.' }, { status: 409 }); m.extended = true; m.canExtend = false; m.ends += 900_000; }
+    if (momo[2] === 'cancel') { if (m.status === 'submitted') return Response.json({ type: 'not_allowed', message: 'You have sent your payment for our check.' }, { status: 409 }); m.status = 'rejected'; m.by = 'shopper'; orders.get(momo[1]).status = 'canceled'; }
     if (momo[2] === 'proof') { sent.push(body); if (body.transaction_id === 'USED123') return Response.json({ message: 'This transaction ID was already used for another order.' }, { status: 409 }); m.status = 'submitted'; }
     return Response.json({ momo: view(momo[1]) });
   }
@@ -99,7 +100,7 @@ const env = { MATLAO_BILLING_MODE: 'test', APP_ORIGIN: 'https://staging.example.
 const make = (extra: Record<string, string> = {}): any => new ShopService(database as any, null, { env: { ...env, ...extra }, fetcher: fetcher as any });
 let shop = make();
 const row = async (id: string) => (await sql.query('SELECT * FROM shop_orders WHERE id=$1', [id])).rows[0] as any;
-const titles = async (a: any) => (await sql.query('SELECT title FROM notifications WHERE account_id=$1 ORDER BY created_at', [a.accountId])).rows.map((r: any) => r.title);
+const titles = async (a: any) => (await sql.query('SELECT title FROM notifications WHERE account_id=$1 ORDER BY created_at', [a.accountId])).rows.map((r: any) => r.title.replace(/ [0-9A-F]{8}\b| \d+\b/, ' #'));
 async function buyer(quantity = 1) {
   const a = { identityId: randomUUID(), accountId: randomUUID(), plan: 'Free', displayName: 'Ama Mensah' };
   await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [a.accountId, a.displayName]);
@@ -533,7 +534,7 @@ test('confirmed with the full amount captured: paid once, told once', async () =
   m.status = 'confirmed'; o.payment_status = 'captured'; o.payment_collections = [{ captured_amount: 1080, refunded_amount: 0 }];
   await old(id); await shop.tick(); await shop.momo(who, id);
   const paid = await row(id); assert.equal(paid.stage, 'ready-to-dispatch'); assert.ok(paid.goods_paid_at);
-  assert.deepEqual(await titles(who), ['Payment received']);
+  assert.deepEqual(await titles(who), ['Payment received for order #']);
 });
 
 test('confirmed without the full amount goes to staff, and cannot be continued as paid', async () => {
@@ -550,13 +551,13 @@ test('time runs out: cancelled, the bag comes back, the member is told', async (
   const { who, id, m } = await momoOrder(); m.status = 'expired'; await old(id); await shop.tick();
   const closed = await row(id); assert.equal(closed.stage, 'cancelled'); assert.equal(closed.note, 'msg:expired');
   const bag = await shop.bag(who); assert.equal(bag.lines.length, 1); assert.equal(bag.orders[0].checkingPayment, false);
-  assert.deepEqual(await titles(who), ['Your MoMo order closed']);
+  assert.deepEqual(await titles(who), ['MoMo order # closed']);
 });
 
 test('refused by staff, or cancelled on the order itself: closed with the reason, once', async () => {
   const a = await momoOrder(); await shop.sendMomoProof(a.who, a.id, proof); a.m.status = 'rejected'; a.m.reason = 'Amount was short';
   await shop.momo(a.who, a.id); await shop.momo(a.who, a.id);
-  assert.match((await row(a.id)).note, /msg:rejected Reason: Amount was short/); assert.deepEqual(await titles(a.who), ['Your order was cancelled']);
+  assert.match((await row(a.id)).note, /msg:rejected Reason: Amount was short/); assert.deepEqual(await titles(a.who), ['Order # was cancelled']);
   assert.equal((await shop.bag(a.who)).lines.length, 0, 'a payment was claimed, so the bag is left alone');
   const b = await momoOrder(); await shop.sendMomoProof(b.who, b.id, proof); b.o.status = 'canceled';
   await old(b.id); await shop.tick(); assert.equal((await row(b.id)).stage, 'cancelled');
@@ -634,7 +635,7 @@ test('money taken after the order closed is found and goes to staff', async () =
   await shop.recheckClosed(); assert.equal((await row(id)).stage, 'cancelled');
   capture(o, 1080); await sql.query('UPDATE shop_orders SET backend_checked_at=NULL WHERE id=$1', [id]);
   await shop.recheckClosed(); assert.equal((await row(id)).stage, 'needs-review');
-  assert.equal((await titles(who)).at(-1), 'We received your payment');
+  assert.equal((await titles(who)).at(-1), 'We received your payment for order #');
 });
 
 test('no refund is promised when no money was taken', async () => {
@@ -642,7 +643,7 @@ test('no refund is promised when no money was taken', async () => {
   assert.equal((await row(id)).stage, 'needs-review');
   o.status = 'canceled'; await shop.readBackMedusa();
   const after = await row(id); assert.equal(after.stage, 'cancelled'); assert.equal(after.refund_amount, null);
-  assert.deepEqual(await titles(who), ['Your order was cancelled']);
+  assert.deepEqual(await titles(who), ['Order # was cancelled']);
 });
 
 test('a confirmation read before its money waits, and a slow read never pulls back a paid order', async () => {
@@ -752,4 +753,21 @@ test('one thing that can only be collected makes the order a pickup, and ask-fir
     await wish('pick_up_only');
     assert.equal((await shop.checkout(who, pickup)).method, 'pickup');
   } finally { await wish(undefined); }
+});
+
+test('M-224: a MoMo order is cancelled by its member before any proof, and the items come back once', async () => {
+  const { who, id, m } = await momoOrder();
+  assert.equal((await shop.momo(who, id)).momo.canCancel, false, 'hidden until the shop can do it');
+  m.knows = true; assert.equal((await shop.momo(who, id)).momo.canCancel, true);
+  assert.equal((await shop.act(who, id, { action: 'cancel' })).stage, 'cancelled');
+  const seen = await shop.momo(who, id); assert.equal(seen.momo.cancelledBy, 'shopper');
+  assert.equal((await shop.act(who, id, { action: 'cancel' })).stage, 'cancelled');
+  assert.equal((await shop.bag(who)).lines.length, 1); assert.deepEqual(await titles(who), []);
+});
+
+test('M-224: once proof was sent a MoMo order is not cancelled, whichever page says so', async () => {
+  const { who, id, m } = await momoOrder(); m.knows = true; m.status = 'submitted';
+  await assert.rejects(shop.act(who, id, { action: 'cancel' }), (e: any) => e.getStatus() === 409 && /for our check/.test(e.message));
+  await shop.momo(who, id); await assert.rejects(shop.act(who, id, { action: 'cancel' }), /proof/);
+  assert.equal((await row(id)).stage, 'awaiting-payment'); assert.equal((await shop.bag(who)).lines.length, 0);
 });

@@ -32,20 +32,74 @@ export function viewsText(minor: number, baseMicros: number, maxMultiple: number
   const { least, most } = viewRange(minor, baseMicros, maxMultiple);
   return least === most ? `about ${count(least)} views` : `about ${count(least)} to ${count(most)} views`;
 }
-/** What Matlao's measured visits point to in one run. Null while nothing has been measured, or when the budget runs out first and its own range says it all. */
-export function likelyViews(reach: { basis: string; forecastImpressions?: number } | undefined, most: number): number | null {
-  if (!reach || reach.basis !== "measured" || !reach.forecastImpressions) return null;
-  return reach.forecastImpressions < most ? reach.forecastImpressions : null;
-}
+/**
+ * Said beside every range before paying (M-226): the range comes from the prices alone, never from
+ * how many people visit Matlao, so its limit is said in the same breath.
+ */
+export const NOT_A_PROMISE = "This is what your budget can buy, not a promise. If fewer people view posts in the places and interests you choose, you will get fewer views.";
 /** Only this answer closes every way to pay. The others just name the way that is open (M-142). */
 export const isPaused = (checkoutReason: string | null) => /promotions are paused/i.test(checkoutReason ?? "");
 
-/** Said before paying when Matlao is too quiet for the budget to be used in one run. */
-export function quietNote(reach: { basis: string; forecastImpressions?: number } | undefined, least: number, days: number): string | null {
-  if (!reach) return null;
-  if (reach.basis !== "measured" || !reach.forecastImpressions) return `We can’t yet tell how many people will see it in ${days} days. If some of your budget is left, you can run it for longer at no extra cost.`;
-  if (reach.forecastImpressions >= least) return null;
-  return `Matlao is still growing. This budget will probably need longer than ${days} days. You can keep it running at no extra cost.`;
+/** During and after a run: what was counted, beside what the budget buys at the prices it was paid at (M-226). */
+export function viewsSoFar(views: number, running: boolean, range: string): string {
+  return `${count(views)} ${views === 1 ? "view" : "views"} ${running ? "so far" : "in all"}. Your budget ${running ? "can" : "could"} buy ${range}.`;
+}
+/** The part of the budget used, for the bar and in words: something spent never reads as 0%, nor something left as 100%. */
+export function budgetUsed(spentMicros: number, budgetMinorUnits: number): { percent: number; text: string } {
+  const exact = budgetMinorUnits > 0 ? spentMicros / (budgetMinorUnits * MICROS_PER_MINOR) * 100 : 0;
+  if (exact > 0 && exact < 1) return { percent: 1, text: "less than 1%" };
+  const percent = exact >= 100 ? 100 : Math.min(99, Math.round(exact));
+  return { percent, text: `${percent}%` };
+}
+
+// ---------- Who sees it, and where ----------
+
+export type Placement = "search" | "feed" | "people";
+export const PLACEMENTS: [Placement, string][] = [["search", "Explore results"], ["feed", "Feed"], ["people", "People lists"]];
+/** The whole audience of a promotion, as the server reads it. */
+export type AudienceRequest = { country: string; placeId: string | null; interests: string[]; hours: number[]; frequencyCap: number; placements: Placement[] };
+/** Where the choices can really show. Only Explore knows which area somebody looks at, so one area always includes it. */
+export function placementsOf(chosen: string[], own: boolean, oneArea: boolean): Placement[] {
+  const kept = PLACEMENTS.map(([key]) => key).filter(key => chosen.includes(key) && (key !== "people" || own));
+  return !kept.length || oneArea && !kept.includes("search") ? ["search", ...kept] : kept;
+}
+/** Where a promotion shows on a phone and on a laptop, in the words of the pages themselves. */
+export function whereItShows(placements: string[], place: string | null): string[] {
+  if (place && !placements.includes("search")) return [`It can’t show yet: a promotion for one area shows only in Explore, and Explore isn’t chosen. Open “Change who sees it” and save to add it.`];
+  if (place) return [`On phones and laptops: in Explore, when people look at posts from ${place}. A promotion for one area doesn’t show in the Feed.`];
+  const explore = placements.includes("search"), feed = placements.includes("feed"), people = placements.includes("people");
+  const list = (parts: string[]) => parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "";
+  const both = [...(explore ? ["in Explore when people search or filter"] : []), ...(people ? ["in people lists"] : [])];
+  if (!feed) return [`On phones and laptops: ${list(both)}.`];
+  return [
+    `On a phone: ${list([...both, "in the Feed after several other posts"])}.`,
+    `On a laptop: ${list([...both, "in the Feed after several other posts", "beside the Feed"])}.`,
+    "If your post is already in someone’s Feed, it isn’t repeated between their posts as Sponsored.",
+  ];
+}
+/** A wider or different audience that Matlao's own counts say would reach more people. */
+export type Idea = { kind: "country" | "place" | "interests" | "hours" | "placements" | "widest"; name: string | null; added?: Placement[]; audience: AudienceRequest };
+export function ideaText(idea: Idea): string {
+  if (idea.kind === "country") return `Show it in all of ${idea.name}`;
+  if (idea.kind === "place") return `Show it in ${idea.name} instead`;
+  if (idea.kind === "widest") return `Show it to everyone in ${idea.name}, all day, everywhere it can show`;
+  if (idea.kind === "interests") return "Show it to people with any interest";
+  if (idea.kind === "hours") return "Show it all day";
+  return `Also show it in ${PLACEMENTS.filter(([key]) => idea.added?.includes(key)).map(([key, label]) => key === "feed" ? "the Feed" : label).join(" and ")}`;
+}
+
+// ---------- Booked days ----------
+
+/** 2027-01-02 as "Sat 2 Jan 2027". */
+export const dayText = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(iso + "T00:00:00Z")).replace(",", "");
+/** Booked days as runs: "Fri 1 Jan 2027 to Sun 3 Jan 2027, Fri 8 Jan 2027". */
+export function daysText(days: string[]): string {
+  const runs: [string, string][] = [];
+  for (const day of [...days].sort()) {
+    const last = runs.at(-1);
+    if (last && Date.parse(day) - Date.parse(last[1]) === 86_400_000) last[1] = day; else runs.push([day, day]);
+  }
+  return runs.map(([from, to]) => from === to ? dayText(from) : `${dayText(from)} to ${dayText(to)}`).join(", ");
 }
 
 /** What a member reads for each stage of a promotion. */

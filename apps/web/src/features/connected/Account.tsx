@@ -7,13 +7,14 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { InterestsSetting } from "./Interests";
 import { SignInsSetting } from "./SignIns";
+import { DeletionCheckSetting } from "./DeletionCheck";
 import { api, errorText } from "./api";
 import { signOut, type SignOutScope } from "./signout";
 import { postPath, profileSignInReturn } from "./mode";
 import { GuestActions } from "./guest-prompt";
 import { useSession } from "./session";
 import { initials, Loading, Problem } from "./Shell";
-import { AskSetting } from "./AskSetting";
+import { AskSetting, RecommendSetting } from "./AskSetting";
 import { WhatsappSetting } from "./WhatsappNumber";
 import { useResource } from "./resource";
 import type { Page, Post } from "./contracts";
@@ -88,13 +89,13 @@ function AccountSettings({ managed, canChange, personal, plan }: { managed: bool
       <li><div><strong>Profile</strong><small>Your Matlao name, @handle, photo and About you are set in Edit profile.</small></div><Link className="ct-text-link" href="/me/">Edit profile</Link></li>
       <li><div><strong>Privacy</strong><small>Choose who sees each collection and post. Open a collection or post to change it.</small></div><Link className="ct-text-link" href="/me/">Your collections</Link></li>
       <InterestsSetting />
-      {!managed && <AskSetting />}
-      {!managed && canChange && <WhatsappSetting />}
+      {!managed && canChange && <><AskSetting /><RecommendSetting /><WhatsappSetting /></>}
       <li><div><strong>Notifications</strong><small>Choose what reaches you. Safety, moderation and billing notices always do.</small></div><Link className="ct-text-link" href="/activity/#notification-settings">Choose</Link></li>
     </ul></div>
-    <div className="ct-settings-group"><h3 id="settings-sign-in">Sign-in and this device</h3><ul className="ct-settings-list" aria-labelledby="settings-sign-in">
+    <div className="ct-settings-group"><h3 id="settings-sign-in">Security, sign-in and this device</h3><ul className="ct-settings-list" aria-labelledby="settings-sign-in">
       {security && <li><div><strong>Sign-in and security</strong><small>Change your email or password at AccessLobby, which signs you in to Matlao. Matlao keeps using your old email until you confirm the new one and sign in again.</small></div><a className="ct-text-link" href={security} target="_blank" rel="noopener noreferrer">Manage<span className="sf-sr"> (opens AccessLobby)</span></a></li>}
       <SignInsSetting securityUrl={security ?? null} />
+      {!managed && <DeletionCheckSetting />}
       <li><div><strong id="setting-data-saver">Data saver</strong><small>{dataSaver ? "On for this device: smaller photos where one is ready, and videos wait until you press play." : "Off for this device. Turn on to load smaller photos and save mobile data."}</small></div><button type="button" role="switch" className="ct-switch" aria-checked={dataSaver} aria-labelledby="setting-data-saver" onClick={() => setDataSaver(!dataSaver)}><span aria-hidden="true" /></button></li>
       {!managed && <LocaleSetting />}
     </ul></div>
@@ -192,7 +193,7 @@ function YourData() {
       <p>Your Matlao posts and media will be removed. Your AccessLobby account and other apps are not affected. Signing in again starts a new Matlao profile.</p><p>This happens in 30 days; until then you can cancel here. After that it cannot be undone, so download your data first if you want a copy. To remove Matlao from your AccessLobby account too, disconnect it in AccessLobby’s connected apps.</p>
       {held && <label className="ct-check"><input type="checkbox" checked={givingUp} onChange={event => setGivingUp(event.target.checked)} disabled={Boolean(busy)} /> I give up the {amount} in my Matlao wallet. It is not paid out, and it is gone when the account is deleted.</label>}
       <label className="ct-field">Type DELETE to confirm<input value={typed} onChange={event => setTyped(event.target.value)} autoComplete="off" spellCheck={false} disabled={Boolean(busy)} /></label>
-      <p className="ct-field-note">You may be asked to confirm it’s you first.</p>
+      <p className="ct-field-note">Matlao asks you to confirm it’s you first.</p>
       <div className="ct-actions"><button className="ct-button ct-button-danger" type="submit" disabled={Boolean(busy) || typed !== "DELETE" || (held !== null && !givingUp)}>{busy === "delete" ? "Scheduling…" : "Delete my account in 30 days"}</button><button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => { setConfirming(false); setTyped(""); setGivingUp(false); }}>Cancel</button></div>
     </form>}
     {issue && <Problem message={issue} />}

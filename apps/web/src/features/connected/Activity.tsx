@@ -11,6 +11,10 @@ import { AccountRequired, useSession } from "./session";
 import { Empty, Loading, Problem } from "./Shell";
 import Notifications from "./Notifications";
 import { useFocusReturn } from "./focus-return";
+import "./activity.css";
+
+const BOXES = [["", "All"], ["received", "Received"], ["sent", "Sent"]] as const;
+const boxPath = (box: string) => "/activity/?tab=enquiries" + (box ? "&box=" + box : "");
 
 export default function ConnectedActivity() { return <AccountRequired><ActivityContent /></AccountRequired>; }
 function ActivityContent() {
@@ -19,7 +23,8 @@ function ActivityContent() {
   const selected = parameters.get("thread");
   const tab = selected || parameters.get("tab") === "enquiries" ? "enquiries" : parameters.get("tab") === "reports" ? "reports" : "updates";
   const enabled = session!.capabilities.enquiries;
-  const inbox = useResource<Page<Thread>>(enabled ? "/api/enquiries" : null, session!.account.id);
+  const box = BOXES.find(([value]) => value === parameters.get("box"))?.[0] ?? "";
+  const inbox = useResource<Page<Thread>>(enabled ? "/api/enquiries" + (box ? "?box=" + box : "") : null, session!.account.id);
   const detail = useResource<{ enquiry: Thread }>(enabled && selected ? "/api/enquiries/" + encodeURIComponent(selected) : null, session!.account.id);
   const enquiry = detail.data?.enquiry;
   const [body, setBody] = useState("");
@@ -33,6 +38,27 @@ function ActivityContent() {
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [inbox.reload, detail.reload, selected]);
+  // Open on the screen is read: the dot and the notice about it go together (EA-307).
+  const seen = useRef("");
+  const newest = enquiry?.id === selected && enquiry?.unread ? enquiry.messages?.at(-1)?.id : undefined;
+  const reloadInbox = inbox.reload, csrfToken = session!.csrfToken;
+  useEffect(() => {
+    if (!selected || !newest || seen.current === newest) return;
+    seen.current = newest;
+    api("/api/enquiries/" + encodeURIComponent(selected) + "/read", { method: "POST", csrfToken, body: { messageId: newest } })
+      .then(reloadInbox).catch(() => { seen.current = ""; /* The dot stays, and the next look tries again. */ });
+  }, [selected, newest, enquiry, csrfToken, reloadInbox]); // enquiry: a refresh is the next look
+  // On a phone the list and the conversation take turns, so the pressed link goes away: the keyboard goes along.
+  const list = useRef<HTMLElement>(null), conversation = useRef<HTMLHeadingElement>(null);
+  const shownId = enquiry?.id === selected ? selected : null;
+  const before = useRef(shownId);
+  useEffect(() => {
+    const left = before.current;
+    before.current = shownId;
+    if (document.activeElement && document.activeElement !== document.body && document.activeElement.getClientRects().length) return;
+    if (shownId) conversation.current?.focus({ preventScroll: true });
+    else if (left && !selected) list.current?.focus({ preventScroll: true });
+  }, [shownId, selected]);
   async function send(event: FormEvent) {
     event.preventDefault();
     if (!selected || !body.trim() || busy || ["closed", "reported"].includes(enquiry?.status ?? "")) return;
@@ -47,17 +73,19 @@ function ActivityContent() {
   }
   return <div className="ct-page"><header className="ct-heading ct-type-account"><div><span className="ct-eyebrow">Keep the conversation going</span><h1>Your activity.</h1><p>News about your posts, enquiries, and reports you have sent.</p></div>{tab === "enquiries" && <button type="button" className="ct-button ct-button-soft" onClick={() => { inbox.reload(); detail.reload(); }} disabled={!enabled || inbox.loading || detail.loading}>Refresh</button>}</header>
     <nav className="ct-tabs" aria-label="Activity views"><Link href="/activity/" aria-current={tab === "updates" ? "page" : undefined}>Updates</Link><Link href="/activity/?tab=enquiries" aria-current={tab === "enquiries" ? "page" : undefined}>Enquiries</Link><Link href="/activity/?tab=reports" aria-current={tab === "reports" ? "page" : undefined}>Reports</Link></nav>
-    {tab === "updates" ? <Notifications /> : tab === "reports" ? <><ContentDecisions /><ReportReceipts /></> : !enabled ? <p className="ct-info">Enquiries are temporarily unavailable.</p> : <div className="ct-inbox-layout"><section className="ct-inbox-list" aria-label="Your enquiries">
-      {inbox.loading && !inbox.data ? <Loading text="Opening your enquiries…" /> : inbox.error ? <Problem message={inbox.error} retry={inbox.reload} /> : !inbox.data?.items.length ? <Empty title="Room for a conversation."><p>Enquiries involving your account will appear here.</p></Empty> : inbox.data.items.map(thread => <Link href={"/activity/?thread=" + encodeURIComponent(thread.id)} key={thread.id} className={"ct-thread-row" + (selected === thread.id ? " selected" : "")} aria-current={selected === thread.id ? "page" : undefined}><strong>{thread.offering.name}</strong><span>{otherParticipant(thread, session!.account.id)}</span><small>{dateLabel(thread.updatedAt ?? thread.createdAt)}{["closed", "reported"].includes(thread.status) ? " · " + thread.status : ""}</small></Link>)}
+    {tab === "updates" ? <Notifications /> : tab === "reports" ? <><ContentDecisions /><ReportReceipts /></> : !enabled ? <p className="ct-info">Enquiries are temporarily unavailable.</p> : <div className={"ct-inbox-layout av-inbox" + (selected ? " av-open" : "")}><section ref={list} tabIndex={-1} className="ct-inbox-list" aria-label="Your enquiries">
+      <nav className="av-boxes" aria-label="Which enquiries">{BOXES.map(([value, label]) => <Link key={label} href={boxPath(value)} aria-current={box === value ? "true" : undefined}>{label}</Link>)}</nav>
+      {inbox.loading && !inbox.data ? <Loading text="Opening your enquiries…" /> : inbox.error ? <Problem message={inbox.error} retry={inbox.reload} /> : !inbox.data?.items.length ? <Empty title="Room for a conversation."><p>{box === "received" ? "Enquiries that people send you will appear here." : box === "sent" ? "Enquiries you send will appear here." : "Enquiries you send or receive will appear here."}</p></Empty> : inbox.data.items.map(thread => <Link href={"/activity/?thread=" + encodeURIComponent(thread.id) + (box ? "&box=" + box : "")} key={thread.id} className={"ct-thread-row" + (selected === thread.id ? " selected" : "")} aria-current={selected === thread.id ? "page" : undefined}><strong>{thread.unread && <span className="av-dot"><span className="sf-sr">New message. </span></span>}{thread.offering.name}</strong><span>{direction(thread, session!.account.id)}</span><small>{dateLabel(thread.updatedAt ?? thread.createdAt)}{["closed", "reported"].includes(thread.status) ? " · " + thread.status : ""}</small></Link>)}
     </section><section className="ct-thread-panel" aria-label="Enquiry conversation">
-      {!selected ? <div className="ct-thread-placeholder"><h2>A little detail makes a difference.</h2><p>Select an enquiry to read the conversation.</p></div> : detail.loading && !detail.data ? <Loading text="Opening the conversation…" /> : detail.error ? <Problem message={detail.error} retry={detail.reload} /> : enquiry ? <><header><span className="ct-eyebrow">Enquiry</span><h2>{enquiry.offering.name}</h2><p>{otherParticipant(enquiry, session!.account.id)}</p></header><div className="ct-messages">{(enquiry.messages ?? []).map(message => <article className={"ct-message" + (message.accountId === session!.account.id ? " own" : "")} key={message.id}><strong>{message.accountId === enquiry.sender.id ? enquiry.sender.displayName : enquiry.recipient.displayName}</strong><p>{message.message ?? "This message was removed by Matlao."}</p><time dateTime={message.createdAt}>{dateLabel(message.createdAt)}</time>{message.accountId !== session!.account.id && message.message !== null && <ReportMessage enquiryId={enquiry.id} messageId={message.id} reported={Boolean(message.reported)} onDone={detail.reload} />}</article>)}</div>
+      {selected && <Link className="ct-text-link av-back" href={boxPath(box)}>Back to your enquiries</Link>}
+      {!selected ? <div className="ct-thread-placeholder"><h2>A little detail makes a difference.</h2><p>Select an enquiry to read the conversation.</p></div> : detail.loading && !detail.data ? <Loading text="Opening the conversation…" /> : detail.error ? <Problem message={detail.error} retry={detail.reload} /> : enquiry ? <><header><span className="ct-eyebrow">Enquiry</span><h2 ref={conversation} tabIndex={-1}>{enquiry.offering.name}</h2><p>{direction(enquiry, session!.account.id)}</p></header><div className="ct-messages">{(enquiry.messages ?? []).map(message => <article className={"ct-message" + (message.accountId === session!.account.id ? " own" : "")} key={message.id}><strong>{message.accountId === enquiry.sender.id ? enquiry.sender.displayName : enquiry.recipient.displayName}</strong><p>{message.message ?? "This message was removed by Matlao."}</p><time dateTime={message.createdAt}>{dateLabel(message.createdAt)}</time>{message.accountId !== session!.account.id && message.message !== null && <ReportMessage enquiryId={enquiry.id} messageId={message.id} reported={Boolean(message.reported)} onDone={detail.reload} />}</article>)}</div>
         {["closed", "reported"].includes(enquiry.status) ? <p className="ct-info">This enquiry is closed to replies.</p> : <><CloseEnquiry id={enquiry.id} onDone={() => { detail.reload(); inbox.reload(); }} /><form className="ct-reply" onSubmit={event => void send(event)}><label className="ct-field">Your reply<textarea rows={4} value={body} onChange={event => setBody(event.target.value)} maxLength={5000} disabled={busy} required /></label>{issue && <Problem message={issue} />}{receipt && <p className="ct-success-text" role="status">{receipt}</p>}<button className="ct-button" type="submit" disabled={busy || !body.trim()}>{busy ? "Sending…" : "Send reply"}</button></form></>}
       </> : null}
     </section></div>}
   </div>;
 }
 function dateLabel(value: string) { const date = new Date(value); return Number.isNaN(date.valueOf()) ? "" : new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" }).format(date); }
-function otherParticipant(thread: Thread, accountId: string) { return thread.sender.id === accountId ? thread.recipient.displayName : thread.sender.displayName; }
+function direction(thread: Thread, accountId: string) { return thread.sender.id === accountId ? "Sent to " + thread.recipient.displayName : "Received from " + thread.sender.displayName; }
 
 
 // M-023: a participant can report a private message. Staff can read it only after a report.

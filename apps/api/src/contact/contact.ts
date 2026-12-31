@@ -324,6 +324,6 @@ export function contactTopics(roles: readonly string[]): Topic[] | null | undefi
 async function staffTopics(client: Pick<SqlClient, 'query'>, account: AccountContext): Promise<Topic[] | null> {
   const roles = (await client.query<{ role: string }>('SELECT role FROM staff_roles WHERE identity_id=$1', [account.identityId])).rows.map((held) => held.role);
   const topics = contactTopics(roles);
-  if (topics === undefined) throw new ForbiddenException('A Matlao admin or moderator role is required.');
+  if (topics === undefined) throw new ForbiddenException('Only an admin or moderator can read these messages; shop staff can read those about orders.');
   return topics;
 }

@@ -36,6 +36,13 @@ export class PromotionController {
   @HttpCode(200)
   async bundleSimulate(@Req() request: Request, @Param('id') id: string) { return this.promotions.simulateBundle(await this.auth.assertMutation(request), id); }
 
+  // Before promotions/:id, which would read "ideas" as an id.
+  @Get('promotions/ideas')
+  async ideas(@Req() request: Request) { return this.promotions.audienceIdeas(await this.auth.requireAccount(request)); }
+
+  @Put('promotions/:id/audience')
+  async changeAudience(@Req() request: Request, @Param('id') id: string, @Body() body: unknown) { return this.promotions.changeAudience(await this.auth.assertMutation(request), id, body); }
+
   @Post('promotions/quote')
   @HttpCode(200)
   async quote(@Req() request: Request, @Body() body: unknown) { return this.promotions.quote(await this.auth.requireAccount(request), body); }

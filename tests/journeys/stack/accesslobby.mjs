@@ -41,14 +41,16 @@ export async function startAccessLobby({ port, clientId, callback }) {
           const q = url.searchParams;
           if (q.get('client_id') !== clientId || q.get('redirect_uri') !== callback) return reply(400, { error: 'invalid_client' });
           if (q.get('prompt') === 'none') { response.writeHead(303, { location: `${callback}?error=login_required&state=${q.get('state')}` }); return response.end(); }
-          const hidden = ['state', 'nonce', 'code_challenge'].map(name => `<input type="hidden" name="${name}" value="${escape(q.get(name) ?? '')}">`).join('');
+          // Two-step sign-in is set up on a page of its own, which can be left without doing it, or by somebody else.
+          const setUp = q.get('kc_action') === 'CONFIGURE_TOTP';
+          const hidden = ['state', 'nonce', 'code_challenge', 'kc_action'].map(name => `<input type="hidden" name="${name}" value="${escape(q.get(name) ?? '')}">`).join('');
           response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-          return response.end(`<!doctype html><html lang="en"><title>Stand-in sign-in</title><form method="post" action="/realm/continue">${hidden}<label>Who is signing in? <input name="person" required autofocus></label><button>Continue</button></form></html>`);
+          return response.end(`<!doctype html><html lang="en"><title>Stand-in sign-in</title><form method="post" action="/realm/continue">${hidden}<label>Who is signing in? <input name="person" required autofocus></label>${setUp ? '<button name="status" value="success">Turn on two-step sign-in</button><button name="status" value="cancelled">Cancel</button>' : '<button>Continue</button>'}</form></html>`);
         }
         case '/realm/continue': {
           const code = randomBytes(24).toString('base64url');
           codes.set(code, { person: form.get('person'), nonce: form.get('nonce'), challenge: form.get('code_challenge') });
-          response.writeHead(303, { location: `${callback}?code=${code}&state=${form.get('state')}` });
+          response.writeHead(303, { location: `${callback}?code=${code}&state=${form.get('state')}${form.get('kc_action') ? '&kc_action=CONFIGURE_TOTP&kc_action_status=' + form.get('status') : ''}` });
           return response.end();
         }
         case '/realm/token': {

@@ -433,7 +433,10 @@ export function parseLimit(value: unknown, maximum = 50): number {
 
 export const INCOMING_FOLLOW_MINIMUM = 20;
 export const FOLLOW_GRACE_HOURS = 72;
-export const INCOMING_FOLLOW_MESSAGE = 'This Free account can receive new follows after it follows 20 eligible accounts.';
+/** Says why, how far they are and, only when it is so, that they have been told (EA-308). */
+export function incomingFollowMessage(followed: number, told: boolean): string {
+  return `This member can receive new followers after following ${INCOMING_FOLLOW_MINIMUM} people. They are at ${followed}.${told ? ' We’ve told them someone wants to follow.' : ''}`;
+}
 
 export type FeedModeName = 'discover' | 'following' | 'surprise';
 
@@ -629,7 +632,7 @@ export function parseDisplayName(value: unknown, options: { curated?: boolean } 
   return name;
 }
 
-export type ProfilePatch = { displayName?: string; handle?: string | null; bio?: string; portraitAssetId?: string | null };
+export type ProfilePatch = { displayName?: string; handle?: string | null; bio?: string; portraitAssetId?: string | null; /** The member agreed that this photo becomes public. */ makePortraitPublic?: boolean };
 export function parseProfilePatch(value: unknown, options: { curated?: boolean } = {}): ProfilePatch {
   const source = objectInput(value);
   const patch: ProfilePatch = {};
@@ -644,6 +647,7 @@ export function parseProfilePatch(value: unknown, options: { curated?: boolean }
     patch.portraitAssetId = source.portraitAssetId === null || source.portraitAssetId === ''
       ? null
       : uuidInput(source.portraitAssetId, 'Portrait');
+    if (source.makePortraitPublic === true) patch.makePortraitPublic = true;
   }
   if (!('displayName' in patch) && !('handle' in patch) && !('bio' in patch) && !('portraitAssetId' in patch)) {
     throw new ContentValidationError('Choose a profile detail to save.');
@@ -664,7 +668,10 @@ export function parseInterests(value: unknown): string[] {
 }
 
 export type StylingCredit = { kind: 'self' } | { kind: 'other'; name: string };
-export type PostDetails = { title: string | null; styleCategory: string | null; stylingCredit: StylingCredit | null; transcript: string | null };
+/** The product or service shown in the post (M-220): the author's own, or one they recommend. */
+export type AttachInput = { offeringId: string; paid: boolean };
+/** `attach` is left out when nothing is chosen, so that earlier submissions keep their fingerprint. */
+export type PostDetails = { title: string | null; styleCategory: string | null; stylingCredit: StylingCredit | null; transcript: string | null; attach?: AttachInput };
 export type DraftDetails = PostDetails & { mediaDescriptions: Record<string, string> };
 
 function optionalText(value: unknown, label: string, max: number) {
@@ -685,7 +692,14 @@ export function postDetailsInput(body: Record<string, unknown>): PostDetails {
       stylingCredit = { kind: 'other', name };
     } else throw new ContentValidationError('Choose who to credit.');
   }
-  return { title: optionalText(body.title, 'Post title', 100), styleCategory, stylingCredit, transcript: optionalText(body.transcript, 'Transcript', 16000) };
+  const attach = body.attach === undefined || body.attach === null ? null : attachInput(body.attach);
+  return { title: optionalText(body.title, 'Post title', 100), styleCategory, stylingCredit, transcript: optionalText(body.transcript, 'Transcript', 16000), ...(attach ? { attach } : {}) };
+}
+
+export function attachInput(value: unknown): AttachInput {
+  const body = objectInput(value);
+  if (body.paid !== undefined && typeof body.paid !== 'boolean') throw new ContentValidationError('Say whether you are paid or given something for this.');
+  return { offeringId: uuidInput(body.offeringId, 'Offering'), paid: body.paid === true };
 }
 
 /** A draft keeps unfinished details: an unnamed "someone else" credit stays as typed. */

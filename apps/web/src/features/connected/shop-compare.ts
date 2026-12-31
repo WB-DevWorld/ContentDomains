@@ -1,6 +1,9 @@
 // Comparing shop products (M-146): which rows the table shows. Kept apart so it can be tested.
 import { factsFor, type Fact, type WithFacts } from "./shop-facts.ts";
 
+/** The bar's link to the comparison, read out. */
+export const compareLabel = (count: number) => count ? `Compare, ${count} ${count === 1 ? "product" : "products"}` : "Compare";
+
 type Comparable = WithFacts & { variationAttributes?: { name: string; options: string[] }[] };
 /** Options first, then details; a detail that differs between versions says so (M-161). */
 const detailsOf = (product: Comparable) => [...(product.variable ? product.variationAttributes ?? [] : []), ...(product.attributes ?? []).filter(fact => !fact.code), ...namedOnce(factsFor(product, null))];

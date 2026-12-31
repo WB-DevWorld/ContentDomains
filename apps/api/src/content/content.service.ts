@@ -1,7 +1,8 @@
-import { MAX_SEARCH_WORDS, exactQuery, isTradeWord, searchWords, wordQuery, wordStyles } from './search-words.js';
+import { MAX_SEARCH_WORDS, exactQuery, isLookWord, isTradeWord, searchWords, wordQuery, wordStyles } from './search-words.js';
 import { SearchPlaces, countryLabel, type SearchArea } from './search-places.js';
 import { lookName, parseAskSettings } from './asks.js';
-import { HAIR_WORDS, closestWord, otherSearches, readSearch, type OfferTerms, type ReadSearch, type SearchNote } from './search-help.js';
+import { HAIR_WORDS, closestWord, isWorkWord, otherSearches, readSearch, type OfferTerms, type ReadSearch, type SearchNote } from './search-help.js';
+import { loadBookingSettings } from '../bookings/booking-settings.js';
 import { deactivatedAmong, deactivationNotice, refuseWhileHeld } from './deactivation.js';
 import { organizationTypeView } from '../auth/organization-types.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
@@ -10,6 +11,7 @@ import { cleanArticle, MINIMUM_ARTICLE_WORDS, wordCount } from '../enrichment/en
 import { ConflictException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database.js';
+import { authorChoiceSql, chooseForPost, providerAddedSql, tellRecommended } from './attachments.js';
 import type { Rows, SqlClient } from '../database.js';
 import { placeKey } from './place-key.js';
 import { distanceMeters } from '../places/places-import.js';
@@ -21,7 +23,7 @@ import {
 } from './content.policy.js';
 import type { FeedModeName } from './content.policy.js';
 import type { AssetEvidence } from './content.policy.js';
-import { requireDifferentServiceAreas } from './content.attachment-policy.js';
+import { requireDifferentServiceAreas, sameServiceAreas } from './content.attachment-policy.js';
 import { requireOfferingRoom } from './content.reviews.js';
 import { MODERATION_REASONS } from '../admin/moderation.policy.js';
 import { readWhatsapp, saveWhatsapp } from './whatsapp.js';
@@ -32,7 +34,7 @@ import { assertOpenDomain } from './content-domains.js';
 import { claimHandle, holdHandle } from './handle-holds.js';
 import {
   assetSeenSql, checkSharedPeople, collectionSeenSql, linkKey, newLinkToken, parseSharedIds, parseVisibility,
-  postSeenSql, privacyView, replaceShares, requirePlanFor, sharedPeople,
+  portraitSql, postSeenSql, privacyView, replaceShares, requirePlanFor, setMediaVisibility, sharedPeople,
 } from './privacy.js';
 export { COLLECTION_PLAN, PLAN_ORDER } from './privacy.js';
 
@@ -82,13 +84,13 @@ interface OfferingRow {
   place_id: string; status: string; version: number; created_at: Date | string;
   price_minor?: number | null; price_currency?: string | null; duration_minutes?: number | null; home_visits?: boolean;
   display_name: string; place_name: string; parent_name: string | null;
-  region_name: string | null; country_code: string; owner_plan: string;
+  region_name: string | null; country_code: string; owner_plan: string; account_kind: string; recommendations_open: boolean;
 }
 interface EnquiryRow {
   id: string; sender_account_id: string; recipient_account_id: string; offering_id: string | null;
   post_id: string | null; offering_snapshot: Record<string, unknown>; status: string;
   created_at: Date | string; updated_at: Date | string;
-  sender_name: string; recipient_name: string;
+  sender_name: string; recipient_name: string; unread: boolean;
 }
 
 /** Every column a post is shown from. Not p.*: search_words (migration 0149) is large and only for finding posts. */
@@ -101,10 +103,25 @@ const postSelect = (more = '') => `SELECT ${POST_COLUMNS}${more}, a.display_name
   FROM posts p JOIN accounts a ON a.id=p.account_id
   JOIN collections c ON c.id=p.collection_id JOIN places l ON l.id=p.place_id`;
 export const POST_SELECT = postSelect();
-const OFFER_SELECT = `SELECT o.*, a.plan AS owner_plan, a.display_name, l.name AS place_name,
+const OFFER_SELECT = `SELECT o.*, a.plan AS owner_plan, a.display_name, a.kind AS account_kind, a.recommendations_open, l.name AS place_name,
   l.parent_name, l.region_name, l.country_code
   FROM content_offerings o JOIN accounts a ON a.id=o.account_id JOIN places l ON l.id=o.place_id`;
-const ENQUIRY_SELECT = `SELECT e.*, sender.display_name AS sender_name, recipient.display_name AS recipient_name
+/** Who offers it. An organisation is never called by the first word of its name. */
+const offerOwner = (row: { account_id: string; display_name: string; account_kind: string }) =>
+  ({ id: row.account_id, displayName: row.display_name, ...(row.account_kind === 'organization' ? { organization: true } : {}) });
+/**
+ * A person's notice about message `m` of enquiry `e`, whose event_key is one of these: the first message has the
+ * enquiry's own key, a reply names itself and, since EA-307, its enquiry. Reading the notice and reading the
+ * conversation are the same thing, so "unread" needs no mark of its own.
+ */
+const MESSAGE_NOTICE = `n.event_key IN ('enquiry-message:'||m.id||':'||e.id, 'enquiry-message:'||m.id,
+  CASE WHEN m.account_id=e.sender_account_id AND m.client_request_id=e.client_request_id THEN 'enquiry:'||e.id END)`;
+
+/** $1 is the account that looks. A message counts as read once they wrote after it. */
+const ENQUIRY_SELECT = `SELECT e.*, sender.display_name AS sender_name, recipient.display_name AS recipient_name,
+  EXISTS(SELECT 1 FROM enquiry_messages m JOIN notifications n ON n.account_id=$1 AND n.read_at IS NULL AND ${MESSAGE_NOTICE}
+    WHERE m.enquiry_id=e.id AND m.account_id<>$1
+      AND NOT EXISTS(SELECT 1 FROM enquiry_messages own WHERE own.enquiry_id=e.id AND own.account_id=$1 AND own.created_at>m.created_at)) AS unread
   FROM enquiries e JOIN accounts sender ON sender.id=e.sender_account_id
   JOIN accounts recipient ON recipient.id=e.recipient_account_id`;
 
@@ -281,6 +298,7 @@ export class ContentService {
       // A following post keeps a link of its own for its owner; others use the collection's.
       const token = collection.visibility === 'link' ? post.link_token ?? newLinkToken() : null;
       await client.query('UPDATE posts SET visibility=$2,shared_with_account_id=NULL,link_token=$3,hidden_by_deactivation=false,updated_at=now() WHERE id=$1', [post.id, collection.visibility, token]);
+      if (collection.visibility === 'public') await tellRecommended(client, { postId: post.id });
     }
     const ids = posts.rows.map((post) => post.id);
     if (ids.length) {
@@ -336,21 +354,22 @@ export class ContentService {
     const like = key;
     const words = like.split(' ').filter(Boolean);
     const compact = like.replace(/ /g, '');
-    const rows = await this.db.query<PlaceRow & { is_fine: boolean; name_keys: string }>(
-      `SELECT id,name,parent_name,region_name,country_code,is_fine,name_keys FROM places
+    // Among equals, places on Matlao's own list and larger ones come before unknown hamlets (M-223).
+    const rows = await this.db.query<PlaceRow & { is_fine: boolean; name_keys: string; kind: string }>(
+      `SELECT kind,id,name,parent_name,region_name,country_code,is_fine,name_keys FROM places
        WHERE status='approved' AND ($2::text IS NULL OR country_code=$2)
          AND ($1='' OR NOT EXISTS (SELECT 1 FROM unnest($3::text[]) AS w WHERE search_words NOT LIKE '% ' || w || '%')
               OR replace(search_words,' ','') LIKE '%' || $4 || '%')
        ORDER BY CASE WHEN name_keys LIKE '%|' || $1 || '|%' THEN 0
                      WHEN name_keys LIKE '%|' || $1 || '%' THEN 1
                      WHEN replace(name_keys,' ','') LIKE '%' || $4 || '%' THEN 2 ELSE 3 END,
-                lower(name), id
+                (source IS NOT DISTINCT FROM 'matlao-catalogue') DESC, population DESC NULLS LAST, lower(name), id
        LIMIT 60`,
       [like, country, words, compact],
     );
     const items = rows.rows.filter((row) => row.is_fine).slice(0, 30).map(placeDto);
     // A broad place counts only when its own name was typed, not when it is just the parent.
-    const broad = key.length < 2 ? [] : rows.rows.filter((row) => !row.is_fine && row.name_keys.includes('|' + key)).slice(0, 3).map(placeDto);
+    const broad = key.length < 2 ? [] : rows.rows.filter((row) => !row.is_fine && row.name_keys.includes('|' + key)).slice(0, 3).map((row) => ({ ...placeDto(row), kind: row.kind }));
     let suggestions: ReturnType<typeof placeDto>[] = [];
     if (!items.length && key.length >= 4) {
       const candidates = await this.db.query<PlaceRow & { name_keys: string }>(
@@ -480,8 +499,9 @@ export class ContentService {
     const input = parsePostInput(value, { managed });
     const requestFingerprint = fingerprint(input);
     return this.db.transaction(async (client) => {
-      // Serialize this account's idempotency and quota reservations, not the entire app.
-      const locked = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      // Serialize this account's idempotency and quota reservations, not the entire app. Not a full lock:
+      // two authors who recommend each other's service at once must not wait for one another.
+      const locked = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR NO KEY UPDATE', [account.accountId]);
       if (!locked.rows[0]) throw new NotFoundException('Account not found.');
       const plan = locked.rows[0].plan;
       const previous = await client.query<{ id: string; request_fingerprint: string }>(
@@ -499,7 +519,9 @@ export class ContentService {
       );
       if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
       await assertOpenDomain(client, input.domainId);
-      await this.requireUsablePostPlace(client, account.accountId, input.placeId);
+      // A form left open while its place was joined to another keeps working (M-223).
+      const placeId = await this.placeNow(input.placeId, client);
+      await this.requireUsablePostPlace(client, account.accountId, placeId);
       const assets = await this.ownedAssets(client, account.accountId, input.narrationId ? [...input.mediaIds, input.narrationId] : input.mediaIds);
       validatePostAssets(input, plan, assets);
       // A narration belongs to one post only. It is never reused, public or private,
@@ -540,13 +562,17 @@ export class ContentService {
           title,style_category,styling_credit,styling_credit_self,creator_transcript)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'processing',$14,$15,$16,$17,$18,$19,$20)`,
         [id, account.accountId, input.clientRequestId, requestFingerprint, collectionId, input.domainId,
-          input.placeId, input.caption, input.privateContext, input.narrationId, input.narrationVisibility, account.identityId, false,
+          placeId, input.caption, input.privateContext, input.narrationId, input.narrationVisibility, account.identityId, false,
           input.hashtags, input.publishedAt, input.details.title, input.details.styleCategory,
           input.details.stylingCredit?.kind === 'other' ? input.details.stylingCredit.name : null, input.details.stylingCredit?.kind === 'self',
           input.narrationId ? input.details.transcript : null],
       );
       for (const [position, assetId] of input.mediaIds.entries()) {
         await client.query('INSERT INTO post_media(post_id,asset_id,position,description) VALUES($1,$2,$3,$4)', [id, assetId, position, input.mediaDescriptions[assetId] ?? '']);
+      }
+      if (input.details.attach) {
+        if (managed) throw new ForbiddenException('Matlao-managed accounts cannot attach products or services.');
+        await chooseForPost(client, account.accountId, id, input.details.attach);
       }
       await client.query("INSERT INTO jobs(id,kind,payload) VALUES($1,'publish-post',$2::jsonb)", [randomUUID(), JSON.stringify({ postId: id })]);
       return { post: await this.readPost(client, id, account.accountId) };
@@ -804,6 +830,7 @@ export class ContentService {
       // Chosen now, so the end of a deactivation must not open it.
       await client.query("UPDATE posts SET visibility=$3,shared_with_account_id=NULL,link_token=$4,privacy_from='own',hidden_by_deactivation=false,updated_at=now() WHERE id=$1 AND account_id=$2", [id, account.accountId, visibility, token]);
       await replaceShares(client, 'post', id, people, account.accountId);
+      if (visibility === 'public') await tellRecommended(client, { postId: id });
       if (applyTo === 'everything') await this.followPost(client, account.accountId, [id]);
       else if (applyTo === 'each') {
         await client.query(
@@ -871,14 +898,8 @@ export class ContentService {
       `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.waveform FROM media_assets m WHERE m.id=ANY($1::uuid[]) AND ${assetSeenSql('$2::uuid')}`, [narrationIds, viewerAccountId ?? null],
     ) : { rows: [] as (AssetRow & { waveform?: number[] | null })[] };
     const byNarration = new Map(narrations.rows.map((asset) => [asset.id, asset]));
-    const ownOffers = await client.query<{ post_id: string; kind: 'product' | 'service' }>(
-      `SELECT pa.post_id,o.kind FROM post_attachments pa JOIN posts p ON p.id=pa.post_id
-       JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts a ON a.id=o.account_id
-       WHERE pa.post_id=ANY($1::uuid[]) AND pa.kind='own' AND pa.status='active' AND o.status='active'
-       AND pa.provider_account_id=p.account_id AND o.account_id=p.account_id
-       AND (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id))`, [posts.map((post) => post.id)],
-    );
-    const ownOfferKind = new Map(ownOffers.rows.map((offer) => [offer.post_id, offer.kind]));
+    const attached = await this.attachedTo(client, posts.map((post) => post.id), viewerAccountId);
+    const others = await this.othersWhoOffer(client, posts.map((post) => post.id), viewerAccountId);
     const postIds = posts.map((post) => post.id);
     const authorIds = [...new Set(posts.map((post) => post.account_id))];
     const likeCounts = await client.query<{ post_id: string; count: string }>(
@@ -960,6 +981,8 @@ export class ContentService {
         authorFollowed: followed.has(post.account_id),
         ...(preview ? { latestComment: { id: preview.id, accountId: preview.account_id, displayName: preview.display_name, body: preview.body } } : {}),
         ...(narration ? { narration: { ...this.assetDto(narration, post.id, undefined, mediaKey), transcript: post.narration_transcript ?? undefined,
+          // The voice note plays before its words are ready; the page says that they are coming (M-221).
+          ...(!post.narration_transcript && post.article_status === 'writing' ? { transcriptPending: true } : {}),
           // Bar heights measured by the worker (0 to 100); absent until measured.
           ...(Array.isArray(narration.waveform) && narration.waveform.length ? { waveform: narration.waveform.map(Number) } : {}) } } : {}),
         // A list never shows the article: it would send every visitor pages of text they did not open (M-198).
@@ -970,10 +993,69 @@ export class ContentService {
         ...(post.article_edited_at ? { articleEditedAt: dateString(post.article_edited_at) } : {}),
         ...(owner && post.creator_locked_at ? { articleApprovedAt: dateString(post.creator_locked_at) } : {}),
         ...(owner && articleSources.has(post.id) ? { articleSources: articleSources.get(post.id) } : {}),
-        ...(ownOfferKind.has(post.id) ? { ownOfferingKind: ownOfferKind.get(post.id) } : {}),
+        ...(attached.has(post.id) ? { attached: attached.get(post.id), ...(attached.get(post.id)!.recommended ? {} : { ownOfferingKind: attached.get(post.id)!.kind }) } : {}),
+        ...(others.has(post.id) ? { otherServices: others.get(post.id) } : {}),
         ...(owner ? { privateContext: post.private_context, processingMessage: post.processing_message ?? undefined, version: post.version } : {}),
       };
     });
+  }
+
+  /**
+   * What the line under a post says about the product or service its author chose, their own or one
+   * they recommend: enough to draw it without another read (M-111). The rest is read when somebody opens it (M-220).
+   */
+  private async attachedTo(client: SqlClient, postIds: string[], viewerAccountId?: string) {
+    const { rows } = await client.query<{
+      post_id: string; id: string; account_id: string; kind: 'product' | 'service'; name: string; price_minor: number | string | null; price_currency: string | null;
+      duration_minutes: number | null; home_visits: boolean; display_name: string; account_kind: string; takes_bookings: boolean;
+      reviews: string; average: string | null; media: AssetRow | null; attachment_kind: string; paid_partnership: boolean;
+    }>(
+      `SELECT pa.post_id,pa.kind AS attachment_kind,pa.paid_partnership,o.id,o.account_id,o.kind,o.name,o.price_minor,o.price_currency,o.duration_minutes,o.home_visits,a.display_name,a.kind AS account_kind,
+         (o.kind='service' AND o.price_minor>0 AND EXISTS(SELECT 1 FROM offering_booking_fees f JOIN booking_payouts bp ON bp.account_id=o.account_id WHERE f.offering_id=o.id AND f.enabled)) AS takes_bookings,
+         said.reviews,said.average,photo.media
+       FROM post_attachments pa JOIN posts p ON p.id=pa.post_id
+       JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts a ON a.id=o.account_id
+       CROSS JOIN LATERAL (SELECT count(*)::text AS reviews,round(avg(r.rating)::numeric,1)::text AS average FROM offering_reviews r JOIN accounts ra ON ra.id=r.reviewer_account_id
+         WHERE r.offering_id=o.id AND r.status='visible' AND ra.deactivated_at IS NULL) said
+       LEFT JOIN LATERAL (SELECT to_jsonb(shown) AS media FROM (SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.source,m.small_key,m.small_width,m.small_height
+         FROM offering_media om JOIN media_assets m ON m.id=om.asset_id
+         WHERE om.offering_id=o.id AND m.kind='image' AND m.status='ready' AND ${assetSeenSql('$2::uuid')} ORDER BY om.position LIMIT 1) shown) photo ON true
+       WHERE pa.post_id=ANY($1::uuid[]) AND pa.status='active' AND o.status='active' AND ${authorChoiceSql('p.account_id', 'a')}
+       AND (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id))
+       AND ($2::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM account_blocks vb WHERE (vb.blocker_account_id=$2 AND vb.blocked_account_id=o.account_id)
+         OR (vb.blocker_account_id=o.account_id AND vb.blocked_account_id=$2)))`, [postIds, viewerAccountId ?? null],
+    );
+    const bookings = rows.some((row) => row.takes_bookings) && (await loadBookingSettings(client)).settings.enabled;
+    return new Map(rows.map((row) => [row.post_id, {
+      id: row.id, accountId: row.account_id, kind: row.kind, name: row.name, owner: offerOwner(row),
+      price: row.price_minor === null ? null : { minor: Number(row.price_minor), currency: row.price_currency ?? 'GHS' },
+      durationMinutes: row.duration_minutes === null ? null : Number(row.duration_minutes),
+      ...(row.home_visits ? { homeVisits: true } : {}),
+      ...(bookings && row.takes_bookings ? { bookable: true } : {}),
+      ...(Number(row.reviews) ? { reviews: { count: Number(row.reviews), average: Number(row.average) } } : {}),
+      ...(row.media ? { photo: this.assetDto(row.media, undefined, row.id) } : {}),
+      ...(row.attachment_kind === 'recommended' ? { recommended: true, ...(row.paid_partnership ? { paid: true } : {}) } : {}),
+    }]));
+  }
+
+  /** How many providers added a service of their own to these posts, and who was first. Shown apart from what the author chose. */
+  private async othersWhoOffer(client: SqlClient, postIds: string[], viewerAccountId?: string) {
+    const { rows } = await client.query<{ post_id: string; offering_id: string; place_id: string; name: string; plan: string }>(
+      `SELECT * FROM (SELECT pa.post_id,pa.offering_id,p.place_id,a.display_name AS name,a.plan,row_number() OVER (PARTITION BY pa.post_id ORDER BY pa.created_at,pa.id) AS place
+       FROM post_attachments pa JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
+       JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts a ON a.id=pa.provider_account_id
+       WHERE pa.post_id=ANY($1::uuid[]) AND pa.status='active' AND o.status='active' AND a.deactivated_at IS NULL AND ${providerAddedSql('a')} AND matlao_service_shown(a.plan,o.id,o.account_id)
+       AND ($2::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM account_blocks vb WHERE (vb.blocker_account_id=$2 AND vb.blocked_account_id=a.id) OR (vb.blocker_account_id=a.id AND vb.blocked_account_id=$2)))
+       -- As many for one post as its own list shows.
+       ) found WHERE place<=100 ORDER BY post_id,place`, [postIds, viewerAccountId ?? null]);
+    const same = await sameServiceAreas(client, rows.filter((row) => OTHER_AREAS_ONLY.has(row.plan)).map((row) => ({ offeringId: row.offering_id, placeId: row.place_id })));
+    const found = new Map<string, { count: number; name: string }>();
+    for (const row of rows) {
+      if (OTHER_AREAS_ONLY.has(row.plan) && same.has(row.offering_id + ':' + row.place_id)) continue;
+      const so = found.get(row.post_id);
+      if (so) so.count += 1; else found.set(row.post_id, { count: 1, name: row.name });
+    }
+    return found;
   }
 
   private assetDto(asset: AssetRow & { width?: number | string | null; height?: number | string | null; source?: string | null; small_key?: string | null; small_width?: number | null; small_height?: number | null }, postId?: string, offeringId?: string, key: string | null = null) {
@@ -1130,7 +1212,7 @@ export class ContentService {
     const ids = rows.map((row) => row.id);
     // M-037: each photo or video keeps its own privacy setting.
     const media = await client.query<AssetRow & { offering_id: string; position: number }>(
-      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,om.offering_id,om.position
+      `SELECT m.id,m.kind,m.status,m.content_type,m.byte_length,m.duration_seconds,m.width,m.height,m.source,m.small_key,m.small_width,m.small_height,om.offering_id,om.position
        FROM offering_media om JOIN media_assets m ON m.id=om.asset_id
        WHERE om.offering_id=ANY($1::uuid[]) AND ${assetSeenSql('$2::uuid')} ORDER BY om.offering_id,om.position`, [ids, viewerAccountId ?? null],
     );
@@ -1138,6 +1220,11 @@ export class ContentService {
       `SELECT p.id,p.name,p.parent_name,p.region_name,p.country_code,oa.offering_id
        FROM offering_areas oa JOIN places p ON p.id=oa.place_id WHERE oa.offering_id=ANY($1::uuid[]) ORDER BY p.name`, [ids],
     );
+    const said = await client.query<{ offering_id: string; reviews: string; average: string }>(
+      `SELECT r.offering_id,count(*)::text AS reviews,round(avg(r.rating)::numeric,1)::text AS average FROM offering_reviews r JOIN accounts ra ON ra.id=r.reviewer_account_id
+       WHERE r.offering_id=ANY($1::uuid[]) AND r.status='visible' AND ra.deactivated_at IS NULL GROUP BY r.offering_id`, [ids],
+    );
+    const reviews = new Map(said.rows.map((row) => [row.offering_id, { count: Number(row.reviews), average: Number(row.average) }]));
     return rows.map((row) => ({
       id: row.id, accountId: row.account_id, kind: row.kind, name: row.name, description: row.description,
       status: row.status, version: row.version, createdAt: dateString(row.created_at),
@@ -1145,7 +1232,9 @@ export class ContentService {
       price: row.price_minor === null || row.price_minor === undefined ? null : { minor: Number(row.price_minor), currency: row.price_currency ?? 'GHS' },
       durationMinutes: row.duration_minutes === null || row.duration_minutes === undefined ? null : Number(row.duration_minutes),
       ...(row.home_visits ? { homeVisits: true } : {}),
-      owner: { id: row.account_id, displayName: row.display_name },
+      ...(row.kind === 'service' && row.recommendations_open ? { recommendable: true } : {}),
+      owner: offerOwner(row),
+      ...(reviews.has(row.id) ? { reviews: reviews.get(row.id) } : {}),
       place: placeDto({ ...row, id: row.place_id, name: row.place_name }),
       serviceAreas: areas.rows.filter((area) => area.offering_id === row.id).map(placeDto),
       media: media.rows.filter((asset) => asset.offering_id === row.id &&
@@ -1265,6 +1354,28 @@ export class ContentService {
     return settings;
   }
 
+  /** GET and PUT /api/me/recommendations: whether others may show this account's services in their posts (M-220). */
+  async recommendationSettings(accountId: string) {
+    const row = (await this.db.query<{ open: boolean }>('SELECT recommendations_open AS open FROM accounts WHERE id=$1', [accountId])).rows[0];
+    if (!row) throw new NotFoundException('Account not found.');
+    return { open: row.open };
+  }
+
+  async setRecommendationSettings(account: ActingAccount, value: unknown) {
+    if (await this.isManaged(this.db, account.accountId)) throw new ForbiddenException('Matlao-managed accounts do not offer services.');
+    const { open } = objectInput(value);
+    if (typeof open !== 'boolean') throw new ContentValidationError('Choose whether others can recommend your services.');
+    await this.db.transaction(async (client) => {
+      await client.query('UPDATE accounts SET recommendations_open=$2 WHERE id=$1', [account.accountId, open]);
+      // Recommendations that went public while it was off: now they show, so now their provider hears of them.
+      if (open) await tellRecommended(client, { providerId: account.accountId });
+      // The record shows who chose it, should what new accounts start with ever change (as M-148 needed).
+      await client.query(`INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,'recommendations.permission',$4,$5::jsonb)`,
+        [randomUUID(), account.identityId, account.accountId, account.accountId, JSON.stringify({ open })]);
+    });
+    return { open };
+  }
+
   /** Tells the other side of an enquiry (M-062). Members can switch enquiry notices off. */
   private async notifyEnquiry(client: SqlClient, to: string, eventKey: string, kind: 'enquiry' | 'enquiry_reply', from: string, action: string, message: string, postId: string | null) {
     if (to === from) return;
@@ -1274,15 +1385,36 @@ export class ContentService {
       [randomUUID(), to, eventKey, kind, `${name} ${action}`, excerpt, postId]);
   }
 
-  async listEnquiries(account: ActingAccount) {
+  /** `box` keeps only what came in or what this account sent: with more than 100, the page could not sort them out itself. */
+  async listEnquiries(account: ActingAccount, box?: unknown) {
+    if (box !== undefined && box !== 'received' && box !== 'sent') throw new ContentValidationError('Choose received or sent.');
+    const mine = box === 'received' ? 'e.recipient_account_id=$1' : box === 'sent' ? 'e.sender_account_id=$1' : '(e.sender_account_id=$1 OR e.recipient_account_id=$1)';
     const rows = await this.db.query<EnquiryRow>(
-      `${ENQUIRY_SELECT} WHERE e.sender_account_id=$1 OR e.recipient_account_id=$1 ORDER BY e.updated_at DESC,e.id DESC LIMIT 100`, [account.accountId],
+      `${ENQUIRY_SELECT} WHERE ${mine} ORDER BY e.updated_at DESC,e.id DESC LIMIT 100`, [account.accountId],
     );
     return { items: rows.rows.map((row) => this.enquiryDto(row)) };
   }
 
   async getEnquiry(account: ActingAccount, id: unknown) {
     return { enquiry: await this.readEnquiry(this.db, uuidInput(id, 'Enquiry'), account.accountId) };
+  }
+
+  /**
+   * The person has the conversation open, down to the message they name: their notices about it are read.
+   * One that arrives while the page still shows the older ones stays unread.
+   */
+  async readEnquiryMessages(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuidInput(idValue, 'Enquiry');
+    const messageId = uuidInput(objectInput(value).messageId, 'Message');
+    const last = await this.db.query(
+      `SELECT 1 FROM enquiries e JOIN enquiry_messages m ON m.enquiry_id=e.id
+       WHERE e.id=$1 AND m.id=$2 AND (e.sender_account_id=$3 OR e.recipient_account_id=$3)`, [id, messageId, account.accountId]);
+    if (!last.rows.length) throw new NotFoundException('Enquiry not found.');
+    await this.db.query(
+      `UPDATE notifications n SET read_at=now() FROM enquiries e JOIN enquiry_messages m ON m.enquiry_id=e.id
+       WHERE e.id=$1 AND n.account_id=$3 AND n.read_at IS NULL AND ${MESSAGE_NOTICE}
+         AND (m.created_at,m.id)<=(SELECT seen.created_at,seen.id FROM enquiry_messages seen WHERE seen.id=$2)`, [id, messageId, account.accountId]);
+    return { read: true };
   }
 
   async replyToEnquiry(account: ActingAccount, idValue: unknown, value: unknown) {
@@ -1313,8 +1445,12 @@ export class ContentService {
         'INSERT INTO enquiry_messages(id,enquiry_id,account_id,client_request_id,body) VALUES($1,$2,$3,$4,$5)',
         [messageId, id, account.accountId, clientRequestId, message],
       );
+      // Whoever answers has read what came before, so its notices are not new either.
+      await client.query(
+        `UPDATE notifications n SET read_at=now() FROM enquiries e JOIN enquiry_messages m ON m.enquiry_id=e.id
+         WHERE e.id=$1 AND n.account_id=$2 AND n.read_at IS NULL AND ${MESSAGE_NOTICE}`, [id, account.accountId]);
       const other = enquiry.sender_account_id === account.accountId ? enquiry.recipient_account_id : enquiry.sender_account_id;
-      await this.notifyEnquiry(client, other, `enquiry-message:${messageId}`, 'enquiry_reply', account.accountId, 'replied to your enquiry', message, null);
+      await this.notifyEnquiry(client, other, `enquiry-message:${messageId}:${id}`, 'enquiry_reply', account.accountId, 'replied to your enquiry', message, null);
       await client.query(
         `UPDATE enquiries SET status=CASE WHEN recipient_account_id=$2 THEN 'responded' ELSE status END,updated_at=now() WHERE id=$1`, [id, account.accountId],
       );
@@ -1360,7 +1496,7 @@ export class ContentService {
 
   private async readEnquiry(client: SqlClient, id: string, accountId: string) {
     const rows = await client.query<EnquiryRow>(
-      `${ENQUIRY_SELECT} WHERE e.id=$1 AND (e.sender_account_id=$2 OR e.recipient_account_id=$2)`, [id, accountId],
+      `${ENQUIRY_SELECT} WHERE e.id=$2 AND (e.sender_account_id=$1 OR e.recipient_account_id=$1)`, [accountId, id],
     );
     if (!rows.rows[0]) throw new NotFoundException('Enquiry not found.');
     const messages = await client.query<{ id: string; account_id: string; body: string; status: string; created_at: Date | string; reported: boolean }>(
@@ -1388,6 +1524,7 @@ export class ContentService {
   }
 
   async listRankedPosts(query: Record<string, unknown>, mode: FeedModeName, viewerAccountId?: string) {
+    if (query.placeId) query = { ...query, placeId: await this.placeNow(uuidInput(query.placeId, 'Locality')) };
     const requested = {
       mode,
       seed: parseFeedSeed(query.seed),
@@ -1529,9 +1666,9 @@ export class ContentService {
     const id = uuidInput(idValue, 'Account');
     const accounts = await this.db.query<{
       id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string; asks_open: boolean; organization_type?: string | null; organization_business_category?: string | null;
-      display_name_source?: string; display_name_changed_at?: Date | string | null;
+      display_name_source?: string; display_name_changed_at?: Date | string | null; portrait_open: boolean;
     }>(
-      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status, asks_open, organization_type, organization_business_category, display_name_source, display_name_changed_at FROM accounts WHERE id=$1', [id],
+      `SELECT id, display_name, kind, handle, bio, ${portraitSql('$2::uuid')} AS portrait_asset_id, ${portraitSql('NULL::uuid')} IS NOT NULL AS portrait_open, plan, managed, profile_status, asks_open, organization_type, organization_business_category, display_name_source, display_name_changed_at FROM accounts a WHERE id=$1`, [id, viewerAccountId ?? null],
     );
     const account = accounts.rows[0];
     if (!account) throw new NotFoundException('Account not found.');
@@ -1663,6 +1800,8 @@ export class ContentService {
             && new Date(account.display_name_changed_at).getTime() + DISPLAY_NAME_DAYS * 86_400_000 > Date.now()
             ? { nameChangeAvailableAt: new Date(new Date(account.display_name_changed_at).getTime() + DISPLAY_NAME_DAYS * 86_400_000).toISOString() } : {}),
           portraitAssetId: account.portrait_asset_id,
+          // The photo's own privacy keeps it from other people: they see initials (staff testing, 31 Dec 2026).
+          ...(account.portrait_asset_id && !account.portrait_open ? { portraitHidden: true } : {}),
           bioLimit,
           linksAllowed: linksAllowed(account.plan),
           bioHidden: storedBio.length > 0 && publicBiography(storedBio, account.plan, bioLimit).length === 0,
@@ -1712,12 +1851,17 @@ export class ContentService {
       }
       if ('portraitAssetId' in patch) {
         if (!patch.portraitAssetId) portrait = null;
-        else {
-          const asset = await client.query(
-            "SELECT id FROM media_assets WHERE id=$1 AND account_id=$2 AND kind='image' AND status='ready'",
+        // The picture they already have can always be saved again: a new name must not wait for it.
+        else if (patch.portraitAssetId !== portrait || patch.makePortraitPublic) {
+          const asset = await client.query<{ open: boolean }>(
+            `SELECT ${assetSeenSql('NULL::uuid')} IS TRUE AS open FROM media_assets m WHERE id=$1 AND account_id=$2 AND kind='image' AND status='ready'`,
             [patch.portraitAssetId, account.accountId],
           );
           if (!asset.rows.length) throw new ContentValidationError('Choose a ready photo from your own library.');
+          if (!asset.rows[0].open) {
+            if (!patch.makePortraitPublic) throw new ContentValidationError('Your profile picture is seen by everyone, and this photo is not public. Make it public, or choose another.', 'portrait_not_public');
+            await setMediaVisibility(client, account.accountId, patch.portraitAssetId, 'public');
+          }
           portrait = patch.portraitAssetId;
         }
       }
@@ -1883,6 +2027,34 @@ export class ContentService {
          UNION SELECT place_id FROM offering_areas WHERE offering_id = ANY($3::uuid[]))) AS some`, [country, postIds, serviceIds])).rows[0].some;
   }
 
+  /** The place that a joined place became, or the same id (M-223). */
+  private async placeNow(id: string, client: Pick<SqlClient, 'query'> = this.db) {
+    return (await client.query<{ id: string }>("SELECT replaced_by_id AS id FROM places WHERE id=$1 AND status='merged' AND replaced_by_id IS NOT NULL", [id])).rows[0]?.id ?? id;
+  }
+
+  /**
+   * The places a location filter means: those called so and those that lie in it. A name that no approved
+   * place carries first may be another spelling of one, or of a place that was joined to it: then it means
+   * that place, under its own name, and what lies in it (M-223).
+   */
+  private async areaNamed(area: string): Promise<{ name: string; ids: string[] }> {
+    if (!area) return { name: '', ids: [] };
+    const found = (await this.db.query<{ id: string; replaced_by_id: string | null; own: boolean }>(
+      `SELECT id,replaced_by_id,(status='approved' AND lower(name)=lower($1)) AS own FROM places
+       WHERE lower(name)=lower($1) OR (lower(coalesce(parent_name,''))=lower($1) AND status<>'merged')`, [area])).rows;
+    const ids = found.map((row) => row.replaced_by_id ?? row.id);
+    if (found.some((row) => row.own)) return { name: area, ids };
+    const now = (await this.db.query<{ id: string; name: string; country_code: string }>(
+      `SELECT id,name,country_code FROM places WHERE status='approved'
+         AND (id=ANY($1::uuid[]) OR string_to_array(btrim(name_keys,'|'),'|') && ARRAY[$2::text]) ORDER BY id LIMIT 50`,
+      [found.flatMap((row) => row.replaced_by_id ?? []), placeKey(area)])).rows;
+    if (!now.length) return { name: area, ids };
+    const inside = (await this.db.query<{ id: string }>(
+      `SELECT p.id FROM places p WHERE p.status<>'merged' AND p.parent_name IS NOT NULL AND (lower(p.parent_name),p.country_code::text) IN (
+         SELECT lower(n.name),n.country FROM unnest($1::text[],$2::text[]) AS n(name,country))`, [now.map((row) => row.name), now.map((row) => row.country_code)])).rows;
+    return { name: now.every((row) => row.name === now[0].name) ? now[0].name : area, ids: [...new Set([...ids, ...now.map((row) => row.id), ...inside.map((row) => row.id)])] };
+  }
+
   /** The country of these places. Of namesakes in several countries, the visitor's own, then Ghana, or none. */
   private async countryOf(placeIds: string[], home: string | null) {
     const codes = (await this.db.query<{ country_code: string }>('SELECT DISTINCT country_code FROM places WHERE id = ANY($1::uuid[])', [placeIds])).rows.map((row) => row.country_code.trim());
@@ -1899,7 +2071,7 @@ export class ContentService {
     const q = read.q;
     const chosen = parseOfferTerms(query);
     const terms: OfferTerms = { maxPriceMinor: chosen.maxPriceMinor ?? read.maxPriceMinor, homeVisits: chosen.homeVisits || read.homeVisits };
-    const area = textInput(query.area, 'Location', 160, false).trim();
+    const { name: area, ids: areaIds } = await this.areaNamed(textInput(query.area, 'Location', 160, false).trim());
     const domain = query.domain === undefined || query.domain === '' ? 'hair' : parseFeedDomain(query.domain);
     const style = parseFeedStyle(query.style);
     const cursor = parseCursor(query.cursor);
@@ -1918,15 +2090,14 @@ export class ContentService {
     const tsQuery = queries.length ? queries.join(' & ') : null;
     // A plain word that is exactly someone's handle finds them too.
     const exactHandle = handle ?? (/^[a-z0-9_]+$/i.test(q) ? q.toLowerCase() : null);
-    const names = tsQuery || handle || area ? (await this.db.query<{ collections: string[]; places: string[]; accounts: string[]; area_places: string[] }>(
+    const names = { area_places: areaIds, ...(tsQuery || handle ? (await this.db.query<{ collections: string[]; places: string[]; accounts: string[] }>(
       `SELECT ARRAY(SELECT id FROM collections WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, name) @@ to_tsquery('simple', $1) LIMIT ${SEARCH_NAME_MATCHES}) AS collections,
               ARRAY(SELECT id FROM places WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, name || ' ' || coalesce(parent_name, '')) @@ to_tsquery('simple', $1) LIMIT ${SEARCH_NAME_MATCHES}) AS places,
               ARRAY((SELECT id FROM accounts WHERE $1::text IS NOT NULL AND to_tsvector('simple'::regconfig, display_name) @@ to_tsquery('simple', $1) LIMIT ${SEARCH_NAME_MATCHES})
-                    UNION SELECT id FROM accounts WHERE $3::text IS NOT NULL AND lower(handle) = $3 AND coalesce(profile_status,'visible')<>'hidden'
-                    UNION (SELECT id FROM accounts WHERE $4::text IS NOT NULL AND lower(handle) LIKE $4 AND coalesce(profile_status,'visible')<>'hidden' ORDER BY lower(handle) LIMIT ${SEARCH_NAME_MATCHES})) AS accounts,
-              ARRAY(SELECT id FROM places WHERE $2::text IS NOT NULL AND (lower(name)=lower($2) OR lower(coalesce(parent_name,''))=lower($2))) AS area_places`,
-      [tsQuery, area || null, exactHandle, handle ? handle.replace(/[\\%_]/g, '\\$&') + '%' : null],
-    )).rows[0] : { collections: [], places: [], accounts: [], area_places: [] };
+                    UNION SELECT id FROM accounts WHERE $2::text IS NOT NULL AND lower(handle) = $2 AND coalesce(profile_status,'visible')<>'hidden'
+                    UNION (SELECT id FROM accounts WHERE $3::text IS NOT NULL AND lower(handle) LIKE $3 AND coalesce(profile_status,'visible')<>'hidden' ORDER BY lower(handle) LIMIT ${SEARCH_NAME_MATCHES})) AS accounts`,
+      [tsQuery, exactHandle, handle ? handle.replace(/[\\%_]/g, '\\$&') + '%' : null],
+    )).rows[0] : { collections: [], places: [], accounts: [] }) };
     // A word that, as typed, is a whole word of a place's name means that place ("osu" is not Osun
     // State); only otherwise its start.
     const named = queries.length ? (await this.db.query<{ query: string; collections: string[]; places: string[]; exact_places: string[]; accounts: string[] }>(
@@ -2051,6 +2222,16 @@ export class ContentService {
        ORDER BY coalesce(lower(a.handle) = $4 AND coalesce(a.profile_status,'visible')<>'hidden', false) DESC, (a.id = ANY($5::uuid[])) DESC, lower(a.display_name), a.id LIMIT 20`,
       [[...new Set([...names.accounts, ...makers])], viewerAccountId ?? null, domain, exactHandle, names.accounts],
     ) : { rows: [] as { id: string; display_name: string; handle: string | null }[] };
+    // M-223: the words are somebody's name: "Benjamin", "Nasira Hair", a handle. Words for a look, a trade or a
+    // place that is surely meant name nobody by themselves ("Ashale", "braids in osu"), also not as a handle without its @.
+    const placeWords = new Set(meant?.sure ? meant.words : []);
+    const nameWord = words.some((word, index) => !isLookWord(word) && !isTradeWord(word.typed) && !isWorkWord(word.typed) && !placeWords.has(index));
+    const byName = new Set(names.accounts);
+    const wholeName = (person: { display_name: string }) => words.length > 1 && placeKey(person.display_name) === placeKey(q);
+    const called = people.rows.filter((person) => byName.has(person.id) && (handle !== null || nameWord || wholeName(person)));
+    const peopleFirst = called.length > 0;
+    // Who made what was found belongs below the work, not among the people of that name.
+    if (peopleFirst) people.rows = called;
     // Places named among the newest matching posts (M-116: not every match, which read every post).
     const placePosts = check || cursor || (secondTry && !ids.length) ? [] : both ? newestMatches : await this.searchPostIds({ ...match, areaPlaces: null }, null, SEARCH_PLACE_POSTS, limit + 1);
     const places = !placePosts.length ? { rows: [] as { id: string; name: string; parent_name: string | null; country_code: string }[] } : await this.db.query<{ id: string; name: string; parent_name: string | null; country_code: string }>(
@@ -2073,6 +2254,7 @@ export class ContentService {
       // M-132: paid results sit among the organic ones, never first; the page places them.
       sponsoredEvery: sponsored.length ? (await loadAdsSettings(this.db)).settings.listEvery : undefined,
       people: people.rows.map((person) => ({ id: person.id, displayName: person.display_name, ...(person.handle ? { handle: person.handle } : {}) })),
+      peopleFirst,
       places: places.rows.map((place) => ({ id: place.id, name: place.name, parentName: place.parent_name, countryCode: place.country_code.trim() })),
       // Every style in the list filters; any other word finds nothing and says so.
       styleAvailable: !style || (STYLE_CATEGORIES as readonly string[]).includes(style),
@@ -2241,6 +2423,25 @@ export class ContentService {
     return otherSearches(q, unmatched, unmatched.size ? await this.spellingLists() : [], said, places);
   }
 
+  /**
+   * Services to recommend in a post, for the box where a member looks for one (M-220): every word is in
+   * the service's name or its owner's name or handle. The same people and services as in search.
+   */
+  async servicesToRecommend(account: ActingAccount, value: unknown) {
+    const typed = textInput(value ?? '', 'Search', 80, false).toLowerCase();
+    const words = typed.replace(/^@/u, '').split(/\s+/u).filter(Boolean).slice(0, 6);
+    if (typed.length < 2) return { items: [] };
+    const rows = await this.db.query<{ id: string }>(
+      `SELECT o.id FROM content_offerings o JOIN accounts a ON a.id=o.account_id
+       WHERE o.kind='service' AND o.status='active' AND o.flagged_at IS NULL AND o.account_id<>$1 AND a.recommendations_open
+         AND NOT EXISTS (SELECT 1 FROM unnest($2::text[]) AS w(word) WHERE strpos(lower(o.name || ' ' || a.display_name || ' ' || coalesce(a.handle,'')), w.word)=0)
+         AND a.deactivated_at IS NULL AND coalesce(a.profile_status,'visible')<>'hidden' AND matlao_service_shown(a.plan,o.id,o.account_id)
+         AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=$1 AND b.blocked_account_id=o.account_id) OR (b.blocker_account_id=o.account_id AND b.blocked_account_id=$1))
+       ORDER BY (strpos(lower(a.display_name),$3)=1 OR strpos(lower(o.name),$3)=1) DESC,o.created_at DESC,o.id DESC LIMIT 10`, [account.accountId, words, typed]);
+    const found = await this.searchServices(rows.rows.map((row) => row.id), account.accountId);
+    return { items: rows.rows.flatMap((row) => found.find((service) => service.id === row.id) ?? []) };
+  }
+
   private async searchServices(ids: string[], viewerAccountId?: string) {
     if (!ids.length) return [];
     const rows = await this.db.query<OfferingRow>(`${OFFER_SELECT} WHERE o.id = ANY($1::uuid[]) ORDER BY o.created_at DESC, o.id DESC`, [ids]);
@@ -2331,8 +2532,7 @@ export class ContentService {
     const style = typeof query.style === 'string' && query.style ? query.style : null;
     if (style && !(STYLE_CATEGORIES as readonly string[]).includes(style)) throw new ContentValidationError('Choose a style category from the list.');
     const area = textInput(query.area, 'Location', 160, false).trim();
-    const areaPlaces = area ? (await this.db.query<{ ids: string[] }>(
-      `SELECT ARRAY(SELECT id FROM places WHERE lower(name)=lower($1) OR lower(coalesce(parent_name,''))=lower($1)) AS ids`, [area])).rows[0].ids : null;
+    const areaPlaces = area ? (await this.areaNamed(area)).ids : null;
     const filtered = Boolean(q || kind || style || area);
     const pick = { name: q ? `%${escaped}%` : null, kind, style, areaPlaces };
     const found = await this.peopleByNewestPost(pick, viewerAccountId, offset);
@@ -2402,7 +2602,7 @@ export class ContentService {
   /** What a list shows about these people, in the order given. */
   private peopleDetails(ids: string[], viewerAccountId?: string) {
     return this.db.query<{ id: string; display_name: string; published_count: string; kind: string; managed: boolean; followed: boolean; collections: string[] | null; portrait_asset_id: string | null; profile_status: string | null; follower_count: string }>(
-      `SELECT a.id, a.display_name, a.kind, coalesce(a.managed, false) AS managed, a.portrait_asset_id, a.profile_status,
+      `SELECT a.id, a.display_name, a.kind, coalesce(a.managed, false) AS managed, ${portraitSql('$2::uuid')} AS portrait_asset_id, a.profile_status,
          (SELECT count(*) FROM posts p WHERE p.account_id=a.id AND p.status='published' AND p.visibility='public')::text AS published_count,
          (SELECT count(*) FROM account_follows ff WHERE ff.followee_account_id=a.id)::text AS follower_count,
          ($2::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM account_follows f WHERE f.follower_account_id=$2 AND f.followee_account_id=a.id)) AS followed,
@@ -2570,6 +2770,7 @@ export class ContentService {
       sender: { id: row.sender_account_id, displayName: row.sender_name },
       recipient: { id: row.recipient_account_id, displayName: row.recipient_name },
       offering: row.offering_snapshot, createdAt: dateString(row.created_at), updatedAt: dateString(row.updated_at),
+      ...(row.unread ? { unread: true } : {}),
     };
   }
 
@@ -2591,13 +2792,8 @@ export class ContentService {
        AND o.account_id=pa.provider_account_id
        AND (o.kind='product' OR matlao_service_shown(provider.plan,o.id,o.account_id))
        AND ((pa.kind='own' AND pa.provider_account_id=p.account_id)
-         OR (pa.kind='third_party_service' AND o.kind='service' AND pa.provider_account_id<>p.account_id
-          AND pa.reviewed_at IS NOT NULL AND pa.reviewed_by IS NOT NULL
-          AND provider.plan IN ('Plus','Pro','Max','Ultra')
-          AND NOT(creator.plan IN ('Pro','Max','Ultra') AND p.allow_service_attachments=false)
-          AND NOT EXISTS(SELECT 1 FROM account_blocks b WHERE
-            (b.blocker_account_id=p.account_id AND b.blocked_account_id=pa.provider_account_id)
-            OR (b.blocker_account_id=pa.provider_account_id AND b.blocked_account_id=p.account_id))))
+         OR (pa.kind='recommended' AND ${authorChoiceSql('p.account_id', 'provider')})
+         OR ${providerAddedSql('provider')})
        FOR SHARE OF p,pa,o`, [postId, offeringId],
     );
     const placement = found.rows[0];
@@ -2649,7 +2845,8 @@ export class ContentService {
         const collection = await client.query('SELECT id FROM collections WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL', [input.collectionId, account.accountId]);
         if (!collection.rows[0]) throw new ContentValidationError('Choose a collection owned by your current account.');
       }
-      if (input.placeId) await this.requireUsablePostPlace(client, account.accountId, input.placeId);
+      const placeId = input.placeId && await this.placeNow(input.placeId, client);
+      if (placeId) await this.requireUsablePostPlace(client, account.accountId, placeId);
       const current = await client.query<DraftRow>(draftSelectSql + ' FOR UPDATE', [account.accountId]);
       if (!current.rows[0]) {
         if (input.expectedGeneration !== null || input.expectedVersion !== 0) throw new DraftConflictError(null);
@@ -2657,7 +2854,7 @@ export class ContentService {
           `INSERT INTO post_drafts(account_id,generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,details)
            VALUES($1,$2,1,$3,$4,$5::uuid[],$6,$7,$8,$9,$10::jsonb)
            RETURNING generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,details,updated_at`,
-          [account.accountId, randomUUID(), input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, input.placeId, JSON.stringify(input.details)],
+          [account.accountId, randomUUID(), input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, placeId, JSON.stringify(input.details)],
         );
         return { draft: await this.presentDraft(client, account.accountId, inserted.rows[0]!) };
       }
@@ -2669,7 +2866,7 @@ export class ContentService {
         `UPDATE post_drafts SET version=version+1,caption=$2,private_context=$3,media_ids=$4::uuid[],narration_asset_id=$5,narration_visibility=$6,collection_id=$7,place_id=$8,details=$11::jsonb,updated_at=now()
          WHERE account_id=$1 AND generation=$9 AND version=$10
          RETURNING generation,version,caption,private_context,media_ids,narration_asset_id,narration_visibility,collection_id,place_id,details,updated_at`,
-        [account.accountId, input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, input.placeId, input.expectedGeneration, input.expectedVersion, JSON.stringify(input.details)],
+        [account.accountId, input.caption, input.privateContext, input.mediaIds, input.narrationId, input.narrationVisibility, input.collectionId, placeId, input.expectedGeneration, input.expectedVersion, JSON.stringify(input.details)],
       );
       if (!updated.rows[0]) throw new DraftConflictError(null);
       return { draft: await this.presentDraft(client, account.accountId, updated.rows[0]!) };
@@ -2741,6 +2938,7 @@ function draftDetailsView(value: unknown, mediaIds: string[]) {
     title: text(details.title), styleCategory: text(details.styleCategory), transcript: text(details.transcript),
     stylingCredit: credit?.kind === 'self' ? { kind: 'self' } : credit?.kind === 'other' ? { kind: 'other', name: text(credit.name) } : null,
     mediaDescriptions: Object.fromEntries(Object.entries(descriptions).filter(([id, item]) => mediaIds.includes(id) && typeof item === 'string')),
+    ...(details.attach && typeof details.attach === 'object' ? { attach: details.attach } : {}),
   };
 }
 

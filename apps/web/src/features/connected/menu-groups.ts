@@ -44,6 +44,9 @@ function everyGroup(viewer: MenuViewer): MenuGroup[] {
   ];
 }
 
+/** Not a page: InstallMenuItem draws it in both menus, and only until Matlao is installed. */
+export const INSTALL_ENTRY = { label: "Install Matlao", icon: "plus" } as const;
+
 /** The phone's More sheet leaves out what its bottom bar already shows. */
 export function sheetGroups(viewer: MenuViewer, barPaths: readonly string[], shop: boolean): MenuGroup[] {
   return menuGroups(viewer, shop).map(group => ({ ...group, links: group.links.filter(link => !barPaths.includes(link.href)) })).filter(group => group.links.length > 0);

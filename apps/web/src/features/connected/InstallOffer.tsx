@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Icon from "@/components/Icon";
 import { useDataSaver } from "./data-saver";
 import { actionLabel, chromeIntentUrl, DEFAULT_SETTINGS, hideLabel, hideUntil, installRoute, installSteps, isComputer, isInstalled, offerText, ONCE_A_DAY, readSettings, showsOffer, storageKeys, storedTime, type InstallEvent, type InstallMoment, type InstallPlace, type InstallRoute, type InstallSettings } from "./install-rules";
+import { INSTALL_ENTRY } from "./menu-groups";
 import { qrMatrix, qrPath } from "./qr";
 import "./install.css";
 
@@ -185,6 +186,28 @@ function InstallGuide({ route, computer, phoneCode }: { route: InstallRoute; com
   </dialog>;
 }
 
+/**
+ * Tells the style sheet how high the bar and the phone's bottom menu really are, with large text or
+ * a second line too, so that the page can end above them (install.css).
+ */
+function useBarSpace(visible: boolean) {
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!visible || !bar.current) return;
+    const element = bar.current, menu = document.querySelector<HTMLElement>(".mn-mobile-nav"), root = document.documentElement.style;
+    const measure = () => {
+      root.setProperty("--install-bar", element.offsetHeight + "px");
+      root.setProperty("--bottom-nav", (menu?.offsetHeight ?? 0) + "px");
+    };
+    measure();
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    watch?.observe(element);
+    if (menu) watch?.observe(menu);
+    return () => { watch?.disconnect(); root.removeProperty("--install-bar"); root.removeProperty("--bottom-nav"); };
+  }, [visible]);
+  return bar;
+}
+
 /** The dismissible bar and its step guide. Rendered once, in the shell. */
 export default function InstallOffer() {
   useAppWorker();
@@ -202,9 +225,10 @@ export default function InstallOffer() {
   const visible = switches.bar && !install.installed && showsOffer({ ...state, lookedAround: install.lookedAround || moment !== null, pathname });
   const place: InstallPlace = moment ? "moment" : "bar";
   useEffect(() => { if (visible) count("shown", place); }, [visible, place]);
+  const bar = useBarSpace(visible);
   if (install.installed) return null;
   return <>
-    {visible && <aside className="mn-install" aria-label="Install Matlao">
+    {visible && <aside ref={bar} className="mn-install" aria-label="Install Matlao">
       <Icon name="plus" size={18} />
       <span className="mn-install-text">{offerText(install.route, moment, dataSaver)}</span>
       <button type="button" className="mn-install-go" onClick={() => startInstall(install.route, place)}>{actionLabel(install.route)}</button>
@@ -215,12 +239,12 @@ export default function InstallOffer() {
   </>;
 }
 
-/** Account menu entry: always offered until Matlao is installed, whatever the hide says (admins can turn it off). */
-export function InstallMenuItem() {
+/** Entry of the account menu and the phone's More sheet: always offered until Matlao is installed, whatever the hide says (admins can turn it off). */
+export function InstallMenuItem({ hint = true, onPress }: { hint?: boolean; onPress?(): void }) {
   const install = useInstall();
   if (install.installed || !install.settings.menu) return null;
   return <>
-    <button type="button" onClick={() => startInstall(install.route, "menu")}><Icon name="plus" size={19} />Install Matlao</button>
-    <small className="mn-switch-hint">Open Matlao from your home screen, dock or taskbar, like any app.</small>
+    <button type="button" onClick={() => { onPress?.(); startInstall(install.route, "menu"); }}><Icon name={INSTALL_ENTRY.icon} size={19} />{INSTALL_ENTRY.label}</button>
+    {hint && <small className="mn-switch-hint">Open Matlao from your home screen, dock or taskbar, like any app.</small>}
   </>;
 }

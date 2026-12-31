@@ -10,7 +10,7 @@ import { DailySalt } from '../commerce/commerce-events.js';
 // explains each one. Browsers may report only the views; everything else is recorded by
 // the server where the action happens. Money never comes from here.
 
-export const BROWSER_EVENTS = ['post_viewed', 'profile_viewed', 'profile_shared'] as const;
+export const BROWSER_EVENTS = ['post_viewed', 'profile_viewed', 'profile_shared', 'offer_opened'] as const;
 export const SERVER_EVENTS = ['search_performed'] as const;
 export type BrowserEvent = typeof BROWSER_EVENTS[number];
 export type EventName = BrowserEvent | typeof SERVER_EVENTS[number];
@@ -32,7 +32,7 @@ export function parseBrowserEvent(value: unknown): BrowserInput {
   const { name, subject, surface } = value as Record<string, unknown>;
   if (!(BROWSER_EVENTS as readonly string[]).includes(name as string)) throw new BadRequestException('Unknown event.');
   if (typeof subject !== 'string' || !UUID.test(subject)) throw new BadRequestException('Unknown subject.');
-  const where = surface === undefined ? (name === 'post_viewed' ? 'post' : 'profile') : surface;
+  const where = surface === undefined ? (name === 'post_viewed' || name === 'offer_opened' ? 'post' : 'profile') : surface;
   if (!(SURFACES as readonly string[]).includes(where as string)) throw new BadRequestException('Unknown surface.');
   return { name: name as BrowserEvent, subject: subject.toLowerCase(), surface: where as Surface };
 }
@@ -66,7 +66,7 @@ export class AnalyticsEvents {
   async recordView(input: BrowserInput, visitor: Visitor, client: Pick<SqlClient, 'query'> = this.db): Promise<boolean> {
     if (!visitor.accountId && !visitor.visitorHash) return false;
     try {
-      const owner = input.name === 'post_viewed'
+      const owner = input.name === 'post_viewed' || input.name === 'offer_opened'
         ? (await client.query<{ owner: string }>("SELECT account_id AS owner FROM posts WHERE id=$1 AND status='published' AND visibility='public'", [input.subject])).rows[0]?.owner
         : (await client.query<{ owner: string }>("SELECT id AS owner FROM accounts WHERE id=$1 AND profile_status='visible'", [input.subject])).rows[0]?.owner;
       if (!owner || (owner === visitor.accountId && input.name !== 'profile_shared')) return false;

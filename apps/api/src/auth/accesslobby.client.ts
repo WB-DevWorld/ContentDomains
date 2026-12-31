@@ -126,7 +126,7 @@ export class AccessLobbyClient {
     return this.cached.document;
   }
 
-  async authorizationUrl(state: string, nonce: string, verifier: string, signup: boolean, reauth = false, askPassword = false, silent = false): Promise<string> {
+  async authorizationUrl(state: string, nonce: string, verifier: string, signup: boolean, reauth = false, askPassword = false, silent = false, twoStep = false): Promise<string> {
     const discovery = await this.discovery(true);
     const url = new URL(discovery.authorization_endpoint);
     url.searchParams.set('client_id', this.config.clientId);
@@ -144,6 +144,8 @@ export class AccessLobbyClient {
     else if (askPassword) url.searchParams.set('prompt', 'login');
     // A quiet return after a session ran out: AccessLobby must not show any page (M-051).
     else if (silent) url.searchParams.set('prompt', 'none');
+    // Opens the set-up of a code app, then comes back with kc_action_status (AccessLobby, 31 December 2026).
+    if (twoStep) url.searchParams.set('kc_action', 'CONFIGURE_TOTP');
     return url.toString();
   }
 
@@ -248,7 +250,8 @@ export class AccessLobbyClient {
         (id.email_verified !== undefined && typeof id.email_verified !== 'boolean') ||
         (id.auth_time !== undefined && (!integer(id.auth_time) || id.auth_time > id.iat)) ||
         (binding && (id.sub !== binding.subject || id.sid !== binding.sid || id.iat < binding.issuedAt ||
-          (id.auth_time !== undefined && id.auth_time !== binding.authTime)))) {
+          // A password entered for another app of the same sign-in moves this time forward, never back. The session keeps its own.
+          (id.auth_time !== undefined && (binding.authTime === undefined || id.auth_time < binding.authTime))))) {
       throw new ProviderRejected('Identity claims do not meet the client contract');
     }
     // Everyone sees this name, so an email address is never one. AccessLobby's usernames become

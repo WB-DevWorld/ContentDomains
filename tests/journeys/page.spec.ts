@@ -24,8 +24,10 @@ test('a maker copies the link to their page, and a client books a free time from
   await expect(main.getByText(/^Next free time/).first()).toBeVisible();
   await expectPhoto(main.getByRole('img', { name: 'Knotless braids from the back' }).first());
   await expect(main.getByText('GH₵400', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'See prices and book' }).click();
+  await page.getByRole('link', { name: 'Services and prices' }).click();
+  await expect(main.getByRole('heading', { name: 'Services and prices' })).toBeInViewport();
   const times = main.getByRole('group', { name: 'Next free times for ' + maker.service });
+  await expect(times.getByRole('link')).toHaveCount(3);
   const booking = await times.getByRole('link').first().getAttribute('href');
 
   // Signed in, the chosen time is already filled in, and the booking counts as the maker's own client.
@@ -45,4 +47,45 @@ test('a maker copies the link to their page, and a client books a free time from
   await expect(times.getByRole('link').first()).toBeVisible();
   expect(await times.getByRole('link').first().getAttribute('href')).not.toBe(booking);
   await expect.poll(async () => (await db.query("SELECT 1 FROM analytics_events WHERE name='profile_shared' AND account_id=$1", [maker.accountId])).rows.length).toBe(1);
+});
+
+// Found in staff testing: a very long description filled the profile.
+test('a long description stays short until it is opened, and the keyboard keeps its place', async ({ open, maker }) => {
+  await db.query('UPDATE content_offerings SET description=$2 WHERE id=$1', [maker.serviceId, 'Braids of every kind.\n\n' + 'Small, neat and light. '.repeat(500) + 'The very end.']);
+  const page = await open(unique('Abena Client'), '/profile/?id=' + maker.accountId);
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const words = page.getByText('Braids of every kind.');
+    const more = page.getByRole('button', { name: /^Read more about/ });
+    await more.focus();
+    expect((await words.boundingBox())!.height).toBeLessThan(140);
+    await page.keyboard.press('Enter');
+    const less = page.getByRole('button', { name: /^Show less about/ });
+    await expect(less).toBeFocused();
+    await expect(less).toHaveAttribute('aria-expanded', 'true');
+    expect((await words.boundingBox())!.height).toBeGreaterThan(1000);
+    await page.keyboard.press('Enter');
+    await expect(more).toBeFocused();
+    await expect(more).toBeInViewport();
+  }
+});
+
+// Found in staff testing: the menu stayed open.
+test('the profile menu closes on a press beside it, on Escape and when the keyboard moves on', async ({ open, maker }) => {
+  const page = await open(unique('Abena Client'), '/profile/?id=' + maker.accountId);
+  const button = page.getByRole('button', { name: 'More for ' + maker.name });
+  const menu = page.getByRole('group', { name: 'Actions for ' + maker.name });
+  await button.click();
+  await expect(menu).toBeVisible();
+  await page.getByRole('heading', { name: maker.name, level: 1 }).click();
+  await expect(menu).toBeHidden();
+  await button.click();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(button).toBeFocused();
+  await button.press('Enter');
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Shift+Tab');
+  await expect(menu).toBeHidden();
+  await expect(button).not.toBeFocused();
 });

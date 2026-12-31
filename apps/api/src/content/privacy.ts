@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { SqlClient } from '../database.js';
+import { refuseWhileHeld } from './deactivation.js';
 
 /**
  * Privacy settings for collections, posts and library files (M-037, M-047).
@@ -138,6 +139,29 @@ export function postSeenSql(viewer: string, key: string | null = null) {
 export function assetSeenSql(viewer: string) {
   return `(m.visibility='public' OR m.privacy_from='post' OR m.account_id=${viewer}
     OR (m.visibility='person' AND EXISTS(SELECT 1 FROM media_shares ms WHERE ms.asset_id=m.id AND ms.account_id=${viewer})))`;
+}
+
+/**
+ * SQL for the profile picture of account `a` as this viewer may see it, or null. A photo's own privacy
+ * decides who can open it, so nobody is sent the address of a picture they would be refused.
+ */
+export function portraitSql(viewer: string) {
+  return `(SELECT m.id FROM media_assets m WHERE m.id=a.portrait_asset_id AND m.account_id=a.id AND m.status='ready' AND ${assetSeenSql(viewer)})`;
+}
+
+/** Gives a library file its own privacy setting. Everything that changes one goes through here. */
+export async function setMediaVisibility(client: SqlClient, ownerId: string, id: string, visibility: Visibility, options: { people?: string[] | null; newLink?: boolean } = {}) {
+  if (visibility !== 'private') await refuseWhileHeld(client, ownerId);
+  await requirePlanFor(client, ownerId, visibility);
+  const current = (await client.query<{ link_token: string | null }>("SELECT link_token FROM media_assets WHERE id=$1 AND account_id=$2 AND status<>'deleted' FOR UPDATE", [id, ownerId])).rows[0];
+  if (!current) throw new NotFoundException();
+  const people = visibility === 'person' ? options.people ?? (await client.query<{ account_id: string }>('SELECT account_id FROM media_shares WHERE asset_id=$1', [id])).rows.map(row => row.account_id) : [];
+  if (visibility === 'person') await checkSharedPeople(client, ownerId, people);
+  const token = visibility === 'link' ? (current.link_token && !options.newLink ? current.link_token : newLinkToken()) : null;
+  await client.query("UPDATE media_assets SET visibility=$3,shared_with_account_id=NULL,link_token=$4,privacy_from='own',updated_at=now() WHERE id=$1 AND account_id=$2", [id, ownerId, visibility, token]);
+  await replaceShares(client, 'media', id, people, ownerId);
+  const named = await sharedPeople(client, 'media', [id]);
+  return privacyView({ visibility, link_token: token }, named.get(id));
 }
 
 export function collectionSeenSql(viewer: string, key: string) {

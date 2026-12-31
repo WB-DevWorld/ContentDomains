@@ -73,8 +73,11 @@ test('a view counts once in 30 minutes, never for the owner or a post that is no
   assert.equal(await events.recordView({ name: 'profile_viewed', subject: ama.accountId, surface: 'profile' }, maker), false);
   assert.equal(await events.recordView({ name: 'profile_shared', subject: ama.accountId, surface: 'profile' }, maker), true);
   assert.equal(await events.recordView({ name: 'profile_shared', subject: ama.accountId, surface: 'profile' }, maker), false);
+  // Opening the service of a post (M-220) is about the post, and never counts for its owner.
+  assert.equal(await events.recordView({ name: 'offer_opened', subject: postId, surface: 'feed' }, guest), true);
+  assert.equal(await events.recordView({ name: 'offer_opened', subject: postId, surface: 'feed' }, maker), false);
   const rows = (await sql.query('SELECT name,owner_account_id FROM analytics_events ORDER BY created_at')).rows as any[];
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 5);
   assert.ok(rows.every((row) => row.owner_account_id === ama.accountId));
 });
 

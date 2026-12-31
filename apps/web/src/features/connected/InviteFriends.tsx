@@ -2,8 +2,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
-import { api } from "./api";
+import { api, ApiError, errorText } from "./api";
 import { useSession } from "./session";
+import { Loading, Problem } from "./Shell";
 import { InviteContacts, WhatsAppInviteForm, type Contact, keepsContacts, type InviteDraft } from "./InviteWhatsApp";
 import { CODES_SHOWN, freeCodes, hideNudge, unusedCodeText, invitePanelText, orderedCodes, type InvitePeriod, inviteMessage, joinLink, nudgeHidden, postInviteMessage, setReferralKey, whatsAppUrl, withReferral } from "./referral";
 
@@ -18,13 +19,14 @@ export type Invites = { inviteOnly: boolean; codes: { code: string; status: "ava
 const dayMonth = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", timeZone: "UTC" });
 
 // One shared copy per signed-in account, so the header, menu and cards make a single request.
-const store: { scope: string; data: Invites | null; loading: boolean; listeners: Set<() => void> } = { scope: "", data: null, loading: false, listeners: new Set() };
+const store: { scope: string; data: Invites | null; loading: boolean; /** Why there is nothing, for the panel to say; "none" when this account has no invites. */ issue: string; listeners: Set<() => void> } = { scope: "", data: null, loading: false, issue: "", listeners: new Set() };
 function emit() { for (const listener of store.listeners) listener(); }
 async function loadInvites(scope: string) {
   if (store.loading && store.scope === scope) return;
-  store.scope = scope; store.loading = true;
+  store.scope = scope; store.loading = true; store.issue = ""; emit();
   try { const data = await api<Invites>("/api/invites"); if (store.scope === scope) { store.data = data; setReferralKey(scope, data.referralKey); } }
-  catch { /* Invites are optional extras; a failed read just hides them until the next page load. */ }
+  // The menu and cards leave invites out after a failed read; the panel on the account page says it.
+  catch (error) { if (store.scope === scope) store.issue = error instanceof ApiError && error.status === 403 ? "none" : errorText(error); }
   finally { if (store.scope === scope) { store.loading = false; emit(); } }
 }
 
@@ -36,7 +38,7 @@ function markSent(code: string, name: string) {
 }
 
 /** The signed-in member's invites, or null for guests, curated accounts and until loaded. */
-export function useInvites(): { data: Invites | null } {
+export function useInvites(): { data: Invites | null; issue: string; retry(): void } {
   const { session } = useSession();
   const scope = session && !session.account.managed ? session.account.id : "";
   const [, render] = useState(0);
@@ -46,7 +48,8 @@ export function useInvites(): { data: Invites | null } {
     if (scope && (store.scope !== scope || (!store.data && !store.loading))) { store.data = null; void loadInvites(scope); }
     return () => { store.listeners.delete(listener); };
   }, [scope]);
-  return { data: scope && store.scope === scope ? store.data : null };
+  const mine = Boolean(scope) && store.scope === scope;
+  return { data: mine ? store.data : null, issue: mine ? store.issue : "", retry: () => { if (scope) void loadInvites(scope); } };
 }
 
 /** What the member can send right now: the first code nobody was sent, or their own link when sign-up is open. */
@@ -114,7 +117,15 @@ export function InvitePanel() {
   const opener = useRef<HTMLElement | null>(null);
   const panel = useRef<HTMLHeadingElement>(null);
   const data = invites.data;
-  if (!data || !origin) return null;
+  if (!session || session.account.managed || invites.issue === "none") return null;
+  // Drawn at once, so that a link to #invite has somewhere to arrive (M-222).
+  if (!data || !origin) return <section className="ct-invite-panel" id="invite" aria-labelledby="invite-heading">
+    <div className="ct-invite-intro">
+      <span className="ct-invite-badge" aria-hidden="true"><Icon name="gift" size={22} /></span>
+      <div><span className="ct-eyebrow">Invite friends</span><h2 id="invite-heading" ref={panel} tabIndex={-1}>Bring the people whose style you love</h2></div>
+    </div>
+    {invites.issue && !data ? <Problem message={invites.issue} retry={invites.retry} /> : <Loading text="Opening your invites…" />}
+  </section>;
   const next = nextInvite(data, origin);
   const left = data.inviteOnly ? freeCodes(data.codes).length : null;
   const listed = session !== null && keepsContacts(session.account);

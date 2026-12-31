@@ -70,8 +70,9 @@ days) is the members' limit and needs renewal on plus an AccessLobby idle and ma
 session at least as long; raise it only after AccessLobby confirms that. Staff powers end
 STAFF_SESSION_LIFETIME_SECONDS (default 3600, maximum 3600; up to 28800 on a staging origin
 only, M-097) after the last password entry.
-Deleting content and admin plan changes need a password entry within
-REAUTH_MAX_AGE_SECONDS (default 900). Migration 0029 adds the password-check sign-in.
+Payout details and admin plan changes need a password entry within
+REAUTH_MAX_AGE_SECONDS (default 900). A check made for a deletion can be used within the same time; how often
+members are asked is their own choice (M-219, migration 0167). Migration 0029 adds the password-check sign-in.
 
 ACCESSLOBBY_SESSION_RENEWAL_ENABLED defaults false. Work-preserving sign-in and
 upload recovery work independently. Enabling online renewal requires the existing
@@ -330,6 +331,10 @@ of the narrower roles `finance`, `campaigns` and `shop` (M-146; what each may do
 ```bash
 node --env-file=/protected/path/.env scripts/grant-review-role.mjs IDENTITY_UUID admin "Owner approved initial Matlao review access"
 ```
+
+In a one-off container the script must be mounted at `/app/scripts/`, on the project's internal
+network, and be readable by the container's `node` user; otherwise it stops before writing
+anything (seen on staging, 30 December 2026).
 
 There is no public grant endpoint, email-name shortcut, paid-plan admin privilege
 or browser-local role switch. Reload the session to display the actual staff

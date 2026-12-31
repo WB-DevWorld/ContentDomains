@@ -172,6 +172,35 @@
   color: var(--muted);
   font: 500 0.8rem/1.4 var(--sans, system-ui);
 }
+.mv-wait {
+  margin: -4px 3px 10px;
+  color: var(--color-text-secondary);
+  font: 500 0.82rem/1.4 var(--sans, system-ui);
+}
+.ld-post > .mv-wait,
+:is(.sf-listen, .sf-watch) > .mv-wait {
+  margin: 2px 16px 8px;
+}
+.mv-words {
+  margin: 14px 0;
+}
+.mv-words h2 {
+  margin: 0 0 4px;
+  font: 650 1rem/1.35 var(--sans, system-ui);
+}
+.mv-words p {
+  margin: 0;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mv-words p.is-short {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
 @container voice (max-width:320px) {
   .mv-player {
     gap: 10px;

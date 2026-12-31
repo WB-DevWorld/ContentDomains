@@ -3008,3 +3008,260 @@ The owner's January launch mandate asked for everything needed to bring in the f
 - **Failed migration.** `migrate.ts` leaves out the fields `detail` and `where`. For errors of class 22 it prints words of its own with the code, because their message quotes the value.
 - **Evidence.** PostgreSQL 16 with invented data, before and after; the tests `database` and `operations`; the recovery rehearsal. **Not tried:** a restart of staging's database while people use it, a failed restore on a real server.
 - The reasons and what others can do are in [L-56](../retrospective/LESSONS_LEARNED.md#l-56) and [L-57](../retrospective/LESSONS_LEARNED.md#l-57).
+
+### M-217 addendum · 30 December 2026 · backups confirmed in `daily`, and the operating pages follow the split servers
+
+**Authority:** completes the addendum of 29 December. No new rule.
+
+- **Backups.** The 19:15 backup of 29 December, the first by schedule, still went to the default folder. The first by schedule in `daily` ran that evening at 20:15:00 and took 8 seconds, with its checksum and without an error.
+- **Releases** of matlao.com go through Dokploy only. The delivery and releases pages still named the script of the old single server; on that server it could start a second worker with the same keys.
+- **Rebuilding** the three servers and repeating removals there have steps of their own in [when something goes wrong](../knowledge/INCIDENT_AND_RECOVERY.md#rebuilding-matlaocom-on-its-split-servers). They were not practised.
+- **A restore by hand** now uses the same options and filter as `recover.sh`.
+
+### M-154 addendum · 30 December 2026 · menus list one link a line
+
+**Authority:** the owner, 30 December 2026, with phone screenshots of the account menu and the More sheet: "make the slider / popup / dropdown menu single column not double menu on all devices". This replaces the two columns that M-154 gave these menus.
+
+- **One column** in the account menu, the phone's More sheet and the staff list of admin pages, at every width. The staff list was not in the screenshots; it is a dropdown menu too (agent's reading).
+- **Longer menus scroll inside themselves.** On phones the account menu and the staff list now end above the bottom bar, instead of lying over it or behind it (agent's choice).
+- **Kept in one row:** Community rules, Terms and Privacy at the foot of the account menu. They are small print, not menu items (agent's choice).
+
+## M-219 · 30 December 2026 · Members choose how often they confirm it is them before a deletion
+
+**Authority:** the owner asked on 30 December 2026 for a check before every deletion, on for everybody, with a choice of every time, once a day, once a week, once a month or never. A looser choice needs a check first; a stricter one does not. This replaces the 15 minutes of M-045 for deletions.
+
+- **Every time means one check, one deletion.** The check is a sign-in at AccessLobby made only for this. Signing in, or confirming for something else, does not count. A deletion that Matlao refuses gives the check back, because nothing was deleted.
+- **It belongs to the person.** The choice and the time of the last check are stored with the identity, so they count on every device and in every organisation the person acts for. Under every time the single check belongs to the sign-in that made it, so another device cannot use it.
+- **Asked for:** posts, collections, comments, files in the library, reviews of products and saved contacts. Comments, reviews and contacts did not ask before. A test names every address that deletes, so a new one must be put behind the check or explain why not.
+- **Not asked for (agent's reading):** what one press brings back (likes, saves, follows, blocks), unpaid payments and requests that are cancelled, booking times that are turned off, a team seat, and signing out a device, which must never wait. Unfinished posts and a new upload that was never on a post stay free of it (the owner's rule of 26 December, M-186).
+- **No choice makes these easier (agent's reading):** deleting the whole account, and every deletion in a curated account, where the content is Matlao's. Staff pages keep their own rules.
+- **Back to every time** when the person signs out another device, when AccessLobby suspends them, and after a deleted account starts afresh. Matlao does not learn of a password changed in AccessLobby, so that does not reset it.
+- **Nothing is deleted by the sign-in itself** (M-186): the question ends with a button. It is one window for the whole app, so every page asks in the same way.
+- **Considered:** a check that counts for all deletions of one browser tab under every time. Refused, because the owner asked for a new check for each.
+- **Found while testing.** Confirming can make a page read itself again, and a part that asked before is then gone. A deleted comment stayed on the page, and a refusal could be lost. The conversation shown now marks the comment, and the question's own window says when a deletion did not work.
+- **Found by the independent review.** A password entered up to five minutes before the check was asked for could pass as the check, if somebody took the request for a password out of the address. The password must now be entered after the question was asked (five seconds are allowed for clocks that differ).
+- **Evidence and limits.** Tests of the server, the pages and browser journeys with a stand-in AccessLobby. Not tried: the real AccessLobby, a passkey, staging.
+
+### M-219 addendum · 30 December 2026 · A password entered for another app no longer ends a Matlao session
+
+- **Found by the AccessLobby team** while reading pull request 381 (AccessLobby issue 377). All apps in one browser share one AccessLobby sign-in. A fresh password or passkey for any of them moves its `auth_time`, and Matlao refused the next renewal unless that time was exactly the old one. The member was signed out for no reason. The rule is older than M-219, but M-219 makes it more likely: a member can enter the password for a deletion and not come back in time.
+- **Decision.** A renewal accepts the same or a later `auth_time` and still refuses an earlier one, another person, another sign-in or an older token. A session that never had the time still refuses one. This knowingly differs from OpenID Connect Core 12.2, which expects the time of the original sign-in: AccessLobby gives the time of the shared one. Do not change it back to "exactly the same".
+- **The session keeps its own time.** The later one never becomes the session's password time, so a password entered for another app gives no staff powers and is not a deletion check.
+- **Evidence.** A test for the later time and one for an earlier time. Not tried with the real AccessLobby; the staging check is one renewal after a fresh sign-in to another app in the same browser.
+
+### M-199 addendum · 30 December 2026 · The web server keeps idle connections longer than the proxy in front
+
+**Authority:** AccessLobby's team saw and measured the fault on 29 December after our lesson L-62, and named Matlao among those who should look. A repair, no new rule. Owner path (`ops/Dockerfile.web`): needs the owner's yes on the final commit.
+
+- **Cause.** The same fault as in M-199, one door further out. The proxy in front (Traefik) keeps an idle connection for 90 seconds; Next.js closed it after 6. A request sent just then gets no answer, and a form is not sent again.
+- **Decision.** `KEEP_ALIVE_TIMEOUT=95000` in the web image. A test keeps it above 90 seconds.
+- **Found by the independent review:** with that setting alone, a connection that is busy when the server is told to stop stays open for 95 seconds after its answer, and Docker ends the program after 10. So `ops/web-connections.mjs`, loaded before Next.js, closes each connection as soon as its answer is out once the stop signal has come, as the API does.
+- **Evidence.** The finished Next.js server on a local copy, 2,400 forms sent on purpose around the sixth second: 217 without an answer before, none after. In real use such a moment is rare, and we have not seen a member meet it. Stopping with a request of 1.5 seconds under way: still running after 20 seconds without the file, ended after 1 second with it, and the answer arrived both times.
+- **Not tried:** with Traefik itself, or on a server. AccessLobby's trial with Traefik gave 40 of 4,050 before and none after.
+
+## M-220 · 30 December 2026 · A service in a post is part of the post
+
+**Authority:** the owner asked that day for a new design from the ground up for services attached to posts: researched, compared and built, social and beautiful, not a marketplace card, and leading to action. The owner left the design choice to the agent. Everything below is the agent's choice within that request.
+
+**Why the old one did not work.** The feed said "1 service" and nothing else, so nobody could want it. The post page hid the rest in a second tab, as a form. It showed the author a second time, led with a fee and offered two equal buttons.
+
+**Compared:** a tag on the photo; a line in the post; a reply by the maker; the last photo as a cover. **Chosen:** the line in the feed, with the cover as the top of the sheet it opens. The tag covers the work, and Matlao has no point on a photo to tie it to. The reply puts words in the maker's mouth. The cover alone is not seen by those who do not swipe.
+
+- **The line** stands under the caption: the name, then "Book with Esi · from GH₵450 · 6 hr · comes to you · ★ 4.9 (23)". Only what the seller has said appears. The words change with the step that is really possible: Book with, Ask, Ask for a price, Ask to buy.
+- **No button and no label in the feed.** In [a study of 152 people](https://pmc.ncbi.nlm.nih.gov/articles/PMC12380683/) the call-to-action button and the advertising label were what made people look away from sponsored posts.
+- **The sheet** opens over the post and has its own step in the history, so the phone's Back closes it ([bottom sheets, NN/g](https://www.nngroup.com/articles/bottom-sheet/)). One filled button: Book, or Ask when it takes no bookings. The booking fee is a sentence beside it.
+- **A price is always shown when there is one**, and the rating always with its number ([Baymard](https://baymard.com/blog/user-perception-of-product-ratings)).
+- **"Ask for this look" (M-173)** is not shown beside a service of the same maker, because asking is in its sheet. Old links to it open the sheet. Posts with a product or nothing attached keep it.
+- **Names and descriptions typed all in capitals are shown in sentence case.** Nothing stored changes.
+- **The first message is already written** and can be changed, as M-173 does.
+- **Measured** with `offer_opened`, so that bookings and questions can be compared with the number of people who looked.
+- **Not done:** a tag on the photo, booking inside the sheet, and the same line for services found in Explore.
+- **Limits of the research:** no public figures were found for how LinkedIn, Facebook, TikTok, travel, vehicle or home repair sites perform with this. That the new design leads to more bookings is an expectation, not a result.
+
+### M-220, second part · 30 December 2026 · The post comes first, and anybody's service can be shared
+
+**Authority:** the owner in the project thread, 30 December 2026, 22:00 UTC, after seeing the first part, before it was released. The owner's words: "Do not assume that every service attached to a post belongs to the person who created that post"; "The post must remain the central social experience"; "attaching someone else's service feels just as natural and polished as attaching one's own service"; "Reconsider the design from the ground up if necessary. Do not simply patch the existing design". How it is done below is the agent's choice and open to change.
+
+**Replaces:** the rule "one own product or service per post" for services (AGENTS.md); and from the first part, the tinted line under the caption, its words "Book with …" in the feed, the high sheet, and the author's photo as a stand-in for any service. Products stay as they were: only on their owner's posts.
+
+**What was found.** Nobody could share somebody else's service. The only service of another person on a post was one its provider had added themselves (Plus and above, M-037). The first part also made the service the largest thing to press on a card, while the way into the post was only the caption, the date and the empty space.
+
+- **Three openings, each with its own look.** The post: its photo, its words and "View post" or "View all 12 comments" on every card, also in the full photo. The service: one row at the foot of the card, below the conversation, behind a thin line, without a box, a colour or a button. The provider: "Offered by … View profile" in the sheet. The row is one link with one destination ([Baymard on hit areas](https://baymard.com/research-articles/hit-areas-in-visual-elements): one hit area for each element on a phone, and lines that show what belongs together).
+- **One form for everybody.** "By Kojo Barber", and when the author is somebody else "Recommended by Ama" after it. The provider always comes first. The sheet, the picker and the Services tab use the same rows for one's own service and for somebody else's.
+- **Recommending** starts from any service ("Recommend this in a post") or from a post of one's own, in Studio's third step or on the post. The choice is kept in the draft and published with the post. It is open on every plan, because the author gives attention and gets none of the money. One choice for each post.
+- **The provider keeps the say.** They are told once for each post that everybody can open, also when it opens later, and can take their service off; the author cannot put it back there. Mastodon chose the same for quoted posts: tell the person, and let them withdraw ([Mastodon](https://blog.joinmastodon.org/2025/02/bringing-quote-posts-to-mastodon/)). A block either way hides it. When either person deletes their account, the notices that name them or their service go too (M-177). Bookings, messages and reviews stay the provider's. Staff can remove it after a report, and both hear of it.
+- **Payment is said openly.** An author who is paid or given something ticks a box, and people read "Paid partnership" in the feed and in the sheet. [Instagram requires such a label](https://help.instagram.com/android-app/1109894795810258) for the same reason. These do not count as recommendations.
+- **No borrowed photos.** The photos of a post never stand for somebody else's service. A provider without photos gets a plain cover with their name.
+- **Several people, one service.** The sheet says "Recommended by 3 people on Matlao", one for each member with a public post.
+- **"Ask for this look" (M-173)** goes to the author, so it stays on a post that recommends somebody else.
+- **A fault from before:** people could not ask about a service that its provider had added to a post, because the message still waited for a staff approval that M-037 had ended. Repaired.
+- **Database:** migration 0168 adds the kind `recommended`, the payment mark and the day a provider took it off, and allows one author's choice for each post.
+- **Not done:** asking the provider before a recommendation appears; a share of the booking for the person who recommends (the owner has not decided on such earnings); posts without a photo, which Matlao does not take, although the row was tried on one.
+
+### M-220, third part · 31 December 2026 · Every provider decides whether others may recommend their services
+
+**Authority:** the owner in the project chat, 31 December 2026, 08:21 UTC, on the open choices of the second part. Any plan can recommend: "yes lets do this too". The provider is told and can take their service off, but is not asked first: "okay lets do this also". A paid recommendation says "Paid partnership": "okay lets do this". A provider's setting "Let others recommend my services" starts on: "yes on". These four are now the owner's decisions.
+
+- **The setting** is in Settings beside "Questions about your looks", and "Take your service off this post" points to it. Migration 0169, on for every account, because nobody could choose before.
+- **Off** (agent's choice): nobody can add the member's services to a post, the search leaves them out, "Recommend this in a post" is not shown, and services already in other people's posts are not shown. On again brings those back. It works as "Let others promote my posts" does. For an organization its owners and editors can change either one (that refusal wrongly said only the owner could); people who may only look do not see the setting. The member's own posts, and services they put in somebody's post themselves, do not change.
+- Each choice is written in the audit record, as M-148 needed when it changed what accounts start with.
+- **"Let others promote my posts"** should start on, the owner said again the same day. It has since 23 December (migration 0116, M-148); members who had switched it off kept that. Nothing to build.
+
+### M-220, fourth part · 31 December 2026 · A provider's own service on somebody else's post
+
+**Authority:** the owner in the project chat, 31 December 2026, 08:26 UTC: "other users can attach their service to others' posts. you have not shown me how it will look it in this new design." Earlier owner rules kept: the author's own service comes first, "Service from" is kept apart from "Post by", and nothing says that the provider made the pictured work.
+
+**Found:** the server has allowed this from Plus since M-037, but no page let a provider do it, no page held the author's Pro switch, the author was never told, and the feed said nothing about other providers (EA-269).
+
+The agent chose, and the owner may change:
+
+- **In the feed**, one line of words below the author's row, "Similar services from Akosua and 2 others". It has no photo or price, because those would compete with the author's own service, and it opens the post, not a provider.
+- **On the post**, "Similar services" below what the author chose, with a sentence that names the post's author and says the photos may not be the providers' work. Each row says "Service from …". The sheet says who added it to whose post.
+- **Adding** is a quiet button under Services. "How does it fit this post?" is read by staff only, when somebody reports the service. Below Plus the button says from which plan.
+- **The author** is told once for each provider and can report the service. The switch "Let other providers add their services to this post" is on their own post from Pro, as M-037 set it.
+- The feed counts exactly the services that the list under the post shows: same areas, blocks, hidden or deactivated providers, plan and switch. The rule for service areas now has a form that reads many posts at once.
+- **Unchanged:** Plus and Pro only outside the post's area, Max and Ultra also inside it, one service for each provider on a post, no staff approval.
+- **From the independent review:** a provider whose profile is hidden, or whose service is reported and held, cannot add it, so no author hears of something nobody can see. A recommendation that the provider's setting hides no longer stops them adding the service themselves; it then counts as theirs, and one placement for each provider remains, so a service they had added before the author recommended it follows the setting until they add it again. Switching the setting on tells them of recommendations that went public while it was off. What was done is said where it stays, and the keyboard goes there.
+- **From the review of release 14:** a new write limit, `attachment`, covers putting somebody else's service in a post one already has, and one's own service on somebody else's, because each tells a person (a service sent with a new post counts as a post): 10 an hour and 20 a day, and 5 a day for an account's first day (agent's numbers, changed under Admin › Limits). Promote offers "Count enquiries about" only for services that the post shows, and a running campaign is charged for an enquiry only while the post still shows that service. The read of service areas no longer goes through every place.
+- **Open for the owner:** authors below Pro cannot keep other providers off a post, only report or block them.
+
+## M-222 · 31 December 2026 · Profiles and selling pages, after the first staff test
+
+**Authority:** the owner approved the plan that followed the first staff test on staging, 31 December 2026, 09:34 UTC, and asked for it to be built, tested and put on staging at once. matlao.com is not part of that approval. The wording and the details below are the agent's choice and open to change.
+
+- **A profile picture is public.** Matlao took any ready photo, also one that only its owner may open, and other people then saw an empty place. Now a photo that others can't open is taken only after "Your profile picture is seen by everyone. Make this photo public?". A photo that follows its post is served as a public one, as before, so the editor says "Everyone can see your profile picture" above the choice. Nothing else is made public by itself: a member who already has such a picture reads on their own profile that others see their initials, and decides. The library warns before the picture is made private again. When a picture fails to load, initials show.
+- **Photos in the product and service form** are pictures, can be uploaded there, and a photo that is not public asks the same kind of question, because a visitor would otherwise see an offer without it.
+- **Links to a part of a page** arrive there, also when the part loads late. One helper does it for every link (`hash-arrival.ts`), and stops the moment the person scrolls, touches or types.
+- **A plan's saving** is rounded to the nearest percent. This replaces rounding down (M-098), which showed 19% and 9% for prices set to save 20% and 10%.
+- **The install bar** is one line, leaves its own height free under the page and is not shown in the Shop. This narrows M-053 once more, as M-154 did. "Install Matlao" also stands under More.
+- **Take bookings** begins with "Taking bookings: On" or the steps left. "On" is said only when the server's own public answer shows a service that can be booked. Opening hours are a step only on plans that have them, and never hold up "On", because bookings work without them.
+- **Prices:** the profile's button says "Services and prices", "Products and prices" or both. A booking fee reads "From" when there is more than one. Three free times are shown instead of four.
+- **Moderation's introduction** says "Every change needs a reason, and every decision is recorded", not "Every decision needs a reason" as planned: closing a report without action asks for none.
+
+## M-227 · 31 December 2026 · Launch content after the staff test: app icon, rankings and fields
+
+**Authority:** the owner in the project chat, 31 December 2026, 09:34 UTC, approved the plan made from the staff test of 30 December and asked for it to be built and put on staging the same day. matlao.com still needs its own approval.
+
+- **App icon.** The installed app showed the letter M of an earlier design, while every page shows the woven mark. All four images and `monogram.svg` are now drawn from the same lines as `BrandMark` in `apps/web/src/components/Icon.tsx`. This replaces the earlier note that the v7 icon files are kept. The woven mark itself is unchanged.
+- **How devices get it.** The icon addresses carry `?v=2`, because icons are kept for a week and the app worker keeps its own copies. The next time an icon changes, raise that number in the manifest, `layout.tsx`, `link-preview.ts`, `offline.html` and `app-sw.js` together, and raise `VERSION` in the worker. When an installed app takes the new icon is decided by the phone. An iPhone keeps the old one until Matlao is added to the Home Screen again.
+- **Rankings.** With nothing published, the page says "Rankings open soon". Invented rankings stay on staging, marked "Test data".
+- **Fields of inspiration.** The page speaks to members: what is open, what is not, and that saved fields are kept on the device. It does not say that saved fields decide what opens next, because nobody counts them. The internal reasons for each field are no longer shown.
+
+## M-226 · 31 December 2026 · A promotion's estimate comes from the prices alone, and its limit is said before paying
+
+**Authority:** the owner in the project thread, 31 December 2026, 09:23 UTC, on issue 9 of the staff test of staging: "it should be based on the lower and upper likely limits of what the amount being paid can buy according to the established pricings and it should be made clear that the reach will not reach the estimate if the number of actual views are [not] got from the locations and interest". The plan with the details was approved at 09:34.
+
+**Replaces**, for promoted posts only, the owner's wish of 21 December (M-132) that buyers see numbers from real traffic. Sponsored pages keep theirs, because their price is worked out from expected views.
+
+**Found:** the budget step showed 500 to 3,000 views, and the payment step added about 21 "likely" views from measured visits. Two methods, and the smaller number came last.
+
+- **One range, from the prices.** The most is when people only look; the fewest is when everyone also opens the post, or sends an enquiry if those are counted. It is the same at both steps. The payment step uses the prices of the server's own answer, and says so when an admin changed them in between. While the post's own answer is on its way no range is shown, because it could still change.
+- **The limit is said beside it**, before paying, also for several posts at once and on "How promoting works".
+- **The quote holds no forecast from visits** any more, so it also asks the database less. Only a refusal says how many people explored the place.
+- **One of the two refusals ends:** a budget that buys more views than last week's visits is accepted, and the words say what may happen. The other stays, as the approved plan says: a place that fewer than `minimumWeeklyViewers` (20) people explored in a week cannot be paid for, and the page offers the whole country.
+- Prices, reservations and what a payer is charged did not change.
+
+## M-225 · 31 December 2026 · Accounts curated by Matlao can be followed from the start
+
+**Authority:** the owner approved the staff testing plan in the project chat, 31 December 2026, 09:34 UTC, with its recommendation on this point. **Changes** the Free follow rule (20 outgoing follows before new followers) for curated accounts only.
+
+- **Why:** curated accounts are there to welcome new members, who could not follow them. On staging fewer than 20 accounts existed, so a new member could not reach the number either.
+- **Members keep the rule.** The refusal now says it in full: "This member can receive new followers after following 20 people. They are at 14. We’ve told them someone wants to follow." The last sentence is left out when they switched notices about followers off. Their own notice says how far they are.
+- **Unread enquiries** (agent's choice, EA-307): a conversation is new while its notice is unread, so opening either one settles both, and no column was added.
+
+## M-223 · 31 December 2026 · One "Ashaley Botwe, Accra"
+
+**Authority:** the owner approved the plan made after the staff tests, 31 December 2026, 09:34 UTC ("I approve this plan. build, merge and deploy everything as soon as possible"), which keeps the spelling "Ashaley Botwe". For staging; a production release needs its own yes.
+
+**Found:** Matlao's own list of places said "Ashale Botwe". The weekly import knew the neighbourhood as "Ashaley Botwe" and as "Ashalebotwe" and added both. Posts and services of one neighbourhood were spread over three places, and a search in one spelling missed the others (EA-290).
+
+- **Migration 0172** keeps Matlao's own place and its id, gives it the right name and keeps the other spellings as search words. Posts, drafts, services, service areas, promotions, sponsorships and import records move to it. Each moved item is written down in the new table `place_moves`, by id only. The counts before and after must agree, or the whole migration is undone. If staff had joined the place to one of another name, nothing changes. An import that is running, or that waits and touches this neighbourhood, is dropped, because it was compared with the old list: staff start a new one.
+- **Only certain cases are joined:** the same name in Greater Accra, and close by or confirmed as the same place by the CETECH open places list. Other doubtful places go to the owner as a list. Nothing is guessed.
+- **The import** now follows a place that was merged to the one that replaced it, and neither an import nor its rollback changes a merged place. So the duplicates do not come back.
+- **When staff join two places** in Admin › Places, sponsorships move too and every name of the place that goes becomes a search word of the one that stays.
+- **An address or filter with an old spelling or an old place id** shows the same results as the new one, and a post form or draft that was open meanwhile still saves.
+- **Not changed:** sponsor bands still compare the area in an address with the place's present name only; the area words kept with old advertising measurements, which are history, and places that members asked for and staff have not decided on.
+
+## M-224 · 31 December 2026 · Orders and the shop after the staff test
+
+**Authority:** the owner approved the plan of the staff testing review on 31 December 2026, 09:34 UTC, with its recommendations: one email when the payment of an order is confirmed, sold-out products last with a label, and neutral shop wording until the stock is mainly hair. The plan names the issues; how each is solved below is the agent's choice and open to change.
+
+**First part: orders (issues 5 and 7, and G3).**
+
+- **Cancel an order that is not paid.** The provider is asked first, and the order closes only when it plainly says that nothing was paid. Already paid: the order goes on and says so. A payment in doubt, or no answer: nothing changes. Closing and giving the items back is one step in the database, so two presses, or a press and the worker, give them back once. A quantity the member chose again meanwhile stays.
+- **Money that comes after cancelling** is found as before (M-143): the order keeps its payment page's address, is asked about for 14 days, and goes to staff.
+- **After a day without a payment** a card order gives its items back too, as a MoMo order always did, and the member is told. When a payment is in doubt they are not given back. When the shop's answer says nothing about the payment, it is asked for a second day before the order closes.
+- **MoMo** can be cancelled until proof is sent. The button shows only when the connected Medusa says `can_cancel`, so it stays hidden until that shop has the feature. The sentence "Don't send any money" stays until then.
+- **`insufficient_inventory`** counts as sold out by its code as well as by its words.
+- **Notices name their order** ("Payment received for order 486"), show when they came and open that order. An order without the shop's number uses the short code on its card.
+- **One email** when the payment is confirmed, also when staff continue a late one. Migration 0174 keeps a row for each order from checkout, naming who ordered, and it becomes due in the same transaction that marks the order paid. The worker sends it, tries five times, and sends none about a payment older than two days. Simulated orders get none.
+- **Not covered:** orders of the older WooCommerce shop still give nothing back when they close, and cannot be cancelled before payment. If the mail provider takes an email but its answer is lost, the email may be sent again, five times at most. A payment of the wrong amount reads as not paid until Medusa settles it; Matlao then hands it to staff. An order placed before this release gets no email.
+
+**Second part: the shop's pages (issues 16, 21, 36, 37 and 38).**
+
+- "Ask the shop" is always in the shop bar, and "Compare (2)" while products are chosen. "In Compare" opens the comparison; removing is a control of its own.
+- The payments are called "Pay now with card or MoMo" (recommended) and "Send MoMo yourself", which is three steps. "Check the name before you approve" and the exact amount stay in view because they protect money.
+- "station" is added to a name only when the name does not say it. "You have all 3 that are left." and "Delivery time starts when payment is confirmed." are said where the choice is made. A quantity that is not clear asks for "a whole number, such as 10"; very large needs lead to Contact.
+
+**Third part: the front of the shop (issues 24, 25 and 31).**
+
+- **Neutral words** until the stock is mainly hair: "The Matlao shop", "Useful products, delivered in Ghana". "Shop" is what a product without a category is filed under, so it is never shown as a category. In the shop's own order, products with a photo come first. Which products have photos and categories is decided in the shop's product system, not here.
+- **Sold-out products come last**, after everything that can be bought, with the label "Sold out" and "Tell me when it's back". `GET /api/shop` sends them as `soldOut`, apart from `products`, so the feed, posts, search in Explore and the site map stay without them. The filter "Show out of stock too" became "Hide sold-out products". Older addresses with `stock=any` still open the shelf.
+- **Countries where nothing is sold** read "not open yet" in the list, and an empty shelf offers "Shop in Ghana" in one press. A browser that never chose still starts on Ghana. Why one tester started on Nigeria is not known.
+- **Notifications are offered** (EA-309) on the orders page when a payment came in within the last 30 minutes, and once MoMo proof is sent. Never on an ordinary visit.
+
+## M-221 · 31 December 2026 · Voice notes play before their words are ready, and staff can see why an article is missing
+
+**Authority:** the owner in the project chat on 31 December 2026. 09:05 UTC: "audio playback should be able to be possible even before the transcrription is ready." 09:12 UTC: transcripts should be discoverable by search engines and AI search; members should hear that their voice helps their post reach more people and connects them with their audience; no music, silence or empty audio; they should talk as to a friend, someone close or a client, about the post or related thoughts and preferences. 09:34 UTC: the staff testing plan is approved (issues 1, 3, 8, 18, 19 and 42 here).
+
+- **Changes M-018:** a public voice note plays as soon as the post is live. Until its words are there the player says "Transcript is being prepared", or "No transcript yet" when none is on its way. Private narration still never leaves its owner.
+- **The words** stand on the post's own page under "In their own words", whole in the page's text and in its structured data, with the recording's address and length. Matlao promises no place in search results.
+- **The transcript is saved as soon as it is made**, before the article is written, so a slow or failed article no longer hides it, and one job pays for it once. When the author typed the words, the article still comes from the recording (M-105), but a repeated attempt writes from the author's words.
+- **Silence and music:** the recorder tells the member when it hears nothing. A file with under one second of sound is refused before the post goes live. When nobody can be heard speaking (four words or fewer), the post stays up, no article is written and the author is asked for a new recording (agent's numbers). A song with words is not recognised as music.
+- **Formatting buttons** in Studio and in the article editor work on the selected words, also with Ctrl or Cmd and B or I.
+- **Reasons beside waiting buttons** in Studio, Contact and the staff article panel.
+- **Staff articles:** the panel says who locked an article, and account managers keep editing curated posts, as M-020 decided and the server already allowed. The AI writer keeps the first article it writes for a curated post that a manager had already worked on; it used to be paid for and thrown away. It lists each AI attempt with its result and cost. After three paid attempts without an article (agent's number) the AI writer stops on that post until somebody adds the words of the voice note or writes the article. An attempt the provider did not answer does not count.
+- **Missing transcripts:** staff may write down the words of a live, public voice note that has none. The author is told and it is audited. They can never do this for private narration or change words that exist.
+- **Not done:** bold and italic that only partly overlap leave a loose mark; replacing the recording of a live post; telling songs from speech; a transcript for a post beyond its plan's monthly articles, unless staff add it.
+
+### M-225 addendum · 31 December 2026 · Two-step sign-in is set up in the same tab
+
+Issue 15 of the staff test; same approval, 09:34 UTC. Migration 0176.
+
+- The person goes to AccessLobby's own set-up page and comes back to the page they were on, still acting for the same account or organisation. The reminder now also shows while acting for an organisation, because it protects the person.
+- **It is not a sign-in.** The answer is read before every rule about sessions, so staff whose last password is old are not asked again and nobody is signed in or out by it.
+- **Only the same person counts.** AccessLobby's page lets somebody else take over ("Not you?"). Then nothing is saved.
+- **A session can run out during the set-up** (an app has to be installed first; found by the independent review). The quiet return (M-051) then brings back the same person, and only that person, to the same page and account, also an organisation or an Account page. Where session renewal is off, the person signs in again. Staff whose password limit passes meanwhile enter their password again and start in their own account.
+- **Matlao keeps the time of the set-up** (`identities.two_step_set_at`), because AccessLobby's signed claims do not mention the new step until the next sign-in. The outcome passes through the browser, so this time only ends the reminder. It is no proof and must never give a right. A newer password-only sign-in brings the reminder back.
+- **Not proven:** the real AccessLobby. Everything ran against stand-ins that follow Keycloak's documented answers.
+
+### M-225 addendum · 31 December 2026 · Notifications are offered after a first enquiry or order
+
+Issue 42 of the staff test, same plan, no migration. The offer comes once for each person on a device, never on arrival, and not when notifications are on, blocked, switched off by staff, or when the member does not want enquiry notices. A device counts as on only while Matlao still sends to it for this account, so the next person on a shared phone gets their own offer; somebody acting for an organisation is not offered to take a device from their own account. The browser is asked only after a press. That it was shown is kept on the device, not on the server (agent's choice).
+
+### M-226 addendum · 31 December 2026 · Sponsoring a page
+
+Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsorship doesn't change rankings, that an empty name uses the account's name, the booked days as dates beside the price, and every day that is already taken. Prices and rules did not change.
+
+### M-226 addendum · 31 December 2026 · Real counts during and after a run, and "Change who sees it"
+
+(issue 26 of the staff test; same approval, 09:34 UTC; the owner asked for real counts and for suggestions of another or wider audience at 09:23).
+
+- **Real counts only**, beside the range the budget bought. Something spent reads "less than 1%", never 0%.
+- **Where it shows is said** for phones and laptops. Found: a phone shows a promoted post in the Feed only after every sixth post, so staff with a short Feed saw none; and an area promotion shows only in Explore, because no other page knows an area. A promotion for one area without Explore is now refused, as it could never show.
+- **"Change who sees it" is free.** The post, prices, dates, counts and charges stay, so staff do not review it again. Chosen instead of cancelling and buying again, which would need a refund and a second review. The refusal for places almost nobody explores applies to a new place, never to widening to the same country.
+- **A change is suggested only when Matlao's counts show clearly more visits for it** (at least five and a quarter more) than for the audience chosen now, and no number is promised. Explore openings without a search or filter are recorded apart, because they show nothing paid. When nothing would help, the page says so.
+- **Unused money** stays on the promotion as before (M-099).
+- No migration. Not decided here: whether services show in Explore promotions, and whether bookings count as results.
+
+### M-223, second part · 31 December 2026 · Finding people and places by typing, and Following for visitors
+
+**Authority:** as above; issues 20 and 30 of the approved plan.
+
+**Found:** the feed's and Explore's filters were long lists to scroll, holding only what came with the page (EA-291). In Explore people stood last, below every photo and the shop, also when somebody's name was typed (EA-292). A visitor who opened Following was asked whose posts they want to see, with no way to sign in there (EA-293).
+
+- **One field** (`PickField.tsx`) for a person and for a place: type the start of the name; a place in any of its spellings. It works with the keyboard alone and says how many matches there are. Escape closes the list, not the filters. A name typed out in full counts without being pressed, also when the connection is slow, unless two share it; other words left in Explore's place field are searched as they are, and in the feed a note says to choose.
+- **Results** have the headings People, Services and Posts, each with its number; "24+" means that there are more. People come first when the words are somebody's name: the server says so in `peopleFirst`. A word for a look, a trade or a place that is surely meant is no name by itself, so "Ashale" and "braids in osu" lead with the work, and nobody leads a search for braids by taking the handle @braids. Every typed word must be in the name, so "Benjamin osu" shows Benjamin below. Above the other results four people show, the rest on request.
+- **Following** for a visitor says "Follow people to see their new work here", with Sign in and Browse all posts. The address keeps `?feed=following`, so signing in, a refresh and Back return there.
+- **Place suggestions** put places on Matlao's own list, then larger ones, before unknown hamlets.
+- **Speed:** median of 20 searches on a local PostgreSQL with 23,000 places and 6,000 made-up posts, before and after: "Ashale" 26 and 27 ms, "Benjamin" 12 and 10 ms, "braids in osu" 24 and 25 ms. No page makes a new request when it opens; typing in a field makes one after a short pause. Following opened from an address reads the ordinary feed first, one request more.

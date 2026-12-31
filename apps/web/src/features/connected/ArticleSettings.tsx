@@ -26,7 +26,7 @@ type SettingsView = {
   health?: { jobs: { kind: string; status: string; count: number; oldest: string | null }[]; articlesWriting: number; articlesNeedingStaff: number;
     providerLimit?: { provider: string; reason: "rate_limit" | "credit" | "overloaded"; since: string | null; lastSeen: string | null } | null;
     suggestions?: { level: "action" | "info"; text: string; link?: string }[] };
-  lastThirtyDays: { provider: string; model: string; runs: number; published: number; estimatedCostUsd: number }[];
+  lastThirtyDays: { provider: string; model: string; runs: number; published: number; estimatedCostUsd: number; withoutArticleUsd: number }[];
 };
 
 const money = (value: number) => "$" + (value < 0.01 ? value.toFixed(4) : value.toFixed(value < 1 ? 3 : 2));
@@ -69,6 +69,8 @@ function ArticleSettingsContent({ embedded }: { embedded: boolean }) {
   const typical = view.typicalArticle;
   const worker = view.worker;
   const totalSpend = view.lastThirtyDays.reduce((sum, row) => sum + row.estimatedCostUsd, 0);
+  const unwritten = view.lastThirtyDays.reduce((sum, row) => sum + row.runs - row.published, 0);
+  const unwrittenSpend = view.lastThirtyDays.reduce((sum, row) => sum + row.withoutArticleUsd, 0);
   const totalRuns = view.lastThirtyDays.reduce((sum, row) => sum + row.runs, 0);
   return <div className="ct-page ct-settings-page">
     <AdminHeading embedded={embedded} eyebrow="Admin settings" title="Automatic articles">Choose who writes the article for each post, and see what it costs. Narrations are always transcribed by {view.transcription.label} from OpenAI, because Claude does not accept audio.</AdminHeading>
@@ -131,9 +133,9 @@ function ArticleSettingsContent({ embedded }: { embedded: boolean }) {
 
     <section className="ct-form-section"><h2>Spending, last 30 days</h2>
       {!totalRuns ? <p className="ct-muted">No automatic articles yet.</p> : <>
-        <p><strong>{money(totalSpend)}</strong> estimated across {totalRuns} {totalRuns === 1 ? "post" : "posts"}.</p>
-        <div className="ct-table-scroll"><table className="ct-settings-prices"><thead><tr><th scope="col">Writer</th><th scope="col">Posts</th><th scope="col">Published</th><th scope="col">Estimated cost</th></tr></thead><tbody>
-          {view.lastThirtyDays.map(row => <tr key={row.provider + row.model}><th scope="row">{row.model}</th><td>{row.runs}</td><td>{row.published}</td><td>{money(row.estimatedCostUsd)}</td></tr>)}
+        <p><strong>{money(totalSpend)}</strong> estimated across {totalRuns} {totalRuns === 1 ? "attempt" : "attempts"}.{unwritten > 0 && ` ${unwritten} of them gave no article and cost about ${money(unwrittenSpend)}. A post’s own staff panel lists each attempt; after three without an article the writer stops there.`}</p>
+        <div className="ct-table-scroll"><table className="ct-settings-prices"><thead><tr><th scope="col">Writer</th><th scope="col">Attempts</th><th scope="col">Articles</th><th scope="col">No article</th><th scope="col">Estimated cost</th></tr></thead><tbody>
+          {view.lastThirtyDays.map(row => <tr key={row.provider + row.model}><th scope="row">{row.model}</th><td>{row.runs}</td><td>{row.published}</td><td>{row.runs - row.published}</td><td>{money(row.estimatedCostUsd)}</td></tr>)}
         </tbody></table></div>
       </>}
     </section>

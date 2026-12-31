@@ -7,10 +7,12 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import { ContentService } from './content.service.js';
 import type { ActingAccount } from './content.service.js';
-import { ContentValidationError, encodeCursor, FOLLOW_GRACE_HOURS, INCOMING_FOLLOW_MESSAGE, INCOMING_FOLLOW_MINIMUM, OTHER_AREAS_ONLY, objectInput, parseCursor, parseLimit, textInput, uuidInput } from './content.policy.js';
-import { requireDifferentServiceAreas } from './content.attachment-policy.js';
+import { ContentValidationError, encodeCursor, FOLLOW_GRACE_HOURS, incomingFollowMessage, INCOMING_FOLLOW_MINIMUM, OTHER_AREAS_ONLY, attachInput, objectInput, parseCursor, parseLimit, textInput, uuidInput } from './content.policy.js';
+import { authorChoiceSql, chooseForPost, providerAddedSql, takeOff, tellAuthorOfService, tellRecommended } from './attachments.js';
+import { requireDifferentServiceAreas, sameServiceAreas } from './content.attachment-policy.js';
 import { allowance, loadSettings } from '../billing/plan-settings.js';
 import { enforceWriteLimit } from './write-limits.js';
+import { isShown, readPushSettings } from '../push/push-policy.js';
 
 export const CONTROL_PLANS = new Set(['Pro', 'Max', 'Ultra']);
 export const ATTACHMENT_PLANS = new Set(['Plus', 'Pro', 'Max', 'Ultra']);
@@ -167,7 +169,7 @@ export class ContentEngagementService {
       }
       await enforceWriteLimit(client, account, 'report');
       if (attachmentId) {
-        const attachment = await client.query("SELECT 1 FROM post_attachments WHERE id=$1 AND post_id=$2 AND kind='third_party_service' AND status='active'", [attachmentId, postId]);
+        const attachment = await client.query("SELECT 1 FROM post_attachments WHERE id=$1 AND post_id=$2 AND kind<>'own' AND status='active'", [attachmentId, postId]);
         if (!attachment.rows.length) throw new NotFoundException('That service is not on this post.');
       }
       const id = randomUUID();
@@ -365,8 +367,8 @@ export class ContentEngagementService {
     const target = uuidInput(targetValue, 'Account');
     if (target === account.accountId) throw new ContentValidationError('This is your account.');
     const result = await this.db.transaction(async (client) => {
-      const locked = await client.query<{ id: string; plan: string }>(
-        'SELECT id, plan FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
+      const locked = await client.query<{ id: string; plan: string; managed: boolean }>(
+        'SELECT id, plan, managed FROM accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
         [[account.accountId, target].sort()],
       );
       if (locked.rows.length !== 2) throw new NotFoundException('Account not found.');
@@ -388,12 +390,13 @@ export class ContentEngagementService {
         await refuseWhileHeld(client, account.accountId);
         await enforceWriteLimit(client, account, 'follow');
         const targetAccount = locked.rows.find((row) => row.id === target);
-        if (targetAccount?.plan === 'Free') {
+        // Accounts curated by Matlao are there to welcome new members, so the rule is for members only (M-225).
+        if (targetAccount?.plan === 'Free' && !targetAccount.managed) {
           const outgoing = await this.outgoingFollowCount(client, target);
           const grace = await client.query(
             'SELECT 1 FROM account_follow_grace WHERE account_id=$1 AND until_at > now()', [target],
           );
-          if (outgoing < INCOMING_FOLLOW_MINIMUM && !grace.rows.length) return { limited: true as const };
+          if (outgoing < INCOMING_FOLLOW_MINIMUM && !grace.rows.length) return { limited: true as const, followed: outgoing, following: false };
         }
         await client.query(
           'INSERT INTO account_follows(follower_account_id, followee_account_id) VALUES($1,$2)',
@@ -409,14 +412,23 @@ export class ContentEngagementService {
       }
       return { following: true, followerCount: await this.followerCount(client, target) };
     });
-    if ('limited' in result) {
+    if (result.limited) {
       // M-098: tell the Free account, at most once a day, that someone wanted to follow it and how to accept followers.
       // Written after the refused transaction so the refusal itself changes nothing else.
-      await this.db.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'follow','Someone wants to follow you',$4,NULL) ON CONFLICT(event_key) DO NOTHING`,
-        [randomUUID(), target, `follow-limited:${target}:${new Date().toISOString().slice(0, 10)}`, `Free accounts receive new followers after following ${INCOMING_FOLLOW_MINIMUM} accounts. Follow more people you like, or choose a plan in Membership to receive followers now.`]).catch(() => undefined);
-      throw new ContentValidationError(INCOMING_FOLLOW_MESSAGE, 'incoming_follow_limited');
+      const told = await this.tellFollowWaits(target, result.followed).catch(() => false);
+      throw new ContentValidationError(incomingFollowMessage(result.followed, told), 'incoming_follow_limited');
     }
     return result;
+  }
+
+  /** True when the account has today's notice and can see it: members can switch notices about followers off. */
+  private async tellFollowWaits(target: string, followed: number) {
+    const left = INCOMING_FOLLOW_MINIMUM - followed;
+    await this.db.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'follow','Someone wants to follow you',$4,NULL) ON CONFLICT(event_key) DO NOTHING`,
+      [randomUUID(), target, `follow-limited:${target}:${new Date().toISOString().slice(0, 10)}`,
+        `You follow ${followed} of the ${INCOMING_FOLLOW_MINIMUM} people a Free account needs before new people can follow it. Follow ${left} more, or choose a plan in Membership to receive followers now.`]);
+    const settings = (await this.db.query<{ value: unknown }>('SELECT value FROM notification_settings WHERE account_id=$1', [target])).rows[0]?.value;
+    return isShown('follow', readPushSettings(settings));
   }
 
   /** Replies and comments for Activity and push (M-061): the post's owner, and the person replied to. Never yourself. */
@@ -515,7 +527,8 @@ export class ContentEngagementService {
     const offeringId = uuidInput(body.offeringId, 'Offering');
     const relevanceNote = textInput(body.relevanceNote, 'How the service relates to this post', 2000, false);
     return this.db.transaction(async (client) => {
-      const provider = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId]);
+      // Not a full lock: two authors recommending each other, or a provider taking theirs off, must not wait for one another.
+      const provider = await client.query<{ plan: string }>('SELECT plan FROM accounts WHERE id=$1 FOR NO KEY UPDATE', [account.accountId]);
       const plan = provider.rows[0]?.plan ?? 'Free';
       const posts = await client.query<{ account_id: string; place_id: string; allow_service_attachments: boolean; creator_plan: string }>(
         `SELECT p.account_id,p.place_id,p.allow_service_attachments,a.plan AS creator_plan FROM posts p JOIN accounts a ON a.id=p.account_id
@@ -523,52 +536,68 @@ export class ContentEngagementService {
       );
       const post = posts.rows[0];
       if (!post) throw new NotFoundException('Post not found.');
-      const offerings = await client.query<{ kind: string }>(
-        "SELECT kind FROM content_offerings WHERE id=$1 AND account_id=$2 AND status='active' FOR SHARE", [offeringId, account.accountId],
+      const own = post.account_id === account.accountId;
+      if (own) {
+        // Their own product or service, or somebody else's service they recommend (M-220).
+        // The same service saved again, for instance to add that it is paid, tells nobody and is not counted as another.
+        const already = (await client.query("SELECT 1 FROM post_attachments WHERE post_id=$1 AND offering_id=$2 AND kind='recommended' AND status='active'", [postId, offeringId])).rows.length > 0;
+        const chosen = await chooseForPost(client, account.accountId, postId, attachInput(body));
+        await enforceWriteLimit(client, account, chosen.kind === 'recommended' && !already ? 'attachment' : 'reaction');
+        await tellRecommended(client, { postId });
+        return { attachment: chosen };
+      }
+      const offerings = await client.query<{ kind: string; open: boolean }>(
+        `SELECT o.kind,(o.flagged_at IS NULL AND coalesce(a.profile_status,'visible')<>'hidden') AS open FROM content_offerings o JOIN accounts a ON a.id=o.account_id
+         WHERE o.id=$1 AND o.account_id=$2 AND o.status='active' FOR SHARE OF o`, [offeringId, account.accountId],
       );
       const offering = offerings.rows[0];
       if (!offering) throw new ContentValidationError('Choose an active offering owned by your current account.');
-      const own = post.account_id === account.accountId;
+      // Nobody would see it, and its author would be told of something that is not there.
+      if (!offering.open) throw new ForbiddenException('This service cannot be added to a post at the moment.');
       if (offering.kind === 'service' && plan === 'Free') {
         // Free lists a few services (M-131); only those shown to others can be attached.
         const shown = await client.query<{ shown: boolean }>("SELECT matlao_service_shown('Free',$1::uuid,$2::uuid) AS shown", [offeringId, account.accountId]);
         if (!shown.rows[0]?.shown) throw new ForbiddenException('On Free only your first services are shown. Archive one or choose a larger plan in Membership.');
       }
-      const status = 'active';
-      if (!own) {
-        if (offering.kind !== 'service') throw new ForbiddenException('Products may only be attached to their owner’s posts.');
-        if (!ATTACHMENT_PLANS.has(plan)) throw new ForbiddenException('Plus or above is required to attach a service to another account’s post.');
-        await this.assertUnblocked(client, account.accountId, post.account_id);
-        if (CONTROL_PLANS.has(post.creator_plan) && !post.allow_service_attachments) throw new ForbiddenException('The creator does not allow service attachments on this post.');
-        if (!relevanceNote) throw new ContentValidationError('Explain how your service and its examples relate to this post.');
-        const quota = allowance((await loadSettings(client)).plans, plan, 'attachmentsOnOthers');
-        const used = await client.query<{ count: string }>(
-          `SELECT count(*)::text AS count FROM post_attachments WHERE provider_account_id=$1
-           AND kind='third_party_service' AND status IN ('active','pending_review') AND post_id<>$2`, [account.accountId, postId],
-        );
-        if (Number(used.rows[0]?.count ?? 0) >= quota) throw new ForbiddenException('Your active service attachment allowance is full.');
-        if (OTHER_AREAS_ONLY.has(plan)) await requireDifferentServiceAreas(client, offeringId, post.place_id);
-        // M-037: an eligible plan attaches straight away. A report sends the
-        // attachment, the post and the reasons to staff, who can remove it.
-      }
+      if (offering.kind !== 'service') throw new ForbiddenException('Products may only be attached to their owner’s posts.');
+      if (!ATTACHMENT_PLANS.has(plan)) throw new ForbiddenException('Plus or above is required to attach a service to another account’s post.');
+      await this.assertUnblocked(client, account.accountId, post.account_id);
+      if (CONTROL_PLANS.has(post.creator_plan) && !post.allow_service_attachments) throw new ForbiddenException('The creator does not allow service attachments on this post.');
+      // A recommendation that the provider's own setting hides does not stand in the way of their adding it themselves.
+      const recommended = await client.query(`SELECT 1 FROM post_attachments pa JOIN accounts a ON a.id=pa.provider_account_id
+         WHERE pa.post_id=$1 AND pa.provider_account_id=$2 AND pa.kind='recommended' AND pa.status='active' AND a.recommendations_open`, [postId, account.accountId]);
+      if (recommended.rows.length) throw new ConflictException('The author already recommends your service in this post.');
+      if (!relevanceNote) throw new ContentValidationError('Explain how your service and its examples relate to this post.');
+      const quota = allowance((await loadSettings(client)).plans, plan, 'attachmentsOnOthers');
+      const used = await client.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM post_attachments WHERE provider_account_id=$1
+         AND kind='third_party_service' AND status IN ('active','pending_review') AND post_id<>$2`, [account.accountId, postId],
+      );
+      if (Number(used.rows[0]?.count ?? 0) >= quota) throw new ForbiddenException('Your active service attachment allowance is full.');
+      if (OTHER_AREAS_ONLY.has(plan)) await requireDifferentServiceAreas(client, offeringId, post.place_id);
+      // M-037: an eligible plan attaches straight away. A report sends the
+      // attachment, the post and the reasons to staff, who can remove it.
       const id = randomUUID();
       const result = await client.query<{ id: string; status: string; kind: string }>(
         `INSERT INTO post_attachments(id,post_id,offering_id,provider_account_id,kind,status,relevance_note)
          VALUES($1,$2,$3,$4,$5,$6,$7)
-         ON CONFLICT(post_id,provider_account_id) DO UPDATE SET offering_id=excluded.offering_id,status=excluded.status,
+         ON CONFLICT(post_id,provider_account_id) DO UPDATE SET offering_id=excluded.offering_id,kind=excluded.kind,status=excluded.status,paid_partnership=false,
            relevance_note=excluded.relevance_note,reviewed_by=NULL,reviewed_at=NULL,updated_at=now()
          -- A service staff removed stays removed: the provider cannot simply attach it again (M-071).
          WHERE NOT (post_attachments.status='inactive' AND post_attachments.reviewed_by IS NOT NULL)
-         RETURNING id,status,kind`, [id, postId, offeringId, account.accountId, own ? 'own' : 'third_party_service', status, relevanceNote],
+         RETURNING id,status,kind`, [id, postId, offeringId, account.accountId, 'third_party_service', 'active', relevanceNote],
       );
       if (!result.rows[0]) throw new ForbiddenException('Matlao removed your service from this post, so it cannot be attached here again.');
+      // Each one tells an author, so there are only a few a day; a refusal here undoes the row above.
+      await enforceWriteLimit(client, account, 'attachment');
+      await tellAuthorOfService(client, result.rows[0].id);
       return { attachment: { ...result.rows[0], postId, offeringId } };
     });
   }
 
   async removeAttachment(account: ActingAccount, idValue: unknown) {
     const postId = uuidInput(idValue, 'Post');
-    await this.db.query("UPDATE post_attachments SET status='inactive',updated_at=now() WHERE post_id=$1 AND provider_account_id=$2", [postId, account.accountId]);
+    await this.db.transaction((client) => takeOff(client, account.accountId, postId));
     return { removed: true };
   }
 
@@ -580,33 +609,37 @@ export class ContentEngagementService {
     if (viewerAccountId && viewerAccountId !== post.account_id && await this.content.isBlocked(this.db, viewerAccountId, post.account_id)) {
       throw new NotFoundException('Post not found.');
     }
-    const result = await this.db.query<{ id: string; offering_id: string; provider_account_id: string; kind: string; provider_plan: string; place_id: string }>(
-      `SELECT pa.id,pa.offering_id,pa.provider_account_id,pa.kind,a.plan AS provider_plan,p.place_id
+    const result = await this.db.query<{ id: string; offering_id: string; provider_account_id: string; kind: string; provider_plan: string; place_id: string; paid_partnership: boolean; recommended_by: number }>(
+      `SELECT pa.id,pa.offering_id,pa.provider_account_id,pa.kind,pa.paid_partnership,
+         -- How many members recommend this service in a public post of theirs.
+         (SELECT count(DISTINCT rp.account_id)::int FROM post_attachments ra JOIN posts rp ON rp.id=ra.post_id JOIN accounts rc ON rc.id=rp.account_id
+           WHERE ra.offering_id=pa.offering_id AND ra.kind='recommended' AND ra.status='active' AND NOT ra.paid_partnership
+             AND a.recommendations_open AND rp.status='published' AND rp.visibility='public' AND rc.deactivated_at IS NULL) AS recommended_by,a.plan AS provider_plan,p.place_id
        FROM post_attachments pa JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
        JOIN accounts a ON a.id=pa.provider_account_id JOIN content_offerings o ON o.id=pa.offering_id
        WHERE pa.post_id=$1 AND pa.status='active' AND o.status='active'
        AND (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id))
        AND (a.deactivated_at IS NULL OR a.id=$2)
-       AND (pa.kind='own' OR (a.plan IN ('Plus','Pro','Max','Ultra')
-         AND NOT(creator.plan IN ('Pro','Max','Ultra') AND p.allow_service_attachments=false)
-         AND NOT EXISTS(SELECT 1 FROM account_blocks b WHERE
-           (b.blocker_account_id=p.account_id AND b.blocked_account_id=pa.provider_account_id)
-           OR (b.blocker_account_id=pa.provider_account_id AND b.blocked_account_id=p.account_id))))
+       AND (${authorChoiceSql('p.account_id', 'a')} OR ${providerAddedSql('a')})
        AND ($2::uuid IS NULL OR pa.provider_account_id=$2 OR NOT EXISTS(SELECT 1 FROM account_blocks vb WHERE
            (vb.blocker_account_id=$2 AND vb.blocked_account_id=pa.provider_account_id)
            OR (vb.blocker_account_id=pa.provider_account_id AND vb.blocked_account_id=$2)))
-       ORDER BY CASE WHEN pa.kind='own' THEN 0 ELSE 1 END,pa.created_at,pa.id LIMIT 100`, [postId, viewerAccountId ?? null],
+       ORDER BY CASE WHEN pa.kind='third_party_service' THEN 1 ELSE 0 END,pa.created_at,pa.id LIMIT 100`, [postId, viewerAccountId ?? null],
     );
+    const same = await sameServiceAreas(this.db, result.rows.filter((row) => row.kind === 'third_party_service' && OTHER_AREAS_ONLY.has(row.provider_plan))
+      .map((row) => ({ offeringId: row.offering_id, placeId: row.place_id })));
+    // Whether other providers may add a service here: their button, and the author's own switch (Pro and above).
+    const open = viewerAccountId ? (await this.db.query<{ open: boolean }>(
+      `SELECT p.status='published' AND p.visibility='public' AND NOT (a.plan IN ('Pro','Max','Ultra') AND NOT p.allow_service_attachments) AS open
+       FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$1`, [postId])).rows[0]?.open === true : false;
     const items = [];
     for (const row of result.rows) {
-      if (row.kind !== 'own' && OTHER_AREAS_ONLY.has(row.provider_plan)) {
-        try { await requireDifferentServiceAreas(this.db, row.offering_id, row.place_id); }
-        catch (error) { if (error instanceof ContentValidationError) continue; throw error; }
-      }
+      if (row.kind === 'third_party_service' && same.has(row.offering_id + ':' + row.place_id)) continue;
       const { offering } = await this.content.getOffering(row.offering_id, row.provider_account_id === viewerAccountId ? viewerAccountId : undefined);
-      items.push({ id: row.id, postId, kind: row.kind, pinned: row.kind === 'own', offering });
+      items.push({ id: row.id, postId, kind: row.kind, pinned: row.kind !== 'third_party_service', offering,
+        ...(row.kind === 'recommended' && row.paid_partnership ? { paid: true } : {}), ...(row.recommended_by ? { recommendedBy: row.recommended_by } : {}) });
     }
-    return { items };
+    return { items, ...(viewerAccountId ? { othersMayAdd: open } : {}) };
   }
 
 

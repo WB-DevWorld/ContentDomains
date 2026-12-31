@@ -2,6 +2,9 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { requireDuty } from '../auth/staff-duties.js';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
+import { authorChoiceSql, providerAddedSql } from '../content/attachments.js';
+import { sameServiceAreas } from '../content/content.attachment-policy.js';
+import { OTHER_AREAS_ONLY } from '../content/content.policy.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
 import type { ActingAccount, ContentService, CreatedEnquiry, SearchContext, SponsoredRef, SponsoredRequest } from '../content/content.service.js';
 import type { BillingService } from '../billing/billing.service.js';
@@ -14,7 +17,7 @@ import { loadAdsSettings } from './ads-settings.js';
 import { parseHours, parseInterests } from './ads-math.js';
 import { CountBudget } from '../content/install.service.js';
 import { addressGroup, trustCloudflareClientIp } from '../content/client-address.js';
-import { measuredReach, recordTraffic, viewerInterests, viewerKeyFor, type Surface } from './ad-traffic.js';
+import { recordTraffic, viewerInterests, viewerKeyFor, type Surface } from './ad-traffic.js';
 import {
   MICROS_PER_MINOR, balance, canAdmit, formatMinor, guaranteedImpressions, issueToken, maxMultiple, parseMoneyMinor, readToken, settle,
   tokenSecret, upgradeCharge, viewerTag, type Outcome,
@@ -172,7 +175,9 @@ export class PromotionService {
     const slots = request.slots ?? (feed ? settings.feedRailSlots : placement === 'people' ? ads.peopleSlots : settings.maxSponsoredSlots);
     const staffish = await this.staffOrManaged(this.db, viewer.accountId);
     // M-132: every page that can carry an ad records real traffic, signed-out visitors included.
-    if (!staffish) await recordTraffic(this.db, { surface: (placement === 'search' ? 'explore' : placement) as Surface, country, area: request.area, viewerKey: key, at: this.now() });
+    if (!staffish) await recordTraffic(this.db, { surface: (placement === 'search' ? 'explore' : placement) as Surface,
+      // Explore shows a paid result only to somebody who searches or filters, so those openings are told apart.
+      scope: placement === 'search' && request.filtered ? 'filtered' : '', country, area: request.area, viewerKey: key, at: this.now() });
     // The audience check counts searchers, so only searches are recorded (M-099).
     if (placement === 'search' && !staffish) {
       await this.db.query(`INSERT INTO promotion_audience(day,country,area,viewer_key) VALUES($1,$2,'',$3)${request.area ? ",($1,$2,lower($4),$3)" : ''} ON CONFLICT DO NOTHING`,
@@ -331,15 +336,16 @@ export class PromotionService {
    */
   async attributeEnquiry(enquiry: CreatedEnquiry): Promise<number> {
     const now = this.nowDate().toISOString();
-    const matches = await this.db.query<{ impression_id: string; campaign_id: string }>(
-      `SELECT DISTINCT ON (c.id) i.id AS impression_id, c.id AS campaign_id
+    const matches = await this.db.query<{ impression_id: string; campaign_id: string; post_id: string; creator_account_id: string }>(
+      `SELECT DISTINCT ON (c.id) i.id AS impression_id, c.id AS campaign_id, c.post_id, c.creator_account_id
        FROM promotion_impressions i JOIN promotion_campaigns c ON c.id=i.campaign_id
        WHERE i.viewer_account_id=$1 AND c.beneficiary_account_id=$2 AND c.beneficiary_offering_id=$3
          AND c.status IN ('active','ended') AND i.at<=$4 AND i.window_ends_at>$4
-         AND EXISTS (SELECT 1 FROM post_attachments pa WHERE pa.post_id=c.post_id AND pa.offering_id=c.beneficiary_offering_id AND pa.status='active')
        ORDER BY c.id, i.at DESC`, [enquiry.senderAccountId, enquiry.recipientAccountId, enquiry.offeringId, now]);
     let charged = 0;
     for (const match of matches.rows) {
+      // Not for a service that has left the post, for whatever reason: the payer no longer gets it shown.
+      if (!(await this.beneficiaries(this.db, match.post_id, match.creator_account_id, enquiry.offeringId)).length) continue;
       const done = await this.db.transaction(async (client) => {
         const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 FOR UPDATE', [match.campaign_id]);
         const row = found.rows[0];
@@ -389,7 +395,7 @@ export class PromotionService {
   async setPermission(account: ActingAccount, value: unknown) {
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     if (typeof body.allowOthers !== 'boolean') throw new BadRequestException('Say whether others may promote your posts.');
-    if (!await this.isOwner(this.db, account)) throw new ForbiddenException('Only the account owner can change this.');
+    if (!await this.isOwner(this.db, account)) throw new ForbiddenException('Only people who can post for this account can change this.');
     await this.db.query('UPDATE accounts SET allow_promotion=$2 WHERE id=$1', [account.accountId, body.allowOthers]);
     await audit(this.db, account.identityId, account.accountId, 'promotion.permission', account.accountId, { allowOthers: body.allowOthers });
     return { allowOthers: body.allowOthers };
@@ -429,29 +435,36 @@ export class PromotionService {
     return { post, reason: null as string | null };
   }
 
-  private async beneficiaries(client: Pick<SqlClient, 'query'>, postId: string, creatorId: string) {
-    const rows = await client.query<{ offering_id: string; provider_account_id: string; display_name: string; name: string; kind: string }>(
-      `SELECT pa.offering_id,pa.provider_account_id,a.display_name,o.name,o.kind FROM post_attachments pa
+  /** What the post shows now, by the same rules as the post itself (M-220): only that can bring an enquiry and be charged for. */
+  private async beneficiaries(client: Pick<SqlClient, 'query'>, postId: string, creatorId: string, only: string | null = null) {
+    const rows = await client.query<{ offering_id: string; provider_account_id: string; display_name: string; name: string; kind: string; shown_as: string; plan: string; place_id: string }>(
+      `SELECT pa.kind AS shown_as,a.plan,p.place_id,pa.offering_id,pa.provider_account_id,a.display_name,o.name,o.kind FROM post_attachments pa
        JOIN content_offerings o ON o.id=pa.offering_id JOIN accounts a ON a.id=pa.provider_account_id
+       JOIN posts p ON p.id=pa.post_id JOIN accounts creator ON creator.id=p.account_id
        WHERE pa.post_id=$1 AND pa.status='active' AND o.status='active'
+         AND ($3::uuid IS NULL OR pa.offering_id=$3) AND a.deactivated_at IS NULL AND (o.kind='product' OR matlao_service_shown(a.plan,o.id,o.account_id)) AND (${authorChoiceSql('p.account_id', 'a')} OR ${providerAddedSql('a')})
          AND NOT EXISTS (SELECT 1 FROM account_blocks b WHERE (b.blocker_account_id=$2 AND b.blocked_account_id=pa.provider_account_id) OR (b.blocker_account_id=pa.provider_account_id AND b.blocked_account_id=$2))
-       ORDER BY (pa.provider_account_id=$2) DESC, pa.created_at LIMIT 20`, [postId, creatorId]);
-    return rows.rows.map((row) => ({ offeringId: row.offering_id, accountId: row.provider_account_id, displayName: row.display_name, offeringName: row.name, kind: row.kind, own: row.provider_account_id === creatorId }));
+       ORDER BY (pa.provider_account_id=$2) DESC, pa.created_at LIMIT 20`, [postId, creatorId, only]);
+    const byPlan = rows.rows.filter((row) => row.shown_as === 'third_party_service' && OTHER_AREAS_ONLY.has(row.plan));
+    const same = await sameServiceAreas(client, byPlan.map((row) => ({ offeringId: row.offering_id, placeId: row.place_id })));
+    return rows.rows.filter((row) => !byPlan.includes(row) || !same.has(row.offering_id + ':' + row.place_id)).map((row) => ({ offeringId: row.offering_id, accountId: row.provider_account_id, displayName: row.display_name, offeringName: row.name, kind: row.kind, own: row.provider_account_id === creatorId }));
   }
 
-  /** Measured audience: distinct searchers in the target over the last 7 days, and their viewer-days. */
+  /** Measured audience: distinct searchers in the target over the last 7 days. */
   private async audience(client: Pick<SqlClient, 'query'>, country: string, placeName: string | null) {
     const since = this.day(this.now() - 7 * DAY);
-    const found = await client.query<{ viewers: string; viewer_days: string }>(
-      `SELECT count(DISTINCT viewer_key)::text AS viewers, count(*)::text AS viewer_days FROM promotion_audience
+    const found = await client.query<{ viewers: string }>(
+      `SELECT count(DISTINCT viewer_key)::text AS viewers FROM promotion_audience
        WHERE country=$1 AND area=$2 AND day>$3`, [country, placeName ? placeName.toLowerCase() : '', since]);
-    return { viewers: Number(found.rows[0]?.viewers ?? 0), viewerDays: Number(found.rows[0]?.viewer_days ?? 0) };
+    return { viewers: Number(found.rows[0]?.viewers ?? 0) };
   }
 
-  /** Validates a campaign request and prices it, without saving anything. */
-  private async prepare(client: Pick<SqlClient, 'query'>, account: ActingAccount, value: unknown, settings: PromotionSettings) {
-    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
-    const postId = uuid(body.postId, 'Post');
+  private tooQuiet(country: string, place: { name: string } | null, viewers: number, settings: PromotionSettings) {
+    return `Too few people explored ${place ? place.name : settings.countries[country]} on Matlao in the last 7 days (${viewers} of the ${settings.minimumWeeklyViewers} needed), so you can’t promote there yet. ${place ? 'Try the whole country or another place.' : 'Try again when more people have explored it.'}`;
+  }
+
+  /** The country and, if chosen, the town or area of a request. */
+  private async whereShown(client: Pick<SqlClient, 'query'>, body: Record<string, unknown>, settings: PromotionSettings) {
     const country = typeof body.country === 'string' ? body.country.trim().toUpperCase() : '';
     if (!settings.countries[country]) throw new BadRequestException('Choose an audience country.');
     let place: { id: string; name: string } | null = null;
@@ -460,6 +473,32 @@ export class PromotionService {
       if (!found.rows[0]) throw new BadRequestException('Choose a town or area in the audience country.');
       place = found.rows[0];
     }
+    return { country, place };
+  }
+
+  /** The rest of who sees it. An area campaign shows only to people exploring that area, so it needs Explore. */
+  private whoSees(body: Record<string, unknown>, place: { name: string } | null, ownPost: boolean) {
+    // M-132 targeting: interests (style categories), hours of the day (Ghana time), a weekly
+    // cap per viewer and where the campaign shows. Directories show the creator's own card,
+    // so only a creator's own post can run there.
+    let interests: string[], hours: number[];
+    try { interests = parseInterests(body.interests); hours = parseHours(body.hours); }
+    catch (error) { throw new BadRequestException(error instanceof Error ? error.message : 'Targeting is not valid.'); }
+    const frequencyCap = body.frequencyCap === undefined || body.frequencyCap === null ? 7 : Number(body.frequencyCap);
+    if (!Number.isInteger(frequencyCap) || frequencyCap < 1 || frequencyCap > 7) throw new BadRequestException('Show it to each person on 1 to 7 days a week.');
+    const placements = body.placements === undefined || body.placements === null ? (['search', 'feed'] as Placement[])
+      : Array.isArray(body.placements) && body.placements.length && body.placements.every((item) => PLACEMENTS.includes(item as Placement)) ? Array.from(new Set(body.placements as Placement[])) : null;
+    if (!placements) throw new BadRequestException('Choose where it shows: Explore, Feed or people lists.');
+    if (placements.includes('people') && !ownPost) throw new BadRequestException('People lists show the creator’s own card, so only your own posts can run there.');
+    if (place && !placements.includes('search')) throw new BadRequestException('A promotion for one area shows in Explore results. Add Explore results, or choose the whole country.');
+    return { interests, hours, frequencyCap, placements };
+  }
+
+  /** Validates a campaign request and prices it, without saving anything. */
+  private async prepare(client: Pick<SqlClient, 'query'>, account: ActingAccount, value: unknown, settings: PromotionSettings) {
+    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const postId = uuid(body.postId, 'Post');
+    const { country, place } = await this.whereShown(client, body, settings);
     const budget = parseMoneyMinor(body.budget);
     if (budget === null) throw new BadRequestException(`Enter a budget in ${settings.currency} with at most two decimals.`);
     if (budget < settings.minimumBudgetMinor) throw new BadRequestException(`The minimum budget is ${settings.currency} ${formatMinor(settings.minimumBudgetMinor)}.`);
@@ -473,35 +512,21 @@ export class PromotionService {
       if (!choice) throw new BadRequestException('The enquiry beneficiary must be the creator or a provider whose offering is attached to this post.');
       beneficiary = choice;
     }
-    // M-132 targeting: interests (style categories), hours of the day (Ghana time), a weekly
-    // cap per viewer and where the campaign shows. Directories show the creator's own card,
-    // so only a creator's own post can run there.
-    let interests: string[], hours: number[];
-    try { interests = parseInterests(body.interests); hours = parseHours(body.hours); }
-    catch (error) { throw new BadRequestException(error instanceof Error ? error.message : 'Targeting is not valid.'); }
-    const frequencyCap = body.frequencyCap === undefined || body.frequencyCap === null ? 7 : Number(body.frequencyCap);
-    if (!Number.isInteger(frequencyCap) || frequencyCap < 1 || frequencyCap > 7) throw new BadRequestException('Show it to each person on 1 to 7 days a week.');
-    const placements = body.placements === undefined || body.placements === null ? (['search', 'feed'] as Placement[])
-      : Array.isArray(body.placements) && body.placements.length && body.placements.every((item) => PLACEMENTS.includes(item as Placement)) ? Array.from(new Set(body.placements as Placement[])) : null;
-    if (!placements) throw new BadRequestException('Choose where it shows: Explore, Feed or people lists.');
-    if (placements.includes('people') && check.post.account_id !== account.accountId) throw new BadRequestException('People lists show the creator’s own card, so only your own posts can run there.');
-    const { settings: ads } = await loadAdsSettings(client);
-    const surfaces: Surface[] = placements.map((item) => (item === 'search' ? 'explore' : item));
-    const reach = await measuredReach(client, { surfaces, country, area: place?.name ?? null, hours, interests, capPerDay: 1, trafficDays: ads.trafficDays, now: this.now() });
+    const { interests, hours, frequencyCap, placements } = this.whoSees(body, place, check.post.account_id === account.accountId);
     const multipliers = { clickMultiplier: settings.clickMultiplier, enquiryMultiplier: settings.enquiryMultiplier };
     const mult = maxMultiple(Boolean(beneficiary), multipliers);
     const guaranteed = guaranteedImpressions(budget, settings.baseImpressionMicros, mult);
     const measured = await this.audience(client, country, place?.name ?? null);
     let audienceProblem: string | null = null;
-    if (settings.requireMeasuredAudience) {
-      // A viewer counts at most once a campaign a day, so last week's viewer-days bound a week's delivery.
-      if (measured.viewers < settings.minimumWeeklyViewers) audienceProblem = `Too few people explored ${place ? place.name : settings.countries[country]} on Matlao in the last 7 days (${measured.viewers}) to promise delivery. ${place ? 'Try the whole country or a later date.' : 'Try a later date, when more people have explored it.'}`;
-      else if (guaranteed > measured.viewerDays * Math.max(1, Math.round(settings.deliveryDays / 7))) audienceProblem = `This budget promises ${guaranteed.toLocaleString('en-GB')} impressions, more than this audience can see in ${settings.deliveryDays} days. ${[budget > settings.minimumBudgetMinor ? 'Lower the budget' : '', place ? 'widen the area' : ''].filter(Boolean).join(' or ').replace(/^w/, 'W') || 'Try again when more people use Matlao there'}.`;
+    // The owner's rule (M-226): what a budget buys comes from the prices alone, and the page says so
+    // beside it, so a budget larger than last week's visits is no reason to refuse. A place that
+    // almost nobody explores still is: nobody should pay to reach almost no one (M-099).
+    if (settings.requireMeasuredAudience && measured.viewers < settings.minimumWeeklyViewers) {
+      audienceProblem = this.tooQuiet(country, place, measured.viewers, settings);
     }
     return {
       postId, creatorId: check.post.account_id, country, place, budget, beneficiary, guaranteed, mult, multipliers, interests, hours, frequencyCap, placements,
-      audience: { ...measured, measured: settings.requireMeasuredAudience, problem: audienceProblem },
-      reach: { ...reach, deliveryDays: settings.deliveryDays, forecastImpressions: reach.matchedViewsPerDay * settings.deliveryDays },
+      audience: { viewers: measured.viewers, measured: settings.requireMeasuredAudience, problem: audienceProblem },
     };
   }
 
@@ -510,7 +535,7 @@ export class PromotionService {
     const q = await this.prepare(this.db, account, value, settings);
     return {
       currency: settings.currency, budgetMinor: q.budget, baseImpressionMicros: settings.baseImpressionMicros, maxMultiple: q.mult,
-      guaranteedImpressions: q.guaranteed, audience: q.audience, reach: q.reach, beneficiary: q.beneficiary, targeting: { interests: q.interests, hours: q.hours, frequencyCap: q.frequencyCap, placements: q.placements }, checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() },
+      guaranteedImpressions: q.guaranteed, audience: q.audience, beneficiary: q.beneficiary, targeting: { interests: q.interests, hours: q.hours, frequencyCap: q.frequencyCap, placements: q.placements }, checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() },
     };
   }
 
@@ -704,7 +729,7 @@ export class PromotionService {
     }
     const ok = items.filter((item) => !item.problem);
     const wallet = await walletBalance(this.db, account.accountId);
-    return { currency: settings.currency, items, campaigns: ok.length, totalMinor: ok.reduce((sum, item) => sum + item.budgetMinor, 0), walletMinor: wallet.balanceMinor,
+    return { currency: settings.currency, baseImpressionMicros: settings.baseImpressionMicros, clickMultiplier: settings.clickMultiplier, items, campaigns: ok.length, totalMinor: ok.reduce((sum, item) => sum + item.budgetMinor, 0), walletMinor: wallet.balanceMinor,
       checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() } };
   }
 
@@ -918,6 +943,133 @@ export class PromotionService {
     return this.campaign(account, id);
   }
 
+  /**
+   * "Change who sees it" (owner, M-226): the payer moves a running promotion, or one with budget
+   * left, to another audience. The post, the budget, the prices and everything already counted
+   * and charged stay as they are, so nothing is paid and staff need not check the post again.
+   */
+  async changeAudience(account: ActingAccount, idValue: unknown, value: unknown) {
+    const id = uuid(idValue, 'Campaign');
+    const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const { settings } = await loadPromotionSettings(this.db);
+    await this.db.transaction(async (client) => {
+      const found = await client.query<CampaignRow>('SELECT * FROM promotion_campaigns WHERE id=$1 AND payer_account_id=$2 FOR UPDATE', [id, account.accountId]);
+      const row = found.rows[0];
+      if (!row) throw new NotFoundException('Campaign not found.');
+      if (!await this.isOwner(client, account)) throw new ForbiddenException('Only people who can post for this account can change its promotions.');
+      const s = (await this.stats(client, [id])).get(id)!;
+      if (row.status !== 'active' && !this.extendable(row, s, settings.extensionsAllowed)) throw new ConflictException('Only a promotion that is running, or has budget left to use, can be shown to other people.');
+      const { country, place } = await this.whereShown(client, body, settings);
+      const next = this.whoSees(body, place, row.creator_account_id === row.payer_account_id);
+      const before = { country: row.country, place: row.place_id, interests: row.interests ?? [], hours: row.hours ?? [], frequencyCap: row.frequency_cap ?? 7, placements: row.placements ?? ['search', 'feed'] };
+      const after = { country, place: place?.id ?? null, ...next };
+      const same = (a: typeof after) => JSON.stringify([a.country, a.place, [...a.interests].sort(), [...a.hours].sort((x, y) => x - y), a.frequencyCap, [...a.placements].sort()]);
+      if (same(before) === same(after)) return;
+      const measured = await this.audience(client, country, place?.name ?? null);
+      // The same check as before paying, for a new place. Going from an area to its own country is never narrower.
+      const moved = country !== row.country || after.place !== row.place_id;
+      const wider = country === row.country && !place;
+      if (moved && !wider && settings.requireMeasuredAudience && measured.viewers < settings.minimumWeeklyViewers) throw new ConflictException(this.tooQuiet(country, place, measured.viewers, settings));
+      await enforceWriteLimit(client, account, 'draft');
+      await client.query(`UPDATE promotion_campaigns SET country=$2,place_id=$3,interests=$4,hours=$5,frequency_cap=$6,placements=$7,audience_viewers=$8,version=version+1,updated_at=now() WHERE id=$1`,
+        [id, country, after.place, next.interests, next.hours, next.frequencyCap, next.placements, measured.viewers]);
+      await audit(client, account.identityId, account.accountId, 'promotion.audience_changed', id, { before, after, impressions: s.impressions });
+    });
+    return this.campaign(account, id);
+  }
+
+  /** Budget is left and the payer may still run it (M-099). */
+  private extendable(row: CampaignRow, s: Stats, cap: number): boolean {
+    const mult = maxMultiple(Boolean(row.beneficiary_offering_id), { clickMultiplier: row.click_multiplier, enquiryMultiplier: row.enquiry_multiplier });
+    const base = Number(row.base_micros);
+    return (row.status === 'ended' || row.status === 'settled') && row.refund_reason !== 'suspended' && row.refund_status !== 'credited' && row.extensions_used < Math.max(cap, row.extensions_allowed)
+      && canAdmit(balance(Number(row.budget_minor), s.spent, s.openImpressions, s.openCharged, base, mult), base, mult);
+  }
+
+  /** Fewer views than the fewest its budget buys, for the share of its days that has passed. Said after the first full day. */
+  private slow(row: CampaignRow, s: Stats): boolean {
+    const total = row.delivery_days * (1 + row.extensions_used) * DAY;
+    const passed = row.status === 'active' && row.ends_at ? total - Math.max(0, new Date(row.ends_at).getTime() - this.now()) : total;
+    return passed >= DAY && s.impressions < row.guaranteed_impressions * Math.min(1, passed / total);
+  }
+
+  /**
+   * How many visits in the last weeks could have shown this campaign to each of these audiences, a
+   * person once a day. Only openings that can carry it count: an Explore opening without a search or
+   * filter shows nothing paid, and the payer's and creator's own visits never count as views. One
+   * query for all of them.
+   */
+  private async countedFor(row: CampaignRow, days: number, asked: { audience: { interests: string[]; hours: number[]; placements: Placement[] }; area: string | null }[]): Promise<number[]> {
+    const list = asked.map(({ audience, area }, i) => ({ i, surfaces: audience.placements.map((item) => (item === 'search' ? 'explore' : item)), area: (area ?? '').toLowerCase(), hours: audience.hours, narrow: audience.interests.length > 0 }));
+    const rows = await this.db.query<{ i: number; n: number }>(
+      `WITH fans AS (
+         SELECT 'a:'||x.account_id AS key FROM (
+           SELECT e.account_id, e.subject_id AS post_id FROM analytics_events e WHERE cardinality($5::text[])>0 AND e.account_id IS NOT NULL AND e.name='post_viewed' AND e.created_at>$6
+           UNION SELECT s.account_id, s.post_id FROM post_saves s WHERE cardinality($5::text[])>0 AND s.created_at>$7) x
+         JOIN posts p ON p.id=x.post_id WHERE p.style_category = ANY($5::text[]))
+       SELECT k.i, count(DISTINCT (t.day,t.viewer_key))::int AS n
+       FROM jsonb_to_recordset($1::jsonb) AS k(i int, surfaces jsonb, area text, hours jsonb, narrow boolean)
+       JOIN ad_traffic t ON t.day>=$2 AND t.country=$3 AND k.surfaces ? t.surface AND (k.area='' OR t.area=k.area)
+         AND (jsonb_array_length(k.hours)=0 OR k.hours @> to_jsonb(t.hour::int)) AND (t.surface<>'explore' OR t.scope='filtered')
+         AND NOT t.viewer_key = ANY($4::text[]) AND (NOT k.narrow OR t.viewer_key IN (SELECT key FROM fans))
+       GROUP BY k.i`,
+      [JSON.stringify(list), this.day(this.now() - days * DAY), row.country, [`a:${row.payer_account_id}`, `a:${row.creator_account_id}`], row.interests ?? [],
+        new Date(this.now() - 30 * DAY).toISOString(), new Date(this.now() - 90 * DAY).toISOString()]);
+    const counted = new Map(rows.rows.map((item) => [item.i, item.n]));
+    return list.map(({ i }) => counted.get(i) ?? 0);
+  }
+
+  /**
+   * Ways to reach more people for each slow promotion of this payer (owner, M-226). A change is
+   * named only when Matlao's own counts of the last weeks show more views for it than for the
+   * audience chosen now; each answer holds the whole audience to send to changeAudience.
+   */
+  async audienceIdeas(account: ActingAccount) {
+    const { settings } = await loadPromotionSettings(this.db);
+    if (!await this.isOwner(this.db, account)) return { campaigns: [] };
+    const found = await this.db.query<CampaignRow & { place_name: string | null }>(
+      `SELECT c.*,p.name AS place_name FROM promotion_campaigns c LEFT JOIN places p ON p.id=c.place_id
+       WHERE c.payer_account_id=$1 AND c.status IN ('active','ended','settled') ORDER BY (c.status='active') DESC, c.created_at DESC LIMIT 20`, [account.accountId]);
+    if (!found.rows.length) return { campaigns: [] };
+    const stats = await this.stats(this.db, found.rows.map((row) => row.id));
+    const slow = found.rows.filter((row) => this.slow(row, stats.get(row.id)!) && (row.status === 'active' || this.extendable(row, stats.get(row.id)!, settings.extensionsAllowed))).slice(0, 5);
+    if (!slow.length) return { campaigns: [] };
+    const { settings: ads } = await loadAdsSettings(this.db);
+    const campaigns = [];
+    for (const row of slow) {
+      type Audience = { country: string; placeId: string | null; interests: string[]; hours: number[]; frequencyCap: number; placements: Placement[] };
+      const now: Audience = { country: row.country, placeId: row.place_id, interests: row.interests ?? [], hours: row.hours ?? [], frequencyCap: row.frequency_cap ?? 7, placements: row.placements ?? ['search', 'feed'] };
+      const tries: { kind: 'country' | 'place' | 'interests' | 'hours' | 'placements' | 'widest'; name: string | null; added?: Placement[]; audience: Audience; area: string | null }[] = [];
+      const area = row.place_name;
+      // Only Explore knows which area somebody looks at, so an area promotion can show nowhere else.
+      const inExplore = Array.from(new Set<Placement>([...now.placements, 'search']));
+      if (now.placeId) {
+        tries.push({ kind: 'country', name: settings.countries[now.country] ?? now.country, audience: { ...now, placeId: null, placements: inExplore }, area: null });
+        const busier = await this.db.query<{ id: string; name: string }>(
+          `SELECT p.id,p.name FROM (SELECT area,count(DISTINCT viewer_key) AS n FROM promotion_audience WHERE country=$1 AND area<>'' AND area<>lower($2) AND day>$3 GROUP BY area HAVING count(DISTINCT viewer_key)>=$4) a
+           JOIN places p ON lower(p.name)=a.area AND p.country_code=$1 AND p.status='approved' ORDER BY a.n DESC,p.is_fine DESC,p.id LIMIT 1`,
+          [now.country, area ?? '', this.day(this.now() - 7 * DAY), Math.max(1, settings.minimumWeeklyViewers)]);
+        const place = busier.rows[0];
+        if (place) tries.push({ kind: 'place', name: place.name, audience: { ...now, placeId: place.id, placements: inExplore }, area: place.name });
+      }
+      const kept: Audience = now.placeId ? { ...now, placements: inExplore } : now;
+      if (now.interests.length) tries.push({ kind: 'interests', name: null, audience: { ...kept, interests: [] }, area });
+      if (now.hours.length) tries.push({ kind: 'hours', name: null, audience: { ...kept, hours: [] }, area });
+      const added = PLACEMENTS.filter((item) => !now.placements.includes(item) && (!now.placeId || item === 'search') && (item !== 'people' || row.creator_account_id === row.payer_account_id));
+      if (added.length) tries.push({ kind: 'placements', name: null, added, audience: { ...now, placements: [...now.placements, ...added] }, area });
+      if (tries.length > 1 || now.placeId) tries.push({ kind: 'widest', name: settings.countries[now.country] ?? now.country, area: null, audience: { country: now.country, placeId: null, interests: [], hours: [], frequencyCap: now.frequencyCap,
+        placements: PLACEMENTS.filter((item) => item !== 'people' || row.creator_account_id === row.payer_account_id) } });
+      const [today, ...views] = tries.length ? await this.countedFor(row, ads.trafficDays, [{ audience: now, area }, ...tries]) : [0];
+      // A clear difference only: a handful of visits is chance, not a better place.
+      const better = tries.filter((_, index) => views[index] >= today + 5 && views[index] >= today * 1.25);
+      // Two narrow choices can each hide the people the other would let in; then all of them are widened at once.
+      const single = better.filter((idea) => idea.kind !== 'widest');
+      const ideas = (single.length ? single : better).map(({ area: _area, ...idea }) => idea);
+      campaigns.push({ campaignId: row.id, ideas });
+    }
+    return { campaigns };
+  }
+
   private async views(rows: CampaignRow[]) {
     if (!rows.length) return [];
     const stats = await this.stats(this.db, rows.map((row) => row.id));
@@ -935,6 +1087,7 @@ export class PromotionService {
       const mult = maxMultiple(Boolean(row.beneficiary_offering_id), { clickMultiplier: row.click_multiplier, enquiryMultiplier: row.enquiry_multiplier });
       const b = balance(Number(row.budget_minor), s.spent, s.openImpressions, s.openCharged, base, mult);
       const endsAt = row.ends_at ? new Date(row.ends_at).getTime() : null;
+      const canExtend = this.extendable(row, s, extensionCap);
       return {
         id: row.id, status: row.status, statusLabel: STATUS_LABEL[row.status], simulated: row.simulated,
         post: { id: row.post_id, title: title(n?.caption ?? ''), creator: { id: row.creator_account_id, displayName: n?.creator_name ?? '' } },
@@ -946,7 +1099,7 @@ export class PromotionService {
         targeting: { interests: row.interests ?? [], hours: row.hours ?? [], frequencyCap: row.frequency_cap ?? 7, placements: row.placements ?? ['search', 'feed'] },
         paymentUrl: row.status === 'awaiting_payment' ? row.payment_url : null, paidAt: iso(row.paid_at), startsAt: iso(row.starts_at), endsAt: iso(row.ends_at),
         settlesAt: endsAt === null ? null : new Date(endsAt + row.attribution_hours * HOUR).toISOString(),
-        canExtend: (row.status === 'ended' || row.status === 'settled') && row.refund_reason !== 'suspended' && row.refund_status !== 'credited' && row.extensions_used < Math.max(extensionCap, row.extensions_allowed) && canAdmit(b, base, mult),
+        canExtend, canChangeAudience: row.status === 'active' || canExtend,
         unspentMinor: Math.max(0, Number(row.budget_minor) - Math.floor(s.spent / MICROS_PER_MINOR)),
         extensionsUsed: row.extensions_used,
         decisionReason: row.decision_reason, note: row.note,

@@ -11,14 +11,15 @@ import { useFirstPart } from "./first-data";
 import { SHOP_PATH } from "./page-paths";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
-import { type Product, type External, type Catalog, type Line, type Order, type Bag, stageText, money, useMarket, writeMarket, permitted, externalFor, revealToast, flairocHref } from "./shop-catalog";
+import { type Product, type External, type Catalog, type Line, type Order, type Bag, stageText, money, useMarket, writeMarket, permitted, soldOutFor, externalFor, revealToast, flairocHref } from "./shop-catalog";
 import { useStillHere, useViewerKey } from "./use-viewer-key";
 import { notAddedText } from "./shop-bag";
 import { useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { useProductImpressions } from "./product-impressions";
-import { DEFAULT_FILTERS, filtersFromSearch, productPath, shopQuery, type ShopFilters } from "./shop-helpers";
+import { DEFAULT_FILTERS, categoryName, filtersFromSearch, justPaid, openIn, photosFirst, productPath, shopQuery, type ShopFilters } from "./shop-helpers";
 import "./v10-shop.css";
+import { PushOffer } from "./PushOffer";
 import { QuickQuestion } from "./QuickQuestion";
 import { soldByLine } from "./shop-journey";
 import { useShopCurrency, withCurrency } from "./shop-currency";
@@ -29,11 +30,12 @@ import { setGuestQuantity } from "./shop-local";
 import { useShopSaves } from "./ShopSaves";
 import { OrderHelp, PayingMeans, ReturnsPromise } from "./ShopPromise";
 import { isSavedMessage } from "./shop-saves";
-import { canReview, checkedMessage, dueText, orderSteps } from "./shop-journey";
+import { canReview, cancelledMessage, checkedMessage, dueText, orderSteps } from "./shop-journey";
 import { WHATSAPP_PATH, type OwnWhatsapp } from "./WhatsappNumber";
 import { CheckoutSteps, DeliveryChoices, DeliveryChosen, DeliveryFields, PaymentChoices, ReceiptName, type PayWith } from "./ShopCheckout";
 import { dayWords, requestPath } from "./shop-requests";
 import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, withSavedWhatsapp, type CheckoutOptions, type CheckoutStep } from "./shop-delivery";
+import CancelOrder from "./ShopCancel";
 import { MOMO_REVIEW, afterPayment } from "./shop-momo";
 import { NO_DRAFT, clearDelivery, keepDelivery, readDelivery, type DeliveryDraft } from "./delivery-draft";
 import { sessionOwnerKey } from "./session-recovery";
@@ -42,14 +44,14 @@ import { sessionOwnerKey } from "./session-recovery";
 // stock come from WooCommerce through the API; the bag and orders live on the server.
 // On staging (M-056) the API serves v10's sample shelf and simulated payment steps,
 // labelled as such; production only ever opens real WooCommerce checkout pages.
-function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; act(order: Order, action: string): void; busy: boolean; offerCheck?: boolean }) {
+function OrderReceipt({ order, act, busy, offerCheck = false, asked = false }: { order: Order; act(order: Order, action: string): void; busy: boolean; offerCheck?: boolean; /** The one a notification or email led to. */ asked?: boolean }) {
   const stage = order.stage;
   const [confirmDecline, setConfirmDecline] = useState(false);
   const steps = orderSteps(order);
   const sum = (amount: number) => money(amount, order.currency);
   const soldBy = soldByLine(order.lines.map(l => l.soldBy));
   const paid = order.goods + (order.deliveryPaidAt && order.quote ? order.quote : 0);
-  return <article className="ms-receipt">
+  return <article className="ms-receipt" id={"order-" + order.id} tabIndex={-1} data-asked={asked || undefined}>
     <header><small>{order.simulated ? "Simulated order" : "Order"} · {order.orderNumber ? `No. ${order.orderNumber}` : order.id.slice(0, 8).toUpperCase()}</small><h2>{stageText(order)}</h2><small className="shp-ordered">Ordered {new Date(order.createdAt).toLocaleDateString("en-GH", { dateStyle: "medium" })}</small></header>
     {steps && <ol className="shp-steps" aria-label="Order progress">{steps.map(step => <li key={step.label} data-state={step.state} aria-current={step.state === "now" ? "step" : undefined}>{step.label}{step.state === "done" && <span className="ms-sr"> (done)</span>}</li>)}</ol>}
     <p>{order.lines.map(l => l.quantity + " × " + l.title + (l.options ? ` (${l.options})` : "")).join(", ")}</p>
@@ -68,10 +70,11 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
     </>}
     {stage === "awaiting-payment" && order.backend === "medusa" && order.payment !== "momo" && <>
       {order.checkingPayment && <p>The shop couldn’t place this order: something in it may have just sold out. Please don’t pay for it now. If you already paid, the shop will send your order or refund you in full. <Link href="/help/contact/">Contact Matlao</Link></p>}
+      {!order.checkingPayment && order.goodsPaymentUrl && <p>We haven’t received a payment for this order. Pay now, or return the items to your bag.</p>}
       {!order.checkingPayment && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl}>Pay {sum(order.amountDue ?? order.goods)} on Paystack</a>}
-      {!order.checkingPayment && <p className="ms-fine">Goods and delivery are paid together. Your order is placed once Paystack confirms the payment, and this page updates by itself.</p>}
+      {!order.checkingPayment && <p className="ms-fine">Goods and delivery are paid together. Just paid? Please don’t pay again: this page updates by itself once Paystack confirms it.</p>}
       {!order.checkingPayment && offerCheck && <p className="ms-fine">Paid but still shown as unpaid? <button type="button" disabled={busy} onClick={() => act(order, "check-payment")}>Check again</button></p>}
-
+      {order.canCancel && <CancelOrder busy={busy} cancel={() => act(order, "cancel")} />}
     </>}
     {stage === "awaiting-payment" && order.backend !== "medusa" && order.goodsPaymentUrl && <a className="ms-primary ms-pay" href={order.goodsPaymentUrl} target="_blank" rel="noopener">Pay {sum(order.goods)} on checkout</a>}
     {stage === "awaiting-quote" && <>{order.simulated ? <><p>Goods payment recorded. Simulate the shop issuing a quote to continue.</p><button type="button" disabled={busy} onClick={() => act(order, "issue-quote")}>Simulate delivery quote</button></> : <p>Goods paid. The shop will send your delivery quote.</p>}</>}
@@ -94,7 +97,8 @@ function OrderReceipt({ order, act, busy, offerCheck = false }: { order: Order; 
     {stage === "pickup" && (order.readyAt
       ? <p>Collect it at {order.area}. Bring the order number.{order.collectBy && <> The shop keeps it until <strong>{dayWords(order.collectBy)}</strong>.</>}</p>
       : <p className="ms-fine">The shop is preparing it. Please don’t travel yet: we’ll tell you when it’s ready to collect at {order.area}.</p>)}
-    {stage === "cancelled" && order.checkingPayment && <p className="ms-fine">This order closed without a confirmed payment. If you did pay, please don’t pay again: we’re still checking. If nothing changes, <Link href="/help/contact/">contact Matlao</Link> with this order number.</p>}
+    {order.closedBecause && <p>{order.closedBecause === "you" ? "You cancelled this order." : "No payment arrived within a day, so this order closed."} Its items went back to your bag. <Link href="/shop/bag/">Open your bag</Link></p>}
+    {stage === "cancelled" && order.checkingPayment && <p className="ms-fine">{order.closedBecause ? "" : "This order closed without a confirmed payment. "}If you did pay, please don’t pay again: we’re still checking. If nothing changes, <Link href="/help/contact/">contact Matlao</Link> with this order number.</p>}
     {stage === "cancelled" && order.payment === "momo" && <p>{afterPayment(order)} <Link href="/help/contact/">Contact us</Link></p>}
     {stage === "needs-review" && <p>{order.payment === "momo" ? MOMO_REVIEW : order.note ?? "The shop is checking this payment."}</p>}
     {order.goodsPaidAt && <OrderHelp />}
@@ -136,7 +140,8 @@ function ShopFor({ view }: { view: ShopView }) {
   // M-157: only the shelf is seen in another currency. The bag is bought, and paid, in cedis.
   const wantedCurrency = useShopCurrency();
   const currency = view === "shelf" ? wantedCurrency : "GHS";
-  const catalog = useResource<Catalog>(ready && view !== "orders" ? withCurrency("/api/shop" + shopQuery(filters), currency) : null, "shop");
+  // The bag asks for sold-out products too: one that is in it still has a name and a photo.
+  const catalog = useResource<Catalog>(ready && view !== "orders" ? withCurrency("/api/shop" + (view === "shelf" ? shopQuery(filters) : "?stock=any"), currency) : null, "shop");
   // Keep showing the last shelf while a new filter loads, instead of flashing "Opening".
   const shown = useRef<Catalog | null>(null);
   if (catalog.data) shown.current = catalog.data;
@@ -208,7 +213,7 @@ function ShopFor({ view }: { view: ShopView }) {
     if (view === "shelf") {
       const initial = filtersFromSearch(location.search);
       setFilters(initial); setTyped(early => initial.q || early); setRefine(refineFromSearch(location.search));
-    } else setFilters({ ...DEFAULT_FILTERS, inStock: false }); // A sold-out item in the bag still has a name and a photo.
+    } else setFilters(DEFAULT_FILTERS);
     setNow(Date.now());
     setReady(true);
   }, [view]);
@@ -244,6 +249,18 @@ function ShopFor({ view }: { view: ShopView }) {
     if (location.search !== query) history.replaceState(history.state, "", location.pathname + query + location.hash);
   }, [filters, refine, ready, view]);
   useEffect(() => { setLimit(SHELF_STEP); }, [filters, refine]);
+  // M-224: a notification or an email leads to one order: it is brought into view once, and marked.
+  const shelfTitle = useRef<HTMLHeadingElement>(null);
+  const [askedOrder, setAskedOrder] = useState("");
+  useEffect(() => {
+    if (view !== "orders" || !bag || askedOrder) return;
+    const id = new URLSearchParams(location.search).get("order");
+    if (!id) return;
+    setAskedOrder(id);
+    if (!bag.orders.some(order => order.id === id)) return setStatus("That order isn’t among your latest orders. Contact Matlao if you need help with it.");
+    const card = document.getElementById("order-" + id);
+    card?.scrollIntoView({ block: "start" }); card?.focus({ preventScroll: true });
+  }, [view, bag, askedOrder]);
   // Coming from checkout: say what is next once the new order is on the page.
   const newest = bag?.orders[0];
   useEffect(() => {
@@ -261,17 +278,21 @@ function ShopFor({ view }: { view: ShopView }) {
   const pool = permitted(data, market);
   const priceBands = !settings?.dollarsEnabled || currency === "GHS";
   const narrowed = priceBands ? refine : { ...refine, prices: [] };
-  const products = refineProducts(pool, narrowed, filters.inStock);
+  const buyable = refineProducts(pool, narrowed, true);
+  // M-224: what is sold out comes after everything that can be bought, unless the member hides it.
+  const soldOut = filters.inStock ? [] : refineProducts(soldOutFor(data, market), narrowed, false);
+  const featured = (list: Product[]) => filters.sort === "featured" ? photosFirst(list) : list;
+  const products = [...featured(buyable), ...featured(soldOut)];
   // The payment and delivery facts describe the shop, so a search that finds nothing does not change them.
   const offered = useRef<Product[]>([]);
   const external = externalFor(data, market);
-  const categories = data?.categories ?? Array.from(new Set(pool.map(p => p.category)));
+  const categories = (data?.categories ?? Array.from(new Set([...pool, ...soldOutFor(data, market)].map(p => p.category)))).filter(categoryName);
   const marketOpen = Boolean(settings?.officialEnabled && settings.officialCountries.includes(market) && settings.domains.includes("Hair"));
   if (data && !marketOpen) offered.current = [];
-  else if (catalog.data && !catalog.loading && (!offered.current.length || !shopQuery({ ...filters, sort: "featured", inStock: true }))) offered.current = pool;
+  else if (catalog.data && !catalog.loading && (!offered.current.length || !shopQuery({ ...filters, sort: "featured", inStock: false }))) offered.current = pool;
   const filtered = Boolean(withRefine(shopQuery({ ...filters, sort: "featured" }), refine));
   const clearFilters = () => { setTyped(""); setFilters(DEFAULT_FILTERS); setRefine(NO_REFINE); };
-  const hasStore = pool.length > 0 || Boolean(marketOpen && data?.reason);
+  const hasStore = pool.length > 0 || soldOutFor(data, market).length > 0 || Boolean(marketOpen && data?.reason);
   const hasExternal = external.length > 0;
   const lines = bag?.lines ?? [];
   const guest = !session && sessionStatus !== "loading";
@@ -439,8 +460,11 @@ function ShopFor({ view }: { view: ShopView }) {
     void run(async () => {
       const next = await api<Order>(`/api/shop/orders/${encodeURIComponent(order.id)}/steps`, { method: "POST", csrfToken: session!.csrfToken, body: { action } });
       bagResource.reload();
+      // The button that was pressed goes away with the change.
+      if (action === "cancel") document.getElementById("order-" + order.id)?.focus({ preventScroll: true });
       return next;
     }, next => action === "accept-quote" && !order.simulated ? "Quote accepted. Choose Pay delivery on your order."
+      : action === "cancel" ? cancelledMessage(next)
       : action === "check-payment" ? (next.checkingPayment ? "The shop couldn’t place this order. Please don’t pay for it now." : next.stage === "awaiting-payment" ? "Paystack hasn’t confirmed this payment yet. If you’ve paid, it shows here within a minute." : checkedMessage([next.stage])) : "");
   }
   // M-117: an order waiting for Paystack is checked by itself, so members never have to
@@ -496,7 +520,8 @@ function ShopFor({ view }: { view: ShopView }) {
     </section>}
     {session && <section id="ms-orders">
       <div className="ms-heading"><h1>Your orders</h1><small>{session.account.displayName}</small></div>
-      {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} offerCheck={checksDone} />) : <div className="shp-empty"><h2>No orders yet</h2><p>When you buy something, you can pay, follow and collect it from here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>)}
+      {bag && justPaid(bag.orders, now) && <PushOffer about="order" />}
+      {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} offerCheck={checksDone} asked={o.id === askedOrder} />) : <div className="shp-empty"><h2>No orders yet</h2><p>When you buy something, you can pay, follow and collect it from here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>)}
       {/* M-134: one question once an order has reached its buyer (dispatched or collected). */}
       {(() => { const arrived = bag?.orders.find(o => o.stage === "dispatched" || o.stage === "collected"); return arrived ? <QuickQuestion placement="after_delivery" subject={arrived.id} /> : null; })()}
     </section>}
@@ -505,12 +530,13 @@ function ShopFor({ view }: { view: ShopView }) {
   if (catalog.error && !data) return <div className="ms-shop"><Problem message={catalog.error} retry={catalog.reload} /></div>;
   if (!data) return <div className="ms-shop"><Loading text="Opening the shop…" /></div>;
 
-  const everything = pool.length + external.length;
+  const everything = pool.length + soldOutFor(data, market).length + external.length;
   const simple = !filtered && everything < FEW_PRODUCTS;
   const waitingToPay = bag?.orders.filter(o => (o.stage === "awaiting-payment" && !o.momoSubmittedAt && !o.checkingPayment) || o.stage === "delivery-due").length ?? 0;
+  function shopIn(country: string) { writeMarket(country); change({ category: "All" }); setRefine(NO_REFINE); setAccept(false); }
   const countrySelect = <label className="shp-country">Shopping in
-    <select value={market} onChange={event => { writeMarket(event.target.value); change({ category: "All" }); setRefine(NO_REFINE); setAccept(false); }}>
-      {Object.entries(countries).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+    <select value={market} onChange={event => shopIn(event.target.value)}>
+      {Object.entries(countries).map(([id, name]) => <option key={id} value={id}>{name}{settings && !openIn(settings, id) ? " · not open yet" : ""}</option>)}
     </select>
   </label>;
   const notes = <>
@@ -522,7 +548,7 @@ function ShopFor({ view }: { view: ShopView }) {
   if (view === "shelf") return <div className="ms-shop shp-shop">
     <ShopBar current="shelf" count={qty} onShelf={clearFilters} />
     <header className="shp-hero">
-      <div><small>MATLAO SHOP</small><h1>The styling shelf</h1><p>Tools and finishing touches for your next look.</p></div>
+      <div><h1 ref={shelfTitle} tabIndex={-1}>The Matlao shop</h1><p>Useful products, delivered in Ghana</p></div>
       <div className="shp-choose">{countrySelect}{settings?.dollarsEnabled && <ShopCurrencyChoice onChange={() => { setRefine(NO_REFINE); offered.current = []; }} />}</div>
     </header>
     {notes}
@@ -531,7 +557,7 @@ function ShopFor({ view }: { view: ShopView }) {
       simple={simple} priceBands={priceBands} partner={Boolean(settings?.externalEnabled && settings.externalCountries.includes(market))}
       onType={setTyped} onSearch={() => change({ q: typed })} change={change} onRefine={setRefine} onClear={clearFilters} />}
     {products.length > 0 && <section aria-labelledby="shp-shelf-title">
-      <div className="ms-heading"><h2 id="shp-shelf-title">{category !== "All" ? category : "Matlao essentials"}</h2><small>Official shop · {countries[market] ?? market}</small></div>
+      <div className="ms-heading"><h2 id="shp-shelf-title">{category !== "All" ? category : "All products"}</h2><small>Official shop · {countries[market] ?? market}</small></div>
       <div className="ms-products shp-products">
         {products.slice(0, limit).map((p, index) => <ShopCard key={p.id} product={p} inBag={inBagOf(p.id)} busy={busy} onAdd={product => void addOne(product)} impression={impression(p.id)} eager={index < 4} now={now} saves={saves} />)}
       </div>
@@ -545,7 +571,7 @@ function ShopFor({ view }: { view: ShopView }) {
       </a>)}</div>
     </section>}
     {Math.max(products.length, external.length) > limit && <div className="shp-more"><p>{Math.min(limit, products.length) + Math.min(limit, external.length)} of {products.length + external.length} products shown</p><button type="button" onClick={() => setLimit(value => value + SHELF_STEP)}>Show more</button></div>}
-    {data && !hasStore && !hasExternal && !filtered && <div className="shp-empty"><h2>The shop hasn’t opened in {countries[market] ?? market} yet</h2><p>You can still see your earlier orders, or choose another shopping country above.</p><Link href="/explore/">Explore looks</Link></div>}
+    {data && !hasStore && !hasExternal && (!filtered || Boolean(settings && !openIn(settings, market))) && <div className="shp-empty"><h2>The shop hasn’t opened in {countries[market] ?? market} yet</h2><p>You can still see your earlier orders, or choose another shopping country above.</p>{market !== "GH" && settings && openIn(settings, "GH") && <button type="button" className="ms-primary" onClick={() => { shopIn("GH"); shelfTitle.current?.focus(); }}>Shop in Ghana</button>}<Link href="/explore/">Explore looks</Link></div>}
     <RecentlyViewed />
     <ShopFacts catalog={data} products={offered.current} />
     <ShopToast message={added} onClose={() => setAdded("")}>{isSavedMessage(added) ? <Link href="/shop/saved/">See saved</Link> : added.includes("in your bag.") && <Link href="/shop/bag/">View bag</Link>}</ShopToast>
@@ -572,7 +598,7 @@ function ShopFor({ view }: { view: ShopView }) {
               <span className="shp-line">
                 <ShopPhoto src={catalogItem(data?.products ?? [], l.productId)?.variation?.image ?? catalogItem(data?.products ?? [], l.productId)?.product.image ?? null} category={catalogItem(data?.products ?? [], l.productId)?.product.category ?? "Shop"} size={72} />
                 <span><strong>{l.pageId ? <Link href={productPath(l.productId)} className="ms-card-link">{l.title}</Link> : l.title}</strong>{l.options && <small className="ms-line-options">{l.options}</small>}<small>{[linePrice(offer, l).each === null ? "" : `${money(linePrice(offer, l).each!, l.currency)} each`, l.soldBy ? `Sold by ${l.soldBy}` : sellers.length > 1 && l.seller ? l.seller.label : ""].filter(Boolean).join(" · ")}</small>
-                  {!l.available && <small className="shp-line-issue">{l.askFirst ? <Link href={requestPath({ productId: l.productId, quantity: l.quantity })}>Ask the shop about this first</Link> : l.stock > 0 ? `Only ${l.stock} left` : l.unitPrice > 0 ? "Out of stock" : "No longer offered"}</small>}
+                  {!l.available && <small className="shp-line-issue">{l.askFirst ? <Link href={requestPath({ productId: l.productId, quantity: l.quantity })}>Ask the shop about this first</Link> : l.stock > 0 ? `Only ${l.stock} left` : l.unitPrice > 0 ? "Sold out" : "No longer offered"}</small>}
                   <button type="button" className="ms-linkish" disabled={busy} aria-label={`Remove ${l.title}${l.options ? ", " + l.options : ""}`} onClick={() => removeLine(l)}>Remove</button></span>
               </span>
               <div className="ms-stepper">

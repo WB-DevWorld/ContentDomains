@@ -1,17 +1,18 @@
 "use client";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { applyMark, type Mark } from "./rich-format";
 import "./writing.css";
 
 // Content is stored as a small plain-text markup format. Rendering only constructs
 // text and these named React elements, so links, HTML and embedded media stay inert.
-function inline(value: string) {
+function inline(value: string): ReactNode[] {
   return value
     .split(/(\*\*[^*\n]+\*\*|_[^_\n]+_)/g)
     .map((part, i) =>
       part.startsWith("**") && part.endsWith("**") ? (
-        <strong key={i}>{part.slice(2, -2)}</strong>
+        <strong key={i}>{inline(part.slice(2, -2))}</strong>
       ) : part.startsWith("_") && part.endsWith("_") ? (
-        <em key={i}>{part.slice(1, -1)}</em>
+        <em key={i}>{inline(part.slice(1, -1))}</em>
       ) : (
         part
       ),
@@ -44,11 +45,13 @@ export default function RichText({
   value,
   onChange,
   maxLength = 16000,
+  rows = 5,
 }: {
   label: string;
   value: string;
   onChange(value: string): void;
   maxLength?: number;
+  rows?: number;
 }) {
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -61,29 +64,23 @@ export default function RichText({
     future.current = [];
     onChange(next);
   }
-  function format(mark: "bold" | "italic" | "bullets" | "numbers") {
+  function format(mark: Mark) {
     const el = box.current;
     if (!el) return;
-    const a = el.selectionStart,
-      b = el.selectionEnd;
-    const selected = value.slice(a, b) || "text";
-    const formatted =
-      mark === "bold"
-        ? "**" + selected + "**"
-        : mark === "italic"
-          ? "_" + selected + "_"
-          : selected
-              .split("\n")
-              .map(
-                (line, index) =>
-                  (mark === "bullets" ? "- " : index + 1 + ". ") + line,
-              )
-              .join("\n");
-    update(value.slice(0, a) + formatted + value.slice(b));
+    const next = applyMark(value, el.selectionStart, el.selectionEnd, mark);
+    if (next.value.length > maxLength) return;
+    update(next.value);
     requestAnimationFrame(() => {
       el.focus();
-      el.setSelectionRange(a, a + formatted.length);
+      el.setSelectionRange(next.start, next.end);
     });
+  }
+  function keys(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    const key = event.key.toLowerCase();
+    if (key !== "b" && key !== "i") return;
+    event.preventDefault();
+    format(key === "b" ? "bold" : "italic");
   }
   function restore(back: boolean) {
     const stack = back ? past : future,
@@ -138,8 +135,10 @@ export default function RichText({
         <RichView value={value} />
       ) : (
         <textarea
+          ref={box}
           id={id}
-          rows={5}
+          rows={rows}
+          onKeyDown={keys}
           value={value}
           maxLength={maxLength}
           onChange={(e) => update(e.target.value)}

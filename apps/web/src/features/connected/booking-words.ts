@@ -24,6 +24,42 @@ export type ScheduleInfo = {
   daysOff: { id: string; from: string; to: string; note: string; bookings: number }[]; holidays: { date: string; name: string }[];
 };
 
+/** What the seller's set-up answer says, as far as the state at the top of Take bookings needs it. */
+export type SetupView = {
+  enabled: boolean; payout: { simulated: boolean } | null; payoutSetup: { simulated: boolean };
+  schedule: { allowed: boolean; set: boolean }; owed: { paused: boolean }; services: { bookingEnabled: boolean; price: unknown }[];
+};
+/** What clients get to see: GET /api/bookings/sellers/:id, asked by the seller. */
+export type SetupPage = { services: Record<string, unknown>; times: Record<string, unknown>; hoursSet: boolean; paused?: boolean; closed?: boolean };
+export type SetupState = { kind: "on"; services: number; noTimes: boolean } | { kind: "steps"; left: number } | { kind: "paused" | "owed" | "checking" | "unknown" | "closed" | "hidden" };
+
+export function setupSteps(view: SetupView) {
+  return {
+    // An account from a staging test cannot be paid real money.
+    payout: Boolean(view.payout && (!view.payout.simulated || view.payoutSetup.simulated)),
+    hours: view.schedule.set,
+    fee: view.services.some(service => service.bookingEnabled && Boolean(service.price)),
+  };
+}
+
+/** "On" only when the server, asked now, has a service that clients can book. */
+export function setupState(view: SetupView, page: SetupPage | null, answer: "known" | "checking" | "unknown"): SetupState {
+  const steps = setupSteps(view);
+  if (!view.enabled) return { kind: "paused" };
+  if (view.owed.paused) return { kind: "owed" };
+  // Bookings work without opening hours, so they are a step only while others are left, on a plan that has them.
+  if (!steps.payout || !steps.fee) return { kind: "steps", left: Number(!steps.payout) + Number(!steps.fee) + Number(view.schedule.allowed && !steps.hours) };
+  if (answer === "unknown") return { kind: "unknown" };
+  if (answer === "checking" || !page) return { kind: "checking" };
+  // Only the seller themselves is told these two; without them the server took us for somebody else.
+  if (page.closed === undefined || page.paused === undefined) return { kind: "unknown" };
+  if (page.closed) return { kind: "closed" };
+  if (page.paused) return { kind: "owed" };
+  const services = Object.keys(page.services).length;
+  if (!services) return { kind: "hidden" };
+  return { kind: "on", services, noTimes: page.hoursSet && Object.keys(page.times).length === 0 };
+}
+
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 export const MONDAY_FIRST = [1, 2, 3, 4, 5, 6, 0];
 

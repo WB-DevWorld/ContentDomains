@@ -34,3 +34,11 @@ export function paymentChoice<P extends string, I extends string>(invoices: read
   const invoice = invoices.find(entry => entry.status === "awaiting_payment") ?? (paymentSeen ? invoices[0] : undefined);
   return invoice ? { plan: invoice.plan, interval: invoice.interval } : null;
 }
+
+const MONTHS = { monthly: 1, quarterly: 3, annual: 12 };
+/** Saving, to the nearest whole percent, of a longer interval against paying monthly, from the admin prices (M-098, M-222). */
+export function intervalSaving(prices: Record<keyof typeof MONTHS, number>, interval: keyof typeof MONTHS): number {
+  const monthly = prices.monthly * MONTHS[interval];
+  if (interval === "monthly" || !monthly || !prices[interval]) return 0;
+  return Math.max(0, Math.round((1 - prices[interval] / monthly) * 100));
+}

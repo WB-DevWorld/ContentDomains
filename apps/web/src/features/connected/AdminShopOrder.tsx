@@ -11,6 +11,7 @@ import { AccountRequired, useSession } from "./session";
 import { Loading, Problem } from "./Shell";
 import { NotForYou } from "./AdminShop";
 import { TASKS, dueWords, eventWords, orderName, orderPath, orderSteps, ordersPath, orderWork, pressFailed, standing, when, type AdminOrder, type OrderEvent } from "./shop-work";
+import { stationName } from "./shop-delivery";
 import { viewerScope } from "./social-scope";
 import { dayWords } from "./shop-requests";
 
@@ -86,7 +87,7 @@ function Order() {
       <section aria-labelledby="as-goods"><h2 id="as-goods">Goods</h2><ul>{order.lines.map((line, index) => <li key={index}>{line.quantity} × {line.title}</li>)}</ul>
         <p>Goods {order.currency} {order.goods.toFixed(2)}{order.quote !== null && <>, delivery {order.currency} {order.quote.toFixed(2)}</>}. {order.goodsPaidAt ? `Paid ${when(order.goodsPaidAt)}${order.payment === "momo" ? " with MoMo" : ""}.` : "Not confirmed as paid."}{order.refunded > 0 && ` ${order.currency} ${order.refunded.toFixed(2)} refunded so far.`}</p></section>
       <section aria-labelledby="as-where"><h2 id="as-where">{order.method === "pickup" ? "Pickup" : order.deliveryOption?.name ?? "Delivery"}</h2>
-        <p>{order.deliveryOption?.code === "delivery-station" ? `${order.address} station, for ${order.area}` : [order.address, order.area].filter(Boolean).join(", ") || "The address was removed."}</p>
+        <p>{order.deliveryOption?.code === "delivery-station" && order.address ? `${stationName(order.address)}, for ${order.area}` : [order.address, order.area].filter(Boolean).join(", ") || "The address was removed."}</p>
         {order.due && <p><strong>{dueWords(order)}.</strong></p>}
         {order.collectBy && <p>Kept until {dayWords(order.collectBy)}.</p>}
         {(order.phone || order.whatsapp) && <p>{order.phone && <a href={"tel:" + order.phone}>Call {order.phone}</a>}{order.phone && order.whatsapp && " · "}{order.whatsapp && <a href={"https://wa.me/" + order.whatsapp} target="_blank" rel="noreferrer">WhatsApp +{order.whatsapp}</a>}</p>}</section>

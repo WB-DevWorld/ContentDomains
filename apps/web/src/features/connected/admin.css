@@ -28,7 +28,12 @@
 .ct-admin-side a:hover, .ct-admin-panel a:hover { color: var(--color-text-primary); background: color-mix(in srgb, var(--color-bg-surface) 70%, transparent); }
 .ct-admin-side a[aria-current="page"], .ct-admin-panel a[aria-current="page"] { color: var(--plum); background: var(--color-bg-surface); font-weight: 680; box-shadow: inset 0 0 0 1px var(--color-border); }
 .ct-admin-count { flex: none; min-width: 20px; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--plum); color: var(--color-text-on-accent); font-size: 0.75rem; font-weight: 700; line-height: 1.45; text-align: center; font-variant-numeric: tabular-nums; }
-.ct-admin-side h2, .ct-admin-panel h2 { margin: 0; padding: 0 10px 4px; font-size: 0.75rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+/* A heading and the pages under it must not look alike: a line and space above each group, a small quiet
+   heading (0.75rem is the smallest size allowed), and its pages larger, darker and set in. */
+.ct-admin-side section, .ct-admin-panel section { padding-top: 14px; border-top: 1px solid var(--line); }
+.ct-admin-side h2, .ct-admin-panel h2 { margin: 0; padding: 0 10px 6px; font-size: 0.75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ct-admin-side section a, .ct-admin-panel section a { margin-left: 10px; font-size: .875rem; color: var(--color-text-primary); }
+.ct-admin-side section a[aria-current="page"], .ct-admin-panel section a[aria-current="page"] { color: var(--plum); }
 
 @media (min-width: 1100px) {
   .ct-admin-frame { display: grid; grid-template-columns: 232px minmax(0, 1fr); align-items: start; }
@@ -53,7 +58,11 @@
 .ct-admin-top .ct-admin-siblings a { flex: none; padding: 11px 10px; border-radius: 0; border-bottom: 2px solid transparent; white-space: nowrap; font-size: .8rem; }
 .ct-admin-top .ct-admin-siblings a:hover { color: var(--plum); }
 .ct-admin-top .ct-admin-siblings a[aria-current="page"] { color: var(--plum); border-bottom-color: var(--plum); font-weight: 680; }
-.ct-admin-panel { width: min(100% - 32px, 1240px); margin: 0 auto; padding: 8px 0 16px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); max-height: calc(100dvh - var(--mast-height, 64px) - 60px); overflow-y: auto; }
+.ct-admin-panel { width: min(100% - 32px, 1240px); margin: 0 auto; padding: 8px 0 16px; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); max-height: calc(100dvh - var(--mast-height, 64px) - 60px); overflow-y: auto; overscroll-behavior: contain; }
+/* Room for the focus ring, which the scrolling box would cut off at the sides. */
+.ct-admin-top .ct-admin-panel { box-sizing: border-box; width: min(100% - 20px, 1252px); padding-inline: 6px; }
+/* On phones the list ends above the bottom bar, so its last page is not behind it. */
+@media (max-width: 760px) { .ct-admin-panel { max-height: calc(100dvh - var(--mast-height, 64px) - 124px - env(safe-area-inset-bottom)); } }
 .ct-admin-panel[hidden] { display: none; }
 .ct-admin-panel > a { grid-column: 1 / -1; justify-self: start; }
 .ct-admin-panel section { display: grid; gap: 1px; align-content: start; }

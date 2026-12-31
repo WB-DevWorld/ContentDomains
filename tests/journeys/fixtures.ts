@@ -19,6 +19,16 @@ export async function signIn(page: Page, person: string, returnTo = '/') {
   await page.waitForURL(url => url.origin === ORIGIN && !url.pathname.startsWith('/api/'));
 }
 
+/** The question before a deletion (M-219): the person confirms at AccessLobby in the other window, then presses once more. */
+export async function confirmIdentity(page: Page, person: string, press = 'Delete now') {
+  const question = page.getByRole('dialog', { name: /^Confirm it’s you/ });
+  const [window] = await Promise.all([page.waitForEvent('popup'), question.getByRole('button', { name: 'Confirm it’s you' }).click()]);
+  await window.getByLabel('Who is signing in?').fill(person);
+  await window.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: press, exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
 /** A picture people can really see: it has arrived, not only its place on the page. */
 export async function expectPhoto(image: Locator) {
   await expect(image).toBeVisible();

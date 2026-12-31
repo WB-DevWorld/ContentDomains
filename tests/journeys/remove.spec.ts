@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { accountOf, db, expect, signIn, test, unique } from './fixtures.ts';
+import { accountOf, confirmIdentity, db, expect, signIn, test, unique } from './fixtures.ts';
 
 const look = readFileSync(new URL('./files/look.jpg', import.meta.url));
 
 // Remove: a wrong upload goes from the page where the post is made, and an older file goes from
-// the library, where the password is asked for beside the button (M-186).
+// the library, where the maker first confirms it is them (M-186, M-219).
 test('a maker removes a wrong upload from the post, and an older one from the library', async ({ open }) => {
   const maker = unique('Akos Maker');
   const page = await open(maker, '/studio/');
@@ -25,8 +25,7 @@ test('a maker removes a wrong upload from the post, and an older one from the li
   await expect(question).toHaveCount(0);
   await expect(page.getByRole('checkbox', { name: /wrong/ })).toBeChecked();
 
-  // A new file needs no password, however long ago it was entered.
-  await db.query("UPDATE auth_sessions SET provider_auth_time=provider_auth_time-86400 WHERE active_account_id=$1", [accountId]);
+  // A new file, never on a post, asks nothing.
   await page.getByRole('button', { name: 'Delete wrong.jpg' }).click();
   await question.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByText('wrong.jpg was deleted.')).toBeVisible();
@@ -34,7 +33,7 @@ test('a maker removes a wrong upload from the post, and an older one from the li
   await expect(page.getByRole('checkbox', { name: /right/ })).toBeChecked();
   expect(await statusOf('wrong.jpg')).toBe('deleted');
 
-  // Older files do need it, and Delete works once it is entered.
+  // Older files do ask, however lately the maker signed in, and nothing goes until the last press.
   await db.query("UPDATE media_assets SET created_at=now()-interval '2 days',byte_length=50000000 WHERE account_id=$1 AND file_name='right.jpg'", [accountId]);
   await page.goto('/library/');
   await page.getByRole('button', { name: 'Delete right.jpg' }).click();
@@ -42,58 +41,85 @@ test('a maker removes a wrong upload from the post, and an older one from the li
   await expect(used).toContainText(/^48 MB of/);
   const older = page.getByRole('group', { name: 'Delete right.jpg' });
   await older.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(older.getByRole('button', { name: 'Confirm it’s you' })).toBeInViewport();
+  const asked = page.getByRole('dialog', { name: 'Confirm it’s you to delete this' });
+  await expect(asked.getByText('Did you know?')).toBeVisible();
+  await asked.getByRole('button', { name: 'Keep it' }).click();
+  await expect(older.getByRole('alert')).toHaveText('Nothing was deleted.');
   expect(await statusOf('right.jpg')).not.toBe('deleted');
-  const [window] = await Promise.all([page.waitForEvent('popup'), older.getByRole('button', { name: 'Confirm it’s you' }).click()]);
-  await window.getByLabel('Who is signing in?').fill(maker);
-  await window.getByRole('button', { name: 'Continue' }).click();
-  await expect(older.getByText('You’re signed in again.')).toBeVisible();
   await older.getByRole('button', { name: 'Delete', exact: true }).click();
+  await confirmIdentity(page, maker);
   await expect(page.getByText('right.jpg was deleted.')).toBeVisible();
   // Its storage comes back in the meter without a reload (EA-178).
   await expect(used).toContainText(/^0 MB of/);
   expect(await statusOf('right.jpg')).toBe('deleted');
 });
 
-// A question left open is not an order: a sign-in alone never deletes a file.
-test('a password entered for something else deletes nothing', async ({ open }) => {
+// A question left open is not an order: a sign-in alone never deletes a file, and one made for something else does not count.
+test('a sign-in made for something else deletes nothing', async ({ open }) => {
   const maker = unique('Akos Maker');
   const page = await open(maker, '/library/');
   const accountId = await accountOf(maker);
   const left = async () => (await db.query("SELECT file_name FROM media_assets WHERE account_id=$1 AND status<>'deleted' ORDER BY 1", [accountId])).rows.map(row => row.file_name);
-  await page.locator('input[type=file][aria-label]').first().setInputFiles(['one.jpg', 'two.jpg', 'three.jpg'].map(name => ({ name, mimeType: 'image/jpeg', buffer: look })));
-  await expect(page.getByRole('button', { name: 'Delete three.jpg' })).toBeVisible();
+  await page.locator('input[type=file][aria-label]').first().setInputFiles(['one.jpg', 'two.jpg'].map(name => ({ name, mimeType: 'image/jpeg', buffer: look })));
+  await expect(page.getByRole('button', { name: 'Delete two.jpg' })).toBeVisible();
   await db.query("UPDATE media_assets SET created_at=now()-interval '2 days' WHERE account_id=$1", [accountId]);
-  await db.query('UPDATE auth_sessions SET provider_auth_time=provider_auth_time-86400 WHERE active_account_id=$1', [accountId]);
   const ask = async (name: string) => {
     await page.getByRole('button', { name: 'Delete ' + name }).click();
-    const question = page.getByRole('group', { name: 'Delete ' + name });
-    await question.getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect(question.getByRole('button', { name: 'Confirm it’s you' })).toBeVisible();
-    return question;
+    await page.getByRole('group', { name: 'Delete ' + name }).getByRole('button', { name: 'Delete', exact: true }).click();
   };
-  const one = await ask('one.jpg');
-  const two = await ask('two.jpg');
-  const [window] = await Promise.all([page.waitForEvent('popup'), two.getByRole('button', { name: 'Confirm it’s you' }).click()]);
-  await window.getByLabel('Who is signing in?').fill(maker);
-  await window.getByRole('button', { name: 'Continue' }).click();
-  // Both questions are asked anew; only the one answered deletes its file.
-  await expect(one.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
-  await two.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(page.getByText('two.jpg was deleted.')).toBeVisible();
-  expect(await left()).toEqual(['one.jpg', 'three.jpg']);
-
-  // The password window is closed again, and later there is a sign-in in another tab for its own reasons.
-  await db.query('UPDATE auth_sessions SET provider_auth_time=provider_auth_time-86400 WHERE active_account_id=$1', [accountId]);
-  const three = await ask('three.jpg');
+  await ask('one.jpg');
+  await expect(page.getByRole('dialog', { name: 'Confirm it’s you to delete this' })).toBeVisible();
   const other = await page.context().newPage();
-  const [closed] = await Promise.all([page.waitForEvent('popup'), three.getByRole('button', { name: 'Confirm it’s you' }).click()]);
-  // Closed only once it shows, as a person does: Chromium's headless shell gets stuck when a window closes while it still loads.
-  await expect(closed.getByLabel('Who is signing in?')).toBeVisible();
-  await closed.close();
   await signIn(other, maker);
   await other.close();
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(three.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
-  expect(await left()).toEqual(['one.jpg', 'three.jpg']);
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete now' }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('not made to confirm this');
+  expect(await left()).toEqual(['one.jpg', 'two.jpg']);
+  await confirmIdentity(page, maker);
+  await expect(page.getByText('one.jpg was deleted.')).toBeVisible();
+  // One check, one deletion.
+  await ask('two.jpg');
+  await expect(page.getByRole('dialog', { name: 'Confirm it’s you to delete this' })).toBeVisible();
+  expect(await left()).toEqual(['two.jpg']);
+});
+
+// How often Matlao asks is the member's choice (M-219). It counts on every device; only a looser choice needs a check.
+test('a member chooses how often Matlao asks before a deletion', async ({ open }) => {
+  const member = unique('Esi Member');
+  const page = await open(member, '/account/#deletion-check');
+  const accountId = await accountOf(member);
+  const choices = page.getByRole('group', { name: 'Identity verification before deletion' });
+  await expect(choices.getByRole('radio', { name: /^Every time/ })).toBeChecked();
+  await choices.getByRole('radio', { name: /^Once a week/ }).check();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Leave it as it is' }).click();
+  await expect(page.getByText('Your setting was not changed.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await confirmIdentity(page, member, 'Save my choice');
+  await expect(page.getByText('Saved. Matlao asks once a week.')).toBeVisible();
+
+  // On another device, two deletions without a question.
+  const laptop = await open(member, '/library/');
+  await laptop.locator('input[type=file][aria-label]').first().setInputFiles(['one.jpg', 'two.jpg', 'three.jpg'].map(name => ({ name, mimeType: 'image/jpeg', buffer: look })));
+  await expect(laptop.getByRole('button', { name: 'Delete three.jpg' })).toBeVisible();
+  await db.query("UPDATE media_assets SET created_at=now()-interval '2 days' WHERE account_id=$1", [accountId]);
+  const press = async (name: string) => {
+    await laptop.getByRole('button', { name: 'Delete ' + name }).click();
+    await laptop.getByRole('group', { name: 'Delete ' + name }).getByRole('button', { name: 'Delete', exact: true }).click();
+  };
+  for (const name of ['one.jpg', 'two.jpg']) {
+    await press(name);
+    await expect(laptop.getByText(name + ' was deleted.')).toBeVisible();
+  }
+  // Seven days later it asks again.
+  await db.query("UPDATE identities SET deletion_checked_at=now()-interval '169 hours' WHERE account_id=$1", [accountId]);
+  await press('three.jpg');
+  await expect(laptop.getByRole('dialog', { name: 'Confirm it’s you to delete this' })).toBeVisible();
+
+  // Back to every time without a check.
+  await page.getByRole('button', { name: 'Change identity verification before deletion' }).click();
+  await choices.getByRole('radio', { name: /^Every time/ }).check();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved. Matlao asks before every deletion.')).toBeVisible();
 });

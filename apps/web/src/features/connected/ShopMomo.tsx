@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { PushOffer } from "./PushOffer";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
@@ -7,6 +8,7 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { ShopBar } from "./ShopParts";
+import CancelOrder from "./ShopCancel";
 import { money, stageText, type Order } from "./shop-catalog";
 import { EMPTY_DRAFT, afterPayment, cleanTransactionId, clock, isTransactionId, keepDraft, nextAsk, QUIET_MS, readDraft, readScreenshot, type Momo, type MomoDraft, type MomoStatus } from "./shop-momo";
 import "./v10-shop.css";
@@ -60,11 +62,15 @@ function MomoPage() {
     document.addEventListener("visibilitychange", returned);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", returned); };
   }, [answer, waiting, reload]);
+  // The offer stays while the page is open, also when the shop confirms before it is answered.
+  const [proofSent, setProofSent] = useState(false);
+  useEffect(() => { if (status === "submitted") setProofSent(true); }, [status]);
   // Nothing of a finished payment stays on the device.
   useEffect(() => { if (id && answer && (!waiting || status === "submitted")) keepDraft(id, EMPTY_DRAFT); }, [id, answer, waiting, status]);
 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
   // A send that seemed to fail may still have arrived: once the payment moves on, the old problem is over.
   useEffect(() => setProblem(""), [status]);
   const quiet = status === "awaiting_payment" && now - heard.current > QUIET_MS;
@@ -76,12 +82,21 @@ function MomoPage() {
     finally { setBusy(false); }
   }
 
+  /** The payment page is read again whatever the answer was: the order may have been paid or closed meanwhile. */
+  async function cancel() {
+    if (busy || !id) return;
+    setBusy(true); setProblem("");
+    try { await api(`/api/shop/orders/${encodeURIComponent(id)}/steps`, { method: "POST", csrfToken: session!.csrfToken, body: { action: "cancel" } }); heading.current?.focus(); }
+    catch (error) { setProblem(errorText(error)); }
+    finally { reload(); setBusy(false); }
+  }
+
   const { order, momo } = answer ?? { order: null, momo: null };
   return <div className="ms-shop shp-shop">
     <ShopBar current="orders" />
     {id === "" ? <Missing /> : !order ? (read.error ? <Problem message={read.error} retry={reload} /> : <Loading text="Opening your payment…" />) : <section className="shp-momo">
       <header><small>Order {order.orderNumber ? `No. ${order.orderNumber}` : order.id.slice(0, 8).toUpperCase()} · {order.lines.reduce((sum, line) => sum + line.quantity, 0)} {order.lines.reduce((sum, line) => sum + line.quantity, 0) === 1 ? "item" : "items"}</small>
-        <h1>{momo ? HEADINGS[momo.status] : waiting ? "Your MoMo payment" : stageText(order)}</h1></header>
+        <h1 ref={heading} tabIndex={-1}>{momo?.status === "rejected" && momo.cancelledBy === "shopper" ? "You cancelled this order" : momo ? HEADINGS[momo.status] : waiting ? "Your MoMo payment" : stageText(order)}</h1></header>
       <p role="status" className="shp-momo-message" data-status={momo?.status}>{momo?.message ?? (waiting ? "" : afterPayment(order))}{momo?.reason && momo.status === "rejected" ? ` Reason: ${momo.reason}` : ""}</p>
       {quiet && !answer!.silent && <p role="status" className="shp-bag-note">We can’t reach Matlao just now. Check your connection. What you typed is kept, and we keep trying.</p>}
       {answer!.silent && <p role="status" className="shp-bag-note">The payment service isn’t answering just now. We keep trying. {momo ? "" : "Please don’t send money until the account shows here."}</p>}
@@ -89,13 +104,15 @@ function MomoPage() {
         <Countdown left={left} canExtend={momo.canExtend && left > 0} extended={momo.extended} busy={busy} extend={() => void send("extend")} />
         <PayTo momo={momo} />
         <ProofForm key={order.id} id={order.id} busy={busy} closed={left <= 0} problem={problem} send={body => void send("proof", body)} />
-        <p className="ms-fine">Changed your mind? Don’t send any money. The order closes by itself when the time runs out, and your items go back in your bag.</p>
+        {momo.canCancel ? <div><p className="ms-fine">Changed your mind? Cancel only if you haven’t sent any money.</p><CancelOrder busy={busy} cancel={() => void cancel()} /></div>
+          : <p className="ms-fine">Changed your mind? Don’t send any money. The order closes by itself when the time runs out, and your items go back in your bag.</p>}
       </>}
       {momo?.status !== "awaiting_payment" && problem && <p role="alert" className="shp-bag-note">{problem}</p>}
       {momo?.status === "submitted" && <p>You can close this page. We’ll send you a notification as soon as the shop has checked it.</p>}
+      {proofSent && (status === "submitted" || status === "confirmed") && <PushOffer about="order" />}
       {momo?.status !== "awaiting_payment" && <p className="shp-momo-next">
         <Link className="ms-primary" href="/shop/orders/">See your orders</Link>
-        {(momo?.status === "expired" || (!momo && order.stage === "cancelled" && !order.momoExpiresAt)) && <Link className="shp-quiet" href="/shop/bag/">Open your bag</Link>}
+        {(momo?.status === "expired" || (momo?.status === "rejected" && momo.cancelledBy === "shopper") || (!momo && order.stage === "cancelled" && !order.momoExpiresAt)) && <Link className="shp-quiet" href="/shop/bag/">Open your bag</Link>}
         <Link className="shp-quiet" href="/help/contact/">Contact us</Link>
       </p>}
     </section>}
@@ -120,7 +137,7 @@ function PayTo({ momo }: { momo: Momo }) {
     catch { setSaid(`Copying isn’t allowed here. Press and hold the ${what.toLowerCase()} to copy it.`); }
   }
   return <div className="shp-momo-pay">
-    <h2>1. Send this from your phone</h2>
+    <h2>1. Send the money</h2>
     <dl>
       <div><dt>Amount</dt><dd><strong>{money(momo.amount, momo.currency)}</strong> <button type="button" className="ms-linkish" aria-label="Copy the amount" onClick={() => void copy("Amount", momo.amount.toFixed(2))}>Copy</button></dd></div>
       {momo.account && <>
@@ -129,7 +146,7 @@ function PayTo({ momo }: { momo: Momo }) {
         <div><dt>Network</dt><dd>{momo.account.network}</dd></div>
       </>}
     </dl>
-    <p className="ms-fine">Check that the name matches before you approve. Send the exact amount in one payment.</p>
+    <p><strong>Check the name before you approve.</strong> Send the exact amount in one payment.</p>
     <p role="status" className="ms-fine">{said}</p>
   </div>;
 }
@@ -159,19 +176,26 @@ function ProofForm({ id, busy, closed, problem, send }: { id: string; busy: bool
     send({ transactionId: cleanTransactionId(draft.transactionId), screenshot: draft.screenshot });
   }
   return <form className="shp-momo-proof" onSubmit={submit} noValidate>
-    <h2>2. Then tell us you’ve paid</h2>
+    <h2>2. Add your proof</h2>
     <label>Transaction ID
-      <input ref={idField} required value={draft.transactionId} maxLength={60} autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-invalid={Boolean(idProblem)} aria-describedby="shp-momo-id" onChange={event => change({ transactionId: event.target.value })} />
-      <small id="shp-momo-id" className={idProblem ? "shp-line-issue" : "ms-fine"}>{idProblem || "It’s in the message your network sends after the payment."}</small>
+      <input ref={idField} required value={draft.transactionId} maxLength={60} autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-invalid={Boolean(idProblem)} aria-describedby={idProblem ? "shp-momo-id" : undefined} onChange={event => change({ transactionId: event.target.value })} />
+      {idProblem && <small id="shp-momo-id" className="shp-line-issue">{idProblem}</small>}
     </label>
     <div className="shp-momo-shot">
       {draft.screenshot && <img src={draft.screenshot} alt="The screenshot you chose" />}
       <label>Screenshot of the payment
         <input ref={fileField} type="file" accept="image/*" disabled={reading} aria-invalid={Boolean(pictureProblem)} aria-describedby="shp-momo-shot" onChange={event => void choose(event.target.files?.[0])} />
-        <small id="shp-momo-shot" role="status" className={pictureProblem ? "shp-line-issue" : "ms-fine"}>{pictureProblem || (reading ? "Preparing your picture…" : draft.screenshot ? `${draft.name || "Your picture"} is ready. Choose again to replace it.` : "Only the shop sees it, to find your payment.")}</small>
+        <small id="shp-momo-shot" role="status" className={pictureProblem ? "shp-line-issue" : "ms-fine"}>{pictureProblem || (reading ? "Preparing your picture…" : draft.screenshot ? `${draft.name || "Your picture"} is ready. Choose again to replace it.` : "")}</small>
       </label>
     </div>
+    <h2>3. Tell the shop</h2>
     {problem && <p role="alert" className="shp-bag-note">{problem}</p>}
     <button type="submit" className="ms-primary" disabled={busy || reading || closed}>{busy ? "Sending…" : "I have made payment"}</button>
+    <details className="shp-momo-help"><summary>More help</summary>
+      <p>The transaction ID is in the message your network sends after the payment.</p>
+      <p>Only the shop sees your screenshot. It uses it to find your payment.</p>
+      <p>The shop packs your order once it has checked the payment. We tell you here.</p>
+      <p>Paid the wrong amount, or something else went wrong? <Link href="/help/contact/">Contact Matlao</Link> with the transaction ID.</p>
+    </details>
   </form>;
 }

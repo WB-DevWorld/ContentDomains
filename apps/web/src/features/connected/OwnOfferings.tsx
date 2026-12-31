@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { ModerationPanel } from "./StaffModeration";
 import type { Attachment, MediaItem, Offering, Page, Place } from "./contracts";
@@ -10,9 +10,15 @@ import { lazyPart } from "./lazy-part";
 import { offeringTerms } from "./offering-terms";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
+import { LongText } from "./LongText";
 import { Empty, Loading, Problem } from "./Shell";
 import { ArchiveControl, OfferingReviews } from "./Reviews";
+import { OfferingPhotos } from "./OfferingPhotos";
+import { stillNeeded } from "./offering-photos";
+import { usePages } from "./post-pages";
 import { EnquiryButton, OfferingFacts } from "./Offerings";
+import { ServicePicker, type ServiceChoice } from "./ServicePicker";
+import { useFocusReturn } from "./focus-return";
 import "./v10-studio.css";
 import "./v10-account.css";
 import { BookingPercentFields, bookingOptionsPath, percentText, type BookingOptionsView } from "./bookings-shared";
@@ -25,7 +31,7 @@ import "./v10-post-detail.css";
 // Only the form for adding a product or service needs it, and it brings Studio along (M-175).
 const PlacePicker = lazyPart(() => import("./Studio").then(module => module.PlacePicker), "The list of places didn’t load.", "Loading places…");
 
-export default function ConnectedOfferings() { return <AccountRequired><OwnOfferings /></AccountRequired>; }
+export default function ConnectedOfferings() { return <AccountRequired preserveOnExpiry><OwnOfferings /></AccountRequired>; }
 
 function OwnOfferings() {
   const { session } = useSession();
@@ -50,7 +56,7 @@ function OfferingForm({ onSaved, onKept, existing: given, onCancel }: { onSaved(
   // add a second one nor change the version it was opened with.
   const [kept, setKept] = useState<Offering>();
   const existing = kept ?? given;
-  const library = useResource<Page<MediaItem>>("/api/media", session!.account.id);
+  const library = usePages<MediaItem>("/api/media", session!.account.id);
   const [kind, setKind] = useState<"product" | "service">(existing?.kind ?? "product");
   const [name, setName] = useState(existing?.name ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
@@ -61,14 +67,16 @@ function OfferingForm({ onSaved, onKept, existing: given, onCancel }: { onSaved(
   const [minutes, setMinutes] = useState(existing?.durationMinutes ? String(existing.durationMinutes % 60) : "");
   const [place, setPlace] = useState<Place | null>(existing?.place ?? null);
   const [images, setImages] = useState<string[]>(existing?.media.filter(item => item.kind === "image").map(item => item.id) ?? []);
+  const [photoWait, setPhotoWait] = useState("");
   const [videoId, setVideoId] = useState(existing?.media.find(item => item.kind === "video")?.id ?? "");
   const [homeVisits, setHomeVisits] = useState(Boolean(existing?.homeVisits));
   const [permission, setPermission] = useState(Boolean(existing));
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
+  const neededId = useId();
   const request = useRef<{ payload: string; id: string } | null>(null);
   const videoAllowed = ["Pro", "Max", "Ultra"].includes(session!.account.plan);
-  const ready = (library.data?.items ?? []).filter(item => item.status === "ready");
+  const ready = library.items.filter(item => item.status === "ready");
   // Services carry their booking fee as a share of the price (owner, 21 Dec 2026, M-133).
   const isService = (existing?.kind ?? kind) === "service";
   const booking = useResource<BookingOptionsView>(isService ? (existing ? bookingOptionsPath([existing.id]) : "/api/bookings/options") : null, "public");
@@ -90,6 +98,8 @@ function OfferingForm({ onSaved, onKept, existing: given, onCancel }: { onSaved(
   // Said beside the field once the person has left it, not while they are still typing.
   const priceProblem = priceLeft && typeof priceTerms === "string" ? priceTerms : "";
   const duration = (() => { const terms = offeringTerms("", hours, minutes); return typeof terms === "string" ? null : terms.durationMinutes; })();
+  // The button is off until this is empty, and it is said beside the button.
+  const needed = stillNeeded({ name: Boolean(name.trim()), description: Boolean(description.trim()), price: !isService || Boolean(price.trim()), photo: images.length > 0, place: Boolean(place), permission }, photoWait);
   async function saveBookingFees(offeringId: string, wanted: boolean, had: boolean) {
     const path = "/api/bookings/services/" + encodeURIComponent(offeringId);
     if (wanted) await api(path, { method: "PUT", csrfToken: session!.csrfToken, body: { salonPercent: salonPercent.trim() || null, homePercent: homePercent.trim() || null, ...(capacityDraft && seller.data?.capacity.allowed ? { capacity: capacityBody(capacityDraft) } : {}) } });
@@ -97,7 +107,7 @@ function OfferingForm({ onSaved, onKept, existing: given, onCancel }: { onSaved(
   }
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (busy || !name.trim() || !description.trim() || !place || !images.length || !permission) return;
+    if (busy || needed || !place) return;
     if (typeof priceTerms === "string") { setIssue(""); setPriceLeft(true); priceField.current?.focus(); return; }
     const terms = offeringTerms(price, kind === "service" ? hours : "", kind === "service" ? minutes : "");
     if (typeof terms === "string") { setIssue(terms); return; }
@@ -142,41 +152,52 @@ function OfferingForm({ onSaved, onKept, existing: given, onCancel }: { onSaved(
         : seller.error ? <Problem message={seller.error} retry={seller.reload} /> : <p className="ct-field-note">Opening your booking settings…</p>)}
       <p className="ct-field-note">Clients can book once you’ve set where you get paid, and your opening hours, in <Link className="ct-text-link" href="/bookings/?tab=setup">Bookings</Link>.</p>
     </fieldset>}
-    <h2 className="ct-small-heading">Choose at least one photo</h2><p className="ct-field-note">Use up to eight ready photos from <Link className="ct-text-link" href="/library/">your library</Link>. Photos added here become visible with it.</p>
-    {library.loading && !library.data ? <Loading text="Opening your photos…" /> : library.error ? <Problem message={library.error} retry={library.reload} /> : <div className="ct-asset-choices">{ready.filter(item => item.kind === "image").map(item => <label className={"ct-asset-choice" + (images.includes(item.id) ? " selected" : "")} key={item.id}><input type="checkbox" checked={images.includes(item.id)} disabled={!images.includes(item.id) && images.length >= 8} onChange={event => setImages(previous => event.target.checked ? [...previous, item.id] : previous.filter(id => id !== item.id))} /><span>{item.fileName || "Photo"}</span></label>)}</div>}
+    <h2 className="ct-small-heading">Choose at least one photo</h2><p className="ct-field-note">Up to eight, new or from <Link className="ct-text-link" href="/library/">your library</Link>. The one you choose first is the main photo. Photos added here become visible with your {kind}.</p>
+    <OfferingPhotos library={library} value={images} saved={existing?.media ?? []} noun={kind} onChange={setImages} onWait={setPhotoWait} />
     {videoAllowed && <label className="ct-field">Video <span className="ct-optional">Optional</span><select value={videoId} onChange={event => setVideoId(event.target.value)}><option value="">No video</option>{ready.filter(item => item.kind === "video").map(item => <option key={item.id} value={item.id}>{item.fileName || "Video"}</option>)}</select></label>}
     {!existing && <><h2 className="ct-small-heading">{kind === "service" ? "Where this service is available" : "Where this product is offered"}</h2><PlacePicker value={place} onChange={setPlace} /></>}
-    <label className="ct-check"><input type="checkbox" checked={permission} onChange={event => setPermission(event.target.checked)} required /><span>I have permission to publish these photos and any selected video with it.</span></label>{issue && <Problem message={issue} />}<button className="ct-button" type="submit" disabled={busy || !name.trim() || !description.trim() || !place || !images.length || !permission}>{existing ? (busy ? "Saving changes…" : "Save changes") : busy ? "Adding…" : "Add to my account"}</button>{onCancel && <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={onCancel}>Cancel</button>}
+    <label className="ct-check"><input type="checkbox" checked={permission} onChange={event => setPermission(event.target.checked)} required /><span>I have permission to publish these photos and any selected video with it.</span></label>{issue && <Problem message={issue} />}<button className="ct-button" type="submit" disabled={busy || Boolean(needed)} aria-describedby={neededId}>{existing ? (busy ? "Saving changes…" : "Save changes") : busy ? "Adding…" : "Add to my account"}</button>{onCancel && <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={onCancel}>Cancel</button>}<p className="op-needed" id={neededId} role="status">{busy ? "" : needed}</p>
   </fieldset></form>;
 }
 
 function OfferingCard({ offering, postId }: { offering: Offering; postId?: string }) {
   const image = offering.media.find(item => item.kind === "image");
   const source = safeMediaUrl(image?.url);
-  return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><OfferingFacts offering={offering} /><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><p className="ct-preserve-text">{offering.description}</p>{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<OfferingReviews offeringId={offering.id} sellerId={offering.accountId} /><ModerationPanel kind="offering" id={offering.id} /></div></article>;
+  return <article className="ct-offering-card">{source && <img src={source} alt={offering.name} loading="lazy" />}<div className="ct-offering-copy"><span className="ct-eyebrow">{offering.kind === "service" ? "Service available" : "Product"}</span><h3>{offering.name}</h3><OfferingFacts offering={offering} /><p className="ct-offering-provider">Offered by {offering.owner.displayName} · {offering.place.name}</p><LongText text={offering.description} about={offering.name} />{offering.kind === "service" && offering.serviceAreas.length > 0 && <p className="ct-field-note">Available in {offering.serviceAreas.map(place => place.name).join(", ")}</p>}{postId && <EnquiryButton offering={offering} postId={postId} />}<OfferingReviews offeringId={offering.id} sellerId={offering.accountId} /><ModerationPanel kind="offering" id={offering.id} /></div></article>;
 }
 
+/** On the author's own post: choose what it shows, their own product or service or somebody else's they recommend (M-220). */
 export function OwnAttachment({ postId, current, onChanged }: { postId: string; current?: Attachment; onChanged(): void }) {
   const { session } = useSession();
   const [open, setOpen] = useState(false);
-  const resource = useResource<Page<Offering>>(open ? "/api/offerings" : null, session!.account.id);
-  const [selected, setSelected] = useState("");
+  const { trigger, close } = useFocusReturn(setOpen);
+  const [choice, setChoice] = useState<ServiceChoice | null>(null);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [receipt, setReceipt] = useState("");
-  async function change(remove = false) {
-    if (busy || (!remove && !selected)) return;
-    setBusy(true); setIssue(""); setReceipt("");
+  function start() {
+    setIssue(""); setReceipt("");
+    setChoice(current ? { offeringId: current.offering.id, paid: current.paid === true } : null);
+    setOpen(true);
+  }
+  async function save() {
+    if (busy) return;
+    setBusy(true); setIssue("");
+    const path = "/api/posts/" + encodeURIComponent(postId) + "/attachment";
     try {
-      if (remove) await api("/api/posts/" + encodeURIComponent(postId) + "/attachment", { method: "DELETE", csrfToken: session!.csrfToken });
-      else await api("/api/posts/" + encodeURIComponent(postId) + "/attachment", { method: "POST", csrfToken: session!.csrfToken, body: { offeringId: selected } });
-      setReceipt(remove ? "Removed from this post. It stays in your products and services." : "Attached to this post."); onChanged(); setOpen(false);
+      if (choice) await api(path, { method: "POST", csrfToken: session!.csrfToken, body: choice });
+      else await api(path, { method: "DELETE", csrfToken: session!.csrfToken });
+      setReceipt(choice ? "It is in your post now." : "Your post shows no service now."); onChanged(); close();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  const eligible = (resource.data?.items ?? []).filter(item => item.status === "active" && (item.kind === "product" || item.kind === "service"));
-  return <div className="ct-monetize"><button className="ct-button ct-button-soft" type="button" onClick={() => setOpen(value => !value)}>{open ? "Close Monetize" : current ? "Manage attached product or service" : "Monetize"}</button>
-    {open && <div className="ct-monetize-panel"><h3>Attach a product or service</h3><p className="ct-field-note">On Free, your first few services can be attached; larger plans list more.</p>{resource.loading && !resource.data ? <Loading text="Opening your products and services…" /> : resource.error ? <Problem message={resource.error} retry={resource.reload} /> : eligible.length ? <><label className="ct-field">Product or service<select value={selected} onChange={event => setSelected(event.target.value)}><option value="">Choose a product or service</option>{eligible.map(item => <option value={item.id} key={item.id}>{item.name} · {item.kind}</option>)}</select></label><button type="button" className="ct-button" disabled={busy || !selected} onClick={() => void change()}>{busy ? "Saving…" : "Attach to this post"}</button></> : <p className="ct-muted">Add a product or service first.</p>}<p><Link className="ct-text-link" href="/offerings/">Add or view your products & services ↗</Link></p>{current && <button type="button" className="ct-text-button" disabled={busy} onClick={() => void change(true)}>Remove current attachment</button>}</div>}
-    {issue && <Problem message={issue} />}{receipt && <p className="ct-success-text" role="status">{receipt}</p>}
+  const same = choice?.offeringId === current?.offering.id && (choice?.paid ?? false) === (current?.paid ?? false);
+  return <div className="ct-attach">
+    {open ? <section aria-label="What this post shows">
+      <ServicePicker value={choice} known={current?.offering} onChange={setChoice} />
+      {issue && <Problem message={issue} />}
+      <div className="ct-actions"><button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={close}>Cancel</button><button className="ct-button" type="button" disabled={busy || same} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button></div>
+    </section> : <button ref={trigger} className="ct-button ct-button-soft" type="button" onClick={start}>{current ? "Change or remove" : "Add a product or service"}</button>}
+    {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
   </div>;
 }

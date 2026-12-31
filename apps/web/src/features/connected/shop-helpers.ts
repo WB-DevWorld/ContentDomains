@@ -14,9 +14,18 @@ export const SHOP_SORTS = [
   { value: "price-asc", label: "Price: low to high" },
   { value: "price-desc", label: "Price: high to low" },
 ] as const;
+/** M-224: "Shop" is only what a product without a category is filed under, so it is never shown as one. */
+export const categoryName = (category: string) => /^shop$/i.test(category.trim()) ? "" : category;
+/** M-224: products with a photo first, otherwise in the shop's own order, so the first row has no empty picture. */
+export const photosFirst = <P extends { image: string | null }>(products: P[]): P[] => [...products.filter(p => p.image), ...products.filter(p => !p.image)];
+/** M-224: whether anything is sold in this country: Matlao's own shop, or a partner's links. */
+export const openIn = (settings: { officialEnabled: boolean; officialCountries: string[]; externalEnabled: boolean; externalCountries: string[] }, country: string) =>
+  (settings.officialEnabled && settings.officialCountries.includes(country)) || (settings.externalEnabled && settings.externalCountries.includes(country));
+/** M-224: a payment that has just come in, so the orders page offers notifications then and not on every visit. */
+export const justPaid = (orders: { goodsPaidAt?: string | null }[], now: number) => now > 0 && orders.some(order => order.goodsPaidAt && Date.parse(order.goodsPaidAt) > now - 30 * 60_000);
 export type ShopSort = typeof SHOP_SORTS[number]["value"];
 export type ShopFilters = { q: string; category: string; sort: ShopSort; inStock: boolean; source: "all" | "matlao" | "flairoc" };
-export const DEFAULT_FILTERS: ShopFilters = { q: "", category: "All", sort: "featured", inStock: true, source: "all" };
+export const DEFAULT_FILTERS: ShopFilters = { q: "", category: "All", sort: "featured", inStock: false, source: "all" };
 
 /** The product page, a query-string route like /post/?id= so the static build needs no product list. */
 export function productPath(id: string) { return "/shop/product/?id=" + encodeURIComponent(id); }
@@ -28,7 +37,7 @@ export function shopQuery(filters: ShopFilters): string {
   if (q) params.set("q", q);
   if (filters.category && filters.category !== "All") params.set("category", filters.category);
   if (filters.sort !== "featured") params.set("sort", filters.sort);
-  if (!filters.inStock) params.set("stock", "any");
+  if (filters.inStock) params.set("stock", "in");
   if (filters.source !== "all") params.set("source", filters.source);
   const text = params.toString();
   return text ? "?" + text : "";
@@ -41,9 +50,9 @@ export function filtersFromSearch(search: string): ShopFilters {
   const source = params.get("source");
   return {
     q: (params.get("q") ?? "").slice(0, 80),
-    category: params.get("category") || "All",
+    category: categoryName(params.get("category") ?? "") || "All",
     sort: SHOP_SORTS.some(s => s.value === sort) ? sort as ShopSort : "featured",
-    inStock: params.get("stock") !== "any",
+    inStock: params.get("stock") === "in",
     source: source === "matlao" || source === "flairoc" ? source : "all",
   };
 }
@@ -122,6 +131,18 @@ export function postShopSuggestions<P extends ShopProduct>(products: P[], post: 
 
 /** How many more of a product fit in the bag, given stock and the 99 per line limit. */
 export function addable(stock: number, inBag: number) { return Math.max(0, Math.min(stock, 99) - inBag); }
+/**
+ * The product page's stock line. At the limit it says why no more can be added, but only once the member
+ * chose that many: the 1 a page opens with is not theirs yet. 99 is the most in one bag, never a count of the stock.
+ */
+export function stockWords(stock: number, inBag: number, amount: number): string {
+  const all = inBag >= stock;
+  if (stock < 99 && (all || (amount > 1 && inBag + amount >= stock))) {
+    if (stock === 1) return "The only one left is in your bag.";
+    return `You have all ${stock} that are left.` + (all ? " They are in your bag." : inBag ? ` ${inBag} ${inBag === 1 ? "is" : "are"} in your bag.` : "");
+  }
+  return (stock < 10 ? `${stock} left` : "In stock") + (inBag ? ` · ${inBag} in your bag` : "");
+}
 
 /**
  * Tells the API a product page was viewed (PR 97's POST /api/commerce/events, M-074).
@@ -175,7 +196,7 @@ export function choiceReason(attributes: ShopOption[], variations: ShopVariation
   if (missing.length) return `Choose a ${joinNames(missing)} to add this to your bag.`;
   const variation = chosenVariation(attributes, variations, choice);
   if (!variation) return "This combination isn’t sold. Choose another option.";
-  if (variation.stock <= 0) return "This combination is out of stock. Choose another option.";
+  if (variation.stock <= 0) return "This combination is sold out. Choose another option.";
   return null;
 }
 

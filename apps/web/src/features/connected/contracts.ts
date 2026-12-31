@@ -10,6 +10,8 @@ export type Session = {
   expiresAt?: string;
   /** Present only when AccessLobby said this sign-in used a password and nothing else. */
   twoStepUrl?: string;
+  /** They set it up from Matlao since they last entered their password (M-225). */
+  twoStepSet?: true;
   capabilities: {
     publishing: boolean;
     media: boolean;
@@ -30,7 +32,7 @@ export type Session = {
 };
 export type Collection = { id: string; name: string; visibility?: "public" | "private" | "person" | "link" };
 /** provisional: a member-added place waiting for staff review; usable on that member's own posts (M-088). */
-export type Place = { id: string; name: string; parentName?: string; regionName?: string; countryCode: string; provisional?: boolean; latitude?: number; longitude?: number; distanceMeters?: number };
+export type Place = { id: string; name: string; parentName?: string; regionName?: string; countryCode: string; provisional?: boolean; latitude?: number; longitude?: number; distanceMeters?: number; /** Of broad places only: a region or a country is wider than a location filter reads. */ kind?: string };
 export type PlaceSearch = { items: Place[]; broad?: Place[]; suggestions?: Place[] };
 export type MediaItem = {
   id: string;
@@ -43,6 +45,8 @@ export type MediaItem = {
   usedOnPost?: boolean;
   /** Now a profile picture, or on a product or service (M-186). */
   usedElsewhere?: boolean;
+  /** This photo is the account's profile picture now. */
+  profilePicture?: boolean;
   /** M-037: the owner's own setting for this file. Absent means public. */
   privacy?: { visibility: "public" | "private" | "person" | "link"; sharedWith?: { id: string; displayName: string; handle?: string | null }[]; linkKey?: string; follows?: "collection" | "post" };
   fileName?: string;
@@ -55,6 +59,8 @@ export type MediaItem = {
   height?: number;
   url?: string;
   transcript?: string;
+  /** A post's voice note: its transcript is still being made. */
+  transcriptPending?: boolean;
   /** Owner-only recovery hints. Absent on public projections and processing failures. */
   uploadRecovery?: "pending" | "expired";
   uploadExpiresAt?: string;
@@ -103,6 +109,10 @@ export type Post = {
   /** Owner only: guards article edits against another tab's change. */
   version?: number;
   ownOfferingKind?: "product" | "service";
+  /** M-220: the product or service its author shows in the post: their own, or somebody else's they recommend. */
+  attached?: AttachedOffering;
+  /** M-220: providers who added a service of their own, never part of what the author says. `name`: the first of them. */
+  otherServices?: { count: number; name: string };
   likeCount?: number;
   commentCount?: number;
   liked?: boolean;
@@ -143,6 +153,8 @@ export type PublicProfile = {
     bio: string;
     handle: string | null;
     portraitAssetId: string | null;
+    /** The photo's own privacy keeps the profile picture from other people. */
+    portraitHidden?: boolean;
     bioLimit: number;
     linksAllowed: boolean;
     bioHidden: boolean;
@@ -164,6 +176,7 @@ export type Thread = {
   status: "new" | "responded" | "closed" | "reported";
   createdAt: string;
   updatedAt?: string;
+  /** The other person wrote something this account has not opened yet. */ unread?: boolean;
   sender: { id: string; displayName: string };
   recipient: { id: string; displayName: string };
   offering: { id?: string; name: string; kind: "product" | "service" | "look" | "person"; description?: string; place?: Place };
@@ -173,12 +186,20 @@ export type Thread = {
 export type Message = { id: string; accountId: string; message: string | null; moderated?: boolean; reported?: boolean; createdAt: string };
 export type Offering = {
   id: string; accountId: string; kind: "product" | "service"; name: string; description: string;
-  status: string; version: number; owner: { id: string; displayName: string }; place: Place;
+  status: string; version: number; owner: OfferingOwner; place: Place;
   serviceAreas: Place[]; media: MediaItem[]; action: "enquiry";
   /** M-081: optional "From" price in minor units (pesewas for GHS) and approximate time. */
   price?: { minor: number; currency: string } | null; durationMinutes?: number | null; /** M-173: the seller goes to the client. */ homeVisits?: boolean;
+  /** M-220: a service whose provider lets others show it in their posts. */ recommendable?: boolean;
+  /** Only when somebody has reviewed it. */ reviews?: { count: number; average: number };
 };
-export type Attachment = { id: string; postId: string; kind: "own" | "third_party_service"; pinned: boolean; offering: Offering };
+export type OfferingOwner = { id: string; displayName: string; organization?: boolean };
+/** M-220: enough to show an offering before anybody opens it. */
+export type OfferingSummary = Pick<Offering, "id" | "accountId" | "kind" | "name" | "owner" | "price" | "durationMinutes" | "homeVisits" | "reviews"> & { bookable?: boolean; photo?: MediaItem };
+/** `recommended`: the author chose somebody else's service. `paid`: and says that they get something for it. */
+export type AttachedOffering = OfferingSummary & { recommended?: boolean; paid?: boolean };
+/** `third_party_service`: a provider added their own service to somebody else's post. `recommendedBy`: how many members recommend it. */
+export type Attachment = { id: string; postId: string; kind: "own" | "recommended" | "third_party_service"; pinned: boolean; offering: Offering; paid?: boolean; recommendedBy?: number };
 export type ReviewPost = Post & { version: number };
 export type ReviewQueueData = {
   manualReview: true;
@@ -191,6 +212,8 @@ export type ReviewQueueData = {
   /** Another account's service on a post, waiting for staff before anyone else sees it. */
   serviceAttachments?: { id: string; postId: string; postTitle: string; creator: string; provider: string; providerPlan: string; service: { name: string; description: string }; relevanceNote: string; createdAt: string }[];
 };
+/** `othersMayAdd`: other providers may put a service of their own on this post. Only for signed-in members. */
+export type Attachments = Page<Attachment> & { othersMayAdd?: boolean };
 export type Page<T> = { items: T[]; nextCursor?: string | null };
 
 export function parseSession(value: unknown): Session {

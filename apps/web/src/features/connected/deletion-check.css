@@ -1,0 +1,65 @@
+/* Identity verification before a deletion (M-219): the question, and how often it is asked. */
+.dc-dialog p {
+  margin: 0 0 var(--space-4);
+  line-height: 1.55;
+}
+.dc-dialog h2 {
+  font-size: 1.6rem;
+}
+.dc-dialog .ct-actions {
+  margin-bottom: var(--space-4);
+}
+.dc-dialog .dc-tip {
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+.ct-settings-list li.dc-setting {
+  flex-wrap: wrap;
+  scroll-margin-top: 90px;
+}
+.dc-form {
+  flex: 1 1 100%;
+  display: grid;
+  gap: var(--space-3);
+}
+.dc-form fieldset {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dc-form label {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.dc-form label:has(input:checked) {
+  border-color: var(--color-accent);
+  background: var(--color-bg-accent-soft);
+}
+.dc-form input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--color-accent);
+}
+.dc-form p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+.dc-form label > span {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+}

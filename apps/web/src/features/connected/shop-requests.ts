@@ -25,6 +25,12 @@ export function readQuantity(typed: string): number | null {
   const { value, issue } = readNumber(typed, { min: 1, max: MAX_REQUEST_QUANTITY });
   return issue ? null : value;
 }
+/** Why the form can't take this number: it is unclear, or so large that a person should talk to the shop. Empty when it can. */
+export function quantityIssue(typed: string): "" | "unclear" | "large" {
+  if (readQuantity(typed) !== null) return "";
+  const { value, issue } = readNumber(typed, { min: 1 });
+  return !issue && value !== null && value > MAX_REQUEST_QUANTITY ? "large" : "unclear";
+}
 const day = (value: string) => new Date(value.length === 10 ? value + "T00:00:00Z" : value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", ...(value.length === 10 ? { timeZone: "UTC" } : {}) });
 /** "20 · for a business · Osu · by 10 Jan 2027". */
 export const requestLine = (request: Pick<ShopRequest, "quantity" | "forBusiness" | "area" | "neededBy">) =>

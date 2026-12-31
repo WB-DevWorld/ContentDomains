@@ -56,7 +56,7 @@ export type Catalog = {
     deliveryAreas?: string[];
     /** M-157: shoppers may see the shop in US dollars, and products name their seller. */
     dollarsEnabled?: boolean };
-  products: Product[]; source: "woocommerce" | "stores" | "sample" | "none"; reason: string | null; payments: { simulated: boolean; mode: string };
+  products: Product[]; /** M-224: sold out, sent apart so that only the shelf shows them. */ soldOut?: Product[]; source: "woocommerce" | "stores" | "sample" | "none"; reason: string | null; payments: { simulated: boolean; mode: string };
   /** M-075: every category on offer, unfiltered, so the chips stay put while filtering. */
   categories?: string[];
 };
@@ -73,6 +73,8 @@ export type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; c
   phone?: string | null; whatsapp?: string | null; address?: string | null; readyAt?: string | null; /** M-184: YYYY-MM-DD. */ collectBy?: string | null; deliveredAt?: string | null; refunded?: number;
   /** M-143: closed unpaid, but a late payment is still being looked for. */
   checkingPayment?: boolean;
+  /** M-224: nothing is paid yet and the member may still cancel, and how an unpaid order ended (its items are back in the bag). */
+  canCancel?: boolean; closedBecause?: "you" | "unpaid" | null;
   /** M-151: the delivery choice, how it is paid, and when the MoMo proof was sent. */
   deliveryOption?: { code: string; name: string } | null; /** The promised day while paid goods are still to come. */ due?: DueDay | null; payment?: "paystack" | "momo" | null; momoSubmittedAt?: string | null };
 export type Bag = { lines: Line[]; total: number; orders: Order[] };
@@ -119,6 +121,8 @@ export function permitted(catalog: Catalog | null | undefined, market: string, d
   if (!catalog || !catalog.settings.officialEnabled || !catalog.settings.officialCountries.includes(market) || !catalog.settings.domains.includes(domain)) return [];
   return catalog.products;
 }
+/** M-224: the sold-out products of the same shelf, shown after everything that can be bought. */
+export const soldOutFor = (catalog: Catalog | null | undefined, market: string) => catalog?.soldOut?.length && permitted({ ...catalog, products: catalog.soldOut }, market) || [];
 export function externalFor(catalog: Catalog | null | undefined, market: string, domain = "Hair") {
   if (!catalog) return [];
   const s = catalog.settings;

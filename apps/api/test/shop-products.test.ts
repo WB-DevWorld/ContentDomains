@@ -115,6 +115,17 @@ test('the default shop answer is unchanged; search, category, stock and source f
   assert.deepEqual((await shop.discover({ q: 'blonde' }) as any).settings.externalProducts.map((p: any) => p.id), ['straight-32']);
 });
 
+test('M-224: sold-out products come apart from what can be bought, filtered and sorted the same way', async () => {
+  const ids = (list: any[]) => list.map((p) => p.id);
+  const plain: any = await shop.discover({});
+  assert.deepEqual([ids(plain.products), ids(plain.soldOut)], [['woo-21', 'woo-22', 'woo-24'], ['woo-23']]);
+  assert.ok(plain.soldOut.every((p: any) => p.stock === 0));
+  assert.deepEqual(ids((await shop.discover({ category: 'Styling tools' }) as any).soldOut), []);
+  assert.deepEqual(ids((await shop.discover({ q: plain.soldOut[0].title }) as any).soldOut), ['woo-23']);
+  const any: any = await shop.discover({ stock: 'any' });
+  assert.ok(ids(any.products).includes('woo-23')); assert.deepEqual(any.soldOut, [], 'never sent twice');
+});
+
 test('price sorting never compares two currencies as numbers (M-146)', () => {
   const at = (id: string, currency: string, price: number) => ({ id, title: id, description: '', details: '', sku: null, category: 'Wigs', categories: ['Wigs'], attributes: [], stock: 1, price, currency }) as any;
   const list = [at('usd-90', 'USD', 90), at('ghs-300', 'GHS', 300), at('usd-40', 'USD', 40), at('ghs-45', 'GHS', 45)];

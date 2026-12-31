@@ -8,6 +8,7 @@ import { useFocusReturn } from "./focus-return";
 import { GuestActions } from "./guest-prompt";
 import { postPath, profilePath } from "./mode";
 import { PlanHint } from "./plan-hint";
+import { PushOffer } from "./PushOffer";
 import { useSession } from "./session";
 import "./ask-look.css";
 
@@ -65,7 +66,7 @@ function AskForm({ person, body, about, label, path, soft = false }: { soft?: bo
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  if (sent) return <p className="al-sent" role="status">Sent to {person.displayName}. Their reply arrives in Activity. <Link className="ct-text-link" href={"/activity/?thread=" + encodeURIComponent(sent)}>Open your message</Link></p>;
+  if (sent) return <><p className="al-sent" role="status">Sent to {person.displayName}. Their reply arrives in Activity. <Link className="ct-text-link" href={"/activity/?thread=" + encodeURIComponent(sent)}>Open your message</Link></p><PushOffer about="enquiry" /></>;
   if (!open) return <p className="al-ask"><button ref={trigger} type="button" className={"ct-button al-open" + (soft ? " ct-button-soft" : "")} aria-expanded={false} onClick={() => { setIssue(""); setOpen(true); }}>{label}</button></p>;
   return <section ref={panel} className="al-panel" aria-label={label} onKeyDown={event => { if (event.key === "Escape" && !busy) close(); }}>
     {status === "loading" ? <p role="status">Checking your sign-in…</p> : !session ? <>

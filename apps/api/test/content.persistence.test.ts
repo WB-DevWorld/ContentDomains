@@ -9,6 +9,7 @@ import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService, POST_PAGE_PART_BUDGET_MS, withinBudget } from '../dist/content/content.engagement.js';
 import { feedDraw } from '../dist/content/feed-rank.js';
+import { tellRecommended } from '../dist/content/attachments.js';
 import { AdminService } from '../dist/admin/admin.service.js';
 import { archiveOffering } from '../dist/content/content.reviews.js';
 
@@ -37,7 +38,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql', '0149_post_search_words.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0041_push_notifications.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql', '0149_post_search_words.sql', '0090_bookings.sql', '0168_recommended_services.sql', '0169_recommendations_setting.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     // 0059 (wallet, deactivation) needs tables this file does not load; only these columns are read here.
     if (name === '0010_account_profiles.sql') await pg.exec('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_at timestamptz, ADD COLUMN IF NOT EXISTS deactivated_by text');
@@ -424,13 +425,151 @@ test('one own offering is pinned and replacements do not create duplicate placem
   await engagement.attachOffering(creator, post.id, { offeringId: first.id });
   assert.equal((await content.getPost(post.id)).post.ownOfferingKind, 'product');
   await engagement.attachOffering(creator, post.id, { offeringId: second.id });
-  assert.equal((await content.getPost(post.id)).post.ownOfferingKind, 'service');
+  const shown = (await content.getPost(post.id)).post;
+  assert.equal(shown.ownOfferingKind, 'service');
+  // The post brings what its one line says (M-220), so the feed needs no further read.
+  assert.equal(shown.attached?.id, second.id);
+  assert.equal(shown.attached?.owner.id, creator.accountId);
+  assert.equal(shown.attached?.bookable, undefined);
+  assert.equal(shown.attached?.reviews, undefined);
+  assert.match(shown.attached?.photo?.url ?? '', /offeringId=/);
+  // It can be booked once a fee and a payout account are there.
+  await sql.query('INSERT INTO offering_booking_fees(offering_id,salon_fee_minor) VALUES($1,2500)', [second.id]);
+  await sql.query("INSERT INTO booking_payouts(account_id,business_name,settlement_kind,bank_code,account_last4,subaccount_code,mode,link_key) VALUES($1,'Maker','mobile_money','MTN','0000','ACCT_test','simulate','only-for-this-test-1')", [creator.accountId]);
+  assert.equal((await content.getPost(post.id)).post.attached?.bookable, true);
+  // A photo its owner made private is left out for everybody else.
+  await sql.query("UPDATE media_assets SET visibility='private' WHERE id IN (SELECT asset_id FROM offering_media WHERE offering_id=$1)", [second.id]);
+  assert.equal((await content.getPost(post.id)).post.attached?.photo, undefined);
   const attached = (await engagement.attachments(post.id)).items;
   assert.equal(attached.length, 1);
   assert.equal(attached[0]?.pinned, true);
   assert.equal(attached[0]?.offering.id, second.id);
   const foreignProduct = await offering(provider);
   await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: foreignProduct.id }), /Products may only/);
+});
+
+test('an author recommends somebody else’s service: theirs by name, once per post, and its provider can take it off (M-220)', async () => {
+  const { post } = await publishedPost();
+  const own = await offering();
+  const service = await offering(outsider, 'service'); // A provider on Free: the author, not the provider, chose this.
+  const product = await offering(outsider);
+  await engagement.attachOffering(creator, post.id, { offeringId: own.id });
+  await assert.rejects(engagement.attachOffering(creator, post.id, { offeringId: product.id }), /Products may only/);
+  const placed = await engagement.attachOffering(creator, post.id, { offeringId: service.id, paid: true });
+  assert.equal(placed.attachment.kind, 'recommended');
+
+  // It takes the place of the author's own, and says whose it is.
+  const shown = (await content.getPost(post.id)).post;
+  assert.equal(shown.attached?.id, service.id);
+  assert.equal(shown.attached?.owner.id, outsider.accountId);
+  assert.equal(shown.attached?.recommended, true);
+  assert.equal(shown.attached?.paid, true);
+  assert.equal(shown.ownOfferingKind, undefined);
+  const items = (await engagement.attachments(post.id)).items;
+  assert.deepEqual(items.map((item: any) => [item.kind, item.pinned, item.paid, item.recommendedBy]), [['recommended', true, true, undefined]]);
+  // Without payment it counts as a recommendation, one for each member.
+  await engagement.attachOffering(creator, post.id, { offeringId: service.id });
+  const again = await publishedPost();
+  await engagement.attachOffering(creator, again.post.id, { offeringId: service.id });
+  assert.equal((await engagement.attachments(post.id)).items[0]?.recommendedBy, 1);
+
+  // The provider is told once for a post, however often the author changes their mind.
+  const told = async (account: typeof creator) => (await sql.query("SELECT title,body FROM notifications WHERE account_id=$1 AND kind='service_attachment' AND post_id=$2 ORDER BY created_at", [account.accountId, post.id])).rows;
+  assert.equal((await told(outsider)).length, 1);
+  assert.match((await told(outsider))[0].title, /recommended your service/);
+
+  // People ask the provider, not the author; and they can report it.
+  const asked = await content.createEnquiry(viewer, { clientRequestId: randomUUID(), offeringId: service.id, postId: post.id, message: 'When are you free?' });
+  assert.equal((await content.getEnquiry(outsider, asked.enquiry.id)).enquiry.offering.id, service.id);
+  assert.equal((await engagement.report(viewer, post.id, { clientRequestId: randomUUID(), reason: 'spam', details: 'Not real.', attachmentId: placed.attachment.id })).report.status, 'pending');
+
+  // A block between viewer and provider, or author and provider, hides it. The post stays.
+  await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [outsider.accountId, viewer.accountId]);
+  assert.equal((await content.getPost(post.id, viewer.accountId)).post.attached, undefined);
+  assert.equal((await engagement.attachments(post.id, viewer.accountId)).items.length, 0);
+  assert.equal((await content.getPost(post.id)).post.attached?.id, service.id);
+  await sql.query('UPDATE account_blocks SET blocked_account_id=$2 WHERE blocker_account_id=$1', [outsider.accountId, creator.accountId]);
+  assert.equal((await content.getPost(post.id)).post.attached, undefined);
+  await assert.rejects(engagement.attachOffering(creator, again.post.id, { offeringId: service.id }), /no longer available/);
+  await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1', [outsider.accountId]);
+
+  // The provider takes it off. The author hears of it and cannot put it back here.
+  await engagement.removeAttachment(outsider, post.id);
+  assert.equal((await content.getPost(post.id)).post.attached, undefined);
+  assert.match((await told(creator)).at(-1).body, /took .* off your post/);
+  const notices = (await told(creator)).length;
+  await engagement.removeAttachment(outsider, post.id);
+  assert.equal((await told(creator)).length, notices);
+  await assert.rejects(engagement.attachOffering(creator, post.id, { offeringId: service.id }), /cannot be shown on this post any more/);
+  assert.equal((await content.getPost(again.post.id)).post.attached?.id, service.id);
+  // The author takes theirs off without telling anybody, and may put it back.
+  await engagement.removeAttachment(creator, again.post.id);
+  await engagement.attachOffering(creator, again.post.id, { offeringId: service.id });
+  assert.equal((await content.getPost(again.post.id)).post.attached?.id, service.id);
+  // The provider's no counts also just after the author took it off.
+  await engagement.removeAttachment(creator, again.post.id);
+  await engagement.removeAttachment(outsider, again.post.id);
+  await assert.rejects(engagement.attachOffering(creator, again.post.id, { offeringId: service.id }), /cannot be shown on this post any more/);
+});
+
+test('a provider decides whether others may recommend their services: on until they say no (M-220)', async () => {
+  const service = await offering(outsider, 'service');
+  const { post } = await publishedPost();
+  assert.deepEqual(await content.recommendationSettings(outsider.accountId), { open: true });
+  assert.equal(((await content.getOffering(service.id)) as any).offering.recommendable, true);
+  await engagement.attachOffering(creator, post.id, { offeringId: service.id });
+
+  await assert.rejects(content.setRecommendationSettings(outsider, { open: 'no' }), /Choose whether/);
+  await content.setRecommendationSettings(outsider, { open: false });
+  assert.equal(((await content.getOffering(service.id)) as any).offering.recommendable, undefined);
+  assert.equal((await content.getPost(post.id)).post.attached, undefined);
+  assert.equal((await engagement.attachments(post.id)).items.length, 0);
+  await assert.rejects(content.createEnquiry(viewer, { clientRequestId: randomUUID(), offeringId: service.id, postId: post.id, message: 'Hello?' }), /not an active eligible attachment/);
+  await assert.rejects(engagement.attachOffering(creator, post.id, { offeringId: service.id }), /does not let others recommend/);
+  assert.ok((await content.servicesToRecommend(creator, 'unrelated account')).items.every((item: any) => item.accountId !== outsider.accountId));
+  // Their own posts are not touched.
+  const mine = await offering();
+  await content.setRecommendationSettings(creator, { open: false });
+  const own = await publishedPost();
+  await engagement.attachOffering(creator, own.post.id, { offeringId: mine.id });
+  assert.equal((await content.getPost(own.post.id)).post.attached?.id, mine.id);
+  await content.setRecommendationSettings(creator, { open: true });
+
+  // On again: what was there is there again, and the choice is on record.
+  await content.setRecommendationSettings(outsider, { open: true });
+  assert.equal((await content.getPost(post.id)).post.attached?.id, service.id);
+  const kept = (await sql.query("SELECT metadata FROM audit_events WHERE account_id=$1 AND action='recommendations.permission' ORDER BY created_at", [outsider.accountId])).rows;
+  assert.deepEqual(kept.map((row: any) => row.metadata.open), [false, true]);
+  await sql.query("UPDATE content_offerings SET status='archived' WHERE id=$1", [service.id]);
+});
+
+test('a post is submitted with a service in it, and the provider hears of it when the post is live (M-220)', async () => {
+  const service = await offering(outsider, 'service');
+  await assert.rejects(content.createPost(creator, { ...await postInput(), attach: { offeringId: randomUUID() } }), /no longer available/);
+  const { post } = await content.createPost(creator, { ...await postInput(), attach: { offeringId: service.id, paid: false } });
+  const told = async () => (await sql.query("SELECT 1 FROM notifications WHERE account_id=$1 AND post_id=$2", [outsider.accountId, post.id])).rows.length;
+  await tellRecommended(database as any, { postId: post.id });
+  assert.equal(await told(), 0);
+  // Not for a post the provider cannot open; then once, when everybody can.
+  await sql.query("UPDATE posts SET status='published',published_at=now(),visibility='private' WHERE id=$1", [post.id]);
+  await tellRecommended(database as any, { postId: post.id });
+  assert.equal(await told(), 0);
+  await content.setPostVisibility(creator, post.id, { visibility: 'public' });
+  await tellRecommended(database as any, { postId: post.id });
+  assert.equal(await told(), 1);
+  assert.equal((await content.getPost(post.id)).post.attached?.recommended, true);
+
+  // The box where a member looks for a service: other people's, by service or by name.
+  const found = (await content.servicesToRecommend(creator, 'unrelated account')).items;
+  assert.ok(found.some((item: any) => item.id === service.id));
+  assert.ok(found.every((item: any) => item.kind === 'service' && item.accountId !== creator.accountId));
+  assert.deepEqual((await content.servicesToRecommend(creator, 'x')).items, []);
+  assert.deepEqual((await content.servicesToRecommend(outsider, 'unrelated account')).items, []);
+
+  // A draft keeps the choice.
+  const draft = await content.saveDraft(creator, { expectedGeneration: null, expectedVersion: 0, caption: 'Later', privateContext: '', mediaIds: [], narrationId: null, narrationVisibility: 'public', collectionId: null, placeId: null, attach: { offeringId: service.id, paid: true } });
+  assert.deepEqual(draft.draft.details.attach, { offeringId: service.id, paid: true });
+  await content.discardDraft(creator, { expectedGeneration: draft.draft.generation, expectedVersion: draft.draft.version });
 });
 
 test('an enquiry cannot forge an association between a public post and an unattached offering', async () => {
@@ -444,6 +583,7 @@ test('an enquiry cannot forge an association between a public post and an unatta
   assert.equal(sent.enquiry.offering.id, ownProduct.id);
   await engagement.removeAttachment(creator, post.id);
   assert.equal((await content.getPost(post.id)).post.ownOfferingKind, undefined);
+  assert.equal((await content.getPost(post.id)).post.attached, undefined);
   await assert.rejects(content.createEnquiry(viewer, { ...body, clientRequestId: randomUUID() }), /not an active eligible attachment/);
   // A prior participant receipt remains valid after the placement is withdrawn.
   assert.equal((await content.getEnquiry(creator, sent.enquiry.id)).enquiry.offering.id, ownProduct.id);
@@ -457,11 +597,13 @@ test('post-referenced enquiries reject pending third-party placements and rechec
     const remote = await offering(provider, 'service');
     const placement = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Reviewed source examples relate to this reference.' });
     const body = { clientRequestId: randomUUID(), offeringId: remote.id, postId: post.id, message: 'Can you provide this service?' };
+    await sql.query("UPDATE post_attachments SET status='pending_review' WHERE id=$1", [placement.attachment.id]);
     await assert.rejects(content.createEnquiry(viewer, body), /not an active eligible attachment/);
-    await sql.query("UPDATE post_attachments SET status='active',reviewed_by=$2,reviewed_at=now() WHERE id=$1", [placement.attachment.id, creator.identityId]);
+    // M-037: it goes live without an approval, so people can ask at once.
+    await sql.query("UPDATE post_attachments SET status='active' WHERE id=$1", [placement.attachment.id]);
     assert.equal((await content.createEnquiry(viewer, body)).enquiry.postId, post.id);
     await sql.query('INSERT INTO offering_areas(offering_id,place_id) VALUES($1,$2)', [remote.id, firstPlace]);
-    await assert.rejects(content.createEnquiry(viewer, { ...body, clientRequestId: randomUUID() }), /Same-area/);
+    await assert.rejects(content.createEnquiry(viewer, { ...body, clientRequestId: randomUUID() }), /needs Max or Ultra/);
     await sql.query('DELETE FROM offering_areas WHERE offering_id=$1 AND place_id=$2', [remote.id, firstPlace]);
     await engagement.setAttachmentPolicy(creator, post.id, { allow: false });
     await assert.rejects(content.createEnquiry(viewer, { ...body, clientRequestId: randomUUID() }), /not an active eligible attachment/);
@@ -511,7 +653,7 @@ test('a remote area does not bypass overlapping coverage and an eligible service
   try {
     const { post } = await publishedPost();
     const overlapping = await offering(provider, 'service', { placeId: secondPlace, serviceAreaIds: [firstPlace, secondPlace] });
-    await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: overlapping.id, relevanceNote: 'Relevant service examples.' }), /Same-area/);
+    await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: overlapping.id, relevanceNote: 'Relevant service examples.' }), /needs Max or Ultra/);
     const remote = await offering(provider, 'service');
     const response = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'Relevant service examples.' });
     assert.equal(response.attachment.status, 'active');
@@ -537,6 +679,36 @@ test('blocking stops new enquiries and replies without erasing the prior partici
   } finally { await engagement.block(provider, viewer.accountId, true); }
 });
 
+test('an enquiry says which way it went and stays new until it is opened, answered or its notice is read', async () => {
+  const offer = await offering(provider, 'service');
+  const ask = async (message: string) => (await content.createEnquiry(viewer, { clientRequestId: randomUUID(), offeringId: offer.id, message })).enquiry;
+  const first = await ask('Is Saturday free?');
+  const row = async (who: typeof viewer, id: string, box?: string) => (await content.listEnquiries(who, box)).items.find((item) => item.id === id);
+  assert.equal((await row(provider, first.id))?.unread, true);
+  assert.equal((await row(viewer, first.id))?.unread, undefined, 'not new to the person who wrote it');
+  assert.ok(await row(provider, first.id, 'received')); assert.equal(await row(provider, first.id, 'sent'), undefined);
+  assert.ok(await row(viewer, first.id, 'sent')); assert.equal(await row(viewer, first.id, 'received'), undefined);
+  await assert.rejects(content.listEnquiries(viewer, 'other'), /received or sent/);
+  // Opened: the notice about it is read too.
+  await assert.rejects(content.readEnquiryMessages(creator, first.id, { messageId: first.messages[0]!.id }), /not found/, 'only the two people in it');
+  await content.readEnquiryMessages(provider, first.id, { messageId: first.messages[0]!.id });
+  assert.equal((await row(provider, first.id))?.unread, undefined);
+  assert.ok((await sql.query('SELECT read_at FROM notifications WHERE event_key=$1', [`enquiry:${first.id}`])).rows[0].read_at);
+  // Two answers, of which the page showed only the first when it said what it had open.
+  const reply = async (who: typeof viewer, message: string) => (await content.replyToEnquiry(who, first.id, { clientRequestId: randomUUID(), message })).enquiry;
+  const shown = (await reply(provider, 'Yes, at ten.')).messages.at(-1)!;
+  await reply(provider, 'Or at two.');
+  await content.readEnquiryMessages(viewer, first.id, { messageId: shown.id });
+  assert.equal((await row(viewer, first.id))?.unread, true, 'the second one arrived meanwhile');
+  await reply(viewer, 'Ten is fine.');
+  assert.equal((await row(viewer, first.id))?.unread, undefined, 'they wrote after it');
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND kind='enquiry_reply' AND split_part(event_key,':',3)=$2 AND read_at IS NULL", [viewer.accountId, first.id])).rows[0].n, 0);
+  assert.equal((await row(provider, first.id))?.unread, true);
+  // Marking the notice as read in Updates does the same.
+  await sql.query("UPDATE notifications SET read_at=now() WHERE account_id=$1 AND kind='enquiry_reply'", [provider.accountId]);
+  assert.equal((await content.getEnquiry(provider, first.id)).enquiry.unread, undefined);
+});
+
 test('free incoming follows stay closed until 20 outgoing follows, and a block at that threshold opens a 72 hour grace', async () => {
   const free = actor('Free', 'Free member');
   const outsider = actor('Basic', 'Outside member');
@@ -546,12 +718,21 @@ test('free incoming follows stay closed until 20 outgoing follows, and a block a
   for (const account of [free, outsider, duringGrace, afterUnfollow, ...targets]) {
     await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
   }
-  await assert.rejects(engagement.setFollow(outsider, free.accountId, true), /follows 20 eligible accounts/);
+  await assert.rejects(engagement.setFollow(outsider, free.accountId, true), /after following 20 people/);
   // M-098: the Free account hears once a day that someone wanted to follow it, and nothing else changes.
-  await assert.rejects(engagement.setFollow(outsider, free.accountId, true), /follows 20 eligible accounts/);
+  await assert.rejects(engagement.setFollow(outsider, free.accountId, true), /after following 20 people/);
   const nudges = (await sql.query("SELECT title,body FROM notifications WHERE account_id=$1 AND event_key LIKE 'follow-limited:%'", [free.accountId])).rows;
   assert.equal(nudges.length, 1);
-  assert.match(nudges[0].body, /choose a plan in Membership/);
+  assert.match(nudges[0].body, /You follow 0 of the 20 people .* Follow 20 more, or choose a plan in Membership/);
+  const refusal = (target: string) => engagement.setFollow(outsider, target, true).then(() => '', (error: Error) => error.message);
+  assert.equal(await refusal(free.accountId), 'This member can receive new followers after following 20 people. They are at 0. We’ve told them someone wants to follow.');
+  // Somebody who switched notices about followers off is not said to have been told.
+  await sql.query(`INSERT INTO notification_settings(account_id,value) VALUES($1,'{"follows":false}'::jsonb)`, [free.accountId]);
+  assert.equal(await refusal(free.accountId), 'This member can receive new followers after following 20 people. They are at 0.');
+  // Accounts curated by Matlao welcome new members, so they can be followed from the start (M-225).
+  const curated = actor('Free', 'Curated account');
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,managed) VALUES($1,'personal',$2,'Free',true)", [curated.accountId, curated.displayName]);
+  assert.equal((await engagement.setFollow(outsider, curated.accountId, true)).following, true);
   assert.equal((await sql.query('SELECT count(*)::int AS n FROM account_follows WHERE followee_account_id=$1', [free.accountId])).rows[0].n, 0);
   for (const target of targets) assert.equal((await engagement.setFollow(free, target.accountId, true)).following, true);
   assert.equal((await engagement.setFollow(free, targets[0].accountId, true)).following, true);
@@ -560,7 +741,7 @@ test('free incoming follows stay closed until 20 outgoing follows, and a block a
   assert.equal((await engagement.setFollow(duringGrace, free.accountId, true)).following, true);
   await assert.rejects(engagement.setFollow(free, targets[0].accountId, true), /unavailable/);
   await engagement.setFollow(free, targets[1].accountId, false);
-  await assert.rejects(engagement.setFollow(afterUnfollow, free.accountId, true), /follows 20 eligible accounts/);
+  await assert.rejects(engagement.setFollow(afterUnfollow, free.accountId, true), /after following 20 people/);
   await assert.rejects(engagement.setFollow(free, free.accountId, true), /your account/);
 });
 
@@ -690,7 +871,7 @@ test('For you ranks followed accounts ahead, Following is chronological, and Sur
   const chronological = await content.listPosts({ limit: '50' });
   const chronologicalIds = chronological.items.map((item: { id: string }) => item.id);
   assert.ok(chronologicalIds.indexOf(other.post.id) < chronologicalIds.indexOf(followed.post.id));
-  const following = await content.listPosts({ mode: 'following' }, undefined, viewer.accountId);
+  const following = await content.listPosts({ mode: 'following', limit: '50' }, undefined, viewer.accountId);
   assert.equal(following.items.some((item: { id: string }) => item.id === other.post.id), false);
   assert.equal(following.items.some((item: { id: string }) => item.id === followed.post.id), true);
   assert.deepEqual((await content.listPosts({ mode: 'following' })).items, []);
@@ -1309,6 +1490,100 @@ test('a profile keeps its handle, portrait and plan-limited biography on the act
   assert.equal(cleared.editable.bio, '');
 });
 
+const SECOND = '9d1f0c52-6a55-4c0e-9a55-0d6e5b8a2201';
+test('a provider’s own service stands apart from the author’s: counted in the feed, and the author hears of it and decides (M-220)', async () => {
+  const { post } = await publishedPost();
+  const seen = async (viewerId?: string) => (await content.getPost(post.id, viewerId)).post as any;
+  assert.equal((await seen()).otherServices, undefined);
+  assert.equal((await engagement.attachments(post.id) as any).othersMayAdd, undefined);
+  assert.equal((await engagement.attachments(post.id, provider.accountId) as any).othersMayAdd, true);
+  const remote = await offering(provider, 'service');
+  const { attachment } = await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'I braid this style.' });
+  assert.deepEqual((await seen()).otherServices, { count: 1, name: provider.displayName });
+  assert.equal((await seen()).attached, undefined, 'never as the author’s choice');
+  const told = async () => (await sql.query("SELECT title,body FROM notifications WHERE account_id=$1 AND event_key=$2", [creator.accountId, `attachment:${attachment.id}:added`])).rows;
+  assert.match((await told())[0].title, /added a service to your post/);
+
+  // The feed counts just what the list under the post holds: areas, blocks, a hidden provider, the author's switch.
+  const agrees = async (count: number, viewerId?: string) => {
+    assert.equal((await seen(viewerId)).otherServices?.count ?? 0, count);
+    assert.equal((await engagement.attachments(post.id, viewerId)).items.length, count);
+  };
+  await agrees(1, viewer.accountId);
+  const area = (await sql.query('SELECT place_id FROM offering_areas WHERE offering_id=$1', [remote.id])).rows[0].place_id;
+  const placeOfPost = (await sql.query('SELECT place_id FROM posts WHERE id=$1', [post.id])).rows[0].place_id;
+  await sql.query('UPDATE offering_areas SET place_id=$2 WHERE offering_id=$1', [remote.id, placeOfPost]);
+  await agrees(0);
+  await sql.query("UPDATE accounts SET plan='Max' WHERE id=$1", [provider.accountId]);
+  await agrees(1);
+  await sql.query("UPDATE accounts SET plan='Plus' WHERE id=$1", [provider.accountId]);
+  await sql.query('UPDATE offering_areas SET place_id=$2 WHERE offering_id=$1', [remote.id, area]);
+  await sql.query('INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', [viewer.accountId, provider.accountId]);
+  await agrees(0, viewer.accountId);
+  await agrees(1);
+  await sql.query('DELETE FROM account_blocks WHERE blocker_account_id=$1', [viewer.accountId]);
+  await sql.query("UPDATE accounts SET profile_status='hidden' WHERE id=$1", [provider.accountId]);
+  await agrees(0);
+  await sql.query("UPDATE accounts SET profile_status='visible' WHERE id=$1", [provider.accountId]);
+
+  // Taken off and added again: the author hears of it once.
+  await engagement.removeAttachment(provider, post.id);
+  await agrees(0);
+  await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'I braid this style.' });
+  assert.equal((await told()).length, 1);
+
+  // Whom nobody would see cannot add a service, so no author is told of one that is not there.
+  await engagement.removeAttachment(provider, post.id);
+  for (const [off, on] of [["UPDATE accounts SET profile_status='hidden' WHERE id=$1", "UPDATE accounts SET profile_status='visible' WHERE id=$1"],
+    ['UPDATE content_offerings SET flagged_at=now() WHERE account_id=$1', 'UPDATE content_offerings SET flagged_at=NULL WHERE account_id=$1']]) {
+    await sql.query(off!, [provider.accountId]);
+    await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'I braid this style.' }), /cannot be added to a post at the moment/);
+    await sql.query(on!, [provider.accountId]);
+  }
+
+  // A recommendation the provider's setting hides does not lock them out, and one that went public meanwhile is told when it shows.
+  await sql.query("UPDATE accounts SET recommendations_open=true WHERE id=$1", [provider.accountId]);
+  await sql.query("UPDATE post_attachments SET kind='recommended',status='active' WHERE post_id=$1", [post.id]);
+  const heard = async () => Number((await sql.query("SELECT count(*) AS n FROM notifications WHERE account_id=$1 AND event_key=$2", [provider.accountId, `recommended:${post.id}:${provider.accountId}`])).rows[0].n);
+  await assert.rejects(engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'I braid this style.' }), /already recommends/);
+  await content.setRecommendationSettings(provider, { open: false });
+  assert.equal(await heard(), 0);
+  // Not while it cannot be seen: the author blocked them, or the service is put away.
+  for (const [off, on, values] of [['INSERT INTO account_blocks(blocker_account_id,blocked_account_id) VALUES($1,$2)', 'DELETE FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [creator.accountId, provider.accountId]],
+    ["UPDATE content_offerings SET status='archived' WHERE id=$1", "UPDATE content_offerings SET status='active' WHERE id=$1", [remote.id]]] as [string, string, string[]][]) {
+    await sql.query(off, values);
+    await content.setRecommendationSettings(provider, { open: true });
+    assert.equal(await heard(), 0);
+    await content.setRecommendationSettings(provider, { open: false });
+    await sql.query(on, values);
+  }
+  await content.setRecommendationSettings(provider, { open: true });
+  await content.setRecommendationSettings(provider, { open: true });
+  assert.equal(await heard(), 1);
+  await sql.query('DELETE FROM notifications WHERE account_id=$1 AND event_key LIKE $2', [provider.accountId, `recommended:${post.id}:%`]);
+  await content.setRecommendationSettings(provider, { open: false });
+  await engagement.attachOffering(provider, post.id, { offeringId: remote.id, relevanceNote: 'I braid this style.' });
+  await agrees(1);
+  await content.setRecommendationSettings(provider, { open: true });
+
+  // Two providers: both counted, the first one named, and another post in the same read keeps its own.
+  await sql.query("INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id) SELECT $1,$2,$4,'second','service','Second','Second',place_id FROM content_offerings WHERE id=$3", [SECOND, viewer.accountId, remote.id, SECOND]);
+  await sql.query('INSERT INTO offering_areas(offering_id,place_id) VALUES($1,$2)', [SECOND, area]);
+  await sql.query("INSERT INTO post_attachments(id,post_id,offering_id,provider_account_id,kind,status,relevance_note) VALUES($1,$2,$4,$3,'third_party_service','active','x')", [SECOND, post.id, viewer.accountId, SECOND]);
+  const viewerPlan = (await sql.query('SELECT plan FROM accounts WHERE id=$1', [viewer.accountId])).rows[0].plan;
+  await sql.query("UPDATE accounts SET plan='Plus' WHERE id=$1", [viewer.accountId]);
+  await agrees(2);
+  assert.equal((await seen()).otherServices.name, provider.displayName);
+  await sql.query('UPDATE accounts SET plan=$2 WHERE id=$1', [viewer.accountId, viewerPlan]);
+  await sql.query("UPDATE content_offerings SET status='archived' WHERE id=$1", [SECOND]);
+  await agrees(1);
+
+  await engagement.setAttachmentPolicy(creator, post.id, { allow: false });
+  await agrees(0);
+  assert.equal((await engagement.attachments(post.id, provider.accountId) as any).othersMayAdd, false);
+  await sql.query("UPDATE content_offerings SET status='archived' WHERE id=$1", [remote.id]);
+});
+
 test('services go live at once; a report brings the attachment to staff, who can remove it', async () => {
   const previous = process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
   process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = '30';
@@ -1338,6 +1613,16 @@ test('services go live at once; a report brings the attachment to staff, who can
     await assert.rejects(admin.reviewServiceAttachment(staff, attached.attachment.id, { decision: 'remove' }), /no longer on the post/);
     const told: any = (await sql.query("SELECT title FROM notifications WHERE account_id=$1 AND kind='service_attachment'", [provider.accountId])).rows;
     assert.deepEqual(told.map((row: any) => row.title), ['Your service was removed from a post']);
+    // The same for a service the author recommends (M-220): both hear of it, and it stays off this post.
+    const theirs = await offering(outsider, 'service');
+    const shared = (await publishedPost()).post;
+    const recommended = await engagement.attachOffering(creator, shared.id, { offeringId: theirs.id });
+    await admin.reviewServiceAttachment(staff, recommended.attachment.id, { decision: 'remove' });
+    assert.equal((await content.getPost(shared.id)).post.attached, undefined);
+    const heard: any = (await sql.query("SELECT account_id,title,body FROM notifications WHERE post_id=$1 AND title LIKE '%removed from%'", [shared.id])).rows;
+    assert.deepEqual(new Set(heard.map((row: any) => row.account_id)), new Set([creator.accountId, outsider.accountId]));
+    assert.ok(heard.every((row: any) => !/allowance/.test(row.body)));
+    await assert.rejects(engagement.attachOffering(creator, shared.id, { offeringId: theirs.id }), /cannot be shown on this post any more/);
     // A request left waiting from before M-037 can still be decided, with every rule checked again.
     const second = (await publishedPost()).post;
     const legacy = await engagement.attachOffering(provider, second.id, { offeringId: remote.id, relevanceNote: 'Also relevant examples.' });
@@ -1348,11 +1633,82 @@ test('services go live at once; a report brings the attachment to staff, who can
     await assert.rejects(admin.reviewServiceAttachment(staff, legacy.attachment.id, { decision: 'approve' }), /turned off service attachments/);
     assert.equal((await admin.reviewServiceAttachment(staff, legacy.attachment.id, { decision: 'decline' }) as any).attachment.status, 'inactive');
     const actions = (await sql.query("SELECT action FROM audit_events WHERE actor_id=$1 AND action LIKE 'admin.service_attachment_%' ORDER BY created_at", [staff.identityId])).rows.map((row: any) => row.action);
-    assert.deepEqual(actions, ['admin.service_attachment_removed', 'admin.service_attachment_declined']);
+    assert.deepEqual(actions, ['admin.service_attachment_removed', 'admin.service_attachment_removed', 'admin.service_attachment_declined']);
   } finally {
     if (previous === undefined) delete process.env.MATLAO_ATTACHMENT_LIMIT_PLUS;
     else process.env.MATLAO_ATTACHMENT_LIMIT_PLUS = previous;
   }
+});
+
+test('a profile picture is a photo everyone can open, and nobody is sent one they cannot', async () => {
+  const owner = actor('Pro', 'Portrait owner'), friend = actor('Free', 'Portrait friend');
+  for (const account of [owner, friend]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [account.identityId, 'https://identity.example.test', account.identityId, account.accountId, account.displayName]);
+  }
+  await publishedPost(owner);
+  const row = async (id: string) => (await sql.query('SELECT visibility,privacy_from,link_token FROM media_assets WHERE id=$1', [id])).rows[0] as any;
+  const setting = (id: string, visibility: string) => sql.query("UPDATE media_assets SET visibility=$2,privacy_from='own',link_token=$3 WHERE id=$1", [id, visibility, visibility === 'link' ? 'k'.repeat(40) : null]);
+  const photo = await media(owner), url = `/api/media/${photo}/content`;
+  const inPeople = async (viewerId?: string) => ((await content.listPeople({ q: 'Portrait owner' }, viewerId) as any).items as any[])[0].portraitUrl;
+  for (const visibility of ['private', 'person', 'link']) {
+    await setting(photo, visibility);
+    await assert.rejects(content.updateProfile(owner, { portraitAssetId: photo }), (error: any) => error.code === 'portrait_not_public' && /Make it public/.test(error.message));
+    // Only a clear yes counts, and a refusal changes nothing.
+    await assert.rejects(content.updateProfile(owner, { portraitAssetId: photo, makePortraitPublic: 'yes' }), /Make it public/);
+    assert.equal((await row(photo)).visibility, visibility);
+  }
+  await setting(photo, 'link');
+  await sql.query('INSERT INTO media_shares(asset_id,account_id) VALUES($1,$2)', [photo, friend.accountId]);
+  // Anything else that is wrong in the same save leaves the photo as it was.
+  await assert.rejects(content.updateProfile(owner, { portraitAssetId: photo, makePortraitPublic: true, handle: 'matlao' }), /kept for Matlao/);
+  assert.equal((await row(photo)).visibility, 'link');
+  const chosen: any = await content.updateProfile(owner, { portraitAssetId: photo, makePortraitPublic: true });
+  assert.equal(chosen.account.portraitUrl, url);
+  assert.equal(chosen.editable.portraitHidden, undefined);
+  assert.deepEqual(await row(photo), { visibility: 'public', privacy_from: 'own', link_token: null });
+  assert.equal((await sql.query('SELECT 1 FROM media_shares WHERE asset_id=$1', [photo])).rows.length, 0);
+  assert.equal((await content.publicProfile(owner.accountId) as any).account.portraitUrl, url);
+  assert.equal(await inPeople(), url);
+
+  // An older private picture: others see initials, the owner is told, and their other details still save.
+  await setting(photo, 'private');
+  assert.equal((await content.publicProfile(owner.accountId) as any).account.portraitUrl, undefined);
+  assert.equal((await content.publicProfile(owner.accountId, friend.accountId) as any).account.portraitUrl, undefined);
+  assert.equal(await inPeople(), undefined);
+  assert.equal(await inPeople(friend.accountId), undefined);
+  assert.equal(await inPeople(owner.accountId), url);
+  const renamed: any = await content.updateProfile(owner, { displayName: 'Portrait owner two', portraitAssetId: photo });
+  assert.equal(renamed.account.displayName, 'Portrait owner two');
+  assert.equal(renamed.account.portraitUrl, url);
+  assert.equal(renamed.editable.portraitHidden, true);
+  assert.equal((await row(photo)).visibility, 'private');
+  const opened: any = await content.updateProfile(owner, { portraitAssetId: photo, makePortraitPublic: true });
+  assert.equal(opened.editable.portraitHidden, undefined);
+  assert.equal((await content.publicProfile(owner.accountId) as any).account.portraitUrl, url);
+
+  // Someone the photo is shared with can open it, so they get it.
+  await setting(photo, 'person');
+  await sql.query('INSERT INTO media_shares(asset_id,account_id) VALUES($1,$2)', [photo, friend.accountId]);
+  assert.equal(await inPeople(friend.accountId), url);
+  assert.equal(await inPeople(), undefined);
+
+  // A photo that follows its post opens as a profile picture, and keeps following it.
+  const following = await media(owner);
+  await sql.query("UPDATE media_assets SET visibility='private',privacy_from='post' WHERE id=$1", [following]);
+  assert.equal((await content.updateProfile(owner, { portraitAssetId: following, makePortraitPublic: true }) as any).editable.portraitHidden, undefined);
+  assert.equal((await row(following)).privacy_from, 'post');
+
+  // An account Matlao deactivated opens nothing (M-193), but a picture deleted from the library is simply gone.
+  await setting(photo, 'private');
+  await sql.query("UPDATE accounts SET deactivated_at=now(),deactivated_by='moderation' WHERE id=$1", [owner.accountId]);
+  await assert.rejects(content.updateProfile(owner, { portraitAssetId: photo, makePortraitPublic: true }), /Matlao deactivated this account/);
+  await sql.query('UPDATE accounts SET deactivated_at=NULL,deactivated_by=NULL WHERE id=$1', [owner.accountId]);
+  await sql.query("UPDATE media_assets SET status='deleted' WHERE id=$1", [following]);
+  const gone: any = await content.publicProfile(owner.accountId, owner.accountId);
+  assert.equal(gone.account.portraitUrl, undefined);
+  assert.equal(gone.editable.portraitAssetId, null);
+  assert.equal(gone.editable.portraitHidden, undefined);
 });
 
 test('people and collections lists page past 40, with bounded page links', async () => {

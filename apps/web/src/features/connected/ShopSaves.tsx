@@ -152,7 +152,7 @@ function SavedFor() {
     return <><h2 className="ms-sr">Products</h2><ul className="ms-products shp-products shp-saved">{answer.products.map((product, index) => {
       const notices = saves.notices(product.id);
       return <li key={product.id}>
-        <ShopCard product={product} inBag={inBag(product.id)} busy={busy} onAdd={item => void add(item)} eager={index < 4} now={now} saves={cardSaves} />
+        <ShopCard product={product} inBag={inBag(product.id)} busy={busy} onAdd={item => void add(item)} eager={index < 4} now={now} saves={cardSaves} askBack={false} />
         <fieldset><legend>Tell me about<span className="ms-sr"> {product.title}</span></legend>
           <label><input type="checkbox" checked={notices.notifyStock} aria-disabled={saves.busy || undefined} onChange={event => void saves.setNotices(product.id, { notifyStock: event.target.checked })} />Back in stock</label>
           <label><input type="checkbox" checked={notices.notifyPrice} aria-disabled={saves.busy || undefined} onChange={event => void saves.setNotices(product.id, { notifyPrice: event.target.checked })} />Price drops</label>

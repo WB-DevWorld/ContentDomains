@@ -12,7 +12,7 @@ Matlao is a social web app for sharing visual ideas, explaining them by voice, a
 | Know what is true today | [Issue 264](https://github.com/WB-DevWorld/ContentDomains/issues/264) for the launch, [implementation status](docs/handoff/IMPLEMENTATION_STATUS.md) for each piece of work |
 | Start changing the code | [Contributing](CONTRIBUTING.md), [README](README.md), [architecture](docs/ARCHITECTURE.md), [reference lists](docs/reference/README.md) |
 | Start as an AI agent | [AGENTS.md](AGENTS.md), then the [AI agent guide](docs/retrospective/AI_AGENT_GUIDE.md). [CLAUDE.md](CLAUDE.md), [Copilot](.github/copilot-instructions.md) and [apps/web/AGENTS.md](apps/web/AGENTS.md) point to the same rules |
-| Run or repair the live app | [When something goes wrong](docs/knowledge/INCIDENT_AND_RECOVERY.md), [operations](docs/OPERATIONS.md), [operating guide](docs/handoff/OPERATING_GUIDE.md), [production runbook](docs/PRODUCTION-RUNBOOK.md) |
+| Run or repair the live app | [When something goes wrong](docs/knowledge/INCIDENT_AND_RECOVERY.md), [operations](docs/OPERATIONS.md), [operating guide](docs/handoff/OPERATING_GUIDE.md), [matlao.com's own servers](docs/PRODUCTION-SPLIT.md) |
 | Serve members day to day: orders, refunds, support, reports | [Staff guides](docs/staff/README.md) |
 | Release a change | [How changes reach members](docs/DELIVERY.md) |
 | Know why something is the way it is | [Decision log](docs/handoff/DECISIONS_LOG.md) (M numbers), [technical decisions looked at again](docs/retrospective/TECHNICAL_DECISIONS.md) |
@@ -82,7 +82,7 @@ The running system, then the code on `main`, then a merged pull request, then a 
 | What is kept or may be removed on the servers, commands nobody runs there, and what to do after a Docker crash | [Storage on the servers](docs/STORAGE.md) |
 | Incidents, leaked keys, rebuilding | [When something goes wrong](docs/knowledge/INCIDENT_AND_RECOVERY.md) |
 | Versions given to members | [Releases](docs/knowledge/RELEASES.md) |
-| Production install, backup, restore, rollback | [Production runbook](docs/PRODUCTION-RUNBOOK.md) |
+| Production install, backup, restore, rollback | [matlao.com's own servers](docs/PRODUCTION-SPLIT.md); a single server: [production runbook](docs/PRODUCTION-RUNBOOK.md) |
 | matlao.com on its own servers, the work split for speed: servers, settings, start, move, releases, backups, what to do when one is lost (live since 29 December 2026) | [Own servers](docs/PRODUCTION-SPLIT.md) |
 | Merging, approvals, releases | [Delivery](docs/DELIVERY.md) |
 | Security rules for this public repository | [Security policy](docs/SECURITY.md) |
@@ -123,7 +123,7 @@ Kept because they are evidence. They describe their own date.
 | Future recommendations | [Recommendations](docs/retrospective/RECOMMENDATIONS.md) (R numbers) |
 | Glossary | [Glossary](docs/knowledge/GLOSSARY.md) |
 | References | [Standards](docs/knowledge/STANDARDS.md), [shop research](docs/commerce/RESEARCH-2026-12.md) |
-| Backup | [Runbook](docs/PRODUCTION-RUNBOOK.md#6-backups-and-restore-drill-15-min--no-owner-yes-needed-matlao-only-timers), [operations](docs/OPERATIONS.md) |
+| Backup | [matlao.com's own servers](docs/PRODUCTION-SPLIT.md), [operations](docs/OPERATIONS.md) for staging |
 | Known issues, technical debt | [Known issues](docs/retrospective/KNOWN_ISSUES_AND_TECHNICAL_DEBT.md) (TD numbers), [experience audit](docs/quality/EXPERIENCE-AUDIT.md) (EA numbers) |
 | Lessons learned, best practices | [Lessons learned](docs/retrospective/LESSONS_LEARNED.md) (L numbers) |
 

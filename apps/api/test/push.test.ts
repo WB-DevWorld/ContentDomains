@@ -210,7 +210,9 @@ test('every notice leads to the page it is about (M-146)', () => {
   const id = '95622b24-e369-4bc1-9f72-d0141039c0bc';
   const href = (kind: string, eventKey: string, postId: string | null = null) => linkFor({ kind, eventKey, postId })?.href ?? null;
   assert.equal(href('shop', 'shop:save:stock:med-main-prod_01ABC:2026-12-22'), '/shop/product/?id=med-main-prod_01ABC');
-  assert.equal(href('shop', `shop:dispatched:${id}`), '/shop/orders/');
+  assert.equal(href('shop', `shop:dispatched:${id}`), `/shop/orders/?order=${id}`);
+  assert.equal(href('shop', `shop:refunded:${id}:4000`), `/shop/orders/?order=${id}`);
+  assert.equal(href('shop', `shop:request:answered:${id}:1`), '/shop/request/');
   assert.equal(href('shop', 'shop-store:fee:main:period:2026-12-01'), '/wallet/');
   assert.equal(href('booking', `booking:new:${id}`), '/bookings/?tab=seller');
   assert.equal(href('booking', `booking:refund_owed:${id}`), '/bookings/?tab=setup');
@@ -228,7 +230,10 @@ test('every notice leads to the page it is about (M-146)', () => {
   assert.equal(href('follow', `follow-limited:${id}:2026-12-22`), '/people/');
   assert.equal(href('share', `share:collection:${id}:${id}`), `/collection/?id=${id}`);
   assert.equal(href('comment', 'x', id), `/post/?id=${id}`);
-  assert.equal(href('enquiry', `enquiry:${id}`, id), '/activity/?tab=enquiries');
+  const message = '0f0c3ac5-3c57-4a0e-8f0d-6a4a3a1f2b11';
+  assert.equal(href('enquiry', `enquiry:${id}`, id), `/activity/?thread=${id}`, 'the conversation, not the post it began on');
+  assert.equal(href('enquiry_reply', `enquiry-message:${message}:${id}`), `/activity/?thread=${id}`);
+  assert.equal(href('enquiry_reply', `enquiry-message:${message}`), '/activity/?tab=enquiries', 'an older notice does not name its enquiry');
   assert.equal(href('contact', 'contact:MT-ABC:1'), '/help/contact/#mine');
   for (const kind of ['content_hidden', 'content_returned', 'content_removed', 'post_removed', 'content_review']) assert.equal(href(kind, `post:${id}:moderation:2`, id), '/activity/?tab=reports#decisions');
   assert.equal(href('content_restored', `post:${id}:moderation:3`, id), `/post/?id=${id}`);

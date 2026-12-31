@@ -3,7 +3,7 @@ import { Activity, Suspense, createContext, useCallback, useContext, useEffect, 
 import { usePathname } from "next/navigation";
 import { api, ApiError, errorText } from "./api";
 import { parseSession, type Session } from "./contracts";
-import { passwordCheckPath, quietReturnPath, routeReturnTo, signInPath } from "./mode";
+import { deletionCheckPath, passwordCheckPath, quietReturnPath, routeReturnTo, signInPath } from "./mode";
 import { useRouteReturn } from "./route-return";
 import { memberGone, memberHere, memberUnsure } from "./member-device";
 import { GuestActions, guestPrompt } from "./guest-prompt";
@@ -15,7 +15,7 @@ import {
 type PasswordCheck = "idle" | "needed" | "done";
 type SessionContext = SessionState & {
   refresh(): void;
-  reauthenticate(options?: { password?: boolean }): void;
+  reauthenticate(options?: { password?: boolean; deletion?: boolean }): void;
   passwordCheck: PasswordCheck;
   dismissPasswordCheck(): void;
   reauthenticating: boolean;
@@ -42,7 +42,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const pendingSignIn = useRef<PendingSignIn | null>(null);
   const firstLoad = useRef(true);
   const refresh = useCallback(() => { void monitor.current?.refresh(true); }, []);
-  const reauthenticate = useCallback((options?: { password?: boolean }) => {
+  const reauthenticate = useCallback((options?: { password?: boolean; deletion?: boolean }) => {
     if (pendingSignIn.current) {
       try {
         if (pendingSignIn.current.popup && !pendingSignIn.current.popup.closed) {
@@ -53,7 +53,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } catch { /* A closed or severed window can be replaced by this explicit click. */ }
     }
     const attempt = crypto.randomUUID();
-    const url = (options?.password ? passwordCheckPath : signInPath)(completionPath + "?attempt=" + attempt);
+    const url = (options?.deletion ? deletionCheckPath : options?.password ? passwordCheckPath : signInPath)(completionPath + "?attempt=" + attempt);
     setReauthenticationUrl(url);
     setReauthenticationError("");
     let popup: Window | null = null;
@@ -77,7 +77,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           // M-051: only when a page opens, never mid-page where unsent work could be lost.
           // The server offers this once; a declined quiet return removes the ended session.
           if (first && error instanceof ApiError && error.code === "session_resumable" && !location.pathname.startsWith(completionPath)) {
-            location.replace(quietReturnPath(routeReturnTo(location.pathname, location.search, location.hash)));
+            location.replace(quietReturnPath(routeReturnTo(location.pathname, location.search, location.hash, true)));
             return new Promise<never>(() => {});
           }
           throw error;
@@ -209,7 +209,7 @@ export function PasswordCheckNotice() {
     <button className="ct-text-button" type="button" onClick={dismissPasswordCheck}>Dismiss</button>
   </div>;
   return <div className="ct-password-check" role="alert" ref={notice} tabIndex={-1}>
-    <p><strong>Confirm it’s you to continue.</strong> Use your AccessLobby password or passkey. Matlao asks before deleting things, changing plans or staff work. Nothing was changed.</p>
+    <p><strong>Confirm it’s you to continue.</strong> Use your AccessLobby password or passkey. Matlao asks before changes to where money goes and before staff work. Nothing was changed.</p>
     <div className="ct-actions">
       <button className="ct-button" type="button" onClick={() => reauthenticate({ password: true })}>{reauthenticating ? "Open the sign-in window" : "Confirm it’s you"}</button>
       <button className="ct-text-button" type="button" onClick={dismissPasswordCheck}>Not now</button>

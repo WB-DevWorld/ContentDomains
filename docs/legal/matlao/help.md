@@ -47,7 +47,15 @@ You can appeal within 7 days if we hid or removed something of yours, limited yo
 - **Delete:** in the same place, choose **Delete account** and type DELETE to confirm.
 - **Changed your mind?** You have 30 days. Choose **Keep my account**. After 30 days your Matlao posts, media and profile are removed and cannot be restored.
 
+Matlao asks you to confirm it’s you before you delete a post, file, comment, collection, review or contact. A new upload you never used on a post does not ask. To choose how often Matlao asks, open [Account and settings, Identity verification before deletion](/account/#deletion-check). Deleting your whole account always asks.
+
 Your AccessLobby account and other apps are not deleted. For other privacy requests, use [Contact Matlao](/help/contact/) and choose **Privacy or my data**, or read the [privacy notice](privacy-notice.md).
+
+## Record a voice note for your post
+
+Talk for at least a minute, as if you are sending a voice note to a friend or speaking with a client on a call. Say what is in your photos, video or text, how you did it, who it suits, or what you think. Your voice helps people connect with you, and your words help more people find your post.
+
+Please don’t upload music, silence or an empty recording. Your voice note can be played as soon as your post is live, and we normally write its transcript for you.
 
 ## Choose or add a place
 

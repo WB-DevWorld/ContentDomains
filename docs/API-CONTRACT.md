@@ -13,9 +13,21 @@ with prompt=login and max_age=0, and the callback refuses a password entry (auth
 older than five minutes. A staff sign-in whose last password entry is older than
 STAFF_SESSION_LIFETIME_SECONDS is redirected (303) into that password check instead of
 being signed in, and a staff session ends (401) once that time passes.
-DELETE /posts/:id, /collections/:id and /media/:id, and PUT /admin/users/:id/plan and
+PUT /admin/users/:id/plan and
 /admin/managed-accounts/:id/plan need a password entry within REAUTH_MAX_AGE_SECONDS;
-otherwise they return 403 {error:"reauth_required"} and change nothing. One exception (M-186):
+otherwise they return 403 {error:"reauth_required"} and change nothing.
+
+Deletions wait for the person to confirm it is them, as often as they chose (M-219): DELETE
+/posts/:id, /collections/:id, /comments/:id, /media/:id, /me/contacts/:id and /shop/products/:id/review.
+Without it they return 403 {error:"deletion_check_required"} and change nothing. The check is
+GET /auth/login?reauth=deletion&returnTo=/, a password check made only for this; no other sign-in counts, nor a password entered before the check was asked for.
+It allows one deletion, by that sign-in, within REAUTH_MAX_AGE_SECONDS; a deletion that is refused gives it back. It keeps the
+person in the organisation or curated account they act for. GET /auth/deletion-check returns
+{frequency:"every_time"|"day"|"week"|"month"|"never", checkedUntil|null}; PUT takes {frequency}. With day, week or
+month the last check also allows every deletion on every device for 24 hours, 7 days or 30 days. A choice that asks
+less often needs a check of its own (403 deletion_check_required); one that asks more often does not. POST /me/deletion, and
+every deletion in a curated account, always need a check. Ending a sign-in on another device, a suspension by
+AccessLobby and a fresh start after deletion set the choice back to every_time. One exception (M-186):
 DELETE /media/:id of a file added in the last 24 hours that was never on a post, and is not on a
 product, service or profile now, needs only the sign-in.
 GET /auth/me returns 401 for anonymous requests, or:
@@ -93,7 +105,8 @@ qualification, original absolute deadline, one-use credential claims and fallbac
 
 - GET /media?cursor= -> {items: MediaItem[], nextCursor}, own account only,
   newest first in pages of 200. nextCursor is null on the last page. usedElsewhere is
-  true for a profile picture or a file on an active product or service (M-186).
+  true for a profile picture or a file on an active product or service (M-186). profilePicture is true for the account's
+  profile picture.
 - POST /media/uploads with {kind,fileName,contentType,byteLength,clientRequestId?}
   -> {id,uploadUrl,headers,expiresInSeconds}.
   New clients retain a stable UUID before sending. Repeating that account-scoped
@@ -286,7 +299,8 @@ If that read also fails, the outcome stays unconfirmed.
 
 POST and DELETE /accounts/:id/follow return {following,followerCount}. A Free
 account can receive a new incoming follow only after it follows 20 eligible
-accounts. Existing follows stay until an unfollow or a block. Unfollow and
+accounts; one curated by Matlao always can (M-225). The refusal (`incoming_follow_limited`)
+says how many they follow, and that they were told only when they see such notices. Existing follows stay until an unfollow or a block. Unfollow and
 block remain available. A block that drops a Free account from exactly 20
 outgoing follows opens a 72 hour grace for a new incoming follow. Reaching 20
 outgoing follows clears that grace. Self-follow is rejected. A block in either
@@ -297,18 +311,24 @@ the viewer follows them, collection and post totals, up to 24 collections that
 contain a published post, and recent published posts. Each collection includes
 up to three ready image covers from its published posts. A continuation cursor
 is the collection name and id. The account includes a saved handle and portrait
-URL only when the owner has set them. location summarises the published places.
+URL only when the owner has set them, and the portrait URL only when this viewer
+can open that photo: its own privacy decides. location summarises the published places.
 bio is the plan-limited public biography, already split into text and, on Max
 and Ultra only, http(s) links. Free and Basic return no public biography. Plus
 and Pro return up to 3,000 characters as plain text. Max and Ultra return up to
 5,000 characters and may include links. The owner also receives editable, with
-the stored biography, handle, portrait asset id and the current limits. Other
+the stored biography, handle, portrait asset id and the current limits, and
+portraitHidden: true when the photo's privacy keeps the portrait from others. Other
 viewers do not. An account with no published posts is not found unless the
 viewer is that account. A block in either direction is not found.
 PATCH /accounts/:id/profile changes the handle, biography or portrait of the
 acting account only. The handle is 3–30 characters, starts with a letter, and
-is unique. The portrait must be a ready image in that account's library. A
-private library file stays private except for the one chosen portrait. An
+is unique. The portrait must be a ready image in that account's library that
+everyone can open. One that is private, shared with chosen people or link-only is
+refused with 400 and error portrait_not_public, unless the request also sends
+makePortraitPublic: true; the photo is then made public in the same save, as
+PATCH /media/:id/visibility does. The portrait an account already has can be sent
+again unchanged. An
 empty biography is allowed. A biography on Free or Basic, or one past the plan
 limit, is rejected. The response is the owner's profile.
 GET /collections remains the owner-only list.
@@ -348,11 +368,11 @@ is tried again, at most seven times: with near spellings, with fewer words, then
 without the home visit. `note: { corrected?, leftOut? }` says what was searched instead. A place Matlao
 knows and the only look or trade named are never left out, and neither is a filter that was chosen.
 When a second try finds something the answer has `note` and no `nothingNear`; when none does, `nothingNear` and no `note`.
-area matches a place name or its parent exactly. Blocked accounts, unpublished
+area matches a place name, one of its other spellings (M-223) or its parent exactly; an old spelling or a merged place gives the results of the one that stays. Blocked accounts, unpublished
 posts and posts that are still processing, failed or removed are left out.
 Continuation uses the published time and post id. The first page also returns
 places that have a matching published post, and people only when text was
-searched. Ready media includes width and height when those were measured.
+searched. `peopleFirst` says that the words are somebody's name, so people are shown first (M-223). Ready media includes width and height when those were measured.
 style keeps the posts with that style category, as in the feed (M-146);
 styleAvailable is false only for a word that is not one of the eight.
 "@ama" as q finds only people whose handle starts with it, and their posts. A
@@ -401,7 +421,7 @@ stays, with replyTo null. Feed cards' latestComment follows the same rule.
 
 POST /posts/:id/reports uses {clientRequestId,reason,details?,attachmentId?} and
 returns {report:{id,status:"pending"}}. This means received, not
-moderator-resolved. attachmentId reports a third-party service attached to that
+moderator-resolved. attachmentId reports somebody else's service on that
 post (400 when it is not on the post); the staff queue then shows the
 attachment with the post and the reasons.
 POST /comments/:id/reports and POST /accounts/:id/reports (a profile) use
@@ -438,7 +458,7 @@ without + or 00 must be Ghanaian (400 otherwise). A viewer of an organisation ge
 without the number; the contact details of one shop order are seen by everyone in the organisation, as its phone is. No other answer about a
 post, a profile or a member carries it.
 GET /me/deletion returns {deletion:{requestedAt,dueAt,givesUpCredit}|null, canGiveUpCredit, …}. POST /me/deletion with
-{confirm:"DELETE"} needs a recent password (403 reauth_required otherwise) and
+{confirm:"DELETE"} always needs a check (403 deletion_check_required otherwise, M-219) and
 schedules deletion 30 days ahead, personal accounts only; repeating keeps the date.
 While the wallet holds money it answers 409, unless `canGiveUpCredit` is true (M-177, off by
 default, Admin › Wallet) and the body adds {giveUpCredit:true}: then what is left is given
@@ -448,6 +468,14 @@ GET /account/links returns {signInSecurityUrl|null,verifyEmailUrl|null}, both fr
 ACCESSLOBBY_ACCOUNT_URL (M-149: other AccessLobby pages use its origin).
 GET /auth/me adds twoStepUrl (AccessLobby's two-step page) only when AccessLobby's
 signed amr claim says a password was all this sign-in used, and that setting is set.
+After a set-up from Matlao it adds twoStepSet:true instead, until a newer password entry (M-225).
+GET /auth/two-step?returnTo= opens AccessLobby's set-up in the same tab (kc_action=CONFIGURE_TOTP)
+and comes back to that page with two_step=on|cancelled|other|unknown added. It begins, ends and
+changes no session. `other` means a different person finished it, and nothing is saved. The
+mark only ends a suggestion: it is no proof of a second step and must never give a right.
+Without a session it is an ordinary sign-in. When the session runs out during the set-up, the
+quiet return (/auth/login?quiet=1) follows: it keeps the acting account and the page, and
+never signs in anybody else than the person whose session it was. With renewal off they sign in again.
 GET /me/blocks returns {items:[{id,displayName,blockedAt}]}, the accounts the
 signed-in member blocked, newest first, so they can unblock them.
 GET /me/reports returns the member's own report receipts:
@@ -500,7 +528,7 @@ return price {minor,currency} or null and durationMinutes or null. GET
 /offerings?accountId= lists another member's active offerings for their profile.
 
 GET /posts/:id/attachments returns active permitted attachments. POST
-/posts/:id/attachment with offeringId attaches an owned offering; an owned post
+/posts/:id/attachment with offeringId attaches an owned offering (or, on the author's own post, a service they recommend, below); an owned post
 has only one owned offering. Third-party services (M-037) need relevanceNote,
 the current plan/quota, geography, no block either way and a public post; when
 those checks pass the attachment is active at once, with no staff approval.
@@ -552,7 +580,36 @@ A post's author and a profile's account carry `takesAsks: true` when they take q
 GET and PUT /me/asks {open} hold the member's own choice. Managed accounts take no messages.
 A service offering has `homeVisits`, true when the seller goes to the client.
 
-GET /enquiries -> {items}; GET /enquiries/:id -> {enquiry:{...,messages}}.
+A public `narration` without a transcript carries `transcriptPending: true` while its words are being made (M-221).
+Its `url` plays from the moment the post is live.
+
+Every post carries `attached` when its author shows a product or service in it (M-220), their own (then also `ownOfferingKind`)
+or somebody else's service they recommend (`recommended: true`, and `paid: true` when they are paid or given something for it):
+{id, accountId, kind, name, owner:{id,displayName,organization?}, price, durationMinutes, homeVisits?, bookable?,
+reviews:{count,average}?, photo?}. It is what the line in the feed says, so the feed needs no further read.
+`bookable` needs a price, a booking fee, a payout account and bookings switched on. `photo` is the first ready photo
+of the offering that this viewer may see. A full offering also has `reviews`, `owner.organization` and small photos.
+
+A post on which other providers show a service of their own carries `otherServices: {count, name}`, the name of the first. It counts
+what GET /posts/:id/attachments shows this viewer as `third_party_service`. For a signed-in viewer that list also has `othersMayAdd`:
+false when the author, on Pro or above, switched it off with PATCH /posts/:id/attachment-policy {allow}. A provider adds
+theirs with POST /posts/:id/attachment {offeringId, relevanceNote}, from Plus; the author is told once for each provider.
+
+An author chooses it with POST /posts/:id/attachment {offeringId, paid?} on their own post, or with `attach: {offeringId, paid?}`
+in POST /posts and PUT /studio/draft. `offering_unavailable` is the one answer for a service that is hidden, blocked or gone.
+DELETE /posts/:id/attachment takes it off: the author's own choice, or, for its provider, their service on somebody else's
+post, which then stays off (also when the author had just removed it). The provider is told once for each public post. In GET /posts/:id/attachments such an item has kind `recommended`, `paid?` and `recommendedBy?`
+(members who recommend it in a public post, without payment). GET /offerings/find?q= (member) -> {items}: at most 10
+services of other people whose name, owner or handle has every word.
+
+GET and PUT /me/recommendations {open} hold whether others may recommend this account's services: on until the member says no.
+A service offering has `recommendable: true` while it is on. Off, `offering_unavailable` answers a new recommendation, and
+those already in posts are not shown until it is on again.
+
+GET /enquiries?box=received|sent -> {items}, both ways without box; GET /enquiries/:id -> {enquiry:{...,messages}}.
+An enquiry has `unread: true` while the viewer has an unread notice about a message in it and has not written since.
+POST /enquiries/:id/read {messageId} marks those notices read, down to the message named, and changes nothing else (EA-307).
+The notices about an enquiry link to `/activity/?thread=<id>`.
 POST /enquiries/:id/replies uses {clientRequestId,message}, not /messages.
 Only the two participants can read/reply; blocks prevent new contact.
 This is persisted correspondence, with no socket or live-chat claim.
@@ -588,7 +645,7 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   status every minute. The web page is /admin/settings/articles/. options lists each writer's models with list price, the
   admin's price and an estimated cost per article. worker holds only yes/no
   flags for the keys the worker can see, never a key. lastThirtyDays sums the
-  estimated cost recorded for each automatic article.
+  estimated cost recorded for each automatic article, and withoutArticleUsd the part that gave none (M-221).
   health also carries providerLimit ({provider,reason,since,lastSeen} or null)
   when OpenAI or Anthropic last refused for a rate limit, overload or empty
   credit, and suggestions: [{level:"action"|"info",text,link?}], plain-language
@@ -647,9 +704,15 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   bigger changes wait for an admin. Migration 0025_ai_controls.sql adds
   media_assets.generation_cost_usd.
 - GET /admin/posts/:id/article (staff) -> {post:{id,status,version,article,
-  keywords,articleOrigin,creatorLockedAt,regeneration},versions}. Keywords are
+  keywords,articleOrigin,creatorLockedAt,regeneration,lockedBy,canEdit,needsStaff,
+  transcriptMissing,littleMaterial,attemptsSpent},versions,attempts}. canEdit is the server's own
+  answer for this member of staff; attemptsSpent is the reason the AI writer stopped after three paid
+  attempts without an article, or null; attempts lists the last 20 ({id,written,model,estimatedCostUsd,
+  createdAt}, M-221). Keywords are
   staff-only and never appear in member or public projections (M-020).
-- PUT /admin/posts/:id/article (staff) with {version,article?,keywords?}.
+- PUT /admin/posts/:id/article (staff) with {version,article?,keywords?,transcript?}.
+  transcript is taken only for a live, public voice note that has none and is not waiting for one
+  (409 otherwise); its author is told (M-221).
   POST /admin/posts/:id/article/regenerate (staff) with {version,keywords?}
   queues a regenerate-article job that rewrites from the stored transcript,
   post details and keywords, keeping the current article if the writer cannot
@@ -1048,6 +1111,8 @@ Payments run through headless WooCommerce; see [BILLING-WOOCOMMERCE.md](BILLING-
 | `PUT /api/admin/billing/business` | Admin, recent password | M-131: `{promoteCreditMinor: {Pro, Max, Ultra}, extraSeatMinor, extraSeatsOnSale}` in pesewas (`extraSeatsOnSale` defaults to false, M-156), or `{reset: true}`; audited `admin.business_changed`. `GET /api/plans`, `GET /api/billing/me` and `GET /api/admin/billing` return it as `business` (`seatsCharged` says whether extra seats can be bought). |
 | `POST /api/billing/extra-seats` | Owner acting for an organisation, CSRF | M-156: buys extra team seats from the organisation's wallet: `{id, seats, months, totalMinor}`, or `{id, renews, months, totalMinor}` to keep paid ones for longer. `id` is a new UUID made by the page: sending it again returns the same purchase and never pays twice. `totalMinor` must be the current price. Returns `{id, seats, totalMinor, currency, until, simulated, message}`. 503 while not on sale; 409 when the price changed, the wallet is short or the seats were already kept. |
 | `POST /api/promotions/:id/credit` | Member, CSRF | M-131: pays a draft in full from this month's Promote credit (paid Pro/Max/Ultra only; credit is not wallet money, pays Promote only, ends with the calendar month). Declined or unspent budget goes back to that month's credit, never the wallet. `GET /api/promotions/me` returns `planCredit` (`month, plan, currency, grantedMinor, usedMinor, availableMinor, reason, lapsesAt`). |
+| `PUT /api/promotions/:id/audience` `{country, placeId, interests, hours, frequencyCap, placements}` | Payer's owner or editor, CSRF | M-226: changes who sees a campaign that runs, or that ended with budget it can still run (`canChangeAudience`). Charges nothing and keeps the post, prices, dates and counts. 409 for any other status, or for a new place that too few people explored; 400 for one area without `search` in `placements`. The same audience again changes nothing. Answers the campaign. |
+| `GET /api/promotions/ideas` | Member | M-226: `{campaigns: [{campaignId, ideas: [{kind, name, added?, audience}]}]}` for at most five of the payer's slow campaigns. `kind` is `country`, `place`, `interests`, `hours`, `placements` or `widest`; `audience` is the whole body for the request above. An idea is there only when Matlao's own counts show at least five and a quarter more visits for it; an empty list means none does. |
 | `POST /api/admin/billing/invoices/:id/check` | Admin, CSRF | Reads the WooCommerce order, or verifies the Paystack transaction, now. |
 | `POST /api/admin/billing/invoices/:id/resolve` `{note}` | Admin, recent password | Closes an invoice that needed a person, with what was done. |
 
@@ -1085,7 +1150,7 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 
 | Method and path | Who | Result |
 | --- | --- | --- |
-| `GET /api/shop` | Anyone | Market settings (countries, delivery, pickup, FLAIROC links, domains), products in stock (`id` is `woo-<n>` or, on simulated staging, `sample-<name>`), `source` (`woocommerce`, `sample`, `none`), `reason`, `incomplete` (a store did not answer, M-146), `payments.simulated`. M-075: optional `q`, `category`, `sort` (`featured`, `newest`, `price-asc`, `price-desc`; official products only, each currency sorted on its own with GHS first, M-146), `stock=any` (include sold out) and `source` (`matlao`, `flairoc`); adds `categories` and `query`. No parameters gives the earlier answer. M-077: a variable product has `variable: true`, `price` as its lowest buyable price (shown "From"), `stock` summed over variations, `variationAttributes` `[{name, options}]` and `variations` `[{id: "woo-<parent>-<variation>", attributes: {name: option}, price, stock, image, sku}]`. |
+| `GET /api/shop` | Anyone | Market settings (countries, delivery, pickup, FLAIROC links, domains), products in stock (`id` is `woo-<n>` or, on simulated staging, `sample-<name>`), `source` (`woocommerce`, `sample`, `none`), `reason`, `incomplete` (a store did not answer, M-146), `payments.simulated`. M-075: optional `q`, `category`, `sort` (`featured`, `newest`, `price-asc`, `price-desc`; official products only, each currency sorted on its own with GHS first, M-146), `stock=any` (include sold out in `products`) and `source` (`matlao`, `flairoc`); adds `categories` and `query`. M-224: without `stock=any`, `soldOut` lists the sold-out products that fit the same request, at most 24, apart from `products`, so only the shelf shows them. No parameters gives the earlier answer with `soldOut` beside it. M-077: a variable product has `variable: true`, `price` as its lowest buyable price (shown "From"), `stock` summed over variations, `variationAttributes` `[{name, options}]` and `variations` `[{id: "woo-<parent>-<variation>", attributes: {name: option}, price, stock, image, sku}]`. |
 | `GET /api/shop/products/:id` | Anyone | M-075: one official product with `images`, `details` (plain text), `sku`, `attributes`, `categories`, `stock` (0 when sold out), up to six in-stock `related` products from the same category, and the pickup and delivery settings. M-077: a variation id opens its parent with `selected` set to that variation (`null` otherwise). 404 when not offered or the shop is closed; 503 when WooCommerce cannot be reached. |
 | `GET /api/shop/bag` | Signed in | Bag lines with current price and availability, total, and the last 30 orders. M-077: each line also has `options` ("Length: 20 in · Colour: 1B", empty for simple products) and `pageId`. |
 | `PUT /api/shop/bag/:productId` `{quantity}` | Signed in, CSRF | Sets a quantity (0 removes); checks stock and that the shop is open. M-077: a variation id (`woo-<parent>-<variation>`) is checked against that variation's own price and stock; a variable product's own id answers 400 "Choose the options for this product first." |
@@ -1108,8 +1173,8 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 | `GET /api/shop/checkout-options?seller=` | Signed in | M-151: `{options:[{code,kind,method,title,description,price,notice,day,arrives}], momo, goods, lines}` (`notice` names coming days without next-day or same-day delivery, or is empty; `day` is the date the choice arrives if it is paid for now and `arrives` says it in a sentence, null and empty when Medusa does not send the hours and its list of closed days; same-day is left out once it cannot arrive today and next-day is offered; `goods` is what Medusa charges for the items, or null; M-158: `lines` is `[{productId, quantity, amount}]`, what it charges for each line, or null) for one seller's part of the bag, from Medusa. `kind` is `same-day`, `next-day`, `station`, `delivery` or `pickup`. The web app adds a `bag` value that changes with the bag; the server ignores it. M-158: 409 names an item that has left the shop. Lines of a Medusa order carry `amount`, what the whole line cost. |
 | `GET /api/shop/orders/:id/momo` | Order owner | M-151: the MoMo payment as Medusa states it: status, `message`, account, amount, time left and whether more time can be added. Never cached. |
 | `POST /api/shop/orders/:id/momo/extend` | Order owner, CSRF | M-151: asks Medusa for the one extension. Answers like `GET`. |
-| `POST /api/shop/orders/:id/momo/proof` | Order owner, CSRF | M-151: the transaction ID and a PNG, JPEG or WebP screenshot, both required, passed to Medusa and not stored. JSON up to 2 MB on this path only. Answers like `GET`. |
-| `POST /api/shop/orders/:id/steps` `{action}` | Order owner, CSRF | `accept-quote` (makes the WooCommerce delivery order; 409 once the quote has expired), `decline-quote`, `switch-pickup` (409 when an item carries `no-pickup`), and after expiry `request-quote` (M-087); on simulated orders also `issue-quote`, `pay-delivery`, `confirm-refund`. Orders carry `quoteExpiresAt` and may be in stage `quote-expired` (M-087). |
+| `POST /api/shop/orders/:id/momo/proof` | Order owner, CSRF | M-151: the transaction ID and a PNG, JPEG or WebP screenshot, both required, passed to Medusa and not stored. JSON up to 2 MB on this path only. Answers like `GET`. `momo.canCancel` is true once the connected Medusa lets the shopper cancel (it sends `can_cancel` and `cancelled_by`), and `momo.cancelledBy` says who ended it (M-224). |
+| `POST /api/shop/orders/:id/steps` `{action}` | Order owner, CSRF | `accept-quote` (makes the WooCommerce delivery order; 409 once the quote has expired), `decline-quote`, `switch-pickup` (409 when an item carries `no-pickup`), and after expiry `request-quote` (M-087); on simulated orders also `issue-quote`, `pay-delivery`, `confirm-refund`. Orders carry `quoteExpiresAt` and may be in stage `quote-expired` (M-087). `cancel` (M-224), for a Medusa order that is not paid: the payment is asked about first. Plainly unpaid, it closes and its items go back in the bag; already paid or closed, the order comes back as it stands; 409 while a payment may have been made or once MoMo proof was sent; 503 when nobody can say, and nothing changes. Orders carry `canCancel` and `closedBecause` (`you`, `unpaid` or null). |
 | `GET /api/availability` | Anyone | M-218: `{shop}`, whether a visitor from this country has a Shop. For Matlao's own web server; pages read the `Matlao-Shop` header instead. |
 | `GET /api/admin/shop/availability` | Admin | M-218: `{settings:{enabled,hiddenCountries,showUnknown}, updatedAt, countries:[{code,name,members}], openOrders, seenIn}` (`seenIn` is the country the admin is seen in, or null). |
 | `PUT /api/admin/shop/availability` `{enabled, hiddenCountries, showUnknown, updatedAt}` | Admin, recent password | M-218: saves it, audited `admin.shop_visibility`. 409 when somebody saved since `updatedAt` was read. |
@@ -1134,7 +1199,7 @@ The shop reads any number of connected stores at once, set in `MATLAO_SHOP_STORE
 - `GET /api/out/store/:id`: anyone; records a `store_outbound` commerce event and answers 302 to the product's page on its own store. 404 when the product is not listed. A signed-out robot that names itself is redirected without being counted or charged. Member answers never carry the address itself.
 - Bag lines carry `seller` `{group, label}`: group `woo` or the store key (M-124; it was `<store>:<company>` under M-117), label the store's label; an item no longer offered gets `<store>:unknown`. A redirect product cannot be put in the bag (400 "Buy this on <label>.").
 - `POST /api/shop/checkout` takes optional `seller` (a group). One checkout covers one store; the bag keeps other stores' items. With several stores and none chosen: 409. M-124: every item of one Medusa store goes in one cart, one Paystack payment and one Medusa order, whatever company supplied it; the order's `company` is the store's seller company and lines carry no company. A Medusa checkout prices goods and delivery together before payment (the shipping option coded `<seller>-delivery` or `<seller>-pickup`), returns an order with `backend: "medusa"`, `amountDue` and `goodsPaymentUrl` (Paystack); 503 "Nothing was charged…" when Medusa cannot be reached.
-- `POST /api/shop/orders/:id/steps` `{action: "check-payment"}` asks Medusa to finish a paid order; a Medusa order allows only `check-payment` (member) and `dispatch`/`collected` (admin). Unpaid Medusa orders are checked by the worker and cancelled after 24 hours; a paid total that differs from what the member saw goes to `needs-review`.
+- `POST /api/shop/orders/:id/steps` `{action: "check-payment"}` asks Medusa to finish a paid order; a Medusa order allows only `check-payment` and `cancel` (member) and `dispatch`/`collected` (admin). Unpaid Medusa orders are checked by the worker and cancelled after 24 hours, or 48 when Medusa gives no clear answer about the payment (M-224); a paid total that differs from what the member saw goes to `needs-review`.
 - M-143: a delivery checkout from a Medusa store also needs `phone` (Ghana number, stored as `+233XXXXXXXXX`) and `address` (5 to 200 characters), and `area` must be one of `settings.deliveryAreas`; otherwise 400 and nothing is created. Orders carry `phone`, `address`, `readyAt`, `deliveredAt`, `refunded` (confirmed so far; `refund` stays the amount due or finally refunded) and `checkingPayment` (closed, but a late payment is still looked for; since M-187 also on an `awaiting-payment` order that Medusa refuses to place, which must not be offered for payment). Admin orders add `paymentRefusal`. `POST /api/admin/shop/orders/:id/steps` adds `ready` (a paid pickup order is ready to collect) and `resume` (a Medusa order in `needs-review` goes on; 409 unless Medusa still shows it paid and not refunded). Admin settings take an optional `deliveryAreas` list (up to 200; absent keeps the stored one).
 - Owner and source (M-124 addendum): Medusa products carry `owner {code, name}` from `metadata.owner`/`owner_name`, else the selling company. Order lines carry `owner`, `ownerName` and `source` (store key, `woo` for the original store); each Medusa cart line is sent with `metadata {matlao_source, owner, owner_name}`. One checkout covers every owner in a store.
 - Orders carry `orderNumber` (M-124, migration 0073): Medusa's `display_id` once the order is placed, else null. It is the "Store order number" on ERPNext's documents, so members and staff quote the same number.
@@ -1250,7 +1315,8 @@ moments, menu, phoneCode, hideDays }`, defaults all `true` and 7.
 
 Settings live in `commercial_settings` key `limits` (migration 0043): `{ newAccountHours,
 aiArticlesPerDay, standard, newAccount }`, where `standard` and `newAccount` map each of
-post, comment, report, enquiry, reply, follow, upload, offering and reaction (like or save)
+post, comment, report, enquiry, reply, follow, upload, offering, reaction (like or save), attachment
+(somebody else's service put in an existing post of one's own, or one's own on somebody else's, M-220) and the later kinds
 to `{ minute, hour, day }`, each a whole number or null (no limit). Counts are kept per
 account in fixed UTC windows in `write_limit_counts`; the worker prunes passed windows.
 

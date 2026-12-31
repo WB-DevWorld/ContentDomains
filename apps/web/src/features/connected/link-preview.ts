@@ -22,7 +22,7 @@ const HEADING_CUT = 100;
 const SITE = "Matlao";
 export const GENERIC_DESCRIPTION = "Discover hair inspiration, share your ideas and tell the story behind the look.";
 /** The app icon: a 512 px PNG, which every preview reader accepts. */
-export const APP_ICON = { path: "/icons/icon-512.png", width: 512, height: 512, type: "image/png" };
+export const APP_ICON = { path: "/icons/icon-512.png?v=2", width: 512, height: 512, type: "image/png" };
 const NO_INDEX = { index: false, follow: false } as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const IMAGE_PATH = /^\/api\/media\/[0-9a-f-]{36}\/content\?size=(small|share)$/i;
@@ -217,7 +217,7 @@ export function productMetadata(product: ShareProduct | null, origin: string | n
   if (!product) return genericMetadata(origin, "Shop");
   const name = plainText(product.title) || "Shop product";
   const amount = product.price.toLocaleString("en-GH", { minimumFractionDigits: Number.isInteger(product.price) ? 0 : 2, maximumFractionDigits: 2 });
-  const price = product.stock > 0 ? (product.variable ? "From " : "") + product.currency + " " + amount : "Out of stock";
+  const price = product.stock > 0 ? (product.variable ? "From " : "") + product.currency + " " + amount : "Sold out";
   const base = specificMetadata(origin, { pageTitle: name, title: `${name} · ${price}`, description: truncateText(product.description || "In the Matlao shop."), path: "/shop/product/?id=" + encodeURIComponent(product.id), image: null, alt: name, type: "website", indexing });
   if (!product.image) return base;
   return { ...base, openGraph: { ...base.openGraph, images: [{ url: product.image, alt: name }] }, twitter: { ...base.twitter, card: "summary_large_image", images: [product.image] } } as Metadata;

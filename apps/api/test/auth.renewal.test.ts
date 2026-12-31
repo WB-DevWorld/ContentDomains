@@ -76,7 +76,8 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
       if (mode === 'wrong_audience') id.aud = ['matlao-renewal', 'unrelated-client'];
       if (mode === 'wrong_issuer') { id.iss = issuer + '-other'; access.iss = id.iss; }
       if (mode === 'unverified') id.email_verified = false;
-      if (mode === 'wrong_auth_time') id.auth_time = seconds;
+      if (mode === 'wrong_auth_time') id.auth_time = flow.authTime - 1;
+      if (mode === 'later_auth_time') id.auth_time = seconds;
     }
     const sign = (payload: Record<string, any>) => new SignJWT(payload).setProtectedHeader({ alg: 'RS256', kid: jwk.kid }).sign(keys.privateKey);
     const id_token = await sign(id);
@@ -292,6 +293,25 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
     assert.equal(replayPosts, 0);
   });
 
+  await t.test('M-219: a password entered for another app does not end the session, and does not count as one entered here', async () => {
+    const f = await login(); due(f); mode = 'later_auth_time';
+    await f.service.me(f.req);
+    const kept = await row(f.req);
+    assert.equal(kept.revoked_at, null);
+    assert.equal(kept.credential_generation, 1);
+    assert.equal(Number(kept.provider_auth_time), Number(f.original.provider_auth_time));
+    assert.ok(Number(kept.provider_auth_time) < Math.floor(now / 1000), 'the later time is not stored');
+    assert.equal(kept.deletion_check_at, null);
+    mode = 'normal';
+  });
+
+  await t.test('M-219: a session that never had a password time still refuses one at a renewal', async () => {
+    const f = await login(); due(f);
+    await pg.query('UPDATE auth_sessions SET provider_auth_time=NULL WHERE id=$1', [f.original.id]);
+    await assert.rejects(() => f.service.me(f.req), refused(401));
+    assert.ok((await row(f.req)).revoked_at);
+  });
+
   await t.test('an inactive or expired old receipt cannot acquire a new receipt via refresh', async () => {
     for (const condition of ['inactive', 'missing', 'expired']) {
       const f = await login(); due(f);
@@ -504,5 +524,62 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
     await service.logout({ headers: { ...g.req.headers, origin, 'x-csrf-token': g.me.csrfToken } }, 'this_app');
     now = new Date(g.original.expires_at).getTime() + 1000;
     assert.equal(await service.quietReturnPossible(g.req), false, 'a signed-out session is revoked');
+  });
+  await t.test('M-225: a session that ran out during the two-step set-up brings back the same person to the same account, and nobody else', async () => {
+    const f = await login();
+    const cookies = f.req.headers.cookie;
+    const answer = (address: string, sub: string) => {
+      const url = new URL(address);
+      const code = randomBytes(12).toString('hex');
+      codes.set(code, { nonce: url.searchParams.get('nonce')!, challenge: url.searchParams.get('code_challenge')!,
+        authTime: Math.floor(now / 1000), sub, sid: randomBytes(12).toString('hex') });
+      return { state: url.searchParams.get('state')!, code, iss: issuer };
+    };
+    const browser = (setCookie?: string) => ({ headers: { cookie: (setCookie ? setCookie.split(';')[0] + '; ' : '') + cookies }, socket: { remoteAddress: '127.0.0.1' } });
+    const acting = '5d0b7c1e-7a5e-4c0f-9a57-3f1f6e1f2a10';
+    await pg.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'organization','Osu Braid Bar','Free')", [acting]);
+    await pg.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [f.original.identity_id, acting]);
+    await pg.query('UPDATE auth_sessions SET active_account_id=i.account_id FROM identities i WHERE i.id=identity_id AND token_hash=$1', [hash(cookies.split('=')[1]!)]);
+    const setUp = await f.service.startTwoStep(browser(), '/account/');
+    await pg.query('UPDATE auth_sessions SET active_account_id=$2 WHERE token_hash=$1', [hash(cookies.split('=')[1]!), acting]);
+    // Installing an app took longer than the session.
+    now = new Date(f.original.expires_at).getTime() + 1000;
+    const finished = await f.service.callback(browser(setUp.setCookie), { ...answer(setUp.url, 'renewal-person'), kc_action_status: 'success' });
+    assert.ok(finished.location.endsWith('/account/?two_step=on'));
+    assert.equal(await f.service.quietReturnPossible(browser()), true);
+
+    const other = await f.service.start(browser(), '/account/?two_step=other', false, false, true);
+    const people = async () => (await pg.query('SELECT count(*)::int AS n FROM identities')).rows[0];
+    const before = await people();
+    await assert.rejects(() => f.service.callback(browser(other.setCookie), answer(other.url, 'somebody-else')),
+      (error: any) => error instanceof QuietReturnDeclined && error.returnTo === '/account/?two_step=other');
+    assert.deepEqual(await people(), before);
+
+    const same = await f.service.start(browser(), '/account/?two_step=on', false, false, true);
+    const done = await f.service.callback(browser(same.setCookie), answer(same.url, 'renewal-person'));
+    assert.ok(done.location.endsWith('/account/?two_step=on'));
+    const token = done.cookies.find(value => value.startsWith('matlao_session='))!.split(';')[0]!.split('=')[1]!;
+    assert.equal((await pg.query<{ id: string }>('SELECT active_account_id AS id FROM auth_sessions WHERE token_hash=$1', [hash(token)])).rows[0]!.id, acting);
+  });
+  await t.test('M-225: a quiet return still works days later, and in two tabs at once', async () => {
+    for (const late of [false, true]) {
+      const f = await login();
+      const cookies = f.req.headers.cookie;
+      now = new Date(f.original.expires_at).getTime() + 1000;
+      // The clean-up goes by the database's clock: a day and more after this session ran out.
+      if (late) await pg.query("UPDATE auth_sessions SET created_at=now()-interval '3 days',receipt_expires_at=now()-interval '2 days',expires_at=now()-interval '2 days' WHERE id=$1", [f.original.id]);
+      const go = async () => f.service.start({ headers: { cookie: cookies }, socket: { remoteAddress: '127.0.0.1' } }, '/saved/', false, false, true);
+      const come = async (started: { url: string; setCookie: string }) => {
+        const url = new URL(started.url);
+        assert.equal(url.searchParams.get('prompt'), 'none');
+        const code = randomBytes(12).toString('hex');
+        codes.set(code, { nonce: url.searchParams.get('nonce')!, challenge: url.searchParams.get('code_challenge')!,
+          authTime: Math.floor(now / 1000), sub: 'renewal-person', sid: randomBytes(12).toString('hex') });
+        const done = await f.service.callback({ headers: { cookie: started.setCookie.split(';')[0] + '; ' + cookies } }, { state: url.searchParams.get('state')!, code, iss: issuer });
+        assert.ok(done.cookies.some(value => /^matlao_session=[^;]/.test(value)));
+      };
+      const tabs = [await go(), await go()];
+      for (const tab of tabs) await come(tab);
+    }
   });
 });

@@ -3,6 +3,7 @@ import { onlyLooks } from './whatsapp.js';
 import { loadWalletSettings, walletBalance, walletCredit, walletDebit } from '../wallet/wallet-ledger.js';
 import { promisedDay } from '../shop/promised-day.js';
 import { DELETED_NAME, eraseAccountText } from './erase-text.js';
+import { tellRecommended } from './attachments.js';
 
 /** The wallet balance, or null before migration 0059 (M-100). */
 async function walletHeld(client: Pick<SqlClient, 'query'>, accountId: string): Promise<{ balanceMinor: number; currency: string } | null> {
@@ -62,7 +63,7 @@ export class AccountDataService {
     const id = account.accountId;
     const q = async <T extends object>(sql: string) => (await this.db.query<T>(sql, [id])).rows;
     const [profile] = await q<Record<string, unknown>>(
-      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,asks_open AS "asksOpen",whatsapp_number AS "whatsappNumber",created_at AS "createdAt" FROM accounts WHERE id=$1`);
+      `SELECT id,kind,display_name AS "displayName",handle,bio,plan,interests,asks_open AS "asksOpen",recommendations_open AS "recommendationsOpen",whatsapp_number AS "whatsappNumber",created_at AS "createdAt" FROM accounts WHERE id=$1`);
     const looksOnly = await onlyLooks(this.db, account);
     if (profile && looksOnly) delete profile.whatsappNumber;
     // M-216: the people this account invited on WhatsApp, as its owner typed them.
@@ -175,6 +176,8 @@ export class AccountDataService {
     const intelInvoices = await q(`SELECT number,plan,months,amount::float8 AS amount,currency,period_start AS "periodStart",period_end AS "periodEnd",status,simulated,
         bill_to AS "billTo",payment_method AS "paymentMethod",created_at AS "createdAt",paid_at AS "paidAt"
       FROM intel_invoices WHERE account_id=$1 ORDER BY created_at`);
+    // M-219: how often the person confirms it is them before a deletion, and their last check. M-225: when they set up two-step sign-in from Matlao.
+    const [deletionCheck] = await q(`SELECT deletion_check AS "howOften",deletion_checked_at AS "lastConfirmedAt",two_step_set_at AS "twoStepSetAt" FROM identities WHERE account_id=$1`);
     // M-146: this person's sign-ins to Matlao that are still kept; old ones are deleted about a day after they run out.
     const signIns = await q(`SELECT s.device,s.created_at AS "signedInAt",s.last_verified_at AS "lastUsedAt",s.revoked_at AS "endedAt"
       FROM auth_sessions s JOIN identities i ON i.id=s.identity_id WHERE i.account_id=$1 ORDER BY s.created_at`);
@@ -194,8 +197,9 @@ export class AccountDataService {
     const bag = await q(`SELECT product_id AS "productId",quantity,updated_at AS "updatedAt" FROM shop_bag_items WHERE account_id=$1 ORDER BY updated_at`);
     const conversations = await q(`SELECT id,CASE WHEN sender_account_id=$1 THEN 'you asked' ELSE 'you were asked' END AS side,offering_snapshot->>'name' AS about,status,created_at AS "startedAt"
       FROM enquiries WHERE sender_account_id=$1 OR recipient_account_id=$1 ORDER BY created_at`);
-    const servicesOnPosts = await q(`SELECT a.post_id AS "postId",o.name AS service,a.relevance_note AS "note",a.status,a.created_at AS "createdAt" FROM post_attachments a JOIN content_offerings o ON o.id=a.offering_id
-      WHERE a.provider_account_id=$1 ORDER BY a.created_at`);
+    const servicesOnPosts = await q(`SELECT a.post_id AS "postId",o.name AS service,a.relevance_note AS "note",a.status,a.created_at AS "createdAt",
+      (a.provider_account_id<>$1) AS "youRecommendedIt",a.paid_partnership AS "paidPartnership" FROM post_attachments a JOIN content_offerings o ON o.id=a.offering_id
+      WHERE a.provider_account_id=$1 OR (a.kind='recommended' AND a.post_id IN (SELECT id FROM posts WHERE account_id=$1)) ORDER BY a.created_at`);
     // Who this account chose to share something with; what others share with it is theirs.
     const sharedWith = await q(`SELECT 'post' AS kind,s.post_id AS "itemId",a.display_name AS "displayName",s.added_at AS "since" FROM post_shares s JOIN posts p ON p.id=s.post_id JOIN accounts a ON a.id=s.account_id WHERE p.account_id=$1
       UNION ALL SELECT 'collection',s.collection_id,a.display_name,s.added_at FROM collection_shares s JOIN collections c ON c.id=s.collection_id JOIN accounts a ON a.id=s.account_id WHERE c.account_id=$1
@@ -217,7 +221,7 @@ export class AccountDataService {
       followerCount: Number(followers?.count ?? 0),
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, contentDecisions, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
-      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, productRequests, reviews, signIns,
+      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, productRequests, reviews, signIns, deletionCheck: deletionCheck ?? null,
       bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, timeChanges: bookingMoves, payout: bookingPayout ?? null, team: bookingTeam ?? null, clientsAtOnce: bookingCapacity, hours: bookingHours ?? null, daysOff: bookingDaysOff, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
       draft: draft ?? null, membership: { subscription: subscription ?? null, invoices: planInvoices, extraSeats, pilotOffer: pilotOffer ?? null }, walletTopUps, promotionPayments, storeCharges,
       bag, conversations, servicesOnPosts, sharedWith, placesSuggested, notificationSettings: notificationSettings?.value ?? null, devicesNotified, featured, inviteLinkKey: inviteLink?.key ?? null, contacts,
@@ -402,7 +406,7 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       const freed = (await client.query<{ handle: string | null; owner: string | null }>(
         "SELECT a.handle,(SELECT i.id FROM identities i WHERE i.account_id=a.id ORDER BY i.created_at LIMIT 1) AS owner FROM accounts a WHERE a.id=$1", [id])).rows[0];
       if (freed?.handle) await holdHandle(client, freed.handle, { accountId: id, identityId: freed.owner }, 'deleted');
-      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,whatsapp_number=NULL,asks_open=false,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
+      await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,whatsapp_number=NULL,asks_open=false,recommendations_open=false,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
       // M-173: an ask about a look or a person carries the name and the first line of a caption; neither outlives the account.
       await client.query(`UPDATE enquiries SET offering_snapshot=offering_snapshot || jsonb_build_object('name', CASE offering_snapshot->>'kind' WHEN 'look' THEN 'A look' ELSE 'General question' END,
         'owner', jsonb_build_object('id', $1::text, 'displayName', $2::text)) WHERE recipient_account_id=$1::uuid AND offering_snapshot->>'kind' IN ('look','person')`, [id, DELETED_NAME]);
@@ -455,6 +459,7 @@ async function closeCommerce(client: SqlClient, id: string) {
   const cancelledOrders = await client.query(`UPDATE shop_orders SET stage='cancelled',note='Cancelled before payment because the account was deleted.',version=version+1,updated_at=now()
     WHERE account_id=$1 AND stage='awaiting-payment' AND goods_paid_at IS NULL AND momo_submitted_at IS NULL RETURNING id`, [id]);
   await client.query(`UPDATE shop_orders SET area=CASE WHEN method='delivery' THEN '' ELSE area END,delivery_address=NULL,contact_phone=NULL,contact_whatsapp=NULL WHERE account_id=$1 AND ((method='delivery' AND area<>'') OR delivery_address IS NOT NULL OR contact_phone IS NOT NULL OR contact_whatsapp IS NOT NULL) AND stage IN ('dispatched','collected','refunded','cancelled')`, [id]);
+  await client.query('DELETE FROM shop_order_emails WHERE order_id IN (SELECT id FROM shop_orders WHERE account_id=$1) OR identity_id IN (SELECT id FROM identities WHERE account_id=$1)', [id]);
   await client.query('UPDATE accounts SET allow_promotion=false WHERE id=$1', [id]);
   await client.query('UPDATE promotion_impressions SET viewer_account_id=NULL WHERE viewer_account_id=$1', [id]);
 
@@ -593,6 +598,7 @@ export async function restoreAccount(client: Pick<SqlClient, 'query'>, accountId
   await client.query(`UPDATE accounts SET profile_status=CASE WHEN profile_flagged_at IS NOT NULL THEN profile_status ELSE coalesce(deactivated_profile_status,'visible') END,
       deactivated_at=NULL,deactivated_by=NULL,deactivation_reason=NULL,deactivated_profile_status=NULL WHERE id=$1`, [accountId]);
   const shown = await client.query("UPDATE posts SET visibility='public',hidden_by_deactivation=false,version=version+1,updated_at=now() WHERE account_id=$1 AND hidden_by_deactivation=true AND visibility='private' AND status<>'deleted' RETURNING id", [accountId]);
+  for (const post of shown.rows) await tellRecommended(client, { postId: post.id as string });
   await client.query('UPDATE posts SET hidden_by_deactivation=false WHERE account_id=$1 AND hidden_by_deactivation=true', [accountId]);
   return shown.rows.length;
 }

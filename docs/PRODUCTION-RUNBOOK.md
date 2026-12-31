@@ -335,6 +335,9 @@ mode) and recreates api and worker with `--compose up -d --no-deps api worker`.
 
 ## Later releases
 
+**Not for matlao.com as it is today:** it is released as [its own servers](PRODUCTION-SPLIT.md#4-release-and-going-back) say. On the old
+server these commands would start a second Matlao with the same keys. They are for a single server that is built again.
+
 ```bash
 matlao-deploy-production --sha <new sha> --dry-run
 matlao-deploy-production --sha <new sha> --yes-production       # OWNER YES

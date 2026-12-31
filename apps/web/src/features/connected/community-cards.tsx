@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import type { CoverImage, PublicPerson } from "./contracts";
 import { collectionPath, profilePath } from "./mode";
+import { Portrait } from "./Portrait";
 import { FollowControl } from "./PostActions";
 import { useSession } from "./session";
 import { initials } from "./Shell";
@@ -39,7 +40,7 @@ export function PersonCard({ person, label }: { person: PublicPerson; label?: Re
       <Mosaic covers={person.covers ?? []} label={person.displayName} fallback={initials(person.displayName)} />
     </Link>
     <div className="cc-body">
-      <span className="cc-avatar" aria-hidden="true">{person.portraitUrl ? <img src={person.portraitUrl} alt="" loading="lazy" decoding="async" /> : initials(person.displayName)}</span>
+      <span className="cc-avatar" aria-hidden="true"><Portrait url={person.portraitUrl} name={person.displayName} lazy /></span>
       <div className="cc-text">
         <h2><Link href={href}>{person.displayName}</Link></h2>
         <p>{[personKind(person), plural(posts, "post", "posts"), typeof person.followerCount === "number" ? plural(person.followerCount, "follower", "followers") : ""].filter(Boolean).join(" · ")}{label && <> · {label}</>}</p>
