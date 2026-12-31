@@ -1601,6 +1601,77 @@ test('services go live at once; a report brings the attachment to staff, who can
   }
 });
 
+test('a profile picture is a photo everyone can open, and nobody is sent one they cannot', async () => {
+  const owner = actor('Pro', 'Portrait owner'), friend = actor('Free', 'Portrait friend');
+  for (const account of [owner, friend]) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,$3)", [account.accountId, account.displayName, account.plan]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [account.identityId, 'https://identity.example.test', account.identityId, account.accountId, account.displayName]);
+  }
+  await publishedPost(owner);
+  const row = async (id: string) => (await sql.query('SELECT visibility,privacy_from,link_token FROM media_assets WHERE id=$1', [id])).rows[0] as any;
+  const setting = (id: string, visibility: string) => sql.query("UPDATE media_assets SET visibility=$2,privacy_from='own',link_token=$3 WHERE id=$1", [id, visibility, visibility === 'link' ? 'k'.repeat(40) : null]);
+  const photo = await media(owner), url = `/api/media/${photo}/content`;
+  const inPeople = async (viewerId?: string) => ((await content.listPeople({ q: 'Portrait owner' }, viewerId) as any).items as any[])[0].portraitUrl;
+  for (const visibility of ['private', 'person', 'link']) {
+    await setting(photo, visibility);
+    await assert.rejects(content.updateProfile(owner, { portraitAssetId: photo }), (error: any) => error.code === 'portrait_not_public' && /Make it public/.test(error.message));
+    // Only a clear yes counts, and a refusal changes nothing.
+    await assert.rejects(content.updateProfile(owner, { portraitAssetId: photo, makePortraitPublic: 'yes' }), /Make it public/);
+    assert.equal((await row(photo)).visibility, visibility);
+  }
+  await setting(photo, 'link');
+  await sql.query('INSERT INTO media_shares(asset_id,account_id) VALUES($1,$2)', [photo, friend.accountId]);
+  // Anything else that is wrong in the same save leaves the photo as it was.
+  await assert.rejects(content.updateProfile(owner, { portraitAssetId: photo, makePortraitPublic: true, handle: 'matlao' }), /kept for Matlao/);
+  assert.equal((await row(photo)).visibility, 'link');
+  const chosen: any = await content.updateProfile(owner, { portraitAssetId: photo, makePortraitPublic: true });
+  assert.equal(chosen.account.portraitUrl, url);
+  assert.equal(chosen.editable.portraitHidden, undefined);
+  assert.deepEqual(await row(photo), { visibility: 'public', privacy_from: 'own', link_token: null });
+  assert.equal((await sql.query('SELECT 1 FROM media_shares WHERE asset_id=$1', [photo])).rows.length, 0);
+  assert.equal((await content.publicProfile(owner.accountId) as any).account.portraitUrl, url);
+  assert.equal(await inPeople(), url);
+
+  // An older private picture: others see initials, the owner is told, and their other details still save.
+  await setting(photo, 'private');
+  assert.equal((await content.publicProfile(owner.accountId) as any).account.portraitUrl, undefined);
+  assert.equal((await content.publicProfile(owner.accountId, friend.accountId) as any).account.portraitUrl, undefined);
+  assert.equal(await inPeople(), undefined);
+  assert.equal(await inPeople(friend.accountId), undefined);
+  assert.equal(await inPeople(owner.accountId), url);
+  const renamed: any = await content.updateProfile(owner, { displayName: 'Portrait owner two', portraitAssetId: photo });
+  assert.equal(renamed.account.displayName, 'Portrait owner two');
+  assert.equal(renamed.account.portraitUrl, url);
+  assert.equal(renamed.editable.portraitHidden, true);
+  assert.equal((await row(photo)).visibility, 'private');
+  const opened: any = await content.updateProfile(owner, { portraitAssetId: photo, makePortraitPublic: true });
+  assert.equal(opened.editable.portraitHidden, undefined);
+  assert.equal((await content.publicProfile(owner.accountId) as any).account.portraitUrl, url);
+
+  // Someone the photo is shared with can open it, so they get it.
+  await setting(photo, 'person');
+  await sql.query('INSERT INTO media_shares(asset_id,account_id) VALUES($1,$2)', [photo, friend.accountId]);
+  assert.equal(await inPeople(friend.accountId), url);
+  assert.equal(await inPeople(), undefined);
+
+  // A photo that follows its post opens as a profile picture, and keeps following it.
+  const following = await media(owner);
+  await sql.query("UPDATE media_assets SET visibility='private',privacy_from='post' WHERE id=$1", [following]);
+  assert.equal((await content.updateProfile(owner, { portraitAssetId: following, makePortraitPublic: true }) as any).editable.portraitHidden, undefined);
+  assert.equal((await row(following)).privacy_from, 'post');
+
+  // An account Matlao deactivated opens nothing (M-193), but a picture deleted from the library is simply gone.
+  await setting(photo, 'private');
+  await sql.query("UPDATE accounts SET deactivated_at=now(),deactivated_by='moderation' WHERE id=$1", [owner.accountId]);
+  await assert.rejects(content.updateProfile(owner, { portraitAssetId: photo, makePortraitPublic: true }), /Matlao deactivated this account/);
+  await sql.query('UPDATE accounts SET deactivated_at=NULL,deactivated_by=NULL WHERE id=$1', [owner.accountId]);
+  await sql.query("UPDATE media_assets SET status='deleted' WHERE id=$1", [following]);
+  const gone: any = await content.publicProfile(owner.accountId, owner.accountId);
+  assert.equal(gone.account.portraitUrl, undefined);
+  assert.equal(gone.editable.portraitAssetId, null);
+  assert.equal(gone.editable.portraitHidden, undefined);
+});
+
 test('people and collections lists page past 40, with bounded page links', async () => {
   const { encodeOffsetCursor } = await import('../dist/content/content.policy.js');
   const first: any = await content.listPeople({});

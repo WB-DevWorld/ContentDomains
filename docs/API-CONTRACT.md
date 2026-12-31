@@ -105,7 +105,8 @@ qualification, original absolute deadline, one-use credential claims and fallbac
 
 - GET /media?cursor= -> {items: MediaItem[], nextCursor}, own account only,
   newest first in pages of 200. nextCursor is null on the last page. usedElsewhere is
-  true for a profile picture or a file on an active product or service (M-186).
+  true for a profile picture or a file on an active product or service (M-186). profilePicture is true for the account's
+  profile picture.
 - POST /media/uploads with {kind,fileName,contentType,byteLength,clientRequestId?}
   -> {id,uploadUrl,headers,expiresInSeconds}.
   New clients retain a stable UUID before sending. Repeating that account-scoped
@@ -309,18 +310,24 @@ the viewer follows them, collection and post totals, up to 24 collections that
 contain a published post, and recent published posts. Each collection includes
 up to three ready image covers from its published posts. A continuation cursor
 is the collection name and id. The account includes a saved handle and portrait
-URL only when the owner has set them. location summarises the published places.
+URL only when the owner has set them, and the portrait URL only when this viewer
+can open that photo: its own privacy decides. location summarises the published places.
 bio is the plan-limited public biography, already split into text and, on Max
 and Ultra only, http(s) links. Free and Basic return no public biography. Plus
 and Pro return up to 3,000 characters as plain text. Max and Ultra return up to
 5,000 characters and may include links. The owner also receives editable, with
-the stored biography, handle, portrait asset id and the current limits. Other
+the stored biography, handle, portrait asset id and the current limits, and
+portraitHidden: true when the photo's privacy keeps the portrait from others. Other
 viewers do not. An account with no published posts is not found unless the
 viewer is that account. A block in either direction is not found.
 PATCH /accounts/:id/profile changes the handle, biography or portrait of the
 acting account only. The handle is 3–30 characters, starts with a letter, and
-is unique. The portrait must be a ready image in that account's library. A
-private library file stays private except for the one chosen portrait. An
+is unique. The portrait must be a ready image in that account's library that
+everyone can open. One that is private, shared with chosen people or link-only is
+refused with 400 and error portrait_not_public, unless the request also sends
+makePortraitPublic: true; the photo is then made public in the same save, as
+PATCH /media/:id/visibility does. The portrait an account already has can be sent
+again unchanged. An
 empty biography is allowed. A biography on Free or Basic, or one past the plan
 limit, is rejected. The response is the owner's profile.
 GET /collections remains the owner-only list.

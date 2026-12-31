@@ -34,7 +34,7 @@ import { assertOpenDomain } from './content-domains.js';
 import { claimHandle, holdHandle } from './handle-holds.js';
 import {
   assetSeenSql, checkSharedPeople, collectionSeenSql, linkKey, newLinkToken, parseSharedIds, parseVisibility,
-  postSeenSql, privacyView, replaceShares, requirePlanFor, sharedPeople,
+  portraitSql, postSeenSql, privacyView, replaceShares, requirePlanFor, setMediaVisibility, sharedPeople,
 } from './privacy.js';
 export { COLLECTION_PLAN, PLAN_ORDER } from './privacy.js';
 
@@ -1623,9 +1623,9 @@ export class ContentService {
     const id = uuidInput(idValue, 'Account');
     const accounts = await this.db.query<{
       id: string; display_name: string; kind: string; handle: string | null; bio: string; portrait_asset_id: string | null; plan: string; managed?: boolean; profile_status?: string; asks_open: boolean; organization_type?: string | null; organization_business_category?: string | null;
-      display_name_source?: string; display_name_changed_at?: Date | string | null;
+      display_name_source?: string; display_name_changed_at?: Date | string | null; portrait_open: boolean;
     }>(
-      'SELECT id, display_name, kind, handle, bio, portrait_asset_id, plan, managed, profile_status, asks_open, organization_type, organization_business_category, display_name_source, display_name_changed_at FROM accounts WHERE id=$1', [id],
+      `SELECT id, display_name, kind, handle, bio, ${portraitSql('$2::uuid')} AS portrait_asset_id, ${portraitSql('NULL::uuid')} IS NOT NULL AS portrait_open, plan, managed, profile_status, asks_open, organization_type, organization_business_category, display_name_source, display_name_changed_at FROM accounts a WHERE id=$1`, [id, viewerAccountId ?? null],
     );
     const account = accounts.rows[0];
     if (!account) throw new NotFoundException('Account not found.');
@@ -1757,6 +1757,8 @@ export class ContentService {
             && new Date(account.display_name_changed_at).getTime() + DISPLAY_NAME_DAYS * 86_400_000 > Date.now()
             ? { nameChangeAvailableAt: new Date(new Date(account.display_name_changed_at).getTime() + DISPLAY_NAME_DAYS * 86_400_000).toISOString() } : {}),
           portraitAssetId: account.portrait_asset_id,
+          // The photo's own privacy keeps it from other people: they see initials (staff testing, 31 Dec 2026).
+          ...(account.portrait_asset_id && !account.portrait_open ? { portraitHidden: true } : {}),
           bioLimit,
           linksAllowed: linksAllowed(account.plan),
           bioHidden: storedBio.length > 0 && publicBiography(storedBio, account.plan, bioLimit).length === 0,
@@ -1806,12 +1808,17 @@ export class ContentService {
       }
       if ('portraitAssetId' in patch) {
         if (!patch.portraitAssetId) portrait = null;
-        else {
-          const asset = await client.query(
-            "SELECT id FROM media_assets WHERE id=$1 AND account_id=$2 AND kind='image' AND status='ready'",
+        // The picture they already have can always be saved again: a new name must not wait for it.
+        else if (patch.portraitAssetId !== portrait || patch.makePortraitPublic) {
+          const asset = await client.query<{ open: boolean }>(
+            `SELECT ${assetSeenSql('NULL::uuid')} IS TRUE AS open FROM media_assets m WHERE id=$1 AND account_id=$2 AND kind='image' AND status='ready'`,
             [patch.portraitAssetId, account.accountId],
           );
           if (!asset.rows.length) throw new ContentValidationError('Choose a ready photo from your own library.');
+          if (!asset.rows[0].open) {
+            if (!patch.makePortraitPublic) throw new ContentValidationError('Your profile picture is seen by everyone, and this photo is not public. Make it public, or choose another.', 'portrait_not_public');
+            await setMediaVisibility(client, account.accountId, patch.portraitAssetId, 'public');
+          }
           portrait = patch.portraitAssetId;
         }
       }
@@ -2515,7 +2522,7 @@ export class ContentService {
   /** What a list shows about these people, in the order given. */
   private peopleDetails(ids: string[], viewerAccountId?: string) {
     return this.db.query<{ id: string; display_name: string; published_count: string; kind: string; managed: boolean; followed: boolean; collections: string[] | null; portrait_asset_id: string | null; profile_status: string | null; follower_count: string }>(
-      `SELECT a.id, a.display_name, a.kind, coalesce(a.managed, false) AS managed, a.portrait_asset_id, a.profile_status,
+      `SELECT a.id, a.display_name, a.kind, coalesce(a.managed, false) AS managed, ${portraitSql('$2::uuid')} AS portrait_asset_id, a.profile_status,
          (SELECT count(*) FROM posts p WHERE p.account_id=a.id AND p.status='published' AND p.visibility='public')::text AS published_count,
          (SELECT count(*) FROM account_follows ff WHERE ff.followee_account_id=a.id)::text AS follower_count,
          ($2::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM account_follows f WHERE f.follower_account_id=$2 AND f.followee_account_id=a.id)) AS followed,

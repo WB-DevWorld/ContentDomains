@@ -629,7 +629,7 @@ export function parseDisplayName(value: unknown, options: { curated?: boolean } 
   return name;
 }
 
-export type ProfilePatch = { displayName?: string; handle?: string | null; bio?: string; portraitAssetId?: string | null };
+export type ProfilePatch = { displayName?: string; handle?: string | null; bio?: string; portraitAssetId?: string | null; /** The member agreed that this photo becomes public. */ makePortraitPublic?: boolean };
 export function parseProfilePatch(value: unknown, options: { curated?: boolean } = {}): ProfilePatch {
   const source = objectInput(value);
   const patch: ProfilePatch = {};
@@ -644,6 +644,7 @@ export function parseProfilePatch(value: unknown, options: { curated?: boolean }
     patch.portraitAssetId = source.portraitAssetId === null || source.portraitAssetId === ''
       ? null
       : uuidInput(source.portraitAssetId, 'Portrait');
+    if (source.makePortraitPublic === true) patch.makePortraitPublic = true;
   }
   if (!('displayName' in patch) && !('handle' in patch) && !('bio' in patch) && !('portraitAssetId' in patch)) {
     throw new ContentValidationError('Choose a profile detail to save.');
