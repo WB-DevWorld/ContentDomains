@@ -212,7 +212,7 @@ function ProfileEditor({ profile, atPortrait, onSaved }: { profile: PublicProfil
     {!canWriteBio && <p>Profile bios are available with Plus and above.{editable.bioHidden ? " Your saved bio is hidden on this plan." : ""}</p>}
     <fieldset ref={portraits} tabIndex={-1}>
       <legend>Portrait</legend>
-      <p>Choose a ready photo from your library, or leave the initials.</p>
+      <p>Everyone can see your profile picture. Choose a ready photo from your library, or leave the initials.</p>
       {library.loading && !library.data ? <p role="status">Opening your library…</p> : library.error ? <Problem message={library.error} retry={library.reload} /> : photos.length ? <div className="ct-portrait-choices">
         <button type="button" aria-pressed={portraitAssetId === null} onClick={() => pick(null)}>Initials</button>
         {photos.map((photo) => <button type="button" key={photo.id} aria-pressed={portraitAssetId === photo.id} onClick={() => pick(photo.id)}><img src={photo.url} alt={photo.fileName || "Library photo"} /></button>)}

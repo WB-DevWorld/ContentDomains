@@ -43,7 +43,15 @@ export function OfferingPhotos({ library, value, saved, noun, onChange, onWait }
   const moreButton = useRef<HTMLButtonElement>(null);
   const current = useRef(value);
   current.current = value;
-  useEffect(() => () => { running.current?.attempt.abort(); for (const url of previewUrls.current) URL.revokeObjectURL(url); }, []);
+  useEffect(() => {
+    // Back after signing in again: the form was only put aside, and its preview addresses had been given up.
+    if (previewUrls.current.length) {
+      previewUrls.current = [];
+      setPreviews({});
+      setSending(items => items.map(item => { const preview = URL.createObjectURL(item.file); previewUrls.current.push(preview); return { ...item, preview }; }));
+    }
+    return () => { running.current?.attempt.abort(); for (const url of previewUrls.current) URL.revokeObjectURL(url); };
+  }, []);
 
   // The library names a file as soon as its upload is reserved. Until it has arrived, its own tile speaks for it.
   const onTheWay = new Set([...tickets.current.values()].map(ticket => ticket.current?.id));

@@ -10,6 +10,7 @@ test("a link to a part waits for the part, follows it while the page loads and t
   assert.equal(nextLook({ waited: 200, still: 200, top: 900, before: null }), "move");
   assert.equal(nextLook({ waited: 300, still: 100, top: 80, before: 80 }), "stay");
   assert.equal(nextLook({ waited: 900, still: 700, top: 420, before: 80 }), "move", "a list above it has loaded");
+  assert.equal(nextLook({ waited: 900, still: 700, top: 420, before: 80, scrolled: true }), "stop", "the person, or their screen reader, scrolled");
   assert.equal(nextLook({ waited: 5000, still: SETTLED_MS, top: 80, before: 80 }), "stop");
   assert.equal(nextLook({ waited: ARRIVE_WITHIN_MS, still: 0, top: null, before: null }), "stop", "a part that never comes");
 });
@@ -17,6 +18,7 @@ test("a link to a part waits for the part, follows it while the page loads and t
 test("the skip link and plain links are left to the browser", () => {
   assert.equal(partOf("#invite"), "invite");
   assert.equal(partOf("#content"), "");
+  assert.equal(partOf("#comments"), "", "a post brings its tabs into view itself");
   assert.equal(partOf("#"), "");
   assert.equal(partOf("#a%20b"), "a b");
   assert.equal(partOf("#100%"), "100%");

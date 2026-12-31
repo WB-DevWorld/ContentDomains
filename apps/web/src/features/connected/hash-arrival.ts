@@ -10,18 +10,22 @@ export const ARRIVE_WITHIN_MS = 10_000;
 export const SETTLED_MS = 2_000;
 const LOOK_EVERY_MS = 100;
 
-/** The id a link leads to, or "" when it leads to no part. "#content" is the skip link, which the browser does well. */
+/** Parts that are left alone: the skip link, which the browser does well, and a post's tabs, which Post.tsx brings into view whole. */
+const ELSEWHERE = ["content", "comments", "services", "original-service"];
+/** The id a link leads to, or "" when it leads to no part of ours. */
 export function partOf(hash: string): string {
   let id = hash.replace(/^#/, "");
   try { id = decodeURIComponent(id); } catch { /* not encoded: use it as it stands */ }
-  return id === "content" ? "" : id;
+  return ELSEWHERE.includes(id) ? "" : id;
 }
 
 /** What to do at one look: wait for the part, move to it, stay, or stop. */
-export function nextLook(at: { waited: number; still: number; top: number | null; before: number | null }): "wait" | "move" | "stay" | "stop" {
+export function nextLook(at: { waited: number; still: number; /** The page has scrolled since the last move. */ scrolled?: boolean; top: number | null; before: number | null }): "wait" | "move" | "stay" | "stop" {
   if (at.waited >= ARRIVE_WITHIN_MS) return "stop";
   if (at.top === null) return "wait";
-  if (at.before === null || Math.abs(at.top - at.before) > 2) return "move";
+  if (at.before === null) return "move";
+  // A page that grows above the part pushes it without scrolling; when the page has scrolled, a person did it, or their screen reader.
+  if (Math.abs(at.top - at.before) > 2) return at.scrolled ? "stop" : "move";
   return at.still >= SETTLED_MS ? "stop" : "stay";
 }
 
@@ -36,16 +40,18 @@ export function startHashArrival(): () => void {
     const started = Date.now();
     let moved = started;
     let before: number | null = null;
+    let scrolledTo = 0;
     const look = () => {
       const here = location.pathname.replace(/\/$/, "") === path.replace(/\/$/, "") && location.hash === hash;
       const part = here ? document.getElementById(id) : null;
       const now = Date.now();
       const top = part && part.getClientRects().length ? part.getBoundingClientRect().top : null;
-      const next = nextLook({ waited: now - started, still: now - moved, top, before });
+      const next = nextLook({ waited: now - started, still: now - moved, scrolled: Math.abs(scrollY - scrolledTo) > 2, top, before });
       if (next === "stop") return stop();
       if (next !== "move" || !part) return;
       part.scrollIntoView({ block: "start", behavior: "instant" });
       before = part.getBoundingClientRect().top;
+      scrolledTo = scrollY;
       moved = now;
     };
     timer = setInterval(look, LOOK_EVERY_MS);
