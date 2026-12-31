@@ -474,9 +474,10 @@ incoming-webhook address (Slack, Mattermost, Discord, or an `ntfy` host). It get
 alerts. All channels also get, as before, at most one alert every 10 minutes for each kind of
 5xx answer and permanently failed job, and one when the worker's loop crashes; by email and
 phone at most 20 of these an hour. A member's file that Matlao refuses (without sound, damaged, too
-long or too large, or a voice note that is too short) tells nobody by itself and is not sent to error
+long or too large, a voice note that is too short, or an upload that was never finished) tells nobody by itself and is not sent to error
 tracking; three or more within an hour send one alert, at most once an hour, because then good files
-may be refused too. Each refusal stays in the worker's log. Delivery never holds a request and gives up after a few
+may be refused too. Each refusal stays in the worker's log
+with `category` `file_refused`. Delivery never holds a request and gives up after a few
 seconds. An address that is not https is ignored (`alert_webhook_ignored`). Keep it out of the
 repository and chat.
 

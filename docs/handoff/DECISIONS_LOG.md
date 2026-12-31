@@ -3298,5 +3298,6 @@ Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsors
 
 - **Why.** Since M-221 a recording without sound is refused, which is Matlao working as meant. It still sent the same alert as a real failure. Alerts that need nothing teach people to ignore the ones that do.
 - **Now.** A file refused for its own fault, and a post held back because of its file, alert nobody and are not sent to error tracking. Three or more of a kind within an hour send one alert, at most once an hour: then something of ours may be refusing good files. The number is in the code (`REFUSED_FILES_ALERT`).
-- **Unchanged.** What the member reads, and the alert for every other failure: storage, a timeout, a missing tool, a file that was not ready within 30 minutes.
-- **Known.** One silent recording in a submitted post makes two refusals of different kinds, counted apart. A member who tries three bad files in an hour does cause one alert.
+- **What counts as the file's fault:** no sound, damaged (ffprobe ends with 1, ffmpeg with 69), too long, too large, a voice note under the plan's minimum, an upload that was never finished. In the log and on the job these are `file_refused`.
+- **Unchanged.** What the member reads, and the alert for every other failure: storage, a program that is missing or fails in another way, a file that takes too long to prepare, a file that was not ready within 30 minutes.
+- **Known.** One silent recording in a submitted post makes two refusals of different kinds, counted apart. A member who tries three bad files in an hour does cause one alert. If something of ours refused good files on a quiet day, fewer than three in an hour, only the log would show it.

@@ -97,10 +97,15 @@ export async function probeFile(path:string) {
  return JSON.parse(probe.stdout);
 }
 
-/** ffprobe ran and could not read the file: the file is at fault. Anything else, such as a timeout, may be ours. */
-export function unreadable(error:unknown):never {
- const {code,killed}=error as {code?:unknown;killed?:boolean};
- throw typeof code==='number'&&!killed?new UnusableMedia('This file could not be read. It may be damaged, or of a kind Matlao does not know.'):error;
+/**
+ * The file is at fault when ffprobe ends with 1 (it cannot read it) or ffmpeg with 69 (too much of it cannot be decoded).
+ * Any other ending, such as a missing program, a full disk or a timeout, may be ours and is passed on as it is.
+ */
+export function blameFile(exit:1|69){
+ return (error:unknown):never=>{
+  const {code,killed}=error as {code?:unknown;killed?:boolean};
+  throw code===exit&&!killed?new UnusableMedia('This file could not be read. It may be damaged, or of a kind Matlao does not know.',{cause:error}):error;
+ };
 }
 
 const renderBudget=new RenderBudget();
@@ -130,7 +135,7 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   const bytes=await result.Body?.transformToByteArray();if(!bytes)throw new Error('Media object unavailable.');
   checkStoredLength(Number(asset.byte_length),bytes.byteLength);
   const input=join(dir,'input');await writeFile(input,bytes);
-  const info=inspectProbe(asset.kind,await probeFile(input).catch(unreadable),{deferDuration:true});
+  const info=inspectProbe(asset.kind,await probeFile(input).catch(blameFile(1)),{deferDuration:true});
   const extension=asset.kind==='image'?'webp':asset.kind==='video'?'mp4':'mp3';
   const contentType=asset.kind==='image'?'image/webp':asset.kind==='video'?'video/mp4':'audio/mpeg';
   const output=join(dir,'rendered.'+extension);
@@ -143,7 +148,7 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   const started=Date.now();
   // Out of time twice is out of time: a third try only keeps others waiting.
   try{await exec('ffmpeg',args,{timeout:150000,maxBuffer:128*1024});}
-  catch(error){if((error as {killed?:boolean}).killed&&job.attempts>1)throw new FileRefused('This file takes too long to prepare. Save it smaller or shorter and upload it again.');throw error;}
+  catch(error){if((error as {killed?:boolean}).killed&&job.attempts>1)throw new PermanentProcessingFailure('This file takes too long to prepare. Save it smaller or shorter and upload it again.');blameFile(69)(error);}
   finally{renderBudget.add(asset.account_id,Date.now()-started);}
   // Every size of a photo made with AI keeps that one word of its metadata (M-162).
   const mark=asset.kind==='image'?aiMarkFor(asset.source,bytes):null;
@@ -614,7 +619,7 @@ const REFUSAL_WINDOW_MS=60*60*1000;
 /** One refused file emails nobody; several within an hour send one alert (M-172). Call after the refusal is saved. */
 async function alertRefusals(db:WorkerDatabase,job:Job,reason:string,alerts:Alerts){
  const found=await db.query<{n:number}>(`SELECT count(*)::int AS n FROM jobs WHERE kind=$1 AND status='failed'
-  AND last_error LIKE 'invalid\\_media:%' AND updated_at>now()-interval '1 hour'`,[job.kind]);
+  AND last_error LIKE 'file\\_refused:%' AND updated_at>now()-interval '1 hour'`,[job.kind]);
  const n=Number(found.rows[0]?.n??0);
  if(n<REFUSED_FILES_ALERT)return;
  await alerts.send('worker:refused-files',`Matlao refused ${n} ${job.kind==='publish-post'?'posts because of their files':'uploaded files'} in the last hour. One is normal, such as a silent recording; several can mean a fault. Last reason: ${reason} Job ${job.id}, revision ${revision()}.`,REFUSAL_WINDOW_MS);
@@ -650,7 +655,7 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown,observe:Jo
  const refused=error instanceof FileRefused||error instanceof UnusableMedia;
  const permanent=error instanceof PermanentProcessingFailure;
  const failed=!waiting&&!blocked&&(permanent||job.attempts>=3);
- const category=waiting?'dependency_wait':blocked?'configuration_required':permanent||refused?'invalid_media':
+ const category=waiting?'dependency_wait':blocked?'configuration_required':refused?'file_refused':permanent?'invalid_media':
   error instanceof Error && error.name==='AbortError'?'storage_timeout':'processing_error';
  const detail=blocked||waiting||permanent||refused?(error as Error).message:'Processing failed. An operator can inspect the job reference.';
  const message=`${category}: ${detail} Job ${job.id}.`;
@@ -659,7 +664,7 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown,observe:Jo
   const log=observe.log??(fields=>logEvent(fields));
   const errorName=error instanceof Error?error.name:typeof error;
   log({level:failed&&!refused?'error':'warn',event:failed?'job_failed_permanently':blocked?'job_blocked':'job_failed',jobId:job.id,kind:job.kind,attempts:job.attempts,
-   category,error:scrub(errorName,60),message:scrub(error instanceof Error?error.message:'',200),revision:revision()});
+   category,error:scrub(errorName,60),message:scrub(error instanceof Error?(error.cause instanceof Error?error.cause:error).message:'',200),revision:revision()});
   if(failed&&!refused)void (observe.reporter??errorReporter()).capture(error,{source:'worker',kind:job.kind});
   if(failed&&!refused)void (observe.alerts??defaultAlerts()).send(`worker:failed:${job.kind}:${category}`,
    `Matlao worker: a ${job.kind} job failed permanently after ${job.attempts} attempt${job.attempts===1?'':'s'} (${category}). Job ${job.id}, revision ${revision()}.`);
@@ -676,7 +681,7 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown,observe:Jo
    if(failed&&job.kind==='write-article')await client.query("UPDATE posts SET article_status='needs_staff',processing_message=$2,updated_at=now() WHERE id=$1 AND article_status='writing'",[job.payload.postId,'Automatic article writing was paused. The Matlao team will add the article.']);
    if(failed&&job.kind==='publish-post')await client.query("UPDATE posts SET status='failed',processing_message=$2,updated_at=now() WHERE id=$1 AND status IN('processing','draft')",[job.payload.postId,detail+' Job '+job.id+'.']);
   });
-  if(failed&&refused)await alertRefusals(db,job,detail,observe.alerts??defaultAlerts()).catch(()=>{});
+  if(failed&&refused)void alertRefusals(db,job,detail,observe.alerts??defaultAlerts()).catch(()=>process.stderr.write('Refused files could not be counted.\n'));
  }catch(failure){if(!(failure instanceof LostJobLease))throw failure;}
 }
 

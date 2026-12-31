@@ -6,7 +6,7 @@ import { NestFactory } from '@nestjs/core';
 import { SafeErrorFilter } from '../dist/errors.js';
 import { Alerts, CSP_REPORTS_PER_MINUTE, alertWebhookUrl, blockedSource, cspReport, requestContext, requestIdFrom, scrub } from '../dist/observability.js';
 import { UnusableMedia } from '../dist/media-policy.js';
-import { failJob, reportWorkerCrash, unreadable } from '../dist/worker.js';
+import { blameFile, failJob, reportWorkerCrash } from '../dist/worker.js';
 
 type Sent = { url: string; init: RequestInit };
 function recordingFetch(status = 200) {
@@ -210,12 +210,15 @@ test('one refused file alerts nobody, several within an hour send one alert (M-1
   const hook = recordingFetch();
   const observe = { log: (fields: Record<string, unknown>) => logs.push(fields), alerts: new Alerts({ url: 'https://hooks.example.test/x', fetch: hook.fetch, now: () => clock }), reporter: { capture: async (error: unknown) => { reported.push(error); return true; } } };
   const job = { id: '11111111-2222-3333-4444-555555555555', kind: 'process-media', payload: { assetId: 'a' }, attempts: 3, lease_token: 'l' };
-  const refuse = () => failJob(database as any, job, new UnusableMedia('Media duration is outside the accepted limit.'), observe as any);
+  const refuse = async () => {
+    await failJob(database as any, job, new UnusableMedia('Media duration is outside the accepted limit.'), observe as any);
+    await new Promise(resolve => setTimeout(resolve, 10));
+  };
 
   await refuse();
   await refuse();
   assert.equal(hook.sent.length, 0);
-  assert.deepEqual([logs[0].event, logs[0].level, logs[0].category], ['job_failed_permanently', 'warn', 'invalid_media']);
+  assert.deepEqual([logs[0].event, logs[0].level, logs[0].category], ['job_failed_permanently', 'warn', 'file_refused']);
   await refuse();
   assert.equal(hook.sent.length, 1);
   const text = JSON.parse(String(hook.sent[0].init.body)).text;
@@ -230,10 +233,12 @@ test('one refused file alerts nobody, several within an hour send one alert (M-1
   assert.equal(reported.length, 0, 'a refused file is not an error of ours');
 });
 
-test('a file that cannot be read is refused; a check that could not run is not', () => {
-  assert.throws(() => unreadable(Object.assign(new Error('Command failed'), { code: 1, killed: false })), UnusableMedia);
-  for (const ours of [Object.assign(new Error('spawn'), { code: 'ENOENT' }), Object.assign(new Error('timeout'), { code: null, killed: true })])
-    assert.throws(() => unreadable(ours), (error: unknown) => error === ours);
+test('a file that cannot be read or decoded is refused; a check that could not run is not', () => {
+  const ended = (code: unknown, killed = false) => Object.assign(new Error('Command failed'), { code, killed });
+  assert.throws(() => blameFile(1)(ended(1)), UnusableMedia);
+  assert.throws(() => blameFile(69)(ended(69)), UnusableMedia);
+  for (const exit of [1, 69] as const) for (const ours of [ended('ENOENT'), ended(null, true), ended(127), ended(254)])
+    assert.throws(() => blameFile(exit)(ours), (error: unknown) => error === ours);
 });
 
 test('security-policy reports are logged by directive, origin and page only, and capped each minute', () => {

@@ -750,10 +750,16 @@ test('media custody, private source authorization, retained quotas and worker fe
   await t.test('files refused within the last hour are counted from the saved jobs, and only those (M-172)', async () => {
     const owner = await account(), sent: string[] = [];
     await db.query("UPDATE jobs SET updated_at=now()-interval '2 hours' WHERE status='failed'");
+    // Failures for another reason, or of another kind of job, do not count.
+    for (const [kind, reason] of [['process-media', 'processing_error'], ['process-media', 'invalid_media'], ['publish-post', 'file_refused']]) {
+      const other = await job(kind, { assetId: owner });
+      await db.query("UPDATE jobs SET status='failed',last_error=$2 WHERE id=$1", [other.id, reason + ': x']);
+    }
     const alerts = { send: async (_key: string, text: string) => { sent.push(text); return true; } };
     const refuse = async () => {
       const file = await asset(owner, { kind: 'audio', status: 'uploaded' }), queued = await job('process-media', { assetId: file });
       await failJob(database as any, { ...queued, attempts: 3 }, new UnusableMedia('The recording has no decodable audio.'), { alerts } as any);
+      await new Promise(resolve => setTimeout(resolve, 50));
       assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [file])).rows[0].status, 'failed');
     };
     await refuse(); await refuse();
@@ -761,6 +767,29 @@ test('media custody, private source authorization, retained quotas and worker fe
     await refuse();
     assert.equal(sent.length, 1);
     assert.match(sent[0], /refused 3 uploaded files/);
+  });
+
+  await t.test('a post held back by its own voice note alerts nobody, one that Matlao left waiting does (M-172)', async () => {
+    const owner = await account(), sent: string[] = [];
+    await db.query("UPDATE jobs SET updated_at=now()-interval '2 hours' WHERE status='failed'");
+    const alerts = { send: async (_key: string, text: string) => { sent.push(text); return true; } };
+    const fail = async (narration: string, before?: string) => {
+      const held = await post(owner, narration), queued = await job('publish-post', { postId: held.id });
+      if (before) await db.query(before, [held.id]);
+      const error = await publishPost(database as any, queued).then(() => null, (failure: unknown) => failure);
+      assert.ok(error instanceof Error);
+      await failJob(database as any, queued, error, { alerts } as any);
+      await new Promise(resolve => setTimeout(resolve, 50));
+      assert.equal((await db.query('SELECT status FROM posts WHERE id=$1', [held.id])).rows[0].status, 'failed');
+    };
+    const short = await asset(owner, { kind: 'audio' });
+    await db.query('UPDATE media_assets SET duration_seconds=12 WHERE id=$1', [short]);
+    await fail(short);
+    await fail(await asset(owner, { kind: 'audio', status: 'failed' }));
+    assert.deepEqual(sent, []);
+    await fail(await asset(owner, { kind: 'audio', status: 'uploaded' }), "UPDATE posts SET created_at=now()-interval '31 minutes' WHERE id=$1");
+    assert.equal(sent.length, 1);
+    assert.match(sent[0], /publish-post job failed permanently/);
   });
 
   await t.test('non-expiring media dependencies also have a finite wait', async () => {
