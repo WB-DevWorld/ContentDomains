@@ -448,13 +448,13 @@ export class PromotionService {
     return rows.rows.filter((row) => !byPlan.includes(row) || !same.has(row.offering_id + ':' + row.place_id)).map((row) => ({ offeringId: row.offering_id, accountId: row.provider_account_id, displayName: row.display_name, offeringName: row.name, kind: row.kind, own: row.provider_account_id === creatorId }));
   }
 
-  /** Measured audience: distinct searchers in the target over the last 7 days, and their viewer-days. */
+  /** Measured audience: distinct searchers in the target over the last 7 days. */
   private async audience(client: Pick<SqlClient, 'query'>, country: string, placeName: string | null) {
     const since = this.day(this.now() - 7 * DAY);
-    const found = await client.query<{ viewers: string; viewer_days: string }>(
-      `SELECT count(DISTINCT viewer_key)::text AS viewers, count(*)::text AS viewer_days FROM promotion_audience
+    const found = await client.query<{ viewers: string }>(
+      `SELECT count(DISTINCT viewer_key)::text AS viewers FROM promotion_audience
        WHERE country=$1 AND area=$2 AND day>$3`, [country, placeName ? placeName.toLowerCase() : '', since]);
-    return { viewers: Number(found.rows[0]?.viewers ?? 0), viewerDays: Number(found.rows[0]?.viewer_days ?? 0) };
+    return { viewers: Number(found.rows[0]?.viewers ?? 0) };
   }
 
   /** Validates a campaign request and prices it, without saving anything. */
@@ -507,7 +507,7 @@ export class PromotionService {
     }
     return {
       postId, creatorId: check.post.account_id, country, place, budget, beneficiary, guaranteed, mult, multipliers, interests, hours, frequencyCap, placements,
-      audience: { ...measured, measured: settings.requireMeasuredAudience, problem: audienceProblem },
+      audience: { viewers: measured.viewers, measured: settings.requireMeasuredAudience, problem: audienceProblem },
     };
   }
 
@@ -710,7 +710,7 @@ export class PromotionService {
     }
     const ok = items.filter((item) => !item.problem);
     const wallet = await walletBalance(this.db, account.accountId);
-    return { currency: settings.currency, items, campaigns: ok.length, totalMinor: ok.reduce((sum, item) => sum + item.budgetMinor, 0), walletMinor: wallet.balanceMinor,
+    return { currency: settings.currency, baseImpressionMicros: settings.baseImpressionMicros, clickMultiplier: settings.clickMultiplier, items, campaigns: ok.length, totalMinor: ok.reduce((sum, item) => sum + item.budgetMinor, 0), walletMinor: wallet.balanceMinor,
       checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() } };
   }
 

@@ -3135,6 +3135,6 @@ The agent chose, and the owner may change:
 
 - **One range, from the prices.** The most is when people only look; the fewest is when everyone also opens the post, or sends an enquiry if those are counted. It is the same at both steps. The payment step uses the prices of the server's own answer, and says so when an admin changed them in between. While the post's own answer is on its way no range is shown, because it could still change.
 - **The limit is said beside it**, before paying, also for several posts at once and on "How promoting works".
-- **The quote holds no number from visits** any more, so it also asks the database less.
+- **The quote holds no forecast from visits** any more, so it also asks the database less. Only a refusal says how many people explored the place.
 - **One of the two refusals ends:** a budget that buys more views than last week's visits is accepted, and the words say what may happen. The other stays, as the approved plan says: a place that fewer than `minimumWeeklyViewers` (20) people explored in a week cannot be paid for, and the page offers the whole country.
 - Prices, reservations and what a payer is charged did not change.

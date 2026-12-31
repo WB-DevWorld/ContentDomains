@@ -39,6 +39,7 @@ test('a member sees one honest range before paying, and a place almost nobody ex
   await budgetStep();
   await expect(page.getByRole('alert').filter({ hasText: `Too few people explored ${quiet}` })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Pay GHS/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Change who sees it' })).toHaveCount(2);
   await page.getByRole('button', { name: 'Show it to everyone in Ghana' }).click();
   await expect(page.getByText('About 500 to 3,000 views')).toBeVisible();
 

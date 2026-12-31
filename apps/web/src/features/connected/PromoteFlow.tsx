@@ -98,7 +98,7 @@ export default function PromoteFlow({ postId, mine, reloadMine, options, wallet,
         {step === "who" && <form onSubmit={event => { event.preventDefault(); go("budget"); }}>
           <WhoStep choices={choices} change={change} mine={mine} own={own} options={options.data} beneficiary={beneficiary} />
         </form>}
-        {step === "budget" && <form onSubmit={event => { event.preventDefault(); if (minor !== null) go("pay"); }}>
+        {step === "budget" && !(options.error && !options.data) && <form onSubmit={event => { event.preventDefault(); if (minor !== null) go("pay"); }}>
           <BudgetChoice terms={terms} value={choices.budget} onChange={budget => change({ budget })} maxMultiple={options.data ? maxMultiple : null} legend="Budget" />
           <p className="prm-fine">Runs for {terms.deliveryDays} days. You pay once, and never more than you choose.</p>
           <button type="submit" className="ct-button prm-main" disabled={minor === null || !options.data}>Next</button>
@@ -244,7 +244,7 @@ function PayStep({ mine, reloadMine, wallet, request, draftKey, minor, audience,
   const paused = isPaused(quote.checkout.reason);
   const amount = formatMinor(terms.currency, minor);
   return <>
-    {repricedNote && <p className="prm-note" role="alert">Our prices have just changed. Nothing was charged. Check what your budget buys now, then pay.</p>}
+    {repricedNote && !quote.audience.problem && !paused && <p className="prm-note" role="alert">Our prices have just changed. Nothing was charged. Check what your budget buys now, then pay.</p>}
     <dl className="prm-summary">
       <div><dt>Post</dt><dd>{title}</dd></div>
       <div><dt>Who sees it</dt><dd>{audience}<button type="button" className="ct-text-button" onClick={() => go("who")}>Change<span className="sf-sr"> who sees it</span></button></dd></div>
@@ -254,7 +254,7 @@ function PayStep({ mine, reloadMine, wallet, request, draftKey, minor, audience,
       <div><dt>Runs for</dt><dd>{terms.deliveryDays} days, once approved</dd></div>
     </dl>
     {quote.audience.problem ? <div className="prm-short"><p className="ct-error-text" role="alert">{quote.audience.problem}</p>
-      <div className="mb-actions">{wholeCountry && <button type="button" className="ct-button" onClick={wholeCountry}>Show it to everyone in {countryName}</button>}<button type="button" className="ct-button ct-button-soft" onClick={() => go("budget")}>Change budget</button></div></div>
+      <div className="mb-actions">{wholeCountry && <button type="button" className="ct-button" onClick={wholeCountry}>Show it to everyone in {countryName}</button>}<button type="button" className="ct-button ct-button-soft" onClick={() => go("who")}>Change who sees it</button></div></div>
     : <>
       <p className="prm-note">{NOT_A_PROMISE}</p>
       {paused ? <p className="prm-short" role="status">Promoting is paused right now, so nothing can be paid for. Your choices are kept on this device for a day.</p> : wallet.loading && !wallet.data ? <Loading text="Checking your wallet…" /> : <>

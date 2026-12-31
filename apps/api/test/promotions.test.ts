@@ -246,7 +246,7 @@ test('a measured audience is required when the setting is on', async () => {
   const quote: any = await promo.quote(payer, { postId: crownPost, country: 'GH', budget: '1500' });
   assert.equal(quote.audience.viewers, 2);
   assert.equal(quote.audience.problem, null);
-  assert.equal(quote.guaranteedImpressions > quote.audience.viewerDays, true);
+  assert.ok(quote.guaranteedImpressions > quote.audience.viewers * 7);
   assert.equal('reach' in quote, false);
   const draft: any = await promo.create(payer, { postId: crownPost, country: 'GH', budget: '1500' });
   await promo.cancel(payer, draft.id);
