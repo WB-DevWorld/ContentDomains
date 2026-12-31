@@ -3291,3 +3291,20 @@ Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsors
 - **Bookings already made keep their fee** (agent's reading, told to the owner). The fee is written on the booking when it is made and never worked out again. A test pays and confirms an old booking after the change.
 - **What sellers read** in Bookings › Take bookings comes from the same setting, so it changes by itself. No help, legal or staff page names the rate.
 - **Rollback:** set the number back to 500 in Admin › Bookings.
+
+## M-229 · 31 December 2026 · Pages show what is seen first, first, and the speed targets
+
+**Authority:** the owner in the project chat, 31 December 2026: "learn from this" (15:16 UTC), on the CETECH shop's speed work, and "make this better too" (15:19 UTC), on the home page and Explore.
+
+**Targets, for a slow phone** (Lighthouse's slow 4G, processor four times slower): the main content of a page within 2.5 seconds; adding to the bag, and checkout after the address, in about 1 second and 2 at most. Better where possible.
+
+**What was wrong.** A page's first drawing waited for all 15 to 18 style sheets, and those, 230 KB of scripts, a font and every photo near the screen shared one slow connection.
+
+- **Visitors.** The web server sends a public page with the styles it uses inside it. The main photos come next, then the whole sheets and the scripts, then the other photos. A touch or a key starts the scripts at once, and the scripts never wait longer than 1.5 seconds. It changes only a page that looks exactly as expected; any other goes out as Next.js made it. `MATLAO_FIRST_VIEW=off` turns it off without a release. M-175 had found that putting *all* styles inside the page made it slower; only the used ones are a third of that.
+- **Members.** Their pages ask for their first answers as they open instead of after the scripts. Nothing about a member is read on the web server, as M-175 decided.
+- **The shop.** Matlao makes two small copies of a product photo and keeps them beside the members' photos. An address exists only for photos of products in the shop, on the shops' own sites, so nobody can have another file fetched. Without a copy members get the original, as before.
+- **Not changed.** Checkout still makes its Medusa and Paystack calls one after the other: about 1.5 of the 2.2 seconds of "Pay now" are theirs, and money comes before speed.
+
+**Rejected:** next/image for the shop's photos (the web server would do the work beside making pages, for any address of the allowed sites); reading a member's data on the web server (faster still, but it reverses M-175); loading the scripts before the photo (the photo then comes a second later).
+
+**Rollback:** `MATLAO_FIRST_VIEW=off` for the first part; an empty `MATLAO_MEDIA_CACHE_DIR` for the photos; the rest is a revert. No migration (0180 unused).

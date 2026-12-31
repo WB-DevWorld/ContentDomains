@@ -196,6 +196,10 @@ Access is still checked on every request. Set `MATLAO_MEDIA_CACHE_DIR=` (empty) 
 a signed redirect for every view. Clips and voice notes always use the redirect. A deploy
 recreates the container, which empties the folder.
 
+The same folder holds small copies of the shops' product photos (M-229). The API makes them with ffmpeg,
+one at a time, when somebody first asks for one, and again each week. While that fails, or without the
+folder, members get the shop's own photo as before.
+
 ### Public media on Cloudflare R2 (M-118)
 
 Public photos, clip stills, clips and voice notes can be served from a Cloudflare R2 bucket at a

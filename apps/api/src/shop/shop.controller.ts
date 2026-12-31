@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService } from '../auth/auth.service.js';
 import { ShopService } from './shop.service.js';
@@ -58,6 +58,16 @@ export class ShopController {
 
   @Get('shop/products/:id')
   product(@Param('id') id: string, @Query('currency') currency?: string) { return this.shop.product(id, currency); }
+
+  /** M-229: a small copy of a product photo, or the way to the original. */
+  @Get('shop/pictures/:id/:name')
+  async picture(@Res() response: Response, @Param('id') id: string, @Param('name') name: string) {
+    const found = await this.shop.picture(id, name);
+    if (!found) throw new NotFoundException('This photo is not in the shop.');
+    if ('original' in found) return response.set('Cache-Control', 'public, max-age=300').redirect(302, found.original);
+    response.set({ 'Cache-Control': 'public, max-age=604800, stale-while-revalidate=2592000', 'Content-Type': 'image/webp' });
+    return new Promise<void>((resolve, reject) => response.sendFile(found.file, { cacheControl: false, lastModified: false, dotfiles: 'allow' }, (error) => (error && !response.headersSent ? reject(new NotFoundException()) : resolve())));
+  }
 
   @Get('shop/bag')
   async bag(@Req() request: Request) { return this.shop.bag(await this.auth.requireAccount(request)); }

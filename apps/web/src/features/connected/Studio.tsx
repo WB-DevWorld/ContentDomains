@@ -519,8 +519,8 @@ function StudioContent() {
         return;
       }
       if (draftGeneration && draftRevision >= 1) {
-        try { await api("/api/studio/draft", { method: "DELETE", csrfToken: session!.csrfToken, body: { expectedGeneration: draftGeneration, expectedVersion: draftRevision } }); }
-        catch { /* The post exists. A newer draft in another tab stays in place. */ }
+        // The post exists, so nobody waits for this (M-229). A newer draft in another tab stays in place.
+        void api("/api/studio/draft", { method: "DELETE", csrfToken: session!.csrfToken, body: { expectedGeneration: draftGeneration, expectedVersion: draftRevision } }).catch(() => undefined);
       }
       window.dispatchEvent(new Event("matlao:posted"));
       // M-090: the post page offers to send the new post, with an invite, to friends.

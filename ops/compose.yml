@@ -251,6 +251,8 @@ services:
       NEXT_PUBLIC_MATLAO_MODE: connected
       # The matching rewrite is baked into Dockerfile.web at build time.
       INTERNAL_API_ORIGIN: http://matlao-api:3001
+      # M-229: "off" sends visitors' pages as Next.js makes them (apps/web/README.md).
+      MATLAO_FIRST_VIEW: ${MATLAO_FIRST_VIEW:-}
       # Optional site analytics in the shared Umami (M-125, M-164): this server's website id there.
       # Unset = off. Behind Cloudflare, the visitor's address is read as the API reads it.
       UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}

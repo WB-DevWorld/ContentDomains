@@ -2,7 +2,7 @@
 
 Each lesson comes from something that happened in Matlao. Part of the [retrospective](README.md). Ease-of-use lessons are in the [cross-app record](../quality/CROSS-APP-LEARNING.md) and are not repeated. Numbers from XL-009 up arrived there with [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276) on 24 December.
 
-- [Main lessons](#main-lessons), L-01 to L-62. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
+- [Main lessons](#main-lessons), L-01 to L-63. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
 - [Lessons thread by thread](#lessons-thread-by-thread), one row for each of the project's 59 threads.
 
 Numbers are never reused. New lessons are added at the end of the main list.
@@ -397,6 +397,12 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **When two servers keep a connection open, the one that answers must be the last to close it.**
 - *What happened:* a request ended in an error 500, "read ECONNRESET". The web server keeps idle connections to the API without a limit, and the API closed them after about 6 seconds. When the API was busy at that moment, it closed a connection on which a request already waited. A first repair of 30 seconds only moved the moment. That this was also the cause in the failed test is likely, not proved (M-199). We told the other teams, and AccessLobby found the same between the proxy in front and the web server. We had repaired one of our two doors and never looked at the other: Traefik keeps connections for 90 seconds, Next.js closed them after 6. Of 2,400 forms sent on purpose at that moment, 217 got no answer; with 95 seconds, none was lost (M-199 addendum).
 - *Do this:* walk the whole way from the visitor to the database and compare both sides at every door. For Next.js behind Traefik or Dokploy set `KEEP_ALIVE_TIMEOUT=95000`, and then stop the server while a request is running: without more it waits those 95 seconds and is cut off (ours: `ops/web-connections.mjs`). Let the answering side keep idle connections longer than the asking side does, and close them at once when it is told to stop. Don't repeat failed requests by themselves; something could be done twice.
+
+### L-63
+
+**On a slow phone the order of things counts more than their size.**
+- *What happened:* a page needed 2.8 seconds to show its photo. The photo was small; it shared the connection with 18 style sheets, 230 KB of scripts and a dozen photos below the screen, all asked for at once. Sending the same things one after the other brought it to 1.7 seconds without removing any (M-229). The score of a simulated slow phone hardly moved, and over HTTP/1 on localhost the difference could not be seen.
+- *Do this:* before making files smaller, draw what is asked for when, with real throttling behind HTTP/2. Then decide what must come first, and check that buttons do not answer later than before: our first try made the photo quicker and the buttons almost two seconds slower.
 
 ## Lessons thread by thread
 

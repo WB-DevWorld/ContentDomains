@@ -96,12 +96,15 @@ export function ShopFacts({ catalog, products }: { catalog: Catalog; products: P
   </ul>;
 }
 
+/** The smaller copies of one of a product's photos. */
+export const photoSizes = (product: Product | undefined, src: string | null | undefined) => product?.images?.find(image => image.src === src)?.sizes;
+
 /** A photo, or an honest panel naming the category when the shop has no photo yet. */
-export function ShopPhoto({ src, alt = "", category, size = 400, eager = false, sizes, shown }: { src: string | null; alt?: string; category: string; size?: number; eager?: boolean; /** M-181: smaller copies of the photo, and how wide the page shows it, so a phone loads no more than it needs. */ sizes?: { src: string; width: number }[]; shown?: string }) {
+export function ShopPhoto({ src, alt = "", category, size = 400, eager = false, first = false, sizes, shown }: { src: string | null; alt?: string; category: string; size?: number; eager?: boolean; /** M-229: among the first things seen, so it is fetched before the rest. */ first?: boolean; /** M-181: smaller copies of the photo, and how wide the page shows it, so a phone loads no more than it needs. */ sizes?: { src: string; width: number }[]; shown?: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   // The page may arrive with its photos in it (M-175): one that failed before React was ready sent its error unheard.
   const failedEarly = useCallback((photo: HTMLImageElement | null) => { if (photo?.complete && photo.currentSrc && !photo.naturalWidth) setFailed(src); }, [src]);
-  if (src && failed !== src) return <img ref={failedEarly} srcSet={sizes?.map(one => `${one.src} ${one.width}w`).join(", ") || undefined} sizes={sizes?.length ? shown ?? size + "px" : undefined} src={src} alt={alt} width={size} height={size} loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setFailed(src)} />;
+  if (src && failed !== src) return <img ref={failedEarly} srcSet={sizes?.map(one => `${one.src} ${one.width}w`).join(", ") || undefined} sizes={sizes?.length ? shown ?? size + "px" : undefined} src={src} alt={alt} width={size} height={size} loading={eager || first ? "eager" : "lazy"} fetchPriority={first ? "high" : undefined} decoding="async" onError={() => setFailed(src)} />;
   return <span className="shp-nophoto" role={alt ? "img" : undefined} aria-label={alt ? alt + ", no photo yet" : undefined}>{categoryName(category) && <span aria-hidden="true">{category}</span>}<small aria-hidden="true">No photo yet</small></span>;
 }
 
@@ -112,7 +115,7 @@ export function WasPrice({ product, chosen = null }: { product: Product; chosen?
 }
 
 /** One product on a shelf. The whole card leads to its page; the button adds it without leaving. */
-export function ShopCard({ product, inBag, busy, onAdd, impression, eager = false, now, saves, askBack = true }: { product: Product; inBag: number; busy: boolean; onAdd: (product: Product) => void; impression?: (element: Element | null) => void; eager?: boolean; now: number; saves?: ShopSaves; /** False where the page has its own "Back in stock" choice. */ askBack?: boolean }) {
+export function ShopCard({ product, inBag, busy, onAdd, impression, eager = false, first = false, now, saves, askBack = true }: { product: Product; inBag: number; busy: boolean; onAdd: (product: Product) => void; impression?: (element: Element | null) => void; eager?: boolean; first?: boolean; now: number; saves?: ShopSaves; /** False where the page has its own "Back in stock" choice. */ askBack?: boolean }) {
   const seller = sellerName(product);
   const redirect = product.store?.mode === "redirect";
   const choices = product.variable ? choicesLine(product.variationAttributes) : "";
@@ -125,7 +128,7 @@ export function ShopCard({ product, inBag, busy, onAdd, impression, eager = fals
   return <article id={"item-" + product.id} ref={impression} className="shp-card">
     {/* The picture repeats the title link below, so it is skipped by keyboards and screen readers (M-136). */}
     <Link href={productPath(product.id)} className="shp-card-photo" tabIndex={-1} aria-hidden="true">
-      <ShopPhoto src={product.image} sizes={product.images?.find(image => image.src === product.image)?.sizes} shown="(max-width: 760px) 50vw, 300px" category={product.category} eager={eager} />
+      <ShopPhoto src={product.image} sizes={photoSizes(product, product.image)} shown="(max-width: 760px) 50vw, 300px" category={product.category} eager={eager} first={first} />
       {product.stock <= 0 ? <em>Sold out</em> : !badge && isNew(product.createdAt, now) && <em>New</em>}
     </Link>
     <div className="shp-card-text">
@@ -185,6 +188,12 @@ export function catalogItem(products: Product[], id: string): { product: Product
   return null;
 }
 
+/** The photo of a line in the bag. */
+export function LinePhoto({ item }: { item: ReturnType<typeof catalogItem> }) {
+  const src = item?.variation?.image ?? item?.product.image ?? null;
+  return <ShopPhoto src={src} sizes={photoSizes(item?.product, src)} category={item?.product.category ?? "Shop"} size={72} />;
+}
+
 /** The number between − and +, said aloud when it changes (M-213). */
 export function BagCount({ title, count }: { title: string; count: number }) {
   return <span aria-live="polite" aria-atomic="true">{count}<span className="ms-sr"> of {title}</span></span>;
@@ -203,7 +212,7 @@ export function GuestBag({ lines, products, closed, loading }: { lines: GuestLin
       const title = item?.product.title ?? "No longer offered";
       const options = item?.variation ? Object.entries(item.variation.attributes).map(([name, value]) => `${name}: ${value}`).join(" · ") : "";
       return <li key={line.id}>
-        <span className="shp-line"><ShopPhoto src={item?.variation?.image ?? item?.product.image ?? null} category={item?.product.category ?? "Shop"} size={72} />
+        <span className="shp-line"><LinePhoto item={item} />
           <span><strong>{item ? <Link href={productPath(line.id)} className="ms-card-link">{title}</Link> : title}</strong>{options && <small className="ms-line-options">{options}</small>}{item && <small>{money(priceAt(item.variation ?? item.product, line.quantity))} each{item.product.seller ? ` · Sold by ${item.product.seller.name}` : ""}</small>}
             {item && stock < line.quantity && <small className="shp-line-issue">{item.product.askFirst ? <Link href={productPath(line.id)}>Ask the shop about this first</Link> : stock > 0 ? `Only ${stock} left` : "Sold out"}</small>}
             <button type="button" className="ms-linkish" aria-label={`Remove ${title}${options ? ", " + options : ""}`} onClick={() => setGuestQuantity(line.id, 0)}>Remove</button></span></span>

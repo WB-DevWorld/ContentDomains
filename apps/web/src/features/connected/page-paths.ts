@@ -30,6 +30,8 @@ export const profileBookingPath = (accountId: string) => "/api/bookings/sellers/
 export const findServicePath = (typed: string) => "/api/offerings/find?q=" + enc(typed);
 export const PUBLIC_COLLECTIONS_PATH = "/api/collections/public";
 export const SHOP_PATH = "/api/shop";
+/** The bag asks for sold-out products too: one that is in it still has a name and a photo. */
+export const SHOP_BAG_PATH = "/api/shop?stock=any";
 export const shopProductPath = (productId: string) => "/api/shop/products/" + enc(productId);
 
 /** What Explore's address asks for. A link may write the style in any case; an unknown one stays as written and finds nothing. */
