@@ -81,3 +81,10 @@ export function summaryOf(offering: Offering, bookable: boolean): OfferingSummar
   const { id, accountId, kind, name, owner, price, durationMinutes, homeVisits, reviews } = offering;
   return { id, accountId, kind, name, owner, price, durationMinutes, homeVisits, reviews, bookable, photo: offering.media.find(item => item.kind === "image" && item.url) };
 }
+
+/** What a profile offers, named by what is really there: "Services and prices". Without a single price it promises none. */
+export function offersLabel(offerings: Pick<Offering, "kind" | "price">[]): string {
+  const names = [offerings.some(item => item.kind === "product") && "products", offerings.some(item => item.kind === "service") && "services", offerings.some(item => item.price) && "prices"].filter(Boolean);
+  const words = (names.length > 1 ? names.slice(0, -1).join(", ") + " and " : "") + names[names.length - 1];
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

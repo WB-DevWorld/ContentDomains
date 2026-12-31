@@ -11,18 +11,19 @@ import { GuestCreate } from "./guest-prompt";
 import { lazyPart } from "./lazy-part";
 import { Receipt } from "./Receipt";
 import { useResource } from "./resource";
-import { postAttachmentsPath } from "./page-paths";
+import { postAttachmentsPath, profileBookingPath } from "./page-paths";
 import { useSession } from "./session";
+import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 import { OfferingReviews } from "./Reviews";
 import "./v10-studio.css";
 import "./v10-account.css";
 import { useFocusReturn } from "./focus-return";
-import { BookButton, BookingOptions, KnownBookingOptions, bookingNote, useBookingFees, useMakerLinkKey, type BookingPage } from "./bookings-shared";
-import { formatPrice, offeringDuration } from "./offer-price";
+import { BookButton, BookingOptions, KnownBookingOptions, useBookingFees, useMakerLinkKey, type BookingPage } from "./bookings-shared";
+import { bookingNote, formatPrice, offeringDuration } from "./offer-price";
 import { OfferCover, offerRating } from "./OfferCover";
 import { OfferLine } from "./OfferLine";
-import { calm, callName, firstWords, initialsOf, offerPlaces, summaryOf } from "./offer-words";
+import { calm, callName, firstWords, initialsOf, offerPlaces, offersLabel, summaryOf } from "./offer-words";
 import { PostFrame } from "./PostMedia";
 import { bookPath, nextFreeTime } from "./maker-link";
 import { FreeTimes, OtherClock } from "./maker-page";
@@ -52,7 +53,7 @@ function areaKey(place: Place) { return place.id || place.name; }
  * somebody else's service they recommend), then a line for every provider who added a similar service
  * (v10 look/Services.tsx, redrawn in M-220).
  */
-export function PostOfferings({ post, linkKey, onCount, onChanged }: { post: Post; linkKey?: string; onCount?: (count: number) => void; /** The post itself says what it shows, so it is read again too. */ onChanged?: () => void }) {
+export function PostOfferings({ post, linkKey, shown, onCount, onChanged }: { post: Post; linkKey?: string; /** Its tab is open. */ shown: boolean; onCount?: (count: number) => void; /** The post itself says what it shows, so it is read again too. */ onChanged?: () => void }) {
   const { session, status } = useSession();
   const here = postPath(post.id, linkKey) + "#services";
   const selectId = useId();
@@ -68,6 +69,12 @@ export function PostOfferings({ post, linkKey, onCount, onChanged }: { post: Pos
   useEffect(() => { if (attachments.data) onCount?.(attachments.data.items.length); }, [attachments.data, onCount]);
   // The author's choice first, whoever's service it is.
   const chosen = items.find(item => item.kind !== "third_party_service");
+  // The free times are one read for the author's choice alone, made once somebody looks at the services (M-111).
+  // Afterwards it stays, so that going back to the comments does not take the times away.
+  const [looked, setLooked] = useState(shown);
+  if (shown && !looked) setLooked(true);
+  const booking = useResource<BookingPage>(looked && chosen?.offering.kind === "service" && chosen.offering.accountId !== session?.account.id ? profileBookingPath(chosen.offering.accountId) : null, viewerScope(session));
+  const free = chosen && booking.data?.times[chosen.offering.id]?.[0];
   const others = items.filter(item => item.kind === "third_party_service");
   const areas = new Map<string, Place>();
   for (const item of items) for (const place of [item.offering.place, ...item.offering.serviceAreas]) if (place) areas.set(areaKey(place), place);
@@ -93,7 +100,8 @@ export function PostOfferings({ post, linkKey, onCount, onChanged }: { post: Pos
       </div>}
       {chosen && <div id="original-service">
         {outside && <p className="ct-field-note">Outside your selected area · {desired!.name}</p>}
-        <OfferStory offering={chosen.offering} attachment={chosen} author={post.author} onTakenOff={takenOff} postId={post.id} returnTo={here} linkKey={linkKey} />
+        <OfferStory offering={chosen.offering} attachment={chosen} author={post.author} onTakenOff={takenOff} postId={post.id} returnTo={here} linkKey={linkKey} booking={booking.data} />
+        {free && <OtherClock timeZone={booking.data!.timeZone} sample={free} />}
       </div>}
       {matches.length > 0 ? <div className="ld-alternative-offers">
         <h3>{desired ? "Similar services in " + desired.name : "Similar services"}</h3>
@@ -130,7 +138,7 @@ export function OfferStory(props: StoryProps) {
 type StoryProps = {
   offering: Offering; postId?: string; returnTo?: string; linkKey?: string; hideOwner?: boolean;
   /** How it is in the post, and whose post that is. */ attachment?: Attachment; author?: Post["author"];
-  /** On the maker's own page and in the sheet: their free times (M-202). */ booking?: BookingPage | null;
+  /** Their free times (M-202), where the page has read them. */ booking?: BookingPage | null;
   /** Their link's key, when the client came by it. */ makerKey?: string | null;
   /** The post already said it takes bookings. */ bookable?: boolean; inSheet?: boolean;
   /** Back from signing in to ask: the message is open. */ asking?: boolean;
@@ -271,7 +279,7 @@ export function ProfileOfferings({ accountId, name, own, list, booking, makerKey
   const items = (list.data?.items ?? []).filter(item => item.status === "active");
   if (!own && list.data && !items.length) return null;
   return <section className="ld-services ct-profile-offerings" id="products" aria-labelledby="profile-offerings-heading">
-    <div className="ct-section-heading"><h2 id="profile-offerings-heading">{own ? "Your products and services" : "Products and services"}</h2>{own && <Link className="ct-text-link" href="/listings/">Manage</Link>}</div>
+    <div className="ct-section-heading"><h2 id="profile-offerings-heading">{own ? "Your products and services" : items.length ? offersLabel(items) : "Products and services"}</h2>{own && <Link className="ct-text-link" href="/listings/">Manage</Link>}</div>
     {list.loading && !list.data ? <Loading text="Opening products and services…" /> : list.error ? <Problem message={list.error} retry={list.reload} />
       : !items.length ? <p className="ct-muted">Add a product or service, then attach it to a post. <Link className="ct-text-link" href="/listings/">Add one</Link></p>
       : <KnownBookingOptions services={booking?.services ?? {}}><ul className="ld-offerlist ct-profile-offerlist">{items.map(item => <li key={item.id}><OfferStory offering={item} hideOwner returnTo={here} booking={booking} makerKey={makerKey} /></li>)}</ul></KnownBookingOptions>}

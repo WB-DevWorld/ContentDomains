@@ -5,7 +5,7 @@ import type { Offering } from "./contracts";
 import { useResource } from "./resource";
 import { useSession } from "./session";
 import { bookPath, rememberedLinkKey } from "./maker-link";
-import { formatPrice, offeringDuration } from "./offer-price";
+import { formatPrice, lowestFee, offeringDuration } from "./offer-price";
 import "./bookings.css";
 
 // Bookings (M-133). Service cards show "Book" only when the seller takes bookings for that
@@ -56,13 +56,6 @@ export function bookingMoney(currency: string, minor: number) {
 /** The fees of one service, or undefined when it takes no bookings. */
 export function useBookingFees(offeringId: string): BookingFees | undefined { return useContext(BookingOptionsContext)[offeringId]; }
 
-/** The lowest booking fee a client can pay, and whether another way of being served costs more. */
-export function lowestFee(fees: BookingFees) {
-  const salonFirst = fees.salonFeeMinor !== null && (fees.homeFeeMinor === null || fees.salonFeeMinor <= fees.homeFeeMinor);
-  const minor = salonFirst ? fees.salonFeeMinor! : fees.homeFeeMinor!;
-  return { minor, bps: salonFirst ? fees.salonFeeBps : fees.homeFeeBps, varies: fees.salonFeeMinor !== null && fees.homeFeeMinor !== null && fees.salonFeeMinor !== fees.homeFeeMinor };
-}
-
 /**
  * "Book" on a service. With the lowest booking fee on the button in lists; `plain` where BookingNote
  * says it in a sentence beside it (M-220). Nothing when the service takes no bookings.
@@ -73,14 +66,7 @@ export function BookButton({ offering, linkKey: onPage, plain = false, known = f
   const fees = useBookingFees(offering.id);
   if ((!fees && !(known && plain)) || session?.account.id === offering.accountId) return null;
   const lowest = fees && lowestFee(fees);
-  return <Link className="ac-button bk-book" href={bookPath(offering, { linkKey })}>{plain || !fees || !lowest ? "Book" : <>Book · fee {bookingMoney(fees.currency, lowest.minor)}{lowest.bps ? ` (${bookingPercent(lowest.bps)})` : ""}</>}</Link>;
-}
-
-/** What booking costs now, in a sentence, before anybody presses Book. */
-export function bookingNote(fees: BookingFees, price: { minor: number; currency: string } | null | undefined) {
-  const { minor, varies } = lowestFee(fees);
-  if (price && minor >= price.minor) return "You pay the full price when you book.";
-  return `${varies ? "From " : ""}${formatPrice({ minor, currency: fees.currency })} to book, the rest at your appointment.`;
+  return <Link className="ac-button bk-book" href={bookPath(offering, { linkKey })}>{plain || !fees || !lowest ? "Book" : <>Book · fee {lowest.varies && "from "}{formatPrice({ minor: lowest.minor, currency: fees.currency })}{lowest.bps ? ` (${bookingPercent(lowest.bps)})` : ""}</>}</Link>;
 }
 
 /** 1250 → "12.5" for an input; null → "". */

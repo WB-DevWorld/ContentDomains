@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import type { OfferingSummary } from "../src/features/connected/contracts.ts";
-import { addedBy, attribution, calm, callName, firstWords, initialsOf, similarServices } from "../src/features/connected/offer-words.ts";
+import { bookingNote } from "../src/features/connected/offer-price.ts";
+import { addedBy, attribution, calm, callName, firstWords, initialsOf, offersLabel, similarServices } from "../src/features/connected/offer-words.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/features/connected/" + path, import.meta.url), "utf8");
 const owner = { id: "1", displayName: "Esi Mensah" };
@@ -59,4 +60,36 @@ test("a provider's own service on somebody else's post never says who made the l
   assert.equal(similarServices({ count: 1, name: "Kojo Barber" }), "Similar services from Kojo Barber");
   assert.equal(similarServices({ count: 2, name: "Kojo Barber" }), "Similar services from Kojo Barber and 1 other");
   assert.equal(similarServices({ count: 4, name: "Kojo Barber" }), "Similar services from Kojo Barber and 3 others");
+});
+
+test("the booking fee says From only when a service has more than one fee, everywhere before booking", () => {
+  const fees = { salonFeeBps: 1000, homeFeeBps: 2000, salonFeeMinor: 1500, homeFeeMinor: 3000, currency: "GHS" };
+  const cost = { minor: 15000, currency: "GHS" };
+  assert.equal(bookingNote(fees, cost), "From GH₵15 to book, the rest at your appointment.");
+  assert.equal(bookingNote({ ...fees, salonFeeMinor: 3000, homeFeeMinor: 1500 }, cost), "From GH₵15 to book, the rest at your appointment.");
+  for (const one of [{ ...fees, homeFeeMinor: null }, { ...fees, homeFeeMinor: 1500 }]) assert.equal(bookingNote(one, cost), "GH₵15 to book, the rest at your appointment.");
+  assert.equal(bookingNote({ ...fees, salonFeeMinor: null }, cost), "GH₵30 to book, the rest at your appointment.");
+  assert.equal(bookingNote({ ...fees, homeFeeMinor: null }, { minor: 1500, currency: "GHS" }), "You pay the full price when you book.");
+  // The profile card, the sheet and the post share one story; Explore has it on the button, the booking page before the choice.
+  assert.match(read("Offerings.tsx"), /bookingNote\(fees, offering\.price\)/);
+  assert.match(read("bookings-shared.tsx"), /lowest\.varies && "from "/);
+  assert.equal((read("Book.tsx").match(/bookingNote\(/g) ?? []).length, 2);
+});
+
+test("the button on a profile names what is really there, and the heading it leads to says the same", () => {
+  const product = { kind: "product" as const, price }, offered = { kind: "service" as const, price };
+  assert.equal(offersLabel([offered]), "Services and prices");
+  assert.equal(offersLabel([product, product]), "Products and prices");
+  assert.equal(offersLabel([offered, product]), "Products, services and prices");
+  assert.equal(offersLabel([{ kind: "service" }]), "Services", "no price is promised where none is given");
+  assert.match(read("maker-page.tsx"), /href="#products">\{offersLabel\(offered\)\}/);
+  assert.match(read("Offerings.tsx"), /offersLabel\(items\)/);
+});
+
+test("the next three free times stand on the card, from one read made only when the services are looked at", () => {
+  assert.match(read("maker-page.tsx"), /times\.slice\(0, 3\)/);
+  const offerings = read("Offerings.tsx");
+  assert.equal((offerings.match(/profileBookingPath\(/g) ?? []).length, 1);
+  assert.match(offerings, /useResource<BookingPage>\(looked && chosen/);
+  assert.match(read("Post.tsx"), /shown=\{tab === "services"\}/);
 });

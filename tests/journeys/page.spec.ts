@@ -24,8 +24,10 @@ test('a maker copies the link to their page, and a client books a free time from
   await expect(main.getByText(/^Next free time/).first()).toBeVisible();
   await expectPhoto(main.getByRole('img', { name: 'Knotless braids from the back' }).first());
   await expect(main.getByText('GH₵400', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'See prices and book' }).click();
+  await page.getByRole('link', { name: 'Services and prices' }).click();
+  await expect(main.getByRole('heading', { name: 'Services and prices' })).toBeInViewport();
   const times = main.getByRole('group', { name: 'Next free times for ' + maker.service });
+  await expect(times.getByRole('link')).toHaveCount(3);
   const booking = await times.getByRole('link').first().getAttribute('href');
 
   // Signed in, the chosen time is already filled in, and the booking counts as the maker's own client.

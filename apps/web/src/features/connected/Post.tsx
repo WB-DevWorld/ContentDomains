@@ -97,7 +97,7 @@ function PostPanel({ post, linkKey, onChanged }: { post: Post; linkKey?: string;
     </div>
     <div className="ld-pane" id="ld-pane-comments" role="tabpanel" tabIndex={0} aria-labelledby="ld-tab-comments" hidden={tab !== "comments"}><Discussion postId={post.id} linkKey={linkKey} authorId={post.author.id} /></div>
     <div className="ld-pane" id="ld-pane-services" role="tabpanel" tabIndex={0} aria-labelledby="ld-tab-services" hidden={tab !== "services"}>
-      <PostOfferings post={post} linkKey={linkKey} onCount={setServiceCount} onChanged={onChanged} />
+      <PostOfferings post={post} linkKey={linkKey} shown={tab === "services"} onCount={setServiceCount} onChanged={onChanged} />
     </div>
   </section>;
 }

@@ -352,7 +352,7 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
           <p>{profile.account.location}</p>
           {own && <Link href="/account/">Account settings</Link>}
         </div>
-        {!own && maker && <MakerSummary reviews={reviews.data?.summary ?? null} booking={booking.data} />}
+        {!own && maker && <MakerSummary reviews={reviews.data?.summary ?? null} booking={booking.data} offered={offered} />}
         {own && (maker ? <ShareYourPage profile={profile} booking={booking.data} hasService={offered.some(item => item.kind === "service")} /> : <InviteNudge place="profile" />)}
       </div>
     </header>
