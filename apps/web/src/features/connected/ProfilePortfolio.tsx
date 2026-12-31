@@ -425,12 +425,23 @@ function ProfileMenu({ id, name, onChoose }: { id: string; name: string; onChoos
   const { session, status } = useSession();
   const menuId = useId();
   const [menu, setMenu] = useState(false);
+  const around = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // As the phone's More: a press beside it closes it and leaves the focus where the press puts it; Escape goes back to the button.
+  useEffect(() => {
+    if (!menu) return;
+    const away = (event: PointerEvent) => { if (!around.current?.contains(event.target as Node)) setMenu(false); };
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape") { setMenu(false); button.current?.focus(); } };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
+  }, [menu]);
   const staff = session?.capabilities.editorialReview === true;
   if (!session) return status === "loading" ? null : <ReportMember kind="profile" id={id} label="•••" title={"Report " + name + "’s profile"} />;
   function choose(value: ProfileChoice) { onChoose(value); setMenu(false); }
-  return <div className="ct-profile-menu">
-    <button type="button" className="ct-more-button" aria-label={"More for " + name} aria-expanded={menu} aria-controls={menuId} onClick={() => { setMenu(value => !value); onChoose(null); }}>•••</button>
-    {menu && <div id={menuId} className="ct-profile-menu-list" role="group" aria-label={"Actions for " + name} onKeyDown={event => { if (event.key === "Escape") setMenu(false); }}>
+  return <div ref={around} className="ct-profile-menu" onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenu(false); }}>
+    <button ref={button} type="button" className="ct-more-button" aria-label={"More for " + name} aria-expanded={menu} aria-controls={menuId} onClick={() => { setMenu(value => !value); onChoose(null); }}>•••</button>
+    {menu && <div id={menuId} className="ct-profile-menu-list" role="group" aria-label={"Actions for " + name}>
       <button type="button" onClick={() => choose("report")}>Report this profile</button>
       <button type="button" onClick={() => choose("block")}>Block {name}</button>
       {staff && <button type="button" onClick={() => choose("moderate")}>Moderate</button>}

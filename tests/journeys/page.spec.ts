@@ -69,3 +69,23 @@ test('a long description stays short until it is opened, and the keyboard keeps 
     await expect(more).toBeInViewport();
   }
 });
+
+// Found in staff testing: the menu stayed open.
+test('the profile menu closes on a press beside it, on Escape and when the keyboard moves on', async ({ open, maker }) => {
+  const page = await open(unique('Abena Client'), '/profile/?id=' + maker.accountId);
+  const button = page.getByRole('button', { name: 'More for ' + maker.name });
+  const menu = page.getByRole('group', { name: 'Actions for ' + maker.name });
+  await button.click();
+  await expect(menu).toBeVisible();
+  await page.getByRole('heading', { name: maker.name, level: 1 }).click();
+  await expect(menu).toBeHidden();
+  await button.click();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(button).toBeFocused();
+  await button.press('Enter');
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Shift+Tab');
+  await expect(menu).toBeHidden();
+  await expect(button).not.toBeFocused();
+});

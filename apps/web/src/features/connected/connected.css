@@ -609,7 +609,7 @@ input[data-number-box] { scroll-margin-block: 160px 100px; }
 
 /* Screen-size polish (13 Dec 2026). WCAG 2.2 2.5.8: standalone links and text buttons get a
    24px-tall target; inline links in sentences keep their line. Text never goes below --text-xs. */
-:is(.sf-collection, .sf-hashtag, .ct-ex-collection, .ct-ex-place, .ct-portfolio-back, .ct-saved-explore, .md-text-link, .md-breadcrumb a, .ct-portfolio-place a, .ct-account-more .ct-text-link, li > .ct-text-link:only-child, .ct-notice-list .ct-text-link, .ct-receipt p > .ct-text-link:only-child, .ct-text-button) {
+:is(.sf-collection, .sf-hashtag, .ct-ex-collection, .ct-ex-place, .ct-saved-explore, .md-text-link, .md-breadcrumb a, .ct-portfolio-place a, .ct-account-more .ct-text-link, li > .ct-text-link:only-child, .ct-notice-list .ct-text-link, .ct-receipt p > .ct-text-link:only-child, .ct-text-button) {
   min-height: 24px; display: inline-flex; align-items: center;
 }
 details > summary { min-height: 24px; }
@@ -800,8 +800,9 @@ body:has(.mn-install) .ms-toast { scroll-margin-bottom: 128px; }
 /* Explore on phones: Rankings is in the bottom bar, so the link row keeps to what fits. */
 @container ct-explore (max-width: 610px) { .ct-ex-header nav .ct-ex-rankings { display: none; } }
 /* Featured members stay on one row on phones and scroll sideways. */
-/* "‹ Back to feed": inline-flex drops the space, so the gap supplies it. */
-.ct-portfolio-back { gap: 5px; }
+/* "‹ Back to feed": arrow and words are one line of text, so one underline runs under both. As flex items each would get its own. */
+a:is(.ld-page .ld-back, .ct-portfolio-back, .prm-back) { display: inline-block; min-height: var(--target-min); align-content: center; }
+a:is(.ld-page .ld-back, .ct-portfolio-back, .prm-back):is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ••• menus (staging audit, 13 Dec): profile actions and staff moderation on comments open in place. */
 .ct-more-button { min-width: 40px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--muted, #626669); font: 700 1rem/1 var(--sans); letter-spacing: 0.08em; cursor: pointer; }
