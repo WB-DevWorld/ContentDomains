@@ -3298,7 +3298,7 @@ Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsors
 
 **Replaces** one rule of M-159: "If a document disagrees with the code, correct the document". It still holds for pages that describe the code. It no longer holds for what the owner asked for.
 
-- **One page of requests**, [what was asked for](../knowledge/REQUIREMENTS.md): 23 lines with their decision, code and state. Three are not met as asked: search engines are still kept out (R-103), Matlao's shop asks for sign-in before buying (R-038), and paying from abroad is open (R-118). None is changed here.
+- **One page of requests**, [what was asked for](../knowledge/REQUIREMENTS.md): 23 lines with their decision, code and state. Four are not met as asked: search engines are still kept out (R-103), Matlao's shop asks for sign-in before buying (R-038), how members abroad pay is not settled (R-118), and four limits can't be changed by staff (R-119). None is changed here.
 - **A check on every pull request** refuses a decision from M-230 on that this page doesn't name. It can't tell whether a line is true; the reviewer does.
 - **Every third day** the lessons task compares the page with what changed and reports only differences. No new scheduled task was added.
 - **The private part** (companies, money, other teams' systems, open weaknesses) stays outside this public repository. AGENTS.md says where it starts.

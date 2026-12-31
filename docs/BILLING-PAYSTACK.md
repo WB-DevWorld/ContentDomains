@@ -44,11 +44,11 @@ Admin › Plans › Payments shows the following. It never shows the keys themse
 ## Connect Paystack (owner or operator)
 
 1. **Keys.** In the Paystack dashboard, go to Settings › API Keys & Webhooks and copy the test secret key (and optionally the public key). Put them in the server env file, never in the repository: `MATLAO_BILLING_PROVIDER=paystack`, `PAYSTACK_SECRET_KEY=sk_test_…`, `MATLAO_BILLING_MODE=test`.
-2. **Webhook URL.** On the same page, set the **Test Webhook URL** to `https://<matlao host>/api/billing/paystack/webhook`, for example the staging host. An account can have several webhook addresses, separately for test and live ([Paystack's guide](https://paystack.com/docs/payments/webhooks/), read 31 December 2026; until then this page said one for each mode). Add Matlao's address beside the others and never replace one: other shops may use the same account. The secret key is shared too, so ask before renewing it.
+2. **Webhook URL.** On the same page, under test mode, add `https://<matlao host>/api/billing/paystack/webhook`, for example the staging host, and leave every address that is already there. An account can have several webhook addresses, separately for test and live ([Paystack's guide](https://paystack.com/docs/payments/webhooks/), read 31 December 2026; until then this page said one for each mode). Never replace an address: other shops may use the same account. The secret key is shared too, so ask before renewing it.
 3. **Callback URL.** Nothing to set. Each transaction sends its own `callback_url` (`<APP_ORIGIN>/api/billing/paystack/callback`), which overrides the dashboard value.
 4. **Access gates.** If staging is behind Cloudflare Access, bypass the exact path `/api/billing/paystack/webhook` only. The callback is a normal member page visit.
 5. **Switch on.** Restart the API and worker. Admin › Plans should show *Plan payments by: Paystack* and *Paystack: Ready*. Then turn on **Let members buy plans**.
-6. **Live.** The owner puts `sk_live_…` in the production env file with `MATLAO_BILLING_MODE=live`, sets the **Live Webhook URL** to `https://matlao.com/api/billing/paystack/webhook`, and restarts. A live key is refused in test mode, and a test key is refused in live mode.
+6. **Live.** The owner puts `sk_live_…` in the production env file with `MATLAO_BILLING_MODE=live`, adds `https://matlao.com/api/billing/paystack/webhook` to the live webhook addresses without touching the others, and restarts. A live key is refused in test mode, and a test key is refused in live mode.
 
 ## Test mode end to end (staging)
 

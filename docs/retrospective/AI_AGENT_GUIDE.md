@@ -14,7 +14,9 @@ How to be useful in this repository quickly, and the traps earlier agents fell i
 
 ## Which notes to believe
 
-From strongest to weakest: the running system today, the code on `main`, a merged pull request, a dated test record, the decision log for what was *intended*, the status page, an audit, a chat. When two disagree, check the stronger one and correct the weaker.
+For what Matlao **does**, from strongest to weakest: the running system today, the code on `main`, a merged pull request, a dated test record, the status page, an audit, a chat. When two disagree, check the stronger one and correct the weaker.
+
+For what Matlao **should do**, the owner's decisions win, and code never corrects them (M-230). A difference is written down and asked about: [which source wins](../../PROJECT_KNOWLEDGE_INDEX.md#which-source-wins).
 
 ## Words to use
 
