@@ -270,6 +270,11 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-267 | Services | Consistency | The same money was written two ways on one card (GH₵150 and GHS 15), the number of reviews was hidden behind the word Reviews, and names typed in capitals were shown as shouting. | S3 | Fixed in source 30 Dec (M-220) for posts, profiles and services found in Explore. |
 | EA-268 | Services | Performance | Photos of a product or service had no small version in the answers, so a 72 px picture loaded the full file. | S3 | Fixed in source 30 Dec (M-220). |
 | EA-269 | Post page, feed | Journey | From Plus a provider may show their service on somebody else's post, but no page let them add it, nor let the author on Pro switch it off; the author was not told and the feed did not mention other providers. A service opened inside the Services tab also took on the card's border, and its main button touched the edges. | S2 | Fixed in source 31 Dec (M-220, fourth part). |
+| EA-297 | Shop orders | Trust | An order that was not paid could not be cancelled: the member had to wait a day, and a card order then closed without giving the items back or saying so. | S2 | Fixed in source 31 Dec (M-224). WooCommerce orders are left as they were. |
+| EA-298 | Notifications, email | Clarity | Every paid order gave the same notice, "Payment received", without an order number or a time, and it opened the list of orders. No email confirmed a payment. | S2 | Fixed in source 31 Dec (M-224). |
+| EA-299 | Shop bar | Findability | Compare and "Ask the shop" could be reached only from some pages, and pressing "In Compare" removed the product. | S3 | Fixed in source 31 Dec (M-224). |
+| EA-300 | Checkout, MoMo payment | Clarity | The two ways to pay sounded alike, and the page for sending MoMo showed everything at once. | S2 | Fixed in source 31 Dec (M-224). To be tried with people who have not seen it. |
+| EA-301 | Shop | Wording | "VIP Station station"; no word that a member had chosen the last pieces; no word when the delivery time starts; "a whole number, up to 100000". | S3 | Fixed in source 31 Dec (M-224). |
 
 ## Design decisions recorded here
 

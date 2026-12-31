@@ -12,7 +12,7 @@ import { viewerScope } from "./social-scope";
 import { useStillHere, useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
 import { money, productPrice, sellerName, storeHref, useMarket, type Bag, type Catalog, type Product, type ShopLink } from "./shop-catalog";
-import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, type Choice } from "./shop-helpers";
+import { addable, choiceReason, chosenVariation, initialChoice, optionState, productPath, sendProductView, stockWords, type Choice } from "./shop-helpers";
 import ProductReviews from "./ProductReviews";
 import { CompareProduct, isCompareMessage } from "./ShopCompare";
 import LengthGuide from "./LengthGuide";
@@ -213,7 +213,7 @@ function ProductFor() {
             : <>
               {reason
                 ? <p className={"ms-stock ms-stock-choose" + (/out of stock/.test(reason) ? " ms-stock-out" : "")} role="status">{reason}</p>
-                : <p className="ms-stock" role="status">{itemStock < 10 ? `${itemStock} left` : "In stock"}{inBag ? ` · ${inBag} in your bag` : ""}</p>}
+                : <p className="ms-stock" role="status">{stockWords(itemStock, inBag, amount)}</p>}
               <div className="ms-buy-row" ref={buyRow}>
                 <div className="ms-stepper" role="group" aria-label="Quantity">
                   <button type="button" disabled={busy || amount <= 1} aria-label="One fewer" onClick={() => setQuantity(amount - 1)}>−</button>

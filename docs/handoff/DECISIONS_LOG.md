@@ -3124,3 +3124,24 @@ The agent chose, and the owner may change:
 - **From the independent review:** a provider whose profile is hidden, or whose service is reported and held, cannot add it, so no author hears of something nobody can see. A recommendation that the provider's setting hides no longer stops them adding the service themselves; it then counts as theirs, and one placement for each provider remains, so a service they had added before the author recommended it follows the setting until they add it again. Switching the setting on tells them of recommendations that went public while it was off. What was done is said where it stays, and the keyboard goes there.
 - **From the review of release 14:** a new write limit, `attachment`, covers putting somebody else's service in a post one already has, and one's own service on somebody else's, because each tells a person (a service sent with a new post counts as a post): 10 an hour and 20 a day, and 5 a day for an account's first day (agent's numbers, changed under Admin › Limits). Promote offers "Count enquiries about" only for services that the post shows, and a running campaign is charged for an enquiry only while the post still shows that service. The read of service areas no longer goes through every place.
 - **Open for the owner:** authors below Pro cannot keep other providers off a post, only report or block them.
+
+### M-224 · 31 December 2026 · Orders and the shop after the staff test
+
+**Authority:** the owner approved the plan of the staff testing review on 31 December 2026, 09:34 UTC, with its recommendations: one email when the payment of an order is confirmed, sold-out products last with a label, and neutral shop wording until the stock is mainly hair. The plan names the issues; how each is solved below is the agent's choice and open to change.
+
+**First part: orders (issues 5 and 7, and G3).**
+
+- **Cancel an order that is not paid.** The provider is asked first, and the order closes only when it plainly says that nothing was paid. Already paid: the order goes on and says so. A payment in doubt, or no answer: nothing changes. Closing and giving the items back is one step in the database, so two presses, or a press and the worker, give them back once. A quantity the member chose again meanwhile stays.
+- **Money that comes after cancelling** is found as before (M-143): the order keeps its payment page's address, is asked about for 14 days, and goes to staff.
+- **After a day without a payment** a card order gives its items back too, as a MoMo order always did, and the member is told. When a payment is in doubt they are not given back. When the shop's answer says nothing about the payment, it is asked for a second day before the order closes.
+- **MoMo** can be cancelled until proof is sent. The button shows only when the connected Medusa says `can_cancel`, so it stays hidden until that shop has the feature. The sentence "Don't send any money" stays until then.
+- **`insufficient_inventory`** counts as sold out by its code as well as by its words.
+- **Notices name their order** ("Payment received for order 486"), show when they came and open that order. An order without the shop's number uses the short code on its card.
+- **One email** when the payment is confirmed, also when staff continue a late one. Migration 0174 keeps a row for each order from checkout, naming who ordered, and it becomes due in the same transaction that marks the order paid. The worker sends it, tries five times, and sends none about a payment older than two days. Simulated orders get none.
+- **Not covered:** orders of the older WooCommerce shop still give nothing back when they close, and cannot be cancelled before payment. An order placed before this release gets no email.
+
+**Second part: the shop's pages (issues 16, 21, 36, 37 and 38).**
+
+- "Ask the shop" is always in the shop bar, and "Compare (2)" while products are chosen. "In Compare" opens the comparison; removing is a control of its own.
+- The payments are called "Pay now with card or MoMo" (recommended) and "Send MoMo yourself", which is three steps. "Check the name before you approve" and the exact amount stay in view because they protect money.
+- "station" is added to a name only when the name does not say it. "You have all 3 that are left." and "Delivery time starts when payment is confirmed." are said where the choice is made. A quantity that is not clear asks for "a whole number, such as 10"; very large needs lead to Contact.

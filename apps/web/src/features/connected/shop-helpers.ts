@@ -122,6 +122,18 @@ export function postShopSuggestions<P extends ShopProduct>(products: P[], post: 
 
 /** How many more of a product fit in the bag, given stock and the 99 per line limit. */
 export function addable(stock: number, inBag: number) { return Math.max(0, Math.min(stock, 99) - inBag); }
+/**
+ * The product page's stock line. At the limit it says why no more can be added, but only once the member
+ * chose that many: the 1 a page opens with is not theirs yet. 99 is the most in one bag, never a count of the stock.
+ */
+export function stockWords(stock: number, inBag: number, amount: number): string {
+  const all = inBag >= stock;
+  if (stock < 99 && (all || (amount > 1 && inBag + amount >= stock))) {
+    if (stock === 1) return "The only one left is in your bag.";
+    return `You have all ${stock} that are left.` + (all ? " They are in your bag." : inBag ? ` ${inBag} ${inBag === 1 ? "is" : "are"} in your bag.` : "");
+  }
+  return (stock < 10 ? `${stock} left` : "In stock") + (inBag ? ` · ${inBag} in your bag` : "");
+}
 
 /**
  * Tells the API a product page was viewed (PR 97's POST /api/commerce/events, M-074).

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Icon from "@/components/Icon";
 import { useResource } from "./resource";
 import { ReviewSummary } from "./Reviews";
@@ -9,29 +9,32 @@ import { viewerScope } from "./social-scope";
 import { useViewerKey } from "./use-viewer-key";
 import { Loading, Problem } from "./Shell";
 import { productPrice, sellerName, type Bag, type Product } from "./shop-catalog";
-import { ShopBar, ShopPhoto, useGuestBag } from "./ShopParts";
+import { ShopBar, ShopPhoto, useCompared, useGuestBag } from "./ShopParts";
 import { compareRows } from "./shop-compare";
 import { perUnit } from "./shop-facts";
 import { productPath } from "./shop-helpers";
-import { COMPARE_LIMIT, compareRaw, parseCompare, setCompared, subscribeShopLocal } from "./shop-local";
-
-const none = () => "";
-function useCompared() {
-  const raw = useSyncExternalStore(subscribeShopLocal, compareRaw, none);
-  return useMemo(() => parseCompare(raw), [raw]);
-}
+import { COMPARE_LIMIT, setCompared } from "./shop-local";
 
 /** On a product's page: keeps it for comparing, on this device only. */
 export function CompareProduct({ product, say }: { product: Pick<Product, "id" | "title">; say: (message: string) => void }) {
   const chosen = useCompared();
   const on = chosen.includes(product.id);
+  // The control that was pressed gives way to another one, which then takes the focus.
+  const pressed = useRef(false);
+  const add = useRef<HTMLButtonElement>(null);
+  const open = useRef<HTMLAnchorElement>(null);
+  useEffect(() => { if (pressed.current) { pressed.current = false; (on ? open.current : add.current)?.focus({ preventScroll: true }); } }, [on]);
   function toggle() {
     if (!on && chosen.length >= COMPARE_LIMIT) { say(`You can compare ${COMPARE_LIMIT} products. Remove one from Compare first.`); return; }
     if (!setCompared(product.id, !on)) { say("This device couldn’t keep your choice."); return; }
+    pressed.current = true;
     const count = chosen.length + (on ? -1 : 1);
     say(on ? `${product.title} is out of Compare.` : count === 1 ? "Added to Compare. Add another product to see them side by side." : `Added to Compare: ${count} products.`);
   }
-  return <button type="button" className="ms-share" aria-pressed={on} onClick={toggle}>{on ? "In Compare" : "Compare"}</button>;
+  return on ? <>
+    <Link ref={open} className="ms-share" href="/shop/compare/"><Icon name="check" size={18} />In Compare</Link>
+    <button type="button" className="ms-share" onClick={toggle}>Remove from Compare</button>
+  </> : <button ref={add} type="button" className="ms-share" onClick={toggle}>Compare</button>;
 }
 export const isCompareMessage = (message: string) => message.startsWith("Added to Compare") || message.startsWith("You can compare");
 

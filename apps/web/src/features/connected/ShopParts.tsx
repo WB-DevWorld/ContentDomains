@@ -10,7 +10,8 @@ import { Loading } from "./Shell";
 import { SignupConsent } from "./legal-links";
 import { bottomCover, money, productPrice, sellerName, storeHref, type Bag, type Catalog, type Product } from "./shop-catalog";
 import { addable, productPath, type ShopVariation } from "./shop-helpers";
-import { clearSeen, guestBagRaw, moveGuestBag, movedMessage, parseGuestBag, parseSeen, seenRaw, setGuestQuantity, subscribeShopLocal, type GuestLine } from "./shop-local";
+import { compareLabel } from "./shop-compare";
+import { clearSeen, compareRaw, guestBagRaw, moveGuestBag, movedMessage, parseCompare, parseGuestBag, parseSeen, seenRaw, setGuestQuantity, subscribeShopLocal, type GuestLine } from "./shop-local";
 import { choicesLine, deliverySentence, isNew, lowStock, pricedBeforePayment } from "./shop-journey";
 import { priceAt } from "./shop-steps";
 import { conditionBadge, perUnit, wasPrice } from "./shop-facts";
@@ -25,6 +26,12 @@ const none = () => "";
 export function useGuestBag(): GuestLine[] {
   const raw = useSyncExternalStore(subscribeShopLocal, guestBagRaw, none);
   return useMemo(() => parseGuestBag(raw), [raw]);
+}
+
+/** The products chosen for Compare on this device; empty on the server and until the page is live. */
+export function useCompared(): string[] {
+  const raw = useSyncExternalStore(subscribeShopLocal, compareRaw, none);
+  return useMemo(() => parseCompare(raw), [raw]);
 }
 
 /** After sign-in, moves what a visitor chose into their account's bag, once, and says so. */
@@ -46,16 +53,22 @@ export function useGuestBagMove(bag: Bag | null, done: (message: string) => void
   }, [ready, waiting, session, bag]);
 }
 
-/** The shop's own bar: the shelf, saved products, orders and the bag, on every shop page and at every size. */
+/** The shop's own bar: the shelf, saved products, orders, the bag, asking the shop and, while products are chosen, Compare, on every shop page and at every size. */
 export function ShopBar({ current, count, onShelf }: { current: "shelf" | "product" | "saved" | "compare" | "request" | "bag" | "orders"; /** Left out where the page does not read the bag. */ count?: number; onShelf?: () => void }) {
-  return <nav className="shp-bar" aria-label="Matlao shop">
-    <Link href="/shop/" aria-current={current === "shelf" ? "page" : undefined} onClick={onShelf}>{current === "product" && <span aria-hidden="true">‹ </span>}Shop</Link>
-    <Link href="/shop/saved/" aria-current={current === "saved" ? "page" : undefined}>Saved</Link>
-    {current === "compare" && <Link href="/shop/compare/" aria-current="page">Compare</Link>}
-    {current === "request" && <Link href="/shop/request/" aria-current="page">Ask</Link>}
-    <Link href="/shop/orders/" aria-current={current === "orders" ? "page" : undefined}>Orders</Link>
-    <Link href="/shop/bag/" className="shp-bar-bag" aria-current={current === "bag" ? "page" : undefined} aria-label={count === undefined ? "Bag" : "Bag, " + (count === 1 ? "1 item" : count + " items")}><Icon name="bag" size={20} />Bag{Boolean(count) && <b>{count}</b>}</Link>
-  </nav>;
+  const chosen = useCompared().length;
+  // Two rows on a phone, where only the first stays in view; one row where there is room.
+  return <div className="shp-bars">
+    <nav className="shp-bar" aria-label="Matlao shop">
+      <Link href="/shop/" aria-current={current === "shelf" ? "page" : undefined} onClick={onShelf}>{current === "product" && <span aria-hidden="true">‹ </span>}Shop</Link>
+      <Link href="/shop/saved/" aria-current={current === "saved" ? "page" : undefined}>Saved</Link>
+      <Link href="/shop/orders/" aria-current={current === "orders" ? "page" : undefined}>Orders</Link>
+      <Link href="/shop/bag/" className="shp-bar-bag" aria-current={current === "bag" ? "page" : undefined} aria-label={count === undefined ? "Bag" : "Bag, " + (count === 1 ? "1 item" : count + " items")}><Icon name="bag" size={20} />Bag{Boolean(count) && <b>{count}</b>}</Link>
+    </nav>
+    <nav className="shp-bar shp-bar-more" aria-label="Help choosing">
+      <Link href="/shop/request/" aria-current={current === "request" ? "page" : undefined}>Ask the shop</Link>
+      {(chosen > 0 || current === "compare") && <Link href="/shop/compare/" aria-current={current === "compare" ? "page" : undefined} aria-label={compareLabel(chosen)}>Compare{chosen > 0 && ` (${chosen})`}</Link>}
+    </nav>
+  </div>;
 }
 
 /** M-157: cedis or dollars, on the shelf and product pages while the shop offers both. */

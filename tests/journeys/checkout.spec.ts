@@ -118,7 +118,7 @@ test('what the next person picks while the page still asks who they are stays wi
   const [ama, kofi] = [unique('Ama Before'), unique('Kofi Quick')];
   await signIn(page, ama, '/shop/product/?id=sample-wrap');
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'In Compare' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'In Compare' })).toBeVisible();
   await page.goto('about:blank');
   await page.context().clearCookies();
 

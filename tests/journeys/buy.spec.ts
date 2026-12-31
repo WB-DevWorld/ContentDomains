@@ -47,7 +47,7 @@ test('two products stand whole beside each other in Compare on the smallest phon
     await page.goto(`/shop/product/?id=${id}`);
     await expect(page.getByRole('heading', { name: names[at], level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'Compare', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'In Compare' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'In Compare' })).toBeVisible();
   }
   await page.goto('/shop/compare/');
   const table = page.getByRole('table');

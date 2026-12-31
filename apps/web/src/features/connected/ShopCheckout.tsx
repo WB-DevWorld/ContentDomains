@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Icon from "@/components/Icon";
 import { BillingNameField, type useBillingName } from "./BillingName";
 import { money } from "./shop-catalog";
 import { Problem } from "./Shell";
@@ -35,8 +36,9 @@ export function DeliveryChoices({ currency, options, value, onChange, busy, erro
       : !options.options.length ? <p role="status">Delivery and pickup aren’t offered for these items right now. Your bag is kept.</p>
       : options.options.map(option => <label key={option.code}>
         <input type="radio" name="delivery-choice" value={option.code} checked={value === option.code} onChange={() => onChange(option.code)} />
-        <span><span className="shp-choice-head"><strong>{option.title}</strong><b>{option.price ? money(option.price, currency) : "Free"}</b></span>{option.arrives && <small className="shp-arrives">{option.arrives}</small>}{option.notice && <small className="shp-closed">{option.notice}</small>}{value === option.code && option.description && <small>{option.description}</small>}</span>
+        <span><span className="shp-choice-head"><strong>{value === option.code && <Icon name="check" size={18} />}{option.title}</strong><b>{option.price ? money(option.price, currency) : "Free"}</b></span>{option.arrives && <small className="shp-arrives">{option.arrives}</small>}{option.notice && <small className="shp-closed">{option.notice}</small>}{value === option.code && option.description && <small>{option.description}</small>}</span>
       </label>)}
+    {options?.options.some(option => option.method === "delivery") && <p className="ms-fine">Delivery time starts when payment is confirmed.</p>}
     {Boolean(options?.pickupOnly?.length) && <p className="ms-fine">{inWords(options!.pickupOnly!)} can only be collected, so this whole order is a pickup. For delivery of the rest, order it separately.</p>}
     {options && busy && <p role="status" className="ms-fine">Updating prices…</p>}
   </fieldset>;
@@ -56,7 +58,7 @@ export function DeliveryFields({ choice, details, change, areas, missing, askToK
         {hint("town")}
       </label>
       <label>Accra bus station
-        <input required {...marks("station", true)} value={details.station} maxLength={150} placeholder="VIP station, Circle" onChange={event => change({ station: event.target.value })} />
+        <input required {...marks("station", true)} value={details.station} maxLength={150} placeholder="VIP, Circle" onChange={event => change({ station: event.target.value })} />
         {hint("station", "One that sends goods to your town.")}
       </label>
     </>}
@@ -93,9 +95,9 @@ export function PaymentChoices({ value, onChange }: { value: PayWith; onChange: 
   return <fieldset className="shp-choices">
     <legend>How will you pay?</legend>
     <label><input type="radio" name="pay-with" checked={value === "paystack"} onChange={() => onChange("paystack")} />
-      <span><strong>Card or Mobile Money</strong><small>Quickest. You pay on Paystack’s secure page and it’s confirmed at once.</small></span></label>
+      <span><span className="shp-choice-head"><strong>Pay now with card or MoMo</strong><em>Recommended</em></span><small>On Paystack’s secure page. It’s confirmed at once.</small></span></label>
     <label><input type="radio" name="pay-with" checked={value === "momo"} onChange={() => onChange("momo")} />
-      <span><strong>Pay with MoMo on your phone</strong><small>Send the money yourself. The shop checks it before it packs.</small>
+      <span><strong>Send MoMo yourself</strong><small>From your phone to the shop’s number. The shop checks it before it packs.</small>
         {value === "momo" && <small>You’ll need the transaction ID and a screenshot of the payment. We keep your items for 15 minutes.</small>}</span></label>
   </fieldset>;
 }
