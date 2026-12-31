@@ -53,7 +53,7 @@ export function sortOptions(options: string[]): string[] {
 export type Facet = { name: string; options: string[] };
 /** The groups worth offering for these products: price bands and options that actually split the list. */
 export function facetsOf(products: RefinableProduct[], inStock = false): { bands: PriceBand[]; options: Facet[] } {
-  // An option nobody can buy now would only lead to an empty shelf, so it waits for "Show out of stock too".
+  // An option nobody can buy now would only lead to an empty shelf, so it is left out.
   const offered = (product: RefinableProduct) => sellable(product).filter(item => !inStock || item.stock > 0);
   const items = products.filter(inCedis).flatMap(offered);
   const bands = PRICE_BANDS.filter(band => items.some(item => item.price >= band.min && item.price < band.max));

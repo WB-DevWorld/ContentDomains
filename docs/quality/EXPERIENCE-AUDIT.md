@@ -275,6 +275,9 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-299 | Shop bar | Findability | Compare and "Ask the shop" could be reached only from some pages, and pressing "In Compare" removed the product. | S3 | Fixed in source 31 Dec (M-224). |
 | EA-300 | Checkout, MoMo payment | Clarity | The two ways to pay sounded alike, and the page for sending MoMo showed everything at once. | S2 | Fixed in source 31 Dec (M-224). To be tried with people who have not seen it. |
 | EA-301 | Shop | Wording | "VIP Station station"; no word that a member had chosen the last pieces; no word when the delivery time starts; "a whole number, up to 100000". | S3 | Fixed in source 31 Dec (M-224). |
+| EA-302 | Shop front | Wording | The shop called itself a styling shelf while it sells mostly other goods, showed "Shop › Shop", and could open with products that have no photo. | S3 | Fixed in source 31 Dec (M-224). Missing photos and categories are filled in the shop's product system. |
+| EA-303 | Shop front | Trust | A product that sold out vanished from the shelf, so a member could neither find it again nor ask to be told. | S2 | Fixed in source 31 Dec (M-224). |
+| EA-304 | Shop front | Dead end | A country without a shop looked like any other in the list and led to an empty page. | S3 | Fixed in source 31 Dec (M-224). Why one tester started on Nigeria is not known. |
 
 ## Design decisions recorded here
 

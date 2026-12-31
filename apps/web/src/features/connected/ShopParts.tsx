@@ -9,7 +9,7 @@ import { listsAreAMembers } from "./member-device";
 import { Loading } from "./Shell";
 import { SignupConsent } from "./legal-links";
 import { bottomCover, money, productPrice, sellerName, storeHref, type Bag, type Catalog, type Product } from "./shop-catalog";
-import { addable, productPath, type ShopVariation } from "./shop-helpers";
+import { addable, categoryName, productPath, type ShopVariation } from "./shop-helpers";
 import { compareLabel } from "./shop-compare";
 import { clearSeen, compareRaw, guestBagRaw, moveGuestBag, movedMessage, parseCompare, parseGuestBag, parseSeen, seenRaw, setGuestQuantity, subscribeShopLocal, type GuestLine } from "./shop-local";
 import { choicesLine, deliverySentence, isNew, lowStock, pricedBeforePayment } from "./shop-journey";
@@ -112,7 +112,7 @@ export function WasPrice({ product, chosen = null }: { product: Product; chosen?
 }
 
 /** One product on a shelf. The whole card leads to its page; the button adds it without leaving. */
-export function ShopCard({ product, inBag, busy, onAdd, impression, eager = false, now, saves }: { product: Product; inBag: number; busy: boolean; onAdd: (product: Product) => void; impression?: (element: Element | null) => void; eager?: boolean; now: number; saves?: ShopSaves }) {
+export function ShopCard({ product, inBag, busy, onAdd, impression, eager = false, now, saves, askBack = true }: { product: Product; inBag: number; busy: boolean; onAdd: (product: Product) => void; impression?: (element: Element | null) => void; eager?: boolean; now: number; saves?: ShopSaves; /** False where the page has its own "Back in stock" choice. */ askBack?: boolean }) {
   const seller = sellerName(product);
   const redirect = product.store?.mode === "redirect";
   const choices = product.variable ? choicesLine(product.variationAttributes) : "";
@@ -120,20 +120,25 @@ export function ShopCard({ product, inBag, busy, onAdd, impression, eager = fals
   // M-161: goods that are not new say so, and are never marked as new arrivals.
   const badge = conditionBadge(product);
   const room = addable(product.stock, inBag);
+  const soldOut = product.stock <= 0;
+  const waiting = soldOut && saves?.notices(product.id).notifyStock;
   return <article id={"item-" + product.id} ref={impression} className="shp-card">
     {/* The picture repeats the title link below, so it is skipped by keyboards and screen readers (M-136). */}
     <Link href={productPath(product.id)} className="shp-card-photo" tabIndex={-1} aria-hidden="true">
       <ShopPhoto src={product.image} sizes={product.images?.find(image => image.src === product.image)?.sizes} shown="(max-width: 760px) 50vw, 300px" category={product.category} eager={eager} />
-      {product.stock <= 0 ? <em>Out of stock</em> : !badge && isNew(product.createdAt, now) && <em>New</em>}
+      {product.stock <= 0 ? <em>Sold out</em> : !badge && isNew(product.createdAt, now) && <em>New</em>}
     </Link>
     <div className="shp-card-text">
-      <small>{product.category}</small>
+      {categoryName(product.category) && <small>{product.category}</small>}
       <h3><Link href={productPath(product.id)}>{product.title}</Link></h3>
       {product.description && <p>{product.description}</p>}
       <span className="shp-price-line"><strong className="shp-price">{productPrice(product)}</strong>{perUnit(product)}<WasPrice product={product} /></span>
       <span className="shp-card-note">{[badge, few, choices, seller && (redirect ? "On " : product.seller ? "Sold by " : "From ") + seller].filter(Boolean).join(" · ")}</span>
     </div>
-    {redirect
+    {soldOut && saves && askBack && !redirect
+      // One button throughout, so the keyboard stays on it when its words change.
+      ? <button type="button" className="shp-card-action is-quiet" disabled={!saves.ready} aria-disabled={saves.busy || undefined} aria-label={(waiting ? "Stop telling me about " : "Tell me when it’s back: ") + product.title} onClick={() => waiting ? void saves.setNotices(product.id, { notifyStock: false }) : saves.waitFor(product)}>{waiting ? "We’ll tell you · Stop" : "Tell me when it’s back"}</button>
+      : redirect && !soldOut
       ? <a className="shp-card-action" href={storeHref(product.id, "shop")} target="_blank" rel="nofollow noopener noreferrer" aria-label={`Buy on ${seller}: ${product.title} (opens in a new tab)`}>Buy on {seller} <span aria-hidden="true">↗</span></a>
       : product.stock <= 0 || product.canBuy === false || product.askFirst
       ? <Link className="shp-card-action is-quiet" href={productPath(product.id)} aria-label={"See details: " + product.title}>See details</Link>

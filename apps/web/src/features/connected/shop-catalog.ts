@@ -56,7 +56,7 @@ export type Catalog = {
     deliveryAreas?: string[];
     /** M-157: shoppers may see the shop in US dollars, and products name their seller. */
     dollarsEnabled?: boolean };
-  products: Product[]; source: "woocommerce" | "stores" | "sample" | "none"; reason: string | null; payments: { simulated: boolean; mode: string };
+  products: Product[]; /** M-224: sold out, sent apart so that only the shelf shows them. */ soldOut?: Product[]; source: "woocommerce" | "stores" | "sample" | "none"; reason: string | null; payments: { simulated: boolean; mode: string };
   /** M-075: every category on offer, unfiltered, so the chips stay put while filtering. */
   categories?: string[];
 };
@@ -121,6 +121,8 @@ export function permitted(catalog: Catalog | null | undefined, market: string, d
   if (!catalog || !catalog.settings.officialEnabled || !catalog.settings.officialCountries.includes(market) || !catalog.settings.domains.includes(domain)) return [];
   return catalog.products;
 }
+/** M-224: the sold-out products of the same shelf, shown after everything that can be bought. */
+export const soldOutFor = (catalog: Catalog | null | undefined, market: string) => catalog?.soldOut?.length && permitted({ ...catalog, products: catalog.soldOut }, market) || [];
 export function externalFor(catalog: Catalog | null | undefined, market: string, domain = "Hair") {
   if (!catalog) return [];
   const s = catalog.settings;

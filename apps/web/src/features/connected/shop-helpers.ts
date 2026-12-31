@@ -14,9 +14,16 @@ export const SHOP_SORTS = [
   { value: "price-asc", label: "Price: low to high" },
   { value: "price-desc", label: "Price: high to low" },
 ] as const;
+/** M-224: "Shop" is only what a product without a category is filed under, so it is never shown as one. */
+export const categoryName = (category: string) => /^shop$/i.test(category.trim()) ? "" : category;
+/** M-224: products with a photo first, otherwise in the shop's own order, so the first row has no empty picture. */
+export const photosFirst = <P extends { image: string | null }>(products: P[]): P[] => [...products.filter(p => p.image), ...products.filter(p => !p.image)];
+/** M-224: whether anything is sold in this country: Matlao's own shop, or a partner's links. */
+export const openIn = (settings: { officialEnabled: boolean; officialCountries: string[]; externalEnabled: boolean; externalCountries: string[] }, country: string) =>
+  (settings.officialEnabled && settings.officialCountries.includes(country)) || (settings.externalEnabled && settings.externalCountries.includes(country));
 export type ShopSort = typeof SHOP_SORTS[number]["value"];
 export type ShopFilters = { q: string; category: string; sort: ShopSort; inStock: boolean; source: "all" | "matlao" | "flairoc" };
-export const DEFAULT_FILTERS: ShopFilters = { q: "", category: "All", sort: "featured", inStock: true, source: "all" };
+export const DEFAULT_FILTERS: ShopFilters = { q: "", category: "All", sort: "featured", inStock: false, source: "all" };
 
 /** The product page, a query-string route like /post/?id= so the static build needs no product list. */
 export function productPath(id: string) { return "/shop/product/?id=" + encodeURIComponent(id); }
@@ -28,7 +35,7 @@ export function shopQuery(filters: ShopFilters): string {
   if (q) params.set("q", q);
   if (filters.category && filters.category !== "All") params.set("category", filters.category);
   if (filters.sort !== "featured") params.set("sort", filters.sort);
-  if (!filters.inStock) params.set("stock", "any");
+  if (filters.inStock) params.set("stock", "in");
   if (filters.source !== "all") params.set("source", filters.source);
   const text = params.toString();
   return text ? "?" + text : "";
@@ -43,7 +50,7 @@ export function filtersFromSearch(search: string): ShopFilters {
     q: (params.get("q") ?? "").slice(0, 80),
     category: params.get("category") || "All",
     sort: SHOP_SORTS.some(s => s.value === sort) ? sort as ShopSort : "featured",
-    inStock: params.get("stock") !== "any",
+    inStock: params.get("stock") === "in",
     source: source === "matlao" || source === "flairoc" ? source : "all",
   };
 }

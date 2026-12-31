@@ -103,7 +103,7 @@ test("a shared product shows its name, price and photo, and a missing one stays 
   assert.equal(found.openGraph?.title, "Body wave wig · From GHS 450.50");
   assert.deepEqual(found.openGraph?.images, [{ url: "https://shop.matlao.com/w.jpg", alt: "Body wave wig" }]);
   assert.deepEqual(found.robots, { index: false, follow: false });
-  assert.match(String(productMetadata(await fetchShareProduct("med-1", deps(product({ stock: 0 }))), null).openGraph?.title), /Out of stock/);
+  assert.match(String(productMetadata(await fetchShareProduct("med-1", deps(product({ stock: 0 }))), null).openGraph?.title), /Sold out/);
   assert.equal((await fetchShareProduct("med-1", deps(product({ image: "javascript:alert(1)" }))))?.image, null);
   assert.equal(await fetchShareProduct("../x", deps(product({}))), null);
   assert.equal(await fetchShareProduct("med-1", deps({}, 404)), null);

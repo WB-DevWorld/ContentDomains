@@ -3138,10 +3138,16 @@ The agent chose, and the owner may change:
 - **`insufficient_inventory`** counts as sold out by its code as well as by its words.
 - **Notices name their order** ("Payment received for order 486"), show when they came and open that order. An order without the shop's number uses the short code on its card.
 - **One email** when the payment is confirmed, also when staff continue a late one. Migration 0174 keeps a row for each order from checkout, naming who ordered, and it becomes due in the same transaction that marks the order paid. The worker sends it, tries five times, and sends none about a payment older than two days. Simulated orders get none.
-- **Not covered:** orders of the older WooCommerce shop still give nothing back when they close, and cannot be cancelled before payment. If the mail provider takes an email but its answer is lost, the email is sent once more 15 minutes later. A payment of the wrong amount reads as not paid until Medusa settles it; Matlao then hands it to staff. An order placed before this release gets no email.
+- **Not covered:** orders of the older WooCommerce shop still give nothing back when they close, and cannot be cancelled before payment. If the mail provider takes an email but its answer is lost, the email may be sent again, five times at most. A payment of the wrong amount reads as not paid until Medusa settles it; Matlao then hands it to staff. An order placed before this release gets no email.
 
 **Second part: the shop's pages (issues 16, 21, 36, 37 and 38).**
 
 - "Ask the shop" is always in the shop bar, and "Compare (2)" while products are chosen. "In Compare" opens the comparison; removing is a control of its own.
 - The payments are called "Pay now with card or MoMo" (recommended) and "Send MoMo yourself", which is three steps. "Check the name before you approve" and the exact amount stay in view because they protect money.
 - "station" is added to a name only when the name does not say it. "You have all 3 that are left." and "Delivery time starts when payment is confirmed." are said where the choice is made. A quantity that is not clear asks for "a whole number, such as 10"; very large needs lead to Contact.
+
+**Third part: the front of the shop (issues 24, 25 and 31).**
+
+- **Neutral words** until the stock is mainly hair: "The Matlao shop", "Useful products, delivered in Ghana". "Shop" is what a product without a category is filed under, so it is never shown as a category. In the shop's own order, products with a photo come first. Which products have photos and categories is decided in the shop's product system, not here.
+- **Sold-out products come last**, after everything that can be bought, with the label "Sold out" and "Tell me when it's back". `GET /api/shop` sends them as `soldOut`, apart from `products`, so the feed, posts, search in Explore and the site map stay without them. The filter "Show out of stock too" became "Hide sold-out products". Older addresses with `stock=any` still open the shelf.
+- **Countries where nothing is sold** read "not open yet" in the list, and an empty shelf offers "Shop in Ghana" in one press. A browser that never chose still starts on Ghana. Why one tester started on Nigeria is not known.

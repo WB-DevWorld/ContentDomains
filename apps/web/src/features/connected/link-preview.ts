@@ -217,7 +217,7 @@ export function productMetadata(product: ShareProduct | null, origin: string | n
   if (!product) return genericMetadata(origin, "Shop");
   const name = plainText(product.title) || "Shop product";
   const amount = product.price.toLocaleString("en-GH", { minimumFractionDigits: Number.isInteger(product.price) ? 0 : 2, maximumFractionDigits: 2 });
-  const price = product.stock > 0 ? (product.variable ? "From " : "") + product.currency + " " + amount : "Out of stock";
+  const price = product.stock > 0 ? (product.variable ? "From " : "") + product.currency + " " + amount : "Sold out";
   const base = specificMetadata(origin, { pageTitle: name, title: `${name} · ${price}`, description: truncateText(product.description || "In the Matlao shop."), path: "/shop/product/?id=" + encodeURIComponent(product.id), image: null, alt: name, type: "website", indexing });
   if (!product.image) return base;
   return { ...base, openGraph: { ...base.openGraph, images: [{ url: product.image, alt: name }] }, twitter: { ...base.twitter, card: "summary_large_image", images: [product.image] } } as Metadata;
