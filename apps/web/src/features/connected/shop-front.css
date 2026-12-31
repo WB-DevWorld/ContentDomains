@@ -186,7 +186,7 @@
 .shp-line { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .shp-line > :is(img, .shp-nophoto) { flex: none; width: 72px; height: 72px; border-radius: var(--radius-md); object-fit: cover; }
 .shp-line > .shp-nophoto { overflow: hidden; padding: var(--space-1); font-size: var(--text-xs); }
-.shp-line > .shp-nophoto small { display: none; }
+.shp-line > .shp-nophoto small:not(:only-child) { display: none; }
 .shp-line > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .ms-shop .shp-line .ms-linkish { min-height: 32px; margin-left: calc(-1 * var(--space-1)); font-size: var(--text-sm); }
 .ms-bag li .shp-line-issue { color: var(--color-danger); font-weight: var(--weight-bold); }

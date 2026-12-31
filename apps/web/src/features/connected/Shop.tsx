@@ -11,13 +11,13 @@ import { useFirstPart } from "./first-data";
 import { SHOP_PATH } from "./page-paths";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
-import { type Product, type External, type Catalog, type Line, type Order, type Bag, stageText, money, useMarket, writeMarket, permitted, externalFor, revealToast, flairocHref } from "./shop-catalog";
+import { type Product, type External, type Catalog, type Line, type Order, type Bag, stageText, money, useMarket, writeMarket, permitted, soldOutFor, externalFor, revealToast, flairocHref } from "./shop-catalog";
 import { useStillHere, useViewerKey } from "./use-viewer-key";
 import { notAddedText } from "./shop-bag";
 import { useBillingName } from "./BillingName";
 import { Loading, Problem } from "./Shell";
 import { useProductImpressions } from "./product-impressions";
-import { DEFAULT_FILTERS, filtersFromSearch, productPath, shopQuery, type ShopFilters } from "./shop-helpers";
+import { DEFAULT_FILTERS, categoryName, filtersFromSearch, openIn, photosFirst, productPath, shopQuery, type ShopFilters } from "./shop-helpers";
 import "./v10-shop.css";
 import { QuickQuestion } from "./QuickQuestion";
 import { soldByLine } from "./shop-journey";
@@ -139,7 +139,8 @@ function ShopFor({ view }: { view: ShopView }) {
   // M-157: only the shelf is seen in another currency. The bag is bought, and paid, in cedis.
   const wantedCurrency = useShopCurrency();
   const currency = view === "shelf" ? wantedCurrency : "GHS";
-  const catalog = useResource<Catalog>(ready && view !== "orders" ? withCurrency("/api/shop" + shopQuery(filters), currency) : null, "shop");
+  // The bag asks for sold-out products too: one that is in it still has a name and a photo.
+  const catalog = useResource<Catalog>(ready && view !== "orders" ? withCurrency("/api/shop" + (view === "shelf" ? shopQuery(filters) : "?stock=any"), currency) : null, "shop");
   // Keep showing the last shelf while a new filter loads, instead of flashing "Opening".
   const shown = useRef<Catalog | null>(null);
   if (catalog.data) shown.current = catalog.data;
@@ -211,7 +212,7 @@ function ShopFor({ view }: { view: ShopView }) {
     if (view === "shelf") {
       const initial = filtersFromSearch(location.search);
       setFilters(initial); setTyped(early => initial.q || early); setRefine(refineFromSearch(location.search));
-    } else setFilters({ ...DEFAULT_FILTERS, inStock: false }); // A sold-out item in the bag still has a name and a photo.
+    } else setFilters(DEFAULT_FILTERS);
     setNow(Date.now());
     setReady(true);
   }, [view]);
@@ -248,6 +249,7 @@ function ShopFor({ view }: { view: ShopView }) {
   }, [filters, refine, ready, view]);
   useEffect(() => { setLimit(SHELF_STEP); }, [filters, refine]);
   // M-224: a notification or an email leads to one order: it is brought into view once, and marked.
+  const shelfTitle = useRef<HTMLHeadingElement>(null);
   const [askedOrder, setAskedOrder] = useState("");
   useEffect(() => {
     if (view !== "orders" || !bag || askedOrder) return;
@@ -275,17 +277,21 @@ function ShopFor({ view }: { view: ShopView }) {
   const pool = permitted(data, market);
   const priceBands = !settings?.dollarsEnabled || currency === "GHS";
   const narrowed = priceBands ? refine : { ...refine, prices: [] };
-  const products = refineProducts(pool, narrowed, filters.inStock);
+  const buyable = refineProducts(pool, narrowed, true);
+  // M-224: what is sold out comes after everything that can be bought, unless the member hides it.
+  const soldOut = filters.inStock ? [] : refineProducts(soldOutFor(data, market), narrowed, false);
+  const featured = (list: Product[]) => filters.sort === "featured" ? photosFirst(list) : list;
+  const products = [...featured(buyable), ...featured(soldOut)];
   // The payment and delivery facts describe the shop, so a search that finds nothing does not change them.
   const offered = useRef<Product[]>([]);
   const external = externalFor(data, market);
-  const categories = data?.categories ?? Array.from(new Set(pool.map(p => p.category)));
+  const categories = (data?.categories ?? Array.from(new Set([...pool, ...soldOutFor(data, market)].map(p => p.category)))).filter(categoryName);
   const marketOpen = Boolean(settings?.officialEnabled && settings.officialCountries.includes(market) && settings.domains.includes("Hair"));
   if (data && !marketOpen) offered.current = [];
-  else if (catalog.data && !catalog.loading && (!offered.current.length || !shopQuery({ ...filters, sort: "featured", inStock: true }))) offered.current = pool;
+  else if (catalog.data && !catalog.loading && (!offered.current.length || !shopQuery({ ...filters, sort: "featured", inStock: false }))) offered.current = pool;
   const filtered = Boolean(withRefine(shopQuery({ ...filters, sort: "featured" }), refine));
   const clearFilters = () => { setTyped(""); setFilters(DEFAULT_FILTERS); setRefine(NO_REFINE); };
-  const hasStore = pool.length > 0 || Boolean(marketOpen && data?.reason);
+  const hasStore = pool.length > 0 || soldOutFor(data, market).length > 0 || Boolean(marketOpen && data?.reason);
   const hasExternal = external.length > 0;
   const lines = bag?.lines ?? [];
   const guest = !session && sessionStatus !== "loading";
@@ -522,12 +528,13 @@ function ShopFor({ view }: { view: ShopView }) {
   if (catalog.error && !data) return <div className="ms-shop"><Problem message={catalog.error} retry={catalog.reload} /></div>;
   if (!data) return <div className="ms-shop"><Loading text="Opening the shop…" /></div>;
 
-  const everything = pool.length + external.length;
+  const everything = pool.length + soldOutFor(data, market).length + external.length;
   const simple = !filtered && everything < FEW_PRODUCTS;
   const waitingToPay = bag?.orders.filter(o => (o.stage === "awaiting-payment" && !o.momoSubmittedAt && !o.checkingPayment) || o.stage === "delivery-due").length ?? 0;
+  function shopIn(country: string) { writeMarket(country); change({ category: "All" }); setRefine(NO_REFINE); setAccept(false); }
   const countrySelect = <label className="shp-country">Shopping in
-    <select value={market} onChange={event => { writeMarket(event.target.value); change({ category: "All" }); setRefine(NO_REFINE); setAccept(false); }}>
-      {Object.entries(countries).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+    <select value={market} onChange={event => shopIn(event.target.value)}>
+      {Object.entries(countries).map(([id, name]) => <option key={id} value={id}>{name}{settings && !openIn(settings, id) ? " · not open yet" : ""}</option>)}
     </select>
   </label>;
   const notes = <>
@@ -539,7 +546,7 @@ function ShopFor({ view }: { view: ShopView }) {
   if (view === "shelf") return <div className="ms-shop shp-shop">
     <ShopBar current="shelf" count={qty} onShelf={clearFilters} />
     <header className="shp-hero">
-      <div><small>MATLAO SHOP</small><h1>The styling shelf</h1><p>Tools and finishing touches for your next look.</p></div>
+      <div><h1 ref={shelfTitle} tabIndex={-1}>The Matlao shop</h1><p>Useful products, delivered in Ghana</p></div>
       <div className="shp-choose">{countrySelect}{settings?.dollarsEnabled && <ShopCurrencyChoice onChange={() => { setRefine(NO_REFINE); offered.current = []; }} />}</div>
     </header>
     {notes}
@@ -548,7 +555,7 @@ function ShopFor({ view }: { view: ShopView }) {
       simple={simple} priceBands={priceBands} partner={Boolean(settings?.externalEnabled && settings.externalCountries.includes(market))}
       onType={setTyped} onSearch={() => change({ q: typed })} change={change} onRefine={setRefine} onClear={clearFilters} />}
     {products.length > 0 && <section aria-labelledby="shp-shelf-title">
-      <div className="ms-heading"><h2 id="shp-shelf-title">{category !== "All" ? category : "Matlao essentials"}</h2><small>Official shop · {countries[market] ?? market}</small></div>
+      <div className="ms-heading"><h2 id="shp-shelf-title">{category !== "All" ? category : "All products"}</h2><small>Official shop · {countries[market] ?? market}</small></div>
       <div className="ms-products shp-products">
         {products.slice(0, limit).map((p, index) => <ShopCard key={p.id} product={p} inBag={inBagOf(p.id)} busy={busy} onAdd={product => void addOne(product)} impression={impression(p.id)} eager={index < 4} now={now} saves={saves} />)}
       </div>
@@ -562,7 +569,7 @@ function ShopFor({ view }: { view: ShopView }) {
       </a>)}</div>
     </section>}
     {Math.max(products.length, external.length) > limit && <div className="shp-more"><p>{Math.min(limit, products.length) + Math.min(limit, external.length)} of {products.length + external.length} products shown</p><button type="button" onClick={() => setLimit(value => value + SHELF_STEP)}>Show more</button></div>}
-    {data && !hasStore && !hasExternal && !filtered && <div className="shp-empty"><h2>The shop hasn’t opened in {countries[market] ?? market} yet</h2><p>You can still see your earlier orders, or choose another shopping country above.</p><Link href="/explore/">Explore looks</Link></div>}
+    {data && !hasStore && !hasExternal && (!filtered || Boolean(settings && !openIn(settings, market))) && <div className="shp-empty"><h2>The shop hasn’t opened in {countries[market] ?? market} yet</h2><p>You can still see your earlier orders, or choose another shopping country above.</p>{market !== "GH" && settings && openIn(settings, "GH") && <button type="button" className="ms-primary" onClick={() => { shopIn("GH"); shelfTitle.current?.focus(); }}>Shop in Ghana</button>}<Link href="/explore/">Explore looks</Link></div>}
     <RecentlyViewed />
     <ShopFacts catalog={data} products={offered.current} />
     <ShopToast message={added} onClose={() => setAdded("")}>{isSavedMessage(added) ? <Link href="/shop/saved/">See saved</Link> : added.includes("in your bag.") && <Link href="/shop/bag/">View bag</Link>}</ShopToast>

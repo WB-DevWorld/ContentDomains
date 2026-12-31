@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_FEED_GROUP_EVERY, DEFAULT_FILTERS, addable, feedGroupAfter, feedGroupEvery, contextStems, feedShopGroup, filtersFromSearch, postShopSuggestions, productPath, sendProductView, shopQuery, stems } from "../src/features/connected/shop-helpers.ts";
+import { DEFAULT_FEED_GROUP_EVERY, DEFAULT_FILTERS, addable, categoryName, openIn, photosFirst, feedGroupAfter, feedGroupEvery, contextStems, feedShopGroup, filtersFromSearch, postShopSuggestions, productPath, sendProductView, shopQuery, stems } from "../src/features/connected/shop-helpers.ts";
 
 // M-075: product pages, shop discovery, the feed product group and post suggestions.
 const product = (id: string, title: string, category: string, stock = 5) => ({ id, title, description: "", category, price: 10, stock, categories: [category] });
@@ -9,9 +9,9 @@ const link = (id: string, title: string, category = "Wigs") => ({ id, title, cat
 test("product links are query-string pages and the default shop request has no parameters", () => {
   assert.equal(productPath("woo-12"), "/shop/product/?id=woo-12");
   assert.equal(shopQuery(DEFAULT_FILTERS), "");
-  assert.equal(shopQuery({ q: "  satin  bonnet ", category: "Accessories", sort: "price-asc", inStock: false, source: "matlao" }), "?q=satin+bonnet&category=Accessories&sort=price-asc&stock=any&source=matlao");
+  assert.equal(shopQuery({ q: "  satin  bonnet ", category: "Accessories", sort: "price-asc", inStock: true, source: "matlao" }), "?q=satin+bonnet&category=Accessories&sort=price-asc&stock=in&source=matlao");
   assert.deepEqual(filtersFromSearch("?sort=cheap&source=other&category=Wigs"), { ...DEFAULT_FILTERS, category: "Wigs" });
-  assert.deepEqual(filtersFromSearch(shopQuery({ q: "comb", category: "All", sort: "newest", inStock: false, source: "flairoc" })), { q: "comb", category: "All", sort: "newest", inStock: false, source: "flairoc" });
+  assert.deepEqual(filtersFromSearch(shopQuery({ q: "comb", category: "All", sort: "newest", inStock: true, source: "flairoc" })), { q: "comb", category: "All", sort: "newest", inStock: true, source: "flairoc" });
 });
 
 test("the feed group has 5 to 10 items or none, and FLAIROC links count", () => {
@@ -66,4 +66,22 @@ test("M-087: the feed group's spacing follows the admin setting, defaults to 12 
   assert.deepEqual(after(12), [11, 23]);
   assert.deepEqual(after(8), [7, 15, 23]);
   assert.deepEqual(after(0), []);
+});
+
+test("sold-out products are hidden only on request, and an old address with stock=any still opens the shelf (M-224)", () => {
+  assert.equal(filtersFromSearch("?stock=in").inStock, true);
+  assert.equal(shopQuery(filtersFromSearch("?stock=any")), "");
+  assert.equal(filtersFromSearch("?category=Shop").category, "All");
+});
+
+test("products with a photo come first and keep the shop's order; Shop is not a category (M-224)", () => {
+  const at = (id: string, image: string | null) => ({ id, image });
+  assert.deepEqual(photosFirst([at("a", null), at("b", "/b.jpg"), at("c", null), at("d", "/d.jpg")]).map(p => p.id), ["b", "d", "a", "c"]);
+  assert.deepEqual([" Shop ", "Workshop tools"].map(categoryName), ["", "Workshop tools"]);
+});
+
+test("a country is open when Matlao or a partner sells there (M-224)", () => {
+  const settings = { officialEnabled: true, officialCountries: ["GH"], externalEnabled: true, externalCountries: ["NG"] };
+  assert.deepEqual(["GH", "NG", "KE"].map(country => openIn(settings, country)), [true, true, false]);
+  assert.equal(openIn({ ...settings, officialEnabled: false }, "GH"), false);
 });

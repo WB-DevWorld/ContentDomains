@@ -608,6 +608,8 @@ export class ShopService implements OnApplicationBootstrap {
     return {
       settings: { ...settings, externalProducts: await this.flairoc.listed(settings) },
       products: settings.officialEnabled ? products.products.filter((p) => p.stock > 0).map(forShelf) : [],
+      // M-224: kept apart from what can be bought, so only the shelf shows them; the feed, posts and the site map read products.
+      soldOut: settings.officialEnabled ? products.products.filter((p) => p.stock <= 0).slice(0, SOLD_OUT_SHOWN).map(forShelf) : [],
       source: products.source, reason: settings.officialEnabled ? products.reason : 'The official shop is closed.',
       // A store did not answer, so an empty list may not mean there is nothing (the site map asks, M-146).
       incomplete: settings.officialEnabled && products.down.length > 0,
@@ -627,7 +629,10 @@ export class ShopService implements OnApplicationBootstrap {
     // Searched with their specifications, sent without them (M-161).
     const official = base.settings.officialEnabled ? listed.products.filter((p) => options.stock === 'any' || p.stock > 0) : [];
     const found = discoverProducts(official, base.settings.externalProducts, options);
-    return { ...base, settings: { ...base.settings, externalProducts: found.external }, products: found.products.map(forShelf), categories: found.categories, query: options };
+    // stock=any already has them among its products.
+    const gone = discoverProducts(base.settings.officialEnabled && options.stock !== 'any' ? listed.products.filter((p) => p.stock <= 0) : [], [], { ...options, stock: 'any' });
+    return { ...base, settings: { ...base.settings, externalProducts: found.external }, products: found.products.map(forShelf), soldOut: gone.products.slice(0, SOLD_OUT_SHOWN).map(forShelf),
+      categories: [...new Set([...found.categories, ...gone.categories])], query: options };
   }
 
   /** GET /shop/products/:id: one official product, in stock or not, and real related products. */
@@ -1121,7 +1126,8 @@ export class ShopService implements OnApplicationBootstrap {
     if (!result.order) {
       // Sold out after the member paid, for example: Medusa stops before it asks Paystack, so staff look.
       const declined = Boolean(result.refused && /payment sessions are required/i.test(result.error ?? ''));
-      if (late && !result.busy) await this.db.query('UPDATE shop_orders SET payment_refusal=$2 WHERE id=$1', [row.id, result.refused && !declined ? (result.error ?? 'No reason given.').slice(0, 300) : null]);
+      // "No payment session" means that nobody was asked about a payment, so it does not settle a doubt staff already have.
+      if (late && !result.busy && !(declined && row.payment_refusal)) await this.db.query('UPDATE shop_orders SET payment_refusal=$2 WHERE id=$1', [row.id, result.refused && !declined ? (result.error ?? 'No reason given.').slice(0, 300) : null]);
       else if (!late) await this.notPlacedYet(row, result);
       told.unpaid = !late && !result.busy && !result.unclear && (!result.refused || declined);
       return 'waiting';
@@ -2137,6 +2143,8 @@ async function requireAdmin(client: Pick<SqlClient, 'query'>, account: ActingAcc
   const role = await client.query("SELECT 1 FROM staff_roles WHERE identity_id=$1 AND role='admin'", [account.identityId]);
   if (!role.rows.length) throw new ForbiddenException('An operator-assigned Matlao admin role is required.');
 }
+/** M-224: at most this many sold-out products are sent with a shelf. */
+const SOLD_OUT_SHOWN = 24;
 /** M-151: how long delivery prices for one basket are kept, so opening the page twice asks Medusa once. */
 const QUOTE_MS = 60_000;
 /** "Circle" is said as "Circle station"; a name that already says station stays as it is. As stationName on the web. */

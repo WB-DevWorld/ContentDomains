@@ -300,6 +300,9 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-275 | Staff article panel, article settings | Cost | Staff could ask for the same failing article again and again, without seeing why it failed or what it cost, and could not add a missing transcript. | S2 | Fixed in source 31 Dec (M-221). |
 | EA-309 | Enquiries, orders, notices | Clarity | Notifications could only be switched on in Activity, where most people never looked, so they waited for replies without knowing. | S3 | Fixed in source 31 Dec for enquiries: one offer after somebody’s first message, and the browser’s own question only after a press. The orders page can show the same offer (`<PushOffer about="order" />`). Asked for by staff on staging. |
 | EA-310 | Two-step reminder | Journey | “Turn it on” opened AccessLobby in a second tab, nothing led back, and the reminder stayed after the set-up. Somebody acting for an organisation never saw it. | S2 | Fixed in source 31 Dec (M-225): same tab, back to the same page and account, and the reminder goes at once. Not yet tried with the real AccessLobby. Found by staff on staging. |
+| EA-302 | Shop front | Wording | The shop called itself a styling shelf while it sells mostly other goods, showed "Shop › Shop", and could open with products that have no photo. | S3 | Fixed in source 31 Dec (M-224). Missing photos and categories are filled in the shop's product system. |
+| EA-303 | Shop front | Trust | A product that sold out vanished from the shelf, so a member could neither find it again nor ask to be told. | S2 | Fixed in source 31 Dec (M-224). |
+| EA-304 | Shop front | Dead end | A country without a shop looked like any other in the list and led to an empty page. | S3 | Fixed in source 31 Dec (M-224). Why one tester started on Nigeria is not known. |
 
 ## Design decisions recorded here
 
