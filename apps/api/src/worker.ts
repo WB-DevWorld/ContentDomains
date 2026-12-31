@@ -31,7 +31,7 @@ import {promisify} from 'node:util';
 import {DeleteObjectCommand,GetObjectCommand,PutObjectCommand} from '@aws-sdk/client-s3';
 import {DatabaseModule,DatabaseService,type SqlClient} from './database.js';
 import {storageClient,storageConfigured,type Asset} from './media.js';
-import {checkStoredLength,inspectProbe,MAX_SECONDS,RenderBudget,trueDuration} from './media-policy.js';
+import {checkStoredLength,inspectProbe,MAX_SECONDS,RenderBudget,trueDuration,UnusableMedia} from './media-policy.js';
 import {type AiMark,aiMarkFor,markRendition} from './ai-mark.js';
 import {enrich,writeArticle,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult,ProviderLimitError} from './enrichment/enrichment.js';
 import './enrichment/providers.js';
@@ -67,6 +67,8 @@ class WaitForDependency extends Error{}
 class NeedsConfiguration extends Error{}
 export class LostJobLease extends Error{}
 class PermanentProcessingFailure extends Error{}
+/** The member's own file was refused, such as a recording without sound: normal now and then, so one alone alerts nobody. */
+class FileRefused extends PermanentProcessingFailure{}
 /** The account used today's automatic AI articles (M-065): the job waits for the next UTC day. */
 export class DailyAiCapReached extends Error{}
 export const DAILY_AI_CAP_MESSAGE='This account reached today’s automatic article limit. The article will be written tomorrow.';
@@ -93,6 +95,12 @@ export async function expirePendingUploads(db:SqlClient):Promise<number> {
 export async function probeFile(path:string) {
  const probe=await exec('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_streams','-show_format','-of','json',path],{timeout:15000,maxBuffer:1024*1024});
  return JSON.parse(probe.stdout);
+}
+
+/** ffprobe ran and could not read the file: the file is at fault. Anything else, such as a timeout, may be ours. */
+export function unreadable(error:unknown):never {
+ const {code,killed}=error as {code?:unknown;killed?:boolean};
+ throw typeof code==='number'&&!killed?new UnusableMedia('This file could not be read. It may be damaged, or of a kind Matlao does not know.'):error;
 }
 
 const renderBudget=new RenderBudget();
@@ -122,7 +130,7 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   const bytes=await result.Body?.transformToByteArray();if(!bytes)throw new Error('Media object unavailable.');
   checkStoredLength(Number(asset.byte_length),bytes.byteLength);
   const input=join(dir,'input');await writeFile(input,bytes);
-  const info=inspectProbe(asset.kind,await probeFile(input),{deferDuration:true});
+  const info=inspectProbe(asset.kind,await probeFile(input).catch(unreadable),{deferDuration:true});
   const extension=asset.kind==='image'?'webp':asset.kind==='video'?'mp4':'mp3';
   const contentType=asset.kind==='image'?'image/webp':asset.kind==='video'?'video/mp4':'audio/mpeg';
   const output=join(dir,'rendered.'+extension);
@@ -135,7 +143,7 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   const started=Date.now();
   // Out of time twice is out of time: a third try only keeps others waiting.
   try{await exec('ffmpeg',args,{timeout:150000,maxBuffer:128*1024});}
-  catch(error){if((error as {killed?:boolean}).killed&&job.attempts>1)throw new PermanentProcessingFailure('This file takes too long to prepare. Save it smaller or shorter and upload it again.');throw error;}
+  catch(error){if((error as {killed?:boolean}).killed&&job.attempts>1)throw new FileRefused('This file takes too long to prepare. Save it smaller or shorter and upload it again.');throw error;}
   finally{renderBudget.add(asset.account_id,Date.now()-started);}
   // Every size of a photo made with AI keeps that one word of its metadata (M-162).
   const mark=asset.kind==='image'?aiMarkFor(asset.source,bytes):null;
@@ -145,7 +153,7 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   // Voice notes get a measured waveform, and one without any sound is refused here, before it can be published (M-221).
   // Failing to measure never stops the file being ready.
   const sound=asset.kind==='audio'?await measureSound(dir,output).catch(()=>null):null;
-  if(sound&&sound.audibleSeconds<1)throw new PermanentProcessingFailure('There is no sound in this recording. Check your microphone and record again.');
+  if(sound&&sound.audibleSeconds<1)throw new FileRefused('There is no sound in this recording. Check your microphone and record again.');
   const waveform=sound?.waveform??null;
   // Each lease gets an immutable rendition key. An old worker cannot overwrite
   // the object chosen by a replacement worker while its database result is fenced.
@@ -373,9 +381,9 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
  const r=await db.query<any>('SELECT p.*,a.plan,a.managed FROM posts p JOIN accounts a ON a.id=p.account_id WHERE p.id=$1',[postId]);
  const post=r.rows[0];if(!post||!['processing','draft'].includes(post.status))return;
  const assets=await db.query<any>('SELECT m.* FROM media_assets m WHERE m.id=$1 OR m.id IN(SELECT asset_id FROM post_media WHERE post_id=$2)',[post.narration_asset_id,postId]);
- if(assets.rows.some(a=>a.status==='failed'))throw new PermanentProcessingFailure(assets.rows.some(a=>a.status==='failed'&&a.id===post.narration_asset_id)
+ if(assets.rows.some(a=>a.status==='failed'))throw new FileRefused(assets.rows.some(a=>a.status==='failed'&&a.id===post.narration_asset_id)
   ?'Your recording could not be used. If there was no sound in it, check your microphone, record again and submit again.':'One of the media uploads failed or expired. Upload a new file and submit again.');
- if(assets.rows.some(a=>a.status==='pending'&&new Date(a.upload_expires_at).getTime()<=Date.now()))throw new PermanentProcessingFailure('An unconfirmed media upload expired. Upload a new file and submit again.');
+ if(assets.rows.some(a=>a.status==='pending'&&new Date(a.upload_expires_at).getTime()<=Date.now()))throw new FileRefused('An unconfirmed media upload expired. Upload a new file and submit again.');
  if(!assets.rows.length||assets.rows.some(a=>a.status!=='ready')){
   if(Date.now()-new Date(post.created_at).getTime()>=MAX_DEPENDENCY_WAIT_MS)throw new PermanentProcessingFailure('Media processing did not finish within 30 minutes. Please contact support with the post reference.');
   throw new WaitForDependency('Waiting for media validation.');
@@ -383,7 +391,7 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
  const narration=assets.rows.find(a=>a.id===post.narration_asset_id);
  // Matlao-managed accounts may post without narration (M-020); everyone else needs it.
  const unnarrated=!post.narration_asset_id&&post.managed===true;
- if(!unnarrated&&(!narration||Number(narration.duration_seconds)<(post.plan==='Ultra'?30:60)))throw new PermanentProcessingFailure('Narration does not meet this plan’s minimum duration.');
+ if(!unnarrated&&(!narration||Number(narration.duration_seconds)<(post.plan==='Ultra'?30:60)))throw new FileRefused('Narration does not meet this plan’s minimum duration.');
  if(!unnarrated&&post.narration_visibility==='private'&&!['Pro','Max','Ultra'].includes(post.plan))throw new PermanentProcessingFailure('Private narration requires Pro or above. The recording remains private.');
  // M-019: a Matlao admin chooses the writer (ChatGPT or Claude) and confirms prices.
  const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
@@ -600,6 +608,18 @@ let workerAlerts:Alerts|undefined;
 function defaultAlerts(){return workerAlerts??=new Alerts();}
 export type JobObserver={log?:LogWriter;alerts?:Alerts;reporter?:ErrorReporter};
 
+/** This many files refused within an hour is no longer a coincidence: something of ours may refuse good files. */
+const REFUSED_FILES_ALERT=3;
+const REFUSAL_WINDOW_MS=60*60*1000;
+/** One refused file emails nobody; several within an hour send one alert (M-172). Call after the refusal is saved. */
+async function alertRefusals(db:WorkerDatabase,job:Job,reason:string,alerts:Alerts){
+ const found=await db.query<{n:number}>(`SELECT count(*)::int AS n FROM jobs WHERE kind=$1 AND status='failed'
+  AND last_error LIKE 'invalid\\_media:%' AND updated_at>now()-interval '1 hour'`,[job.kind]);
+ const n=Number(found.rows[0]?.n??0);
+ if(n<REFUSED_FILES_ALERT)return;
+ await alerts.send('worker:refused-files',`Matlao refused ${n} ${job.kind==='publish-post'?'posts because of their files':'uploaded files'} in the last hour. One is normal, such as a silent recording; several can mean a fault. Last reason: ${reason} Job ${job.id}, revision ${revision()}.`,REFUSAL_WINDOW_MS);
+}
+
 export async function failJob(db:WorkerDatabase,job:Job,error:unknown,observe:JobObserver={}):Promise<void> {
  if(error instanceof LostJobLease)return;
  if(error instanceof DailyAiCapReached){
@@ -627,20 +647,21 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown,observe:Jo
   return;
  }
  const waiting=error instanceof WaitForDependency,blocked=error instanceof NeedsConfiguration;
+ const refused=error instanceof FileRefused||error instanceof UnusableMedia;
  const permanent=error instanceof PermanentProcessingFailure;
  const failed=!waiting&&!blocked&&(permanent||job.attempts>=3);
- const category=waiting?'dependency_wait':blocked?'configuration_required':permanent?'invalid_media':
+ const category=waiting?'dependency_wait':blocked?'configuration_required':permanent||refused?'invalid_media':
   error instanceof Error && error.name==='AbortError'?'storage_timeout':'processing_error';
- const detail=blocked||waiting||permanent?(error as Error).message:'Processing failed. An operator can inspect the job reference.';
+ const detail=blocked||waiting||permanent||refused?(error as Error).message:'Processing failed. An operator can inspect the job reference.';
  const message=`${category}: ${detail} Job ${job.id}.`;
  // M-067: one JSON line for each failure, block or permanent failure; a dependency wait is routine.
  if(!waiting){
   const log=observe.log??(fields=>logEvent(fields));
   const errorName=error instanceof Error?error.name:typeof error;
-  log({level:failed?'error':'warn',event:failed?'job_failed_permanently':blocked?'job_blocked':'job_failed',jobId:job.id,kind:job.kind,attempts:job.attempts,
+  log({level:failed&&!refused?'error':'warn',event:failed?'job_failed_permanently':blocked?'job_blocked':'job_failed',jobId:job.id,kind:job.kind,attempts:job.attempts,
    category,error:scrub(errorName,60),message:scrub(error instanceof Error?error.message:'',200),revision:revision()});
-  if(failed)void (observe.reporter??errorReporter()).capture(error,{source:'worker',kind:job.kind});
-  if(failed)void (observe.alerts??defaultAlerts()).send(`worker:failed:${job.kind}:${category}`,
+  if(failed&&!refused)void (observe.reporter??errorReporter()).capture(error,{source:'worker',kind:job.kind});
+  if(failed&&!refused)void (observe.alerts??defaultAlerts()).send(`worker:failed:${job.kind}:${category}`,
    `Matlao worker: a ${job.kind} job failed permanently after ${job.attempts} attempt${job.attempts===1?'':'s'} (${category}). Job ${job.id}, revision ${revision()}.`);
  }
  try {
@@ -655,6 +676,7 @@ export async function failJob(db:WorkerDatabase,job:Job,error:unknown,observe:Jo
    if(failed&&job.kind==='write-article')await client.query("UPDATE posts SET article_status='needs_staff',processing_message=$2,updated_at=now() WHERE id=$1 AND article_status='writing'",[job.payload.postId,'Automatic article writing was paused. The Matlao team will add the article.']);
    if(failed&&job.kind==='publish-post')await client.query("UPDATE posts SET status='failed',processing_message=$2,updated_at=now() WHERE id=$1 AND status IN('processing','draft')",[job.payload.postId,detail+' Job '+job.id+'.']);
   });
+  if(failed&&refused)await alertRefusals(db,job,detail,observe.alerts??defaultAlerts()).catch(()=>{});
  }catch(failure){if(!(failure instanceof LostJobLease))throw failure;}
 }
 

@@ -105,12 +105,12 @@ export class Alerts {
     this.timeoutMs = options.timeoutMs ?? 3000;
   }
   get enabled() { return this.url !== null || this.relay !== null; }
-  /** Resolves true when an alert was sent, false when off, de-duplicated or the webhook failed. */
-  async send(key: string, text: string): Promise<boolean> {
+  /** Resolves true when an alert was sent, false when off, de-duplicated (within `windowMs`) or the webhook failed. */
+  async send(key: string, text: string, windowMs = this.windowMs): Promise<boolean> {
     if (!this.enabled) return false;
     const now = this.now();
     const seen = this.last.get(key);
-    if (seen && now - seen.at < this.windowMs) { seen.suppressed++; return false; }
+    if (seen && now - seen.at < windowMs) { seen.suppressed++; return false; }
     if (this.last.size >= 500) for (const [k, v] of this.last) if (now - v.at >= this.windowMs) this.last.delete(k);
     this.last.set(key, { at: now, suppressed: 0 });
     const extra = seen?.suppressed ? ` (${seen.suppressed} more since the last alert)` : '';

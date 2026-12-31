@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { UnusableMedia } from '../dist/media-policy.js';
 import { S3Client } from '@aws-sdk/client-s3';
 import { HttpException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { DEFAULT_PLAN_SETTINGS } from '../dist/billing/plan-settings.js';
@@ -744,6 +745,22 @@ test('media custody, private source authorization, retained quotas and worker fe
     assert.equal(saved.status, 'failed');
     assert.ok(saved.processing_message.includes(queued.id));
     assert.equal((await db.query('SELECT status FROM jobs WHERE id=$1', [queued.id])).rows[0].status, 'failed');
+  });
+
+  await t.test('files refused within the last hour are counted from the saved jobs, and only those (M-172)', async () => {
+    const owner = await account(), sent: string[] = [];
+    await db.query("UPDATE jobs SET updated_at=now()-interval '2 hours' WHERE status='failed'");
+    const alerts = { send: async (_key: string, text: string) => { sent.push(text); return true; } };
+    const refuse = async () => {
+      const file = await asset(owner, { kind: 'audio', status: 'uploaded' }), queued = await job('process-media', { assetId: file });
+      await failJob(database as any, { ...queued, attempts: 3 }, new UnusableMedia('The recording has no decodable audio.'), { alerts } as any);
+      assert.equal((await db.query('SELECT status FROM media_assets WHERE id=$1', [file])).rows[0].status, 'failed');
+    };
+    await refuse(); await refuse();
+    assert.equal(sent.length, 0);
+    await refuse();
+    assert.equal(sent.length, 1);
+    assert.match(sent[0], /refused 3 uploaded files/);
   });
 
   await t.test('non-expiring media dependencies also have a finite wait', async () => {

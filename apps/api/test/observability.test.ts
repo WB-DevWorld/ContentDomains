@@ -5,7 +5,8 @@ import { BadRequestException, Controller, Get, Module, ServiceUnavailableExcepti
 import { NestFactory } from '@nestjs/core';
 import { SafeErrorFilter } from '../dist/errors.js';
 import { Alerts, CSP_REPORTS_PER_MINUTE, alertWebhookUrl, blockedSource, cspReport, requestContext, requestIdFrom, scrub } from '../dist/observability.js';
-import { failJob, reportWorkerCrash } from '../dist/worker.js';
+import { UnusableMedia } from '../dist/media-policy.js';
+import { failJob, reportWorkerCrash, unreadable } from '../dist/worker.js';
 
 type Sent = { url: string; init: RequestInit };
 function recordingFetch(status = 200) {
@@ -191,6 +192,48 @@ test('worker: failures and permanent failures are logged as JSON; only permanent
   assert.equal(logs[2].event, 'worker_crashed');
   assert.equal(logs[2].error, 'TypeError');
   assert.equal(hook.sent.length, 2);
+});
+
+test('one refused file alerts nobody, several within an hour send one alert (M-172)', async () => {
+  let refused = 0;
+  const database = {
+    query: async (sql: string) => /count\(\*\)/.test(sql) ? { rows: [{ n: refused }], rowCount: 1 } : { rows: [], rowCount: 0 },
+    transaction: async (fn: (client: any) => Promise<unknown>) => fn({
+      query: async (sql: string) => {
+        if (/UPDATE jobs SET status=\$2/.test(sql)) refused++;
+        return sql.trim().startsWith('SELECT') ? { rows: [{ id: 'job' }], rowCount: 1 } : { rows: [], rowCount: 1 };
+      },
+    }),
+  };
+  let clock = 0;
+  const logs: Record<string, unknown>[] = [], reported: unknown[] = [];
+  const hook = recordingFetch();
+  const observe = { log: (fields: Record<string, unknown>) => logs.push(fields), alerts: new Alerts({ url: 'https://hooks.example.test/x', fetch: hook.fetch, now: () => clock }), reporter: { capture: async (error: unknown) => { reported.push(error); return true; } } };
+  const job = { id: '11111111-2222-3333-4444-555555555555', kind: 'process-media', payload: { assetId: 'a' }, attempts: 3, lease_token: 'l' };
+  const refuse = () => failJob(database as any, job, new UnusableMedia('Media duration is outside the accepted limit.'), observe as any);
+
+  await refuse();
+  await refuse();
+  assert.equal(hook.sent.length, 0);
+  assert.deepEqual([logs[0].event, logs[0].level, logs[0].category], ['job_failed_permanently', 'warn', 'invalid_media']);
+  await refuse();
+  assert.equal(hook.sent.length, 1);
+  const text = JSON.parse(String(hook.sent[0].init.body)).text;
+  assert.match(text, /refused 3 uploaded files in the last hour/);
+  assert.match(text, /Last reason: Media duration is outside the accepted limit\. Job 11111111-2222-3333-4444-555555555555, revision/);
+  clock += 30 * 60_000;
+  await refuse();
+  assert.equal(hook.sent.length, 1, 'at most one an hour');
+  clock += 31 * 60_000;
+  await refuse();
+  assert.equal(hook.sent.length, 2);
+  assert.equal(reported.length, 0, 'a refused file is not an error of ours');
+});
+
+test('a file that cannot be read is refused; a check that could not run is not', () => {
+  assert.throws(() => unreadable(Object.assign(new Error('Command failed'), { code: 1, killed: false })), UnusableMedia);
+  for (const ours of [Object.assign(new Error('spawn'), { code: 'ENOENT' }), Object.assign(new Error('timeout'), { code: null, killed: true })])
+    assert.throws(() => unreadable(ours), (error: unknown) => error === ours);
 });
 
 test('security-policy reports are logged by directive, origin and page only, and capped each minute', () => {

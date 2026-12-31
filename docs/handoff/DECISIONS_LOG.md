@@ -3291,3 +3291,12 @@ Issue 41 of the staff test; same approval, 09:34 UTC. The page says why sponsors
 - **Bookings already made keep their fee** (agent's reading, told to the owner). The fee is written on the booking when it is made and never worked out again. A test pays and confirms an old booking after the change.
 - **What sellers read** in Bookings › Take bookings comes from the same setting, so it changes by itself. No help, legal or staff page names the rate.
 - **Rollback:** set the number back to 500 in Admin › Bookings.
+
+### M-172 addendum · 31 December 2026 · One refused file no longer sends an alert
+
+**Authority:** the owner asked what a staging alert about one file was (31 December, 20:18 UTC). Chosen by the agents and told to the owner, who can change it.
+
+- **Why.** Since M-221 a recording without sound is refused, which is Matlao working as meant. It still sent the same alert as a real failure. Alerts that need nothing teach people to ignore the ones that do.
+- **Now.** A file refused for its own fault, and a post held back because of its file, alert nobody and are not sent to error tracking. Three or more of a kind within an hour send one alert, at most once an hour: then something of ours may be refusing good files. The number is in the code (`REFUSED_FILES_ALERT`).
+- **Unchanged.** What the member reads, and the alert for every other failure: storage, a timeout, a missing tool, a file that was not ready within 30 minutes.
+- **Known.** One silent recording in a submitted post makes two refusals of different kinds, counted apart. A member who tries three bad files in an hour does cause one alert.
