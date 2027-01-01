@@ -3349,3 +3349,15 @@ No migration, setting or price changed.
 - **What counts as the file's fault:** no sound, damaged (ffprobe ends with 1, ffmpeg with 69), too long, too large, a voice note under the plan's minimum, an upload that was never finished. In the log and on the job these are `file_refused`.
 - **Unchanged.** What the member reads, and the alert for every other failure: storage, a program that is missing or fails in another way, a file that takes too long to prepare, a file that was not ready within 30 minutes.
 - **Known.** One silent recording in a submitted post makes two refusals of different kinds, counted apart. A member who tries three bad files in an hour does cause one alert. If something of ours refused good files on a quiet day, fewer than three in an hour, only the log would show it.
+
+## M-234 · 1 January 2027 · Audit of a launch in four countries with the shop off
+
+**Authority:** the owner asked on 1 January 2027, 13:02 UTC, for an audit and a plan, with no change of architecture and no disruptive test. This entry records what is being considered. **It decides nothing.**
+
+- **Under consideration:** opening in Ghana, Nigeria, Kenya and South Africa at the same time as a social platform. The shop is off, is kept, and can return without a rebuild. Plans, promoted posts, featured accounts and advertising of our own apps and services keep working.
+- **Still in force until the owner answers:** "all of Ghana at once" of 28 December 2026, plan payments through Medusa (M-150), and Rankings content after the launch (19 December 2026).
+- **Two separate questions.** Whether Matlao can technically launch, and whether it is commercially and operationally ready, are answered apart. The report and its roadmap are with the owner, outside this public repository.
+- **What the audit proposes, each waiting for the owner:** the social app free in all four countries on one day, with sales in Ghana first; plan payments straight through Paystack while the shop is off; local price lists; outside links for our own ads, approved by staff; featured places sold one by one only later.
+- **Kept whatever is chosen:** one Matlao with one database for all countries; payment never moves a place in a ranking (M-132); turning the shop off never turns off plans or Promote (M-218).
+
+Documents only. No code, setting, price or migration changed. EA-354 to EA-359 were reserved and are not used.
