@@ -3349,3 +3349,44 @@ No migration, setting or price changed.
 - **What counts as the file's fault:** no sound, damaged (ffprobe ends with 1, ffmpeg with 69), too long, too large, a voice note under the plan's minimum, an upload that was never finished. In the log and on the job these are `file_refused`.
 - **Unchanged.** What the member reads, and the alert for every other failure: storage, a program that is missing or fails in another way, a file that takes too long to prepare, a file that was not ready within 30 minutes.
 - **Known.** One silent recording in a submitted post makes two refusals of different kinds, counted apart. A member who tries three bad files in an hour does cause one alert. If something of ours refused good files on a quiet day, fewer than three in an hour, only the log would show it.
+
+### M-223, third part · 31 December 2026 · The names of eighteen Accra places
+
+**Authority:** the owner filled in the list "Accra place names to check" and sent it back on 31 December 2026, 21:11 UTC. For staging; a production release needs its own yes.
+
+**Found:** the import filed eighteen places under "Medina Estates", its name for Madina. Five of them were on Matlao's list already, some were misspelt and one was no real place (EA-294).
+
+- **Accra** is the town of all of them. The import now shows whatever lies near Madina as Accra too, so the label does not come back.
+- **One place instead of two:** Adjiringanor, Dome, East Legon, West Legon, and "La Bawaleshie", the owner's spelling, for Bawaleshie. Every other spelling stays a search word.
+- **Names:** Mempeasem, North Dzorwulu and "Parakuo Estate" (singular, as the owner wrote it). Paraku Estate is a different place and is not joined to it. Okpoi Gonno, Otinshi, Ayido, Tesa, Anumle, Nkwantanang, North Legon and Papao keep theirs.
+- **Oko** is the Okoman beside Dome and Kisseman. The Okoman in Ga South stays separate. Matlao's own Dome had been given the map position of another Dome, near Amasaman, 16 km west (found by the independent review); it gets its own position back, and the next import adds the other Dome as a place of its own.
+- **"Industrial Area"** can't be chosen any more. If something uses it on the day of the release, it stays and the migration says so. North, South and Tema Industrial Area stay.
+- **Migration 0181** makes the confirmed places Matlao's own, with a position, and moves everything from the imported copies to them, written down in `place_moves` as in 0172. The counts of every place must agree, or all of it is undone. Where nothing was imported yet, the places are added, so a first import recognises them. A name that staff gave meanwhile is left alone. An import that is running, or that waits and touches these places, is dropped.
+
+## M-232 · 31 December 2026 · One shared place ID beside a delivery address, and members' places for the public list
+
+**Authority:** two decisions of the owner, each made on a decision card on 31 December 2026, 21:52 UTC: "Yes, start after the opening" to one shared place ID beside every delivery address, and "Yes, once staff approve them" to places added by members going into the public places list. The owner had asked to answer and finalize the discussion with the Delivery Engine team.
+
+- **The shared ID.** Shops and ERPNext keep the same ID, `cetech_place_id`, beside the words of an address. It comes from [CETECH open places](https://github.com/WB-DevWorld/cetech-open-places). An address without one stays valid, the customer's words stay on the order, and the ID decides no price, delivery choice or tax. All teams agreed on [the final text, 13 points](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8266034892).
+- **Order of work, after the opening.** The Delivery Engine team publishes its region table, the list of old IDs and the town above an area. Medusa repairs the old ID that stays behind when staff correct an address; no shop sends IDs to its live system before that. Then Matlao builds its part.
+- **Matlao's part.** The ID goes into the address's `metadata`, only when the member chose the place from the list. The town stands in `city`, where the area stands today; the area stands first in the second address line, then `; ` and the rest. Next-day and same-day send the region `Greater Accra`. The Medusa and Bridge teams are told before the address lines change.
+- **Members' places. Condition: nothing is shared publicly until the terms of service say so.** They don't mention it yet. The list is under the ODbL, so a place once published can't be taken back. Only places approved by staff go, with name, other names, region, district, nearest town, position and how it was checked, never who asked for it. The Delivery Engine's staff decide what enters their list ([issue 358](https://github.com/WB-DevWorld/cetech-woocommerce-delivery-engine/issues/358)).
+- **Found on the way, not built.** Where GeoNames and the open list both have a place, the import keeps GeoNames' spelling even when the open list's name is confirmed; the confirmed name should win. The import notes its own day, not the release of the list.
+
+Nothing is built. No code, setting, price or migration changed.
+
+## M-233 · 1 January 2027 · Creators correct their transcripts; the article's AI reads both versions
+
+**Authority:** the owner in the project chat, 1 January 2027, 12:12 UTC. AI mishears. The creator's corrected text is what the public reads; the AI's own text is kept and still given to the article's AI, beside the correction, when the correction came before the article was started. Nothing may be overwritten silently.
+
+- **Three things are kept apart** (migration 0182). `transcript_versions` holds what the AI heard, once for each recording and never changed, and every version by the creator or by staff, with its time. `posts.creator_transcript` is the creator's text. `posts.narration_transcript` is the one shown, the creator's whenever there is one. Each AI article records which two versions it was written from.
+- **The article reads both.** They are read in the moment the writer starts. The corrected text decides wherever the two differ. The AI's text only helps to understand it: the writer may not take names of people, contact details, prices or personal matters from it alone, because the creator may have removed them on purpose. A later correction never changes an article that is being written.
+- **Before posting,** Studio can write the words down so that they are corrected before the article starts. Only when the creator presses, because it sends the recording to the AI before there is a post. It is made once for a recording and used again when the post goes live, so it costs nothing more. (A recording without a voice that is never posted is missing from the month's AI total in Admin.) Posting without it works as before.
+- **After posting,** the creator corrects the words on the post's own page. The article stays as it is. When it was written before the correction the creator is offered a new one. It needs a press and a yes, counts as one of the month's AI articles (once for each correction, also when it is tried again), and replaces the article only when it is ready. An article the creator edits meanwhile wins. A new article waits for the creator's approval again.
+- **Only the author sees** the AI's text and the earlier versions. They are deleted with the post or the recording and are in the download of the account's data.
+
+**The agents' choices,** which the owner can change: the button in Studio instead of doing it for everybody; a new article counts towards the month; no public label that a transcript was corrected.
+
+**Limits.** Posts from before keep their text as a version, without a time, at their first correction; they are not filled in beforehand. Older articles don't say which version they used. A recording on a live post still can't be replaced.
+
+**Rollback:** revert the code. The table and the two columns can stay.

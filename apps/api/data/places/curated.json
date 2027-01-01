@@ -16,11 +16,12 @@
     "areas": [
       { "parent": "Accra", "region": "Greater Accra", "kind": "neighbourhood", "names": [
         "Osu|Oxford Street", "La|Labadi", "Labone", "Cantonments|Canto", "Airport Residential Area|Airport Residential|Airport Res",
-        "Airport City", "East Airport", "Burma Camp", "Trade Fair|La Trade Fair", "East Legon", "West Legon", "Legon", "East Legon Hills",
-        "Adjiringanor|Adjirigannor", "Trasacco Valley|Trasacco", "Okponglo", "Shiashie", "Bawaleshie", "American House", "Lakeside Estate|Lakeside",
-        "Ashaley Botwe|Ashale Botwe|Ashalebotwe|Ashaleybotwe|Ashale", "Ogbojo", "Madina|Medina|Medina Estates", "Adenta", "Oyarifa", "Ayimensah", "Dzorwulu", "Roman Ridge", "Ridge", "North Ridge",
+        "Airport City", "East Airport", "Burma Camp", "Trade Fair|La Trade Fair", "East Legon|East Legon Residential Area", "West Legon|West Legon Residential", "Legon", "East Legon Hills",
+        "Adjiringanor|Adjirigannor|Adjiriganor|Ajiringano", "Trasacco Valley|Trasacco", "Okponglo", "Shiashie", "La Bawaleshie|Bawaleshie|La Bawalshie|Bawaleshi", "American House", "Lakeside Estate|Lakeside",
+        "Ashaley Botwe|Ashale Botwe|Ashalebotwe|Ashaleybotwe|Ashale", "Ogbojo", "Madina|Medina|Medina Estates", "Adenta", "Oyarifa", "Ayimensah", "Dzorwulu", "North Dzorwulu|North Dzorwulu Residential Area|North Dzorwolu", "Roman Ridge", "Ridge", "North Ridge",
         "West Ridge", "Asylum Down", "Adabraka", "Kokomlemle", "Nima", "Mamobi", "Kanda", "Kotobabi", "Pig Farm", "Alajo", "Abelemkpe",
-        "Achimota", "Dome", "Taifa", "Kwabenya", "Atomic|Atomic Junction", "Haatso", "Ashongman|Ashongman Estates", "Agbogba", "Abokobi", "Pantang",
+        "Mempeasem|Mepeasm|Mpehuasem", "Nkwantanang|Gwantenang", "North Legon", "Papao", "Otinshi", "Tesa", "Okpoi Gonno", "Ayido",
+        "Achimota", "Anumle|Anunmle", "Oko|Okoman", "Parakuo Estate|Parakuo Estates", "Dome", "Taifa", "Kwabenya", "Atomic|Atomic Junction", "Haatso", "Ashongman|Ashongman Estates", "Agbogba", "Abokobi", "Pantang",
         "Pokuase", "Ofankor", "Amasaman", "Kisseman", "Christian Village", "Westlands", "Tesano", "Abeka", "Lapaz|Abeka Lapaz", "Darkuman",
         "Akweteyman", "Kaneshie", "North Kaneshie", "Mataheko", "Dansoman", "Mamprobi", "Korle Bu", "Korle Gonno", "Chorkor",
         "James Town|Jamestown|Ngleshie", "Ussher Town|Usshertown", "Bukom", "Tudu", "Makola", "Okaishie", "Accra Central|Central Accra|CBD",

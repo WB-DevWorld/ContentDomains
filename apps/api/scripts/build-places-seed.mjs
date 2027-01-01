@@ -32,7 +32,10 @@ function uuidFor(sourceId) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 /** Places whose name was corrected later keep the source id, and so the place id, of their first name. */
-const FIRST_IDS = { 'GH/area/accra/ashaley-botwe': 'GH/area/accra/ashale-botwe' }; // M-223, migration 0172
+const FIRST_IDS = {
+  'GH/area/accra/ashaley-botwe': 'GH/area/accra/ashale-botwe', // M-223, migration 0172
+  'GH/area/accra/la-bawaleshie': 'GH/area/accra/bawaleshie', // M-223, migration 0181
+};
 const slug = value => placeKey(value).replace(/ /g, '-');
 const split = entry => { const [name, ...aliases] = entry.split('|').map(s => s.trim()); return { name, aliases }; };
 

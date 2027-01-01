@@ -1,4 +1,4 @@
-import { accountOf, anotherLook, confirmIdentity, db, expect, test } from './fixtures.ts';
+import { accountOf, anotherLook, confirmIdentity, db, expect, settled, test } from './fixtures.ts';
 
 // Delete: a member takes down a look, then closes the account, and both are really gone.
 test('a maker deletes a look, then the account, and nothing public is left', async ({ open, page, maker }) => {
@@ -16,6 +16,9 @@ test('a maker deletes a look, then the account, and nothing public is left', asy
   expect((await page.request.get(photo)).status()).toBe(200);
 
   const making = await open(maker.name, '/post/?id=' + maker.postId);
+  // The page is drawn afresh once it knows the member, and what was opened before that is closed again.
+  await expect(making.getByRole('main').getByRole('link', { name: 'Promote this post' })).toBeVisible();
+  await settled(making);
   await making.getByText('Post details').click();
   await making.getByRole('button', { name: 'Delete post' }).click();
   await making.getByRole('alert').getByRole('button', { name: 'Delete post' }).click();

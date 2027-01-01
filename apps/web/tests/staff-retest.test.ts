@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { secondsLong } from "../src/features/studio/narration.ts";
 
 const read = (file: string) => readFileSync(new URL("../src/features/connected/" + file, import.meta.url), "utf8");
 
@@ -12,6 +13,10 @@ test("a voice note that is too short is named with its length and never sent", (
   assert.match(panel, /Record at least \$\{minimumVoice\} seconds to continue\./);
   assert.match(readFileSync(new URL("../src/features/studio/narration.ts", import.meta.url), "utf8"), /decodeAudioData[\s\S]*catch \{ return null; \}/, "a wrong header, or a browser that cannot read the length, leaves it to the server");
   assert.match(read("Studio.tsx"), /<UploadPanel [^\n]*minimumVoice=\{minimum\}/);
+});
+
+test("a length is said in whole seconds, also when a browser decodes a little less", () => {
+  assert.deepEqual([0.4, 1.9, 2, 2.9999, 3, 3.98, 59.2].map(secondsLong), ["about 1 second", "about 1 second", "2 seconds", "3 seconds", "3 seconds", "3 seconds", "59 seconds"]);
 });
 
 test("a control that would be refused says so before it is used", () => {

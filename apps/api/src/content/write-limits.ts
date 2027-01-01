@@ -167,7 +167,7 @@ export async function enforceWriteLimitAlone(db: Pick<DatabaseService, 'transact
  * the account has used its daily cap; the write-article job then waits until the next
  * UTC day. Curated accounts and accounts with a staff identity are exempt.
  */
-export async function reserveAiArticle(client: Reader, accountId: string, now: Date = new Date()): Promise<boolean> {
+export async function reserveAiArticle(client: Reader, accountId: string, now: Date = new Date(), /** M-233: transcripts made in Studio have a count of their own, with the same cap. */ action: 'ai_article' | 'ai_transcript' = 'ai_article'): Promise<boolean> {
   const facts = (await client.query<{ exempt: boolean; settings: unknown }>(
     `SELECT (coalesce((SELECT managed FROM accounts WHERE id=$1),false)
              OR EXISTS(SELECT 1 FROM identities i JOIN staff_roles r ON r.identity_id=i.id WHERE i.account_id=$1)) AS exempt,
@@ -177,10 +177,10 @@ export async function reserveAiArticle(client: Reader, accountId: string, now: D
   if (cap === null) return true;
   const start = windowStart('day', now);
   const result = await client.query<{ hits: number }>(
-    `INSERT INTO write_limit_counts(account_id,action,period,window_start,hits,expires_at) VALUES($1,'ai_article','day',$2,1,$3)
+    `INSERT INTO write_limit_counts(account_id,action,period,window_start,hits,expires_at) VALUES($1,$5,'day',$2,1,$3)
      ON CONFLICT (account_id,action,period,window_start) DO UPDATE SET hits=write_limit_counts.hits+1
      WHERE write_limit_counts.hits < $4 RETURNING hits`,
-    [accountId, start.toISOString(), new Date(start.getTime() + PERIOD_MS.day).toISOString(), cap]);
+    [accountId, start.toISOString(), new Date(start.getTime() + PERIOD_MS.day).toISOString(), cap, action]);
   return result.rows.length > 0 && Number(result.rows[0]!.hits) <= cap;
 }
 

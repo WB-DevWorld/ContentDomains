@@ -9,7 +9,7 @@ One database belongs to Matlao. No other app reads or writes it, and Matlao read
 | Area | Main tables | What to know |
 | --- | --- | --- |
 | People and accounts | `identities`, `accounts`, `account_memberships`, `auth_sessions`, `staff_roles` | A person (`identities`) is known by AccessLobby's issuer and subject, never by email. They act through an account, personal or organisation. Staff rights belong to the person, not to the account or its plan. `accounts.whatsapp_number` is private: only the member (for an organisation its owners and editors), and a client who paid to book them, can read it (M-178) |
-| Posts | `posts`, `post_media`, `post_drafts`, `collections`, `article_versions`, `post_attachments` | A post needs photos or video, its own voice note, a collection, a subject and a small area. The voice note belongs to one post (M-015) |
+| Posts | `posts`, `post_media`, `post_drafts`, `collections`, `article_versions`, `transcript_versions`, `post_attachments` | A post needs photos or video, its own voice note, a collection, a subject and a small area. The voice note belongs to one post (M-015). What the AI heard and every correction are kept apart; each AI article names the two versions it was written from (M-233) |
 | Files | `media_assets`, `media_placements`, `storage_deletions` | A row for each upload. Originals stay in a private bucket; public copies are tracked in `media_placements` |
 | Offers and contact | `content_offerings`, `offering_areas`, `enquiries`, `enquiry_messages`, `offering_reviews` | A member's own products and services, and private messages about them, a look or a person (an enquiry without an offering, M-173) |
 | Social and safety | `account_follows`, `post_likes`, `post_saves`, `post_comments`, `account_blocks`, `content_reports`, `moderation_actions`, `report_appeals` | A block is checked on every read that could show one person to the other |
@@ -68,6 +68,7 @@ In the containers, the API and worker check their own rights when they start and
 9. **Think about size.** No list without a limit, and an index for each new way of searching. A migration keeps its locks until its file is finished, so [scripts/check-migrations.mjs](../scripts/check-migrations.mjs) refuses a new one that builds an index on, rewrites or checks a table that already holds rows (M-194). Choose a lighter way, or say at the statement why it is quick: `-- lock-ok: <reason>`. While it runs, a migration waits 5 seconds at most for a table in use, lets everyone pass, and tries again up to 12 times before the release goes back.
 10. Migrations, `database.ts` and `ops/` are owner paths: they wait for the owner's yes ([DELIVERY.md](DELIVERY.md#what-waits-for-the-owner)).
 11. Run `node scripts/docs/generate-reference.mjs` so the table list follows.
+12. **No temporary tables.** The migrator has no right to make them, though a test on PGlite or as a superuser passes. Try a new file with `ops/migrate-and-grant.mjs` on a real PostgreSQL (found with 0181).
 
 ## How it is tested
 

@@ -25,6 +25,7 @@ import "./studio-polish.css";
 import "./community-cards.css";
 import { markJustPostedForQuestion } from "./QuickQuestion";
 import { styleCategories } from "./domains";
+import { TranscriptCheck } from "./TranscriptCheck";
 import { ServicePicker, type ServiceChoice } from "./ServicePicker";
 import { addToPost, OWN_WORK_COLLECTION, ownWorkCollection, withNewUploads } from "./studio-start";
 
@@ -406,18 +407,20 @@ function StudioContent() {
     const voices = arrivals.filter(({ item }) => item.kind === "audio");
     const recorded = voices.filter(voice => voice.recorded).at(-1);
     const keep = narrationId && (!library.data || narration);
-    if (recorded) setNarrationId(recorded.item.id);
-    else if (voices.length && !keep) setNarrationId(voices.at(-1)!.item.id);
+    if (recorded) changeNarration(recorded.item.id);
+    else if (voices.length && !keep) changeNarration(voices.at(-1)!.item.id);
   }, [arrivals, draftOpen]);
   // A chosen file that fails its check leaves the post, and the member is told which one.
   const refused = (library.data?.items ?? []).filter(item => item.status === "failed" && (mediaIds.includes(item.id) || item.id === narrationId));
   useEffect(() => {
     if (!refused.length || !draftOpen || busy) return;
     setMediaIds(ids => ids.filter(id => !refused.some(item => item.id === id)));
-    if (refused.some(item => item.id === narrationId)) { setNarrationId(""); setVoiceOut(true); }
+    if (refused.some(item => item.id === narrationId)) { changeNarration(""); setVoiceOut(true); }
     setTakenOut(names => [...names, ...refused.map(item => item.fileName || "A file")]);
   }, [refused.map(item => item.id).join(), draftOpen, busy]);
   function changeNarration(value: string) {
+    // The words belong to one recording and must not be shown with another.
+    if (value !== narrationId) changeDetails({ transcript: "" });
     setNarrationId(value);
   }
   function changeVisibility(value: "public" | "private") {
@@ -583,14 +586,11 @@ function StudioContent() {
           ? <MediaDeletion item={narration} onPost onDeleted={() => fileDeleted(narration)} onKeep={() => keepFile(narration.id)} />
           : <button type="button" id={"st-remove-" + narration.id} className="ct-button ct-button-soft mr-open" onClick={() => { setDeletedNote(""); setRemoving(narration.id); }}><Icon name="trash" size={18} />Delete this recording</button>)}
         {deletedNote && step === 1 && <p className="ct-success-text" role="status">{deletedNote}</p>}
+        {step === 1 && narration && !knownTooShort && <TranscriptCheck key={narration.id} recording={narration} isPrivate={visibility === "private"} spent={articlesSpent(use)} value={details.transcript} onChange={transcript => changeDetails({ transcript })} />}
         {curated && <CuratedFields hashtags={hashtags} setHashtags={setHashtags} originalDate={originalDate} setOriginalDate={setOriginalDate} />}
         {(privateAllowed || visibility === "private") && <label className="ct-check st-option"><input type="checkbox" checked={visibility === "private"} disabled={!privateAllowed && visibility !== "private"} onChange={event => changeVisibility(event.target.checked ? "private" : "public")} /><span>Keep playback private<small>{privateAllowed ? "The recording can still inform the article on your post." : "This plan cannot publish private narration. Turn this off to use public playback."}</small></span></label>}
         {visibility === "private" && !privateAllowed && <p className="ct-error-text" role="status">This draft keeps the recording private. It will not be changed to public unless you turn private playback off.</p>}
         <details className="ct-context"><summary>Add more context <span>Optional · private</span></summary><p>Share details that will help explain this post. These notes are not displayed publicly.</p><RichText label="More context" value={privateContext} onChange={setPrivateContext} /></details>
-        {!articlesSpent(use) && <p className="ct-field-note">We normally write the transcript for you.</p>}
-        {narrationId && <details className="ct-context" open={Boolean(details.transcript)}><summary>Add or correct the transcript <span>Optional</span></summary>
-          <label className="ct-field">Exact words of your recording<textarea rows={4} maxLength={16000} value={details.transcript} onChange={event => changeDetails({ transcript: event.target.value })} /><small className="ct-field-note">{visibility === "private" ? "Only your account sees the recording and transcript." : "When you add the exact words, they are shown with your public recording in place of the automatic transcript."}</small></label>
-        </details>}
         <p className="ct-field-note st-fine">Each recording belongs to one post only and cannot be downloaded. A public recording can be played as soon as your post is live, and its transcript follows. Your recording will be checked before the post becomes public.</p>
       </section>
       <section className="ct-form-section st-card" hidden={step !== 2}><div className="ct-step-heading"><span>03</span><div><h2 id="studio-step-2" tabIndex={-1}>Give it a place</h2><p>Check where this look was done and confirm you may share it. The rest is optional.</p></div></div>

@@ -126,7 +126,8 @@ test("the feed, Explore and a post do not bring the whole shop or Studio", () =>
 
 test("the first photo is not kept waiting: a phone takes the small file, and what is far down or for others only loads later (M-180)", () => {
   const media = read("src/features/connected/PostMedia.tsx");
-  assert.match(media, /POST_PHOTO_SIZES = "\(max-width: 480px\) 180px, /);
+  assert.match(read("src/features/connected/media-selection.ts"), /POST_PHOTO_SIZES = "\(max-width: 480px\) 180px, /);
+  assert.match(media, /sizes = POST_PHOTO_SIZES/);
   assert.match(media, /const responsive = !saver && !fullQuality && small;/, "Load full quality gives the full file on a phone too");
   assert.match(media, /preload=\{saver \|\| !near \? "none" : "metadata"\}/);
   assert.match(read("src/features/connected/ExploreGrid.tsx"), /fetchPriority=\{first \? "high" : undefined\}/);
