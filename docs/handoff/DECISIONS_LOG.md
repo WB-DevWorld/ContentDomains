@@ -3361,3 +3361,13 @@ No migration, setting or price changed.
 - **Kept whatever is chosen:** one Matlao with one database for all countries; payment never moves a place in a ranking (M-132); turning the shop off never turns off plans or Promote (M-218).
 
 Documents only. No code, setting, price or migration changed. EA-354 to EA-359 were reserved and are not used.
+
+### M-234 addendum · 1 January 2027 · All four countries open free, with sales in Ghana first
+
+**Authority:** the owner chose "All four free, sales in Ghana first" on a decision card, 1 January 2027, 18:18 UTC.
+
+- **Decided.** The social app opens in Ghana, Nigeria, Kenya and South Africa on one day, with the shop off. Plans, promotions and ads sell in Ghana first, then in the other countries one by one.
+- **Replaces** "all of Ghana at once" of 28 December 2026 (M-212 addendum). There is still no fixed date: Matlao opens when it is ready.
+- **Why.** Local payment in the other three countries needs a local business and a bank account, which takes longest. The social app doesn't need it.
+- **Not decided by this:** plan payments straight through Paystack (M-150 stays), local price lists, outside links for our own ads, featured places sold one by one, and who pays for the legal check. It approves no release to matlao.com.
+- **Follows from it:** paid features need a switch for each country before the opening, checked by the server.

@@ -36,6 +36,7 @@ Read on 31 December 2026 at `b9cadf8`. The numbers belong to a longer list for t
 | R-118 | Members from any country by February 2027 | M-129 | [pricing.ts](../../apps/api/src/billing/pricing.ts) | Partly: how members abroad pay is not settled |
 | R-119 | Staff can change every number that a member pays or is limited by | M-050 | [plan-settings.ts](../../apps/api/src/billing/plan-settings.ts), [content.policy.ts](../../apps/api/src/content/content.policy.ts) | Partly: prices, quotas and fees are settings. Some limits are fixed in the code, among them the 60 and 30 seconds, the 20 follows, the three comment levels, the 14 days between name changes and the 20 waiting shop requests |
 | R-120 | The quality standard applies to every change | M-136 | [quality gate](../quality/QUALITY-GATE.md) | Verified |
+| R-121 | The social app opens in Ghana, Nigeria, Kenya and South Africa on one day, free, with the shop off and kept for later. Plans, promotions and ads sell in Ghana first, then in the others one by one | M-234 | [countries](../../apps/api/src/countries), [shop-visibility.ts](../../apps/api/src/shop/shop-visibility.ts) | Partly: countries and the shop switch exist. Selling in one country only, and the places of Kenya and South Africa on the live site, are missing |
 | R-016 | Plans are chosen in Matlao and paid through Medusa | M-150 | [medusa-plans.ts](../../apps/api/src/billing/medusa-plans.ts) | Not proven: no completed plan order |
 | R-020 | Members can ask for goods the shop doesn't have, and buyers hear of it | M-182, M-184 | [product-requests.ts](../../apps/api/src/shop/product-requests.ts), [purchasing.ts](../../apps/api/src/shop/purchasing.ts) | Not proven: buyers hear of it only where both purchasing settings are filled |
 | R-038 | Guests can buy, and make an account at the end | - | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) | Different: Matlao's shop asks for sign-in first. Asked of the owner on 31 December |
@@ -44,6 +45,5 @@ Read on 31 December 2026 at `b9cadf8`. The numbers belong to a longer list for t
 
 Every decision from M-230 on stands either in the table above or here; the [documents check](../../scripts/docs/check-docs.mjs) refuses a pull request that forgets it. Name the decision and say in a few words why nothing above changes.
 
-- M-234: an audit of opening in Ghana, Nigeria, Kenya and South Africa with the shop off. The owner is considering it. Until the owner decides, "all of Ghana at once" stays the plan and nothing above changes.
 - M-231: repairs after the second staff test. They bring the product closer to lines above and change none.
 - M-230: how the three truths are kept. It asks nothing of the product.
