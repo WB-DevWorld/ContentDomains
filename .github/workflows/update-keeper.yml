@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 10
     steps:
       # Pinned to a commit: a change in the shared rules reaches this project only when it takes it.
-      - uses: WB-DevWorld/Monitoring-Stack/updates/keeper@dda4dbccbce584cf9d0c863fe18aa42d6bbe0791 # 1 January 2027
+      - uses: WB-DevWorld/Monitoring-Stack/updates/keeper@a298609cd109ee02d25032836c885bff98811bc6 # 1 January 2027
         with:
           token: ${{ github.token }}
           mode: act # "report" judges and merges nothing
