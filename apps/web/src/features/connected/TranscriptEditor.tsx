@@ -92,26 +92,29 @@ function ArticleOffer({ post, onAsked }: { post: Post; onAsked: () => void }) {
   const { trigger, close } = useFocusReturn(setConfirming);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
-  const question = useRef<HTMLParagraphElement>(null);
-  useEffect(() => { if (confirming) question.current?.focus(); }, [confirming]);
+  const [sent, setSent] = useState(false);
+  const message = useRef<HTMLParagraphElement>(null);
+  // The pressed button goes away both times: the keyboard goes on at the words in its place.
+  useEffect(() => { if (confirming || sent) message.current?.focus(); }, [confirming, sent]);
   const words = post.words;
   async function ask() {
     if (!session || busy) return;
     setBusy(true); setIssue("");
     try {
       await api("/api/posts/" + encodeURIComponent(post.id) + "/article/rewrite", { method: "POST", csrfToken: session.csrfToken, body: { version: post.version } });
-      setConfirming(false); onAsked();
+      setConfirming(false); setSent(true); onAsked();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  if (words?.articleRewriting) return <p className="ct-info" role="status">A new article is being written from your corrected words. The current one stays until it is ready, and we’ll let you know.</p>;
+  useEffect(() => { if (words?.articleRewriting) setSent(false); }, [words?.articleRewriting]);
+  if (sent || words?.articleRewriting) return <p ref={message} tabIndex={-1} className="ct-info" role="status">A new article is being written from your corrected words. The current one stays until it is ready, and we’ll let you know.</p>;
   if (!words?.articleBehind) return null;
   return <div className="ct-info tr-offer">
     {!confirming ? <>
       <p>{words.articleRewriteFailed ? "We could not write a new article, so yours is unchanged. Trying again uses nothing more of your month." : "Your article was written before you corrected these words. It has not changed."}</p>
       <button ref={trigger} type="button" className="ct-button ct-button-soft" onClick={() => setConfirming(true)}>{words.articleRewriteFailed ? "Try again" : "Write the article again"}</button>
     </> : <>
-      <p ref={question} tabIndex={-1}><strong>Replace your article with a new one?</strong> The AI writes it from your corrected words. It replaces everything in the current article{post.articleEditedAt ? ", including your own changes" : ""}{words.articleRewriteFailed ? "." : ", and counts as one of your AI-written articles this month."}</p>
+      <p ref={message} tabIndex={-1}><strong>Replace your article with a new one?</strong> The AI writes it from your corrected words. It replaces everything in the current article{post.articleEditedAt ? ", including your own changes" : ""}{words.articleRewriteFailed ? "." : ", and counts as one of your AI-written articles this month."}</p>
       <div className="ct-actions"><button type="button" className="ct-button" disabled={busy} onClick={() => void ask()}>{busy ? "Asking…" : "Write a new article"}</button><button type="button" className="ct-button ct-button-soft" disabled={busy} onClick={() => { setIssue(""); close(); }}>Keep this article</button></div>
     </>}
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}

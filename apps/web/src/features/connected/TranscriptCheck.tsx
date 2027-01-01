@@ -67,7 +67,7 @@ export function TranscriptCheck({ recording, isPrivate, spent, value, onChange }
     </div>
     {issue && <p className="ct-error-text" role="alert">{issue}</p>}
     {audio && <audio className="tr-audio" aria-label="Your recording" src={audio} controls preload="none" {...narrationPlaybackProps} />}
-    <label className="ct-field">What you say in the recording<textarea ref={field} rows={6} maxLength={TRANSCRIPT_LIMIT} value={value} onChange={event => onChange(event.target.value)} /></label>
+    <label className="ct-field">What you say in the recording<textarea ref={field} rows={6} maxLength={TRANSCRIPT_LIMIT} value={value} onChange={event => { setAsked(false); onChange(event.target.value); }} /></label>
     {canStartAgain(value, original) && <button type="button" className="ct-text-button" onClick={() => { onChange(original!); field.current?.focus(); }}>{value.trim() ? "Go back to the AI’s words" : "Use the AI’s words"}</button>}
   </section>;
 }

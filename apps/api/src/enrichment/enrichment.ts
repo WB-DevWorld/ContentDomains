@@ -111,13 +111,15 @@ export function hasSpeech(transcript: string): boolean {
   return wordCount(transcript.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/gu, ' ')) > 4;
 }
 
+export const nobodySpeaks = (): EnrichmentResult => ({ kind: 'review', transcript: null, noSpeech: true, message: 'Nobody could be heard speaking in this voice note. Its author was asked for a new recording.', usage: { inputTokens: 0, outputTokens: 0 } });
+
 /**
  * Runs one post through transcription and writing. It never pads: an article that is
  * short, ungrounded or malformed sends the post to staff review instead.
  */
 export async function enrich(enrichment: Enrichment, audio: Uint8Array, contentType: string, source: Omit<ArticleSource, 'transcript'>, /** Told the words before the article is written; answers with the creator's own, as they stand at that moment. */ heard?: (transcript: string) => Promise<string | undefined | void>): Promise<EnrichmentResult> {
   const transcript = (await enrichment.transcribe(audio, contentType)).trim();
-  if (!hasSpeech(transcript)) return { kind: 'review', transcript: null, noSpeech: true, message: 'Nobody could be heard speaking in this voice note. Its author was asked for a new recording.', usage: { inputTokens: 0, outputTokens: 0 } };
+  if (!hasSpeech(transcript)) return nobodySpeaks();
   const correctedTranscript = await heard?.(transcript);
   return writeArticle(enrichment, transcript, { ...source, ...(correctedTranscript ? { correctedTranscript } : {}) });
 }

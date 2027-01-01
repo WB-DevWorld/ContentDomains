@@ -1,4 +1,4 @@
-import { TranscriptService, keepVersion } from '../dist/content/transcripts.js';
+import { articleWords, TranscriptService, keepVersion } from '../dist/content/transcripts.js';
 import { ContentService } from '../dist/content/content.service.js';
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
@@ -1112,10 +1112,38 @@ test('media custody, private source authorization, retained quotas and worker fe
     const page = await transcripts.read(actor(owner), old.id);
     assert.deepEqual([page.transcript, page.original?.transcript, page.original?.createdAt], [corrected, heard, null]);
 
-    // Nobody speaks, and the month is used up.
+    // A new article that failed for staff cost the creator nothing yet, so nothing says that trying is free.
+    await db.query("UPDATE posts SET article_regeneration='failed' WHERE id=$1", [old.id]);
+    assert.deepEqual(await read(old.id).then(({ words }) => [words.articleBehind, words.articleRewriteFailed]), [true, undefined]);
+
+    // Staff published other words than the creator had typed: those are the ones an article follows.
+    const reviewed = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'published', 'public');
+    await db.query('UPDATE posts SET creator_transcript=$2,narration_transcript=$3 WHERE id=$1', [reviewed.id, heard, corrected]);
+    assert.equal((await articleWords(database as any, reviewed.id)).transcript, corrected);
+    await transcripts.correct(actor(owner), reviewed.id, { mark: await mark(reviewed.id), transcript: 'Newest words.' });
+    assert.deepEqual((await kinds(reviewed.id)).map(([, text]) => text).sort(), [heard, corrected, 'Newest words.'].sort(), 'both earlier texts are kept');
+
+    // The service is out of credit for a while and then goes on: pressing again never starts a second one beside it.
+    const paused = await asset(owner, { kind: 'audio' });
+    await transcripts.listen(actor(owner), paused);
+    await db.query("UPDATE jobs SET payload=payload||'{\"limitPauses\":1}'::jsonb WHERE kind='transcribe-narration' AND payload->>'assetId'=$1", [paused]);
+    assert.deepEqual(await transcripts.heard(actor(owner), paused), { state: 'unavailable' });
+    await db.query("UPDATE jobs SET status='running' WHERE kind='transcribe-narration' AND payload->>'assetId'=$1", [paused]);
+    assert.deepEqual(await transcripts.listen(actor(owner), paused), { state: 'working' });
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='transcribe-narration' AND payload->>'assetId'=$1", [paused])).rows[0].n, 1);
+    const listening = await post(owner, paused, [await asset(owner)], 'published', 'public');
+    const writing = await job('write-article', { postId: listening.id });
+    await assert.rejects(transcribeNarration(database as any, await job('transcribe-narration', { assetId: paused }), { enrichment: ai, readNarration }), /Waiting for the article/);
+    await db.query("UPDATE jobs SET status='completed' WHERE id=$1", [writing.id]);
+
+    // Nobody speaks.
     const quiet = await asset(owner, { kind: 'audio' }), quietJob = await job('transcribe-narration', { assetId: quiet });
     await transcribeNarration(database as any, quietJob, { enrichment: { ...ai, transcribe: async () => '[Music]' }, readNarration });
     assert.deepEqual(await transcripts.heard(actor(owner), quiet), { state: 'no_speech' });
+    const silent = await post(owner, quiet, [await asset(owner)], 'processing', 'public'), soFar = listened;
+    await publishPost(database as any, await job('publish-post', { postId: silent.id }), { enrichment: ai, readNarration });
+    await writeLiveArticle(database as any, await job('write-article', { postId: silent.id }), { enrichment: ai, readNarration });
+    assert.equal(listened, soFar, 'a recording without a voice is not listened to again');
   });
 
   await t.test('the words show while the article is written, are paid for once, and a voice note without a voice tells its author (M-221)', async () => {

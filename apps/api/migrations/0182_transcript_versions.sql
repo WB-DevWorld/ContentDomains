@@ -30,3 +30,8 @@ CREATE INDEX IF NOT EXISTS jobs_transcribe_narration ON jobs((payload->>'assetId
 -- lock-ok: new empty columns need no rewrite.
 ALTER TABLE article_versions ADD COLUMN IF NOT EXISTS original_transcript_id uuid REFERENCES transcript_versions(id) ON DELETE SET NULL;
 ALTER TABLE article_versions ADD COLUMN IF NOT EXISTS transcript_id uuid REFERENCES transcript_versions(id) ON DELETE SET NULL;
+-- For deleting a version, which looks for the articles that name it.
+-- lock-ok: a small table, and the condition matches no row yet.
+CREATE INDEX IF NOT EXISTS article_versions_original_transcript ON article_versions(original_transcript_id) WHERE original_transcript_id IS NOT NULL;
+-- lock-ok: the same.
+CREATE INDEX IF NOT EXISTS article_versions_transcript ON article_versions(transcript_id) WHERE transcript_id IS NOT NULL;

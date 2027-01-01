@@ -33,7 +33,7 @@ import {DatabaseModule,DatabaseService,type SqlClient} from './database.js';
 import {storageClient,storageConfigured,type Asset} from './media.js';
 import {checkStoredLength,inspectProbe,MAX_SECONDS,RenderBudget,trueDuration,UnusableMedia} from './media-policy.js';
 import {type AiMark,aiMarkFor,markRendition} from './ai-mark.js';
-import {enrich,hasSpeech,writeArticle,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult,ProviderLimitError} from './enrichment/enrichment.js';
+import {enrich,hasSpeech,nobodySpeaks,writeArticle,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult,ProviderLimitError} from './enrichment/enrichment.js';
 import './enrichment/providers.js';
 import {articleWords,keepOriginal,type ArticleWords} from './content/transcripts.js';
 import {loadImageGenerator,type ImageGenerator} from './enrichment/images.js';
@@ -503,6 +503,10 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
     words=ready;
     result=await writeArticle(enrichment,ready.transcript,{...source,...(ready.correctedTranscript?{correctedTranscript:ready.correctedTranscript}:{})});
    }
+   // Studio already heard that nobody speaks. Listening again would only cost again; the one time is counted here.
+   else if((await db.query("SELECT 1 FROM jobs WHERE kind='transcribe-narration' AND payload->>'assetId'=$1 AND payload->>'noSpeech'='yes' LIMIT 1",[post.narration_asset_id])).rows.length){
+    result=nobodySpeaks();transcribed=true;
+   }
    // Its author asked for the words in Studio and posted meanwhile: they are on their way, and paid for.
    else if((await db.query("SELECT 1 FROM jobs WHERE kind='transcribe-narration' AND payload->>'assetId'=$1 AND (status='running' OR (status='pending' AND payload->>'limitPauses' IS NULL)) AND created_at>now()-interval '30 minutes' LIMIT 1",[post.narration_asset_id])).rows.length)
     throw new WaitForDependency('Waiting for the words of the voice note.');
@@ -597,13 +601,13 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
   placeName:[post.place_name,post.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',keywords,
   mediaDescriptions:(await db.query<{description:string}>("SELECT description FROM post_media WHERE post_id=$1 AND description<>'' ORDER BY position",[postId])).rows.map(item=>item.description),hashtags:post.hashtags??[]});
  await withJobLease(db,job,async client=>{
-  const current=await client.query<{version:number;article:string|null;creator_locked_at:Date|null;article_regeneration:string|null;status:string}>('SELECT version,article,creator_locked_at,article_regeneration,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
+  const current=await client.query<{version:number;article:string|null;creator_locked_at:Date|null;locked:string|null;article_regeneration:string|null;status:string}>('SELECT version,article,creator_locked_at,extract(epoch FROM creator_locked_at)::text AS locked,article_regeneration,status FROM posts WHERE id=$1 FOR UPDATE',[postId]);
   const live=current.rows[0];
   if(!live||live.article_regeneration!=='pending')return;
   if(live.creator_locked_at&&!exempt&&!(await managerRequest())){await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1",[postId,'The creator approved or edited this article first.']);return;}
   // An article its creator wrote or approved while this one was being made is theirs, and stays.
   const overtaken=byCreator&&(((await client.query<{id:string}>('SELECT id FROM article_versions WHERE post_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1',[postId])).rows[0]?.id??null)!==(job.payload.replaces??null)
-   ||String(live.creator_locked_at??'')!==String(post.creator_locked_at??''));
+   ||(live.locked??'')!==String(job.payload.lockedAt??''));
   const labels=enrichment.labels;
   if(labels)await client.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)
    VALUES($1,$2,'none','none',$3,$4,0,$5,$6,$7)`,[postId,result.kind==='publish'&&live.status!=='deleted'&&!overtaken?'published':'review',labels.writerProvider,labels.writerModel,result.usage.inputTokens,result.usage.outputTokens,
@@ -637,6 +641,9 @@ export async function transcribeNarration(db:WorkerDatabase,job:Job,options:Publ
  const assetId=job.payload.assetId;
  const narration=(await db.query<any>("SELECT * FROM media_assets WHERE id=$1 AND kind='audio' AND status='ready'",[assetId])).rows[0];
  if(!narration||(await db.query("SELECT 1 FROM transcript_versions WHERE asset_id=$1 AND source='ai'",[assetId])).rows.length)return;
+ // Posted meanwhile, and its writer is listening now: one of the two is enough.
+ if((await db.query("SELECT 1 FROM jobs j JOIN posts p ON p.id::text=j.payload->>'postId' WHERE j.kind='write-article' AND j.status='running' AND p.narration_asset_id=$1 LIMIT 1",[assetId])).rows.length)
+  throw new WaitForDependency('Waiting for the article of this recording.');
  const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
  const settings=storedArticleSettings(stored.rows[0]?.value);
  let enrichment:Enrichment|null;
