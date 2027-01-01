@@ -1120,6 +1120,9 @@ test('media custody, private source authorization, retained quotas and worker fe
     const reviewed = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'published', 'public');
     await db.query('UPDATE posts SET creator_transcript=$2,narration_transcript=$3 WHERE id=$1', [reviewed.id, heard, corrected]);
     assert.equal((await articleWords(database as any, reviewed.id)).transcript, corrected);
+    await keepVersion(database as any, reviewed.id, (await db.query<{ id: string }>('SELECT narration_asset_id AS id FROM posts WHERE id=$1', [reviewed.id])).rows[0]!.id, 'creator', heard, identities.get(owner)!);
+    await db.query("UPDATE posts SET article='New',article_origin='ai_assisted',article_status='ready' WHERE id=$1", [reviewed.id]);
+    assert.equal((await read(reviewed.id)).words.articleBehind, undefined, 'no new article is offered for words that are not shown');
     await transcripts.correct(actor(owner), reviewed.id, { mark: await mark(reviewed.id), transcript: 'Newest words.' });
     assert.deepEqual((await kinds(reviewed.id)).map(([, text]) => text).sort(), [heard, corrected, 'Newest words.'].sort(), 'both earlier texts are kept');
 

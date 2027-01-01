@@ -106,7 +106,13 @@ function ArticleOffer({ post, onAsked }: { post: Post; onAsked: () => void }) {
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }
-  useEffect(() => { if (words?.articleRewriting) setSent(false); }, [words?.articleRewriting]);
+  // The post, read again, says how it goes on. When that read fails it is asked for again.
+  useEffect(() => { setSent(false); }, [post]);
+  useEffect(() => {
+    if (!sent) return;
+    const timer = setInterval(() => { if (!document.hidden) onAsked(); }, 15000);
+    return () => clearInterval(timer);
+  }, [sent, onAsked]);
   if (sent || words?.articleRewriting) return <p ref={message} tabIndex={-1} className="ct-info" role="status">A new article is being written from your corrected words. The current one stays until it is ready, and we’ll let you know.</p>;
   if (!words?.articleBehind) return null;
   return <div className="ct-info tr-offer">

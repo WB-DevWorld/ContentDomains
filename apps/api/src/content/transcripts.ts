@@ -102,8 +102,8 @@ export async function transcriptState(client: Query, postId: string) {
      LEFT JOIN transcript_versions used ON used.id=written.transcript_id
      WHERE p.id=$1 AND p.narration_asset_id IS NOT NULL`, [postId])).rows[0];
   if (!row) return null;
-  // Agreeing with the words the article was written from changes nothing in it.
-  const behind = row.has_article && row.origin === 'ai_assisted' && row.newest !== null && row.newest !== row.used && row.newest_text?.trim() !== row.used_text?.trim();
+  // Agreeing with the words the article was written from changes nothing in it, nor does a text that isn't the one shown.
+  const behind = row.own && row.has_article && row.origin === 'ai_assisted' && row.newest !== null && row.newest !== row.used && row.newest_text?.trim() !== row.used_text?.trim();
   return {
     newestId: row.newest,
     view: {
