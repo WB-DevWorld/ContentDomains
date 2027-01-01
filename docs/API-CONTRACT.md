@@ -8,6 +8,12 @@ Never trust browser-local profile, tier, staff, storage or payment values.
 
 GET /auth/login?returnTo=/ and /auth/signup?returnTo=/ redirect through the
 activated AccessLobby client. GET /auth/callback completes the browser-bound flow.
+Both take adult=1, the answer "I am 18 or older" from /join/ (M-238). It counts only when the
+visit comes from Matlao itself (Sec-Fetch-Site same-origin, or a browser that doesn't send it).
+Without it /auth/signup redirects (303) to /join/?open=1 and starts nothing, and a callback that would
+make a new profile, also after a completed account deletion, makes none and redirects to /join/?age=1;
+an unused invite code comes along as code= and next= holds the page. Members are never asked.
+The time is kept in identities.age_confirmed_at and is in the member's own copy of their data.
 GET /auth/login?reauth=1&returnTo=/ is a password check (M-045): AccessLobby is asked
 with prompt=login and max_age=0, and the callback refuses a password entry (auth_time)
 older than five minutes. A staff sign-in whose last password entry is older than
@@ -1385,7 +1391,7 @@ or a link key and answer only what a signed-out guest may already see.
 
 Only while `MATLAO_SIGNUP_MODE=invite`. Existing members sign in as before.
 
-- `GET /api/auth/signup?invite=CODE` and `GET /api/auth/login?invite=CODE` carry a code into the sign-in. A new person whose code is missing, unknown, used or withdrawn is sent to `/join/?needed=1` (from a closed country, `/join/?closed=1`), with `next=<returnTo>` unless that is the feed, so a code entered there leads back to the page (M-153); no identity or account is created. The code is spent in the same transaction that creates the account.
+- `GET /api/auth/signup?invite=CODE` and `GET /api/auth/login?invite=CODE` carry a code into the sign-in. A new person whose code is missing, unknown, used or withdrawn is sent to `/join/?needed=1` (from a closed country, `/join/?closed=1`), with `next=<returnTo>` unless that is the feed, so a code entered there leads back to the page (M-153); no identity or account is created. The code is spent in the same transaction that creates the account, which also needs the age answer (M-238).
 - `GET /api/signup-mode` (public) → `{ inviteOnly, closed }`, for the visitor's own country when the trusted network gives one (M-129).
 - M-129 addendum: `GET /api/plans` and `GET /api/billing/me` add `shownCurrency`, `rate` (cedis for one unit) and `shownPrices` (per plan and interval); `plans[].prices` stay the GHS charged. `POST /api/billing/quote` adds `shownAmount`, `shownCurrency`. Invoices add `shownAmount`, `shownCurrency` (null for GHS). Admin `PUT /api/admin/billing/plans` takes optional `localPrices: { CUR: { Basic…Ultra: { monthly, quarterly, annual } } }`; `PUT /api/admin/countries` takes `rates: { CUR: cedis }`.
 - `GET /api/countries` (public, cached an hour) → `{ countries: [{ code, name }], currencies }` (M-129).

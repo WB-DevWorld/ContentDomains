@@ -176,8 +176,8 @@ export class AccountDataService {
     const intelInvoices = await q(`SELECT number,plan,months,amount::float8 AS amount,currency,period_start AS "periodStart",period_end AS "periodEnd",status,simulated,
         bill_to AS "billTo",payment_method AS "paymentMethod",created_at AS "createdAt",paid_at AS "paidAt"
       FROM intel_invoices WHERE account_id=$1 ORDER BY created_at`);
-    // M-219: how often the person confirms it is them before a deletion, and their last check. M-225: when they set up two-step sign-in from Matlao.
-    const [deletionCheck] = await q(`SELECT deletion_check AS "howOften",deletion_checked_at AS "lastConfirmedAt",two_step_set_at AS "twoStepSetAt" FROM identities WHERE account_id=$1`);
+    // M-219: how often the person confirms it is them before a deletion, and their last check. M-225: when they set up two-step sign-in from Matlao. M-238: when they said they are 18 or older.
+    const [deletionCheck] = await q(`SELECT deletion_check AS "howOften",deletion_checked_at AS "lastConfirmedAt",two_step_set_at AS "twoStepSetAt",age_confirmed_at AS "confirmedAdultAt" FROM identities WHERE account_id=$1`);
     // M-146: this person's sign-ins to Matlao that are still kept; old ones are deleted about a day after they run out.
     const signIns = await q(`SELECT s.device,s.created_at AS "signedInAt",s.last_verified_at AS "lastUsedAt",s.revoked_at AS "endedAt"
       FROM auth_sessions s JOIN identities i ON i.id=s.identity_id WHERE i.account_id=$1 ORDER BY s.created_at`);

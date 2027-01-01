@@ -54,7 +54,7 @@ interface SessionRow {
   staff: boolean; two_step_set_at: Date | string | null;
 }
 interface FlowRow {
-  nonce: string; verifier_ciphertext: string; return_to: string; intent: string; issuer: string; client_id: string; invite_code?: string | null; created_at: Date | string;
+  nonce: string; verifier_ciphertext: string; return_to: string; intent: string; issuer: string; client_id: string; invite_code?: string | null; age_confirmed_at?: Date | string | null; created_at: Date | string;
 }
 /** A staff sign-in whose last password entry is too old is sent through a password check (M-045). */
 export class PasswordCheckNeeded extends Error {
@@ -64,6 +64,10 @@ export class PasswordCheckNeeded extends Error {
 /** A new person tried to join while Matlao is invite-only, without a usable code (M-066). */
 export class InviteNeeded extends Error {
   constructor(readonly returnTo = '/') { super('An invite is needed'); }
+}
+/** M-238: a new person has not said that they are 18 or older. Nothing was created; the invite code is still theirs. */
+export class AgeNeeded extends Error {
+  constructor(readonly returnTo = '/', readonly invite: string | null = null) { super('An age confirmation is needed'); }
 }
 /** Why a sign-in was refused, as a fixed Matlao code, with AccessLobby's request ID for support. */
 export type SignInRefusal = 'suspended' | 'signup_closed' | 'no_access' | 'session_ended' | 'unverified' | 'refused';
@@ -218,7 +222,7 @@ export class AuthService {
     }
   }
 
-  async start(req: AuthRequest, returnTo: unknown, signup: boolean, reauth: boolean | 'deletion' = false, silent = false, invite?: unknown): Promise<{ url: string; setCookie: string }> {
+  async start(req: AuthRequest, returnTo: unknown, signup: boolean, reauth: boolean | 'deletion' = false, silent = false, invite?: unknown, adult = false): Promise<{ url: string; setCookie: string }> {
     const { config, client } = this.provider();
     // A quiet return is only for a browser whose own Matlao session just ran out (M-051).
     if (silent && (signup || reauth || !await this.quietReturnPossible(req))) silent = false;
@@ -232,7 +236,7 @@ export class AuthService {
     const askPassword = !signup && !!cookieValue(req.headers.cookie, signedOutCookieName(config.secureCookies));
     try { url = await client.authorizationUrl(state, nonce, verifier, signup, !!reauth && !signup, askPassword, silent && !askPassword); }
     catch (e) { this.convertProviderError(e); }
-    const setCookie = await this.keepFlow({ state, nonce, verifier, returnTo, intent, waitSeconds, invite });
+    const setCookie = await this.keepFlow({ state, nonce, verifier, returnTo, intent, waitSeconds, invite, adult });
     // Only expired short-lived flow/budget records, never identities or sessions.
     await this.db.query('DELETE FROM auth_oidc_states WHERE expires_at < now()');
     await this.db.query('DELETE FROM auth_login_limits WHERE expires_at < now()');
@@ -245,15 +249,15 @@ export class AuthService {
   }
 
   /** Remembers a visit to AccessLobby that this browser alone can finish, once. Returns its cookie. */
-  private async keepFlow(flow: { state: string; nonce: string; verifier: string; returnTo: unknown; intent: string; waitSeconds: number; invite?: unknown }): Promise<string> {
+  private async keepFlow(flow: { state: string; nonce: string; verifier: string; returnTo: unknown; intent: string; waitSeconds: number; invite?: unknown; adult?: boolean }): Promise<string> {
     const { config } = this.provider();
     const binding = randomToken();
     await this.db.query(
-      'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at,invite_code) ' +
-      'VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+make_interval(secs => $10),$9)',
+      'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at,invite_code,age_confirmed_at) ' +
+      'VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+make_interval(secs => $10),$9,CASE WHEN $11 THEN now() END)',
       [hash(flow.state), hash(binding), flow.nonce, seal(flow.verifier, config.encryptionKey, 'oidc-verifier'),
         safeReturnTo(flow.returnTo), flow.intent, config.issuer, config.clientId,
-        inviteCode(flow.invite), flow.waitSeconds]);
+        inviteCode(flow.invite), flow.waitSeconds, flow.adult === true]);
     return cookie(flowCookieName(flow.state), binding, config.secureCookies, flow.waitSeconds, '/api/auth');
   }
 
@@ -417,10 +421,12 @@ export class AuthService {
           const deleted = await tx.query(
             'SELECT 1 FROM account_deletions WHERE account_id=$1 AND completed_at IS NOT NULL LIMIT 1', [accountId]);
           if (deleted.rows[0]) {
+            // A fresh profile is joining again, so the question is asked again (M-238).
+            if (!flow.age_confirmed_at) throw new AgeNeeded(safeReturnTo(flow.return_to));
             const fresh = randomUUID();
             await tx.query('INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,\'personal\',$2,\'Free\')', [fresh, login!.displayName]);
             await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [identityId, accountId]);
-            await tx.query('UPDATE identities SET account_id=$2 WHERE id=$1', [identityId, fresh]);
+            await tx.query('UPDATE identities SET account_id=$2,age_confirmed_at=$3 WHERE id=$1', [identityId, fresh, flow.age_confirmed_at]);
             await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,\'owner\')', [identityId, fresh]);
             await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
               [randomUUID(), identityId, fresh, 'account.fresh_start_after_deletion', fresh, JSON.stringify({ previous: accountId })]);
@@ -458,14 +464,16 @@ export class AuthService {
           const invite = inviteOnly ? (await tx.query<{ id: string }>(
             'SELECT id FROM invite_codes WHERE code=$1 AND used_at IS NULL AND revoked_at IS NULL FOR UPDATE', [flow.invite_code ?? ''])).rows[0] : undefined;
           if (inviteOnly && !invite) throw new InviteNeeded(safeReturnTo(flow.return_to));
+          // M-238: last, so that somebody who can't join yet is not asked for nothing.
+          if (!flow.age_confirmed_at) throw new AgeNeeded(safeReturnTo(flow.return_to), invite ? flow.invite_code! : null);
           identityId = randomUUID();
           accountId = randomUUID();
           // The currency is left empty: it follows the country until the member chooses one.
           await tx.query('INSERT INTO accounts(id,kind,display_name,plan,country,country_source) VALUES($1,\'personal\',$2,\'Free\',$3,$4)',
             [accountId, login!.displayName, country, country ? 'network' : null]);
           await tx.query(
-            'INSERT INTO identities(id,issuer,subject,account_id,display_name,email,accesslobby_person_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
-            [identityId, config.issuer, login!.subject, accountId, login!.displayName, login!.email ?? null, person!.personId]);
+            'INSERT INTO identities(id,issuer,subject,account_id,display_name,email,accesslobby_person_id,age_confirmed_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+            [identityId, config.issuer, login!.subject, accountId, login!.displayName, login!.email ?? null, person!.personId, flow.age_confirmed_at]);
           await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,\'owner\')', [identityId, accountId]);
           if (invite) await tx.query('UPDATE invite_codes SET used_by=$2,used_at=now() WHERE id=$1', [invite.id, identityId]);
           // M-090: remember which invite, member link or campaign brought this new member.

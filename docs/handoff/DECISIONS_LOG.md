@@ -3349,3 +3349,20 @@ No migration, setting or price changed.
 - **What counts as the file's fault:** no sound, damaged (ffprobe ends with 1, ffmpeg with 69), too long, too large, a voice note under the plan's minimum, an upload that was never finished. In the log and on the job these are `file_refused`.
 - **Unchanged.** What the member reads, and the alert for every other failure: storage, a program that is missing or fails in another way, a file that takes too long to prepare, a file that was not ready within 30 minutes.
 - **Known.** One silent recording in a submitted post makes two refusals of different kinds, counted apart. A member who tries three bad files in an hour does cause one alert. If something of ours refused good files on a quiet day, fewer than three in an hour, only the log would show it.
+
+## M-238 · 1 January 2027 · New members say that they are 18 or older
+
+**Authority:** the terms, which the owner approved on 23 December 2026 (M-152), say that members are 18 or older, and nothing asked. On 1 January 2027 the owner decided to open in four countries on one day; the agents then put this on the work list. How it is asked was chosen by the agents.
+
+- **One box on /join/,** "I am 18 or older", empty at the start. Every "Create an account" leads there, also while sign-up is open to all: one page more than before, in exchange for an answer that nobody gives by accident.
+- **The server decides.** No profile is made without the answer, whichever way somebody arrives. Somebody new who pressed Sign in comes back to the same box and finishes with one press. An invite code is not used up before that.
+- **Before AccessLobby, not after,** so that nobody makes an account there only to be turned away. AccessLobby itself is not changed: it serves other apps, with rules of their own.
+- **An address that already holds the answer does not count.** The browser says whether the visit came from Matlao. This stops a link that answers for somebody; it can't stop a person who says something untrue.
+- **Kept:** the time of the answer (`identities.age_confirmed_at`), in the member's own copy of their data. No date of birth: it would be more personal data, and no better proof. Somebody who doesn't tick the box leaves no record.
+- **Members from before are not asked** and have no time. Somebody who comes back after their account was deleted joins again, so they are asked again.
+
+**Open, for the owner and a lawyer:** whether saying so is enough in Ghana, Nigeria, Kenya and South Africa, or a country wants more; and whether members from before should be asked too. Nothing here says that the law is met.
+
+**Privacy notice 1.3** names the answer. Its words are the owner's to approve, with the exact commit.
+
+**Rollback:** the previous release ignores the two new columns of migration 0185.

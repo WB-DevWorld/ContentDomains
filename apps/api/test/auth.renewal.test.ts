@@ -191,7 +191,7 @@ test('online renewal uses signed tokens, one-use database claims and fresh recei
     afterClaim = undefined; failFinalTransaction = false;
     process.env.ACCESSLOBBY_SESSION_RENEWAL_ENABLED = options.enabled === false ? 'false' : 'true';
     const service = newService();
-    const start = await service.start(anonymous, '/compose', false);
+    const start = await service.start(anonymous, '/compose', false, false, false, undefined, true);
     const url = new URL(start.url);
     assert.equal(url.searchParams.get('scope'), 'openid profile email');
     const code = randomBytes(12).toString('hex');

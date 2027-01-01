@@ -34,6 +34,7 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 | [availability](availability.spec.ts) | An admin hides the Shop from one country: there the menus, pages and texts show no sign of it, and its pages and addresses answer "not found"; another country keeps it; turned on again, all of it is back (M-218) |
 | [quick](quick.spec.ts) | A visitor sees a page, its styles and its photo while the scripts are still held back, and it works once they come; photos further down wait, but not when somebody scrolls; what is pressed before the scripts come is done in order; a visitor’s bag needs no further read; a member’s page asks for its answers as it opens, each once (M-229) |
 | [arrive](arrive.spec.ts) | Links to a part of a page, such as the invites on the account page, end at that part on a slow connection, and the page never pulls somebody back (M-222) |
+| [join](join.spec.ts) | A visitor creates an account, is asked once whether they are 18 or older, and lands on the page they came from; somebody new who pressed Sign in is asked before a profile is made; a member is not asked again (M-238) |
 | [invite](invite.spec.ts) | A member invites somebody on WhatsApp by name and number, in their own words, and finds, invites again and removes them in their contacts; an admin sends a code and sees whom it went to. WhatsApp itself is never opened (M-216). |
 
 A page error or a server error (5xx) anywhere also fails the journey.
