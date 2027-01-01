@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
 import { useSession } from "./session";
@@ -28,16 +28,14 @@ function LocaleForm({ close }: { close: () => void }) {
   const { session, refresh } = useSession();
   const mine = useResource<Locale>("/api/account/locale", viewerScope(session));
   const list = useResource<Countries>("/api/countries");
-  const [country, setCountry] = useState("");
-  const [currency, setCurrency] = useState("");
-  const [timeZone, setTimeZone] = useState("");
+  // What the member changed here; anything else shows as it is saved.
+  const [edited, setEdited] = useState<{ country?: string; currency?: string; timeZone?: string }>({});
+  const country = edited.country ?? mine.data?.country ?? "";
+  const currency = edited.currency ?? mine.data?.currency ?? "";
+  const timeZone = edited.timeZone ?? mine.data?.timeZone ?? browserZone();
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [done, setDone] = useState("");
-  useEffect(() => {
-    if (!mine.data) return;
-    setCountry(mine.data.country ?? ""); setCurrency(mine.data.currency ?? ""); setTimeZone(mine.data.timeZone ?? browserZone());
-  }, [mine.data]);
   if (mine.error || list.error) return <Problem message={mine.error || list.error} retry={() => { mine.reload(); list.reload(); }} />;
   if (!mine.data || !list.data) return <Loading text="Opening your country…" />;
   const allZones = zones();
@@ -54,11 +52,11 @@ function LocaleForm({ close }: { close: () => void }) {
     finally { setBusy(false); }
   }
   return <form className="ct-confirm" onSubmit={event => void save(event)}>
-    <label className="ct-field">Country<select value={country} onChange={event => setCountry(event.target.value)}><option value="">Not set</option>{list.data.countries.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
-    <label className="ct-field">Currency<select value={currency} onChange={event => setCurrency(event.target.value)}><option value="">Follow my country</option>{mine.data.currencies.map(c => <option key={c} value={c}>{c}</option>)}</select></label>
+    <label className="ct-field">Country<select value={country} onChange={event => setEdited(now => ({ ...now, country: event.target.value }))}><option value="">Not set</option>{list.data.countries.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
+    <label className="ct-field">Currency<select value={currency} onChange={event => setEdited(now => ({ ...now, currency: event.target.value }))}><option value="">Follow my country</option>{mine.data.currencies.map(c => <option key={c} value={c}>{c}</option>)}</select></label>
     <label className="ct-field">Time zone{allZones.length
-      ? <select value={timeZone} onChange={event => setTimeZone(event.target.value)}><option value="">Not set</option>{allZones.map(z => <option key={z} value={z}>{z.replaceAll("_", " ")}</option>)}</select>
-      : <input value={timeZone} onChange={event => setTimeZone(event.target.value)} placeholder="Africa/Accra" />}</label>
+      ? <select value={timeZone} onChange={event => setEdited(now => ({ ...now, timeZone: event.target.value }))}><option value="">Not set</option>{allZones.map(z => <option key={z} value={z}>{z.replaceAll("_", " ")}</option>)}</select>
+      : <input value={timeZone} onChange={event => setEdited(now => ({ ...now, timeZone: event.target.value }))} placeholder="Africa/Accra" />}</label>
     <div className="ct-actions"><button className="ct-button" type="submit" disabled={busy}>{busy ? "Saving…" : "Save"}</button><button className="ct-text-button" type="button" onClick={close}>Close</button></div>
     {issue && <p role="alert" className="ct-error-text">{issue}</p>}
     {done && <p role="status" className="ct-success-text">{done}</p>}

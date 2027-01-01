@@ -5,6 +5,7 @@ test('a member in Kenya writes a number as at home and finds their neighbourhood
   const page = await open(unique('Wanjiru Member'), '/account/');
   await page.getByRole('listitem').filter({ hasText: 'Country and currency' }).getByRole('button', { name: 'Change' }).click();
   await page.getByRole('combobox', { name: 'Country' }).selectOption('KE');
+  await expect(page.getByRole('combobox', { name: 'Country' })).toHaveValue('KE');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
 
