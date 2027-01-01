@@ -175,7 +175,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **A check that never starts is not a check.**
 - *What happened:* the workflows that should enforce the owner's approval and the second review were merged on 21 December and have ended in `startup_failure` in every run we looked at. GitHub blocks their trigger in public repositories unless a setting allows it ([DELIVERY.md](../DELIVERY.md#switching-it-on)). The other checks were green, so it was easy to miss.
 - *Do this:* after adding a check, open a pull request that must fail it, and see it fail. Look again after a change at the provider.
-- *Once more, 1 January 2027:* a third workflow with the same trigger was missed when these were repaired on 26 December. It should have merged small library updates, and 477 of its 478 runs since 22 December ended before they began. Nobody noticed, because updates that don't arrive look like a quiet week. Its replacement is in [PR 404](https://github.com/WB-DevWorld/ContentDomains/pull/404). After such a fault list every workflow with the same trigger, and ask each automation now and then what it last did.
+- *Once more, 1 January 2027:* another workflow with the same trigger was missed when these were repaired on 26 December. It should have merged small library updates, and every one of its runs since 22 December, about 480, ended before it began. Nobody noticed, because updates that don't arrive look like a quiet week. Its replacement is in [PR 404](https://github.com/WB-DevWorld/ContentDomains/pull/404). After such a fault list every workflow with the same trigger, and ask each automation now and then what it last did.
 
 ### L-27
 
@@ -422,7 +422,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **After an import, look for one thing under several names.**
 - *What happened:* our own list of places held a neighbourhood in one spelling, and the weekly import added it twice more in two others. Its posts and services were spread over three places, and a search in one spelling missed the rest. Joining them once is not enough: the next import would have brought them back (M-223, migration 0172).
 - *Do this:* after each import list names that are nearly the same and close together. Join only what is certain, and give the rest to a person who knows the place. Keep the other spellings as search words, note each thing that was moved, and make the import follow the joined entry.
-- *Two days later:* eighteen more places stood under a town that was only the import's own name for another, and our "Dome" had got the map position of a second Dome, 16 km away. The names looked right; an independent review found it by comparing positions (M-223 third part, [PR 392](https://github.com/WB-DevWorld/ContentDomains/pull/392)). Compare the distance to the town as well, and let somebody who lives there read the list.
+- *Later the same day:* eighteen more places stood under a town that was only the import's own name for another, and our "Dome" had got the map position of a second Dome, 16 km away. The names looked right; an independent review found it by comparing positions (M-223 third part, [PR 392](https://github.com/WB-DevWorld/ContentDomains/pull/392)). Compare the distance to the town as well, and let somebody who lives there read the list.
 
 ### L-67
 
@@ -433,7 +433,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-68
 
 **After speeding up a product, measure each kind of page on the running site.**
-- *What happened:* on a local copy every kind of page we tried came within 2.5 seconds on a slow phone. On staging most did: home went from 2.9 to 1.8 seconds, the shop's first page from 8.1 to 1.8. The profile had become slower, 3.4 instead of 3.1. Its small round picture was the whole photo, 276 KB for 112 pixels, and its first photos were not marked as the first. The local copy had no profile picture, so it could not show this ([PR 395](https://github.com/WB-DevWorld/ContentDomains/pull/395), on staging since 1 January and not measured there again yet). The CETECH shop found the reverse the same week: its page without a photo was the slow one.
+- *What happened:* on a local copy nearly every kind of page we tried came within 2.5 seconds on a slow phone; the bag as a first page needed 3.8, and a member's post up to 2.9. On staging most did: home went from 2.9 to 1.8 seconds, the shop's first page from 8.1 to 1.8. The profile had become slower, 3.4 instead of 3.1. Its small round picture was the whole photo, 276 KB for 112 pixels, and its first photos were not marked as the first. The local copy had no profile picture, so it could not show this ([PR 395](https://github.com/WB-DevWorld/ContentDomains/pull/395), on staging since 1 January and not measured there again yet). The CETECH shop found the reverse the same week: its page without a photo was the slow one.
 - *Do this:* list the kinds of pages, measure each with real content and once with the picture missing, before and after, and write both numbers down. Look at the size of each picture beside the size of its frame.
 
 ### L-69
