@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
+import { sells } from "./sales";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
@@ -102,7 +103,7 @@ function WalletContent() {
       {data.simulatedMinor > 0 && <small className="mb-fine">{walletMoney(data.currency, data.simulatedMinor)} of this is simulated staging money.</small>}
       {data.balanceMinor > 0 ? <div className="mb-actions">
         {data.payPlans && <Link className="ct-button ct-button-soft" href="/plans/">Pay for a plan</Link>}
-        {data.payPromotions && <><Link className="ct-button ct-button-soft" href="/promote/">Promote a post</Link><Link className="ct-button ct-button-soft" href="/promote/several/">Promote several at once</Link></>}
+        {data.payPromotions && sells(session, "promotions") && <><Link className="ct-button ct-button-soft" href="/promote/">Promote a post</Link><Link className="ct-button ct-button-soft" href="/promote/several/">Promote several at once</Link></>}
       </div> : t.available && <p className="mb-fine">Add money here, then use it to pay for a plan or promote a post.</p>}
     </section>
 

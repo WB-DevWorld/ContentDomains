@@ -8,6 +8,7 @@ import { sameServiceAreas } from '../content/content.attachment-policy.js';
 import { OTHER_AREAS_ONLY } from '../content/content.policy.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
 import type { ActingAccount, ContentService, CreatedEnquiry, SearchContext, SponsoredRef, SponsoredRequest } from '../content/content.service.js';
+import { notSold, requireSold } from '../billing/sales-countries.js';
 import type { BillingService } from '../billing/billing.service.js';
 import { DEAD_STATUSES, PAID_STATUSES, WooClient, billingMode, metaValue, wooConfig, type Fetcher, type WooOrder } from '../billing/woocommerce.js';
 import { planCredit, restorePlanCredit } from './plan-credit.js';
@@ -124,6 +125,12 @@ export class PromotionService {
     if (!this.woo()) return 'The payment service is not connected yet.';
     if (!settings.basePriceApproved) return 'Campaign prices are waiting for the owner’s approval. Nothing can be bought yet.';
     return null;
+  }
+
+  /** Why this member cannot pay now, if so; soldHere is false where promotions are not sold, whatever way of paying (M-235). */
+  private async checkoutFor(account: ActingAccount, settings: PromotionSettings) {
+    const closed = await notSold(this.db, account, 'promotions');
+    return { reason: closed?.reason ?? this.checkoutClosed(settings), simulated: this.simulated(), soldHere: closed === null };
   }
 
   private publicTerms(settings: PromotionSettings) {
@@ -390,7 +397,7 @@ export class PromotionService {
        WHERE p.account_id=$1 AND p.status='published' AND p.visibility='public' AND p.flagged_at IS NULL ORDER BY p.published_at DESC NULLS LAST LIMIT 50`, [account.accountId]);
     return {
       terms: this.publicTerms(settings),
-      checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated(), mode: this.mode() },
+      checkout: { ...await this.checkoutFor(account, settings), mode: this.mode() },
       // Owner rule (M-017): any member may promote their own or any public post, on any plan. Curated
       // accounts may too; their money is listed apart on Admin › Revenue and never counted (M-074).
       canBuy: owner, buyReason: owner ? null : 'Only people who can post for this account can promote with it.', curated: managed,
@@ -545,7 +552,7 @@ export class PromotionService {
     const q = await this.prepare(this.db, account, value, settings);
     return {
       currency: settings.currency, budgetMinor: q.budget, baseImpressionMicros: settings.baseImpressionMicros, maxMultiple: q.mult, deliveryDays: settings.deliveryDays,
-      guaranteedImpressions: q.guaranteed, audience: q.audience, beneficiary: q.beneficiary, targeting: { interests: q.interests, hours: q.hours, frequencyCap: q.frequencyCap, placements: q.placements }, checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() },
+      guaranteedImpressions: q.guaranteed, audience: q.audience, beneficiary: q.beneficiary, targeting: { interests: q.interests, hours: q.hours, frequencyCap: q.frequencyCap, placements: q.placements }, checkout: await this.checkoutFor(account, settings),
     };
   }
 
@@ -590,6 +597,7 @@ export class PromotionService {
   async checkout(account: ActingAccount, idValue: unknown) {
     const id = uuid(idValue, 'Campaign');
     const { settings } = await loadPromotionSettings(this.db);
+    await requireSold(this.db, account, 'promotions');
     const closed = this.checkoutClosed(settings);
     if (closed) throw new ServiceUnavailableException(closed);
     const simulated = this.simulated();
@@ -664,6 +672,7 @@ export class PromotionService {
     if (Number(row.base_micros) !== settings.baseImpressionMicros || row.click_multiplier !== settings.clickMultiplier || row.enquiry_multiplier !== settings.enquiryMultiplier || row.currency !== settings.currency || row.delivery_days !== settings.deliveryDays) {
       throw new ConflictException('Campaign terms or prices changed since this draft. Cancel it and start a new one.');
     }
+    await requireSold(client, account, 'promotions');
     if (row.status === 'draft') await enforceWriteLimit(client, account, 'checkout');
     return row;
   }
@@ -770,7 +779,7 @@ export class PromotionService {
     const ok = items.filter((item) => !item.problem);
     const wallet = await walletBalance(this.db, account.accountId);
     return { currency: settings.currency, baseImpressionMicros: settings.baseImpressionMicros, clickMultiplier: settings.clickMultiplier, deliveryDays: settings.deliveryDays, items, campaigns: ok.length, totalMinor: ok.reduce((sum, item) => sum + item.budgetMinor, 0), walletMinor: wallet.balanceMinor,
-      agreed: stamp(this.bundleTerms(account, prepared, settings), this.now()), checkout: { reason: this.checkoutClosed(settings), simulated: this.simulated() } };
+      agreed: stamp(this.bundleTerms(account, prepared, settings), this.now()), checkout: await this.checkoutFor(account, settings) };
   }
 
   /**
@@ -784,6 +793,7 @@ export class PromotionService {
   async buyBundle(account: ActingAccount, value: unknown, method: 'wallet' | 'checkout') {
     const first = await this.boughtBefore(this.db, account, agreedId(value), value);
     if (first) return { ...first, walletMinor: (await walletBalance(this.db, account.accountId)).balanceMinor };
+    await requireSold(this.db, account, 'promotions');
     const { settings } = await loadPromotionSettings(this.db);
     if (method === 'wallet') {
       const { settings: wallet } = await loadWalletSettings(this.db);

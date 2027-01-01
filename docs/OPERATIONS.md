@@ -619,6 +619,14 @@ It needs to know the visitor's country. Matlao reads Cloudflare's `CF-IPCountry`
 
 A request that reaches the server past Cloudflare could name any country; that is why Cloudflare must be the only way in.
 
+### Where plans, promotions and ads are sold (M-235)
+
+Admin › Countries › What is sold where has three switches for each country. They work at once, need no release and are apart from the Shop's. Until somebody saves, only Ghana sells.
+
+Both the country a person connects from and the one on their account must be on. The first needs Cloudflare's country, as for the Shop above. Without it only the account's own country counts, which members can change themselves. **To check before opening a second country:** the page says "You are seen in" followed by your country.
+
+Turning a switch off stops new payments only. What was paid, and a payment page that is already open, go on.
+
 Sources:
 [Docker network aliases](https://docs.docker.com/reference/compose-file/services/#aliases),
 [Dokploy Compose](https://docs.dokploy.com/docs/core/docker-compose),

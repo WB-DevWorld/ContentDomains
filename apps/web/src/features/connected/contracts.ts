@@ -28,6 +28,8 @@ export type Session = {
     staffDuties?: string[];
     /** The server lets people act for their AccessLobby organisations (M-027). */
     organizations?: boolean;
+    /** What is sold to this person where they are (M-235). */
+    sales?: ("plans" | "promotions" | "ads")[];
   };
 };
 export type Collection = { id: string; name: string; visibility?: "public" | "private" | "person" | "link" };

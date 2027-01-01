@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpException, Param, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service.js';
+import { seenFrom } from '../billing/sales-countries.js';
 import { searchContext } from '../content/content.controller.js';
 import { PromotionService } from './promotion.service.js';
 
@@ -12,7 +13,7 @@ export class PromotionController {
   constructor(private readonly promotions: PromotionService, private readonly auth: AuthService) {}
 
   @Get('promotions/me')
-  async mine(@Req() request: Request) { return this.promotions.mine(await this.auth.requireAccount(request)); }
+  async mine(@Req() request: Request) { return this.promotions.mine(seenFrom(await this.auth.requireAccount(request), request)); }
 
   @Put('promotions/permission')
   async permission(@Req() request: Request, @Body() body: unknown) { return this.promotions.setPermission(await this.auth.assertMutation(request), body); }
@@ -22,15 +23,15 @@ export class PromotionController {
 
   @Post('promotions/bundle/quote')
   @HttpCode(200)
-  async bundleQuote(@Req() request: Request, @Body() body: unknown) { return this.promotions.bundleQuote(await this.auth.requireAccount(request), body); }
+  async bundleQuote(@Req() request: Request, @Body() body: unknown) { return this.promotions.bundleQuote(seenFrom(await this.auth.requireAccount(request), request), body); }
 
   @Post('promotions/bundle/wallet')
   @HttpCode(200)
-  async bundleWallet(@Req() request: Request, @Body() body: unknown) { return this.promotions.payBundleFromWallet(await this.auth.assertMutation(request), body); }
+  async bundleWallet(@Req() request: Request, @Body() body: unknown) { return this.promotions.payBundleFromWallet(seenFrom(await this.auth.assertMutation(request), request), body); }
 
   @Post('promotions/bundle/checkout')
   @HttpCode(200)
-  async bundleCheckout(@Req() request: Request, @Body() body: unknown) { return this.promotions.buyBundle(await this.auth.assertMutation(request), body, 'checkout'); }
+  async bundleCheckout(@Req() request: Request, @Body() body: unknown) { return this.promotions.buyBundle(seenFrom(await this.auth.assertMutation(request), request), body, 'checkout'); }
 
   @Post('promotions/bundle/:id/simulate')
   @HttpCode(200)
@@ -45,7 +46,7 @@ export class PromotionController {
 
   @Post('promotions/quote')
   @HttpCode(200)
-  async quote(@Req() request: Request, @Body() body: unknown) { return this.promotions.quote(await this.auth.requireAccount(request), body); }
+  async quote(@Req() request: Request, @Body() body: unknown) { return this.promotions.quote(seenFrom(await this.auth.requireAccount(request), request), body); }
 
   @Post('promotions')
   async create(@Req() request: Request, @Body() body: unknown) { return this.promotions.create(await this.auth.assertMutation(request), body); }
@@ -55,15 +56,15 @@ export class PromotionController {
 
   @Post('promotions/:id/checkout')
   @HttpCode(200)
-  async checkout(@Req() request: Request, @Param('id') id: string) { return this.promotions.checkout(await this.auth.assertMutation(request), id); }
+  async checkout(@Req() request: Request, @Param('id') id: string) { return this.promotions.checkout(seenFrom(await this.auth.assertMutation(request), request), id); }
 
   @Post('promotions/:id/wallet')
   @HttpCode(200)
-  async payFromWallet(@Req() request: Request, @Param('id') id: string) { return this.promotions.payFromWallet(await this.auth.assertMutation(request), id); }
+  async payFromWallet(@Req() request: Request, @Param('id') id: string) { return this.promotions.payFromWallet(seenFrom(await this.auth.assertMutation(request), request), id); }
 
   @Post('promotions/:id/credit')
   @HttpCode(200)
-  async payFromCredit(@Req() request: Request, @Param('id') id: string) { return this.promotions.payFromCredit(await this.auth.assertMutation(request), id); }
+  async payFromCredit(@Req() request: Request, @Param('id') id: string) { return this.promotions.payFromCredit(seenFrom(await this.auth.assertMutation(request), request), id); }
 
   @Post('promotions/:id/simulate')
   @HttpCode(200)

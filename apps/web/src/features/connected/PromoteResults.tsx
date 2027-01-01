@@ -50,7 +50,7 @@ function Results() {
   if (!mine.data || !session) return <div className="ct-page"><Loading text="Opening your promotions…" /></div>;
   const { campaigns, terms, checkout } = mine.data;
   const open = terms.basePriceApproved || checkout.simulated;
-  const paused = isPaused(checkout.reason);
+  const paused = isPaused(checkout);
   const step: Step = async (campaign, action, done) => {
     if (working.current) return;
     working.current = true; setBusy(true); setIssue(""); setNotice("");

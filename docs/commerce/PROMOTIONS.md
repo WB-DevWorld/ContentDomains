@@ -91,6 +91,7 @@ When the 30 days of a deleted account pass (M-063), the purge stops every campai
 | `requireMeasuredAudience`, `minimumWeeklyViewers` | on, 20 | Agent choice |
 | `fallbackCountry` | GH | Agent choice |
 | `countries` | GH, NG, US | As the v10 prototype |
+| (`sales_countries`, a setting of its own) | Ghana | Where members can pay for promotions and for sponsored pages (M-235), under Admin › Countries. `countries` above is where a promotion can be shown |
 
 Changes need the admin role and a recent password, and are audited with the previous values. A draft priced under old terms cannot be paid; the member starts again.
 

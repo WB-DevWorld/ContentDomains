@@ -6,6 +6,7 @@ import { enforceWriteLimit } from '../content/write-limits.js';
 import { extraSeatsNow, freeSeat, lockTeam, teamSeats } from '../auth/team-seats.js';
 import { formatMinor, loadWalletSettings, walletBalance, walletDebit } from '../wallet/wallet-ledger.js';
 import { loadBusinessSettings } from './business-settings.js';
+import { notSold, requireSold, type Buyer } from './sales-countries.js';
 import { DAY, addMonths } from './terms.js';
 import { logEvent } from '../observability.js';
 
@@ -30,12 +31,13 @@ const iso = (value: number) => new Date(value).toISOString();
 const day = (value: number) => new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Accra' });
 const many = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-/** The price and why seats cannot be bought now, or null. The wallet's own switches apply too (M-100). */
-export async function sale(client: Query): Promise<{ closed: string | null; seatMinor: number; currency: string }> {
+/** The price and why seats cannot be bought now, or null. The wallet's own switches apply too (M-100), and seats are sold where plans are (M-235). */
+export async function sale(client: Query, buyer: Buyer | null = null): Promise<{ closed: string | null; seatMinor: number; currency: string }> {
   const { settings } = await loadBusinessSettings(client);
   const wallet = (await loadWalletSettings(client)).settings;
   const closed = !settings.extraSeatsOnSale || settings.extraSeatMinor <= 0 ? 'Extra team seats are not on sale now.'
-    : !(wallet.enabled && wallet.payPlans) || wallet.currency !== settings.currency ? 'Extra team seats can’t be bought right now, because paying from the wallet is paused.' : null;
+    : !(wallet.enabled && wallet.payPlans) || wallet.currency !== settings.currency ? 'Extra team seats can’t be bought right now, because paying from the wallet is paused.'
+    : buyer ? (await notSold(client, buyer, 'plans'))?.reason ?? null : null;
   return { closed, seatMinor: settings.extraSeatMinor, currency: settings.currency };
 }
 
@@ -77,8 +79,9 @@ function heldAt(lots: SeatRow[], at: number) {
 }
 
 /** What an owner sees under Team seats. Null while there is nothing on sale and nothing paid for. */
-export async function extraSeatsView(client: Query, accountId: string, now = Date.now()) {
-  const [offer, lots] = [await sale(client), await paidLots(client, accountId, now)];
+export async function extraSeatsView(client: Query, buyer: Buyer & { accountId: string }, now = Date.now()) {
+  const { accountId } = buyer;
+  const [offer, lots] = [await sale(client, buyer), await paidLots(client, accountId, now)];
   const ended = (await everyLot(client, accountId)).filter((lot) => running(lot, now));
   // Until the worker has told the owners, the days of grace have not started.
   const until = Math.min(...ended.map((lot) => graceEnd(lot.ended_noticed_at ? ms(lot.ended_noticed_at) : now)));
@@ -124,6 +127,7 @@ export async function buyExtraSeats(db: DatabaseService, account: ActingAccount,
       if (done.account_id !== account.accountId) throw new BadRequestException('Refresh this page, then try again.');
       return bought(done);
     }
+    await requireSold(client, account, 'plans');
     const offer = await sale(client);
     if (offer.closed) throw new ServiceUnavailableException(offer.closed);
     const leaving = await client.query('SELECT 1 FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [account.accountId]);

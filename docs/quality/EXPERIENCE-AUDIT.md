@@ -332,6 +332,9 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-351 | Studio, step 2 | Clarity | Somebody could only type a whole transcript before posting, without seeing what the AI heard. | S3 | Fixed in source 1 Jan (M-233): “Write my words down now”, then correct. Posting never waits for it. |
 | EA-352 | Studio, step 2 | Correctness | Typed words stayed when another recording was chosen, and were then shown with the wrong one. | S2 | Fixed in source 1 Jan (M-233): the words go with their recording. |
 | EA-353 | Own post, article | Trust | An article could say something else than the corrected words, and nothing said so. | S3 | Fixed in source 1 Jan (M-233): the author reads it and can ask for a new article. Nothing is replaced without a yes. |
+| EA-360 | Membership, Promote, Wallet | Trust | Opening a country would have opened every payment there too: there was one switch for all of Matlao. | S2 | Fixed in source 1 Jan (M-235): a switch for each country, checked by the server for every way of paying. Unknown on staging. |
+| EA-361 | Promote | Clarity | Where nothing could be paid for, a member could still choose a post, people and a budget before reading it. | S3 | Fixed in source 1 Jan (M-235) for a country where promotions aren't sold: the first page says so, and earlier promotions stay in reach. |
+| EA-362 | Menus, profile, feed offers | Clarity | “Upgrade” and “Promote a post” were suggested to everybody signed in. | S3 | Fixed in source 1 Jan (M-235): only what is sold where the person is. |
 
 ## Design decisions recorded here
 
@@ -384,6 +387,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | 31 Dec 2026 | Two-step set-up in the same tab: offered, left, finished by somebody else, finished (EA-310), at 320, 390 and 1280 px; same local copy | No sideways scroll and no new `/api` read. Not checked: whether a screen reader says the message when the page opens, the real AccessLobby, a real phone, Safari, staging. |
 | 31 Dec 2026 | Notifications offered after a first enquiry (EA-309), on a profile and in a post’s Services, at 320, 390 and 1280 px; same local copy, with stand-ins for the browser’s permission and push service | No sideways scroll; the keyboard goes to the result. One more `/api` read after a sent message, never once the offer was shown (while notifications are on, each sent message reads once). Not checked: a real notice on a real phone, an iPhone, Safari, a screen reader, staging. |
 | 1 Jan 2027 | Correcting a transcript on a live post, the question about a new article, and Studio's step 2 (M-233), signed in at 390, 834 and 1440 px; production build with the real API, worker and PostgreSQL 16 and the stand-in AccessLobby, no AI service | No sideways scroll seen; axe finds nothing in the new parts. `/api` reads: the post page unchanged; one when the correction opens; in Studio one when a checked recording is chosen. Not tried: the real AI, a real phone, a screen reader, Data Saver |
+| 1 Jan 2027 | What is sold where in Admin › Countries, and Membership, Promote, Promote several, Sponsor a page and Wallet for a member in Kenya (M-235), signed in, at 390, 834 and 1440 px; production build with the real API and PostgreSQL 16 and the stand-in AccessLobby | No sideways scroll; axe finds nothing (WCAG 2.2 A and AA). `/api` reads are unchanged on every page. Not tried: a real phone, a screen reader, a real payment, staging. |
 
 ## Next action
 

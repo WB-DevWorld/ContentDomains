@@ -50,6 +50,15 @@ An admin opens **Shop › Availability**. The master switch hides the Shop from 
 - Staff pages stay open, so orders can be finished.
 - "Official shop open" under **Settings** is something else: it stops selling, but the Shop stays visible.
 
+### Choosing what is sold in which country
+
+An admin opens **Countries** and finds **What is sold where**. Each country has a switch for plans, promotions and sponsored pages. The bar at the bottom says what changes; press **Save what is sold**.
+
+- Matlao stays free to use where nothing is sold. People there read that it isn't sold yet, and the payment is refused.
+- What people already paid for keeps running. They can't buy more or renew while the switch is off.
+- Somebody who travels to a country where a switch is off can't buy there until they are back. That is meant to be so.
+- The Shop has its own switches, and **Admin › Promotions** decides in which countries a promotion can be shown.
+
 ## Who does what
 
 The owner has not named people yet. Names are kept outside this public repository.

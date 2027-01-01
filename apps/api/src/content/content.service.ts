@@ -44,6 +44,8 @@ export interface ActingAccount {
   accountId: string;
   plan: string;
   displayName: string;
+  /** The country this request comes from, where a sale depends on it (M-235). */
+  seenIn?: string | null;
 }
 
 /** Request facts a search passes to paid promotion (M-058); never trusted for identity. */

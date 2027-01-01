@@ -23,6 +23,7 @@ import { deviceName } from './device-name.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
 import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
 import { extraSeatsView } from '../billing/extra-seats.js';
+import { SALES, notSoldTo } from '../billing/sales-countries.js';
 import { freeSeat, lockTeam, teamSeats } from './team-seats.js';
 import { loadCountrySettings, networkCountry, signupRule, type SignupRule } from '../countries/country-settings.js';
 
@@ -958,7 +959,7 @@ export class AuthService {
     const seats = await teamSeats(this.db, session.active_account_id);
     return { limit: seats.limit, used: seats.used, people: seats.people.map(person => ({
       id: person.id, name: person.display_name, role: person.role, you: person.id === session.identity_id })),
-      extra: await extraSeatsView(this.db, session.active_account_id) };
+      extra: await extraSeatsView(this.db, { ...this.context(session), seenIn: networkCountry(req) }) };
   }
 
   /**
@@ -1072,6 +1073,7 @@ export class AuthService {
     const twoStepSet = session.two_step_set_at !== null && (passwordAt(session) ?? 0) <= time(session.two_step_set_at);
     const twoStepUrl = accessLobbyPage('/two-step');
     const roles = (await this.db.query<{ role: string }>('SELECT role FROM staff_roles WHERE identity_id=$1', [session.identity_id])).rows.map(row => row.role);
+    const notSold = await notSoldTo(this.db, { ...this.context(session), seenIn: networkCountry(req) });
     return {
       expiresAt: new Date(effectiveExpiry(session)).toISOString(),
       account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan, ...(managed ? { managed: true } : {}),
@@ -1089,6 +1091,8 @@ export class AuthService {
         ...(roles.length ? { staffDuties: dutiesOf(roles) } : {}),
         enquiries: !managed, commerce: false, promotions: false, organizationManagement: session.kind === 'organization' && session.role === 'owner',
         organizations: organizationsEnabled(),
+        // M-235: what this person can buy where they are, so pages and menus offer nothing else.
+        sales: SALES.filter(sale => !notSold[sale]),
       },
     };
   }

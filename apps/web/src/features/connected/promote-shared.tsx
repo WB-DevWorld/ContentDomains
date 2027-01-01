@@ -6,7 +6,7 @@ import { api, errorText } from "./api";
 import type { Page, Post } from "./contracts";
 import { safeMediaUrl } from "./mode";
 import { budgetMinor, formatMinor } from "./promotion-rules";
-import { NOT_A_PROMISE, budgetChoices, isPaused, moneyInput, shortMoney, viewsText, type Placement } from "./promote-plan";
+import { NOT_A_PROMISE, budgetChoices, isPaused, moneyInput, pausedText, shortMoney, viewsText, type Placement } from "./promote-plan";
 import { useResource } from "./resource";
 import "./promote.css";
 
@@ -33,7 +33,7 @@ export type Campaign = {
 export type PlanCredit = { month: string; plan: string | null; currency: string; grantedMinor: number; usedMinor: number; availableMinor: number; reason: string | null; lapsesAt: string };
 export type OwnPost = { id: string; title: string; place: string };
 export type Mine = {
-  terms: Terms; checkout: { reason: string | null; simulated: boolean; mode: string }; canBuy: boolean; buyReason: string | null; allowOthers: boolean;
+  terms: Terms; checkout: { reason: string | null; soldHere?: boolean; simulated: boolean; mode: string }; canBuy: boolean; buyReason: string | null; allowOthers: boolean;
   posts: OwnPost[]; campaigns: Campaign[];
   /** M-131: this month's Promote credit from a paid Pro, Max or Ultra plan. */
   planCredit?: PlanCredit | null;
@@ -69,7 +69,7 @@ export function BackLink({ href, children }: { href: string; children: React.Rea
 
 /** Said once at the top while no real payment can be made here. */
 export function PayingNotice({ mine }: { mine: Mine }) {
-  if (isPaused(mine.checkout.reason)) return <p className="mb-test" role="note">Promoting is paused right now. You can look around, but nothing can be paid for.</p>;
+  if (isPaused(mine.checkout)) return <p className="mb-test" role="note">{pausedText(mine.checkout, "Promoting is paused right now. You can look around, but nothing can be paid for.")}</p>;
   if (mine.checkout.simulated) return <p className="mb-test" role="note">Test site: payments here are simulated. No real money is used.</p>;
   if (!mine.terms.basePriceApproved) return <p className="mb-test" role="note">You can look around, but paying to promote isn’t open yet.</p>;
   return null;

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, errorText } from "./api";
 import { BillingNameField, useBillingName } from "./BillingName";
 import { AddMoney, BackLink, BudgetChoice, PayRules, PayingNotice, PlaceSearch, PostPicture, budgetReady, usePostPictures, type Mine, type PostOptions, type WalletBrief } from "./promote-shared";
-import { NOT_A_PROMISE, isPaused, isUnpaid, viewsText } from "./promote-plan";
+import { NOT_A_PROMISE, isPaused, isUnpaid, pausedText, viewsText } from "./promote-plan";
 import { formatMinor } from "./promotion-rules";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
@@ -14,7 +14,7 @@ import { viewerScope } from "./social-scope";
 
 // Several posts in several places in one payment (M-108), on its own page (M-148). One
 // promotion is made for each post and place, each with the same budget and checked by staff.
-type BundleQuote = { checkout: { reason: string | null; simulated: boolean }; currency: string; baseImpressionMicros?: number; clickMultiplier?: number; deliveryDays?: number; items: { postId: string; country: string; placeId?: string | null; place: { id: string; name: string } | null; problem: string | null }[]; campaigns: number; totalMinor: number; walletMinor: number; agreed?: { id: string; at: string; digest: string } };
+type BundleQuote = { checkout: { reason: string | null; soldHere?: boolean; simulated: boolean }; currency: string; baseImpressionMicros?: number; clickMultiplier?: number; deliveryDays?: number; items: { postId: string; country: string; placeId?: string | null; place: { id: string; name: string } | null; problem: string | null }[]; campaigns: number; totalMinor: number; walletMinor: number; agreed?: { id: string; at: string; digest: string } };
 type Target = { country: string; placeId: string | null; label: string };
 const MAX_POSTS = 10, MAX_PLACES = 5, MAX_ALL = 20, FIRST_POSTS = 8;
 
@@ -38,9 +38,9 @@ function Several() {
   if (!mine.data || !session) return <div className="ct-page"><Loading text="Opening your posts…" /></div>;
   return <div className="ct-page prm-page">
     <BackLink href="/promote/">Promote</BackLink>
-    <header className="prm-head"><h1>Promote several posts</h1><p>Pick your posts and places. You pay once for all of them.</p></header>
+    <header className="prm-head"><h1>Promote several posts</h1>{mine.data.checkout.soldHere !== false && <p>Pick your posts and places. You pay once for all of them.</p>}</header>
     <PayingNotice mine={mine.data} />
-    {mine.data.canBuy ? <SeveralForm mine={mine.data} wallet={wallet.data} reloadWallet={wallet.reload} pictures={pictures} csrfToken={session.csrfToken} /> : <p className="ct-muted">{mine.data.buyReason}</p>}
+    {mine.data.checkout.soldHere === false ? null : mine.data.canBuy ? <SeveralForm mine={mine.data} wallet={wallet.data} reloadWallet={wallet.reload} pictures={pictures} csrfToken={session.csrfToken} /> : <p className="ct-muted">{mine.data.buyReason}</p>}
   </div>;
 }
 
@@ -151,7 +151,7 @@ function SeveralForm({ mine, wallet, reloadWallet, pictures, csrfToken }: { mine
       <h2 ref={top} tabIndex={-1}>Check and pay</h2>
       <ul className="prm-check-list">{quote.items.map(item => <li key={item.postId + item.country + (item.placeId ?? "")}><strong>{titleOf(item.postId)}</strong><span>{targets.find(t => t.country === item.country && t.placeId === (item.placeId ?? null))?.label ?? item.place?.name ?? item.country}</span>{item.problem && <small className="ct-error-text">{item.problem}</small>}</li>)}</ul>
       {problems.length ? <p className="ct-error-text" role="alert">{problems.length === 1 ? "One of these can’t run." : `${problems.length} of these can’t run.`} Go back and remove the post or place. Nothing is paid until every one can run.</p> : unsure ? <div className="prm-short"><p className="ct-error-text" role="alert">We couldn’t confirm this payment. Check whether it went through before you pay again.</p><button type="button" className="ct-button prm-main" disabled={busy} onClick={() => void askServer()}>{busy ? "Checking…" : "Check now"}</button></div>
-      : isPaused(quote.checkout.reason) ? <p className="prm-short" role="status">Promoting is paused right now, so nothing can be paid for.</p> : <>
+      : isPaused(quote.checkout) ? <p className="prm-short" role="status">{pausedText(quote.checkout, "Promoting is paused right now, so nothing can be paid for.")}</p> : <>
         <dl className="prm-summary"><div><dt>{quote.campaigns} {quote.campaigns === 1 ? "promotion" : "promotions"}, {quote.deliveryDays ?? terms.deliveryDays} days each</dt><dd>{total}</dd></div>{minor !== null && <div><dt>Each budget buys</dt><dd>{viewsText(minor, quote.baseImpressionMicros ?? terms.baseImpressionMicros, quote.clickMultiplier ?? terms.clickMultiplier).replace(/^a/, "A")}</dd></div>}</dl>
         <p className="prm-note">{NOT_A_PROMISE}</p>
         {useWallet && enough && <><button type="button" className="ct-button prm-main" disabled={busy} onClick={() => void fromWallet()}>{busy ? "Paying…" : `Pay ${total} from wallet`}</button><p className="prm-fine">Your wallet has {formatMinor(quote.currency, balance)}.</p></>}
