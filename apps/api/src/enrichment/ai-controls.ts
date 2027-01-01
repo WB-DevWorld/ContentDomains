@@ -84,7 +84,9 @@ export async function loadAiControls(db: Reader): Promise<{ controls: AiControls
 /** Estimated AI spend since the start of this calendar month (UTC), by feature. */
 export async function monthSpend(db: Reader) {
   const rows = await db.query<{ articles: string | null; rewrites: string | null; images: string | null }>(
-    `SELECT (SELECT sum(estimated_cost_usd) FROM article_runs WHERE transcribe_provider<>'none' AND created_at>=date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::text AS articles,
+    `SELECT (coalesce((SELECT sum(estimated_cost_usd) FROM article_runs WHERE transcribe_provider<>'none' AND created_at>=date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),0)
+              -- Transcripts made in Studio, before there is a post (M-233).
+              +coalesce((SELECT sum(estimated_cost_usd) FROM transcript_versions WHERE estimated_cost_usd IS NOT NULL AND created_at>=date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),0))::text AS articles,
             (SELECT sum(estimated_cost_usd) FROM article_runs WHERE transcribe_provider='none' AND created_at>=date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::text AS rewrites,
             (SELECT sum(generation_cost_usd) FROM media_assets WHERE generation_cost_usd IS NOT NULL AND updated_at>=date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::text AS images`);
   const row = rows.rows[0];

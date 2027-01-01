@@ -8,7 +8,10 @@
 
 /** What the writer may use. Private context informs the article but is never shown. */
 export interface ArticleSource {
+  /** What the AI heard, or the only words there are. */
   transcript: string;
+  /** The words the creator corrected, when they differ from what the AI heard (M-233). They win wherever the two differ. */
+  correctedTranscript?: string;
   caption: string;
   privateContext: string;
   collectionName: string;
@@ -112,11 +115,11 @@ export function hasSpeech(transcript: string): boolean {
  * Runs one post through transcription and writing. It never pads: an article that is
  * short, ungrounded or malformed sends the post to staff review instead.
  */
-export async function enrich(enrichment: Enrichment, audio: Uint8Array, contentType: string, source: Omit<ArticleSource, 'transcript'>, /** Told the words before the article is written. */ heard?: (transcript: string) => Promise<void>): Promise<EnrichmentResult> {
+export async function enrich(enrichment: Enrichment, audio: Uint8Array, contentType: string, source: Omit<ArticleSource, 'transcript'>, /** Told the words before the article is written; answers with the creator's own, as they stand at that moment. */ heard?: (transcript: string) => Promise<string | undefined | void>): Promise<EnrichmentResult> {
   const transcript = (await enrichment.transcribe(audio, contentType)).trim();
   if (!hasSpeech(transcript)) return { kind: 'review', transcript: null, noSpeech: true, message: 'Nobody could be heard speaking in this voice note. Its author was asked for a new recording.', usage: { inputTokens: 0, outputTokens: 0 } };
-  await heard?.(transcript);
-  return writeArticle(enrichment, transcript, source);
+  const correctedTranscript = await heard?.(transcript);
+  return writeArticle(enrichment, transcript, { ...source, ...(correctedTranscript ? { correctedTranscript } : {}) });
 }
 
 /** Writes from a known transcript. Used after transcription and when staff regenerate. */

@@ -1,3 +1,5 @@
+import { TranscriptService, keepVersion } from '../dist/content/transcripts.js';
+import { ContentService } from '../dist/content/content.service.js';
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -14,7 +16,7 @@ import { DEFAULT_PLAN_SETTINGS } from '../dist/billing/plan-settings.js';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { MediaService } from '../dist/media.js';
 import { ProviderLimitError } from '../dist/enrichment/enrichment.js';
-import { expirePendingUploads, failJob, LostJobLease, probeFile, processMedia, publishPost, regenerateArticle, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage, makeSmallRendition, queueSmallRenditions, makeShareRendition, othersWaiting, queueShareRenditions, SMALL_WIDTH } from '../dist/worker.js';
+import { expirePendingUploads, failJob, LostJobLease, probeFile, processMedia, publishPost, regenerateArticle, transcribeNarration, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage, makeSmallRendition, queueSmallRenditions, makeShareRendition, othersWaiting, queueShareRenditions, SMALL_WIDTH } from '../dist/worker.js';
 
 test('media custody, private source authorization, retained quotas and worker fencing', async t => {
   const db = new PGlite();
@@ -1017,6 +1019,103 @@ test('media custody, private source authorization, retained quotas and worker fe
     } finally {
       if (previous === undefined) delete process.env.MATLAO_AUTO_ARTICLES; else process.env.MATLAO_AUTO_ARTICLES = previous;
     }
+  });
+
+  await t.test('the AI’s words and its creator’s corrections are both kept, and both reach the article that starts after them (M-233)', async () => {
+    const words = (count: number) => Array.from({ length: count }, (_, index) => 'word' + index).join(' ');
+    const readNarration = async () => new Uint8Array([1, 2, 3]), owner = await account(), other = await account();
+    const transcripts = new TranscriptService(database as any), content = new ContentService(database as any);
+    const actor = (id: string) => ({ accountId: id, identityId: identities.get(id)!, plan: 'Pro', displayName: 'Fixture member', kind: 'personal' }) as any;
+    const heard = 'I did these naughtless braids in Ocean, call me on 020.', corrected = 'I did these knotless braids in Osu.';
+    const labels = { transcribeProvider: 'openai', transcribeModel: 'gpt-transcribe', writerProvider: 'openai', writerModel: 'w' };
+    const seen: any[] = [];
+    let listened = 0, during: (() => Promise<unknown>) | null = null;
+    const ai = { labels, transcribe: async () => { listened++; return heard; }, write: async (source: any) => { seen.push(source); await during?.(); during = null; return { article: words(320), grounded: true }; } } as any;
+    const kinds = async (id: string) => (await db.query("SELECT v.source,v.transcript FROM transcript_versions v JOIN posts p ON p.narration_asset_id=v.asset_id WHERE p.id=$1 ORDER BY v.created_at NULLS FIRST", [id])).rows.map((row: any) => [row.source, row.transcript]);
+    const read = async (id: string) => (await content.getPost(id, owner)).post as any;
+    const version = async (id: string) => (await read(id)).version as number;
+    const mark = async (id: string) => (await transcripts.read(actor(owner), id)).mark;
+
+    // In Studio, before there is a post: heard once, and only by its owner.
+    const recording = await asset(owner, { kind: 'audio' });
+    assert.deepEqual(await transcripts.heard(actor(owner), recording), { state: 'none' });
+    await assert.rejects(transcripts.listen(actor(other), recording), /not found/);
+    await assert.rejects(transcripts.heard(actor(other), recording), /not found/);
+    assert.deepEqual(await transcripts.listen(actor(owner), recording), { state: 'working' });
+    assert.deepEqual(await transcripts.listen(actor(owner), recording), { state: 'working' });
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM jobs WHERE kind='transcribe-narration' AND payload->>'assetId'=$1", [recording])).rows[0].n, 1);
+    await transcribeNarration(database as any, await job('transcribe-narration', { assetId: recording }), { enrichment: ai, readNarration });
+    await transcribeNarration(database as any, await job('transcribe-narration', { assetId: recording }), { enrichment: ai, readNarration });
+    assert.equal(listened, 1);
+    assert.deepEqual(await transcripts.heard(actor(owner), recording), { state: 'ready', transcript: heard });
+    assert.ok(Number((await db.query('SELECT estimated_cost_usd AS cost FROM transcript_versions WHERE asset_id=$1', [recording])).rows[0].cost) > 0, 'the cost counts towards the month');
+
+    // Corrected before posting: the article gets both, and nothing is heard twice.
+    const first = await post(owner, recording, [await asset(owner)], 'processing', 'public');
+    await db.query('UPDATE posts SET creator_transcript=$2 WHERE id=$1', [first.id, corrected]);
+    await keepVersion(database as any, first.id, recording, 'creator', corrected, identities.get(owner)!);
+    await publishPost(database as any, await job('publish-post', { postId: first.id }), { enrichment: ai, readNarration });
+    assert.equal((await read(first.id)).narration.transcript, corrected);
+    // Corrected again while the writer works: that article is not changed under way, and its author is told it is older.
+    during = async () => transcripts.correct(actor(owner), first.id, { mark: await mark(first.id), transcript: corrected + ' It took five hours.' });
+    await writeLiveArticle(database as any, await job('write-article', { postId: first.id }), { enrichment: ai, readNarration });
+    assert.equal(listened, 1);
+    assert.deepEqual([seen[0].transcript, seen[0].correctedTranscript], [heard, corrected]);
+    const live = await read(first.id);
+    assert.equal(live.narration.transcript, corrected + ' It took five hours.', 'the correction is not overwritten by the article job');
+    assert.equal(live.words.writtenBy, 'creator');
+    assert.equal(live.words.articleBehind, true);
+    const used: any = (await db.query('SELECT o.transcript AS original,t.transcript AS shown FROM article_versions a JOIN transcript_versions o ON o.id=a.original_transcript_id JOIN transcript_versions t ON t.id=a.transcript_id WHERE a.post_id=$1', [first.id])).rows[0];
+    assert.deepEqual([used.original, used.shown], [heard, corrected]);
+    assert.deepEqual(await kinds(first.id), [['ai', heard], ['creator', corrected], ['creator', corrected + ' It took five hours.']]);
+    const everyone: any = (await content.getPost(first.id, other)).post;
+    assert.equal(everyone.narration.transcript, corrected + ' It took five hours.');
+    assert.equal(everyone.words, undefined);
+    assert.equal(JSON.stringify(everyone).includes('naughtless'), false, 'what the AI misheard is never shown to others');
+    await assert.rejects(transcripts.read(actor(other), first.id), /not found/);
+    await assert.rejects(transcripts.correct(actor(other), first.id, { mark: '', transcript: 'x' }), /not found/);
+    await assert.rejects(transcripts.rewriteArticle(actor(other), first.id, { version: 1 }), /not found/);
+
+    // A new article only when its creator asks, and never over one they changed meanwhile.
+    await db.query("UPDATE posts SET creator_locked_at=now() WHERE id=$1", [first.id]);
+    await assert.rejects(transcripts.rewriteArticle(actor(owner), first.id, { version: 1 }), /changed in another tab/);
+    await transcripts.rewriteArticle(actor(owner), first.id, { version: await version(first.id) });
+    await assert.rejects(transcripts.rewriteArticle(actor(owner), first.id, { version: await version(first.id) }), /already being written/);
+    assert.equal((await read(first.id)).words.articleRewriting, true);
+    const asked = async () => ((await db.query("SELECT payload FROM jobs WHERE kind='regenerate-article' AND payload->>'postId'=$1 ORDER BY created_at DESC LIMIT 1", [first.id])).rows[0] as any).payload;
+    const mine = words(310) + ' mine';
+    during = async () => content.editArticle(actor(owner), first.id, { version: await version(first.id), article: mine });
+    await regenerateArticle(database as any, await job('regenerate-article', await asked()), { enrichment: ai });
+    const stayed = await read(first.id);
+    assert.equal(stayed.article, mine);
+    assert.deepEqual([stayed.words.articleBehind, stayed.words.articleRewriteFailed], [true, true]);
+    await transcripts.rewriteArticle(actor(owner), first.id, { version: stayed.version });
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM usage_events WHERE event_key LIKE $1", ['post:' + first.id + ':ai-rewrite:%'])).rows[0].n, 1, 'trying again uses one article of the month');
+    await regenerateArticle(database as any, await job('regenerate-article', await asked()), { enrichment: ai });
+    const fresh = await read(first.id);
+    assert.equal(fresh.article, words(320));
+    assert.equal(fresh.articleApprovedAt, undefined, 'the new one is theirs to check');
+    assert.equal(fresh.words.articleBehind, undefined);
+    assert.equal(seen.at(-1).correctedTranscript, corrected + ' It took five hours.');
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM article_versions WHERE post_id=$1 AND article=$2', [first.id, mine])).rows[0].n, 1, 'the article before it is kept');
+    await assert.rejects(transcripts.rewriteArticle(actor(owner), first.id, { version: fresh.version }), /already uses your newest words/);
+
+    // A post from before versions were kept: its text becomes the original at the first correction, without a time.
+    const old = await post(owner, await asset(owner, { kind: 'audio' }), [await asset(owner)], 'published', 'public');
+    await db.query("UPDATE posts SET narration_transcript=$2,article='Old',article_origin='ai_assisted',article_status='ready' WHERE id=$1", [old.id, heard]);
+    const before = await mark(old.id);
+    await transcripts.correct(actor(owner), old.id, { mark: before, transcript: corrected });
+    await transcripts.correct(actor(owner), old.id, { mark: before, transcript: corrected });
+    await assert.rejects(transcripts.correct(actor(owner), old.id, { mark: before, transcript: 'Other words.' }), /changed since/);
+    await assert.rejects(transcripts.correct(actor(owner), old.id, { mark: before, transcript: '  ' }), /must contain/);
+    assert.deepEqual(await kinds(old.id), [['ai', heard], ['creator', corrected]]);
+    const page = await transcripts.read(actor(owner), old.id);
+    assert.deepEqual([page.transcript, page.original?.transcript, page.original?.createdAt], [corrected, heard, null]);
+
+    // Nobody speaks, and the month is used up.
+    const quiet = await asset(owner, { kind: 'audio' }), quietJob = await job('transcribe-narration', { assetId: quiet });
+    await transcribeNarration(database as any, quietJob, { enrichment: { ...ai, transcribe: async () => '[Music]' }, readNarration });
+    assert.deepEqual(await transcripts.heard(actor(owner), quiet), { state: 'no_speech' });
   });
 
   await t.test('the words show while the article is written, are paid for once, and a voice note without a voice tells its author (M-221)', async () => {

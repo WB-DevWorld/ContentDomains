@@ -1,0 +1,14 @@
+/* Checking and correcting the words of a voice note (M-233), in Studio and on the creator's own post. */
+.tr-check { margin: var(--space-5) 0 0; padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.tr-check h3, .tr-form h3 { margin: 0; font-size: var(--text-base); font-weight: var(--weight-semibold); }
+.tr-check h3 > span { margin-left: var(--space-2); font-size: var(--text-xs); font-weight: 400; color: var(--color-text-secondary); }
+.tr-audio { display: block; width: 100%; margin: var(--space-3) 0; }
+.tr-own { margin: 0 0 var(--space-4); }
+.tr-own > .ct-field-note { margin: 0; }
+.tr-own .tr-saved { margin: 0; }
+.tr-form { padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.tr-form .ct-field { margin: var(--space-3) 0; }
+.tr-versions { margin: var(--space-3) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-4); }
+.tr-versions small { margin-left: var(--space-2); color: var(--color-text-secondary); }
+.tr-versions p { margin: var(--space-1) 0 0; line-height: 1.6; overflow-wrap: anywhere; }
+.tr-offer p { margin-top: 0; }

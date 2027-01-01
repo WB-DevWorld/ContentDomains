@@ -3349,3 +3349,19 @@ No migration, setting or price changed.
 - **What counts as the file's fault:** no sound, damaged (ffprobe ends with 1, ffmpeg with 69), too long, too large, a voice note under the plan's minimum, an upload that was never finished. In the log and on the job these are `file_refused`.
 - **Unchanged.** What the member reads, and the alert for every other failure: storage, a program that is missing or fails in another way, a file that takes too long to prepare, a file that was not ready within 30 minutes.
 - **Known.** One silent recording in a submitted post makes two refusals of different kinds, counted apart. A member who tries three bad files in an hour does cause one alert. If something of ours refused good files on a quiet day, fewer than three in an hour, only the log would show it.
+
+## M-233 · 1 January 2027 · Creators correct their transcripts; the article's AI reads both versions
+
+**Authority:** the owner in the project chat, 1 January 2027, 12:12 UTC. AI mishears. The creator's corrected text is what the public reads; the AI's own text is kept and still given to the article's AI, beside the correction, when the correction came before the article was started. Nothing may be overwritten silently.
+
+- **Three things are kept apart** (migration 0182). `transcript_versions` holds what the AI heard, once for each recording and never changed, and every version by the creator or by staff, with its time. `posts.creator_transcript` is the creator's text. `posts.narration_transcript` is the one shown, the creator's whenever there is one. Each AI article records which two versions it was written from.
+- **The article reads both.** They are read in the moment the writer starts. The corrected text decides wherever the two differ. The AI's text only helps to understand it: the writer may not take names of people, contact details, prices or personal matters from it alone, because the creator may have removed them on purpose. A later correction never changes an article that is being written.
+- **Before posting,** Studio can write the words down so that they are corrected before the article starts. Only when the creator presses, because it sends the recording to the AI before there is a post. It is made once for a recording and used again when the post goes live, so it costs nothing more. Posting without it works as before.
+- **After posting,** the creator corrects the words on the post's own page. The article stays as it is. When it was written before the correction the creator is offered a new one. It needs a press and a yes, counts as one of the month's AI articles (once for each correction, also when it is tried again), and replaces the article only when it is ready. An article the creator edits meanwhile wins. A new article waits for the creator's approval again.
+- **Only the author sees** the AI's text and the earlier versions. They are deleted with the post or the recording and are in the download of the account's data.
+
+**The agents' choices,** which the owner can change: the button in Studio instead of doing it for everybody; a new article counts towards the month; no public label that a transcript was corrected.
+
+**Limits.** Posts from before keep their text as a version, without a time, at their first correction; they are not filled in beforehand. Older articles don't say which version they used. A recording on a live post still can't be replaced.
+
+**Rollback:** revert the code. The table and the two columns can stay.

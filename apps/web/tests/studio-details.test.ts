@@ -7,7 +7,8 @@ const read = (path: string) => readFileSync(new URL("../src/features/connected/"
 
 test("Studio offers v10's optional title, style, credit, transcript and photo descriptions to every member (M-105)", () => {
   const studio = read("Studio.tsx");
-  for (const label of ["Post title", "Style category", "Content domain", "Name to credit", "Exact words of your recording", "Describe your photos and clips"]) assert.match(studio, new RegExp(label));
+  for (const label of ["Post title", "Style category", "Content domain", "Name to credit", "Describe your photos and clips"]) assert.match(studio, new RegExp(label));
+  assert.match(studio, /<TranscriptCheck key=\{narration\.id\}/);
   assert.match(studio, /styleCategories\.map/);
   assert.deepEqual([...styleCategories], ["Braids", "Natural", "Cuts", "Locs", "Silk press", "Colour", "Wigs", "Hair care"]);
   // Descriptions are no longer limited to curated accounts.

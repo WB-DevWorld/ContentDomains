@@ -33,8 +33,9 @@ import {DatabaseModule,DatabaseService,type SqlClient} from './database.js';
 import {storageClient,storageConfigured,type Asset} from './media.js';
 import {checkStoredLength,inspectProbe,MAX_SECONDS,RenderBudget,trueDuration,UnusableMedia} from './media-policy.js';
 import {type AiMark,aiMarkFor,markRendition} from './ai-mark.js';
-import {enrich,writeArticle,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult,ProviderLimitError} from './enrichment/enrichment.js';
+import {enrich,hasSpeech,writeArticle,EnrichmentConfigurationError,loadEnrichment,type Enrichment,type EnrichmentResult,ProviderLimitError} from './enrichment/enrichment.js';
 import './enrichment/providers.js';
+import {articleWords,keepOriginal,type ArticleWords} from './content/transcripts.js';
 import {loadImageGenerator,type ImageGenerator} from './enrichment/images.js';
 import {articleCost,storedArticleSettings,type ArticleSettings} from './enrichment/settings.js';
 import {aiBlock,imageCostUsd,loadAiControls,type AiFeature} from './enrichment/ai-controls.js';
@@ -427,7 +428,7 @@ export async function publishPost(db:WorkerDatabase,job:Job,options:PublishOptio
   }
   const version=post.version+1;
   await client.query(`UPDATE posts SET status='published',article_status=$3,processing_message=$4,version=$2,
-   narration_transcript=coalesce(narration_transcript,creator_transcript),
+   narration_transcript=coalesce(narration_transcript,creator_transcript,(SELECT transcript FROM transcript_versions v WHERE v.asset_id=posts.narration_asset_id AND v.source='ai')),
    published_at=coalesce(requested_published_at,now()),updated_at=now() WHERE id=$1`,[postId,version,automatic?'writing':spent?null:'needs_staff',note]);
   for(const visual of assets.rows.filter(a=>a.kind==='video'))
    await client.query("INSERT INTO usage_events(id,account_id,event_key,kind,quantity) VALUES($1,$2,$3,'video_publication',1) ON CONFLICT(event_key) DO NOTHING",[randomUUID(),post.account_id,`post:${postId}:video:${visual.id}`]);
@@ -480,6 +481,8 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
  }
  // Transcription is paid for once: in this attempt, or in an earlier one of the same job.
  let result:EnrichmentResult,transcribed=Boolean(job.payload.transcribed);
+ // The versions this article is written from, read when the writer starts (M-233).
+ let words:ArticleWords|undefined;
  if(!enrichment)result={kind:'review',transcript:null,message:'Automatic articles were turned off before this article was written. The Matlao team will add the article.',usage:{inputTokens:0,outputTokens:0}};
  else try{
   const context=await db.query<{collection_name:string;place_name:string;parent_name:string|null}>(
@@ -493,23 +496,33 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
   else{
    const narration=(await db.query<any>('SELECT * FROM media_assets WHERE id=$1',[post.narration_asset_id])).rows[0];
    if(!narration)throw new PermanentProcessingFailure('The narration for this post is no longer available.');
-   // Words already made, or typed by staff, are used again instead of being paid for again. The article comes from the
-   // recording even when its author typed the words (M-105); only a repeated attempt writes from the author's own.
-   const known=post.creator_transcript?(transcribed?post.creator_transcript:null):post.narration_transcript;
-   if(known)result=await writeArticle(enrichment,known,source);
+   // Words already made, or typed by staff, are used again instead of being paid for again. When only the author's own
+   // are there, the recording is still heard once, so that the writer has both (M-105, M-233).
+   const ready=await articleWords(db,postId);
+   if(ready.originalId||(post.creator_transcript?transcribed:post.narration_transcript)){
+    words=ready;
+    result=await writeArticle(enrichment,ready.transcript,{...source,...(ready.correctedTranscript?{correctedTranscript:ready.correctedTranscript}:{})});
+   }
+   // Its author asked for the words in Studio and posted meanwhile: they are on their way, and paid for.
+   else if((await db.query("SELECT 1 FROM jobs WHERE kind='transcribe-narration' AND payload->>'assetId'=$1 AND (status='running' OR (status='pending' AND payload->>'limitPauses' IS NULL)) AND created_at>now()-interval '30 minutes' LIMIT 1",[post.narration_asset_id])).rows.length)
+    throw new WaitForDependency('Waiting for the words of the voice note.');
    else{result=await enrich(enrichment,await (options.readNarration??readRendition)(narration),narration.rendered_content_type||narration.content_type,source,async transcript=>{
     transcribed=true;
     // The words show on the post at once, also when the article then takes longer or fails (M-221).
     await withJobLease(db,job,async client=>{
-     await client.query("UPDATE posts SET narration_transcript=coalesce(creator_transcript,$2),updated_at=now() WHERE id=$1 AND status<>'deleted' AND article_status='writing'",[postId,transcript]);
+     await keepOriginal(client,post.narration_asset_id,transcript,{model:enrichment!.labels?.transcribeModel});
+     await client.query("UPDATE posts SET narration_transcript=coalesce(creator_transcript,narration_transcript,$2),updated_at=now() WHERE id=$1 AND status<>'deleted' AND article_status='writing'",[postId,transcript]);
      await client.query("UPDATE jobs SET payload=payload||'{\"transcribed\":\"yes\"}'::jsonb,updated_at=now() WHERE id=$1",[job.id]);
     });
+    // The writer starts now. What its author corrected until this moment is in the article; anything later is not.
+    words=await articleWords(db,postId);
+    return words.correctedTranscript;
    });if(result.kind==='review'&&result.noSpeech)transcribed=true;}
   }
  }catch(error){
   // A provider outage retries; after the last attempt staff write the article instead.
   // A provider limit or empty credit waits and resumes; it never hands the article to staff.
-  if(error instanceof ProviderLimitError)throw error;
+  if(error instanceof ProviderLimitError||error instanceof WaitForDependency||error instanceof LostJobLease)throw error;
   if(job.attempts<3&&!(error instanceof PermanentProcessingFailure))throw error;
   result={kind:'review',transcript:null,message:'Automatic article writing was paused. The Matlao team will add the article.',usage:{inputTokens:0,outputTokens:0}};
  }
@@ -537,14 +550,14 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
   // Someone wrote the article by hand while the writer worked: keep theirs.
   if(result.kind==='review'||!kept){
    const done=Boolean(live.article);
-   await client.query(`UPDATE posts SET narration_transcript=coalesce(creator_transcript,$2,narration_transcript),article_status=$3,processing_message=$4,version=version+1,updated_at=now() WHERE id=$1`,
+   await client.query(`UPDATE posts SET narration_transcript=coalesce(creator_transcript,narration_transcript,$2),article_status=$3,processing_message=$4,version=version+1,updated_at=now() WHERE id=$1`,
     [postId,transcript,done?'ready':'needs_staff',done||result.kind!=='review'?null:result.message]);
    return;
   }
   const version=live.version+1,keywords=live.article_keywords?.length?live.article_keywords:result.keywords; // Staff's own keywords stay.
-  await client.query(`UPDATE posts SET narration_transcript=coalesce(creator_transcript,$2,narration_transcript),article=$3,article_origin='ai_assisted',article_keywords=$5,article_status='ready',processing_message=NULL,
+  await client.query(`UPDATE posts SET narration_transcript=coalesce(creator_transcript,narration_transcript,$2),article=$3,article_origin='ai_assisted',article_keywords=$5,article_status='ready',processing_message=NULL,
    version=$4,updated_at=now() WHERE id=$1`,[postId,transcript,result.article,version,keywords]);
-  await client.query("INSERT INTO article_versions(post_id,article,keywords,source) VALUES($1,$2,$3,'ai')",[postId,result.article,keywords]);
+  await client.query("INSERT INTO article_versions(post_id,article,keywords,source,original_transcript_id,transcript_id) VALUES($1,$2,$3,'ai',$4,$5)",[postId,result.article,keywords,words?.originalId??null,words?.shownId??null]);
   await client.query("DELETE FROM platform_settings WHERE key='provider_limit'");
   await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'article_ready',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
    [randomUUID(),post.account_id,`post:${postId}:article:ai`,'Your article is ready','The AI-assisted article for your post is now live. Open the post to check it, then approve it or edit it.',postId]);
@@ -555,7 +568,8 @@ export async function writeLiveArticle(db:WorkerDatabase,job:Job,options:Publish
  * Staff asked for a new article (M-020). It is written from the stored transcript,
  * the post's own details and the staff keywords, never re-transcribed. The post
  * keeps its article if the writer cannot ground a new one, and nothing changes if
- * the creator approved or edited the article in the meantime.
+ * the creator approved or edited the article in the meantime. The creator can ask for
+ * one too, after correcting the words (M-233); it then replaces the article they saw and no later one.
  */
 export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enrichment?:Enrichment|null}={}) {
  const postId=job.payload.postId;
@@ -566,7 +580,8 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
  const finish=(state:'done'|'failed',message:string|null)=>withJobLease(db,job,client=>client.query('UPDATE posts SET article_regeneration=$2,article_regeneration_message=$3,updated_at=now() WHERE id=$1',[postId,state,message]));
  // Account managers keep editing rights on managed-account posts after their own lock (M-020).
  const managerRequest=async()=>Boolean(job.payload.requestedBy)&&(await db.query("SELECT 1 FROM accounts a JOIN staff_roles r ON r.identity_id=$2 AND r.role='account_manager' WHERE a.id=$1 AND a.managed",[post.account_id,job.payload.requestedBy])).rows.length>0;
- const exempt=post.creator_locked_at?await managerRequest():false;
+ const byCreator=job.payload.byCreator==='yes';
+ const exempt=byCreator||(post.creator_locked_at?await managerRequest():false);
  if(post.creator_locked_at&&!exempt){await finish('failed','The creator approved or edited this article, so it can no longer be regenerated.');return;}
  const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
  const settings=storedArticleSettings(stored.rows[0]?.value);
@@ -577,7 +592,8 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
  if(!(await loadAiControls(db)).controls.features.rewrites){await finish('failed','AI rewrites are turned off in admin AI settings.');return;}
  {const block=await aiBlock(db,'rewrites');if(block)throw new NeedsConfiguration(block);}
  const keywords:string[]=Array.isArray(job.payload.keywords)?job.payload.keywords:post.article_keywords??[];
- const result=await writeArticle(enrichment,post.narration_transcript??'',{caption:post.caption??'',privateContext:post.private_context??'',collectionName:post.collection_name??'',
+ const words=await articleWords(db,postId);
+ const result=await writeArticle(enrichment,words.transcript,{...(words.correctedTranscript?{correctedTranscript:words.correctedTranscript}:{}),caption:post.caption??'',privateContext:post.private_context??'',collectionName:post.collection_name??'',
   placeName:[post.place_name,post.parent_name].filter(Boolean).join(', '),domain:post.domain_id??'hair',keywords,
   mediaDescriptions:(await db.query<{description:string}>("SELECT description FROM post_media WHERE post_id=$1 AND description<>'' ORDER BY position",[postId])).rows.map(item=>item.description),hashtags:post.hashtags??[]});
  await withJobLease(db,job,async client=>{
@@ -585,23 +601,53 @@ export async function regenerateArticle(db:WorkerDatabase,job:Job,options:{enric
   const live=current.rows[0];
   if(!live||live.article_regeneration!=='pending')return;
   if(live.creator_locked_at&&!exempt&&!(await managerRequest())){await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2 WHERE id=$1",[postId,'The creator approved or edited this article first.']);return;}
+  // An article its creator wrote or approved while this one was being made is theirs, and stays.
+  const overtaken=byCreator&&(((await client.query<{id:string}>('SELECT id FROM article_versions WHERE post_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1',[postId])).rows[0]?.id??null)!==(job.payload.replaces??null)
+   ||String(live.creator_locked_at??'')!==String(post.creator_locked_at??''));
   const labels=enrichment.labels;
   if(labels)await client.query(`INSERT INTO article_runs(post_id,outcome,transcribe_provider,transcribe_model,writer_provider,writer_model,audio_seconds,input_tokens,output_tokens,estimated_cost_usd)
-   VALUES($1,$2,'none','none',$3,$4,0,$5,$6,$7)`,[postId,result.kind==='publish'&&live.status!=='deleted'?'published':'review',labels.writerProvider,labels.writerModel,result.usage.inputTokens,result.usage.outputTokens,
+   VALUES($1,$2,'none','none',$3,$4,0,$5,$6,$7)`,[postId,result.kind==='publish'&&live.status!=='deleted'&&!overtaken?'published':'review',labels.writerProvider,labels.writerModel,result.usage.inputTokens,result.usage.outputTokens,
    articleCost(settings,labels.writerModel,{audioSeconds:0,...result.usage})]);
   if(live.status==='deleted')return;
+  if(overtaken){await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2,updated_at=now() WHERE id=$1",[postId,'The article was changed while the new one was being written, so it was kept.']);return;}
   if(result.kind!=='publish'){
    await client.query("UPDATE posts SET article_regeneration='failed',article_regeneration_message=$2,updated_at=now() WHERE id=$1",[postId,'The AI writer could not write 300 supported words from this post. '+(live.article?'The current article is unchanged.':'It still has no article.')]);
    return;
   }
   const finalKeywords=Array.isArray(job.payload.keywords)?keywords:result.keywords;
   await client.query(`UPDATE posts SET article=$2,article_keywords=$3,article_origin='ai_assisted',article_edited_at=NULL,article_regeneration='done',article_regeneration_message=NULL,
-   article_status='ready',processing_message=NULL,version=version+1,updated_at=now() WHERE id=$1`,[postId,result.article,finalKeywords]);
-  await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id) VALUES($1,$2,$3,'regenerated',$4)",[postId,result.article,finalKeywords,job.payload.requestedBy??null]);
+   article_status='ready',processing_message=NULL,version=version+1,updated_at=now(),
+   -- The creator has not read the new one yet, so it is theirs to approve again.
+   creator_locked_at=CASE WHEN $4 THEN NULL ELSE creator_locked_at END WHERE id=$1`,[postId,result.article,finalKeywords,byCreator]);
+  await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id,original_transcript_id,transcript_id) VALUES($1,$2,$3,'regenerated',$4,$5,$6)",[postId,result.article,finalKeywords,job.payload.requestedBy??null,words.originalId,words.shownId]);
+  if(byCreator)await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'article_ready',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
+   [randomUUID(),post.account_id,`post:${postId}:article:${job.id}`,'Your new article is ready','The article was written again from your corrected words. Open the post to check it, then approve it or edit it.',postId]);
   // The first article of a post that had none: its author hears of it, as of any other first article.
   if(!live.article&&live.status==='published')await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'article_ready',$4,$5,$6) ON CONFLICT(event_key) DO NOTHING`,
    [randomUUID(),post.account_id,`post:${postId}:article:ai`,'Your article is ready','The AI-assisted article for your post is now live. Open the post to check it, then approve it or edit it.',postId]);
   await client.query("DELETE FROM platform_settings WHERE key='provider_limit'");
+ });
+}
+
+/**
+ * Writes down a recording before it is on a post, when its creator asks for it in Studio (M-233).
+ * Done once for a recording: the article is later written from the same text, and nothing is paid twice.
+ */
+export async function transcribeNarration(db:WorkerDatabase,job:Job,options:PublishOptions={}) {
+ const assetId=job.payload.assetId;
+ const narration=(await db.query<any>("SELECT * FROM media_assets WHERE id=$1 AND kind='audio' AND status='ready'",[assetId])).rows[0];
+ if(!narration||(await db.query("SELECT 1 FROM transcript_versions WHERE asset_id=$1 AND source='ai'",[assetId])).rows.length)return;
+ const stored=await db.query<{value:unknown}>("SELECT value FROM platform_settings WHERE key='articles'");
+ const settings=storedArticleSettings(stored.rows[0]?.value);
+ let enrichment:Enrichment|null;
+ try{enrichment=options.enrichment!==undefined?options.enrichment:loadEnrichment((await aiEnvironment(db)).env,stored.rows.length?{writer:settings.writer,model:settings.models[settings.writer]}:undefined);}
+ catch(error){if(error instanceof EnrichmentConfigurationError)throw new NeedsConfiguration(error.message);throw error;}
+ // Turned off meanwhile: Studio then says that the words can be typed.
+ if(!enrichment||await aiBlock(db,'articles'))return;
+ const transcript=(await enrichment.transcribe(await (options.readNarration??readRendition)(narration),narration.rendered_content_type||narration.content_type)).trim();
+ await withJobLease(db,job,async client=>{
+  if(!hasSpeech(transcript)){await client.query("UPDATE jobs SET payload=payload||'{\"noSpeech\":\"yes\"}'::jsonb WHERE id=$1",[job.id]);return;}
+  await keepOriginal(client,assetId,transcript,{model:enrichment!.labels?.transcribeModel,costUsd:articleCost(settings,'',{audioSeconds:Number(narration.duration_seconds)||0,inputTokens:0,outputTokens:0})});
  });
 }
 
@@ -718,7 +764,7 @@ async function importPlaces(db:DatabaseService,job:Job){
 }
 
 /** Job kinds that wait on an AI service, often for minutes (M-116). */
-export const AI_JOB_KINDS=['write-article','regenerate-article','generate-image'];
+export const AI_JOB_KINDS=['write-article','regenerate-article','generate-image','transcribe-narration'];
 export type WorkerLane={name:'ai'|'media';kinds:string[]|null;excluded:string[]|null;size:number};
 /**
  * Worker lanes (M-116): AI jobs in one, everything else (media, publishing, imports) in the
@@ -752,6 +798,7 @@ export async function runNextJob(db:DatabaseService,lane:Pick<WorkerLane,'kinds'
   else if(job.kind==='write-article')await writeLiveArticle(db,job);
   else if(job.kind==='regenerate-article')await regenerateArticle(db,job);
   else if(job.kind==='generate-image')await generateImage(db,job);
+  else if(job.kind==='transcribe-narration')await transcribeNarration(db,job);
   else if(job.kind==='small-rendition')await makeSmallRendition(db,job);
   else if(job.kind==='share-rendition')await makeShareRendition(db,job);
   else if(job.kind==='waveform')await makeWaveform(db,job);

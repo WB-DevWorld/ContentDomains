@@ -28,6 +28,7 @@ import { requireOfferingRoom } from './content.reviews.js';
 import { MODERATION_REASONS } from '../admin/moderation.policy.js';
 import { readWhatsapp, saveWhatsapp } from './whatsapp.js';
 import { listContacts, removeContact, saveContact } from './contacts.js';
+import { keepVersion, transcriptState } from './transcripts.js';
 import { enforceWriteLimit } from './write-limits.js';
 import { loadAdsSettings } from '../promotions/ads-settings.js';
 import { assertOpenDomain } from './content-domains.js';
@@ -567,6 +568,7 @@ export class ContentService {
           input.details.stylingCredit?.kind === 'other' ? input.details.stylingCredit.name : null, input.details.stylingCredit?.kind === 'self',
           input.narrationId ? input.details.transcript : null],
       );
+      if (input.narrationId && input.details.transcript) await keepVersion(client, id, input.narrationId, 'creator', input.details.transcript, account.identityId);
       for (const [position, assetId] of input.mediaIds.entries()) {
         await client.query('INSERT INTO post_media(post_id,asset_id,position,description) VALUES($1,$2,$3,$4)', [id, assetId, position, input.mediaDescriptions[assetId] ?? '']);
       }
@@ -947,6 +949,8 @@ export class ContentService {
     const liked = new Set(likedRows.rows.map((row) => row.post_id));
     const saved = new Set(savedRows.rows.map((row) => row.post_id));
     const followed = new Set(followedRows.rows.map((row) => row.followee_account_id));
+    // M-233: on the post's own page its author reads whose words are shown and whether the article is older than them.
+    const ownWords = !list && posts.length === 1 && ownPostIds.length ? await transcriptState(client, posts[0]!.id) : null;
     const ownLimited = posts.filter((post) => post.account_id === viewerAccountId && post.visibility !== 'public').map((post) => post.id);
     const postPeople = await sharedPeople(client, 'post', ownLimited.filter((postId) => posts.find((post) => post.id === postId)?.visibility === 'person'));
     return posts.map((post) => {
@@ -992,6 +996,7 @@ export class ContentService {
         ...(!post.article && (post.article_status === 'writing' || post.article_status === 'needs_staff') ? { articlePending: true } : {}),
         ...(post.article_edited_at ? { articleEditedAt: dateString(post.article_edited_at) } : {}),
         ...(owner && post.creator_locked_at ? { articleApprovedAt: dateString(post.creator_locked_at) } : {}),
+        ...(owner && ownWords ? { words: ownWords.view } : {}),
         ...(owner && articleSources.has(post.id) ? { articleSources: articleSources.get(post.id) } : {}),
         ...(attached.has(post.id) ? { attached: attached.get(post.id), ...(attached.get(post.id)!.recommended ? {} : { ownOfferingKind: attached.get(post.id)!.kind }) } : {}),
         ...(others.has(post.id) ? { otherServices: others.get(post.id) } : {}),

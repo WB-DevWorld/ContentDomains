@@ -22,6 +22,8 @@ async function erasePosts(client: Query, ids: string[]) {
   await client.query(`UPDATE posts SET caption='',article=NULL,title=NULL,hashtags='{}',article_keywords='{}',private_context='',narration_transcript=NULL,
     creator_transcript=NULL,styling_credit=NULL,processing_message=NULL,article_regeneration_message=NULL,link_token=NULL,text_erased_at=now() WHERE id=ANY($1::uuid[])`, [ids]);
   await client.query('DELETE FROM article_versions WHERE post_id=ANY($1::uuid[])', [ids]);
+  // M-233: what the AI heard hangs on the recording, which belongs to this post alone (M-015).
+  await client.query("DELETE FROM transcript_versions v WHERE v.post_id=ANY($1::uuid[]) OR (v.post_id IS NULL AND EXISTS (SELECT 1 FROM posts p WHERE p.id=ANY($1::uuid[]) AND p.narration_asset_id=v.asset_id) AND NOT EXISTS (SELECT 1 FROM posts o WHERE o.narration_asset_id=v.asset_id AND o.status NOT IN ('failed','deleted')))", [ids]);
   await client.query("UPDATE post_reviews SET transcript='',article='' WHERE post_id=ANY($1::uuid[])", [ids]);
   await client.query("UPDATE post_media SET description='' WHERE post_id=ANY($1::uuid[]) AND description<>''", [ids]);
   await client.query("UPDATE post_attachments SET relevance_note='' WHERE post_id=ANY($1::uuid[]) AND relevance_note<>''", [ids]);
@@ -41,7 +43,9 @@ async function eraseCollections(client: Query, ids: string[]) {
 }
 
 async function eraseFiles(client: Query, ids: string[]) {
-  if (ids.length) await client.query(`UPDATE media_assets SET file_name='',source_credit=NULL,source_licence=NULL,generation_prompt=NULL,generation_options=NULL,
+  if (!ids.length) return;
+  await client.query('DELETE FROM transcript_versions WHERE asset_id=ANY($1::uuid[])', [ids]);
+  await client.query(`UPDATE media_assets SET file_name='',source_credit=NULL,source_licence=NULL,generation_prompt=NULL,generation_options=NULL,
     waveform=NULL,link_token=NULL,text_erased_at=now() WHERE id=ANY($1::uuid[])`, [ids]);
 }
 
