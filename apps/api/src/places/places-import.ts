@@ -32,9 +32,9 @@ const CSC_TYPES = new Set(['', 'city', 'town', 'village', 'area', 'section', 'ca
  * (cities1000, about 150,000 places), so a member anywhere can post from their town.
  */
 export type PlacesSettings = { countries: string[]; broadPopulation: number; weekly: boolean; worldwide: boolean };
-/** All of West Africa in full and towns everywhere else (owner, 25 December 2026, M-171), unless an admin saved other settings. */
+/** All of West Africa (owner, 25 December 2026, M-171), Kenya and South Africa (M-236) in full and towns everywhere else, unless an admin saved other settings. */
 export const DEFAULT_PLACES_SETTINGS: PlacesSettings = {
-  countries: ['GH', 'NG', 'BJ', 'BF', 'CV', 'CI', 'GM', 'GN', 'GW', 'LR', 'ML', 'MR', 'NE', 'SN', 'SL', 'TG'],
+  countries: ['GH', 'NG', 'BJ', 'BF', 'CV', 'CI', 'GM', 'GN', 'GW', 'LR', 'ML', 'MR', 'NE', 'SN', 'SL', 'TG', 'KE', 'ZA'],
   broadPopulation: 1_000_000, weekly: true, worldwide: true,
 };
 export const GEONAMES_WORLD = 'cities1000';
@@ -328,11 +328,17 @@ type PlaceRow = {
   id: string; name: string; aliases: string[]; parent_name: string | null; region_name: string | null; country_code: string;
   kind: string; is_fine: boolean; status: string; source: string | null; staff_locked: boolean;
   latitude: number | null; longitude: number | null; population: number | null; name_keys: string;
+  parent_latitude: number | null; parent_longitude: number | null;
 };
 export type Change = { action: 'add' | 'update' | 'retire'; placeId: string; data: Record<string, unknown>; before: Record<string, unknown> | null };
 const SNAPSHOT = (p: PlaceRow) => ({ name: p.name, aliases: p.aliases, parentName: p.parent_name, regionName: p.region_name, kind: p.kind, isFine: p.is_fine, status: p.status, latitude: p.latitude, longitude: p.longitude, population: p.population });
 /** Rows Matlao reviewed itself: an import only fills in missing coordinates and adds names. */
 const REVIEWED = new Set(['matlao-catalogue', 'staff_review', 'member_request', 'matlao-test-data']);
+
+/** An area of a city whose position is known lies near that city: Newlands in Johannesburg is not the one in Pretoria (M-236). */
+const CITY_REACH_METERS = 45_000;
+const withinReach = (p: PlaceRow, c: Candidate) => p.parent_latitude === null || p.parent_longitude === null
+  || distanceMeters(p.parent_latitude, p.parent_longitude, c.latitude, c.longitude) <= CITY_REACH_METERS;
 
 /** An open places file that was not there says nothing about the places it gave before. */
 const unreadBy = (report: Record<string, SourceReport>) => (m: { source: string; country_code: string }) => {
@@ -386,8 +392,10 @@ export async function diffCandidates(client: SqlClient, settings: PlacesSettings
      WHERE s.source=ANY($1::text[]) AND (p.country_code=ANY($2::text[]) OR s.source_id=ANY($3::text[]))`,
     [Object.values(PLACE_SOURCES), settings.countries, sourceIds(candidates).map((id) => id.sourceId)]);
   const places = await client.query<PlaceRow>(
-    `SELECT id,name,aliases,parent_name,region_name,country_code,kind,is_fine,status,source,staff_locked,latitude,longitude,population,name_keys
-     FROM places WHERE (country_code=ANY($1::text[]) OR id=ANY($2::uuid[])) AND status IN ('approved','retired')`,
+    `SELECT p.id,p.name,p.aliases,p.parent_name,p.region_name,p.country_code,p.kind,p.is_fine,p.status,p.source,p.staff_locked,p.latitude,p.longitude,p.population,p.name_keys,
+            city.latitude AS parent_latitude,city.longitude AS parent_longitude
+     FROM places p LEFT JOIN places city ON city.id=p.parent_id AND city.kind IN ('city','town')
+     WHERE (p.country_code=ANY($1::text[]) OR p.id=ANY($2::uuid[])) AND p.status IN ('approved','retired')`,
     [settings.countries, mapped.rows.filter((m) => !settings.countries.includes(m.country_code.trim())).map((m) => m.place_id)]);
   const byId = new Map(places.rows.map((p) => [p.id, { ...p, country_code: p.country_code.trim() }]));
   const byKey = new Map<string, PlaceRow[]>();
@@ -417,7 +425,7 @@ export async function diffCandidates(client: SqlClient, settings: PlacesSettings
       // describe the same place); only an unplaced match is limited to one record.
       const options = byKey.get(`${c.country}|${key}`) ?? [];
       const near = options.find((p) => { const at = position(p); return at !== null && distanceMeters(at.latitude, at.longitude, c.latitude, c.longitude) < 8_000; })
-        ?? options.find((p) => !claimed.has(p.id) && position(p) === null && (placeKey(p.region_name) === placeKey(c.region) || placeKey(p.parent_name) === placeKey(c.parent) || !p.region_name));
+        ?? options.find((p) => !claimed.has(p.id) && position(p) === null && withinReach(p, c) && (placeKey(p.region_name) === placeKey(c.region) || placeKey(p.parent_name) === placeKey(c.parent) || !p.region_name));
       placeId = near?.id ?? null;
     }
     if (!placeId) {

@@ -49,7 +49,7 @@ interface SessionRow {
   provider_issued_at: Date | string; credential_generation: number; renewal_attempt_id: string | null;
   renewal_attempted_at: Date | string | null; person_id: string; identity_issuer: string; identity_subject: string;
   last_verified_at: Date | string; check_after_seconds: number; offline_grace_seconds: number;
-  kind: string; plan: string; account_display_name: string; user_display_name: string; role: string;
+  kind: string; plan: string; account_country?: string | null; account_display_name: string; user_display_name: string; role: string;
   organization_id: string | null; organization_type: string | null; organization_business_category: string | null; home_account_id: string;
   staff: boolean; two_step_set_at: Date | string | null;
 }
@@ -128,7 +128,7 @@ function rememberOrganizationCheck(key: string, role: string): void {
 }
 // A Matlao-managed account stays reachable only while the identity still holds the
 // account_manager role, so revoking the role ends access at the next request (M-022).
-const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS account_display_name, ' +
+const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS account_display_name, a.country AS account_country, ' +
   'a.accesslobby_organization_id AS organization_id, a.organization_type, a.organization_business_category, i.account_id AS home_account_id, ' +
   'i.display_name AS user_display_name, i.accesslobby_person_id AS person_id, i.issuer AS identity_issuer, ' +
   'i.subject AS identity_subject, i.two_step_set_at, m.role, ' +
@@ -1075,6 +1075,8 @@ export class AuthService {
     return {
       expiresAt: new Date(effectiveExpiry(session)).toISOString(),
       account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan, ...(managed ? { managed: true } : {}),
+        // Where the member lives, so that forms open on their country (M-236).
+        ...(session.account_country ? { country: session.account_country } : {}),
         ...(session.kind === 'organization' ? { role: session.role, organizationType: organizationTypeView(session.organization_type, session.organization_business_category) } : {}) },
       user: { id: session.identity_id, displayName: session.user_display_name },
       csrfToken: accountCsrfToken(token, config.encryptionKey, session.active_account_id, session.home_account_id),

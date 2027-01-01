@@ -871,3 +871,17 @@ test('one promotion is drafted and paid only on the terms its summary showed', a
   await setSettings({ deliveryDays });
   assert.equal(((await promo.checkout(payer, draft.id)) as any).status, 'awaiting_payment');
 });
+
+test('a promotion for Nairobi is shown only to people in Kenya who look there (M-236)', async () => {
+  await setSettings({ requireMeasuredAudience: false });
+  const westlands = randomUUID();
+  await sql.query("INSERT INTO places(id,name,parent_name,region_name,country_code,kind,is_fine,status) VALUES($1,'Westlands Test','Nairobi','Nairobi County','KE','neighbourhood',true,'approved')", [westlands]);
+  const [post, areaPost] = [await publishedPost(creator, 'Nairobi twist fixture'), await publishedPost(creator, 'Nairobi twist fixture two')];
+  await activeCampaign(payer, { postId: post, country: 'KE' });
+  await sql.query('UPDATE posts SET place_id=$1 WHERE id=$2', [westlands, areaPost]);
+  await activeCampaign(payer, { postId: areaPost, country: 'KE', placeId: westlands, placements: ['search'] });
+  const seen = async (edgeCountry: string, area = '') => ((await content.searchPublic({ q: 'twist fixture', ...(area ? { area } : {}) }, viewer.accountId, { ...ctx, edgeCountry })) as any).sponsored.map((item: any) => item.post.id) as string[];
+  assert.ok((await seen('KE', 'Westlands Test')).includes(areaPost));
+  assert.deepEqual(await seen('KE'), [post], 'the one for an area is not shown elsewhere in Kenya');
+  for (const country of ['GH', 'ZA']) for (const area of ['', 'Westlands Test']) assert.deepEqual(await seen(country, area), [], country);
+});

@@ -25,7 +25,7 @@ export function LocaleSetting() {
 }
 
 function LocaleForm({ close }: { close: () => void }) {
-  const { session } = useSession();
+  const { session, refresh } = useSession();
   const mine = useResource<Locale>("/api/account/locale", viewerScope(session));
   const list = useResource<Countries>("/api/countries");
   const [country, setCountry] = useState("");
@@ -48,6 +48,8 @@ function LocaleForm({ close }: { close: () => void }) {
     try {
       const saved = await api<Locale>("/api/account/locale", { method: "PUT", csrfToken: session.csrfToken, body: { country: country || null, currency: currency || null, timeZone: timeZone || null } });
       setDone(`Saved. Plan prices show in ${saved.shownCurrency}.${currency && currency !== saved.shownCurrency ? ` Matlao has no ${currency} prices yet; you’ll see them once it does.` : ""}`); mine.reload();
+      // The session names the country, and phone fields and Studio open on it.
+      refresh();
     } catch (error) { setIssue(errorText(error)); }
     finally { setBusy(false); }
   }

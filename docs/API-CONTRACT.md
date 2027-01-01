@@ -49,7 +49,8 @@ GET /auth/me returns 401 for anonymous requests, or:
 
 Publishing means permission to submit; publication still requires valid media
 and an article, written automatically or in staff review. platformSettings is
-true for the admin staff role only (M-019). Media reflects configuration presence, not a completed live B2 test.
+true for the admin staff role only (M-019). `account.country` (two letters, M-236) is where the
+member lives, and is absent while Matlao doesn't know it. Media reflects configuration presence, not a completed live B2 test.
 Capabilities do not replace authorization on each endpoint.
 expiresAt is the current effective token/receipt/local deadline in UTC. It is not
 a sliding-session promise. Older session responses without it remain readable;
@@ -454,8 +455,10 @@ no payment links)}. M-193 adds draft, membership {subscription, invoices, extraS
 promotionPayments, storeCharges, bag, conversations, servicesOnPosts, sharedWith (names the member chose),
 placesSuggested, notificationSettings, devicesNotified, featured and inviteLinkKey. M-178 adds the member's own `whatsappNumber` and each shop order's `contactWhatsapp`. M-216 adds `contacts` (empty for someone who only looks at an organisation).
 GET /me/whatsapp and PUT /me/whatsapp {number|null} (M-178) read and save the signed-in account's private
-WhatsApp number; a number written the Ghana way (024…) is kept as 233…. A number
-without + or 00 must be Ghanaian (400 otherwise). A viewer of an organisation gets 403, and a download
+WhatsApp number. Without + or 00 it is read as a number of the account's country, for Ghana, Nigeria,
+Kenya and South Africa (024…, 080…, 07…, 082…), and kept with its calling code; an account without a
+country counts as Ghana, and anybody elsewhere types the code (400 otherwise, M-236). Saved contacts follow
+the same rule. Shop delivery phones stay Ghanaian. A viewer of an organisation gets 403, and a download
 without the number; the contact details of one shop order are seen by everyone in the organisation, as its phone is. No other answer about a
 post, a profile or a member carries it.
 GET /me/deletion returns {deletion:{requestedAt,dueAt,givesUpCredit}|null, canGiveUpCredit, …}. POST /me/deletion with
@@ -1328,7 +1331,7 @@ moments, menu, phoneCode, hideDays }`, defaults all `true` and 7.
 - `POST /api/push/subscriptions` (signed in) with the browser's `PushSubscription` JSON `{ endpoint, keys: { p256dh, auth } }`. The endpoint must be https on a known push service. A device already saved moves to the current member. At most 10 devices per member; the oldest goes.
 - `DELETE /api/push/subscriptions` (signed in) with `{ endpoint }`.
 - `GET /api/notification-settings` and `PUT /api/notification-settings` (signed in) → `{ comments, likes, follows, enquiries, updates }`, each true or false; unknown keys are refused (M-063). A switched-off group is left out of `GET /api/notifications` and push. Kinds `comment`, `reply`, `like`, `follow`, `enquiry`, `enquiry_reply`, `post_published`, `article_ready` and `featured` are switchable; every other kind always shows.
-- `GET /api/admin/notifications` (staff) → `{ rules, devices, sentLast7Days }`; `PUT /api/admin/notifications` (admin, recent password) with `{ on, quietStart, quietEnd, digestHour, dailyLimit, maxAgeHours }`, all required (M-086). `GET /api/notification-settings` also returns the rules in force (without `maxAgeHours`). Settings gain `shares` (kind `share`). `GET /api/notification-settings` also returns `deviceKeys`, the SHA-256 of each address notifications go to, so a browser can tell whether it is still on (M-146).
+- `GET /api/admin/notifications` (staff) → `{ rules, devices, sentLast7Days }`; `PUT /api/admin/notifications` (admin, recent password) with `{ on, quietStart, quietEnd, digestHour, dailyLimit, maxAgeHours }`, all required (M-086). The hours are each member's own: the time zone they chose, else their country's only one, else Accra (M-236). `GET /api/notification-settings` also returns the rules in force (without `maxAgeHours`). Settings gain `shares` (kind `share`). `GET /api/notification-settings` also returns `deviceKeys`, the SHA-256 of each address notifications go to, so a browser can tell whether it is still on (M-146).
 - Push payload, read by `/app-sw.js`: `{ title, body, url, tag, unread }`. `url` is a Matlao path; anything else opens `/activity/`.
 
 ## Per-account write limits (M-065)

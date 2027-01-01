@@ -36,6 +36,7 @@ Journeys that use Matlao the way people do, in a real browser at phone width ([M
 | [quick](quick.spec.ts) | A visitor sees a page, its styles and its photo while the scripts are still held back, and it works once they come; photos further down wait, but not when somebody scrolls; what is pressed before the scripts come is done in order; a visitor’s bag needs no further read; a member’s page asks for its answers as it opens, each once (M-229) |
 | [arrive](arrive.spec.ts) | Links to a part of a page, such as the invites on the account page, end at that part on a slow connection, and the page never pulls somebody back (M-222) |
 | [invite](invite.spec.ts) | A member invites somebody on WhatsApp by name and number, in their own words, and finds, invites again and removes them in their contacts; an admin sends a code and sees whom it went to. WhatsApp itself is never opened (M-216). |
+| [country](country.spec.ts) | A member who lives in Kenya writes a phone number as at home and finds a Nairobi neighbourhood without choosing the country again (M-236). |
 
 A page error or a server error (5xx) anywhere also fails the journey.
 

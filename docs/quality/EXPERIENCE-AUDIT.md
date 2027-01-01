@@ -332,6 +332,11 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-351 | Studio, step 2 | Clarity | Somebody could only type a whole transcript before posting, without seeing what the AI heard. | S3 | Fixed in source 1 Jan (M-233): “Write my words down now”, then correct. Posting never waits for it. |
 | EA-352 | Studio, step 2 | Correctness | Typed words stayed when another recording was chosen, and were then shown with the wrong one. | S2 | Fixed in source 1 Jan (M-233): the words go with their recording. |
 | EA-353 | Own post, article | Trust | An article could say something else than the corrected words, and nothing said so. | S3 | Fixed in source 1 Jan (M-233): the author reads it and can ask for a new article. Nothing is replaced without a yes. |
+| EA-366 | Studio, Explore, places | Journey | Kenya and South Africa had no places of their own, so nobody there could say where a look was made without adding the place first. | S1 | Fixed in source 1 Jan (M-236, migration 0184). A local person still has to check the names. |
+| EA-367 | WhatsApp number, invites, contacts | Correctness | 080…, 07… and 082… were read as Ghanaian numbers or refused. | S2 | Fixed in source 1 Jan (M-236): read in the member's own country, with an example from there. |
+| EA-368 | Notifications on devices | Trust | Quiet hours and the daily summary followed Accra's clock for everybody, so a phone in Nairobi could sound at night. | S2 | Fixed in source 1 Jan (M-236): each member's own clock, and the settings say so. |
+| EA-369 | Studio, choosing a place | Clarity | The list always opened on Ghana, with Ghanaian examples. | S3 | Fixed in source 1 Jan (M-236): it opens on the member's country. |
+| EA-370 | Places import | Correctness | A place without a position could take the position of a namesake in another part of the country. | S2 | Fixed in source 1 Jan (M-236): only a record within 45 km of its city. |
 
 ## Design decisions recorded here
 

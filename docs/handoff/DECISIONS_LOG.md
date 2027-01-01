@@ -3390,3 +3390,19 @@ Nothing is built. No code, setting, price or migration changed.
 **Limits.** Posts from before keep their text as a version, without a time, at their first correction; they are not filled in beforehand. Older articles don't say which version they used. A recording on a live post still can't be replaced.
 
 **Rollback:** revert the code. The table and the two columns can stay.
+
+## M-236 · 1 January 2027 · Kenya and South Africa: places, phone numbers, Promote audiences and notice times
+
+**Authority:** the owner chose on 1 January 2027, 18:18 UTC, to open the social app in Ghana, Nigeria, Kenya and South Africa on one day (M-234). This prepares it. It releases nothing on matlao.com and sells nothing in a new country. The choices below are the agents'; the owner can change each.
+
+- **Places** (migration 0184). 1,864 places: all 47 counties and nine provinces, the towns, and the everyday names of neighbourhoods in Nairobi, Mombasa, Johannesburg, Cape Town, Durban, Pretoria and Soweto. The neighbourhood names were written by an agent and a local person has to check them. The towns come from GeoNames (CC BY 4.0) with their positions. The large cities alone can't be chosen for a post, as Accra can't.
+- **The same name in two cities** stays two places: Rosebank in Johannesburg and in Cape Town. The filter for an area goes by name, as it did, so it shows both.
+- **The import** now gives a position to a place without one only when the record lies within 45 km of its city. Before, a namesake far away could match.
+- **Phone numbers** are read the way people write them in the member's own country: 024, 080, 07 and 082. An account without a country counts as Ghana. Anybody elsewhere types the calling code, because a guess could send a private message to a stranger. The shop's delivery phone stays Ghanaian; the shop delivers only there.
+- **Promote** offers Kenya and South Africa as an audience, for the whole country or an area. What may be sold in which country is a separate piece of work (M-235).
+- **Notice times.** Quiet hours, the daily limit and the daily summary follow each member's clock: the time zone they chose, else the only one their country has, else Accra. Before, everybody was on Accra's. The hours themselves did not change.
+- **Studio** opens the place list on the member's country and gives examples from there. `account.country` in `GET /api/auth/me` carries it.
+
+**Limits.** The neighbourhoods have no position until a place import has run, so “Use my location” finds the towns first. An import that waits for staff when 0184 runs is dropped; a new one has to be started. Where Kenyan or South African places were imported before, Admin › Places › “Merge every imported copy” joins them.
+
+**Rollback:** the steps are at the top of migration 0184. Retire the places, never delete them.

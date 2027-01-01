@@ -42,6 +42,7 @@ Read on 31 December 2026 at `b9cadf8`. The numbers belong to a longer list for t
 | R-016 | Plans are chosen in Matlao and paid through Medusa | M-150 | [medusa-plans.ts](../../apps/api/src/billing/medusa-plans.ts) | Not proven: no completed plan order |
 | R-020 | Members can ask for goods the shop doesn't have, and buyers hear of it | M-182, M-184 | [product-requests.ts](../../apps/api/src/shop/product-requests.ts), [purchasing.ts](../../apps/api/src/shop/purchasing.ts) | Not proven: buyers hear of it only where both purchasing settings are filled |
 | R-038 | Guests can buy, and make an account at the end | - | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) | Different: Matlao's shop asks for sign-in first. Asked of the owner on 31 December |
+| R-126 | Members in Kenya and South Africa find their neighbourhoods by everyday names, write phone numbers as at home, can be reached by a promotion for their country or area, and get no notices at night by their own clock | M-236 | [places](../../apps/api/data/places/curated.json), [phone-numbers.ts](../../apps/api/src/content/phone-numbers.ts), [push-policy.ts](../../apps/api/src/push/push-policy.ts) | Not proven: tested, not tried by anybody there. A local person still has to check the names |
 
 ## Decisions that change no request
 

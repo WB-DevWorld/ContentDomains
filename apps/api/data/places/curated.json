@@ -1,5 +1,5 @@
 {
-  "_about": "Matlao's hand-reviewed place list (M-088). Names after | are aliases. 'broad' places (regions, states and large cities) narrow a search but cannot be chosen for a post. Run apps/api/scripts/build-places-seed.mjs after editing, and add the result as a NEW migration: an applied migration must never change.",
+  "_about": "Matlao's hand-reviewed place list (M-088). Names after | are aliases. 'broad' places (regions, states and large cities) narrow a search but cannot be chosen for a post. Run apps/api/scripts/build-places-seed.mjs after editing, and add the result as a NEW migration: an applied migration must never change. 'sameNames' (M-236): areas of different cities may share a name, as Rosebank does in Johannesburg and Cape Town.",
   "GH": {
     "regions": [
       "Greater Accra", "Ashanti", "Western", "Western North", "Central", "Eastern", "Volta", "Oti",
@@ -197,5 +197,318 @@
       ] }
     ],
     "towns": []
+  },
+  "KE": {
+    "sameNames": true,
+    "regions": [
+      "Mombasa County", "Kwale County", "Kilifi County", "Tana River County", "Lamu County", "Taita-Taveta County", "Garissa County", "Wajir County",
+      "Mandera County", "Marsabit County", "Isiolo County", "Meru County", "Tharaka-Nithi County", "Embu County", "Kitui County", "Machakos County",
+      "Makueni County", "Nyandarua County", "Nyeri County", "Kirinyaga County", "Murang'a County", "Kiambu County", "Turkana County",
+      "West Pokot County", "Samburu County", "Trans Nzoia County", "Uasin Gishu County", "Elgeyo-Marakwet County", "Nandi County", "Baringo County",
+      "Laikipia County", "Nakuru County", "Narok County", "Kajiado County", "Kericho County", "Bomet County", "Kakamega County", "Vihiga County",
+      "Bungoma County", "Busia County", "Siaya County", "Kisumu County", "Homa Bay County", "Migori County", "Kisii County", "Nyamira County",
+      "Nairobi County"
+    ],
+    "broad": [
+      { "name": "Nairobi", "region": "Nairobi County", "aliases": ["Nairobi City", "Nai"] },
+      { "name": "Mombasa", "region": "Mombasa County", "aliases": ["Mombasa City", "Mombasa Island"] },
+      { "name": "Kenya", "region": "", "aliases": ["Republic of Kenya"] }
+    ],
+    "areas": [
+      { "parent": "Nairobi", "region": "Nairobi County", "kind": "neighbourhood", "names": [
+        "Westlands|Westy", "Parklands", "Kilimani", "Kileleshwa", "Lavington", "Karen", "Lang'ata|Langata", "Runda", "Muthaiga", "Gigiri",
+        "Kitisuru", "Loresho", "Spring Valley", "Riverside", "Hurlingham", "Upper Hill|Upperhill", "Ngara", "Pangani", "Eastleigh", "South B",
+        "South C", "Nairobi West", "Madaraka", "Embakasi", "Imara Daima|Imara Daima Estate", "Pipeline", "Donholm", "Umoja", "Buruburu|Buru Buru",
+        "Kayole", "Komarock", "Dandora", "Kariobangi", "Kariobangi South", "Huruma", "Mathare", "Kasarani", "Roysambu", "Zimmerman", "Kahawa West",
+        "Githurai 44", "Garden Estate", "Thome", "Ruaraka", "Baba Dogo", "Utawala", "Ruai", "Njiru", "Mwiki", "Kibera|Kibra", "Kawangware",
+        "Kangemi", "Uthiru", "Dagoretti|Dagoretti Corner", "Riruta", "Satellite", "Nairobi CBD|CBD|Nairobi Town|Town Centre", "Makadara", "Jericho",
+        "Bahati", "Shauri Moyo", "Kaloleni", "Makongeni", "Pumwani", "Gikomba", "Kamukunji", "Industrial Area", "Mukuru Kwa Njenga|Kwa Njenga",
+        "Mukuru Kwa Reuben|Kwa Reuben", "Lucky Summer", "Nyayo Estate", "Fedha", "Tassia", "Saika", "Greenfields", "Ridgeways", "Mountain View",
+        "Rosslyn", "Nyari", "Highridge", "Woodley", "Jamhuri", "Adams Arcade", "Mlango Kubwa", "Korogocho", "Clay City", "Ngumba", "Marurui",
+        "Savannah", "Tena", "Jacaranda", "Mihang'o|Mihango"
+      ] },
+      { "parent": "Mombasa", "region": "Mombasa County", "kind": "neighbourhood", "names": [
+        "Nyali", "Bamburi", "Kisauni", "Likoni", "Changamwe", "Tudor", "Mvita", "Old Town", "Kizingo", "Ganjoni", "Majengo", "Makupa", "Mikindani",
+        "Jomvu", "Miritini", "Port Reitz", "Magongo", "Shanzu", "Mtopanga", "Kongowea", "Mkomani", "Bombolulu", "Kiembeni", "Mshomoroni", "Mtongwe",
+        "Utange", "Mwembe Tayari", "Buxton", "Chaani", "Tononoka", "Kadzandani", "Frere Town|Freretown", "Junda", "Mombasa CBD|Mombasa Town"
+      ] },
+      { "parent": "Kisumu", "region": "Kisumu County", "kind": "neighbourhood", "names": [
+        "Milimani", "Kondele", "Nyalenda", "Manyatta", "Migosi", "Mamboleo", "Riat", "Tom Mboya", "Lolwe", "Nyamasaria", "Obunga", "Bandani",
+        "Kibos", "Dunga", "Polyview", "Kisumu CBD"
+      ] },
+      { "parent": "Nakuru", "region": "Nakuru County", "kind": "neighbourhood", "names": [
+        "Milimani", "Section 58", "Lanet", "Shabab", "Free Area", "Pipeline", "London", "Kiamunyi", "Bahati", "Naka", "Kaptembwo|Kaptembwa",
+        "Rhonda|Rhoda", "Racecourse", "Nakuru CBD"
+      ] },
+      { "parent": "Eldoret", "region": "Uasin Gishu County", "kind": "neighbourhood", "names": [
+        "Langas", "Kapsoya", "Elgon View", "Pioneer", "Huruma", "Annex", "Action", "Munyaka", "Kimumu", "West Indies", "Maili Nne", "Eldoret CBD"
+      ] }
+    ],
+    "towns": [
+      { "region": "Kiambu County", "names": [
+        "Thika|Thika Town", "Ruiru", "Juja", "Kiambu|Kiambu Town", "Kikuyu", "Limuru", "Githurai 45|Githurai", "Kahawa Sukari", "Kahawa Wendani",
+        "Ruaka", "Wangige", "Karuri", "Kabete", "Membley", "Tatu City", "Githunguri", "Gatundu"
+      ] },
+      { "region": "Kajiado County", "names": [
+        "Kitengela", "Ongata Rongai|Rongai", "Ngong|Ngong Town", "Kiserian", "Kajiado|Kajiado Town", "Isinya", "Oloitokitok|Loitokitok"
+      ] },
+      { "region": "Machakos County", "names": [
+        "Machakos|Machakos Town", "Athi River|Mavoko", "Mlolongo", "Syokimau", "Kangundo", "Tala"
+      ] },
+      { "region": "Kisumu County", "names": [
+        "Kisumu|Kisumu City", "Ahero", "Maseno", "Muhoroni"
+      ] },
+      { "region": "Nakuru County", "names": [
+        "Nakuru|Nakuru City|Nakuru Town", "Naivasha", "Gilgil", "Njoro", "Molo"
+      ] },
+      { "region": "Uasin Gishu County", "names": [
+        "Eldoret|Eldy|Eldoret City", "Turbo", "Burnt Forest"
+      ] },
+      { "region": "Kilifi County", "names": [
+        "Malindi", "Kilifi|Kilifi Town", "Mtwapa", "Watamu", "Mariakani"
+      ] },
+      { "region": "Kwale County", "names": [
+        "Diani|Diani Beach", "Ukunda", "Kwale|Kwale Town", "Msambweni"
+      ] },
+      { "region": "Nyeri County", "names": [
+        "Nyeri|Nyeri Town", "Karatina", "Othaya"
+      ] },
+      { "region": "Murang'a County", "names": [
+        "Murang'a|Muranga|Murang'a Town", "Kenol", "Maragua"
+      ] },
+      { "region": "Kirinyaga County", "names": [
+        "Kerugoya", "Kutus", "Sagana", "Wang'uru|Wanguru|Mwea"
+      ] },
+      { "region": "Meru County", "names": [
+        "Meru|Meru Town", "Maua", "Nkubu", "Timau"
+      ] },
+      { "region": "Embu County", "names": [
+        "Embu|Embu Town", "Runyenjes"
+      ] },
+      { "region": "Tharaka-Nithi County", "names": [
+        "Chuka", "Chogoria"
+      ] },
+      { "region": "Laikipia County", "names": [
+        "Nanyuki", "Nyahururu", "Rumuruti"
+      ] },
+      { "region": "Nyandarua County", "names": [
+        "Ol Kalou", "Engineer"
+      ] },
+      { "region": "Trans Nzoia County", "names": [
+        "Kitale", "Kiminini"
+      ] },
+      { "region": "Kakamega County", "names": [
+        "Kakamega|Kakamega Town", "Mumias", "Butere", "Malava"
+      ] },
+      { "region": "Bungoma County", "names": [
+        "Bungoma|Bungoma Town", "Webuye", "Kimilili"
+      ] },
+      { "region": "Busia County", "names": [
+        "Busia|Busia Town", "Malaba"
+      ] },
+      { "region": "Vihiga County", "names": [
+        "Mbale", "Luanda", "Chavakali", "Majengo"
+      ] },
+      { "region": "Siaya County", "names": [
+        "Siaya|Siaya Town", "Bondo", "Ugunja|Ogunja"
+      ] },
+      { "region": "Homa Bay County", "names": [
+        "Homa Bay|Homa Bay Town", "Oyugis", "Mbita", "Kendu Bay"
+      ] },
+      { "region": "Migori County", "names": [
+        "Migori|Migori Town", "Rongo", "Awendo", "Isebania"
+      ] },
+      { "region": "Kisii County", "names": [
+        "Kisii|Kisii Town", "Ogembo"
+      ] },
+      { "region": "Nyamira County", "names": [
+        "Nyamira", "Keroka"
+      ] },
+      { "region": "Kericho County", "names": [
+        "Kericho|Kericho Town", "Litein", "Londiani"
+      ] },
+      { "region": "Bomet County", "names": [
+        "Bomet|Bomet Town", "Sotik"
+      ] },
+      { "region": "Narok County", "names": [
+        "Narok|Narok Town", "Kilgoris"
+      ] },
+      { "region": "Nandi County", "names": [
+        "Kapsabet", "Nandi Hills"
+      ] },
+      { "region": "Elgeyo-Marakwet County", "names": [
+        "Iten"
+      ] },
+      { "region": "Baringo County", "names": [
+        "Kabarnet", "Eldama Ravine", "Marigat"
+      ] },
+      { "region": "West Pokot County", "names": [
+        "Kapenguria", "Makutano"
+      ] },
+      { "region": "Samburu County", "names": [
+        "Maralal"
+      ] },
+      { "region": "Turkana County", "names": [
+        "Lodwar", "Kakuma"
+      ] },
+      { "region": "Kitui County", "names": [
+        "Kitui|Kitui Town", "Mwingi"
+      ] },
+      { "region": "Makueni County", "names": [
+        "Wote", "Makindu", "Mtito Andei", "Emali"
+      ] },
+      { "region": "Taita-Taveta County", "names": [
+        "Voi", "Taveta", "Wundanyi"
+      ] },
+      { "region": "Garissa County", "names": [
+        "Garissa|Garissa Town", "Dadaab"
+      ] },
+      { "region": "Wajir County", "names": [
+        "Wajir"
+      ] },
+      { "region": "Mandera County", "names": [
+        "Mandera"
+      ] },
+      { "region": "Marsabit County", "names": [
+        "Marsabit", "Moyale"
+      ] },
+      { "region": "Isiolo County", "names": [
+        "Isiolo"
+      ] },
+      { "region": "Lamu County", "names": [
+        "Lamu|Lamu Town", "Mpeketoni"
+      ] },
+      { "region": "Tana River County", "names": [
+        "Hola", "Garsen"
+      ] }
+    ]
+  },
+  "ZA": {
+    "sameNames": true,
+    "regions": [
+      "Gauteng", "Western Cape", "KwaZulu-Natal", "Eastern Cape", "Free State", "Limpopo", "Mpumalanga", "North West", "Northern Cape"
+    ],
+    "broad": [
+      { "name": "Johannesburg", "region": "Gauteng", "aliases": ["Joburg", "Jozi", "Jo'burg", "Egoli", "JHB"] },
+      { "name": "Cape Town", "region": "Western Cape", "aliases": ["Kaapstad", "iKapa", "CPT", "Mother City"] },
+      { "name": "Durban", "region": "KwaZulu-Natal", "aliases": ["eThekwini", "DBN", "Durbs"] },
+      { "name": "Pretoria", "region": "Gauteng", "aliases": ["Tshwane", "PTA"] },
+      { "name": "Soweto", "region": "Gauteng", "aliases": ["South Western Townships"] },
+      { "name": "South Africa", "region": "", "aliases": ["Republic of South Africa", "RSA", "Mzansi"] }
+    ],
+    "areas": [
+      { "parent": "Johannesburg", "region": "Gauteng", "kind": "neighbourhood", "names": [
+        "Sandton", "Randburg", "Roodepoort", "Midrand", "Rosebank", "Alexandra|Alex|Gomora", "Fourways", "Braamfontein", "Hillbrow", "Yeoville",
+        "Berea", "Melville", "Parkhurst", "Parktown", "Parktown North", "Parkview", "Greenside", "Houghton|Houghton Estate", "Illovo", "Hyde Park",
+        "Bryanston", "Rivonia", "Sunninghill", "Morningside", "Sandown", "Lonehill", "Paulshof", "Craighall|Craighall Park", "Linden", "Northcliff",
+        "Cresta", "Ferndale", "Cosmo City", "Diepsloot", "Ivory Park", "Ebony Park", "Rabie Ridge", "Lenasia", "Eldorado Park|Eldos", "Ennerdale",
+        "Orange Farm", "Ormonde", "Mondeor", "Turffontein", "Rosettenville", "Southgate", "Glenvista", "Kensington",
+        "Bezuidenhout Valley|Bez Valley", "Jeppestown", "Maboneng", "Newtown", "Fordsburg", "Mayfair", "Crosby", "Brixton", "Westdene",
+        "Auckland Park", "Westbury", "Newlands", "Sophiatown", "Norwood", "Orange Grove", "Killarney", "Saxonwold", "Melrose", "Bramley",
+        "Lombardy East", "Marlboro", "Kew", "Modderfontein", "Doornfontein", "Troyeville", "Malvern", "Cyrildene", "Bedfordview", "Honeydew",
+        "Weltevreden Park", "Florida", "Constantia Kloof", "Douglasdale", "Olivedale", "Northgate", "Kya Sands", "Zandspruit",
+        "Johannesburg CBD|Joburg CBD|Joburg Central|Marshalltown"
+      ] },
+      { "parent": "Soweto", "region": "Gauteng", "kind": "neighbourhood", "names": [
+        "Orlando East", "Orlando West", "Diepkloof", "Meadowlands|Ndofaya", "Dube", "Pimville", "Protea Glen", "Protea North", "Kliptown",
+        "Jabulani", "Jabavu", "White City", "Zola", "Naledi", "Dobsonville", "Dobsonville Gardens", "Moroka", "Rockville", "Chiawelo", "Dhlamini",
+        "Senaoane", "Mofolo", "Mapetla", "Phiri", "Tladi", "Moletsane", "Emdeni", "Zondi", "Klipspruit", "Noordgesig", "Molapo",
+        "Braamfischerville|Bram Fischerville"
+      ] },
+      { "parent": "Pretoria", "region": "Gauteng", "kind": "neighbourhood", "names": [
+        "Hatfield", "Sunnyside", "Arcadia", "Brooklyn", "Menlyn", "Menlo Park", "Centurion", "Mamelodi", "Atteridgeville|Pheli", "Soshanguve|Sosh",
+        "Mabopane", "Hammanskraal", "Laudium", "Eersterust", "Silverton", "Montana", "Wonderboom", "Pretoria North", "Pretoria West", "Lynnwood",
+        "Garsfontein", "Faerie Glen", "Moreleta Park", "Silver Lakes", "Waterkloof", "Groenkloof", "Muckleneuk", "Gezina", "Capital Park",
+        "Danville", "Lotus Gardens", "Akasia", "Irene", "Lyttelton", "Eldoraigne", "The Reeds", "Rooihuiskraal", "Olievenhoutbosch", "Equestria",
+        "Nellmapius", "Ekangala", "Winterveld", "Temba", "Saulsville", "Pretoria CBD|Pretoria Central"
+      ] },
+      { "parent": "Cape Town", "region": "Western Cape", "kind": "neighbourhood", "names": [
+        "Khayelitsha", "Gugulethu|Gugs", "Langa", "Nyanga", "Philippi", "Mitchells Plain|Mitchell's Plain", "Delft", "Mfuleni", "Athlone",
+        "Hanover Park", "Manenberg", "Bonteheuwel", "Elsies River", "Bellville", "Parow", "Goodwood", "Durbanville", "Brackenfell", "Kraaifontein",
+        "Kuils River|Kuilsriver", "Blue Downs", "Eerste River", "Strand", "Somerset West", "Gordon's Bay|Gordons Bay", "Sea Point", "Green Point",
+        "Camps Bay", "Clifton", "Bantry Bay", "Hout Bay", "Llandudno", "Gardens", "Tamboerskloof", "Oranjezicht", "Vredehoek",
+        "Zonnebloem|District Six", "Woodstock", "Salt River", "Observatory|Obs", "Mowbray", "Rosebank", "Rondebosch", "Newlands", "Claremont",
+        "Kenilworth", "Wynberg", "Plumstead", "Lansdowne", "Ottery", "Grassy Park", "Retreat", "Lavender Hill", "Steenberg", "Tokai", "Constantia",
+        "Bergvliet", "Muizenberg", "Kalk Bay", "Fish Hoek", "Simon's Town|Simons Town", "Noordhoek", "Kommetjie", "Ocean View", "Masiphumelele|Masi",
+        "Milnerton", "Table View", "Bloubergstrand|Blouberg", "Parklands", "Century City", "Du Noon|Dunoon", "Atlantis", "Melkbosstrand|Melkbos",
+        "Pinelands", "Thornton", "Maitland", "Kensington", "Crossroads", "Bo-Kaap", "De Waterkant", "Strandfontein", "Lotus River", "Imizamo Yethu",
+        "Fisantekraal", "Macassar", "Lwandle", "Nomzamo", "Cape Town CBD|Cape Town City Centre|Cape Town City Bowl"
+      ] },
+      { "parent": "Durban", "region": "KwaZulu-Natal", "kind": "neighbourhood", "names": [
+        "Umhlanga|uMhlanga Rocks", "Berea", "Morningside", "Musgrave", "Glenwood", "Westville", "Pinetown", "Umlazi", "KwaMashu|Kwa Mashu", "Inanda",
+        "Ntuzuma", "Phoenix", "Chatsworth", "Chesterville", "Cato Manor|Mkhumbane", "Clermont", "KwaDabeka", "Claremont", "Lamontville", "Hillcrest",
+        "Kloof", "Gillitts", "Waterfall", "Durban North", "La Lucia", "Mount Edgecombe", "Verulam", "Amanzimtoti|eManzimtoti|Toti", "Isipingo",
+        "Bluff|The Bluff", "Umbilo", "Yellowwood Park", "Montclair", "Queensburgh", "New Germany", "Reservoir Hills", "Clare Estate", "Sydenham",
+        "Overport", "Greyville", "Windermere", "South Beach", "North Beach", "Point|Point Waterfront", "Umgeni Park", "Newlands East",
+        "Newlands West", "KwaMakhutha", "Folweni", "Mpumalanga Township|Hammarsdale", "Merebank", "Wentworth", "Austerville", "Umkomaas|eMkhomazi",
+        "Shallcross", "Malvern", "Cornubia", "Durban CBD|Durban Central"
+      ] },
+      { "parent": "Gqeberha", "region": "Eastern Cape", "kind": "neighbourhood", "names": [
+        "Summerstrand", "Walmer", "New Brighton", "KwaZakhele", "Motherwell", "Zwide", "Korsten", "Newton Park", "Central", "Lorraine",
+        "Bluewater Bay", "Bethelsdorp", "Gelvandale", "Humewood", "Mill Park", "KwaDwesi", "Schauderville", "Fairview"
+      ] },
+      { "parent": "East London", "region": "Eastern Cape", "kind": "neighbourhood", "names": [
+        "Vincent", "Beacon Bay", "Gonubie", "Quigney", "Nahoon", "Southernwood", "Duncan Village", "Amalinda", "Berea", "Cambridge", "Scenery Park",
+        "Reeston"
+      ] },
+      { "parent": "Bloemfontein", "region": "Free State", "kind": "neighbourhood", "names": [
+        "Westdene", "Langenhoven Park", "Universitas", "Rocklands", "Batho", "Heidedal", "Phahameng", "Willows", "Bayswater", "Fichardt Park",
+        "Dan Pienaar", "Brandwag"
+      ] },
+      { "parent": "Polokwane", "region": "Limpopo", "kind": "neighbourhood", "names": [
+        "Bendor", "Flora Park", "Nirvana", "Westenburg", "Ivy Park", "Ster Park"
+      ] },
+      { "parent": "Mbombela", "region": "Mpumalanga", "kind": "neighbourhood", "names": [
+        "Matsulu", "West Acres", "Sonheuwel", "Riverside Park", "Kabokweni", "Pienaar"
+      ] },
+      { "parent": "Pietermaritzburg", "region": "KwaZulu-Natal", "kind": "neighbourhood", "names": [
+        "Edendale", "Imbali", "Northdale", "Scottsville", "Hayfields", "Raisethorpe", "Prestbury", "Sobantu"
+      ] }
+    ],
+    "towns": [
+      { "region": "Gauteng", "names": [
+        "Benoni", "Boksburg", "Brakpan", "Germiston", "Kempton Park|Kempton", "Edenvale", "Alberton", "Springs", "Nigel", "Tembisa|Thembisa",
+        "Katlehong|Kathorus", "Thokoza|Tokoza", "Vosloorus", "Daveyton", "KwaThema", "Etwatwa", "Tsakane", "Duduza", "Krugersdorp", "Randfontein",
+        "Kagiso", "Mohlakeng", "Westonaria", "Carletonville", "Vereeniging", "Vanderbijlpark|Vanderbijl", "Sebokeng", "Evaton", "Sharpeville",
+        "Meyerton", "Heidelberg", "Bronkhorstspruit", "Cullinan"
+      ] },
+      { "region": "Western Cape", "names": [
+        "Stellenbosch", "Paarl", "Wellington", "Worcester", "George", "Mossel Bay|Mosselbaai", "Knysna", "Plettenberg Bay|Plett", "Oudtshoorn",
+        "Hermanus", "Malmesbury", "Saldanha", "Vredenburg", "Langebaan", "Swellendam", "Ceres", "Robertson", "Franschhoek", "Beaufort West",
+        "Grabouw", "Caledon"
+      ] },
+      { "region": "KwaZulu-Natal", "names": [
+        "Pietermaritzburg|PMB|Maritzburg|uMgungundlovu", "Richards Bay", "Empangeni", "Newcastle", "Ladysmith|uMnambithi", "KwaDukuza|Stanger",
+        "Ballito|Ballitoville", "Port Shepstone", "Margate", "Vryheid", "Ulundi", "Eshowe", "Estcourt", "Howick", "Hilton", "Dundee", "Mandeni",
+        "Kokstad", "Scottburgh", "Tongaat|oThongathi", "Mtubatuba", "Jozini", "Greytown", "Ixopo"
+      ] },
+      { "region": "Eastern Cape", "names": [
+        "Gqeberha|Port Elizabeth|PE|Nelson Mandela Bay", "East London|KuGompo City|Buffalo City", "Mthatha|Umtata", "Makhanda|Grahamstown",
+        "Kariega|Uitenhage", "Qonce|King William's Town|King Williams Town", "Mdantsane", "Komani|Queenstown", "Jeffreys Bay|J-Bay",
+        "Graaff-Reinet|Robert Sobukwe Town", "Despatch", "Port Alfred", "Butterworth|Gcuwa", "Bhisho|Bisho", "Dimbaza", "Alice",
+        "Aliwal North|Maletswai", "Lusikisiki", "Cradock|Nxuba"
+      ] },
+      { "region": "Free State", "names": [
+        "Bloemfontein|Bloem|Mangaung", "Welkom", "Sasolburg", "Bethlehem", "Kroonstad", "Botshabelo", "Phuthaditjhaba|QwaQwa", "Thaba Nchu",
+        "Harrismith", "Parys", "Virginia", "Odendaalsrus", "Ficksburg"
+      ] },
+      { "region": "Limpopo", "names": [
+        "Polokwane|Pietersburg", "Thohoyandou", "Tzaneen", "Mokopane|Potgietersrus", "Musina|Messina", "Louis Trichardt|Makhado", "Giyani",
+        "Lephalale|Ellisras", "Phalaborwa", "Seshego", "Bela-Bela|Warmbaths", "Modimolle|Nylstroom", "Burgersfort", "Lebowakgomo", "Mankweng",
+        "Thabazimbi", "Malamulele"
+      ] },
+      { "region": "Mpumalanga", "names": [
+        "Mbombela|Nelspruit", "eMalahleni|Witbank", "Middelburg", "Secunda", "Ermelo", "White River|Witrivier", "Standerton", "Barberton",
+        "KwaMhlanga", "Siyabuswa", "Lydenburg|Mashishing", "Hazyview", "Piet Retief|eMkhondo", "Bethal", "Malelane|Malalane", "Bushbuckridge",
+        "Kanyamazane"
+      ] },
+      { "region": "North West", "names": [
+        "Rustenburg|Rusty", "Mahikeng|Mafikeng|Mmabatho", "Klerksdorp|Matlosana", "Potchefstroom|Potch|Tlokwe", "Brits", "Orkney", "Lichtenburg",
+        "Vryburg", "Phokeng", "Hartbeespoort|Harties|Hartbeespoort Dam", "Zeerust", "Ga-Rankuwa", "Jouberton", "Mogwase"
+      ] },
+      { "region": "Northern Cape", "names": [
+        "Kimberley", "Upington", "Kuruman", "Kathu", "Springbok", "De Aar", "Postmasburg", "Colesberg", "Galeshewe"
+      ] }
+    ]
   }
 }
