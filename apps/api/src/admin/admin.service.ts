@@ -20,6 +20,7 @@ import { AI_FEATURES, AI_FEATURE_LABELS, AiControlsError, aiBlock, loadAiControl
 import { AUTO_APPLY_FACTOR, PRICE_SOURCES, refreshCheck } from '../enrichment/price-check.js';
 import { applyStoredPrices, runPriceCheck, storedPriceCheck } from '../enrichment/price-update.js';
 import { IMAGE_MODELS } from '../enrichment/images.js';
+import { keepVersion } from '../content/transcripts.js';
 import { ArticleSettingsError, PRICES_CHECKED_ON, TRANSCRIPTION, TYPICAL_ARTICLE, articleEstimates, parseArticleSettings, storedArticleSettings } from '../enrichment/settings.js';
 import { dutiesOf } from '../auth/staff-duties.js';
 import { SHOP_NOTICE, loadShopVisibility, shopShownIn } from '../shop/shop-visibility.js';
@@ -301,6 +302,7 @@ export class AdminService {
         `INSERT INTO post_reviews(id,post_id,post_version,reviewer_identity_id,transcript,article,article_word_count,facts_checked,rights_reviewed,transcript_checked)
          VALUES($1,$2,$3,$4,$5,$6,$7,true,true,true)`, [randomUUID(), post.id, version, account.identityId, input.transcript, input.article, input.wordCount],
       );
+      if (post.narration_asset_id) await keepVersion(client, post.id, post.narration_asset_id, 'staff', input.transcript, account.identityId);
       // Clear the lease as well as status: a stale worker cannot replace this review result.
       await client.query(
         "UPDATE jobs SET status='completed',lease_token=NULL,locked_until=NULL,last_error=NULL,updated_at=now() WHERE kind='publish-post' AND payload->>'postId'=$1", [post.id],
@@ -477,10 +479,11 @@ export class AdminService {
         creator_locked_at=CASE WHEN $4 THEN coalesce(creator_locked_at,now()) ELSE creator_locked_at END WHERE id=$1`,
         [id, article ?? null, keywords ?? null, post.manager]);
       if (transcript !== undefined) {
-        const added = await client.query(`UPDATE posts SET narration_transcript=$2,processing_message=CASE WHEN article_status='needs_staff' THEN NULL ELSE processing_message END WHERE id=$1 AND ${TRANSCRIPT_MISSING} RETURNING id`, [id, transcript]);
+        const added = await client.query<{ narration_asset_id: string }>(`UPDATE posts SET narration_transcript=$2,processing_message=CASE WHEN article_status='needs_staff' THEN NULL ELSE processing_message END WHERE id=$1 AND ${TRANSCRIPT_MISSING} RETURNING narration_asset_id`, [id, transcript]);
         if (!added.rows.length) throw new ConflictException('A transcript can be added only to a live, public voice note that has none.');
+        await keepVersion(client, id, added.rows[0].narration_asset_id, 'staff', transcript, account.identityId);
         await this.audit(client, account.identityId, post.account_id, 'staff.transcript_added', id, { characters: transcript.length });
-        await this.notify(client, post.account_id, `post:${id}:transcript:staff`, 'article_ready', 'Your voice note has its words', 'The words of your voice note now show on your post. Open it to check them, and contact Matlao if something is wrong.', id);
+        await this.notify(client, post.account_id, `post:${id}:transcript:staff`, 'article_ready', 'Your voice note has its words', 'The words of your voice note now show on your post. Open it to check them. You can correct them there.', id);
       }
       if (article !== undefined) await client.query("INSERT INTO article_versions(post_id,article,keywords,source,actor_identity_id) SELECT id,article,article_keywords,'staff',$2 FROM posts WHERE id=$1", [id, account.identityId]);
       // M-023: the AI writer could not ground this live post's article, so staff wrote it. A post past
@@ -561,7 +564,7 @@ export class AdminService {
 
   /**
    * M-221: attempts by the AI writer that were paid for and gave no article, since the last article by
-   * anybody or since the words of the voice note were added. A provider that did not answer does not count.
+   * anybody or since the words of the voice note were added or corrected. A provider that did not answer does not count.
    */
   private async failedAttempts(client: SqlClient, ids: string[]) {
     const count = async (since: Map<string, Date>) => {
@@ -577,7 +580,7 @@ export class AdminService {
     const spent = [...failed].filter(([, times]) => times >= ATTEMPT_LIMIT).map(([id]) => id);
     if (!spent.length) return failed;
     const added = await client.query<{ id: string; at: Date | string }>(
-      "SELECT resource_id AS id,max(created_at) AS at FROM audit_events WHERE action='staff.transcript_added' AND resource_id=ANY($1::text[]) GROUP BY resource_id", [spent]);
+      "SELECT resource_id AS id,max(created_at) AS at FROM audit_events WHERE action IN ('staff.transcript_added','post.transcript_corrected') AND resource_id=ANY($1::text[]) GROUP BY resource_id", [spent]);
     return added.rows.length ? count(new Map(added.rows.map(row => [row.id, new Date(row.at)]))) : failed;
   }
 

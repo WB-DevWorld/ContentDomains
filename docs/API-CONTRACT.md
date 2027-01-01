@@ -590,6 +590,20 @@ A service offering has `homeVisits`, true when the seller goes to the client.
 A public `narration` without a transcript carries `transcriptPending: true` while its words are being made (M-221).
 Its `url` plays from the moment the post is live.
 
+Correcting a transcript (M-233), for the post's author only; anybody else gets 404 (401 signed out):
+
+- GET /posts/:id/transcript → {mark, transcript, original, versions}. `original` is what the AI heard, or null;
+  versions are the newest 20 of {id, writtenBy: ai|creator|matlao, transcript, createdAt (null for text from before 0182)}.
+- PATCH /posts/:id/transcript {mark, transcript} → {saved}. At most 16,000 characters, live posts only. 409 when the shown words
+  changed since `mark` was read. The article does not change.
+- POST /posts/:id/article/rewrite {version} → {queued, version}. Only when the AI's article is older than the newest correction;
+  409 otherwise, and while one is being written. Counts one monthly article for each correction.
+- GET /media/:id/transcript → {state: none|working|ready|no_speech|unavailable, transcript?}, for an own recording before it is posted.
+  POST on the same address starts it, once for each recording.
+
+On GET /posts/:id and /posts/:id/page the author also gets `words`: {writtenBy: creator|matlao|null, correctedAt?, articleBehind?,
+articleRewriting?, articleRewriteFailed?}. Nobody else ever gets it, nor what the AI heard.
+
 Every post carries `attached` when its author shows a product or service in it (M-220), their own (then also `ownOfferingKind`)
 or somebody else's service they recommend (`recommended: true`, and `paid: true` when they are paid or given something for it):
 {id, accountId, kind, name, owner:{id,displayName,organization?}, price, durationMinutes, homeVisits?, bookable?,

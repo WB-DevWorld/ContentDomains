@@ -566,6 +566,7 @@ export class TestDataService {
     await run('DELETE FROM notifications WHERE account_id=ANY($1::uuid[]) OR post_id=ANY($2::uuid[]) OR event_key LIKE $3', [T, P, EVENT_PREFIX + '%']);
     await run('DELETE FROM post_reviews WHERE post_id=ANY($1::uuid[])', [P]);
     await run('DELETE FROM article_versions WHERE post_id=ANY($1::uuid[])', [P]);
+    await run('DELETE FROM transcript_versions WHERE post_id=ANY($1::uuid[]) OR asset_id=ANY($2::uuid[])', [P, A]);
     await run('DELETE FROM article_runs WHERE post_id=ANY($1::uuid[])', [P]);
     await run('DELETE FROM post_likes WHERE post_id=ANY($1::uuid[]) OR account_id=ANY($2::uuid[])', [P, T]);
     await run('DELETE FROM post_saves WHERE post_id=ANY($1::uuid[]) OR account_id=ANY($2::uuid[])', [P, T]);

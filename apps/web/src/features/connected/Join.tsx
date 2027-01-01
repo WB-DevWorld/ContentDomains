@@ -32,11 +32,12 @@ export default function JoinMatlao() {
   const inviter = useResource<{ inviterName: string | null }>(token ? "/api/invites/from/" + token : null);
   const mode = useResource<{ inviteOnly: boolean; closed?: boolean }>("/api/signup-mode");
   const name = inviter.data?.inviterName;
-  // They already signed in at AccessLobby and only this answer was missing.
+  // They already signed in at AccessLobby and only this answer was missing: the server asks for it after the code and
+  // the country, and somebody who comes back after their account was deleted needs neither.
   const finishing = search.has("age");
   // Until the rule is read, the address says it: the server sends people here with the reason.
-  const open = mode.data ? mode.data.inviteOnly === false : search.has("open") || (finishing && !search.has("code"));
-  const closed = mode.data ? mode.data.closed === true : search.has("closed");
+  const open = finishing || (mode.data ? mode.data.inviteOnly === false : search.has("open"));
+  const closed = !finishing && (mode.data ? mode.data.closed === true : search.has("closed"));
   function join() {
     // Read from the box itself: it may have been ticked before the page's scripts arrived.
     const adult = adultBox.current?.checked === true, noCode = !open && !valid;
@@ -73,7 +74,7 @@ export default function JoinMatlao() {
     {!closed && finishing && <p role="status">Your AccessLobby account is ready. Matlao makes your profile once you say that you are 18 or older.</p>}
     {!closed && <form className="ct-confirm" action="/join/" method="get" onSubmit={event => { event.preventDefault(); join(); }}>
       {/* Sent before the scripts arrived, the form comes back here with everything but the answer, which is never taken from an address. */}
-      {["next", "age", "open"].map(name => search.get(name) && <input key={name} type="hidden" name={name} value={search.get(name)!} />)}
+      {[...search].filter(([name]) => open || name !== "code").map(([name, value], index) => <input key={index} type="hidden" name={name} value={value} />)}
       {!open && <label className="ct-field">Invite code<input ref={codeBox} name="code" value={code} onChange={event => { setCode(event.target.value); setCodeIssue(""); }} aria-invalid={codeIssue ? true : undefined} aria-describedby={codeIssue ? "join-code-issue" : undefined} autoComplete="off" spellCheck={false} placeholder="10 letters and numbers" /></label>}
       {codeIssue && <p id="join-code-issue" className="ct-error-text" role="alert">{codeIssue}</p>}
       <label className="ct-check"><input ref={adultBox} type="checkbox" required onInvalid={event => { event.preventDefault(); join(); }} onChange={() => setAdultIssue("")} aria-invalid={adultIssue ? true : undefined} aria-describedby={adultIssue ? "join-adult-issue" : undefined} /> I am 18 or older</label>

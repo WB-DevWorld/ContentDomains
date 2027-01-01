@@ -69,8 +69,11 @@ const DECODE_LIMIT = 20 * 1024 * 1024;
  */
 export async function shortVoice(file: Blob, minimum: number): Promise<number | null> {
   try {
-    if (file.size > DECODE_LIMIT || await measureNarration(file) >= minimum) return null;
+    if (file.size > DECODE_LIMIT || await measureNarration(file) >= minimum - 0.01) return null;
     const { duration } = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await file.arrayBuffer());
-    return duration < minimum ? duration : null;
+    return duration < minimum - 0.01 ? duration : null;
   } catch { return null; }
 }
+
+/** The length in words, in whole seconds. Safari decodes a file of three seconds to 2.9999. */
+export const secondsLong = (seconds: number) => seconds < 1.99 ? "about 1 second" : Math.floor(seconds + 0.01) + " seconds";

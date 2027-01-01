@@ -49,6 +49,20 @@ test('somebody new who presses Sign in is asked before a profile is made, and a 
   await other.close();
 });
 
+// Somebody who comes back after their account was deleted needs no code and no open country, only the answer.
+for (const rule of [{ inviteOnly: true, closed: false }, { inviteOnly: true, closed: true }]) {
+  test(`the last step asks for nothing but the answer while joining is ${rule.closed ? 'closed' : 'by invitation'}`, async ({ page }) => {
+    await page.route('**/api/signup-mode', route => route.fulfill({ json: rule }));
+    const read = page.waitForResponse('**/api/signup-mode');
+    await page.goto('/join/?age=1');
+    await read;
+    await expect(page.getByLabel('Invite code')).toHaveCount(0);
+    await page.getByRole('checkbox', { name: 'I am 18 or older' }).check();
+    await page.getByRole('button', { name: 'Finish joining' }).click();
+    await expect(page.getByLabel('Who is signing in?')).toBeVisible();
+  });
+}
+
 test('the box ticked and the form sent before the page’s scripts arrived lose nothing', async ({ page }) => {
   let hold = true;
   const waiting: (() => void)[] = [];
@@ -57,7 +71,7 @@ test('the box ticked and the form sent before the page’s scripts arrived lose 
   const box = page.getByRole('checkbox', { name: 'I am 18 or older' });
   await box.check();
   await page.getByRole('button', { name: 'Finish joining' }).click();
-  await expect(page).toHaveURL(/\/join\/\?.*next=%2Fplans%2F.*age=1/);
+  await expect(page).toHaveURL(/\/join\/\?age=1&code=ABCDEFGHJK&next=%2Fplans%2F$/);
   await expect(box).not.toBeChecked();
   await box.check();
   hold = false;

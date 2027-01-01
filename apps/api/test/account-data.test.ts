@@ -134,10 +134,14 @@ test('deleting waits 30 days, can be cancelled, then removes the member and noth
   }
   assert.equal((await sql.query("SELECT status FROM posts WHERE id=$1", [ownPost])).rows[0].status, 'published');
   await sql.query("UPDATE account_deletions SET requested_at=requested_at-interval '31 days',due_at=due_at-interval '31 days' WHERE account_id=$1 AND completed_at IS NULL AND cancelled_at IS NULL", [member.accountId]);
+  // M-238: the age answer goes with the account, and nobody else's does.
+  await sql.query('UPDATE identities SET age_confirmed_at=now()');
   const done = await purgeDueAccounts(database as any);
   assert.deepEqual((await sql.query('SELECT identity_id FROM account_memberships WHERE account_id=$1', [org.accountId])).rows, [{ identity_id: friend.identityId }]);
   assert.deepEqual((await sql.query('SELECT identity_id FROM push_subscriptions WHERE account_id=$1', [org.accountId])).rows, [{ identity_id: friend.identityId }]);
   assert.deepEqual(done.map((d) => d.accountId), [member.accountId]);
+  const answered = async (id: string) => (await sql.query('SELECT age_confirmed_at IS NOT NULL AS yes FROM identities WHERE id=$1', [id])).rows[0].yes;
+  assert.deepEqual([await answered(member.identityId), await answered(friend.identityId)], [false, true]);
   assert.deepEqual(done[0].keys.map((k) => k.Key).sort(), ['original/' + ownAsset, 'upload/' + ownAsset]);
   assert.deepEqual((await sql.query('SELECT display_name,handle,bio FROM accounts WHERE id=$1', [member.accountId])).rows[0], { display_name: DELETED_NAME, handle: null, bio: '' });
   // M-109: the freed handle is held 30 days for the person who left.
