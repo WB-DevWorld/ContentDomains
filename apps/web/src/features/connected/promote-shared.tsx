@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import { api, errorText } from "./api";
-import type { Page, Post } from "./contracts";
+import type { Page, PlaceSearch as PlacesFound, Post } from "./contracts";
 import { safeMediaUrl } from "./mode";
 import { budgetMinor, formatMinor } from "./promotion-rules";
 import { NOT_A_PROMISE, budgetChoices, isPaused, moneyInput, shortMoney, viewsText, type Placement } from "./promote-plan";
@@ -88,8 +88,8 @@ export function PlaceSearch({ country, countryName, label = "Which town or area?
     if (wanted.length < 2) { setFound(null); return; }
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      api<{ items: Place[] }>(`/api/places?q=${encodeURIComponent(wanted)}&countryCode=${encodeURIComponent(country)}`, { signal: controller.signal })
-        .then(answer => setFound({ query: wanted, items: answer.items.slice(0, 8) }))
+      api<PlacesFound>(`/api/places?q=${encodeURIComponent(wanted)}&countryCode=${encodeURIComponent(country)}`, { signal: controller.signal })
+        .then(answer => setFound({ query: wanted, items: [...(answer.broad ?? []).filter(place => place.kind !== "region" && place.kind !== "country"), ...answer.items].slice(0, 8) }))
         .catch(error => { if (!controller.signal.aborted) setIssue(errorText(error)); });
     }, 300);
     return () => { clearTimeout(timer); controller.abort(); };

@@ -883,5 +883,12 @@ test('a promotion for Nairobi is shown only to people in Kenya who look there (M
   const seen = async (edgeCountry: string, area = '') => ((await content.searchPublic({ q: 'twist fixture', ...(area ? { area } : {}) }, viewer.accountId, { ...ctx, edgeCountry })) as any).sponsored.map((item: any) => item.post.id) as string[];
   assert.ok((await seen('KE', 'Westlands Test')).includes(areaPost));
   assert.deepEqual(await seen('KE'), [post], 'the one for an area is not shown elsewhere in Kenya');
-  for (const country of ['GH', 'ZA']) for (const area of ['', 'Westlands Test']) assert.deepEqual(await seen(country, area), [], country);
+  // The whole city: for everybody who explores Nairobi, and nobody elsewhere.
+  const nairobi = (await sql.query("SELECT id FROM places WHERE name='Nairobi' AND country_code='KE' AND kind='city'")).rows[0].id;
+  const cityPost = await publishedPost(creator, 'Nairobi twist fixture three');
+  await sql.query('UPDATE posts SET place_id=$1 WHERE id=$2', [westlands, cityPost]);
+  await activeCampaign(payer, { postId: cityPost, country: 'KE', placeId: nairobi, placements: ['search'] });
+  assert.ok((await seen('KE', 'Nairobi')).includes(cityPost));
+  for (const area of ['', 'Mombasa']) assert.ok(!(await seen('KE', area)).includes(cityPost), area);
+  for (const country of ['GH', 'ZA']) for (const area of ['', 'Nairobi', 'Westlands Test']) assert.deepEqual(await seen(country, area), [], country);
 });

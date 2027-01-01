@@ -109,8 +109,8 @@ test('a number without its country code is read as one of the country the member
   for (const country of ['GH', null]) assert.equal(read('024 123 4567', country), '233241234567');
   assert.equal(read('+233 24 123 4567', 'KE'), '233241234567', 'a full number is right everywhere');
   // Nothing is guessed: another country's short form, or a slip, is asked for again.
-  for (const [typed, country] of [['024 123 4567', 'NG'], ['0803 123 4567', 'GH'], ['0803 123 456', 'NG'], ['071234567', 'KE'], ['+254 0712 345 678', 'KE'], ['+27 082 123 4567', 'ZA'], ['07700 900123', 'GB'], ['0241234567', 'GB']]) {
-    assert.throws(() => read(typed!, country!), /WhatsApp number/, `${typed} ${country}`);
+  for (const [typed, country] of [['024 123 4567', 'NG'], ['0803 123 4567', 'GH'], ['0712 345 678', 'GH'], ['082 123 4567', null], ['0110 123 456', null], ['0803 123 456', 'NG'], ['071234567', 'KE'], ['+254 0712 345 678', 'KE'], ['+27 082 123 4567', 'ZA'], ['07700 900123', 'GB'], ['0241234567', 'GB']]) {
+    assert.throws(() => read(typed!, country as any), /WhatsApp number/, `${typed} ${country}`);
   }
   assert.throws(() => read('1', 'KE'), /like 0712 345 678, or with its country code/);
   assert.throws(() => read('1', 'GB'), /number with its country code, like \+44/);
@@ -119,8 +119,14 @@ test('a number without its country code is read as one of the country the member
   await sql.query("INSERT INTO accounts(id,kind,display_name,plan,country) VALUES($1,'personal','Kenyan member','Free','KE')", [kenyan.accountId]);
   await sql.query("INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,'https://four.example.test',$2,$3,'Kenyan member')", [kenyan.identityId, kenyan.identityId, kenyan.accountId]);
   await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [kenyan.identityId, kenyan.accountId]);
-  assert.deepEqual(await saveWhatsapp(sql as any, kenyan.accountId, { number: '0712 345 678' }), { number: '254712345678' });
+  assert.deepEqual(await saveWhatsapp(sql as any, kenyan, { number: '0712 345 678' }), { number: '254712345678' });
   assert.equal((await saveContact(sql as any, kenyan, { name: 'Sample', number: '0722 000 111' })).number, '254722000111');
+  // A new organisation has no country: it is where the person acting for it lives.
+  const salon = { accountId: randomUUID(), identityId: kenyan.identityId };
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,accesslobby_organization_id) VALUES($1,'organization','Salon','Free',$2)", [salon.accountId, randomUUID()]);
+  assert.deepEqual(await saveWhatsapp(sql as any, salon, { number: '0712 345 678' }), { number: '254712345678' });
+  await sql.query("UPDATE accounts SET country='ZA' WHERE id=$1", [salon.accountId]);
+  assert.deepEqual(await saveWhatsapp(sql as any, salon, { number: '082 123 4567' }), { number: '27821234567' }, 'its own country wins');
 });
 
 test('the API and the web app read numbers with the same file', async () => {

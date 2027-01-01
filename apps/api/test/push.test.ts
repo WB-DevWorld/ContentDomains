@@ -175,11 +175,17 @@ test('a member in Nairobi gets nothing at 22:30 there, while one in Accra is sti
   }
   const sent: string[] = [];
   const send = async (_identity: unknown, target: any) => { sent.push(target.endpoint.split('/').at(-1)); return 'sent' as const; };
+  // An organisation without a country, reached on the phone of the person in Nairobi.
+  const salon = randomUUID(); const person = randomUUID();
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,accesslobby_organization_id) VALUES($1,'organization','Salon','Free',$2)", [salon, randomUUID()]);
+  await sql.query("INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,'https://push.example.test',$2,$3,'nairobi')", [person, person, people.nairobi]);
+  await sql.query("INSERT INTO push_subscriptions(id,account_id,identity_id,endpoint,p256dh,auth) VALUES($1,$2,$3,'https://fcm.googleapis.com/fcm/send/salon',$4,$5)", [randomUUID(), salon, person, keys.p256dh, keys.auth]);
+  await sql.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body,created_at) VALUES($1,$2,'zone:salon','comment','t','b',$3)", [randomUUID(), salon, at(19, 29)]);
   await deliverPushes(sql, { now: at(19, 30), env, send });
   assert.deepEqual(sent, ['accra']);
   // 07:00 the next morning in Nairobi is 04:00 in Accra.
   await deliverPushes(sql, { now: new Date(at(28).getTime()), env, send });
-  assert.deepEqual(sent, ['accra', 'nairobi']);
+  assert.deepEqual(sent.sort(), ['accra', 'nairobi', 'salon']);
 });
 
 test('admins can change quiet hours, the summary time, the daily limit and switch device notices off (M-086)', () => {

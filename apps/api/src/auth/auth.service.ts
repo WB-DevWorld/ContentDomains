@@ -128,7 +128,9 @@ function rememberOrganizationCheck(key: string, role: string): void {
 }
 // A Matlao-managed account stays reachable only while the identity still holds the
 // account_manager role, so revoking the role ends access at the next request (M-022).
-const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS account_display_name, a.country AS account_country, ' +
+const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS account_display_name, ' +
+  // An organisation without a country of its own is where the person acting for it lives (M-236).
+  'coalesce(a.country,(SELECT h.country FROM accounts h WHERE h.id=i.account_id)) AS account_country, ' +
   'a.accesslobby_organization_id AS organization_id, a.organization_type, a.organization_business_category, i.account_id AS home_account_id, ' +
   'i.display_name AS user_display_name, i.accesslobby_person_id AS person_id, i.issuer AS identity_issuer, ' +
   'i.subject AS identity_subject, i.two_step_set_at, m.role, ' +

@@ -129,13 +129,13 @@ test('home visits: only a service has them, an older page does not clear them, a
 test('the download holds the setting; deleting the account closes it and takes the caption and name out of asks', async () => {
   const caption = 'Private-sounding caption line';
   const { enquiry } = await ask({ postId: await post(leaving, caption) });
-  assert.deepEqual(await content.setWhatsapp(leaving.accountId, { number: '020 765 4321' }), { number: '233207654321' });
+  assert.deepEqual(await content.setWhatsapp(leaving, { number: '020 765 4321' }), { number: '233207654321' });
   assert.deepEqual(await content.whatsapp(leaving), { number: '233207654321' });
   await sql.query("UPDATE account_memberships SET role='viewer' WHERE identity_id=$1 AND account_id=$2", [leaving.identityId, leaving.accountId]);
   await assert.rejects(content.whatsapp(leaving), (e: any) => e.getStatus() === 403, 'someone who may only look');
   assert.ok(!JSON.stringify(await new AccountDataService(database as any).exportData(leaving)).includes('207654321'), 'nor in the download');
   await sql.query("UPDATE account_memberships SET role='owner' WHERE identity_id=$1 AND account_id=$2", [leaving.identityId, leaving.accountId]);
-  await assert.rejects(content.setWhatsapp(curated.accountId, { number: '020 765 4321' }), /managed/);
+  await assert.rejects(content.setWhatsapp(curated, { number: '020 765 4321' }), /managed/);
   assert.ok(!JSON.stringify([await content.publicProfile(leaving.accountId, asker.accountId), await content.searchPublic({ q: 'caption' }, asker.accountId)]).includes('207654321'));
   const data = new AccountDataService(database as any);
   assert.equal((await data.exportData(leaving) as any).account.whatsappNumber, '233207654321');

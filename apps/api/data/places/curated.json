@@ -417,7 +417,7 @@
       ] },
       { "parent": "Pretoria", "region": "Gauteng", "kind": "neighbourhood", "names": [
         "Hatfield", "Sunnyside", "Arcadia", "Brooklyn", "Menlyn", "Menlo Park", "Centurion", "Mamelodi", "Atteridgeville|Pheli", "Soshanguve|Sosh",
-        "Mabopane", "Hammanskraal", "Laudium", "Eersterust", "Silverton", "Montana", "Wonderboom", "Pretoria North", "Pretoria West", "Lynnwood",
+        "Mabopane", "Ga-Rankuwa", "Hammanskraal", "Laudium", "Eersterust", "Silverton", "Montana", "Wonderboom", "Pretoria North", "Pretoria West", "Lynnwood",
         "Garsfontein", "Faerie Glen", "Moreleta Park", "Silver Lakes", "Waterkloof", "Groenkloof", "Muckleneuk", "Gezina", "Capital Park",
         "Danville", "Lotus Gardens", "Akasia", "Irene", "Lyttelton", "Eldoraigne", "The Reeds", "Rooihuiskraal", "Olievenhoutbosch", "Equestria",
         "Nellmapius", "Ekangala", "Winterveld", "Temba", "Saulsville", "Pretoria CBD|Pretoria Central"
@@ -504,7 +504,7 @@
       ] },
       { "region": "North West", "names": [
         "Rustenburg|Rusty", "Mahikeng|Mafikeng|Mmabatho", "Klerksdorp|Matlosana", "Potchefstroom|Potch|Tlokwe", "Brits", "Orkney", "Lichtenburg",
-        "Vryburg", "Phokeng", "Hartbeespoort|Harties|Hartbeespoort Dam", "Zeerust", "Ga-Rankuwa", "Jouberton", "Mogwase"
+        "Vryburg", "Phokeng", "Hartbeespoort|Harties|Hartbeespoort Dam", "Zeerust", "Jouberton", "Mogwase"
       ] },
       { "region": "Northern Cape", "names": [
         "Kimberley", "Upington", "Kuruman", "Kathu", "Springbok", "De Aar", "Postmasburg", "Colesberg", "Galeshewe"

@@ -7,12 +7,14 @@ type Country = {
   code: string;
   /** What may follow the calling code, or the 0 that replaces it at home. */
   after: RegExp;
+  /** What may follow a first 0, where that is less: in Ghana 07… and 08… are somebody else's numbers from abroad. */
+  home?: RegExp;
   /** A mobile number typed without its first 0. */
   bare: RegExp;
   example: string;
 };
 const COUNTRIES: Record<string, Country> = {
-  GH: { code: '233', after: /^[1-9]\d{8}$/, bare: /^[235]\d{8}$/, example: '024 123 4567' },
+  GH: { code: '233', after: /^[1-9]\d{8}$/, home: /^[235]\d{8}$/, bare: /^[235]\d{8}$/, example: '024 123 4567' },
   NG: { code: '234', after: /^(?:[789][01]\d{8}|[1-6]\d{7})$/, bare: /^[789][01]\d{8}$/, example: '0803 123 4567' },
   KE: { code: '254', after: /^(?:[17]\d{8}|[2-6]\d{7,8})$/, bare: /^[17]\d{8}$/, example: '0712 345 678' },
   ZA: { code: '27', after: /^[1-8]\d{8}$/, bare: /^[6-8]\d{8}$/, example: '082 123 4567' },
@@ -43,7 +45,7 @@ export function phoneDigits(value: string, country: string | null): string | nul
   }
   const home = COUNTRIES[country ?? 'GH'];
   if (!home) return null;
-  if (text.startsWith('0')) return home.after.test(text.slice(1)) ? home.code + text.slice(1) : null;
+  if (text.startsWith('0')) return (home.home ?? home.after).test(text.slice(1)) ? home.code + text.slice(1) : null;
   if (home.bare.test(text)) return home.code + text;
   return text.startsWith(home.code) && home.after.test(text.slice(home.code.length)) ? text : null;
 }

@@ -50,7 +50,7 @@ GET /auth/me returns 401 for anonymous requests, or:
 Publishing means permission to submit; publication still requires valid media
 and an article, written automatically or in staff review. platformSettings is
 true for the admin staff role only (M-019). `account.country` (two letters, M-236) is where the
-member lives, and is absent while Matlao doesn't know it. Media reflects configuration presence, not a completed live B2 test.
+member lives; an organisation without one gets that of the person acting for it. Absent while Matlao doesn't know it. Media reflects configuration presence, not a completed live B2 test.
 Capabilities do not replace authorization on each endpoint.
 expiresAt is the current effective token/receipt/local deadline in UTC. It is not
 a sliding-session promise. Older session responses without it remain readable;
@@ -456,8 +456,8 @@ promotionPayments, storeCharges, bag, conversations, servicesOnPosts, sharedWith
 placesSuggested, notificationSettings, devicesNotified, featured and inviteLinkKey. M-178 adds the member's own `whatsappNumber` and each shop order's `contactWhatsapp`. M-216 adds `contacts` (empty for someone who only looks at an organisation).
 GET /me/whatsapp and PUT /me/whatsapp {number|null} (M-178) read and save the signed-in account's private
 WhatsApp number. Without + or 00 it is read as a number of the account's country, for Ghana, Nigeria,
-Kenya and South Africa (024…, 080…, 07…, 082…), and kept with its calling code; an account without a
-country counts as Ghana, and anybody elsewhere types the code (400 otherwise, M-236). Saved contacts follow
+Kenya and South Africa (024…, 080…, 07…, 082…), and kept with its calling code; an organisation without a country uses that of the
+person acting for it, an unknown one counts as Ghana, and anybody elsewhere types the code (400 otherwise, M-236). Saved contacts follow
 the same rule. Shop delivery phones stay Ghanaian. A viewer of an organisation gets 403, and a download
 without the number; the contact details of one shop order are seen by everyone in the organisation, as its phone is. No other answer about a
 post, a profile or a member carries it.

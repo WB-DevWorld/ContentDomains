@@ -19,9 +19,9 @@ export function parseWhatsapp(value: unknown, whose = 'your', country: string | 
 
 type Db = Pick<SqlClient, 'query'>;
 
-/** Where the account says it lives; null when that is not known (M-129). */
-export async function accountCountry(db: Db, accountId: string): Promise<string | null> {
-  return (await db.query<{ country: string | null }>('SELECT country FROM accounts WHERE id=$1', [accountId])).rows[0]?.country ?? null;
+/** Where the account says it is (M-129). An organisation starts without a country, so then it is where the person acting for it lives; null when neither is known. */
+export async function accountCountry(db: Db, actor: { identityId: string; accountId: string }): Promise<string | null> {
+  return (await db.query<{ country: string | null }>('SELECT coalesce(a.country,(SELECT h.country FROM identities i JOIN accounts h ON h.id=i.account_id WHERE i.id=$2)) AS country FROM accounts a WHERE a.id=$1', [actor.accountId, actor.identityId])).rows[0]?.country ?? null;
 }
 
 /** Someone who may only look at an organisation's account does not get its number, here or in the download. */
@@ -38,9 +38,9 @@ export async function readWhatsapp(db: Db, account: { identityId: string; accoun
 }
 
 /** PUT /api/me/whatsapp {number}: null or an empty text removes it. */
-export async function saveWhatsapp(db: Db, accountId: string, value: unknown): Promise<{ number: string | null }> {
-  const number = parseWhatsapp(value && typeof value === 'object' ? (value as Record<string, unknown>).number : undefined, 'your', await accountCountry(db, accountId));
-  const saved = await db.query('UPDATE accounts SET whatsapp_number=$2 WHERE id=$1 AND managed IS NOT TRUE RETURNING id', [accountId, number]);
+export async function saveWhatsapp(db: Db, actor: { identityId: string; accountId: string }, value: unknown): Promise<{ number: string | null }> {
+  const number = parseWhatsapp(value && typeof value === 'object' ? (value as Record<string, unknown>).number : undefined, 'your', await accountCountry(db, actor));
+  const saved = await db.query('UPDATE accounts SET whatsapp_number=$2 WHERE id=$1 AND managed IS NOT TRUE RETURNING id', [actor.accountId, number]);
   if (!saved.rows.length) throw new ForbiddenException('Matlao-managed accounts have no WhatsApp number.');
   return { number };
 }

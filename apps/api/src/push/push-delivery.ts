@@ -68,7 +68,12 @@ export async function deliverPushes(db: Db, options: { now?: Date; env?: NodeJS.
       'SELECT id,kind,title,body,post_id,event_key,created_at FROM notifications WHERE account_id=$1 AND push_state IS NULL ORDER BY created_at LIMIT 100', [accountId])).rows
       .map((row): Pending => ({ id: row.id, kind: row.kind, title: row.title, body: row.body, postId: row.post_id, eventKey: row.event_key, createdAt: new Date(row.created_at) }));
     const settings = readPushSettings((await db.query<{ value: unknown }>('SELECT value FROM notification_settings WHERE account_id=$1', [accountId])).rows[0]?.value);
-    const timeZone = memberTimeZone((await db.query<{ country: string | null; time_zone: string | null }>('SELECT country,time_zone FROM accounts WHERE id=$1', [accountId])).rows[0]);
+    const timeZone = memberTimeZone((await db.query<{ country: string | null; time_zone: string | null }>(
+      // An organisation that says no country or time zone keeps the clock of the person whose device it reaches.
+      `SELECT CASE WHEN own THEN a.country ELSE h.country END AS country, CASE WHEN own THEN a.time_zone ELSE h.time_zone END AS time_zone
+       FROM (SELECT *,(country IS NOT NULL OR time_zone IS NOT NULL) AS own FROM accounts WHERE id=$1) a LEFT JOIN LATERAL (
+         SELECT p.country,p.time_zone FROM push_subscriptions s JOIN identities i ON i.id=s.identity_id JOIN accounts p ON p.id=i.account_id
+         WHERE s.account_id=a.id ORDER BY s.created_at DESC LIMIT 1) h ON true`, [accountId])).rows[0]);
     const sentToday = Number((await db.query<{ n: string }>('SELECT count(*)::text AS n FROM push_sends WHERE account_id=$1 AND sent_at>=$2', [accountId, startOfDay(now, timeZone)])).rows[0]?.n ?? 0);
     // M-218: no news of the Shop to somebody it is hidden from. It stays in Activity for when the Shop is back.
     const shop = await shopShownToAccount(db, accountId);

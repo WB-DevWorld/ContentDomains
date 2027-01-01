@@ -1340,7 +1340,7 @@ export class ContentService {
   }
 
   whatsapp(account: ActingAccount) { return readWhatsapp(this.db, account); }
-  setWhatsapp(accountId: string, value: unknown) { return saveWhatsapp(this.db, accountId, value); }
+  setWhatsapp(account: { identityId: string; accountId: string }, value: unknown) { return saveWhatsapp(this.db, account, value); }
   contacts(account: ActingAccount, query: Record<string, unknown>) { return listContacts(this.db, account, query); }
   saveContact(account: ActingAccount, value: unknown) { return saveContact(this.db, account, value); }
   removeContact(account: ActingAccount, id: string) { return removeContact(this.db, account, id); }

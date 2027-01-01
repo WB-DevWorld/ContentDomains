@@ -337,6 +337,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-368 | Notifications on devices | Trust | Quiet hours and the daily summary followed Accra's clock for everybody, so a phone in Nairobi could sound at night. | S2 | Fixed in source 1 Jan (M-236): each member's own clock, and the settings say so. |
 | EA-369 | Studio, choosing a place | Clarity | The list always opened on Ghana, with Ghanaian examples. | S3 | Fixed in source 1 Jan (M-236): it opens on the member's country. |
 | EA-370 | Places import | Correctness | A place without a position could take the position of a namesake in another part of the country. | S2 | Fixed in source 1 Jan (M-236): only a record within 45 km of its city. |
+| EA-371 | Promote, choosing a place | Journey | Typing “Nairobi” or “Accra” offered only the areas inside, so a promotion could not be for the whole city. | S3 | Fixed in source 1 Jan (M-236): the city comes first in the list. |
 
 ## Design decisions recorded here
 
