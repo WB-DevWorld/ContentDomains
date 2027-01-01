@@ -1,6 +1,6 @@
 # Project history
 
-Matlao from its first plans on 7 December to 23 December 2026. Part of the [retrospective](README.md). Dates are UTC, which is also Ghana time. Pull requests hold the full evidence for each change; decision numbers (M-) are in the [decision log](../handoff/DECISIONS_LOG.md).
+Matlao from its first plans on 7 December 2026 to 1 January 2027. Part of the [retrospective](README.md). Dates are UTC, which is also Ghana time. Pull requests hold the full evidence for each change; decision numbers (M-) are in the [decision log](../handoff/DECISIONS_LOG.md).
 
 ## The project in one minute
 
@@ -268,6 +268,16 @@ Each entry says what was done and why, how, where, what went wrong and how it wa
 - **Challenges.** Fourteen finished changes had to be joined for release 8, and the joining itself needed repairs (M-191). A person's text could reach the log of a failed restore ([L-57](LESSONS_LEARNED.md#l-57)).
 - **Learning between teams.** DonLoft, AccessLobby and CashNarra repaired faults of their own after lessons that Matlao had passed on or added to ([list](FROM_OTHER_TEAMS.md#what-others-took-from-matlao)).
 - **Left.** Practice orders and paid bookings signed in, two test accounts on staging, a named person for alerts, the first real content, and the date on which the shop opens.
+
+### 26. Staff try staging, the pages get faster, and four countries are decided (30 Dec – 1 Jan)
+
+- **What and why.** With matlao.com unchanged at `753f9af`, the days went into what people meet on staging before the opening.
+- **On staging.** Releases 10 and 11 on 30 December: larger text, hiding the shop by country, photos and voice notes on phones ([PR 372](https://github.com/WB-DevWorld/ContentDomains/pull/372), [PR 376](https://github.com/WB-DevWorld/ContentDomains/pull/376)). On 31 December the repairs after the first staff test together with services in posts and a check before deletions ([PR 378](https://github.com/WB-DevWorld/ContentDomains/pull/378)), the booking fee of 7% above GHS 1,000 ([PR 385](https://github.com/WB-DevWorld/ContentDomains/pull/385)), and the repairs after the second test with faster pages ([PR 389](https://github.com/WB-DevWorld/ContentDomains/pull/389)). On 1 January the confirmed names of Accra places, corrected transcripts and faster profiles ([PR 393](https://github.com/WB-DevWorld/ContentDomains/pull/393)).
+- **Tested by people.** Four of the staff without a guide on 30 December: 44 points, 40 of them repaired the next day ([L-64](LESSONS_LEARNED.md#l-64)). A second round on 31 December: about 34 points worked, the others were repaired the same evening (M-231).
+- **Measured.** Main content on a slow phone, on staging: home 1.8 seconds, Explore 1.7, a post 1.9, the shop 1.8, a product 1.0. The bag as a first page still needs 4.0, and the profile was repaired after the measuring ([L-68](LESSONS_LEARNED.md#l-68)).
+- **Decided by the owner.** What was asked for, what exists and why are kept apart and compared regularly (M-230). One shared place ID beside each delivery address, after the opening (M-232). On 1 January: the social app opens free in Ghana, Nigeria, Kenya and South Africa on one day, and sales start in Ghana ([PR 397](https://github.com/WB-DevWorld/ContentDomains/pull/397), in review). This replaces "all of Ghana at once".
+- **Challenges.** An import had filed places under a wrong town ([L-66](LESSONS_LEARNED.md#l-66)). An alert for a rightly refused file looked like a fault ([L-69](LESSONS_LEARNED.md#l-69)).
+- **Left.** Everything after `753f9af` waits for a release of matlao.com. The work for the four countries is in review. Practice orders, a refund and a plan payment are still to be proven (TD-01 to TD-03).
 
 ## Things that were tried and dropped
 

@@ -2,7 +2,7 @@
 
 Each lesson comes from something that happened in Matlao. Part of the [retrospective](README.md). Ease-of-use lessons are in the [cross-app record](../quality/CROSS-APP-LEARNING.md) and are not repeated. Numbers from XL-009 up arrived there with [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276) on 24 December.
 
-- [Main lessons](#main-lessons), L-01 to L-67. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
+- [Main lessons](#main-lessons), L-01 to L-71. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
 - [Lessons thread by thread](#lessons-thread-by-thread), one row for each of the project's 59 threads.
 
 Numbers are never reused. New lessons are added at the end of the main list.
@@ -175,6 +175,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **A check that never starts is not a check.**
 - *What happened:* the workflows that should enforce the owner's approval and the second review were merged on 21 December and have ended in `startup_failure` in every run we looked at. GitHub blocks their trigger in public repositories unless a setting allows it ([DELIVERY.md](../DELIVERY.md#switching-it-on)). The other checks were green, so it was easy to miss.
 - *Do this:* after adding a check, open a pull request that must fail it, and see it fail. Look again after a change at the provider.
+- *Once more, 1 January 2027:* a third workflow with the same trigger was missed when these were repaired on 26 December. It should have merged small library updates, and 477 of its 478 runs since 22 December ended before they began. Nobody noticed, because updates that don't arrive look like a quiet week. Its replacement is in [PR 404](https://github.com/WB-DevWorld/ContentDomains/pull/404). After such a fault list every workflow with the same trigger, and ask each automation now and then what it last did.
 
 ### L-27
 
@@ -421,12 +422,37 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **After an import, look for one thing under several names.**
 - *What happened:* our own list of places held a neighbourhood in one spelling, and the weekly import added it twice more in two others. Its posts and services were spread over three places, and a search in one spelling missed the rest. Joining them once is not enough: the next import would have brought them back (M-223, migration 0172).
 - *Do this:* after each import list names that are nearly the same and close together. Join only what is certain, and give the rest to a person who knows the place. Keep the other spellings as search words, note each thing that was moved, and make the import follow the joined entry.
+- *Two days later:* eighteen more places stood under a town that was only the import's own name for another, and our "Dome" had got the map position of a second Dome, 16 km away. The names looked right; an independent review found it by comparing positions (M-223 third part, [PR 392](https://github.com/WB-DevWorld/ContentDomains/pull/392)). Compare the distance to the town as well, and let somebody who lives there read the list.
 
 ### L-67
 
 **"Not paid yet" is something only the payment company can say.**
 - *What happened:* an unpaid order could not be cancelled, and its goods left the bag for a day. The simple repair would have been to close the order when Matlao's own record says unpaid. But a payment can be made a moment earlier and reach us later. So the payment company is asked first: plainly unpaid closes the order, paid lets it go on, and doubt or silence changes nothing. Closing and giving the goods back is one step in the database, so pressing twice gives them back once. Money that still arrives later goes to staff (M-224).
 - *Do this:* give each waiting payment a way out, and ask the company that holds the money before you take it. Test four answers: unpaid, paid, in doubt, none. No real payment has gone through ours yet.
+
+### L-68
+
+**After speeding up a product, measure each kind of page on the running site.**
+- *What happened:* on a local copy every kind of page we tried came within 2.5 seconds on a slow phone. On staging most did: home went from 2.9 to 1.8 seconds, the shop's first page from 8.1 to 1.8. The profile had become slower, 3.4 instead of 3.1. Its small round picture was the whole photo, 276 KB for 112 pixels, and its first photos were not marked as the first. The local copy had no profile picture, so it could not show this ([PR 395](https://github.com/WB-DevWorld/ContentDomains/pull/395), on staging since 1 January and not measured there again yet). The CETECH shop found the reverse the same week: its page without a photo was the slow one.
+- *Do this:* list the kinds of pages, measure each with real content and once with the picture missing, before and after, and write both numbers down. Look at the size of each picture beside the size of its frame.
+
+### L-69
+
+**An alert for something that works as meant teaches people to ignore alerts.**
+- *What happened:* since 31 December a voice note without sound is refused, with a clear sentence for the member. The same evening the refusal reached the owner as an alert that looked like a broken server. Now a file refused for its own fault alerts nobody, and three of a kind within an hour send one alert, because then something of ours may be refusing good files (M-172 addendum, [PR 391](https://github.com/WB-DevWorld/ContentDomains/pull/391)).
+- *Do this:* ask of each alert who must do what. If the answer is "nothing", write it to the log instead. But don't drop it: many harmless refusals at once are a sign of a fault of your own. Say in the record what such a rule can hide.
+
+### L-70
+
+**Keep what the AI made, what the person made of it, and which of the two was used, apart.**
+- *What happened:* AI mishears names. Creators can now correct the words of their voice note, also after posting. One field would have been enough to show the right text, and would have lost the rest: what the AI heard, who changed it, and from which version an article was written. So the AI's text is kept once and never changed, each correction is a version of its own, and each article names the versions it was written from (M-233, [PR 396](https://github.com/WB-DevWorld/ContentDomains/pull/396)). The article's AI reads both, and may not take names, prices or contact details from its own text alone: the person may have removed them on purpose.
+- *Do this:* never let a person's correction and a machine's text share a field. Decide which one counts, say what a later correction does to things already made from the earlier text, and never replace those without asking. Delete all versions together when the person deletes the thing itself.
+
+### L-71
+
+**A test that fails once in a hundred times has a reason, and it is often in its own made-up data.**
+- *What happened:* two tests failed now and then within two days. One forbids the start of a phone number, "024", in a list; a time in that list ended in ".024Z". The other looked for a deleted service whose name ends in six random letters; the search probably took them for a misspelling of a neighbour's. That second reason is worked out from the code, not seen. Running them again would have been green both times.
+- *Do this:* don't press "run again" before you have read which value failed. Take times and numbers out before you search a text for a short word, and give made-up names that can't look like each other. Then count how often the fault could come, and see whether it fits.
 
 ## Lessons thread by thread
 

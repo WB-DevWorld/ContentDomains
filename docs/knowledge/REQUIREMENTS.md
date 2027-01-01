@@ -12,13 +12,13 @@ One line for each thing the owner asked of Matlao. The left side is **business t
 | Different | Built in another way than asked. The request stands until the owner changes it |
 | Not in effect | Built, and switched off or not started |
 
-Read on 31 December 2026 at `b9cadf8`. The numbers belong to a longer list for the whole ecosystem that the owner's team keeps privately.
+Read on 31 December 2026 at `b9cadf8`. What changed up to `a4cf20f` was compared on 1 January 2027. The numbers belong to a longer list for the whole ecosystem that the owner's team keeps privately.
 
 | No. | Asked for | Decision | Where | State |
 | --- | --- | --- | --- | --- |
 | R-101 | A post has its own voice story of at least 60 seconds (Ultra 30), a collection, a field and a fine place | M-017, M-174 | [content.policy.ts](../../apps/api/src/content/content.policy.ts) | Verified |
 | R-102 | An article of at least 300 useful words from that story; no invented facts | M-018 | [enrichment](../../apps/api/src/enrichment/enrichment.ts) | Verified |
-| R-121 | Creators correct the transcript of their voice note, before and after posting. Everybody reads the corrected one; the AI's own is kept and never overwrites it. An article's AI gets both as they stand when it starts, and the creator's decides. No article is replaced without the creator asking | M-233 | [transcripts.ts](../../apps/api/src/content/transcripts.ts) | Built, not yet released |
+| R-121 | Creators correct the transcript of their voice note, before and after posting. Everybody reads the corrected one; the AI's own is kept and never overwrites it. An article's AI gets both as they stand when it starts, and the creator's decides. No article is replaced without the creator asking | M-233 | [transcripts.ts](../../apps/api/src/content/transcripts.ts) | Not proven: on staging since 1 January, not tried signed in with the real AI services |
 | R-103 | Posts and pages are found through search engines and shared links | M-175 | [layout.tsx](../../apps/web/src/app/layout.tsx) | Not in effect: pages are ready, `MATLAO_INDEXING_ENABLED` is off until the owner opens it |
 | R-104 | Visitors may look before they sign in | M-153, M-175 | [Feed.tsx](../../apps/web/src/features/connected/Feed.tsx) | Verified |
 | R-105 | Six plans, with prices and limits that staff can change | M-050, M-052 | [plan-settings.ts](../../apps/api/src/billing/plan-settings.ts) | Verified |
