@@ -39,7 +39,9 @@ export function viewsText(minor: number, baseMicros: number, maxMultiple: number
  */
 export const NOT_A_PROMISE = "This is what your budget can buy, not a promise. If fewer people view posts in the places and interests you choose, you will get fewer views.";
 /** Only these two answers close every way to pay: paused, or not sold in this country (M-235). The others just name the way that is open (M-142). */
-export const isPaused = ({ reason, soldHere }: PayingNow) => soldHere === false || /promotions are paused/i.test(reason ?? "");
+export const isPaused = (checkout: PayingNow) => checkout.soldHere === false || stopsOpenPayment(checkout);
+/** Only a pause stops a payment already open; where promotions are not sold any more it can still be finished (M-235). */
+export const stopsOpenPayment = ({ reason }: PayingNow) => /promotions are paused/i.test(reason ?? "");
 export const pausedText = ({ reason, soldHere }: PayingNow, paused: string) => soldHere === false && reason ? reason : paused;
 
 /** During and after a run: what was counted, beside what the budget buys at the prices it was paid at (M-226). */

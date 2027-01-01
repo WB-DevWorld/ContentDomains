@@ -130,7 +130,8 @@ export class PromotionService {
   /** Why this member cannot pay now, if so; soldHere is false where promotions are not sold, whatever way of paying (M-235). */
   private async checkoutFor(account: ActingAccount, settings: PromotionSettings) {
     const closed = await notSold(this.db, account, 'promotions');
-    return { reason: closed?.reason ?? this.checkoutClosed(settings), simulated: this.simulated(), soldHere: closed === null };
+    // A pause is said first: it also stops a payment already open, which "not sold here" does not.
+    return { reason: (settings.enabled ? closed?.reason : null) ?? this.checkoutClosed(settings), simulated: this.simulated(), soldHere: closed === null };
   }
 
   private publicTerms(settings: PromotionSettings) {

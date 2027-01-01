@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { menuGroups } from "../src/features/connected/menu-groups.ts";
-import { pausedText } from "../src/features/connected/promote-plan.ts";
+import { pausedText, stopsOpenPayment } from "../src/features/connected/promote-plan.ts";
 import { UNKNOWN, salesChanges, salesRows, sells, soldAt, withSale, type SalesCountries } from "../src/features/connected/sales.ts";
 
 // M-235: what is sold where, in the staff page's words and in the menus.
@@ -35,5 +35,8 @@ test("a closed country is said in the server's words, never as a pause", () => {
   assert.equal(pausedText({ reason: "Promotions aren’t sold in Kenya yet.", soldHere: false }, "Paused."), "Promotions aren’t sold in Kenya yet.");
   assert.equal(pausedText({ reason: "Promotions are paused by an admin." }, "Paused."), "Paused.");
   const read = (file: string) => readFileSync(new URL("../src/features/connected/" + file, import.meta.url), "utf8");
+  assert.match(read("PromoteResults.tsx"), /const paused = stopsOpenPayment\(checkout\);/);
+  assert.equal(stopsOpenPayment({ reason: "Promotions aren’t sold in Kenya yet.", soldHere: false }), false, "a payment already open can still be finished");
+  assert.equal(stopsOpenPayment({ reason: "Promotions are paused by an admin.", soldHere: false }), true);
   for (const file of ["Membership.tsx", "Promote.tsx", "PromoteSeveral.tsx", "PromoteSponsor.tsx"]) assert.match(read(file), /checkout\.soldHere/, file);
 });

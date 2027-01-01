@@ -214,6 +214,10 @@ test('the wallet takes no money where it could buy nothing', async () => {
   await assert.rejects(wallet.startTopUp(wanjiru, ask), (error: any) => error.getResponse().error === 'not_sold_here');
   const view = await wallet.view(wanjiru);
   assert.deepEqual([view.topUp.available, view.payPlans, view.payPromotions], [false, false, false]);
+  // The owner of a connected store pays its fees from the wallet, so they can always add money.
+  await sql.query("INSERT INTO shop_store_terms(store_key,owner_account_id) VALUES('nairobi',$1)", [wanjiru.accountId]);
+  assert.equal((await wallet.view(wanjiru)).topUp.available, true);
+  await sql.query("DELETE FROM shop_store_terms WHERE store_key='nairobi'");
   await save({ ads: everywhere });
   const one = await wallet.view(wanjiru);
   assert.deepEqual([one.topUp.available, one.payPlans, one.payPromotions], [true, false, true]);

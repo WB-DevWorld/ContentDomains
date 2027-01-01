@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { postPath } from "./mode";
-import { STATUS_WORD, boughtTogether, budgetUsed, ideaText, isLive, isPaused, isUnpaid, promoteHref, shortMoney, viewsSoFar, viewsText, whereItShows, type Idea } from "./promote-plan";
+import { STATUS_WORD, boughtTogether, budgetUsed, ideaText, isLive, isPaused, isUnpaid, promoteHref, shortMoney, stopsOpenPayment, viewsSoFar, viewsText, whereItShows, type Idea } from "./promote-plan";
 import { ChangeAudience } from "./PromoteWho";
 import { BackLink, PayRules, PayingNotice, PostPicture, usePostPictures, type Campaign, type Mine, type WalletBrief } from "./promote-shared";
 import { STATUS_HELP, formatMicros, formatMinor } from "./promotion-rules";
@@ -50,7 +50,7 @@ function Results() {
   if (!mine.data || !session) return <div className="ct-page"><Loading text="Opening your promotions…" /></div>;
   const { campaigns, terms, checkout } = mine.data;
   const open = terms.basePriceApproved || checkout.simulated;
-  const paused = isPaused(checkout);
+  const paused = stopsOpenPayment(checkout);
   const step: Step = async (campaign, action, done) => {
     if (working.current) return;
     working.current = true; setBusy(true); setIssue(""); setNotice("");
@@ -78,7 +78,7 @@ function Results() {
   const added = campaigns.find(c => c.id === fresh);
   const card = (c: Campaign) => <PromotionCard key={c.id} campaign={c} picture={pictures[c.post.id]} busy={busy} step={step} follow={follow} saved={saved?.id === c.id ? saved : null} returning={left.current === c.id} canChange={mine.data!.canBuy && c.canChangeAudience} slow={ideas.data?.campaigns.find(item => item.campaignId === c.id)?.ideas ?? null}
     country={terms.countries[c.country] ?? c.country} canCard={!checkout.reason} checkAgain={mine.reload} paused={paused}
-    walletMinor={open && !paused && wallet.data?.payPromotions ? wallet.data.balanceMinor : null} />;
+    walletMinor={open && !isPaused(checkout) && wallet.data?.payPromotions ? wallet.data.balanceMinor : null} />;
   return <div className="ct-page prm-page prm-narrow">
     <BackLink href="/promote/">Promote</BackLink>
     <header className="prm-head"><h1>Your promotions</h1></header>
