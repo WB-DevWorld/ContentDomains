@@ -1,0 +1,30 @@
+name: Update keeper
+# Merges small, tested library updates by the rules in .github/update-policy.json (M-240). It never
+# releases. How it works, and how to stop it: docs/DELIVERY.md, "Dependency updates".
+on:
+  schedule:
+    # GitHub starts many scheduled runs late or not at all, so there are several. The policy's hours decide.
+    # Every day, because a security repair doesn't wait for the policy's days.
+    - cron: '23 1-5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write # starts verify.yml on main after a merge
+  checks: read
+  statuses: read
+concurrency:
+  group: update-keeper
+  cancel-in-progress: false
+jobs:
+  keep:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Pinned to a commit: a change in the shared rules reaches this project only when it takes it.
+      - uses: WB-DevWorld/Monitoring-Stack/updates/keeper@dda4dbccbce584cf9d0c863fe18aa42d6bbe0791 # 1 January 2027
+        with:
+          token: ${{ github.token }}
+          mode: act # "report" judges and merges nothing

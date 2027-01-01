@@ -3390,3 +3390,17 @@ Nothing is built. No code, setting, price or migration changed.
 **Limits.** Posts from before keep their text as a version, without a time, at their first correction; they are not filled in beforehand. Older articles don't say which version they used. A recording on a live post still can't be replaced.
 
 **Rollback:** revert the code. The table and the two columns can stay.
+
+## M-240 · 1 January 2027 · One controlled way of taking software updates, for every project
+
+**Authority:** the owner in the project chat, 1 January 2027, 19:06 UTC: updates are checked and applied automatically and on a schedule, with four levels (fully automatic, automatic after testing, approval required, restricted), as a capability for the whole group. Each project keeps its own policy and its own control over releases. "Do not simply enable automatic updates everywhere."
+
+- **Where things are.** The shared rules and the stop for everybody are in `WB-DevWorld/Monitoring-Stack`, `updates/`. The list of projects stays private. Matlao holds a policy (`.github/update-policy.json`) and a small workflow, pinned to a commit of the shared rules.
+- **Dependabot finds, our keeper decides.** Dependabot is already used by six projects. Renovate can do more, but needs write access to every project and would replace what exists. The old `dependabot-auto-merge.yml` never started since 2 December, knew no levels, hours or pauses, and is removed.
+- **Matlao's policy (the agents' choice, which the owner can change):** levels 1 and 2 merge to `main` by themselves, one in a run, Monday to Thursday from 01:15 to 06:00; level 2 after 4 days; security repairs on any day. Framework packages count one level higher. The sign-in and database libraries (`jose`, `pg`, `drizzle-orm`) always wait for approval.
+- **Unchanged:** M-138 (owner paths wait for the owner, so base images and workflows are level 3) and M-139 (every release of matlao.com is approved by the owner). Updates reach staging with Matlao's next release, because teams take turns on that server.
+- **When it goes wrong:** the tests of `main` run again after each merge; if they fail the keeper stops and opens an issue. It does not revert by itself, because GitHub does not test a pull request made with a workflow's token. Staging goes back to the version before when a release fails; that existed already and does not undo a database change.
+
+**Limits.** The real merge, the tests it starts and the record branch are proven only with a made-up GitHub in tests, and by a read-only run over the two open updates. Servers, Docker, Dokploy and the WordPress shops are not covered yet.
+
+**Rollback:** remove the workflow. Dependabot goes on proposing.
