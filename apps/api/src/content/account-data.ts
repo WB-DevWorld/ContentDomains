@@ -74,6 +74,9 @@ export class AccountDataService {
         p.created_at AS "createdAt",p.published_at AS "publishedAt"
       FROM posts p LEFT JOIN collections c ON c.id=p.collection_id LEFT JOIN places pl ON pl.id=p.place_id
       WHERE p.account_id=$1 AND p.status<>'deleted' ORDER BY p.created_at`);
+    // M-233: every version of the words of a voice note: what the AI heard, and each correction.
+    const transcripts = await q(`SELECT v.post_id AS "postId",v.asset_id AS "recordingId",CASE v.source WHEN 'creator' THEN 'you' WHEN 'ai' THEN 'AI' ELSE 'Matlao' END AS "writtenBy",v.transcript,v.created_at AS "createdAt"
+      FROM transcript_versions v JOIN media_assets m ON m.id=v.asset_id WHERE m.account_id=$1 AND m.status<>'deleted' ORDER BY v.created_at NULLS FIRST,v.id`);
     const media = await q(`SELECT id,kind,status,file_name AS "fileName",content_type AS "contentType",byte_length AS "byteLength",
         duration_seconds AS "durationSeconds",visibility,created_at AS "createdAt"
       FROM media_assets WHERE account_id=$1 AND status<>'deleted' ORDER BY created_at`);
@@ -217,7 +220,7 @@ export class AccountDataService {
       note: EXPORT_NOTE,
       account: profile ?? null,
       deletion: await this.deletion(account),
-      collections, posts, media, comments, likes, saved, following,
+      collections, posts, transcripts, media, comments, likes, saved, following,
       followerCount: Number(followers?.count ?? 0),
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, contentDecisions, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,

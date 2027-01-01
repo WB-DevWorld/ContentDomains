@@ -16,7 +16,9 @@ import { DeletionSettingsService } from './erase-text.js';
 import { WriteLimitsController } from './write-limits.controller.js';
 import { WriteLimitsService } from './write-limits.js';
 import { ShareController } from './share.controller.js';
+import { TranscriptController } from './transcripts.controller.js';
+import { TranscriptService } from './transcripts.js';
 import { ShareService } from './share.service.js';
 
-@Module({ imports: [AuthModule, AnalyticsModule], controllers: [ContentController, AccountDataController, FeaturedController, InstallController, ShareController, WriteLimitsController, ContentDomainsController], providers: [ContentDomainsService, AccountDataService, ContentService, ContentEngagementService, ContentReviewService, FeaturedService, InstallService, ShareService, WriteLimitsService, DeletionSettingsService], exports: [ContentService, ContentEngagementService] })
+@Module({ imports: [AuthModule, AnalyticsModule], controllers: [ContentController, AccountDataController, FeaturedController, InstallController, ShareController, WriteLimitsController, ContentDomainsController, TranscriptController], providers: [ContentDomainsService, AccountDataService, ContentService, ContentEngagementService, ContentReviewService, FeaturedService, InstallService, ShareService, WriteLimitsService, DeletionSettingsService, TranscriptService], exports: [ContentService, ContentEngagementService] })
 export class ContentModule {}

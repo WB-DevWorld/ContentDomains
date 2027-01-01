@@ -108,6 +108,8 @@ export type Post = {
   articleSources?: string[];
   /** Owner only: when the creator approved or edited the article, locking staff edits. */
   articleApprovedAt?: string;
+  /** Owner only, on the post's own page (M-233): whose words are shown, and whether the AI's article is older than them. */
+  words?: { writtenBy: "creator" | "matlao" | null; correctedAt?: string; articleBehind?: boolean; articleRewriting?: boolean; articleRewriteFailed?: boolean };
   /** Owner only: guards article edits against another tab's change. */
   version?: number;
   ownOfferingKind?: "product" | "service";

@@ -43,6 +43,7 @@ const ModerationPanel = lazyPart(() => import("./Moderation").then(module => mod
 const StaffArticlePanel = lazyPart(() => import("./StaffArticle").then(module => module.StaffArticlePanel), "The article tools didn’t load.");
 
 // The author's own control, and the shop's suggestion under the post (M-180).
+const CreatorWords = lazyPart(() => import("./TranscriptEditor").then(module => module.CreatorWords), "The transcript tools didn’t load.");
 const PostPrivacy = lazyPart(() => import("./CollectionPrivacy").then(module => module.PostPrivacy), "The setting for who can see this didn’t load.");
 const PostShopSuggestions = lazyPart(() => import("./ShopRails").then(module => module.PostShopSuggestions));
 
@@ -198,7 +199,8 @@ export default function ConnectedPost({ postId }: { postId?: string }) {
     return () => clearInterval(timer);
   }, [post?.status, result.reload]);
   // The words of a voice note usually follow within a minute or two; they then appear without a refresh.
-  const wordsComing = post?.status === "published" && post.narration?.transcriptPending === true;
+  // So does a new article its creator asked for (M-233).
+  const wordsComing = post?.status === "published" && (post.narration?.transcriptPending === true || post.words?.articleRewriting === true);
   useEffect(() => {
     if (!wordsComing) return;
     let asked = 0;
@@ -241,11 +243,12 @@ export default function ConnectedPost({ postId }: { postId?: string }) {
             <h1 id="ld-post-title" className="ld-title">{detailHeading(post).title}</h1>
             {detailHeading(post).rest && <p className="ld-caption ct-preserve-text">{detailHeading(post).rest}</p>}
             <SpokenWords key={post.id} post={post} />
+            {owner && post.narrationVisibility === "public" && <CreatorWords key={"words-" + post.id} post={post} onSaved={result.reload} />}
             {Boolean(post.hashtags?.length) && <p className="ld-tags">{post.hashtags!.map(tag => <Link key={tag} href={"/explore/?q=" + encodeURIComponent("#" + tag)}>#{tag}</Link>)}</p>}
             {post.stylingCredit && <p className="ld-credit">Credit · <strong>{post.stylingCredit}</strong></p>}
             {post.attached && post.status === "published" && <OfferLine post={post} offering={post.attached} photoIndex={photo} linkKey={key ?? undefined} />}
             {post.collection && <div className="ld-post-destinations"><Link href={collectionPath(post.collection.id)} className="ld-collection-link"><Icon name="collection" size={16} />{post.collection.name}</Link></div>}
-            {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your source transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}</section>}
+            {owner && post.narrationVisibility === "private" && safeMediaUrl(post.narration?.url) && <section className="ct-narration"><h2>Your private recording</h2><p>Playback is private to your account.</p><audio src={safeMediaUrl(post.narration?.url)} controls preload="none" {...narrationPlaybackProps} />{post.narration?.transcript && <details><summary>Your transcript</summary><p className="ct-preserve-text">{post.narration.transcript}</p></details>}<CreatorWords key={"words-" + post.id} post={post} onSaved={result.reload} /></section>}
             {owner && post.privateContext && <details className="ct-context"><summary>Your private context</summary><RichView value={post.privateContext} /></details>}
             {owner && post.status === "published" && <FeaturePost postId={post.id} />}
             {post.status === "published" && !post.visibility && canPromote && <p className="ld-promote-owner"><Link className="ct-button ct-button-soft" href={"/promote/?post=" + encodeURIComponent(post.id)}>Promote this post</Link></p>}
@@ -356,8 +359,8 @@ function PostArticle({ post, owner, onSaved }: { post: Post; owner: boolean; onS
   return <details className="ld-post-notes ct-article" open={editing || undefined}><summary>Read the full explanation</summary>{label && <p><small className="ct-article-label">{label}</small></p>}
     {!editing ? <>
       <RichView value={post.article ?? ""} />
-      {editable && <div className="ct-actions"><button className="ct-text-button" type="button" onClick={() => { setText(post.article ?? ""); setEditing(true); }}>Edit article</button>{!post.articleApprovedAt && <button className="ct-text-button" type="button" disabled={busy} onClick={() => void approve()}>Approve article</button>}</div>}
-      {owner && post.articleApprovedAt && <p className="ct-field-note">You approved this article. The AI writer can no longer change it.</p>}
+      {editable && <div className="ct-actions"><button className="ct-text-button" type="button" onClick={() => { setText(post.article ?? ""); setEditing(true); }}>Edit article</button>{!post.articleApprovedAt && !post.words?.articleRewriting && <button className="ct-text-button" type="button" disabled={busy} onClick={() => void approve()}>Approve article</button>}</div>}
+      {owner && post.articleApprovedAt && <p className="ct-field-note">You approved this article. The AI writer can no longer change it, unless you ask for a new one.</p>}
       {editable && !post.articleApprovedAt && <p className="ct-field-note">Until you approve or edit it, the AI writer may improve this article and its search keywords.</p>}
       {!editing && issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
     </> : <form className="ct-article-editor" onSubmit={event => { event.preventDefault(); void save(); }}>
