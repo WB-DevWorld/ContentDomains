@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
+import { notSold, requireSold, type NotSold } from '../billing/sales-countries.js';
 import { billingMode, type Fetcher } from '../billing/woocommerce.js';
 import { changedSince, readAgreed, requireSame, stamp } from '../billing/agreed-change.js';
 import type { Money, PlanReview } from '../billing/plan-review.js';
@@ -137,14 +138,15 @@ export class IntelligenceService {
 
   // ---------- Public and members ----------
 
-  private catalogView(settings: IntelligenceSettings) {
-    const closed = this.checkoutClosed(settings);
+  /** Data & Intelligence plans are sold where Matlao's plans are (M-235). */
+  private catalogView(settings: IntelligenceSettings, elsewhere: NotSold | null) {
+    const closed = elsewhere?.reason ?? this.checkoutClosed(settings);
     return {
       currency: settings.currency,
       testPrices: settings.testPrices,
       terms: INTEL_TERMS,
       plans: INTEL_PLANS.map((plan) => ({ plan, ...settings.plans[plan] })),
-      checkout: { available: closed === null, reason: closed, simulated: billingMode(this.env) === 'simulate', testPayments: billingMode(this.env) === 'test' },
+      checkout: { available: closed === null, reason: closed, soldHere: elsewhere === null, simulated: billingMode(this.env) === 'simulate', testPayments: billingMode(this.env) === 'test' },
       rules: {
         minimumGroup: 50,
         statement: 'Insights are aggregated. No figure covers fewer than 50 people, and no names, handles, contacts or individual activity are sold.',
@@ -153,9 +155,9 @@ export class IntelligenceService {
   }
 
   /** The plans page for anyone, signed in or not. */
-  async catalog() {
+  async catalog(country: string | null = null) {
     const { settings } = await loadIntelligenceSettings(this.db);
-    return this.catalogView(settings);
+    return this.catalogView(settings, await notSold(this.db, { seenIn: country }, 'plans'));
   }
 
   /** The plans page for a signed-in account: catalogue, current plan and invoices in one read (M-111). */
@@ -173,7 +175,7 @@ export class IntelligenceService {
     const last = invoices.rows.find((invoice) => invoice.status === 'paid');
     const lastBillTo = last ? json<BillTo>(last.bill_to) : null;
     return {
-      ...this.catalogView(settings),
+      ...this.catalogView(settings, await notSold(this.db, account, 'plans')),
       subscription: row ? this.subscriptionView(row, settings) : null,
       canBuy: owner && !managed,
       buyReason: managed ? 'Curated accounts cannot buy plans.' : owner ? null : 'Only the account owner can buy for this account.',
@@ -247,6 +249,7 @@ export class IntelligenceService {
         if (earlier.status !== 'awaiting_payment' && earlier.status !== 'paid') throw changedSince();
         return { earlier };
       }
+      await requireSold(client, account, 'plans');
       await enforceWriteLimit(client, account, 'checkout');
       const sub = (await client.query<SubscriptionRow>('SELECT * FROM intel_subscriptions WHERE account_id=$1 FOR UPDATE', [account.accountId])).rows[0] ?? null;
       const quote = intelQuote(settings, sub, plan, months, now);

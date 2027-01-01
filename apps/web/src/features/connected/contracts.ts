@@ -1,5 +1,7 @@
 export type Plan = "Free" | "Basic" | "Plus" | "Pro" | "Max" | "Ultra";
 export type Account = { id: string; displayName: string; kind: string; plan: Plan; /** A Matlao-curated account a staff member has switched into (M-020). */ managed?: boolean;
+  /** Where the member lives, when Matlao knows it (M-129). */
+  country?: string;
   /** Organisation context only (M-027): local role mapped from AccessLobby, and the owner's stated type. */
   role?: "owner" | "editor" | "viewer"; organizationType?: { type: string | null; label: string | null; businessCategory: string | null; verification: "self_described"; source: string } | null };
 export type Session = {
@@ -28,6 +30,8 @@ export type Session = {
     staffDuties?: string[];
     /** The server lets people act for their AccessLobby organisations (M-027). */
     organizations?: boolean;
+    /** What is sold to this person where they are (M-235). */
+    sales?: ("plans" | "promotions" | "ads")[];
   };
 };
 export type Collection = { id: string; name: string; visibility?: "public" | "private" | "person" | "link" };

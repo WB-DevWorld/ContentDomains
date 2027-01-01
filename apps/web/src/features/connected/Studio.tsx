@@ -662,11 +662,20 @@ function StudioContent() {
   </div>;
 }
 
-const launchCountries = ["GH", "NG", "US"];
+const launchCountries = ["GH", "NG", "KE", "ZA", "US"];
+/** Names people there know, shown as examples in the empty field. */
+const placeExamples: Record<string, { area: string; city: string }> = {
+  GH: { area: "For example Osu, East Legon or Adum", city: "For example Accra or Kumasi" },
+  NG: { area: "For example Yaba, Lekki or Wuse", city: "For example Lagos or Abuja" },
+  KE: { area: "For example Westlands, Kilimani or Nyali", city: "For example Nairobi or Mombasa" },
+  ZA: { area: "For example Sandton, Khayelitsha or Umlazi", city: "For example Johannesburg or Durban" },
+};
 /** Where the pin map opens when the device position is unknown. */
 const countryViews: Record<string, { center: MapPoint; zoom: number }> = {
   GH: { center: { latitude: 5.6037, longitude: -0.187 }, zoom: 11 },
   NG: { center: { latitude: 6.5244, longitude: 3.3792 }, zoom: 11 },
+  KE: { center: { latitude: -1.2833, longitude: 36.8167 }, zoom: 11 },
+  ZA: { center: { latitude: -26.2023, longitude: 28.0436 }, zoom: 10 },
   US: { center: { latitude: 39.8, longitude: -98.6 }, zoom: 3 },
 };
 
@@ -694,7 +703,9 @@ function distanceText(meters?: number) {
  */
 export function PlacePicker({ value, onChange, allowProvisional = false }: { value: Place | null; onChange(value: Place | null): void; allowProvisional?: boolean }) {
   const { session, status } = useSession();
-  const [country, setCountry] = useState("GH");
+  // Until a country is chosen here, the one the member lives in.
+  const [chosen, setCountry] = useState<string | null>(null);
+  const country = chosen ?? session?.account.country ?? "GH";
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
@@ -789,7 +800,7 @@ export function PlacePicker({ value, onChange, allowProvisional = false }: { val
         <button type="button" className="ct-text-button" onClick={() => { locating.current++; setCheck({ state: "idle" }); }}>Enter it myself</button>
       </div>}
     </div>}
-    <label className="ct-field">Town, neighbourhood or area<input type="search" value={query} placeholder="For example Osu, East Legon or Adum" autoComplete="off" onChange={event => { setQuery(event.target.value); setRequestedName(event.target.value); onChange(null); setNote(""); }} /></label>
+    <label className="ct-field">Town, neighbourhood or area<input type="search" value={query} placeholder={placeExamples[country]?.area ?? ""} autoComplete="off" onChange={event => { setQuery(event.target.value); setRequestedName(event.target.value); onChange(null); setNote(""); }} /></label>
     {value ? <div className="ct-selected-place"><strong>{value.name}</strong><span>{[value.parentName, regionNames.of(value.countryCode)].filter(Boolean).join(" · ")}</span>{value.provisional && <span className="ct-place-pending">New place · waiting for our team to confirm. Your post can go out now.</span>}<button type="button" className="ct-text-button" onClick={() => { onChange(null); setNote(""); }}>Change</button></div> : search.length >= 2 && results}
     {note && <p className="ct-info" role="status">{note}</p>}
     {!value && (adding || nothing
@@ -797,7 +808,7 @@ export function PlacePicker({ value, onChange, allowProvisional = false }: { val
         <h3 className="ct-small-heading">Can’t find your place?</h3>
         <p className="ct-field-note">{allowProvisional ? "Add the town, neighbourhood or area. You can post with it straight away while our team confirms it." : "Ask us to add the town, neighbourhood or area. You can choose it once it is approved."} A country, region or large city on its own is not specific enough.</p>
         <label className="ct-field">Place name<input value={requestedName} maxLength={100} onChange={event => { setRequestedName(event.target.value); setMatches([]); }} /></label>
-        <label className="ct-field">Nearby city, district or region<input value={parentName} maxLength={100} placeholder={country === "GH" ? "For example Accra or Kumasi" : ""} onChange={event => { setParentName(event.target.value); setMatches([]); }} /></label>
+        <label className="ct-field">Nearby city, district or region<input value={parentName} maxLength={100} placeholder={placeExamples[country]?.city ?? ""} onChange={event => { setParentName(event.target.value); setMatches([]); }} /></label>
         <div className="ct-place-pin">
           {pinOpen
             ? <>

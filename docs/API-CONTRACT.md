@@ -8,6 +8,12 @@ Never trust browser-local profile, tier, staff, storage or payment values.
 
 GET /auth/login?returnTo=/ and /auth/signup?returnTo=/ redirect through the
 activated AccessLobby client. GET /auth/callback completes the browser-bound flow.
+Both take adult=1, the answer "I am 18 or older" from /join/ (M-238). It counts only when the
+visit comes from Matlao itself (Sec-Fetch-Site same-origin, or a browser that doesn't send it).
+Without it /auth/signup redirects (303) to /join/?open=1 and starts nothing, and a callback that would
+make a new profile, also after a completed account deletion, makes none and redirects to /join/?age=1;
+an unused invite code comes along as code= and next= holds the page. Members are never asked.
+The time is kept in identities.age_confirmed_at and is in the member's own copy of their data.
 GET /auth/login?reauth=1&returnTo=/ is a password check (M-045): AccessLobby is asked
 with prompt=login and max_age=0, and the callback refuses a password entry (auth_time)
 older than five minutes. A staff sign-in whose last password entry is older than
@@ -49,7 +55,8 @@ GET /auth/me returns 401 for anonymous requests, or:
 
 Publishing means permission to submit; publication still requires valid media
 and an article, written automatically or in staff review. platformSettings is
-true for the admin staff role only (M-019). Media reflects configuration presence, not a completed live B2 test.
+true for the admin staff role only (M-019). `account.country` (two letters, M-236) is where the
+member lives; an organisation without one gets that of the person acting for it. Absent while Matlao doesn't know it. Media reflects configuration presence, not a completed live B2 test.
 Capabilities do not replace authorization on each endpoint.
 expiresAt is the current effective token/receipt/local deadline in UTC. It is not
 a sliding-session promise. Older session responses without it remain readable;
@@ -454,8 +461,10 @@ no payment links)}. M-193 adds draft, membership {subscription, invoices, extraS
 promotionPayments, storeCharges, bag, conversations, servicesOnPosts, sharedWith (names the member chose),
 placesSuggested, notificationSettings, devicesNotified, featured and inviteLinkKey. M-178 adds the member's own `whatsappNumber` and each shop order's `contactWhatsapp`. M-216 adds `contacts` (empty for someone who only looks at an organisation).
 GET /me/whatsapp and PUT /me/whatsapp {number|null} (M-178) read and save the signed-in account's private
-WhatsApp number; a number written the Ghana way (024…) is kept as 233…. A number
-without + or 00 must be Ghanaian (400 otherwise). A viewer of an organisation gets 403, and a download
+WhatsApp number. Without + or 00 it is read as a number of the account's country, for Ghana, Nigeria,
+Kenya and South Africa (024…, 080…, 07…, 082…), and kept with its calling code; an organisation without a country uses that of the
+person acting for it, an unknown one counts as Ghana, and anybody elsewhere types the code (400 otherwise, M-236). Saved contacts follow
+the same rule. Shop delivery phones stay Ghanaian. A viewer of an organisation gets 403, and a download
 without the number; the contact details of one shop order are seen by everyone in the organisation, as its phone is. No other answer about a
 post, a profile or a member carries it.
 GET /me/deletion returns {deletion:{requestedAt,dueAt,givesUpCredit}|null, canGiveUpCredit, …}. POST /me/deletion with
@@ -850,6 +859,10 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   carry smallUrl, smallWidth and smallHeight when the small rendition exists.
   GET /media/:id/content?size=small serves it under the same authorization as
   the normal rendition, falling back to the normal one. Album covers use it.
+- Shown clips (M-237). A ready clip is one MP4 (H.264, 8-bit colours, sound in
+  AAC) at most 720 pixels on its short side and 1600 on its long side, never
+  enlarged, at no more than about 2 Mbit/s. width and height stay the original's.
+  Clips prepared before M-237 keep the file they have.
 - Video posters. Each ready clip also gets a still of its frame at 0.1 s (the
   first frame for shorter clips), a WebP at most 720 pixels wide, kept in the
   same small slot as a photo's small rendition. Post media of kind video carry
@@ -1328,7 +1341,7 @@ moments, menu, phoneCode, hideDays }`, defaults all `true` and 7.
 - `POST /api/push/subscriptions` (signed in) with the browser's `PushSubscription` JSON `{ endpoint, keys: { p256dh, auth } }`. The endpoint must be https on a known push service. A device already saved moves to the current member. At most 10 devices per member; the oldest goes.
 - `DELETE /api/push/subscriptions` (signed in) with `{ endpoint }`.
 - `GET /api/notification-settings` and `PUT /api/notification-settings` (signed in) → `{ comments, likes, follows, enquiries, updates }`, each true or false; unknown keys are refused (M-063). A switched-off group is left out of `GET /api/notifications` and push. Kinds `comment`, `reply`, `like`, `follow`, `enquiry`, `enquiry_reply`, `post_published`, `article_ready` and `featured` are switchable; every other kind always shows.
-- `GET /api/admin/notifications` (staff) → `{ rules, devices, sentLast7Days }`; `PUT /api/admin/notifications` (admin, recent password) with `{ on, quietStart, quietEnd, digestHour, dailyLimit, maxAgeHours }`, all required (M-086). `GET /api/notification-settings` also returns the rules in force (without `maxAgeHours`). Settings gain `shares` (kind `share`). `GET /api/notification-settings` also returns `deviceKeys`, the SHA-256 of each address notifications go to, so a browser can tell whether it is still on (M-146).
+- `GET /api/admin/notifications` (staff) → `{ rules, devices, sentLast7Days }`; `PUT /api/admin/notifications` (admin, recent password) with `{ on, quietStart, quietEnd, digestHour, dailyLimit, maxAgeHours }`, all required (M-086). The hours are each member's own: the time zone they chose, else their country's only one, else Accra (M-236). `GET /api/notification-settings` also returns the rules in force (without `maxAgeHours`). Settings gain `shares` (kind `share`). `GET /api/notification-settings` also returns `deviceKeys`, the SHA-256 of each address notifications go to, so a browser can tell whether it is still on (M-146).
 - Push payload, read by `/app-sw.js`: `{ title, body, url, tag, unread }`. `url` is a Matlao path; anything else opens `/activity/`.
 
 ## Per-account write limits (M-065)
@@ -1399,13 +1412,15 @@ or a link key and answer only what a signed-out guest may already see.
 
 Only while `MATLAO_SIGNUP_MODE=invite`. Existing members sign in as before.
 
-- `GET /api/auth/signup?invite=CODE` and `GET /api/auth/login?invite=CODE` carry a code into the sign-in. A new person whose code is missing, unknown, used or withdrawn is sent to `/join/?needed=1` (from a closed country, `/join/?closed=1`), with `next=<returnTo>` unless that is the feed, so a code entered there leads back to the page (M-153); no identity or account is created. The code is spent in the same transaction that creates the account.
+- `GET /api/auth/signup?invite=CODE` and `GET /api/auth/login?invite=CODE` carry a code into the sign-in. A new person whose code is missing, unknown, used or withdrawn is sent to `/join/?needed=1` (from a closed country, `/join/?closed=1`), with `next=<returnTo>` unless that is the feed, so a code entered there leads back to the page (M-153); no identity or account is created. The code is spent in the same transaction that creates the account, which also needs the age answer (M-238).
 - `GET /api/signup-mode` (public) → `{ inviteOnly, closed }`, for the visitor's own country when the trusted network gives one (M-129).
 - M-129 addendum: `GET /api/plans` and `GET /api/billing/me` add `shownCurrency`, `rate` (cedis for one unit) and `shownPrices` (per plan and interval); `plans[].prices` stay the GHS charged. `POST /api/billing/quote` adds `shownAmount`, `shownCurrency`. Invoices add `shownAmount`, `shownCurrency` (null for GHS). Admin `PUT /api/admin/billing/plans` takes optional `localPrices: { CUR: { Basic…Ultra: { monthly, quarterly, annual } } }`; `PUT /api/admin/countries` takes `rates: { CUR: cedis }`.
 - `GET /api/countries` (public, cached an hour) → `{ countries: [{ code, name }], currencies }` (M-129).
 - `GET /api/account/locale` (member) → `{ country, countryName, countrySource, currency, shownCurrency, timeZone, currencies }`; `PUT /api/account/locale` `{ country: ISO alpha-2|null, currency: one of currencies|null (null follows the country), timeZone: IANA|null }` (account owner, audited `account.locale`) (M-129). `shownCurrency` is what plan prices are really shown in: GHS when the chosen currency has no prices or rate (M-196).
 - `GET /api/admin/countries` (admin) → `{ settings: { currencies, defaultCurrency, unknownAccess, rules: { CC: { access: 'default'|'open'|'invite'|'closed', currency } } }, globalInviteOnly, countries, members, membersWithoutCountry, updatedAt }`; `PUT /api/admin/countries` takes `settings` (admin, recent password check, audited `admin.country_settings`) (M-129).
 - M-214: `GET /api/admin/countries` adds `staleRates` (codes whose rate is too old to use), `rateCheck` (the last read: `checkedAt`, `sourceUpdatedAt`, `proposed`, `applied`, `held: [{ code, from, to }]`, `automatic`, `error?`) and `rateSource`; `settings` adds `rateSetAt` (server-kept), `rateUpdates: 'manual'|'daily'`, `rateMarginPercent`, `rateHoldPercent`, `rateMaxAgeDays`. `POST /api/admin/countries/rates/check` (admin) reads the day's rates now and returns the read; it applies them only when updates are daily. `GET /api/plans` and `GET /api/billing/me` add `rateSource` (null unless rates are read daily).
+- M-235: `GET /api/admin/countries` adds `sales: { settings: { open: { plans: [CC], promotions: [CC], ads: [CC] }, unknown: { plans, promotions, ads } }, updatedAt }` and `seenIn: { code, name } | null`. `PUT /api/admin/countries/sales` `{ open, unknown, updatedAt }` (admin, recent password check, audited `admin.sales_countries`) saves it; 409 when somebody saved since `updatedAt` was read.
+- M-235: every `checkout` object of plans, promotions, sponsored pages and Data & Intelligence adds `soldHere`, false where that is not sold to this person; `reason` then says so, and no way of paying works. A payment is refused with 403 and the same words. `GET /api/wallet` answers `payPlans`, `payPromotions` and `topUp.available` false to match. `GET /api/auth/me` adds `capabilities.sales`, the list of what is sold to this person.
 - `GET /api/invites` (member) → `{ inviteOnly, codes: [{ code, status: "available" | "used" | "revoked", sent, sentTo }], perMonth, nextInvitesAt, referralKey, brought }`. Codes are made up to `MATLAO_INVITES_PER_MEMBER` for the current UTC month when the member looks (M-090: per month, was for life); unused codes from earlier months stay valid; open mode returns no codes. `referralKey` is the member's `?ref=` key (null for curated accounts), `brought` the number of people who joined from them.
 - `GET /api/invites/from/:token` (public) → `{ inviterName }` for an unused member invite code or a member key, otherwise null (M-090).
 - `GET /api/admin/invite-settings` (admin) → `{ inviteOnly, perMonth, fromAdmin: { inviteOnly, perMonth }, updatedAt, waitlist: { autoInvite, minHours, maxHours }, mailReady, mailCheckedAt }`; `PUT /api/admin/invite-settings` `{ inviteOnly: boolean, perMonth: 0–50, period?: 'day'|'week'|'month'|'year', waitlist?: { autoInvite: boolean, minHours: 0–8760, maxHours: 0–8760, minUnit?, maxUnit? } }` (M-106: `perMonth` counts per `period`; units are hour/day/week/month/year and only shape the display) (admin, recent password check, audited). Overrides `MATLAO_SIGNUP_MODE` / `MATLAO_INVITES_PER_MEMBER` (M-090).

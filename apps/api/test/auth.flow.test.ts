@@ -158,8 +158,8 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
   });
   const service = new AuthService(database as any);
   const anonymous = { headers: {}, socket: { remoteAddress: '127.0.0.1' } };
-  const begin = async (signup = false, reauth: boolean | 'deletion' = false) => {
-    const response = await service.start(anonymous, '/feed?view=following', signup, reauth);
+  const begin = async (signup = false, reauth: boolean | 'deletion' = false, adult = true) => {
+    const response = await service.start(anonymous, '/feed?view=following', signup, reauth, false, undefined, adult);
     const url = new URL(response.url);
     const code = randomBytes(12).toString('hex');
     codes.set(code, { nonce: url.searchParams.get('nonce')!, challenge: url.searchParams.get('code_challenge')! });
@@ -845,6 +845,30 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.deepEqual(trail.metadata, { from: 'every_time', to: 'day' });
     await db.query('DELETE FROM auth_login_limits');
   });
+  await t.test('M-238: a profile is made only for somebody who said they are 18 or older, and the time is kept', async () => {
+    subject = 'person-adult';
+    personId = '0c9d8e7f-6a5b-4c3d-8e2f-1a0b9c8d7e6f';
+    mode = 'normal';
+    const rows = async () => (await db.query<{ age_confirmed_at: string | null }>("SELECT age_confirmed_at FROM identities WHERE subject='person-adult'")).rows;
+    for (const signup of [false, true]) {
+      const flow = await begin(signup, false, false);
+      await assert.rejects(() => service.callback(flow.req, flow.query), (e: any) => e.constructor.name === 'AgeNeeded' && e.returnTo === '/feed?view=following' && e.invite === null);
+      assert.deepEqual(await rows(), [], 'nothing was created');
+    }
+    await login();
+    const kept = new Date((await rows())[0]!.age_confirmed_at!).getTime();
+    assert.ok(Math.abs(Date.now() - kept) < 60000);
+    // A member is never asked, and no later sign-in moves the time. Also not somebody from before the question.
+    const again = await begin(false, false, false);
+    await service.callback(again.req, again.query);
+    assert.equal(new Date((await rows())[0]!.age_confirmed_at!).getTime(), kept);
+    await db.query("UPDATE identities SET age_confirmed_at=NULL WHERE subject='person-adult'");
+    const older = await begin(false, false, false);
+    await service.callback(older.req, older.query);
+    await login();
+    assert.equal((await rows())[0]!.age_confirmed_at, null, 'a member from before is not marked as asked');
+    await db.query('DELETE FROM auth_login_limits');
+  });
   await t.test('M-064: after a completed account deletion, the next sign-in starts a fresh Matlao profile', async () => {
     subject = 'person-d';
     personId = 'd2e6b1c4-7a58-4f0e-9c3b-6a1f2e8d4b90';
@@ -856,7 +880,13 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     await db.query("INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at) VALUES(gen_random_uuid(),$1,$2,now(),now()+interval '30 days')", [before, identity]);
     assert.equal((await service.me((await login()).req)).account.id, before);
     await db.query("UPDATE account_deletions SET requested_at=now()-interval '31 days',due_at=now()-interval '1 day',completed_at=now() WHERE account_id=$1", [before]);
+    // M-238: a new profile is joining again, so the age question comes again; nothing changes before the answer.
+    const unasked = await begin(false, false, false);
+    await assert.rejects(() => service.callback(unasked.req, unasked.query), (e: Error) => e.constructor.name === 'AgeNeeded');
+    assert.equal((await db.query<{ account_id: string }>('SELECT account_id FROM identities WHERE id=$1', [identity])).rows[0]!.account_id, before);
+    await db.query("UPDATE identities SET age_confirmed_at='2026-01-01' WHERE id=$1", [identity]);
     const fresh = await login();
+    assert.ok(Date.now() - new Date((await db.query<{ age_confirmed_at: string }>('SELECT age_confirmed_at FROM identities WHERE id=$1', [identity])).rows[0]!.age_confirmed_at).getTime() < 60000, 'the new answer is kept');
     const me = await service.me(fresh.req);
     assert.notEqual(me.account.id, before);
     assert.equal(me.account.plan, 'Free');
@@ -876,8 +906,8 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     delete process.env.MATLAO_SIGNUP_MODE;
     delete process.env.MATLAO_INVITES_PER_MEMBER;
     const invites = new InvitesService(database as any);
-    const join = async (invite?: string, source?: string, auth = gated, country?: string) => {
-      const response = await auth.start(anonymous, '/', true, false, false, invite);
+    const join = async (invite?: string, source?: string, auth = gated, country?: string, adult = true) => {
+      const response = await auth.start(anonymous, '/', true, false, false, invite, adult);
       const url = new URL(response.url);
       const code = randomBytes(12).toString('hex');
       codes.set(code, { nonce: url.searchParams.get('nonce')!, challenge: url.searchParams.get('code_challenge')! });
@@ -903,6 +933,11 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.equal((await db.query<{ count: number }>('SELECT count(*)::int AS count FROM identities')).rows[0]!.count, before);
     // With a real code they join, and the code is spent.
     const code = mine.codes[0]!.code;
+    // M-238: without the age confirmation nothing is created and the code stays theirs.
+    await assert.rejects(join(code, undefined, gated, undefined, false), (e: any) => e.constructor.name === 'AgeNeeded' && e.invite === code && e.returnTo === '/');
+    await assert.rejects(join(undefined, undefined, gated, undefined, false), (e: Error) => e.constructor.name === 'InviteNeeded', 'who cannot join yet is not asked their age');
+    assert.equal((await db.query<{ count: number }>('SELECT count(*)::int AS count FROM identities')).rows[0]!.count, before);
+    assert.equal((await db.query<{ used_at: unknown }>('SELECT used_at FROM invite_codes WHERE code=$1', [code])).rows[0]!.used_at, null);
     const joined = await join(code.toLowerCase().slice(0, 5) + '-' + code.slice(5).toLowerCase(), 'us=whatsapp&uc=pilot&lp=%2Fpost%2F');
     assert.ok(joined.cookies.some(x => x.startsWith('matlao_session=')));
     // M-090: the spent invite is recorded as the new member's source, credited to the inviter, and the source cookie is cleared.

@@ -1,25 +1,28 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { SqlClient } from '../database.js';
+import { phoneDigits, phoneHint } from './phone-numbers.js';
 
 // M-178: a member's WhatsApp number. Private: only the member reads it here. The shop gets one with
 // an order, and a client who paid a seller's booking fee gets that seller's through the booking.
 
-/** A WhatsApp number as digits with its country code. Without + or 00 only a Ghana number is taken:
- * 024 123 4567, the same without its 0, or 233…. Any other could be read as the wrong country. */
-export function parseWhatsapp(value: unknown, whose = 'your'): string | null {
+/** A WhatsApp number as digits with its country code. Without + or 00 it is read as a number of
+ * `country` (phone-numbers.ts), which is Ghana unless the caller says where the person lives. */
+export function parseWhatsapp(value: unknown, whose = 'your', country: string | null = 'GH'): string | null {
   if (value === null || value === undefined || value === '') return null;
-  const problem = new BadRequestException(`Enter ${whose} WhatsApp number like 024 123 4567, or with its country code like +44 7700 900123.`);
+  const problem = new BadRequestException(`Enter ${whose} WhatsApp number ${phoneHint(country)}.`);
   if (typeof value !== 'string' || value.length > 40) throw problem;
-  const text = value.trim().replace(/[\s().-]/g, '');
-  if (!text) return null;
-  if (!/^\+?\d+$/.test(text)) throw problem;
-  const digits = text.startsWith('+') ? text.slice(1) : text.startsWith('00') ? text.slice(2) : text.startsWith('0') ? '233' + text.slice(1)
-    : /^[235]\d{8}$/.test(text) ? '233' + text : text.startsWith('233') ? text : '';
-  if (!/^[1-9]\d{7,14}$/.test(digits) || (digits.startsWith('233') && !/^233[1-9]\d{8}$/.test(digits))) throw problem;
+  if (!value.replace(/[\s().-]/g, '')) return null;
+  const digits = phoneDigits(value, country);
+  if (!digits) throw problem;
   return digits;
 }
 
 type Db = Pick<SqlClient, 'query'>;
+
+/** Where the account says it is (M-129). An organisation starts without a country, so then it is where the person acting for it lives; null when neither is known. */
+export async function accountCountry(db: Db, actor: { identityId: string; accountId: string }): Promise<string | null> {
+  return (await db.query<{ country: string | null }>('SELECT coalesce(a.country,(SELECT h.country FROM identities i JOIN accounts h ON h.id=i.account_id WHERE i.id=$2)) AS country FROM accounts a WHERE a.id=$1', [actor.accountId, actor.identityId])).rows[0]?.country ?? null;
+}
 
 /** Someone who may only look at an organisation's account does not get its number, here or in the download. */
 export async function onlyLooks(db: Db, account: { identityId: string; accountId: string }): Promise<boolean> {
@@ -35,9 +38,9 @@ export async function readWhatsapp(db: Db, account: { identityId: string; accoun
 }
 
 /** PUT /api/me/whatsapp {number}: null or an empty text removes it. */
-export async function saveWhatsapp(db: Db, accountId: string, value: unknown): Promise<{ number: string | null }> {
-  const number = parseWhatsapp(value && typeof value === 'object' ? (value as Record<string, unknown>).number : undefined);
-  const saved = await db.query('UPDATE accounts SET whatsapp_number=$2 WHERE id=$1 AND managed IS NOT TRUE RETURNING id', [accountId, number]);
+export async function saveWhatsapp(db: Db, actor: { identityId: string; accountId: string }, value: unknown): Promise<{ number: string | null }> {
+  const number = parseWhatsapp(value && typeof value === 'object' ? (value as Record<string, unknown>).number : undefined, 'your', await accountCountry(db, actor));
+  const saved = await db.query('UPDATE accounts SET whatsapp_number=$2 WHERE id=$1 AND managed IS NOT TRUE RETURNING id', [actor.accountId, number]);
   if (!saved.rows.length) throw new ForbiddenException('Matlao-managed accounts have no WhatsApp number.');
   return { number };
 }

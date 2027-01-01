@@ -1,4 +1,4 @@
-import { addPhoto, addVoiceNote, expect, expectPhoto, settled, test, unique } from './fixtures.ts';
+import { addPhoto, addVoiceNote, expect, expectPhoto, sayAdult, settled, test, unique } from './fixtures.ts';
 
 // Find: someone with no account looks for a braider in their area and reaches the maker.
 test('a guest finds a maker by style and place, and opens their work', async ({ page, maker }) => {
@@ -262,8 +262,11 @@ test('a visitor signs in from Following and comes back to it', async ({ page }) 
   await expect(main.getByRole('heading', { name: 'Follow people to see their new work here' })).toBeVisible();
   await expect(main.getByRole('button', { name: 'Browse all posts' })).toBeVisible();
   await main.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByLabel('Who is signing in?').fill(unique('Yaa Visitor'));
-  await page.getByRole('button', { name: 'Continue' }).click();
+  const visitor = unique('Yaa Visitor');
+  const answer = async () => { await page.getByLabel('Who is signing in?').fill(visitor); await page.getByRole('button', { name: 'Continue' }).click(); };
+  await answer();
+  await sayAdult(page);
+  await answer();
   await expect(page.getByRole('button', { name: 'Following', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page).toHaveURL(/feed=following/);
   await main.getByRole('button', { name: 'Browse all posts' }).click();

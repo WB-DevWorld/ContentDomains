@@ -255,7 +255,7 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
     try { const issue = await signOut(scope, session.csrfToken); if (issue) { setSignOutIssue(issue); refresh(); } }
     catch (error) { setSignOutIssue(errorText(error)); setSigningOut(false); }
   }
-  const viewer = session ? { plan: session.account.plan, managed: session.account.managed === true } : null;
+  const viewer = session ? { plan: session.account.plan, managed: session.account.managed === true, sales: session.capabilities.sales } : null;
   const kind = session?.account.kind.toLowerCase() === "organization" ? "Organization" : "Personal";
   const account = recovering
     ? <button type="button" className="mn-continue" onClick={() => reauthenticate()} aria-label="Continue session"><span className="mn-avatar"><Icon name="user" size={21} /></span><span className="mn-actor-label">Continue session</span></button>

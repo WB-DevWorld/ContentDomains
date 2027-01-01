@@ -20,10 +20,20 @@ export async function signIn(page: Page, person: string, returnTo = '/') {
   const address = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
   await page.route(login, route => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': address } }));
   await page.goto('/api/auth/login?returnTo=' + encodeURIComponent(returnTo));
+  const answer = async () => {
+    await page.getByLabel('Who is signing in?').fill(person);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.waitForURL(url => url.origin === ORIGIN && !url.pathname.startsWith('/api/'));
+  };
+  await answer();
+  if (new URL(page.url()).searchParams.has('age')) { await sayAdult(page); await answer(); }
   await page.unroute(login);
-  await page.getByLabel('Who is signing in?').fill(person);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.waitForURL(url => url.origin === ORIGIN && !url.pathname.startsWith('/api/'));
+}
+
+/** Somebody new to Matlao says once that they are 18 or older, and goes on to the sign-in (M-238). */
+export async function sayAdult(page: Page) {
+  await page.getByRole('checkbox', { name: 'I am 18 or older' }).check();
+  await page.getByRole('button', { name: 'Finish joining' }).click();
 }
 
 /** The question before a deletion (M-219): the person confirms at AccessLobby in the other window, then presses once more. */

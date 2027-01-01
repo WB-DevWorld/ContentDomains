@@ -8,7 +8,7 @@ import { CollectionPostGrid } from "./ProfilePortfolio";
 import { CollectionPrivacy, CollectionRemoval } from "./CollectionPrivacy";
 import { VISIBILITY_LABEL } from "./visibility";
 import { MorePosts, usePages, usePostPages } from "./post-pages";
-import { PUBLIC_COLLECTIONS_PATH } from "./page-paths";
+import { collectionPagePath, PUBLIC_COLLECTIONS_PATH } from "./page-paths";
 import { useSession } from "./session";
 import { socialEventDetail, viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
@@ -48,7 +48,7 @@ export function ConnectedPublicCollection() {
   const search = useSearchParams();
   const id = search.get("id");
   const key = search.get("key");
-  const result = usePostPages<PublicCollection>(id ? "/api/collections/" + encodeURIComponent(id) + (key ? "?key=" + encodeURIComponent(key) : "") : null, viewerScope(session));
+  const result = usePostPages<PublicCollection>(id ? collectionPagePath(id, key) : null, viewerScope(session));
   useSocialRefresh(session, result.reload);
   const collection = result.data?.collection;
   const missing = Boolean(result.error && /not found/i.test(result.error));

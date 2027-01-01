@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createHmac, randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
+import { DEFAULT_SALES_COUNTRIES } from '../dist/billing/sales-countries.js';
 import { BillingService } from '../dist/billing/billing.service.js';
 import { DEFAULT_PLAN_SETTINGS, parseBillingSettings, parsePlanSettings } from '../dist/billing/plan-settings.js';
 import { changeOutcome, dueAt, effectivePlan } from '../dist/billing/terms.js';
@@ -390,6 +391,8 @@ test('M-129: a member abroad sees hand-set dollar prices and is charged their ce
   await sql.query("INSERT INTO accounts(id,kind,display_name,plan,country) VALUES($1,'personal',$2,'Free','GB')", [abroad.accountId, abroad.displayName]);
   await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name,email) VALUES($1,$2,$3,$4,$5,$6)', [abroad.identityId, 'https://users.example.test', abroad.identityId, abroad.accountId, abroad.displayName, 'abena@example.test']);
   await sql.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner')", [abroad.identityId, abroad.accountId]);
+  // Plans are sold in Ghana only until an admin opens another country (M-235).
+  await sql.query("INSERT INTO commercial_settings(key,value) VALUES('sales_countries',$1::jsonb)", [JSON.stringify({ ...DEFAULT_SALES_COUNTRIES, open: { ...DEFAULT_SALES_COUNTRIES.open, plans: ['GB', 'GH'] } })]);
   // No rate yet: GHS prices, exactly as before.
   const before: any = await sim.quote(abroad, { plan: 'Basic', interval: 'monthly' });
   assert.deepEqual([before.amount, before.currency, before.shownAmount, before.shownCurrency], [40, 'GHS', 40, 'GHS']);
@@ -412,7 +415,7 @@ test('M-129: a member abroad sees hand-set dollar prices and is charged their ce
   // The member may choose to see cedis instead.
   await sql.query("UPDATE accounts SET currency='GHS' WHERE id=$1", [abroad.accountId]);
   assert.equal(((await sim.mine(abroad)) as any).shownCurrency, 'GHS');
-  await sql.query("DELETE FROM commercial_settings WHERE key='countries'");
+  await sql.query("DELETE FROM commercial_settings WHERE key IN ('countries','sales_countries')");
 });
 
 test('M-129: prices in other currencies are checked like cedi prices', () => {

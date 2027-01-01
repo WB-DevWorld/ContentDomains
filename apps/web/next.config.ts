@@ -62,6 +62,8 @@ const config: NextConfig = {
     return {
       beforeFiles: [
         ...["/", "/explore/", "/shop/", "/shop/bag/", "/shop/product/", "/people/", "/collections/", "/looks/:name/", "/people/:name/"].map(source => ({ source, destination: "/first-view" + source, missing: [...visitor, firstView] })),
+        // One opened by a private link has no content in it to put in front.
+        { source: "/collection/", destination: "/first-view/collection/", missing: [...visitor, firstView, { type: "query" as const, key: "key" }] },
         // M-175: opening one of these pages without a sign-in gives the page with its content in it.
         // Members, and moves between pages inside the app (which carry the rsc header), keep the ready-made page.
         ...guestPages.flatMap(([path, page]) => (path === "/" ? [path] : [path, path.slice(0, -1)]).map(source => ({

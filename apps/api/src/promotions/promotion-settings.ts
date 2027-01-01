@@ -55,7 +55,7 @@ export const DEFAULT_PROMOTION_SETTINGS: PromotionSettings = {
   requireMeasuredAudience: true,
   minimumWeeklyViewers: 20,
   fallbackCountry: 'GH',
-  countries: { GH: 'Ghana', NG: 'Nigeria', US: 'United States' },
+  countries: { GH: 'Ghana', NG: 'Nigeria', KE: 'Kenya', ZA: 'South Africa', US: 'United States' },
 };
 
 function int(body: Record<string, unknown>, key: string, min: number, max: number): number {

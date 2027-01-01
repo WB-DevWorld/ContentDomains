@@ -32,13 +32,14 @@ class RailQuiet extends Component<{ children: ReactNode }, { failed: boolean }> 
 }
 
 /** Matlao's own offers, in order, to fill whatever paid cards leave free. */
-export function houseOffers(input: { invite: { left: number | null } | null; product: { id: string; title: string; image: string | null; price: string } | null; signedIn: boolean }, room: number): HouseOffer[] {
+export function houseOffers(input: { invite: { left: number | null } | null; product: { id: string; title: string; image: string | null; price: string } | null; signedIn: boolean; /** What is sold where this person is (M-235); everything when it is left out. */ sales?: readonly string[] }, room: number): HouseOffer[] {
   const offers: HouseOffer[] = [];
   if (input.invite) offers.push({ id: "invite", href: "/account/#invite", icon: "gift", title: "Invite a friend to Matlao",
     text: input.invite.left === null ? "Send your invite link and see here when friends join." : input.invite.left === 1 ? "You have 1 invite left." : `You have ${input.invite.left} invites left.`, cta: "Send an invite" });
   if (input.product) offers.push({ id: "shop-" + input.product.id, href: productPath(input.product.id), icon: "bag", title: input.product.title, text: "From the Matlao shop", cta: "View", image: input.product.image, price: input.product.price });
-  if (input.signedIn) offers.push({ id: "promote", href: "/promote/", icon: "activity", title: "Get your post seen", text: "Promote a public post and it can show here and in Explore, labelled Sponsored.", cta: "Promote a post" });
-  offers.push({ id: "plans", href: "/plans/", icon: "rankings", title: "Get more from Matlao", text: "Compare plans for more storage, products and a featured spot.", cta: "See plans" });
+  const sold = (sale: string) => input.sales?.includes(sale) ?? true;
+  if (input.signedIn && sold("promotions")) offers.push({ id: "promote", href: "/promote/", icon: "activity", title: "Get your post seen", text: "Promote a public post and it can show here and in Explore, labelled Sponsored.", cta: "Promote a post" });
+  if (sold("plans")) offers.push({ id: "plans", href: "/plans/", icon: "rankings", title: "Get more from Matlao", text: "Compare plans for more storage, products and a featured spot.", cta: "See plans" });
   return offers.slice(0, Math.max(0, room));
 }
 
@@ -112,6 +113,7 @@ function Rail() {
     invite: invite ? { left: invite.left } : null,
     product: pick ? { id: pick.id, title: pick.title, image: pick.image, price: productPrice(pick) } : null,
     signedIn: Boolean(session),
+    sales: session?.capabilities.sales,
   }, 2);
   if (!sponsored.length && !house.length) return null;
   return <section className="sf-ads" aria-label={sponsored.length ? "Sponsored" : "From Matlao"}>
