@@ -97,7 +97,8 @@ test('the purchasing list needs the key, names nobody, and holds typed words onl
   await assert.rejects(requests.answer(staff, { key: oil.key, status: 'sourcing' }), status(409), 'the same answer is not told twice');
   const text = JSON.stringify(await requests.partnerList(`Bearer ${TOKEN}`, env));
   assert.match(text, /rosemary/i);
-  assert.doesNotMatch(text, /Ama|Kofi|Esi|024|Osu/);
+  // Without the times: one that ends in .024Z is not a phone number.
+  assert.doesNotMatch(text.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, ''), /Ama|Kofi|Esi|024|Osu/);
 });
 
 test('people hear once when the whole number they want can be bought, and never from an old list', async () => {

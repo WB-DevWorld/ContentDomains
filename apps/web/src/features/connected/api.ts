@@ -1,3 +1,4 @@
+import { takeEarlyRead, whileWanted } from "./early-reads.ts";
 import { sessionRequestEpoch } from "./session-recovery.ts";
 import { noteShopShown } from "./shop-shown.ts";
 import { askWhoItIs, purposeOf } from "./identity-gate.ts";
@@ -62,11 +63,14 @@ async function send<T>(path: string, options: Options): Promise<T> {
   options.signal?.addEventListener("abort", abort, { once: true });
   const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, options.timeoutMs ?? 30000);
   try {
-    const response = await fetch(path, {
+    const ask = () => fetch(path, {
       method, headers, credentials: "same-origin", cache: "no-store", redirect: "error",
       signal: controller.signal, ...(options.keepalive ? { keepalive: true } : {}),
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
+    // M-229: the page may have asked for this when it opened. One that was lost on the way is asked for again.
+    const early = method === "GET" ? takeEarlyRead(path) : null;
+    const response = early ? await whileWanted(early, controller.signal).catch(error => { if (controller.signal.aborted) throw error; return ask(); }) : await ask();
     noteShopShown(response.headers);
     // Authentication can fail at an ingress boundary with HTML or an empty body.
     // Signal it before decoding, and carry the initiating session generation.

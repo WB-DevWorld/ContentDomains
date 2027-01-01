@@ -37,6 +37,13 @@ This repository belongs to Eco MVP of Peers Apps. Matlao is an inclusive, social
 - Record what was run and what remains unverified. Never mark a deployment or login accepted from an unreachable provider or skipped CI step.
 - Do not bypass existing AccessLobby deployment/restore gates.
 
+## Three truths (M-230)
+On 31 December 2026 the owner asked for records that stay true, so that the project never has to be rediscovered.
+- **Business**: what the owner asked for and approved. **Technical**: what exists. **History**: why. Keep them apart, and compare them.
+- Newer code never changes a request. [What was asked for](docs/knowledge/REQUIREMENTS.md) has a line for each; if the code differs, write **Different** there and ask the owner.
+- Before significant work read the lines your task touches. Name every new decision on that page, in the same pull request; the documents check refuses one that is missing.
+- Company, supplier and money details, other teams' systems as a whole, and open weaknesses are kept outside this public repository, in the private project files under `project-knowledge/`, starting at `00-START-HERE.md`. If you can't open them, say so and ask; never guess and never copy them here.
+
 ## Product experience and quality standard (M-136)
 On 21 December 2026 the owner made the [Matlao Product Experience and Quality Standard](docs/quality/README.md) permanent and part of Matlao's Chameleon adoption. It applies to everything that exists and everything added later, and it is never optional, temporary or complete.
 - Every part of Matlao must be exceptional, seamless, intuitive and trustworthy, not only good-looking. Removing a step is often the best improvement. New functionality must never come at the expense of the overall experience.

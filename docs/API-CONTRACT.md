@@ -22,7 +22,8 @@ Deletions wait for the person to confirm it is them, as often as they chose (M-2
 Without it they return 403 {error:"deletion_check_required"} and change nothing. The check is
 GET /auth/login?reauth=deletion&returnTo=/, a password check made only for this; no other sign-in counts, nor a password entered before the check was asked for.
 It allows one deletion, by that sign-in, within REAUTH_MAX_AGE_SECONDS; a deletion that is refused gives it back. It keeps the
-person in the organisation or curated account they act for. GET /auth/deletion-check returns
+person in the organisation or curated account they act for, as does every sign-in that returns to /auth-complete/, also when
+AccessLobby ended the old sign-in within the last hour (M-231). GET /auth/deletion-check returns
 {frequency:"every_time"|"day"|"week"|"month"|"never", checkedUntil|null}; PUT takes {frequency}. With day, week or
 month the last check also allows every deletion on every device for 24 hours, 7 days or 30 days. A choice that asks
 less often needs a check of its own (403 deletion_check_required); one that asks more often does not. POST /me/deletion, and
@@ -106,7 +107,7 @@ qualification, original absolute deadline, one-use credential claims and fallbac
 - GET /media?cursor= -> {items: MediaItem[], nextCursor}, own account only,
   newest first in pages of 200. nextCursor is null on the last page. usedElsewhere is
   true for a profile picture or a file on an active product or service (M-186). profilePicture is true for the account's
-  profile picture.
+  profile picture. shownPublicly is true for a file on a published public post, or an active product or service (M-231).
 - POST /media/uploads with {kind,fileName,contentType,byteLength,clientRequestId?}
   -> {id,uploadUrl,headers,expiresInSeconds}.
   New clients retain a stable UUID before sending. Repeating that account-scoped
@@ -583,6 +584,20 @@ A service offering has `homeVisits`, true when the seller goes to the client.
 A public `narration` without a transcript carries `transcriptPending: true` while its words are being made (M-221).
 Its `url` plays from the moment the post is live.
 
+Correcting a transcript (M-233), for the post's author only; anybody else gets 404 (401 signed out):
+
+- GET /posts/:id/transcript → {mark, transcript, original, versions}. `original` is what the AI heard, or null;
+  versions are the newest 20 of {id, writtenBy: ai|creator|matlao, transcript, createdAt (null for text from before 0182)}.
+- PATCH /posts/:id/transcript {mark, transcript} → {saved}. At most 16,000 characters, live posts only. 409 when the shown words
+  changed since `mark` was read. The article does not change.
+- POST /posts/:id/article/rewrite {version} → {queued, version}. Only when the AI's article is older than the newest correction;
+  409 otherwise, and while one is being written. Counts one monthly article for each correction.
+- GET /media/:id/transcript → {state: none|working|ready|no_speech|unavailable, transcript?}, for an own recording before it is posted.
+  POST on the same address starts it, once for each recording.
+
+On GET /posts/:id and /posts/:id/page the author also gets `words`: {writtenBy: creator|matlao|null, correctedAt?, articleBehind?,
+articleRewriting?, articleRewriteFailed?}. Nobody else ever gets it, nor what the AI heard.
+
 Every post carries `attached` when its author shows a product or service in it (M-220), their own (then also `ownOfferingKind`)
 or somebody else's service they recommend (`recommended: true`, and `paid: true` when they are paid or given something for it):
 {id, accountId, kind, name, owner:{id,displayName,organization?}, price, durationMinutes, homeVisits?, bookable?,
@@ -720,7 +735,7 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   article, and for posts that are not live, hidden or back in draft. Each
   article change is kept in article_versions.
 - GET /admin/managed-accounts (account_manager role) -> {items:[{id,displayName,
-  plan,createdAt,managedBy,posts,published}]}. POST /admin/managed-accounts with
+  plan,canSwitchIn,createdAt,managedBy,posts,published}]}. POST /admin/managed-accounts with
   {displayName,plan?,reason?} creates a curated account at once for an admin, or opens a
   request for an account manager ({pending:true,request}; 403 when the admin switch is off);
   the plan defaults to Basic (M-109, was Ultra under M-024). PUT /admin/managed-accounts/:id/plan
@@ -792,7 +807,8 @@ Staff capability is an operator-assigned identity grant, independent of plan.
 - POST /auth/switch-account with {accountId} (a curated account, account_manager
   role) or {accountId:"own"} switches this session's active account. No password
   is involved. Every switch is audited, and every write made while switched in
-  is logged with the staff identity, method and path. A session switched into a
+  is logged with the staff identity, method and path. A curated organisation is
+  refused with 403 and the session stays where it was; the list says canSwitchIn:false (M-231). A session switched into a
   curated account stops working once the identity loses the role. GET /auth/me
   then returns account.managed:true, capabilities.enquiries:false and, for
   account managers, capabilities.accountManagement:true.
@@ -1155,6 +1171,7 @@ A separate, prepaid range beside the member plans: `reports`, `pro`, `enterprise
 | --- | --- | --- |
 | `GET /api/shop` | Anyone | Market settings (countries, delivery, pickup, FLAIROC links, domains), products in stock (`id` is `woo-<n>` or, on simulated staging, `sample-<name>`), `source` (`woocommerce`, `sample`, `none`), `reason`, `incomplete` (a store did not answer, M-146), `payments.simulated`. M-075: optional `q`, `category`, `sort` (`featured`, `newest`, `price-asc`, `price-desc`; official products only, each currency sorted on its own with GHS first, M-146), `stock=any` (include sold out in `products`) and `source` (`matlao`, `flairoc`); adds `categories` and `query`. M-224: without `stock=any`, `soldOut` lists the sold-out products that fit the same request, at most 24, apart from `products`, so only the shelf shows them. No parameters gives the earlier answer with `soldOut` beside it. M-077: a variable product has `variable: true`, `price` as its lowest buyable price (shown "From"), `stock` summed over variations, `variationAttributes` `[{name, options}]` and `variations` `[{id: "woo-<parent>-<variation>", attributes: {name: option}, price, stock, image, sku}]`. |
 | `GET /api/shop/products/:id` | Anyone | M-075: one official product with `images`, `details` (plain text), `sku`, `attributes`, `categories`, `stock` (0 when sold out), up to six in-stock `related` products from the same category, and the pickup and delivery settings. M-077: a variation id opens its parent with `selected` set to that variation (`null` otherwise). 404 when not offered or the shop is closed; 503 when WooCommerce cannot be reached. |
+| `GET /api/shop/pictures/:id/:width.webp` | Anyone | M-229: a small copy (400 or 800 pixels wide) of a product photo, for a browser to keep for a week. The addresses come in `images[].sizes`; `:id` names a photo of a product in the shop, and nothing else can be fetched. 302 to the shop's own photo when no copy can be made, 404 for an unknown photo or width. |
 | `GET /api/shop/bag` | Signed in | Bag lines with current price and availability, total, and the last 30 orders. M-077: each line also has `options` ("Length: 20 in · Colour: 1B", empty for simple products) and `pageId`. |
 | `PUT /api/shop/bag/:productId` `{quantity}` | Signed in, CSRF | Sets a quantity (0 removes); checks stock and that the shop is open. M-077: a variation id (`woo-<parent>-<variation>`) is checked against that variation's own price and stock; a variable product's own id answers 400 "Choose the options for this product first." |
 | `POST /api/shop/bag/:productId` `{add}` | Signed in, CSRF | M-144: adds 1 to 99 to what the bag holds now, with the same checks as `PUT`, and answers with the bag. 409 when that would be more than the shop has, or more than 99; nothing is added then. Not safe to repeat after a lost answer: read the bag first. |

@@ -6,6 +6,7 @@ export const ARTICLE_INSTRUCTIONS = [
   'You write the article that accompanies a creator\'s post on Matlao, a social app for hair looks and the people behind them.',
   'Use only facts stated in the narration transcript, the caption, the media descriptions, the hashtags, the collection, the place, the domain and the private context. The transcript may be empty when the post has no narration. Never invent names, prices, products, durations, techniques, places or outcomes.',
   'The private context is background the creator shared only with Matlao. Use it to understand the post, but never quote it, never reveal it, and never state a fact that appears only there.',
+  'When corrected_transcript is present, transcript is only what a speech recogniser heard, with its mistakes, and corrected_transcript is the same recording as the creator corrected it. The corrected version is authoritative: wherever the two differ, follow it, including names, places, numbers, prices, products and terms, and never repeat the recogniser\'s version of something the creator changed. Do not join the two texts or say that there are two. Use transcript only to understand the corrected version, or for harmless detail about the look that the creator may have dropped by accident and that the corrected version does not contradict. Never take names of people, contact details, addresses, prices, health or other personal information, or opinions about others from transcript alone: the creator may have removed them on purpose.',
   'Write in plain text paragraphs in the creator\'s own perspective where the transcript uses it. No headings markup, no HTML, no lists of invented tips, no hashtags.',
   `The article must be at least ${MINIMUM_ARTICLE_WORDS} words of useful, grounded writing. Do not pad, repeat yourself or add general filler to reach the length.`,
   `If the material cannot honestly support ${MINIMUM_ARTICLE_WORDS} grounded words, set grounded to false, leave article empty and give a short reason. Otherwise set grounded to true and reason to an empty string.`,
@@ -28,6 +29,7 @@ export const ARTICLE_SCHEMA = {
 export function articleMaterial(source: ArticleSource): string {
   return `Post material as JSON:\n${JSON.stringify({
     transcript: source.transcript,
+    ...(source.correctedTranscript ? {corrected_transcript: source.correctedTranscript} : {}),
     caption: source.caption,
     collection: source.collectionName,
     place: source.placeName,

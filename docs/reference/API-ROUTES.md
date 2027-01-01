@@ -323,6 +323,8 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/media/:id/complete` | Decided in the service | [media.ts](../../apps/api/src/media.ts) |
 | GET | `/api/media/:id/content` | Decided in the service | [media.ts](../../apps/api/src/media.ts) |
 | POST | `/api/media/:id/resume` | Decided in the service | [media.ts](../../apps/api/src/media.ts) |
+| GET | `/api/media/:id/transcript` | Signed in | [transcripts.controller.ts](../../apps/api/src/content/transcripts.controller.ts) |
+| POST | `/api/media/:id/transcript` | Signed in, allowed to change | [transcripts.controller.ts](../../apps/api/src/content/transcripts.controller.ts) |
 | PATCH | `/api/media/:id/visibility` | Decided in the service | [media.ts](../../apps/api/src/media.ts) |
 | POST | `/api/media/uploads` | Decided in the service | [media.ts](../../apps/api/src/media.ts) |
 | GET | `/api/media/usage` | Decided in the service | [media.ts](../../apps/api/src/media.ts) |
@@ -356,6 +358,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | PATCH | `/api/posts/:id` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | PATCH | `/api/posts/:id/article` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/posts/:id/article/approve` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| POST | `/api/posts/:id/article/rewrite` | Signed in, allowed to change | [transcripts.controller.ts](../../apps/api/src/content/transcripts.controller.ts) |
 | DELETE | `/api/posts/:id/attachment` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/posts/:id/attachment` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | PATCH | `/api/posts/:id/attachment-policy` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
@@ -371,6 +374,8 @@ Every address the API answers. "Who" is the check made in the request handler it
 | DELETE | `/api/posts/:id/save` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/posts/:id/save` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | PATCH | `/api/posts/:id/style` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
+| GET | `/api/posts/:id/transcript` | Signed in | [transcripts.controller.ts](../../apps/api/src/content/transcripts.controller.ts) |
+| PATCH | `/api/posts/:id/transcript` | Signed in, allowed to change | [transcripts.controller.ts](../../apps/api/src/content/transcripts.controller.ts) |
 | PATCH | `/api/posts/:id/visibility` | Signed in, allowed to change | [content.controller.ts](../../apps/api/src/content/content.controller.ts) |
 | POST | `/api/promotion-events/click` | Anyone; knows a signed-in viewer | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
 | POST | `/api/promotion-events/impression` | Anyone; knows a signed-in viewer | [promotion.controller.ts](../../apps/api/src/promotions/promotion.controller.ts) |
@@ -418,6 +423,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/shop/orders/:id/momo/extend` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | POST | `/api/shop/orders/:id/momo/proof` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | POST | `/api/shop/orders/:id/steps` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
+| GET | `/api/shop/pictures/:id/:name` | No member check | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/shop/products/:id` | No member check | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | DELETE | `/api/shop/products/:id/review` | Decided in the service | [product-reviews.controller.ts](../../apps/api/src/shop/product-reviews.controller.ts) |
 | PUT | `/api/shop/products/:id/review` | Signed in, allowed to change | [product-reviews.controller.ts](../../apps/api/src/shop/product-reviews.controller.ts) |

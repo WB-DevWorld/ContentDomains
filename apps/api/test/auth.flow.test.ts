@@ -303,6 +303,11 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     await assert.rejects(() => service.switchAccount(mutation, { accountId: managedId }), status(403));
     await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [me.user.id]);
     assert.equal((await service.me(first.req)).capabilities.accountManagement, true);
+    // M-231: a sample organisation cannot be acted for. It is refused before the session moves, so the person keeps their own.
+    const sample = newId();
+    await db.query("INSERT INTO accounts(id,kind,display_name,plan,managed) VALUES($1,'organization','Sample studio','Free',true)", [sample]);
+    await assert.rejects(() => service.switchAccount(mutation, { accountId: sample }), /still in your own account/);
+    assert.equal((await service.me({ headers: { cookie: mutation.headers.cookie } })).account.id, me.account.id);
     assert.deepEqual(await service.switchAccount(mutation, { accountId: managedId }), { accountId: managedId, managed: true });
     const inside = await service.me(first.req);
     assert.equal(inside.account.id, managedId);
@@ -807,6 +812,32 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
     assert.equal((await service.me({ headers: { cookie: phone } })).account.id, curated);
     await remove(phone);
     await assert.rejects(remove(phone), asks);
+    // M-231: AccessLobby may end the old sign-in while the new password is typed. The check still comes back to the account it was asked in.
+    await db.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1', [curated]);
+    phone = await confirm(phone);
+    assert.equal((await service.me({ headers: { cookie: phone } })).account.id, curated);
+    await remove(phone);
+    // So does any sign-in an open page waits for, however it was started.
+    const forPage = async (cookie: string, reauth: boolean) => {
+      const response = await service.start(anonymous, '/auth-complete/?attempt=' + newId(), false, reauth);
+      const url = new URL(response.url), code = randomBytes(12).toString('hex');
+      codes.set(code, { nonce: url.searchParams.get('nonce')!, challenge: url.searchParams.get('code_challenge')! });
+      return cookieOf(await service.callback({ headers: { cookie: response.setCookie.split(';')[0]! + '; ' + cookie } }, { state: url.searchParams.get('state')!, code, iss: issuer }));
+    };
+    const accountOf = async (cookie: string) => (await service.me({ headers: { cookie } })).account.id;
+    phone = await forPage(phone, false);
+    assert.equal(await accountOf(phone), curated);
+    phone = await forPage(phone, true);
+    assert.equal(await accountOf(phone), curated);
+    // A sign-in that ended long ago says nothing, and neither does one for an account this person may no longer open.
+    await db.query("UPDATE auth_sessions SET revoked_at=now()-interval '2 hours' WHERE active_account_id=$1", [curated]);
+    assert.equal(await accountOf(await forPage(phone, false)), me.account.id);
+    await db.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1', [curated]);
+    await db.query("DELETE FROM staff_roles WHERE identity_id=$1", [me.user.id]);
+    assert.equal(await accountOf(await forPage(phone, false)), me.account.id);
+    await db.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'account_manager')", [me.user.id]);
+    phone = await confirm(phone);
+    await service.switchAccount(await write(phone), { accountId: curated });
     // Any other sign-in opens the person's own account, as before.
     assert.equal((await service.me({ headers: { cookie: await confirm(phone, true) } })).account.id, me.account.id);
     await db.query("DELETE FROM staff_roles WHERE identity_id=$1", [me.user.id]);

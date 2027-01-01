@@ -40,7 +40,14 @@ const contentSecurityPolicy = [
   "form-action 'self'",
   "report-uri /api/csp-report",
 ].join("; ");
-const guestPages = [["/", "home"], ["/explore/", "explore"], ["/shop/", "shop"], ["/people/", "people"], ["/collections/", "collections"]];
+const guestPages = [["/", "home"], ["/explore/", "explore"], ["/shop/", "shop"], ["/shop/bag/", "bag"], ["/people/", "people"], ["/collections/", "collections"]];
+// M-229: a visitor's page goes through /first-view/, which asks this server for the same address again, with this
+// header, and puts what is seen first in front. Members and moves inside the app never pass there.
+const visitor = [
+  { type: "cookie" as const, key: "__Host-matlao_session" }, { type: "cookie" as const, key: "matlao_session" },
+  { type: "header" as const, key: "rsc" },
+];
+const firstView = { type: "header" as const, key: "x-matlao-first-view" };
 const config: NextConfig = {
   output: "standalone",
   trailingSlash: true,
@@ -49,19 +56,16 @@ const config: NextConfig = {
   devIndicators: false,
   async redirects() {
     // The made-on-the-server pages below have no address of their own.
-    return guestPages.flatMap(([path, page]) => [`/guest/${page}`, `/guest/${page}/`].map(source => ({ source, destination: path, permanent: false })));
+    return [{ source: "/first-view", destination: "/", permanent: false }, { source: "/first-view/:path+", destination: "/:path+", permanent: false }, ...guestPages.flatMap(([path, page]) => [`/guest/${page}`, `/guest/${page}/`].map(source => ({ source, destination: path, permanent: false })))];
   },
   async rewrites() {
     return {
       beforeFiles: [
+        ...["/", "/explore/", "/shop/", "/shop/bag/", "/shop/product/", "/people/", "/collections/", "/looks/:name/", "/people/:name/"].map(source => ({ source, destination: "/first-view" + source, missing: [...visitor, firstView] })),
         // M-175: opening one of these pages without a sign-in gives the page with its content in it.
         // Members, and moves between pages inside the app (which carry the rsc header), keep the ready-made page.
         ...guestPages.flatMap(([path, page]) => (path === "/" ? [path] : [path, path.slice(0, -1)]).map(source => ({
-          source, destination: `/guest/${page}/`,
-          missing: [
-            { type: "cookie" as const, key: "__Host-matlao_session" }, { type: "cookie" as const, key: "matlao_session" },
-            { type: "header" as const, key: "rsc" },
-          ],
+          source, destination: `/guest/${page}/`, missing: visitor,
         }))),
         // Every v10 page goes on staging (M-055). Plans (M-052) and Promote (M-058) are live pages.
         // v10's responsive preview harness is a static page.

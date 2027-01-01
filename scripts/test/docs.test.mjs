@@ -1,7 +1,7 @@
 // The documents check (M-159) and the rules it is made of. Run: node --test scripts/test/docs.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INDEX, anchorsIn, documentProblems, linksIn, privateDetails, repositoryProblems, slug } from '../docs/check-docs.mjs';
+import { INDEX, anchorsIn, documentProblems, linksIn, privateDetails, repositoryProblems, slug, unnamedDecisions } from '../docs/check-docs.mjs';
 import { directRoutes, routesIn, templateSettings } from '../docs/generate-reference.mjs';
 
 test('the documents match the code, link to things that exist and can be found from the index', async t => {
@@ -21,6 +21,11 @@ test('a broken link, a missing heading, an unlisted page and a private detail ar
   const problems = documentProblems(Object.keys(pages), file => pages[file], path => path in pages);
   assert.equal(problems.length, 4);
   assert.match(problems.join('\n'), /b\.md does not exist[\s\S]*a\.md#two has no such heading[\s\S]*lost\.md: looks like a server address[\s\S]*lost\.md: cannot be reached/);
+});
+
+test('a new decision must be named beside what was asked for', () => {
+  const log = '## M-229 · old\n## M-230 · named\n### M-231 addendum\n## M-232 · forgotten\n';
+  assert.deepEqual(unnamedDecisions(log, '| R-1 | M-230 | M-2321 |'), ['M-232']);
 });
 
 test('headings get the address GitHub gives them', () => {

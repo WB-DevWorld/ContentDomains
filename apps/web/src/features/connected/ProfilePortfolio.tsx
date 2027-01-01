@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import type { MediaItem, Offering, Page, Post, ProfileCover, PublicProfile } from "./contracts";
+import { POST_PHOTO_SIZES } from "./media-selection";
 import { collectionPath, postPath, profilePath } from "./mode";
 import { AskPerson } from "./AskForLook";
 import { FollowControl, PostActions } from "./PostActions";
@@ -61,9 +62,12 @@ function unavailable(message: string) {
   return /not found/i.test(message);
 }
 
-function WorkCover({ post }: { post: Post }) {
+/** Photos the visitor sees first are asked for before the scripts (M-229); the others when they come near. */
+const inOrder = (first: boolean) => (first ? { fetchPriority: "high" as const } : { loading: "lazy" as const, decoding: "async" as const });
+
+function WorkCover({ post, first }: { post: Post; first: boolean }) {
   const image = post.media.find((item) => item.kind === "image" && item.status === "ready" && item.url);
-  if (image?.url) return <img src={image.url} alt="" width={image.width} height={image.height} />;
+  if (image?.url) return <img src={image.url} srcSet={image.smallUrl ? `${image.smallUrl} ${image.smallWidth ?? 720}w, ${image.url} ${Math.min(image.width ?? 1600, 1600)}w` : undefined} sizes={image.smallUrl ? POST_PHOTO_SIZES : undefined} alt="" width={image.width} height={image.height} {...inOrder(first)} />;
   if (post.media.some((item) => item.kind === "video" && item.status === "ready")) return <span className="ct-work-fallback">Video</span>;
   if (post.media.some((item) => item.status === "pending" || item.status === "uploaded" || item.status === "processing")) {
     return <span className="ct-work-fallback">This photo is being prepared.</span>;
@@ -74,11 +78,11 @@ function WorkCover({ post }: { post: Post }) {
 
 export function CollectionPostGrid({ posts, linkKey }: { posts: Post[]; /** The key of the private link the collection was opened with. */ linkKey?: string }) {
   return <div className="ct-collection-posts">
-    {posts.map((post) => {
+    {posts.map((post, index) => {
       const title = post.caption || post.collection?.name || "Post";
       return <article key={post.id} className="ct-work">
         <Link className="ct-work-link" href={postPath(post, linkKey)}>
-          <div className="ct-work-img"><WorkCover post={post} /></div>
+          <div className="ct-work-img"><WorkCover post={post} first={index < 2} /></div>
           <h3>{title}</h3>
           {post.place?.name && <small>{post.place.name}</small>}
           <small>Published by {post.author.displayName}</small>
@@ -89,11 +93,11 @@ export function CollectionPostGrid({ posts, linkKey }: { posts: Post[]; /** The 
   </div>;
 }
 
-function AlbumCover({ name, covers, lowData }: { name: string; covers: ProfileCover[]; lowData: boolean }) {
+function AlbumCover({ name, covers, lowData, first }: { name: string; covers: ProfileCover[]; lowData: boolean; first: boolean }) {
   const shown = covers.slice(0, lowData ? 1 : 3);
   const count = String(Math.max(shown.length, 1));
   return <div className="ct-album-cover" data-count={count} aria-hidden="true">
-    {shown.length ? shown.map((cover) => <img key={cover.url} src={cover.url} alt="" width={cover.width} height={cover.height} />) : <span className="ct-album-fallback">{initials(name)}</span>}
+    {shown.length ? shown.map((cover, index) => <img key={cover.url} src={cover.url} alt="" width={cover.width} height={cover.height} {...(first && index === 2 ? {} : inOrder(first))} />) : <span className="ct-album-fallback">{initials(name)}</span>}
   </div>;
 }
 
@@ -148,7 +152,12 @@ function ProfileEditor({ profile, atPortrait, onSaved }: { profile: PublicProfil
   const library = useResource<{ items: MediaItem[] }>(session ? "/api/media" : null, session?.account.id ?? "guest");
   if (!editable || !session) return null;
   const photos = (library.data?.items ?? []).filter((item) => item.kind === "image" && item.status === "ready" && item.url);
-  const hidden = (id: string | null) => id !== null && (id === closed || !openToEveryone(photos.find((photo) => photo.id === id)?.privacy));
+  // A new upload may be opened by everyone, but nobody has been shown it yet: that is asked about too (M-231).
+  const hidden = (id: string | null) => {
+    if (id === null) return false;
+    const photo = photos.find((item) => item.id === id);
+    return id === closed || !openToEveryone(photo?.privacy) || (id !== saved && !photo?.shownPublicly);
+  };
   const agreed = answer?.use === true && answer.id === portraitAssetId;
   const asking = hidden(portraitAssetId) && answer?.id !== portraitAssetId;
   const toQuestion = () => requestAnimationFrame(() => question.current?.focus());
@@ -219,7 +228,7 @@ function ProfileEditor({ profile, atPortrait, onSaved }: { profile: PublicProfil
       </div> : <p>Your library has no ready photo yet. <Link href="/library/">Open your media library</Link></p>}
       {(asking || agreed) && <div className="ct-info ct-portrait-ask" role="group" aria-label="Your profile picture" ref={question} tabIndex={-1}>
         {agreed ? <p>This photo becomes public when you save your profile.</p> : <>
-          <p>Your profile picture is seen by everyone. Make this photo public?</p>
+          <p>Your profile picture is seen by everyone, and this photo is not public yet. Make it public?</p>
           <div className="ct-profile-actions">
             <button className="ct-button" type="button" onClick={() => reply(true)}>Use this photo</button>
             <button className="ct-button ct-button-soft" type="button" onClick={() => reply(false)}>Choose another</button>
@@ -301,8 +310,8 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
     <h2>Collections</h2>
     {!collections.length && (own ? <><p>Choose a collection when you add your first post.</p><Link className="ct-button" href="/studio/">Create a post</Link></> : <p>No published collections yet.</p>)}
     {collections.length > 0 && <div className="ct-albums">
-      {collections.map((collection) => <Link key={collection.id} className="ct-album" href={collectionPath(collection.id)}>
-        <AlbumCover name={collection.name} covers={collection.covers} lowData={lowData} />
+      {collections.map((collection, index) => <Link key={collection.id} className="ct-album" href={collectionPath(collection.id)}>
+        <AlbumCover name={collection.name} covers={collection.covers} lowData={lowData} first={!maker && index === 0} />
         <div className="ct-album-summary">
           <div>
             <h3>{collection.name}</h3>

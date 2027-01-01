@@ -22,7 +22,7 @@ import { conditionOf, factGroups, factsFor, perUnit } from "./shop-facts";
 import { priceAt, shownSteps, stepWords } from "./shop-steps";
 import { requestPath } from "./shop-requests";
 import { chooseCurrency, useShopCurrency, withCurrency } from "./shop-currency";
-import { RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopToast, WasPrice, useGuestBag, useGuestBagMove } from "./ShopParts";
+import { RecentlyViewed, ShopBar, ShopCard, ShopCurrencyChoice, ShopToast, WasPrice, photoSizes, useGuestBag, useGuestBagMove } from "./ShopParts";
 import { BackInStock, SaveProduct, useShopSaves } from "./ShopSaves";
 import { isSavedMessage } from "./shop-saves";
 import { ReturnsPromise } from "./ShopPromise";
@@ -80,7 +80,7 @@ function ProductFor() {
   const chosen = product?.variable ? chosenVariation(attributes, variations, choice) : null;
   const loadedId = product?.id;
   useEffect(() => { if (loadedId) sendProductView(loadedId); }, [loadedId]);
-  useEffect(() => { if (product) { document.title = product.title + " · Matlao Shop"; if (product.canBuy !== false) rememberSeen({ id: product.id, title: product.title, image: product.image, price: product.price, variable: Boolean(product.variable), currency: product.currency }); } }, [product]);
+  useEffect(() => { if (product) { document.title = product.title + " · Matlao Shop"; if (product.canBuy !== false) rememberSeen({ id: product.id, title: product.title, image: photoSizes(product, product.image)?.[0]?.src ?? product.image, price: product.price, variable: Boolean(product.variable), currency: product.currency }); } }, [product]);
   const saves = useShopSaves(setStatus);
   const buyRow = useRef<HTMLDivElement>(null);
   const count = (session ? bag?.lines ?? [] : guestLines).reduce((sum, line) => sum + line.quantity, 0);
@@ -216,9 +216,9 @@ function ProductFor() {
                 : <p className="ms-stock" role="status">{stockWords(itemStock, inBag, amount)}</p>}
               <div className="ms-buy-row" ref={buyRow}>
                 <div className="ms-stepper" role="group" aria-label="Quantity">
-                  <button type="button" disabled={busy || amount <= 1} aria-label="One fewer" onClick={() => setQuantity(amount - 1)}>−</button>
+                  <button type="button" data-each-press="" disabled={busy || amount <= 1} aria-label="One fewer" onClick={() => setQuantity(amount - 1)}>−</button>
                   <span aria-live="polite">{amount}</span>
-                  <button type="button" disabled={busy || amount >= room} aria-label="One more" onClick={() => setQuantity(amount + 1)}>+</button>
+                  <button type="button" data-each-press="" disabled={busy || amount >= room} aria-label="One more" onClick={() => setQuantity(amount + 1)}>+</button>
                 </div>
                 <button type="button" disabled={busy || room <= 0} onClick={() => void add(false)}>{!reason && itemId && room <= 0 ? "All in your bag" : "Add to bag"}</button>
                 <button type="button" className="ms-primary" disabled={busy || room <= 0} onClick={() => void add(true)}>Buy now</button>

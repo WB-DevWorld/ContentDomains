@@ -120,6 +120,8 @@ export class MediaService {
    ,(EXISTS(SELECT 1 FROM offering_media om JOIN content_offerings o ON o.id=om.offering_id WHERE om.asset_id=m.id AND o.status='active')
     OR EXISTS(SELECT 1 FROM accounts a WHERE a.portrait_asset_id=m.id)) AS used_elsewhere
    ,EXISTS(SELECT 1 FROM accounts a WHERE a.id=m.account_id AND a.portrait_asset_id=m.id) AS is_portrait
+   ,(EXISTS(SELECT 1 FROM post_media pm JOIN posts p ON p.id=pm.post_id WHERE pm.asset_id=m.id AND p.status='published' AND p.visibility='public')
+    OR EXISTS(SELECT 1 FROM offering_media om JOIN content_offerings o ON o.id=om.offering_id WHERE om.asset_id=m.id AND o.status='active')) AS shown_publicly
    FROM media_assets m WHERE m.account_id=$1 AND m.status<>'deleted'
     AND ($4::text IS NULL OR m.kind=$4)
     AND ($5::text IS NULL OR lower(m.file_name) LIKE $5)) m
@@ -128,7 +130,7 @@ export class MediaService {
    ORDER BY ${filters.oldest?'m.created_at ASC,m.id ASC':'m.created_at DESC,m.id DESC'} LIMIT 201`,[actor.accountId,cursor?.createdAt??null,cursor?.id??null,filters.kind,filters.pattern,filters.use]);
   const page=result.rows.slice(0,200),last=page.at(-1);
   const people=await sharedPeople(this.db,'media',page.filter(a=>a.visibility==='person').map(a=>a.id));
-  return {nextCursor:result.rows.length>200&&last?encodeCursor(last.created_at,last.id):null,items:page.map(a=>({...assetDto(a),privacy:privacyView({visibility:a.visibility??'public',link_token:a.link_token,privacy_from:a.privacy_from},people.get(a.id)),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{usedOnPost:Boolean((a as OwnedAsset&{used_on_post?:boolean}).used_on_post)}),...((a as OwnedAsset&{used_elsewhere?:boolean}).used_elsewhere?{usedElsewhere:true}:{}),...((a as OwnedAsset&{is_portrait?:boolean}).is_portrait?{profilePicture:true}:{}),...(recoverable(a,a.has_processing_history)?{
+  return {nextCursor:result.rows.length>200&&last?encodeCursor(last.created_at,last.id):null,items:page.map(a=>({...assetDto(a),privacy:privacyView({visibility:a.visibility??'public',link_token:a.link_token,privacy_from:a.privacy_from},people.get(a.id)),...(a.kind==='audio'?{usedAsNarration:Boolean(a.used_as_narration)}:{usedOnPost:Boolean((a as OwnedAsset&{used_on_post?:boolean}).used_on_post)}),...((a as OwnedAsset&{used_elsewhere?:boolean}).used_elsewhere?{usedElsewhere:true}:{}),...((a as OwnedAsset&{is_portrait?:boolean}).is_portrait?{profilePicture:true}:{}),...((a as OwnedAsset&{shown_publicly?:boolean}).shown_publicly?{shownPublicly:true}:{}),...(recoverable(a,a.has_processing_history)?{
    uploadRecovery:new Date(a.upload_expires_at).getTime()<=Date.now()?'expired':'pending',uploadExpiresAt:new Date(a.upload_expires_at).toISOString()
   }:{})}))};
  }

@@ -38,7 +38,7 @@ let collectionId: string;
 let initialPlaces: number;
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0041_push_notifications.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql', '0149_post_search_words.sql', '0090_bookings.sql', '0168_recommended_services.sql', '0169_recommendations_setting.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0182_transcript_versions.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0035_plans_billing.sql', '0072_paystack_billing.sql', '0038_member_reports.sql', '0041_push_notifications.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0064_member_names_staff_requests.sql', '0076_member_country.sql', '0078_business_ladder.sql', '0112_account_interests.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql', '0149_post_search_words.sql', '0090_bookings.sql', '0168_recommended_services.sql', '0169_recommendations_setting.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     // 0059 (wallet, deactivation) needs tables this file does not load; only these columns are read here.
     if (name === '0010_account_profiles.sql') await pg.exec('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS deactivated_at timestamptz, ADD COLUMN IF NOT EXISTS deactivated_by text');
@@ -1454,7 +1454,7 @@ test('a profile keeps its handle, portrait and plan-limited biography on the act
   await assert.rejects(() => content.updateProfile(owner, { portraitAssetId: foreign }), /own library/);
   await assert.rejects(() => content.updateProfile(owner, { portraitAssetId: pending }), /own library/);
   const withPortrait = await content.updateProfile(owner, { portraitAssetId: portrait });
-  assert.equal(withPortrait.account.portraitUrl, '/api/media/' + portrait + '/content');
+  assert.equal(withPortrait.account.portraitUrl, '/api/media/' + portrait + '/content?size=small');
   assert.equal(withPortrait.editable?.portraitAssetId, portrait);
   const guest = await content.publicProfile(owner.accountId);
   assert.equal(guest.editable, undefined);
@@ -1649,7 +1649,7 @@ test('a profile picture is a photo everyone can open, and nobody is sent one the
   await publishedPost(owner);
   const row = async (id: string) => (await sql.query('SELECT visibility,privacy_from,link_token FROM media_assets WHERE id=$1', [id])).rows[0] as any;
   const setting = (id: string, visibility: string) => sql.query("UPDATE media_assets SET visibility=$2,privacy_from='own',link_token=$3 WHERE id=$1", [id, visibility, visibility === 'link' ? 'k'.repeat(40) : null]);
-  const photo = await media(owner), url = `/api/media/${photo}/content`;
+  const photo = await media(owner), url = `/api/media/${photo}/content?size=small`;
   const inPeople = async (viewerId?: string) => ((await content.listPeople({ q: 'Portrait owner' }, viewerId) as any).items as any[])[0].portraitUrl;
   for (const visibility of ['private', 'person', 'link']) {
     await setting(photo, visibility);

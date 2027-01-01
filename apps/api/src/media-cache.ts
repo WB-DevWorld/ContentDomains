@@ -38,7 +38,18 @@ let writesSincePrune=0;
  * The path of a local copy of `key`, fetching it from storage once if needed.
  * Returns null when the file is too large to keep; storage errors are thrown.
  */
-export async function cachedObject(config:MediaCacheConfig,s3:S3Client,bucket:string,key:string):Promise<string|null> {
+export function cachedObject(config:MediaCacheConfig,s3:S3Client,bucket:string,key:string):Promise<string|null> {
+ return cachedFile(config,key,async()=>{
+  const result=await s3.send(new GetObjectCommand({Bucket:bucket,Key:key}),{abortSignal:AbortSignal.timeout(45000)});
+  if(Number(result.ContentLength??0)>MAX_CACHED_FILE_BYTES){result.Body?.transformToWebStream().cancel().catch(()=>{});return null;}
+  const bytes=await result.Body?.transformToByteArray();
+  if(!bytes)throw new Error('Stored file unavailable.');
+  return bytes;
+ });
+}
+
+/** The path of the copy kept under `key`, which `make` makes when there is none. Asked for twice at once, it is made once. */
+export async function cachedFile(config:MediaCacheConfig,key:string,make:()=>Promise<Uint8Array|null>):Promise<string|null> {
  const path=cachePath(config,key);
  const found=await stat(path).catch(()=>null);
  if(found?.isFile()){
@@ -49,15 +60,12 @@ export async function cachedObject(config:MediaCacheConfig,s3:S3Client,bucket:st
  const running=inFlight.get(path);
  if(running)return running;
  const fetching=(async()=>{
-  const result=await s3.send(new GetObjectCommand({Bucket:bucket,Key:key}),{abortSignal:AbortSignal.timeout(45000)});
-  if(Number(result.ContentLength??0)>MAX_CACHED_FILE_BYTES){result.Body?.transformToWebStream().cancel().catch(()=>{});return null;}
-  const bytes=await result.Body?.transformToByteArray();
-  if(!bytes)throw new Error('Stored file unavailable.');
-  if(bytes.byteLength>MAX_CACHED_FILE_BYTES)return null;
-  await mkdir(config.dir,{recursive:true});
+  const bytes=await make();
+  if(!bytes||bytes.byteLength>MAX_CACHED_FILE_BYTES)return null;
+  await mkdir(config.dir,{recursive:true,mode:0o700});
   // Write then rename, so another API process never serves half a file.
   const temp=path+'.'+randomUUID()+'.part';
-  await writeFile(temp,bytes);
+  await writeFile(temp,bytes,{flag:'wx',mode:0o600});
   await rename(temp,path);
   if(++writesSincePrune>=25){writesSincePrune=0;pruneMediaCache(config).catch(()=>{});}
   return path;

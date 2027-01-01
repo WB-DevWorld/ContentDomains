@@ -62,11 +62,13 @@ test("a provider's own service on somebody else's post never says who made the l
   assert.equal(similarServices({ count: 4, name: "Kojo Barber" }), "Similar services from Kojo Barber and 3 others");
 });
 
-test("the booking fee says From only when a service has more than one fee, everywhere before booking", () => {
+test("the booking fee names both ways when they differ, everywhere before booking", () => {
   const fees = { salonFeeBps: 1000, homeFeeBps: 2000, salonFeeMinor: 1500, homeFeeMinor: 3000, currency: "GHS" };
   const cost = { minor: 15000, currency: "GHS" };
-  assert.equal(bookingNote(fees, cost), "From GH₵15 to book, the rest at your appointment.");
-  assert.equal(bookingNote({ ...fees, salonFeeMinor: 3000, homeFeeMinor: 1500 }, cost), "From GH₵15 to book, the rest at your appointment.");
+  assert.equal(bookingNote(fees, cost), "GH₵15 to book at the salon, GH₵30 for a home visit. The rest at your appointment.");
+  assert.equal(bookingNote({ ...fees, salonFeeMinor: 3000, homeFeeMinor: 1500 }, cost), "GH₵30 to book at the salon, GH₵15 for a home visit. The rest at your appointment.");
+  assert.equal(bookingNote({ ...fees, homeFeeMinor: 15000 }, cost), "GH₵15 to book at the salon, the rest at your appointment. A home visit is paid in full when you book.");
+  assert.equal(bookingNote({ ...fees, salonFeeMinor: 15000 }, cost), "GH₵30 to book a home visit, the rest at your appointment. A salon visit is paid in full when you book.");
   for (const one of [{ ...fees, homeFeeMinor: null }, { ...fees, homeFeeMinor: 1500 }]) assert.equal(bookingNote(one, cost), "GH₵15 to book, the rest at your appointment.");
   assert.equal(bookingNote({ ...fees, salonFeeMinor: null }, cost), "GH₵30 to book, the rest at your appointment.");
   assert.equal(bookingNote({ ...fees, homeFeeMinor: null }, { minor: 1500, currency: "GHS" }), "You pay the full price when you book.");

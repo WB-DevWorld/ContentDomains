@@ -12,10 +12,10 @@ type Settings = { open: boolean };
 type Words = { path: string; title: string; note: string; label: string; hint?: string };
 
 /** Settings › Questions about your looks (M-173). */
-export const AskSetting = () => <OnOffSetting path="/api/me/asks" title="Questions about your looks" note="People can ask you from your posts and profile." label="Let people ask me about my looks" />;
+export const AskSetting = () => <OnOffSetting path="/api/me/asks" title="Questions about your looks" note="Choose if people can ask you from your posts and profile." label="Let people ask me about my looks" />;
 
 /** Settings › Recommendations (M-220). */
-export const RecommendSetting = () => <OnOffSetting path="/api/me/recommendations" title="Recommendations of your services" note="People can show your services in their posts, with your name on them." label="Let others recommend my services"
+export const RecommendSetting = () => <OnOffSetting path="/api/me/recommendations" title="Recommendations of your services" note="Choose if people can show your services in their posts, with your name on them." label="Let others recommend my services"
   hint="We tell you each time, and you can take a service off any post. If you switch this off, your services also leave the posts where others recommend them." />;
 
 /** One choice, on or off. Read only when opened. */
@@ -25,12 +25,12 @@ function OnOffSetting(words: Words) {
   const [receipt, setReceipt] = useState("");
   return <li className="al-setting"><div><strong>{words.title}</strong><small>{words.note}</small></div>
     {!open && <button ref={trigger} type="button" className="ct-text-button" aria-expanded={false} aria-label={"Change " + words.title.charAt(0).toLowerCase() + words.title.slice(1)} onClick={() => { setReceipt(""); setOpen(true); }}>Change</button>}
-    {open && <div className="al-settings"><OnOffForm words={words} onClose={close} onSaved={() => { setReceipt("Saved."); close(); }} /></div>}
+    {open && <div className="al-settings"><OnOffForm words={words} onClose={close} onSaved={on => { setReceipt(on ? "Saved. This is on." : "Saved. This is off."); close(); }} /></div>}
     <small role="status">{receipt}</small>
   </li>;
 }
 
-function OnOffForm({ words, onClose, onSaved }: { words: Words; onClose(): void; onSaved(): void }) {
+function OnOffForm({ words, onClose, onSaved }: { words: Words; onClose(): void; onSaved(on: boolean): void }) {
   const { session } = useSession();
   const stored = useResource<Settings>(words.path, session!.account.id);
   const [draft, setDraft] = useState<Settings | null>(null);
@@ -45,7 +45,7 @@ function OnOffForm({ words, onClose, onSaved }: { words: Words; onClose(): void;
     setBusy(true); setIssue("");
     try {
       await api<Settings>(words.path, { method: "PUT", csrfToken: session!.csrfToken, body: { open: value.open } });
-      stored.reload(); onSaved();
+      stored.reload(); onSaved(value.open);
     } catch (error) { setIssue(errorText(error)); setBusy(false); }
   }
   return <form onSubmit={event => void save(event)}>

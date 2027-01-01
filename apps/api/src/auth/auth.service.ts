@@ -427,12 +427,21 @@ export class AuthService {
             await resetDeletionCheck(tx, identityId);
             accountId = fresh;
           }
-          if ((forDeletion || flow.intent === 'silent') && oldToken) {
-            // M-219, M-225: confirming a deletion, or coming back quietly after the session ran out, must not
-            // move the person out of the organisation or curated account it is in. Every request still checks that they may act for it (authenticate).
+          // An open page asked for this sign-in and waits for it in another window (/auth-complete/).
+          const forOpenPage = forDeletion || safeReturnTo(flow.return_to).startsWith('/auth-complete/');
+          if ((forOpenPage || flow.intent === 'silent') && oldToken) {
+            // M-219, M-225, M-231: confirming a deletion, signing in for an open page, or coming back quietly after the
+            // session ran out, must not move the person out of the organisation or curated account it is in. AccessLobby may
+            // end the old sign-in while the new password is typed, so for an open page one that ended in the last hour still
+            // says which account that was. Every request checks that they may act for it (authenticate); an account that
+            // could not be opened at all is left out here, or the new sign-in could not be used.
             const acting = (await tx.query<{ id: string }>(
               `SELECT s.active_account_id AS id FROM auth_sessions s JOIN account_memberships m ON m.identity_id=s.identity_id AND m.account_id=s.active_account_id
-               WHERE s.identity_id=$1 AND s.token_hash=$2 AND s.revoked_at IS NULL`, [identityId, hash(oldToken)])).rows[0];
+               JOIN accounts a ON a.id=s.active_account_id
+               WHERE s.identity_id=$1 AND s.token_hash=$2 AND (s.revoked_at IS NULL OR ($3 AND s.revoked_at>now()-interval '1 hour'))
+                 AND (NOT a.managed OR EXISTS(SELECT 1 FROM staff_roles r WHERE r.identity_id=s.identity_id AND r.role='account_manager'))
+                 AND (a.kind='personal' OR ($4 AND a.kind='organization' AND a.accesslobby_organization_id IS NOT NULL))`,
+              [identityId, hash(oldToken), forOpenPage, organizationsEnabled()])).rows[0];
             if (acting) accountId = acting.id;
           }
         } else {
@@ -801,9 +810,11 @@ export class AuthService {
     if (!target || !/^[0-9a-f-]{36}$/i.test(target)) throw new BadRequestException('Choose an account.');
     return this.db.transaction(async (client) => {
       if (target !== home) {
-        const allowed = await client.query(
-          `SELECT 1 FROM accounts a WHERE a.id=$1 AND a.managed AND EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$2 AND role='account_manager')`, [target, session.identity_id]);
+        const allowed = await client.query<{ kind: string }>(
+          `SELECT a.kind FROM accounts a WHERE a.id=$1 AND a.managed AND EXISTS(SELECT 1 FROM staff_roles WHERE identity_id=$2 AND role='account_manager')`, [target, session.identity_id]);
         if (!allowed.rows.length) throw new ForbiddenException('Only Matlao account managers can switch into a managed account.');
+        // A sample organisation has no AccessLobby organisation behind it, so no session can act for it (M-231).
+        if (allowed.rows[0]!.kind !== 'personal') throw new ForbiddenException('Nobody can switch into an organisation from here. You are still in your own account.');
         await client.query("INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,'owner') ON CONFLICT(identity_id,account_id) DO NOTHING", [session.identity_id, target]);
       }
       await client.query('UPDATE auth_sessions SET active_account_id=$2 WHERE id=$1', [session.id, target]);

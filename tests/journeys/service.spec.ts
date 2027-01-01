@@ -8,6 +8,10 @@ test('a service opens over the feed, Back returns to the same post, and it leads
 
   // A guest, in the feed.
   await page.goto('/');
+  // Pressed before the page's scripts run, the line is a plain link to the post at its services. Here the sheet is meant.
+  await page.waitForFunction(() => Object.keys(document.querySelector('a.ct-offer-line') ?? {}).some(key => key.startsWith('__reactProps')));
+  // The sheet hides a moment before its step in the history is taken back; a person is never that fast, a test is.
+  const stepBack = () => page.waitForFunction(() => !(history.state as { matlaoSheet?: string } | null)?.matlaoSheet);
   const line = page.getByRole('link', { name: maker.service });
   await expect(line).toContainText('By ' + maker.name);
   await expect(line).toContainText('from GH₵400');
@@ -30,12 +34,14 @@ test('a service opens over the feed, Back returns to the same post, and it leads
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
   await expect(line).toBeFocused();
+  await stepBack();
 
   // Forward opens it once more, and the line still works after that.
   await page.goForward();
   await expect(sheet).toBeVisible();
   await sheet.getByRole('button', { name: 'Close' }).click();
   await expect(sheet).toBeHidden();
+  await stepBack();
 
   // On to Book, and Back: the service is open again over the same post.
   await line.click();
