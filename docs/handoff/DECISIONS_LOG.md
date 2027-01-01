@@ -3406,3 +3406,23 @@ Nothing is built. No code, setting, price or migration changed.
 **Limits.** A member in a country that lists several zones, such as New Zealand or Germany, and who chose none is still on Accra's clock. The neighbourhoods have no position until a place import has run, so “Use my location” finds the towns first. An import that waits for staff when 0184 runs is dropped; a new one has to be started. Where Kenyan or South African places were imported before, Admin › Places › “Merge every imported copy” joins them.
 
 **Rollback:** the steps are at the top of migration 0184. Retire the places, never delete them.
+
+## M-239 · 1 January 2027 · The list of places updates itself when a change is harmless; only the rest waits for staff
+
+**Authority:** the owner in the project chat, 1 January 2027, 19:06 UTC: the check for updates and the update itself should be automatic and on a schedule when it affects nothing and goes well, with control, records, notices and a way back, and never switched on blindly.
+
+**This changes an earlier rule.** Since M-092 (8 and 13 December 2026) staff had to review every import, and nothing changed until they activated it. From now on they review only what may do harm or looks unusual. Everything else in M-092 stays: our own copy of the sources, our own place IDs, staff corrections win, a post needs a fine place.
+
+- **Each week** the worker downloads the sources, compares them and applies the harmless changes in the same step: new places, more names, small corrections, and places that a source dropped and nobody uses. It is recorded in the audit without a person's name, and Admin › Places shows it with examples and Roll back.
+- **Waiting for staff, by kind of change:** a new name, town or region for a place that a post, draft, product, service, promotion or sponsorship uses, or for the town it is shown with, a move of more than 2 km, or its removal; any place that moves more than 10 km, can't be chosen any more, or is suddenly a large town, with the neighbours that would be shown as part of it; a place of our own that would get a position more than 15 km from its city, or whose city has none, and then everything that record says; text that doesn't look like a name; what staff rolled back before; the first places of a country; and far more changes in one country than in a normal week.
+- **Everything waits** when no earlier import is active, when the changes, new countries aside, are more than 5% of the list (at least 1,000), because then a source is probably broken, or when a last look finds that something in use would lose its place. Then nothing is applied. On a site where no import was ever activated, such as a new one, a person still starts it.
+- **What waits never blocks the next check.** The next one looks at it again and replaces it. When staff discard single changes they are not asked about the same ones again. Discarding a whole import only means not now.
+- **Notices.** The Overview and the menu count what waits, and the people who get alerts are told once after each check that leaves something. A failed check is told too and tried again a day later.
+- **Roll back** no longer takes away a place that somebody uses by now, and what was rolled back comes back only through staff.
+- **Migration 0186** adds two columns to the imports, one to their changes and a small table of declined changes.
+
+**The agents' choices,** which the owner can change: it is switched on by default, with a switch in Admin › Places; the limits above, set without having seen many real weeks (`places-safety.ts`). A limit that is too low only gives staff more to look at.
+
+**Limits.** Staff decide everything that waits together, not one change at a time. When they discard a doubtful match, that record does not become a place of its own. A promotion bought in the very second of an update can end up on a place that was just dropped; posts and services can't. Only the last import that changed something can be rolled back. The real downloads can't be reached from the agents' machine; the first real check is on staging.
+
+**Rollback:** switch "Apply harmless updates by themselves" off, or put the code back; the columns and the table can stay.

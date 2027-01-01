@@ -338,6 +338,10 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-369 | Studio, choosing a place | Clarity | The list always opened on Ghana, with Ghanaian examples. | S3 | Fixed in source 1 Jan (M-236): it opens on the member's country. |
 | EA-370 | Places import | Correctness | A place without a position could take the position of a namesake in another part of the country. | S2 | Fixed in source 1 Jan (M-236): only a record within 45 km of its city. |
 | EA-371 | Promote, choosing a place | Journey | Typing “Nairobi” or “Accra” offered only the areas inside, so a promotion could not be for the whole city. | S3 | Fixed in source 1 Jan (M-236): the city comes first in the list. |
+| EA-380 | Admin › Places | Journey | Every weekly update waited for a person, and while one waited no newer check ran, so the list could stand still for months. | S2 | Fixed in source 1 Jan (M-239): harmless updates are applied by the check; what waits is looked at again each week. |
+| EA-381 | Admin › Places | Clarity | An import that waited gave numbers and field names, not what was risky in it or which places are in use. | S3 | Fixed in source 1 Jan (M-239): the reasons in words, and examples with how many posts and services use each place. |
+| EA-382 | Admin › Overview | Journey | Nothing outside the Places page said that an import waits. | S3 | Fixed in source 1 Jan (M-239): counted on the Overview and in the menu, and told to the people who get alerts. |
+| EA-383 | Admin › Places, Roll back | Trust | Undoing an import also hid new places that somebody had posted in meanwhile. | S2 | Fixed in source 1 Jan (M-239): a place in use stays. |
 
 ## Design decisions recorded here
 
@@ -390,6 +394,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | 31 Dec 2026 | Two-step set-up in the same tab: offered, left, finished by somebody else, finished (EA-310), at 320, 390 and 1280 px; same local copy | No sideways scroll and no new `/api` read. Not checked: whether a screen reader says the message when the page opens, the real AccessLobby, a real phone, Safari, staging. |
 | 31 Dec 2026 | Notifications offered after a first enquiry (EA-309), on a profile and in a post’s Services, at 320, 390 and 1280 px; same local copy, with stand-ins for the browser’s permission and push service | No sideways scroll; the keyboard goes to the result. One more `/api` read after a sent message, never once the offer was shown (while notifications are on, each sent message reads once). Not checked: a real notice on a real phone, an iPhone, Safari, a screen reader, staging. |
 | 1 Jan 2027 | Correcting a transcript on a live post, the question about a new article, and Studio's step 2 (M-233), signed in at 390, 834 and 1440 px; production build with the real API, worker and PostgreSQL 16 and the stand-in AccessLobby, no AI service | No sideways scroll seen; axe finds nothing in the new parts. `/api` reads: the post page unchanged; one when the correction opens; in Studio one when a checked recording is chosen. Not tried: the real AI, a real phone, a screen reader, Data Saver |
+| 1 Jan 2027 | Admin › Places with an import that waits, its settings, and the Overview (M-239), as an admin at 320, 390, 834, 1280 and 1440 px and at 200% zoom; production build with the real API, worker and PostgreSQL 16 and the stand-in AccessLobby | No sideways scroll. axe (WCAG 2.2 A and AA) found that the tables could not be scrolled with the keyboard on a phone; repaired. `/api` reads: none added. Not checked: the real downloads, staging, a real phone, a screen reader. |
 
 ## Next action
 

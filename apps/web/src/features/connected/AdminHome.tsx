@@ -15,7 +15,7 @@ export default function AdminHome() {
 const ORDERS = Object.fromEntries(Object.entries(TASKS).map(([task, label]) => [task, label.charAt(0).toLowerCase() + label.slice(1)])) as Record<ShopTask, string>;
 type Queue = { href: string; label: string; count: number };
 function queues(summary: AdminSummary): Queue[] {
-  const { review: r, moderation, contact, bookings, shop } = summary;
+  const { review: r, moderation, contact, bookings, shop, placeUpdates } = summary;
   return [
     // Somebody may be in danger, so these stand above everything else (M-215).
     ...(contact ? [{ href: "/admin/contact/", label: "Safety messages to answer", count: contact.safety }] : []),
@@ -31,6 +31,7 @@ function queues(summary: AdminSummary): Queue[] {
     { href: "/review-queue/", label: "Articles to write", count: r.articles },
     { href: "/review-queue/", label: "Service requests", count: r.services },
     ]),
+    ...(placeUpdates ? [{ href: "/admin/places/", label: "Updates of the place list to check", count: placeUpdates.total }] : []),
   ];
 }
 

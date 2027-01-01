@@ -1,8 +1,9 @@
 /**
  * Weekly self-hosted place import (M-092). GeoNames country files (CC BY 4.0) and the
  * CountryStateCity cities export (ODbL 1.0) are downloaded by the worker, turned into
- * candidate places, compared with the catalogue and staged as one import run. Staff activate
- * the run (all changes at once), discard it, or roll back the last activated run. For countries
+ * candidate places, compared with the catalogue and staged as one import run. Harmless changes are
+ * applied at once (M-239, places-safety.ts); the rest waits until staff activate or discard it.
+ * The last applied run can be rolled back. For countries
  * imported in full, the CETECH open places list (M-171, ODbL 1.0) joins them where it has a file.
  *
  * Rules (owner, 8 December 2026): a post needs a town, village, suburb or neighbourhood, never a
@@ -12,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { Gunzip, Unzip, UnzipInflate } from 'fflate';
 import type { SqlClient } from '../database.js';
 import { placeKey } from '../content/place-key.js';
+import { judgeChanges, normalWeek, touchesUsed, USED_PLACES, usedButGone } from './places-safety.js';
 
 export const GEONAMES_BASE = 'https://download.geonames.org/export/dump/';
 export const CSC_CITIES_URL = 'https://github.com/dr5hn/countries-states-cities-database/releases/latest/download/csv-cities.csv.gz';
@@ -30,12 +32,13 @@ const CSC_TYPES = new Set(['', 'city', 'town', 'village', 'area', 'section', 'ca
  * countries: imported in full detail (every village and neighbourhood, both sources).
  * worldwide (M-129): also GeoNames' towns of 1,000 people or more in every other country
  * (cities1000, about 150,000 places), so a member anywhere can post from their town.
+ * automatic (M-239): harmless changes are applied without staff.
  */
-export type PlacesSettings = { countries: string[]; broadPopulation: number; weekly: boolean; worldwide: boolean };
+export type PlacesSettings = { countries: string[]; broadPopulation: number; weekly: boolean; worldwide: boolean; automatic: boolean };
 /** All of West Africa (owner, 25 December 2026, M-171), Kenya and South Africa (M-236) in full and towns everywhere else, unless an admin saved other settings. */
 export const DEFAULT_PLACES_SETTINGS: PlacesSettings = {
   countries: ['GH', 'NG', 'BJ', 'BF', 'CV', 'CI', 'GM', 'GN', 'GW', 'LR', 'ML', 'MR', 'NE', 'SN', 'SL', 'TG', 'KE', 'ZA'],
-  broadPopulation: 1_000_000, weekly: true, worldwide: true,
+  broadPopulation: 1_000_000, weekly: true, worldwide: true, automatic: true,
 };
 export const GEONAMES_WORLD = 'cities1000';
 
@@ -48,6 +51,7 @@ export function parsePlacesSettings(value: unknown): PlacesSettings {
     broadPopulation: Number.isSafeInteger(broad) && broad >= 100_000 && broad <= 50_000_000 ? broad : DEFAULT_PLACES_SETTINGS.broadPopulation,
     weekly: body.weekly === undefined ? true : body.weekly === true,
     worldwide: body.worldwide === true,
+    automatic: body.automatic === undefined ? true : body.automatic === true,
   };
 }
 
@@ -497,27 +501,46 @@ export async function stagePlacesImport(db: { query: SqlClient['query']; transac
     await db.transaction(async (client) => {
       const run = await client.query<{ status: string }>('SELECT status FROM place_import_runs WHERE id=$1 FOR UPDATE', [runId]);
       if (run.rows[0]?.status !== 'running') return;
+      // Nobody decides an import while this one compares. One that waits is compared again here, so this replaces it.
+      await client.query("SELECT id FROM place_import_runs WHERE status IN ('ready','active') ORDER BY id FOR UPDATE");
+      const replaced = await client.query<{ run_id: string; last: number }>(
+        "SELECT run_id,max(position) AS last FROM place_import_changes WHERE run_id IN (SELECT id FROM place_import_runs WHERE status='ready') GROUP BY run_id");
+      for (const old of replaced.rows) for (let start = 0; start <= old.last; start += 20_000)
+        await client.query('DELETE FROM place_import_changes WHERE run_id=$1 AND position>=$2 AND position<$3', [old.run_id, start, start + 20_000]);
+      await client.query(`UPDATE place_import_runs SET status='discarded',decided_at=now(),reasons='{"replaced":true}'::jsonb WHERE status='ready'`);
       // The comparison covers every country this run found, so worldwide towns are matched, not re-added.
       const scope = importScope(settings, candidates);
       await client.query('UPDATE place_import_runs SET countries=$2 WHERE id=$1', [runId, scope]);
       await refuseShrunkenSource(client, scope, candidates, report);
       const counts: Record<string, number> = { add: 0, update: 0, retire: 0, candidates: candidates.length };
+      const held: Record<string, number> = {};
+      let harmless = 0;
       let position = 0;
       const everySource = new Set(sourceIds(candidates).map((id) => `${id.source}|${id.sourceId}`));
       for (const portion of portions(scope, candidates)) {
-        const changes = await diffCandidates(client, { ...settings, countries: portion.countries }, portion.candidates, report, everySource);
+        const changes = await judgeChanges(client, await diffCandidates(client, { ...settings, countries: portion.countries }, portion.candidates, report, everySource));
         for (let start = 0; start < changes.length; start += 2000) {
-          const batch = changes.slice(start, start + 2000).map((change) => ({ p: position++, a: change.action, id: change.placeId, d: change.data, b: change.before }));
+          const batch = changes.slice(start, start + 2000).map((change) => ({ p: position++, a: change.action, id: change.placeId, d: change.data, b: change.before, h: change.held }));
           await client.query(
-            `INSERT INTO place_import_changes(run_id,position,action,place_id,data,before)
-             SELECT $1, x.p, x.a, x.id, x.d, x.b FROM jsonb_to_recordset($2::jsonb) AS x(p int, a text, id uuid, d jsonb, b jsonb)`,
+            `INSERT INTO place_import_changes(run_id,position,action,place_id,data,before,held)
+             SELECT $1, x.p, x.a, x.id, x.d, x.b, x.h FROM jsonb_to_recordset($2::jsonb) AS x(p int, a text, id uuid, d jsonb, b jsonb, h text)`,
             [runId, JSON.stringify(batch)],
           );
         }
-        for (const change of changes) counts[change.action]!++;
+        for (const change of changes) {
+          if (!change.twin) counts[change.action]!++;
+          if (change.held) held[change.held] = (held[change.held] ?? 0) + 1; else harmless++;
+        }
       }
       await client.query("UPDATE place_import_runs SET status='ready',sources=$2::jsonb,counts=$3::jsonb,finished_at=now() WHERE id=$1",
         [runId, JSON.stringify(report), JSON.stringify(counts)]);
+      const activated = await client.query("SELECT 1 FROM place_import_runs WHERE status='active' LIMIT 1");
+      const listed = await client.query<{ n: number }>("SELECT count(*)::int AS n FROM places WHERE status='approved'");
+      // So much at once, new countries aside, says that a source is broken; then its harmless part isn't trusted either.
+      const unusual = harmless + Object.entries(held).reduce((total, [reason, n]) => reason === 'country' ? total : total + n, 0);
+      const whole = !settings.automatic ? 'off' : !activated.rows.length ? 'first' : unusual > normalWeek(Number(listed.rows[0]?.n ?? 0)) ? 'large' : null;
+      await client.query('UPDATE place_import_runs SET reasons=$2::jsonb WHERE id=$1', [runId, JSON.stringify({ ...(whole ? { whole } : {}), held })]);
+      if (!whole) await applyHarmless(client, runId, harmless, held, counts, position);
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'The import failed.';
@@ -526,8 +549,40 @@ export async function stagePlacesImport(db: { query: SqlClient['query']; transac
   }
 }
 
+/**
+ * Applies the harmless changes of a run without staff (M-239). What waits becomes its own run. If a
+ * post or service would lose its place after all, or anything fails, nothing is applied and the whole run waits.
+ */
+async function applyHarmless(client: SqlClient, runId: string, harmless: number, held: Record<string, number>, counts: Record<string, number>, end: number) {
+  const waiting = Object.values(held).reduce((total, n) => total + n, 0);
+  if (!harmless && waiting) return;
+  await client.query('SAVEPOINT harmless');
+  try {
+    const gone = await usedButGone(client);
+    if (waiting) {
+      const rest = randomUUID();
+      await client.query(`INSERT INTO place_import_runs(id,status,countries,sources,requested_by,finished_at,reasons)
+        SELECT $2,'ready',countries,sources,requested_by,now(),$3::jsonb FROM place_import_runs WHERE id=$1`, [runId, rest, JSON.stringify({ held, rest: true })]);
+      for (let start = 0; start < end; start += 20_000)
+        await client.query('UPDATE place_import_changes SET run_id=$2 WHERE run_id=$1 AND held IS NOT NULL AND position>=$3 AND position<$4', [runId, rest, start, start + 20_000]);
+      for (const id of [runId, rest]) await client.query(`UPDATE place_import_runs SET counts=$2::jsonb || (SELECT jsonb_build_object(
+        'add',count(*) FILTER (WHERE action='add'),'update',count(*) FILTER (WHERE action='update'),'retire',count(*) FILTER (WHERE action='retire'))
+        FROM place_import_changes WHERE run_id=$1) WHERE id=$1`, [id, JSON.stringify({ candidates: counts.candidates })]);
+    }
+    await activateRun(client, runId, null);
+    // Read after the changes hold their rows: somebody may have posted in one of these places meanwhile.
+    if (await touchesUsed(client, runId) || await usedButGone(client) > gone) throw new Error('A place in use would have changed.');
+    await client.query("UPDATE place_import_runs SET automatic=true,reasons='{}'::jsonb WHERE id=$1", [runId]);
+    await client.query(`INSERT INTO audit_events(id,action,resource_id,metadata) SELECT $2,'places.import_applied',$1::text,counts || jsonb_build_object('waiting',$3::int) FROM place_import_runs WHERE id=$1::uuid`, [runId, randomUUID(), waiting]);
+    await client.query('RELEASE SAVEPOINT harmless');
+  } catch (error) {
+    await client.query('ROLLBACK TO SAVEPOINT harmless');
+    await client.query('UPDATE place_import_runs SET reasons=$2::jsonb WHERE id=$1', [runId, JSON.stringify({ whole: 'check', held, detail: (error instanceof Error ? error.message : 'Unknown error').slice(0, 200) })]);
+  }
+}
+
 /** Applies every staged change of a ready run in one transaction. */
-export async function activateRun(client: SqlClient, runId: string, by: string) {
+export async function activateRun(client: SqlClient, runId: string, by: string | null) {
   // In portions, copied inside the database: a worldwide run is far more than the API should hold.
   const last = (await client.query<{ last: number | null }>('SELECT max(position) AS last FROM place_import_changes WHERE run_id=$1', [runId])).rows[0]?.last ?? -1;
   const version = new Date().toISOString().slice(0, 10);
@@ -558,17 +613,27 @@ export async function activateRun(client: SqlClient, runId: string, by: string) 
   await client.query("UPDATE place_import_runs SET status='active',decided_by=$2,decided_at=now() WHERE id=$1", [runId, by]);
 }
 
-/** Puts back what the last activated run changed. Places it added are retired, never deleted. */
+/**
+ * Puts back what the last activated run changed. Places it added are retired, never deleted, and a
+ * place that a post or service uses by now stays as it can be chosen (M-239).
+ */
 export async function rollbackRun(client: SqlClient, runId: string, by: string) {
   const last = (await client.query<{ last: number | null }>('SELECT max(position) AS last FROM place_import_changes WHERE run_id=$1', [runId])).rows[0]?.last ?? -1;
   for (let end = last + 1; end > 0; end -= 5000) {
     const portion = [runId, end - 5000, end];
     await client.query(
       `UPDATE places p SET status='retired',updated_at=now() FROM place_import_changes c
-       WHERE c.run_id=$1 AND c.position>=$2 AND c.position<$3 AND c.action='add' AND p.id=c.place_id AND p.status='approved'`, portion);
+       WHERE c.run_id=$1 AND c.position>=$2 AND c.position<$3 AND c.action='add' AND p.id=c.place_id AND p.status='approved'
+         AND p.id NOT IN (${USED_PLACES})`, portion);
     const rest = await client.query<{ place_id: string; before: Record<string, unknown> }>(
       "SELECT place_id,before FROM place_import_changes WHERE run_id=$1 AND position>=$2 AND position<$3 AND action<>'add' AND before IS NOT NULL ORDER BY position DESC", portion);
-    for (const change of rest.rows) await applyFields(client, change.place_id, change.before);
+    const gone = rest.rows.filter((change) => change.before.status === 'retired' || change.before.isFine === false).map((change) => change.place_id);
+    const used = new Set(gone.length ? (await client.query<{ place_id: string }>(`SELECT place_id FROM (${USED_PLACES}) used WHERE place_id=ANY($1::uuid[])`, [gone])).rows.map((row) => row.place_id) : []);
+    for (const change of rest.rows) {
+      const before = { ...change.before };
+      if (used.has(change.place_id)) { if (before.status === 'retired') delete before.status; if (before.isFine === false) delete before.isFine; }
+      await applyFields(client, change.place_id, before);
+    }
   }
   await client.query("UPDATE place_import_runs SET status='rolled_back',decided_by=$2,decided_at=now() WHERE id=$1", [runId, by]);
 }
