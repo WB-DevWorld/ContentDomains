@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 1 Jan 2026, 20:33 Ghana time (UTC)
+**Last updated:** 1 Jan 2027, 21:32 Ghana time (UTC)
 **Other teams' repositories last read:** 1 Jan 2027, 20:33 (issues and comments that name Matlao)
 **Overall: not ready yet.** The owner said on 28 December: no fixed date, Matlao and its shop open as soon as they are ready. On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs release 9 (`753f9af`) on its own servers since 29 Dec, 18:56, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -188,6 +188,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **1 Jan, 21:32.** no change; 403 waits for the owner's yes
 - **1 Jan, 20:33.** the build after 403 joined, one fault in Roll back repaired; turn asked for 2 January 01:05
 - **1 Jan, 19:28.** 403 ready
 - **1 Jan, 18:45.** 393 live on staging
