@@ -1,4 +1,5 @@
-import { anotherLook, expect, expectPhoto, test, unique } from './fixtures.ts';
+import { randomBytes } from 'node:crypto';
+import { anotherLook, db, expect, expectPhoto, test, unique } from './fixtures.ts';
 
 // M-229: on a slow phone the page is there before its scripts and whole style sheets are.
 test('a visitor sees a page and its photo before the scripts arrive, and then it works', async ({ page, maker }) => {
@@ -26,6 +27,19 @@ test('a visitor sees a page and its photo before the scripts arrive, and then it
     return { twice: sheets.length - new Set(sheets).size, waiting: document.querySelectorAll('#first-wait').length };
   });
   expect(after).toEqual({ twice: 0, waiting: 0 });
+});
+
+test('a visitor reads a public collection before the scripts arrive; one behind a private link stays out of the page', async ({ page, maker }) => {
+  const { rows } = await db.query('SELECT c.id, c.name FROM collections c JOIN posts p ON p.collection_id=c.id WHERE p.id=$1', [maker.postId]);
+  const address = '/collection/?id=' + rows[0].id;
+  await page.route(/\/_next\/static\/.*\.js$/, () => { /* they never arrive */ });
+  await page.goto(address, { waitUntil: 'commit' });
+  await expect(page.getByRole('heading', { name: rows[0].name, level: 1 })).toBeVisible();
+  await expectPhoto(page.getByRole('main').locator('img[fetchpriority=high]').first());
+
+  const key = randomBytes(24).toString('base64url');
+  await db.query("UPDATE collections SET visibility='link', link_token=$2 WHERE id=$1", [rows[0].id, key]);
+  for (const closed of [address, address + '&key=' + key]) expect(await (await page.request.get(closed)).text()).not.toContain(rows[0].name);
 });
 
 test('photos further down wait for the scripts, but not when somebody scrolls', async ({ page, maker }) => {
