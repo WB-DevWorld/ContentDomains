@@ -332,6 +332,8 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-351 | Studio, step 2 | Clarity | Somebody could only type a whole transcript before posting, without seeing what the AI heard. | S3 | Fixed in source 1 Jan (M-233): “Write my words down now”, then correct. Posting never waits for it. |
 | EA-352 | Studio, step 2 | Correctness | Typed words stayed when another recording was chosen, and were then shown with the wrong one. | S2 | Fixed in source 1 Jan (M-233): the words go with their recording. |
 | EA-353 | Own post, article | Trust | An article could say something else than the corrected words, and nothing said so. | S3 | Fixed in source 1 Jan (M-233): the author reads it and can ask for a new article. Nothing is replaced without a yes. |
+| EA-372 | Clips in posts | Performance | An upright clip, as phones film, stayed 1080 × 1920 without a limit on its weight: 21.9 MB for 35 seconds, and a connection of about 5 Mbit/s to play without stopping. | S2 | Fixed in source 1 Jan (M-237): 720 pixels across whichever way it was filmed, about 2 Mbit/s; the same clip is 9.6 MB. Clips from before keep their file. |
+| EA-373 | Clips in posts | Function | A clip filmed in 10-bit colours kept them, and many phones and browsers cannot play that. | S2 | Found with a made clip while fixing EA-372; fixed in source 1 Jan (M-237). Unknown: a real HDR clip from a phone. |
 
 ## Design decisions recorded here
 

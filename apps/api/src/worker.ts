@@ -118,6 +118,17 @@ export async function othersWaiting(db:WorkerDatabase,job:Job,accountId:string):
  return due.rows.length>0;
 }
 
+/** The longest short and long side of a shown clip: 720 pixels across, either way up, also for the tallest phone screens. */
+export const CLIP_SHORT_SIDE=720,CLIP_LONG_SIDE=1600;
+/**
+ * ffmpeg's picture and sound settings for a shown clip (M-237). iw and ih are the picture as it is seen, after the
+ * phone's own turn. Never enlarged, even sides for H.264, and never above 2 Mbit/s, which a phone connection can follow.
+ */
+export function clipArgs():string[]{
+ const fit=`min(1,min(${CLIP_SHORT_SIDE}/min(iw,ih),${CLIP_LONG_SIDE}/max(iw,ih)))`,side=(of:string)=>`'max(2,2*round(${of}*${fit}/2))'`;
+ return ['-vf',`scale=${side('iw')}:${side('ih')}`,'-c:v','libx264','-preset','veryfast','-crf','25','-maxrate','2M','-bufsize','4M','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart'];
+}
+
 export async function processMedia(db:WorkerDatabase,job:Job) {
  const assetId=job.payload.assetId;
  const r=await db.query<Asset>('SELECT * FROM media_assets WHERE id=$1',[assetId]);const asset=r.rows[0];
@@ -143,7 +154,7 @@ export async function processMedia(db:WorkerDatabase,job:Job) {
   // -max_pixels and -t hold whatever the file's own header says.
   const args=['-nostdin','-v','error','-protocol_whitelist','file,pipe','-max_pixels','40000000',...(asset.kind==='image'?[]:['-t',String(MAX_SECONDS[asset.kind]+2)]),'-i',input,'-map_metadata','-1','-threads','2'];
   if(asset.kind==='image')args.push('-map','0:'+(info.videoStream??'v:0'),'-frames:v','1','-vf',"scale='min(1600,iw)':-2",'-c:v','libwebp','-quality','82');
-  else if(asset.kind==='video')args.push('-map','0:'+(info.videoStream??'v:0'),'-map','0:a?','-vf',"scale='min(1280,iw)':-2",'-c:v','libx264','-preset','veryfast','-crf','25','-c:a','aac','-b:a','128k','-movflags','+faststart');
+  else if(asset.kind==='video')args.push('-map','0:'+(info.videoStream??'v:0'),'-map','0:a?',...clipArgs());
   else args.push('-vn','-c:a','libmp3lame','-b:a','96k');
   args.push('-y',output);
   const started=Date.now();

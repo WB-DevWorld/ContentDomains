@@ -3390,3 +3390,15 @@ Nothing is built. No code, setting, price or migration changed.
 **Limits.** Posts from before keep their text as a version, without a time, at their first correction; they are not filled in beforehand. Older articles don't say which version they used. A recording on a live post still can't be replaced.
 
 **Rollback:** revert the code. The table and the two columns can stay.
+
+## M-237 · 1 January 2027 · Shown clips are limited by their short side and by their weight
+
+**Authority:** task T06 of the four-country launch audit, started by the project's coordinator after the owner chose on 1 January to open in four countries on one day. The limits are the audit's; the details are the agent's and can be changed. Replaces the video size named under M-031.
+
+- **What was wrong (VERIFIED on staging's own clips).** Only the width was limited, to 1280. A wide clip became 1280 × 720, but an upright one, as phones film, stayed 1080 × 1920 and had no limit on its weight.
+- **Now:** at most 720 pixels on the short side and 1600 on the long side, never enlarged, with a ceiling of 2 Mbit/s for the picture. 1600 lets a tall phone screen keep its 720 across; a very wide clip may be a little larger than before, under the same ceiling.
+- **Colours are always 8-bit.** Newer phones can film in 10-bit colours. The old settings kept them (VERIFIED with a made clip), and many phones and browsers cannot play such H.264 files.
+- **Measured** on staging's 35-second upright clip: 21.9 MB with the old settings, 9.6 MB with the new ones, and it took less time to make. Another upright clip of 18 seconds went from 10.9 to 5.0 MB, a wide one of 43 seconds from 14.4 to 11.6 MB.
+- **Not done:** clips already prepared keep their file. A second, smaller copy for Data Saver is the next step, if wanted. The frame rate is left as filmed.
+
+**Rollback:** revert the code. No stored file depends on it.

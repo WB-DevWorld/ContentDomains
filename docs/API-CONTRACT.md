@@ -850,6 +850,10 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   carry smallUrl, smallWidth and smallHeight when the small rendition exists.
   GET /media/:id/content?size=small serves it under the same authorization as
   the normal rendition, falling back to the normal one. Album covers use it.
+- Shown clips (M-237). A ready clip is one MP4 (H.264, 8-bit colours, sound in
+  AAC) at most 720 pixels on its short side and 1600 on its long side, never
+  enlarged, at no more than about 2 Mbit/s. width and height stay the original's.
+  Clips prepared before M-237 keep the file they have.
 - Video posters. Each ready clip also gets a still of its frame at 0.1 s (the
   first frame for shorter clips), a WebP at most 720 pixels wide, kept in the
   same small slot as a photo's small rendition. Post media of kind video carry

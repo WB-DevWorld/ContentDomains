@@ -16,7 +16,7 @@ import { DEFAULT_PLAN_SETTINGS } from '../dist/billing/plan-settings.js';
 import { unlimitedWrites } from '../dist/content/write-limits.js';
 import { MediaService } from '../dist/media.js';
 import { ProviderLimitError } from '../dist/enrichment/enrichment.js';
-import { expirePendingUploads, failJob, LostJobLease, probeFile, processMedia, publishPost, regenerateArticle, transcribeNarration, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage, makeSmallRendition, queueSmallRenditions, makeShareRendition, othersWaiting, queueShareRenditions, SMALL_WIDTH } from '../dist/worker.js';
+import { CLIP_SHORT_SIDE, expirePendingUploads, failJob, LostJobLease, probeFile, processMedia, publishPost, regenerateArticle, transcribeNarration, writeLiveArticle, reportArticleServices, withJobLease, resumeBlockedJobs, limitBackoffMinutes, generateImage, makeSmallRendition, queueSmallRenditions, makeShareRendition, othersWaiting, queueShareRenditions, SMALL_WIDTH } from '../dist/worker.js';
 
 test('media custody, private source authorization, retained quotas and worker fencing', async t => {
   const db = new PGlite();
@@ -600,6 +600,39 @@ test('media custody, private source authorization, retained quotas and worker fe
       await makeSmallRendition(database as any, await job('small-rendition', { assetId: clip }));
       assert.match((await db.query('SELECT small_key FROM media_assets WHERE id=$1', [clip])).rows[0].small_key, /-poster\.webp$/);
     } finally { mock.mock.restore(); }
+  });
+
+  await t.test('a clip is shown 720 pixels across whichever way it was filmed, and never heavy (M-237)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'matlao-test-'));
+    const make = (name: string, size: string, ...args: string[]) => { const path = join(dir, name); execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', `testsrc2=s=${size}:d=4:r=10`, '-t', name === 'busy.mp4' ? '4' : '1', '-c:v', 'libx264', '-preset', 'ultrafast', ...args, '-y', path]); return path; };
+    const show = async (path: string) => {
+      const source = await readFile(path), owner = await account(), clip = await asset(owner, { kind: 'video', status: 'uploaded', bytes: source.byteLength });
+      let shown: Buffer | undefined;
+      const mock = t.mock.method(S3Client.prototype, 'send', async (command: any) => {
+        if (command.constructor.name === 'GetObjectCommand') return { Body: { transformToByteArray: async () => new Uint8Array(source) } };
+        if (command.constructor.name === 'PutObjectCommand' && command.input.Key.endsWith('.mp4')) shown = Buffer.from(command.input.Body);
+        return {};
+      });
+      try { await processMedia(database as any, await job('process-media', { assetId: clip })); } finally { mock.mock.restore(); }
+      const out = join(dir, 'shown.mp4'); await writeFile(out, shown!);
+      const probe = await probeFile(out), picture = probe.streams.find((s: any) => s.codec_type === 'video');
+      return { size: [picture.width, picture.height], colours: picture.pix_fmt, bits: shown!.byteLength * 8 };
+    };
+    const wide = make('wide.mp4', '1920x1080', '-pix_fmt', 'yuv420p');
+    // A phone stores an upright clip lying down, with a note to turn it.
+    const turned = join(dir, 'turned.mp4');
+    execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-display_rotation', '90', '-i', wide, '-c', 'copy', '-y', turned]);
+    assert.deepEqual((await show(turned)).size, [CLIP_SHORT_SIDE, 1280]);
+    assert.deepEqual((await show(wide)).size, [1280, CLIP_SHORT_SIDE]);
+    assert.deepEqual((await show(make('square.mp4', '1080x1080'))).size, [CLIP_SHORT_SIDE, CLIP_SHORT_SIDE]);
+    assert.deepEqual((await show(make('tall.mp4', '1080x2400'))).size, [CLIP_SHORT_SIDE, 1600]);
+    assert.deepEqual((await show(make('small.mp4', '480x854'))).size, [480, 854], 'never enlarged');
+    // A newer phone's ten-bit colours would not play on many others.
+    const rich = await show(make('rich.mp4', '1080x1920', '-pix_fmt', 'yuv420p10le'));
+    assert.deepEqual([rich.size, rich.colours], [[CLIP_SHORT_SIDE, 1280], 'yuv420p']);
+    // The busiest picture there is stays near the ceiling: four seconds at 2 Mbit/s, and the buffer once.
+    const busy = await show(make('busy.mp4', '720x1280', '-vf', 'noise=alls=100:allf=t', '-pix_fmt', 'yuv420p'));
+    assert.ok(busy.bits < 12_500_000, String(busy.bits));
   });
 
   await t.test('a file is judged by what it is, not by what its header says (M-193)', async () => {

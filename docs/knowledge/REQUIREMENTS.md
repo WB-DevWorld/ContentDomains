@@ -47,5 +47,6 @@ Read on 31 December 2026 at `b9cadf8`. The numbers belong to a longer list for t
 
 Every decision from M-230 on stands either in the table above or here; the [documents check](../../scripts/docs/check-docs.mjs) refuses a pull request that forgets it. Name the decision and say in a few words why nothing above changes.
 
+- M-237: shown clips are smaller. How a clip is stored was never a line above.
 - M-231: repairs after the second staff test. They bring the product closer to lines above and change none.
 - M-230: how the three truths are kept. It asks nothing of the product.
