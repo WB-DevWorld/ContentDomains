@@ -1,3 +1,4 @@
+import type { PayingNow } from "./sales";
 import { MICROS_PER_MINOR, formatMinor } from "./promotion-rules.ts";
 
 // Promote, step by step (M-148): the plain rules behind the short pages, apart from React so
@@ -37,8 +38,11 @@ export function viewsText(minor: number, baseMicros: number, maxMultiple: number
  * how many people visit Matlao, so its limit is said in the same breath.
  */
 export const NOT_A_PROMISE = "This is what your budget can buy, not a promise. If fewer people view posts in the places and interests you choose, you will get fewer views.";
-/** Only this answer closes every way to pay. The others just name the way that is open (M-142). */
-export const isPaused = (checkoutReason: string | null) => /promotions are paused/i.test(checkoutReason ?? "");
+/** Only these two answers close every way to pay: paused, or not sold in this country (M-235). The others just name the way that is open (M-142). */
+export const isPaused = (checkout: PayingNow) => checkout.soldHere === false || stopsOpenPayment(checkout);
+/** Only a pause stops a payment already open; where promotions are not sold any more it can still be finished (M-235). */
+export const stopsOpenPayment = ({ reason }: PayingNow) => /promotions are paused/i.test(reason ?? "");
+export const pausedText = ({ reason, soldHere }: PayingNow, paused: string) => soldHere === false && reason ? reason : paused;
 
 /** During and after a run: what was counted, beside what the budget buys at the prices it was paid at (M-226). */
 export function viewsSoFar(views: number, running: boolean, range: string): string {

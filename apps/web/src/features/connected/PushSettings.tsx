@@ -103,7 +103,7 @@ export default function PushSettings({ onChange, ready = true }: { onChange?: ()
     {groups && <fieldset className="ct-push-groups"><legend>Tell me about</legend>
       {GROUPS.map(([key, label]) => <label key={key}><input type="checkbox" checked={groups[key]} onChange={event => void setGroup(key, event.target.checked)} /> {label}</label>)}
     </fieldset>}
-    <p className="ct-field-note">Safety, moderation and billing notices always show. These choices apply to this list and all your devices.{rules && rules.on ? ` On devices: ${rules.quietStart === rules.quietEnd ? "no quiet hours" : `quiet from ${hourLabel(rules.quietStart)} to ${hourLabel(rules.quietEnd)}`}, at most ${rules.dailyLimit} a day, and followers and likes arrive as one summary at ${hourLabel(rules.digestHour)}.` : ""}{rules && !rules.on ? " Matlao isn’t sending to devices at the moment; everything still shows here." : ""}</p>
+    <p className="ct-field-note">Safety, moderation and billing notices always show. These choices apply to this list and all your devices.{rules && rules.on ? ` On devices: ${rules.quietStart === rules.quietEnd ? "no quiet hours" : `quiet from ${hourLabel(rules.quietStart)} to ${hourLabel(rules.quietEnd)}`}, at most ${rules.dailyLimit} a day, and followers and likes arrive as one summary at ${hourLabel(rules.digestHour)}, in your time zone (Settings, Country and currency).` : ""}{rules && !rules.on ? " Matlao isn’t sending to devices at the moment; everything still shows here." : ""}</p>
     </details>
     {issue && <p role="alert">{issue}</p>}
   </section>;

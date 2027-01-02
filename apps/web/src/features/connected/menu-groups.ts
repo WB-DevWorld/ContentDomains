@@ -7,7 +7,8 @@ import type { IconName } from "@/components/Icon";
  */
 export type MenuLink = { href: string; label: string; icon: IconName };
 export type MenuGroup = { id: "you" | "create" | "money" | "discover"; title: string; links: MenuLink[] };
-export type MenuViewer = { plan: string; managed: boolean } | null;
+/** `sales`: what is sold where this person is (M-235); everything when it is left out. */
+export type MenuViewer = { plan: string; managed: boolean; sales?: readonly string[] } | null;
 
 const PROFILE: MenuLink = { href: "/me/", label: "Profile", icon: "user" };
 const SAVED: MenuLink = { href: "/saved/", label: "Saved posts", icon: "saved" };
@@ -26,17 +27,18 @@ function everyGroup(viewer: MenuViewer): MenuGroup[] {
   if (!viewer) return [DISCOVER];
   // Curated accounts can't hold a plan, sell or buy. They can book a service.
   const own = !viewer.managed;
+  const sold = (sale: string) => viewer.sales?.includes(sale) ?? true;
   return [
     { id: "you", title: "You", links: [PROFILE, SAVED] },
     { id: "create", title: "Create and sell", links: [
       { href: "/library/", label: "Media library", icon: "studio" },
       ...(own ? [{ href: "/listings/", label: "Your products and services", icon: "bag" } as const] : []),
-      { href: "/promote/", label: "Promote a post", icon: "discover" },
+      ...(sold("promotions") ? [{ href: "/promote/", label: "Promote a post", icon: "discover" } as const] : sold("ads") ? [{ href: "/promote/sponsor/", label: "Sponsor a page", icon: "discover" } as const] : []),
       { href: "/bookings/", label: "Bookings", icon: "check" },
       { href: "/insights/", label: "Insights", icon: "rankings" },
     ] },
     { id: "money", title: "Plan and money", links: [
-      ...(own ? [{ href: "/plans/", label: viewer.plan === "Free" ? "Upgrade" : "Manage membership", icon: "plus" } as const] : []),
+      ...(own ? [{ href: "/plans/", label: viewer.plan !== "Free" ? "Manage membership" : sold("plans") ? "Upgrade" : "Membership", icon: "plus" } as const] : []),
       { href: "/wallet/", label: "Wallet", icon: "book" },
       ...(own ? [{ href: "/shop/orders/", label: "Your orders", icon: "activity" } as const] : []),
     ] },

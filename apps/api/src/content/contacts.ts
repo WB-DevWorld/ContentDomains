@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException } from '@nes
 import { randomUUID } from 'node:crypto';
 import type { SqlClient } from '../database.js';
 import { uuidInput } from './content.policy.js';
-import { onlyLooks, parseWhatsapp } from './whatsapp.js';
+import { accountCountry, onlyLooks, parseWhatsapp } from './whatsapp.js';
 
 // M-216: the people a member invited on WhatsApp. They may not be on Matlao and did not give Matlao
 // their number themselves, so only the account that saved them reads them, and Matlao never writes to them.
@@ -51,7 +51,7 @@ export async function saveContact(db: Db, account: Actor, value: unknown): Promi
   await mayUse(db, account);
   const body = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const name = contactName(body.name);
-  const number = parseWhatsapp(body.number, 'the person’s');
+  const number = parseWhatsapp(body.number, 'the person’s', await accountCountry(db, account));
   if (!number) throw new BadRequestException('Enter the person’s WhatsApp number.');
   const code = typeof body.code === 'string' && /^[A-Z2-9]{10}$/.test(body.code) ? body.code : null;
   const known = (await db.query<{ managed: boolean; saved: boolean; full: boolean }>(

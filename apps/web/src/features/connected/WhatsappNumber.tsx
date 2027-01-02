@@ -6,6 +6,7 @@ import { useResource } from "./resource";
 import { useShopShown } from "./use-shop-shown";
 import { useSession } from "./session";
 import { Loading, Problem } from "./Shell";
+import { phoneExample } from "./phone-numbers";
 import "./ask-look.css";
 
 export const WHATSAPP_PATH = "/api/me/whatsapp";
@@ -45,7 +46,7 @@ export function WhatsappNumberForm({ onSaved, onClose }: { onSaved?(): void; onC
     finally { setBusy(false); }
   }
   return <form onSubmit={event => void save(event)}>
-    <label className="ct-field">WhatsApp number<input type="tel" inputMode="tel" autoComplete="tel" maxLength={40} placeholder="024 123 4567" value={value} disabled={busy} onChange={event => { setSaved(false); setDraft(event.target.value); }} /></label>
+    <label className="ct-field">WhatsApp number<input type="tel" inputMode="tel" autoComplete="tel" maxLength={40} placeholder={phoneExample(session!.account.country ?? null) ?? "+44 7700 900123"} value={value} disabled={busy} onChange={event => { setSaved(false); setDraft(event.target.value); }} /></label>
     <p className="ct-field-note">Leave it empty to remove it.</p>
     {issue && <Problem message={issue} />}
     <div className="ct-actions"><button className="ct-button" type="submit" disabled={busy}>{busy ? "Saving…" : "Save"}</button>{onClose && <button className="ct-button ct-button-soft" type="button" disabled={busy} onClick={onClose}>Cancel</button>}{saved && !onClose && <small role="status">Saved.</small>}</div>

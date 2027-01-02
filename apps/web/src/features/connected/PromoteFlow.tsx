@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, errorText } from "./api";
 import { BillingNameField, useBillingName } from "./BillingName";
 import type { Post } from "./contracts";
-import { NOT_A_PROMISE, PLACEMENTS, PROMOTE_STEPS, clearProgress, isPaused, isUnpaid, placementsOf, promoteHref, promoteStep, readProgress, saveProgress, shortMoney, viewsText, type PromoteChoices, type PromoteProgress } from "./promote-plan";
+import { NOT_A_PROMISE, PLACEMENTS, PROMOTE_STEPS, clearProgress, isPaused, isUnpaid, pausedText, placementsOf, promoteHref, promoteStep, readProgress, saveProgress, shortMoney, viewsText, type PromoteChoices, type PromoteProgress } from "./promote-plan";
 import { AddMoney, BackLink, BudgetChoice, PayRules, PayingNotice, PostPicture, budgetReady, creditEnds, pictureOf, type Campaign, type Mine, type PostOptions, type WalletBrief } from "./promote-shared";
 import { formatMinor } from "./promotion-rules";
 import { primeResource, useResource } from "./resource";
@@ -17,7 +17,7 @@ import { viewerScope } from "./social-scope";
 
 // The three steps of promoting one post (M-148). Each asks one question; everything a member
 // rarely changes waits under "More options" with a sensible choice already made.
-type Quote = { baseImpressionMicros: number; maxMultiple: number; deliveryDays: number; audience: { problem: string | null }; checkout: { reason: string | null; simulated: boolean } };
+type Quote = { baseImpressionMicros: number; maxMultiple: number; deliveryDays: number; audience: { problem: string | null }; checkout: { reason: string | null; soldHere?: boolean; simulated: boolean } };
 type PayWith = "credit" | "wallet" | "card";
 const STEP_NAME = { who: "Audience", budget: "Budget", pay: "Pay" } as const;
 const fresh = (postId: string, mine: Mine): PromoteChoices => ({
@@ -221,7 +221,7 @@ function PayStep({ mine, reloadMine, wallet, request, draftKey, minor, audience,
   const method = methods.find(item => item.key === picked) ?? methods[0];
   // The prices of this very answer, so the range is what this payment buys even if they moved since the last step.
   const views = viewsText(minor, quote.baseImpressionMicros, quote.maxMultiple);
-  const paused = isPaused(quote.checkout.reason);
+  const paused = isPaused(quote.checkout);
   const amount = formatMinor(terms.currency, minor);
   return <>
     {repricedNote && !quote.audience.problem && !paused && <p className="prm-note" role="alert">What your budget buys has just changed. Nothing was charged. Check it here, then pay.</p>}
@@ -237,7 +237,7 @@ function PayStep({ mine, reloadMine, wallet, request, draftKey, minor, audience,
       <div className="mb-actions">{wholeCountry && <button type="button" className="ct-button" onClick={wholeCountry}>Show it to everyone in {countryName}</button>}<button type="button" className="ct-button ct-button-soft" onClick={() => go("who")}>Change who sees it</button></div></div>
     : <>
       <p className="prm-note">{NOT_A_PROMISE}</p>
-      {paused ? <p className="prm-short" role="status">Promoting is paused right now, so nothing can be paid for. Your choices are kept on this device for a day.</p> : wallet.loading && !wallet.data ? <Loading text="Checking your wallet…" /> : <>
+      {paused ? <p className="prm-short" role="status">{pausedText(quote.checkout, "Promoting is paused right now, so nothing can be paid for.")} Your choices are kept on this device for a day.</p> : wallet.loading && !wallet.data ? <Loading text="Checking your wallet…" /> : <>
         {wallet.error && <p className="ct-error-text" role="alert">We couldn’t open your wallet. {wallet.error} <button type="button" className="ct-text-button" onClick={wallet.reload}>Try again</button></p>}
         {methods.length > 1 && <fieldset className="prm-options prm-methods"><legend>Pay with</legend>{methods.map(item => <label key={item.key} className="prm-option"><input type="radio" name="prm-pay" checked={item.key === method?.key} disabled={busy} onChange={() => setPicked(item.key)} /><span><strong>{item.name}</strong><small>{item.note}</small></span></label>)}</fieldset>}
         {methods.length === 1 && <p className="prm-with">Pay with <strong>{method!.name}</strong> <span>({method!.note})</span></p>}

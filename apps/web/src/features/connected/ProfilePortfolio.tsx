@@ -33,6 +33,7 @@ import { MakerLooks, MakerSummary, ShareProfile, ShareYourPage } from "./maker-p
 import { PlanHint } from "./plan-hint";
 import { Portrait } from "./Portrait";
 import { openToEveryone } from "./visibility";
+import { sells } from "./sales";
 
 function useSocialRefresh(reload: () => void) {
   const { session } = useSession();
@@ -376,8 +377,8 @@ function PortfolioView({ accountId, owner = false }: { accountId: string; owner?
       <Link href="/activity/"><Icon name="activity" size={19} /> Activity</Link>
       <Link href="/library/"><Icon name="collection" size={19} /> Media library</Link>
       <Link href="/saved/"><Icon name="saved" size={19} /> Saved posts</Link>
-      {session && !session.account.managed && <Link href="/plans/"><Icon name="user" size={19} /> {session.account.plan === "Free" ? "Upgrade" : "Manage membership"}</Link>}
-      {session && <Link href="/promote/"><Icon name="discover" size={19} /> Promote a post</Link>}
+      {session && !session.account.managed && <Link href="/plans/"><Icon name="user" size={19} /> {session.account.plan !== "Free" ? "Manage membership" : sells(session, "plans") ? "Upgrade" : "Membership"}</Link>}
+      {session && sells(session, "promotions") && <Link href="/promote/"><Icon name="discover" size={19} /> Promote a post</Link>}
       <Link href="/rankings/"><Icon name="rankings" size={19} /> Rankings</Link>
     </nav></section>}
   </div>;

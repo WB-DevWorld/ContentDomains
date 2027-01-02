@@ -1,6 +1,6 @@
 # Known issues and technical debt
 
-What was weak, unproven or unfinished on 23 December 2026 at `4c40f91`, brought up to date on 29 December. Part of the [retrospective](README.md). Small page faults are kept in the [experience audit](../quality/EXPERIENCE-AUDIT.md) and are not all copied here. For the state today check the code and the [implementation status](../handoff/IMPLEMENTATION_STATUS.md).
+What was weak, unproven or unfinished on 23 December 2026 at `4c40f91`, brought up to date on 1 January 2027. Part of the [retrospective](README.md). Small page faults are kept in the [experience audit](../quality/EXPERIENCE-AUDIT.md) and are not all copied here. For the state today check the code and the [implementation status](../handoff/IMPLEMENTATION_STATUS.md).
 
 **How to use it.** Keep each TD number. When something is fixed, move its row to [Fixed](#fixed) with the pull request. "Now" means before or during the pilot.
 
@@ -16,19 +16,19 @@ These are gaps in evidence. The code may be right.
 | TD-04 | Bookings, ads, surveys and data plans used by a signed-in person | They were tested by code only | EA-039, M-132 to M-135 | Before each is promoted |
 | TD-05 | A real waitlist email from request to arrival, and mail after the library upgrade ([PR 245](https://github.com/WB-DevWorld/ContentDomains/pull/245)) | Invitations depend on it. Admin › Invites › “Send me a test email” is the way to try it (M-212); still to be seen in a real inbox | M-104, M-212 | Now |
 | TD-06 | A real suspension arriving from AccessLobby | Safety | [PR 262](https://github.com/WB-DevWorld/ContentDomains/pull/262) | Now |
-| TD-07 | A first-time person, a cheap phone, a [screen reader](../quality/SCREEN-READER-SESSION.md). (200% text and keyboard: done on a local copy, 28 December, M-213) | The standard asks for it | EA-029, EA-030, EA-045, EA-047 | Now |
+| TD-07 | A cheap phone, a [screen reader](../quality/SCREEN-READER-SESSION.md). (200% text and keyboard: done on a local copy, 28 December, M-213) | The standard asks for it. Four people who did not know Matlao used staging without help on 30 December ([L-64](LESSONS_LEARNED.md#l-64)) | EA-029, EA-030, EA-045, EA-047 | Now |
 | TD-08 | Capacity on the real servers with real amounts of data | Measured on 29 December with an empty database and signed-out visitors only, without an error. With 100,000 members there are figures from a local copy only | M-116, M-198, [PR 374](https://github.com/WB-DevWorld/ContentDomains/pull/374) | Before opening sign-up |
 
 ## Delivery and running
 
 | ID | Issue | Effect | Suggested fix | When |
 | --- | --- | --- | --- | --- |
-| TD-10 | 22 browser journeys run on every pull request (M-176, M-196), at phone width only, and in Safari's engine when a journey changes. None runs on staging after a release | A fault in the real sign-in, storage or payment service still waits for a person | The same journeys after each staging release, once TD-11 is solved; add wider screens | Next |
+| TD-10 | 89 browser journeys run on every pull request (M-176, M-196), at phone width only, and in Safari's engine when a journey changes. None runs on staging after a release | A fault in the real sign-in, storage or payment service still waits for a person | The same journeys after each staging release, once TD-11 is solved; add wider screens | Next |
 | TD-11 | No automation identity on staging | Signed-in checks wait for the owner | The check is built and off (M-197). Set it up as in [operations](../OPERATIONS.md#signed-in-check-of-staging-m-197): the owner makes the two accounts | Now |
-| TD-13 | Alerts are built (M-172) and the server scripts report since 26 and 27 December. Until people are named, the admins are told by email if the server can send it. No real alert has been seen to arrive yet | An alert that does not arrive helps nobody | Name the people in Admin › Alerts on both sites and send a test ([steps](../OPERATIONS.md#logs-request-ids-and-alerts)) | Now |
+| TD-13 | Alerts are built (M-172) and the server scripts report since 26 and 27 December. Until people are named, the admins are told by email if the server can send it. One real alert of staging reached the owner on 31 December; none of matlao.com has been seen to arrive yet | An alert that does not arrive helps nobody | Name the people in Admin › Alerts on both sites and send a test ([steps](../OPERATIONS.md#logs-request-ids-and-alerts)) | Now |
 | TD-14 | Staging builds from source; production uses finished images | Staging does not prove the exact production package | Release the same image to both | Later |
 | TD-16 | Staging's backups are kept only on that server | Loss of the server loses them. Production's are copied elsewhere | Copy off the server, or accept in writing that staging can be lost | Later |
-| TD-17 | The status page and decision log are about 630 KB, with 109 rows still "In review" | Slow starts, wrong statements, conflicts | [R-05](RECOMMENDATIONS.md#r-05) | After the release |
+| TD-17 | The status page and decision log are about 1,000 KB (630 KB on 23 December), and many rows still say "In review" after their release | Slow starts, wrong statements, conflicts | [R-05](RECOMMENDATIONS.md#r-05) | After the release |
 | TD-70 | The second copy of uploaded originals is built (M-172) but not switched on | A lost bucket loses every original | The owner chooses a second store; then its bucket and key go into the settings ([steps](../STORAGE.md#the-second-copy-of-members-files)) | Before opening sign-up |
 | TD-72 | The public code has no licence file | Nobody else may reuse it, which may not be what is meant | The owner decides; say it in the README | Later |
 | TD-73 | Recovery is written and practised with made-up data (17 seconds, M-172), but not with a real backup on a real empty server | The first real time still holds surprises: server, images, DNS, sign-in | One command does the practice; it needs a rented server for an hour and the owner's backup key and password ([steps](../knowledge/INCIDENT_AND_RECOVERY.md#practise-with-a-real-backup)) | Before opening sign-up |
@@ -42,7 +42,6 @@ These are gaps in evidence. The code may be right.
 | --- | --- | --- | --- | --- |
 | TD-24 | Whose balance a refund of a split payment comes from is not confirmed by the provider. Matlao assumes its own, so a seller owes back their share of every refunded booking (M-211 addendum) | If Paystack takes it from the seller itself, they would pay twice until the switch in Admin › Bookings is turned off | Written answer from the provider | Before bookings with money |
 | TD-25 | The shop reads at most 1,000 products from each Medusa store | Later products would not appear | Paging and search at the source (`apps/api/src/shop/medusa.ts`) | Before a large catalogue |
-| TD-26 | Same-day delivery can be chosen after closing time | A promise that cannot be kept | Medusa says when an option is closed (EA-093) | Now |
 | TD-27 | Hiding a product waits for every connected store | Slow staff action | Hide first, refresh afterwards | Later |
 | TD-28 | Cards do not renew by themselves. Extra seats can be bought but are switched off ([PR 282](https://github.com/WB-DevWorld/ContentDomains/pull/282)) | Members must act each month | Build after plans are proven | Later |
 | TD-83 | Deleting an account closes its unpaid bookings, and a seller's unpaid payment to Matlao, without asking Paystack first (`content/account-data.ts`, read in the code, 28 December) | A payment made moments before could be missed; Paystack's own message can still recover a booking or a seller's payment | Ask Paystack before closing | Before bookings take real money |
@@ -60,12 +59,11 @@ These are gaps in evidence. The code may be right.
 
 | ID | Issue | Effect | Suggested fix | When |
 | --- | --- | --- | --- | --- |
-| TD-40 | Very large files: `content.service.ts` 2,332 lines, `shop.service.ts` 1,799, `promotion.service.ts` 1,219 | Conflicts and slow review | Split by journey when next changed | Later |
+| TD-40 | Very large files: `content.service.ts` 3,036 lines, `shop.service.ts` 2,205, `promotion.service.ts` 1,450 (1 January; each about a fifth to a third longer than on 23 December) | Conflicts and slow review | Split by journey when next changed | Later |
 | TD-41 | 37 style files, 495 hard-coded colours, unused old styles (EA-010, EA-012) | Inconsistent look, surprises from order | Tokens, one file per part, delete unused | Later |
 | TD-42 | Most database tests run in an in-process database (49 of 71 API test files mention it) | Rights and version differences can hide | Run persistence tests on PostgreSQL 17 as the runtime role | Now for new tests |
 | TD-43 | Some web tests only look for words in source files | They pass while the page is wrong | Replace with tests that act, starting with money pages | Later |
-| TD-44 | `write-limits.test.ts` can fail when the clock passes a minute | False alarms | Pass the time in | Now, small |
-| TD-45 | Library updates wait: [PR 243](https://github.com/WB-DevWorld/ContentDomains/pull/243) and [PR 278](https://github.com/WB-DevWorld/ContentDomains/pull/278) | Slow drift | After the release. Keep the test database at the servers' major version | Later |
+| TD-45 | Library updates wait: [PR 367](https://github.com/WB-DevWorld/ContentDomains/pull/367) and [PR 369](https://github.com/WB-DevWorld/ContentDomains/pull/369). The workflow that should have merged small ones never started ([L-26](LESSONS_LEARNED.md#l-26)) | Slow drift, and a safety repair could wait unseen | [PR 404](https://github.com/WB-DevWorld/ContentDomains/pull/404): a policy with levels, tests and hours. It needs the owner's yes. Keep the test database at the servers' major version | Now |
 
 ## Privacy and safety
 
@@ -89,6 +87,8 @@ These are gaps in evidence. The code may be right.
 
 | ID | Fixed by |
 | --- | --- |
+| TD-26, same-day delivery could be chosen after closing time | In source on 26 December (M-151 addendum, EA-093), wherever Medusa sends its hours: same-day leaves the list once it can't arrive today. Medusa's production has to send them before the shop opens |
+| TD-44, a test could fail when the clock passed a minute | 31 December, [PR 386](https://github.com/WB-DevWorld/ContentDomains/pull/386): the comments in it are counted by the hour |
 | TD-15, migrations were not checked for long locks | In source on 28 December (M-194): a check with the tests, and a short wait for a table in use. A rehearsal on a restored copy stays a step of each production release ([database](../DATABASE.md#how-it-is-tested)) |
 | TD-51, new tables had to be remembered for the download | In source on 28 December (M-193): a test lists every table that names an account. Deleted text has its own test since M-177 |
 | TD-22, a sponsorship was charged at a price that was not compared with the one shown, and a repeated request could pay twice | In source on 28 December (M-211): the booking carries the stamp of the price that was shown. Released on 29 December. Paying for several promoted posts at once still has no request key (EA-078) |

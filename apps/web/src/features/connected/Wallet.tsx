@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
+import { sells } from "./sales";
 import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
@@ -94,7 +95,7 @@ function WalletContent() {
     {t.simulated && <p className="mb-test" role="note">Staging preview: top-ups here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
     {!data.enabled && <p className="mb-test" role="note">The wallet is paused by Matlao. Your balance is kept.</p>}
     {returned && <p className="ct-notice" role="status">{returned}</p>}
-    {promoting && data.payPromotions && !data.pending.some(top => top.status !== "needs_review") && data.balanceMinor >= promoting.needMinor && <p className="wl-continue"><Link className="ct-button" href={promoteHref(promoting.postId, "pay")}>Finish promoting your post</Link></p>}
+    {promoting && data.payPromotions && !data.pending.some(top => top.status !== "needs_review") && data.balanceMinor >= promoting.needMinor && sells(session, "promotions") && <p className="wl-continue"><Link className="ct-button" href={promoteHref(promoting.postId, "pay")}>Finish promoting your post</Link></p>}
 
     <section className="mb-card wl-balance" aria-labelledby="wl-balance">
       <span className="ct-eyebrow" id="wl-balance">Balance</span>
@@ -102,7 +103,7 @@ function WalletContent() {
       {data.simulatedMinor > 0 && <small className="mb-fine">{walletMoney(data.currency, data.simulatedMinor)} of this is simulated staging money.</small>}
       {data.balanceMinor > 0 ? <div className="mb-actions">
         {data.payPlans && <Link className="ct-button ct-button-soft" href="/plans/">Pay for a plan</Link>}
-        {data.payPromotions && <><Link className="ct-button ct-button-soft" href="/promote/">Promote a post</Link><Link className="ct-button ct-button-soft" href="/promote/several/">Promote several at once</Link></>}
+        {data.payPromotions && sells(session, "promotions") && <><Link className="ct-button ct-button-soft" href="/promote/">Promote a post</Link><Link className="ct-button ct-button-soft" href="/promote/several/">Promote several at once</Link></>}
       </div> : t.available && <p className="mb-fine">Add money here, then use it to pay for a plan or promote a post.</p>}
     </section>
 

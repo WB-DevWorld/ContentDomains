@@ -50,7 +50,7 @@ GitHub never started the old ones and the ruleset would have blocked every merge
 
 **Tell a person when something stops.** Alerts for a failed release, a failed backup, no successful run in the expected time, a full disk, and the site not answering from outside. The owner's existing monitoring can carry them (M-128).
 *Finished when:* a test failure reaches the owner. *Closes:* TD-13.
-*Partly done:* the alerts are built and run on both sites (M-172). Nobody has yet seen one arrive.
+*Partly done:* the alerts are built and run on both sites (M-172). One of staging reached the owner on 31 December. matlao.com's still needs a test, and the people need to be named.
 
 ### R-08
 
@@ -64,6 +64,7 @@ GitHub never started the old ones and the ruleset would have blocked every merge
 
 **Invite 10 to 20 people and watch five.** Give each one task (join, find a look, ask a provider, buy) and say nothing. Write down where they stop.
 *Finished when:* the five most common stops are in the experience audit. *Closes:* most of TD-07.
+*Partly done on 30 December 2026:* four people of the staff used staging without help, and what stopped them was repaired the next day (M-219 to M-227, M-231). People who don't work here have not been watched yet.
 
 ### R-10
 

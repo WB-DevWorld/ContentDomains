@@ -28,6 +28,7 @@ Then:
 | "I paid but my order is not confirmed" | Do not pay again. Look at the order in Admin › Shop, then Paystack or the MoMo statement |
 | "Where is my order?" | Look at the order, then ask whoever sends. Give a day, not "soon" |
 | "I can't sign in" | AccessLobby looks after sign-in. They use the password reset link on its sign-in page. We never ask for a password |
+| "Why must I say I am 18?" | Matlao is only for adults. The box is ticked when somebody joins, and again only if joining was not finished or their account was deleted. Nobody is asked for a date of birth or a document |
 | "Somebody asked me to pay by chat" | Do not pay. If they did: call the bank or MoMo provider first (MTN: 419), then the Cyber Security Authority on 292. Ask for the link and act on the account |
 | "Delete my account" or "send me my data" | Account and settings, Your data. If they cannot, pass it to the owner the same day |
 | "You showed my private things to somebody" | Tell the owner **at once**. Do not explain or guess. See [when something goes wrong](../knowledge/INCIDENT_AND_RECOVERY.md#if-private-data-was-seen-by-the-wrong-person) |

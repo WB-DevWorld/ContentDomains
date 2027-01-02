@@ -7,8 +7,8 @@
 | Address | No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana |
 | Contact | support@matlao.com, WhatsApp +233 59 602 1590 (messages only, no calls), or [Contact Matlao](/help/contact/) |
 | Data-protection contact | privacy@matlao.com |
-| Version | 1.2 |
-| In force from | 28 December 2026 |
+| Version | 1.3 |
+| In force from | 2 January 2027 |
 
 ## 1. About this notice
 
@@ -32,6 +32,7 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 | What | Why |
 | --- | --- |
 | Your profile: display name, @handle, photo, cover and "About you" | To show who posted, commented or enquired. |
+| That you said you are 18 or older, and when | Matlao is only for adults (see section 16). We do not ask for your date of birth. |
 | The hair styles you say you like, if you choose any | To show posts in those styles first in your feed. Only you see them. |
 | Your email, if you join the waitlist | To email you one invite code, at a random time a few hours to a few days after you join the list. We send nothing else to it. The email goes through our email provider. |
 | How you joined: the invite code, the member whose link you used, or the campaign tag on the link (for example "whatsapp" or "pilot"), and the first page you opened | To know which invitations and campaigns bring people to Matlao, and to show members how many people joined from their invites. The member who invited you sees only the number of people who joined, not who. Matlao staff see names. |
@@ -179,7 +180,7 @@ If a breach puts your data at risk, we will tell the Data Protection Commission 
 
 ## 16. Age
 
-You must be 18 or older to use Matlao. If you think someone under 18 has an account, tell us and we will close it.
+You must be 18 or older to use Matlao. We ask you to confirm it when you join. If you think someone under 18 has an account, tell us and we will close it.
 
 ## 17. Changes to this notice
 

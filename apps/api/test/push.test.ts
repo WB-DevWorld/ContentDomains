@@ -24,7 +24,7 @@ const member = randomUUID();
 const quietMember = randomUUID();
 
 before(async () => {
-  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0182_transcript_versions.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0034_featured_members.sql', '0041_push_notifications.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql']) {
+  for (const name of ['0001_foundation.sql', '0002_auth.sql', '0003_content.sql', '0004_media.sql', '0005_review.sql', '0008_social.sql', '0009_post_drafts.sql', '0063_post_details_v10.sql', '0010_account_profiles.sql', '0011_lookup_indexes.sql', '0012_owner_deletion.sql', '0013_article_edits.sql', '0014_article_settings.sql', '0015_moderation.sql', '0016_article_keywords.sql', '0182_transcript_versions.sql', '0017_managed_accounts.sql', '0018_live_first_articles.sql', '0019_moderation_more.sql', '0020_offering_reviews.sql', '0021_organisation_accounts.sql', '0022_seed_import.sql', '0023_media_sources.sql', '0024_small_renditions.sql', '0025_ai_controls.sql', '0026_keyword_research.sql', '0027_attachments_collection_privacy.sql', '0028_owner_deletion_more.sql', '0031_share_lists_domain_rankings.sql', '0033_audio_waveforms.sql', '0034_featured_members.sql', '0041_push_notifications.sql', '0043_write_limits.sql', '0050_offering_price_duration.sql', '0055_places_catalogue.sql', '0058_places_import.sql', '0076_member_country.sql', '0133_home_visits_and_asks.sql', '0138_whatsapp_numbers.sql']) {
     await pg.exec(await readFile(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
   }
   await pg.exec(await readFile(new URL('../migrations/0113_sign_in_devices.sql', import.meta.url), 'utf8'));
@@ -163,6 +163,29 @@ test('the worker sends one message per batch, drops dead devices and never pushe
   assert.equal(sent.length, 3);
   await deliverPushes(sql, { now: at(19, 3), env, send });
   assert.equal(sent.length, 3, 'nothing is sent twice');
+});
+
+test('a member in Nairobi gets nothing at 22:30 there, while one in Accra is still awake (M-236)', async () => {
+  const people = { nairobi: randomUUID(), accra: randomUUID() };
+  const { keys } = browser();
+  for (const [name, id] of Object.entries(people)) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan,country) VALUES($1,'personal',$2,'Free',$3)", [id, name, name === 'nairobi' ? 'KE' : 'GH']);
+    await sql.query("INSERT INTO push_subscriptions(id,account_id,endpoint,p256dh,auth) VALUES($1,$2,$3,$4,$5)", [randomUUID(), id, 'https://fcm.googleapis.com/fcm/send/' + name, keys.p256dh, keys.auth]);
+    await sql.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body,created_at) VALUES($1,$2,$3,'comment','t','b',$4)", [randomUUID(), id, 'zone:' + name, at(19, 29)]);
+  }
+  const sent: string[] = [];
+  const send = async (_identity: unknown, target: any) => { sent.push(target.endpoint.split('/').at(-1)); return 'sent' as const; };
+  // An organisation without a country, reached on the phone of the person in Nairobi.
+  const salon = randomUUID(); const person = randomUUID();
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,accesslobby_organization_id) VALUES($1,'organization','Salon','Free',$2)", [salon, randomUUID()]);
+  await sql.query("INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,'https://push.example.test',$2,$3,'nairobi')", [person, person, people.nairobi]);
+  await sql.query("INSERT INTO push_subscriptions(id,account_id,identity_id,endpoint,p256dh,auth) VALUES($1,$2,$3,'https://fcm.googleapis.com/fcm/send/salon',$4,$5)", [randomUUID(), salon, person, keys.p256dh, keys.auth]);
+  await sql.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body,created_at) VALUES($1,$2,'zone:salon','comment','t','b',$3)", [randomUUID(), salon, at(19, 29)]);
+  await deliverPushes(sql, { now: at(19, 30), env, send });
+  assert.deepEqual(sent, ['accra']);
+  // 07:00 the next morning in Nairobi is 04:00 in Accra.
+  await deliverPushes(sql, { now: new Date(at(28).getTime()), env, send });
+  assert.deepEqual(sent.sort(), ['accra', 'nairobi', 'salon']);
 });
 
 test('admins can change quiet hours, the summary time, the daily limit and switch device notices off (M-086)', () => {

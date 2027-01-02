@@ -20,7 +20,7 @@ export type AdminPage = {
   /** Other paths that belong to this entry: the tabs of a combined page (AdminHub.tsx). */
   also?: string[];
   /** Which attention count (from /api/admin/summary) belongs on this page's link. */
-  count?: "review" | "moderation" | "contact" | "bookings" | "shop";
+  count?: "review" | "moderation" | "contact" | "bookings" | "placeUpdates" | "shop";
 };
 export type AdminGroup = { id: string; label: string; pages: AdminPage[] };
 
@@ -91,8 +91,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       text: "Max and Ultra allowances, and members staff choose to feature." },
     { href: "/admin/content-domains/", label: "Content domains", show: staffOrAdmin,
       text: "Which domains Studio offers, once a domain has its own style categories and rankings." },
-    { href: "/admin/places/", label: "Places", show: admin,
-      text: "Matlao’s list of towns and neighbourhoods, and the weekly import to check." },
+    { href: "/admin/places/", label: "Places", show: admin, count: "placeUpdates",
+      text: "Matlao’s list of towns and neighbourhoods, and the updates that wait for a decision." },
   ] },
   { id: "app", label: "App", pages: [
     { href: "/admin/install/", also: ["/admin/notifications/"], label: "Install and notifications", show: staffOrAdmin,

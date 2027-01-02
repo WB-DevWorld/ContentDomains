@@ -32,9 +32,18 @@ export function quietReturnPath(returnTo = "/") {
   return "/api/auth/login?quiet=1&returnTo=" + encodeURIComponent(safeReturnTo(returnTo, true));
 }
 
-export function signupPath(returnTo = "/", invite?: string) {
+export function signupPath(returnTo = "/", invite?: string, adult = false) {
+  return "/api/auth/signup?" + joining(returnTo, invite, adult);
+}
+
+/** The same answer from somebody who already has an AccessLobby account: signing in finishes it (M-238). */
+export function finishJoiningPath(returnTo = "/", invite?: string, adult = false) {
+  return "/api/auth/login?" + joining(returnTo, invite, adult);
+}
+
+function joining(returnTo: string, invite: string | undefined, adult: boolean) {
   const code = invite ? inviteCodeText(invite) : null;
-  return "/api/auth/signup?returnTo=" + encodeURIComponent(safeReturnTo(returnTo)) + (code ? "&invite=" + code : "");
+  return "returnTo=" + encodeURIComponent(safeReturnTo(returnTo, true)) + (code ? "&invite=" + code : "") + (adult ? "&adult=1" : "");
 }
 
 /** Invite codes are 10 characters without look-alikes; spaces, dashes and case are ignored (M-066). */

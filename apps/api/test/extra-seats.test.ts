@@ -54,7 +54,7 @@ before(async () => {
 });
 
 test('extra seats are not on sale until an admin says so, and never without a price', async () => {
-  assert.equal(await extraSeatsView(sql as any, team, clock), null);
+  assert.equal(await extraSeatsView(sql as any, { accountId: team }, clock), null);
   assert.equal((await billing.catalog()).business.seatsCharged, false);
   await assert.rejects(buy({}), /not on sale now/);
   // Settings saved before this existed stay off.
@@ -91,7 +91,7 @@ test('a purchase adds seats at once, is paid once, and is plan money in the reve
   assert.deepEqual(one, two);
   assert.match(one.message, /2 extra seats until 28 February 2027/);
   assert.deepEqual([await balance(), await limit()], [6000, 3]);
-  const view: any = await extraSeatsView(sql as any, team, clock);
+  const view: any = await extraSeatsView(sql as any, { accountId: team }, clock);
   assert.deepEqual([view.onSale, view.balanceMinor, view.lots], [true, 6000, [{ id: first, seats: 2, until: '2027-02-28T10:00:00.000Z' }]]);
   const today = new Date().toISOString().slice(0, 10);
   const report: any = await new RevenueService(database, { status: () => ({}), products: async () => [] } as any, {}).report(as(admin) as any, today, today);
@@ -103,7 +103,7 @@ test('keeping seats for longer starts when they end and cannot be done twice', a
   assert.equal(kept.until, '2027-03-28T10:00:00.000Z');
   await assert.rejects(buy({ renews: first, totalMinor: 4000 }), /already kept for longer/);
   assert.deepEqual([await balance(), await limit(), await limit(Date.parse('2027-03-01T00:00:00Z')), await limit(Date.parse('2027-03-28T10:00:00Z'))], [2000, 3, 3, 1]);
-  assert.equal(((await extraSeatsView(sql as any, team, clock)) as any).lots.length, 1);
+  assert.equal(((await extraSeatsView(sql as any, { accountId: team }, clock)) as any).lots.length, 1);
   assert.equal(addMonths(Date.parse('2027-01-31T10:00:00Z'), 1), Date.parse('2027-02-28T10:00:00Z'));
 });
 
@@ -120,7 +120,7 @@ test('owners are told before and when seats end; after 3 days the last to join l
   const told = end + 7 * DAY;
   assert.deepEqual(await tick(told), { reminders: 0, ended: 1, freed: 0 });
   assert.match((await notices()).at(-1)!.body, /is 2 people over its seats\. Buy seats or free some in Account by the end of 7 April 2027\./);
-  assert.equal(((await extraSeatsView(sql as any, team, told)) as any).graceUntil, '2027-04-07T23:59:59.999Z');
+  assert.equal(((await extraSeatsView(sql as any, { accountId: team }, told)) as any).graceUntil, '2027-04-07T23:59:59.999Z');
   assert.deepEqual(await tick(told + 2 * DAY), { reminders: 0, ended: 0, freed: 0 });
   assert.equal((await members()).length, 4);
   await sql.query("INSERT INTO push_subscriptions(id,account_id,identity_id,endpoint,p256dh,auth) VALUES(gen_random_uuid(),$1,$2,'https://push.test/x',repeat('a',87),repeat('b',22))", [team, late.identityId]);
@@ -155,7 +155,7 @@ test('only as many people leave as seats ended, and buying again during the 3 da
 
 test('seats already paid for stay when selling is switched off', async () => {
   await billing.updateBusiness(as(admin), settings({}));
-  const view: any = await extraSeatsView(sql as any, team, clock);
+  const view: any = await extraSeatsView(sql as any, { accountId: team }, clock);
   assert.deepEqual([view.onSale, view.lots.length, await limit()], [false, 1, 2]);
   await assert.rejects(buy({ renews: view.lots[0].id }), /not on sale now/);
 });
@@ -229,7 +229,7 @@ test('a purchase that ends later gives no more time to seats that ended before i
   assert.equal(said.length, 2);
   assert.ok(said.some((body) => /by the end of 4 February 2030/.test(body) && !/earlier/.test(body)));
   assert.ok(said.some((body) => /by the end of 6 February 2030.*ended earlier still have only until 4 February 2030/.test(body)));
-  assert.equal(((await extraSeatsView(sql as any, team.id, Date.parse('2030-02-04T12:00:00Z'))) as any).graceUntil, '2030-02-04T23:59:59.999Z');
+  assert.equal(((await extraSeatsView(sql as any, { accountId: team.id }, Date.parse('2030-02-04T12:00:00Z'))) as any).graceUntil, '2030-02-04T23:59:59.999Z');
   await team.until('2030-02-05T00:00:00Z', '2030-02-06T12:00:00Z');
   assert.equal(await team.people(), 2);
   await team.until('2030-02-07T00:00:00Z', '2030-02-08T00:00:00Z');

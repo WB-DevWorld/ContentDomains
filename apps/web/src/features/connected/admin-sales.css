@@ -1,0 +1,10 @@
+/* Admin › Countries › What is sold where (M-235). The list and the save bar come from shop-availability.css. */
+.sc-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 12px 14px; }
+.sc-row + .sc-row { border-top: 1px solid var(--line); }
+.sc-row > div:first-child { display: grid; gap: 2px; flex: 1 1 200px; min-width: 0; }
+.sc-row strong { font-size: .9rem; }
+.sc-row small { color: var(--muted); font-size: .78rem; }
+.sc-switches { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.sc-switches > div { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.sc-switches span[id] { font-size: .85rem; }
+@media (max-width: 560px) { .sc-switches { flex: 1 1 100%; display: grid; } .sc-switches > div { justify-content: space-between; } }

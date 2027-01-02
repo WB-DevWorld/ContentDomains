@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
 import type { ActingAccount, SearchContext } from '../content/content.service.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
+import { notSold, requireSold, type Buyer } from '../billing/sales-countries.js';
 import { billingMode } from '../billing/woocommerce.js';
 import { agreedId, changedSince, readAgreed, requireSame, stamp, type AgreedWords } from '../billing/agreed-change.js';
 import { loadWalletSettings, walletCredit, walletDebit } from '../wallet/wallet-ledger.js';
@@ -235,7 +236,13 @@ export class AdsService {
     return null;
   }
 
-  async catalogue() {
+  /** Why this person cannot pay now, if so; soldHere is false where sponsored pages are not sold (M-235). */
+  private async checkoutFor(buyer: Buyer, settings: AdsSettings) {
+    const closed = await notSold(this.db, buyer, 'ads');
+    return { reason: closed?.reason ?? await this.checkoutClosed(settings), simulated: this.simulateMode(), soldHere: closed === null };
+  }
+
+  async catalogue(buyer: Buyer = {}) {
     const { settings } = await loadAdsSettings(this.db);
     const { settings: promo } = await loadPromotionSettings(this.db);
     const spots = await this.db.query<Spot>('SELECT * FROM ad_spots WHERE active ORDER BY page, label');
@@ -245,7 +252,7 @@ export class AdsService {
       seasons: settings.seasons, exclusivePercent: settings.exclusivePercent, coSponsorPercent: settings.coSponsorPercent,
       sellThroughAtPercent: settings.sellThroughAtPercent, sellThroughPercent: settings.sellThroughPercent,
       minDays: settings.minDays, maxDays: settings.maxDays, defaultFrequencyCap: settings.defaultFrequencyCap, minimumBudgetMinor: promo.minimumBudgetMinor,
-      checkout: { reason: await this.checkoutClosed(settings), simulated: this.simulateMode() },
+      checkout: await this.checkoutFor(buyer, settings),
     };
   }
 
@@ -366,7 +373,7 @@ export class AdsService {
   async quote(account: ActingAccount, value: unknown) {
     const { settings } = await loadAdsSettings(this.db);
     const q = await this.prepare(this.db, account, value, settings);
-    return { ...this.quoteView(q), agreed: stamp(this.terms(account, q), this.now()), checkout: { reason: await this.checkoutClosed(settings), simulated: this.simulateMode() } };
+    return { ...this.quoteView(q), agreed: stamp(this.terms(account, q), this.now()), checkout: await this.checkoutFor(account, settings) };
   }
 
   /** The booking an earlier request with this confirmation made, or null. Its id is the confirmation's id. */
@@ -391,6 +398,7 @@ export class AdsService {
     const first = await this.bookedBefore(this.db, account, agreedId(value), value);
     if (first) return this.sponsorship(account, first);
     const { settings } = await loadAdsSettings(this.db);
+    await requireSold(this.db, account, 'ads');
     const closed = await this.checkoutClosed(settings);
     if (closed) throw new ConflictException({ message: `${closed} Nothing was charged.`, error: 'sponsor_closed' });
     const agreed = readAgreed(value, true, this.now(), QUOTE_WORDS)!;

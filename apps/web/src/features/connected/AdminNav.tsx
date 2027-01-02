@@ -23,6 +23,8 @@ export type AdminSummary = {
   contact: { safety: number; total: number } | null;
   bookings: { total: number } | null;
   shop: { orders: Record<ShopTask, number>; requests: number; total: number } | null;
+  /** Place updates that wait for a decision (M-239); only for an admin. */
+  placeUpdates?: { total: number };
 };
 type SummaryState = { data: AdminSummary | null; reload: () => void };
 const SummaryContext = createContext<SummaryState>({ data: null, reload: () => {} });
@@ -53,7 +55,7 @@ export function AdminFrame({ children }: { children: ReactNode }) {
 function countFor(page: AdminPage, summary: AdminSummary | null) {
   if (!summary || !page.count) return 0;
   // Requests for another review are answered on the Moderation page, so they count there.
-  if (page.count === "shop" || page.count === "contact" || page.count === "bookings") return summary[page.count]?.total ?? 0;
+  if (page.count === "shop" || page.count === "contact" || page.count === "bookings" || page.count === "placeUpdates") return summary[page.count]?.total ?? 0;
   const { review, moderation } = summary;
   if (!review || !moderation) return 0;
   return page.count === "review" ? review.total - review.appeals : moderation.total + review.appeals;

@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService } from '../auth/auth.service.js';
+import { seenFrom } from './sales-countries.js';
 import { BillingService } from './billing.service.js';
 import { networkCountry } from '../countries/country-settings.js';
 
@@ -15,7 +16,7 @@ export class BillingController {
   catalog(@Req() request: Request) { return this.billing.catalog(networkCountry(request)); }
 
   @Get('billing/me')
-  async mine(@Req() request: Request) { return this.billing.mine(await this.auth.requireAccount(request)); }
+  async mine(@Req() request: Request) { return this.billing.mine(seenFrom(await this.auth.requireAccount(request), request)); }
 
   @Get('billing/use')
   async use(@Req() request: Request) { return this.billing.use(await this.auth.requireAccount(request)); }
@@ -26,11 +27,11 @@ export class BillingController {
 
   @Post('billing/choose')
   @HttpCode(200)
-  async choose(@Req() request: Request, @Body() body: unknown) { return this.billing.choose(await this.auth.assertMutation(request), body, true); }
+  async choose(@Req() request: Request, @Body() body: unknown) { return this.billing.choose(seenFrom(await this.auth.assertMutation(request), request), body, true); }
 
   @Post('billing/extra-seats')
   @HttpCode(200)
-  async buyExtraSeats(@Req() request: Request, @Body() body: unknown) { return this.billing.buyExtraSeats(await this.auth.assertMutation(request), body); }
+  async buyExtraSeats(@Req() request: Request, @Body() body: unknown) { return this.billing.buyExtraSeats(seenFrom(await this.auth.assertMutation(request), request), body); }
 
   @Get('billing/invoices/:id')
   async invoice(@Req() request: Request, @Param('id') id: string) { return this.billing.invoice(await this.auth.requireAccount(request), id); }

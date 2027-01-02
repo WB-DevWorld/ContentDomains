@@ -1,8 +1,10 @@
 /**
  * When Matlao sends a push message (M-061). Owner asked the AI to suggest the events
  * (12 December 2026); these defaults follow that suggestion and members can switch each
- * group off. Ghana keeps UTC all year, so Accra hours are UTC hours.
+ * group off. Hours are the member's own (M-236): 22:30 is night in Nairobi and in Accra alike.
  */
+import { instantOf, localTime } from '../bookings/booking-schedule.js';
+import { HOME_TIME_ZONE } from '../countries/country-settings.js';
 import { linkFor } from './notification-link.js';
 export type PushGroup = 'comments' | 'likes' | 'follows' | 'enquiries' | 'shares' | 'updates';
 export type PushSettings = Record<PushGroup, boolean>;
@@ -11,7 +13,7 @@ export const DEFAULT_PUSH_SETTINGS: PushSettings = { comments: true, likes: true
 
 /**
  * Delivery rules for device notifications. Admins change them in Admin > Notifications
- * (M-086); these are the defaults from M-061. Ghana keeps UTC, so Accra hours are UTC hours.
+ * (M-086); these are the defaults from M-061. Hours are read on each member's own clock.
  */
 export type PushRules = { on: boolean; quietStart: number; quietEnd: number; digestHour: number; dailyLimit: number; maxAgeHours: number };
 export const DEFAULT_PUSH_RULES: PushRules = { on: true, quietStart: 22, quietEnd: 7, digestHour: 19, dailyLimit: 5, maxAgeHours: 24 };
@@ -94,27 +96,32 @@ export function parsePushSettings(value: unknown): PushSettings {
   return readPushSettings(value);
 }
 
-export function isQuiet(now: Date, rules: PushRules = DEFAULT_PUSH_RULES) {
-  const hour = now.getUTCHours();
+/** The hour on a clock there, 0 to 23. */
+const hourIn = (now: Date, timeZone: string) => Math.floor(localTime(now.getTime(), timeZone).minute / 60);
+
+export function isQuiet(now: Date, rules: PushRules = DEFAULT_PUSH_RULES, timeZone = HOME_TIME_ZONE) {
+  const hour = hourIn(now, timeZone);
   if (rules.quietStart === rules.quietEnd) return false;
   return rules.quietStart < rules.quietEnd ? hour >= rules.quietStart && hour < rules.quietEnd : hour >= rules.quietStart || hour < rules.quietEnd;
 }
 
-export function startOfAccraDay(now: Date) {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+/** When the member's day began: the daily limit counts from there. */
+export function startOfDay(now: Date, timeZone: string) {
+  return new Date(instantOf(localTime(now.getTime(), timeZone).day, 0, timeZone));
 }
 
 export type Pending = { id: string; kind: string; title: string; body: string; postId: string | null; eventKey: string; createdAt: Date };
 export type Plan = { skip: string[]; send: Pending[]; digest: Pending[] };
 
 /** Splits one member's pending notifications into what to drop, send now, and summarise as new followers and likes. Anything else waits. */
-export function plan(pending: Pending[], settings: PushSettings, now: Date, sentToday: number, rules: PushRules = DEFAULT_PUSH_RULES): Plan {
+export function plan(pending: Pending[], settings: PushSettings, now: Date, sentToday: number, rules: PushRules = DEFAULT_PUSH_RULES, timeZone = HOME_TIME_ZONE): Plan {
   const out: Plan = { skip: [], send: [], digest: [] };
-  const quiet = isQuiet(now, rules);
+  const quiet = isQuiet(now, rules, timeZone);
+  const summary = !quiet && hourIn(now, timeZone) >= rules.digestHour;
   for (const item of pending) {
     if (!rules.on || now.getTime() - item.createdAt.getTime() > rules.maxAgeHours * 3600e3 || !isShown(item.kind, settings)) { out.skip.push(item.id); continue; }
     const group = groupOf(item.kind);
-    if (group !== 'always' && DIGEST_GROUPS.includes(group)) { if (!quiet && now.getUTCHours() >= rules.digestHour) out.digest.push(item); continue; }
+    if (group !== 'always' && DIGEST_GROUPS.includes(group)) { if (summary) out.digest.push(item); continue; }
     if (quiet) continue;
     out.send.push(item);
   }

@@ -1,6 +1,6 @@
 /** The longest file of each kind, in seconds. */
 export const MAX_SECONDS={video:60,audio:300} as const;
-/** 4K, either way up. Matlao shows clips at 1280 px, and a phone's 4K is the most it makes. */
+/** 4K, either way up. Matlao shows clips 720 px across (M-237), and a phone's 4K is the most it makes. */
 const MAX_VIDEO_PIXELS=4096*2304;
 export type MediaKind = 'image'|'video'|'audio';
 export const MAX_UPLOAD_BYTES=64*1024*1024;

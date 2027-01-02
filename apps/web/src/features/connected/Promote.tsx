@@ -10,6 +10,7 @@ import { isLive, isUnpaid, promoteHref, shortMoney } from "./promote-plan";
 import { PayingNotice, PostPicture, creditEnds, usePostPictures, type Mine, type PostOptions, type WalletBrief } from "./promote-shared";
 import { formatMinor } from "./promotion-rules";
 import { useResource } from "./resource";
+import { sells } from "./sales";
 import { AccountRequired, useSession } from "./session";
 import { Loading, Problem } from "./Shell";
 import { viewerScope } from "./social-scope";
@@ -58,25 +59,28 @@ function PromoteContent({ postId }: { postId: string }) {
   const wallet = useResource<WalletBrief>(session && postId ? "/api/wallet" : null, scope);
   if (mine.error) return <div className="ct-page"><Problem message={mine.error} retry={mine.reload} /></div>;
   if (!mine.data || !session) return <div className="ct-page"><Loading text="Opening Promote…" /></div>;
-  if (postId && mine.data.canBuy) return <PromoteFlow key={postId} postId={postId} mine={mine.data} reloadMine={mine.reload} options={options} wallet={wallet} picture={pictures[postId] ?? null} />;
+  if (postId && mine.data.canBuy && mine.data.checkout.soldHere !== false) return <PromoteFlow key={postId} postId={postId} mine={mine.data} reloadMine={mine.reload} options={options} wallet={wallet} picture={pictures[postId] ?? null} />;
   return <ChoosePost mine={mine.data} pictures={pictures} reload={mine.reload} csrfToken={session.csrfToken} />;
 }
 
 function ChoosePost({ mine, pictures, reload, csrfToken }: { mine: Mine; pictures: Record<string, string>; reload: () => void; csrfToken: string }) {
   const [all, setAll] = useState(false);
+  const { session } = useSession();
   const { terms, posts, campaigns, planCredit: credit } = mine;
+  // M-235: nothing to choose where promotions are not sold; earlier ones and the permission below stay.
+  const sold = mine.checkout.soldHere !== false;
   const unpaid = campaigns.filter(c => isUnpaid(c.status)).length;
   const live = campaigns.filter(c => isLive(c.status)).length;
   const shown = all ? posts : posts.slice(0, FIRST_POSTS);
   return <div className="ct-page prm-page">
     <header className="prm-head">
       <h1>Promote a post</h1>
-      <p>Show it to more people, from {shortMoney(terms.currency, terms.minimumBudgetMinor)} for {terms.deliveryDays} days.</p>
+      {sold && <p>Show it to more people, from {shortMoney(terms.currency, terms.minimumBudgetMinor)} for {terms.deliveryDays} days.</p>}
     </header>
     <PayingNotice mine={mine} />
     {campaigns.length > 0 && <Link className="prm-row prm-results-link" href="/promote/results/"><Icon name="rankings" size={22} />
       <span><strong>Your promotions</strong><small>{[live ? `${live} in progress` : "", unpaid ? `${unpaid} waiting for payment` : ""].filter(Boolean).join(" · ") || "See how they did"}</small></span><Icon name="next" size={18} /></Link>}
-    {!mine.canBuy ? <p className="ct-muted">{mine.buyReason}</p> : posts.length ? <section aria-labelledby="prm-pick">
+    {!sold ? null : !mine.canBuy ? <p className="ct-muted">{mine.buyReason}</p> : posts.length ? <section aria-labelledby="prm-pick">
       <h2 id="prm-pick">Which post?</h2>
       {credit && credit.availableMinor > 0 && <p className="prm-fine">Your {credit.plan} plan has {formatMinor(credit.currency, credit.availableMinor)} of Promote credit to use by {creditEnds(credit)}.</p>}
       <ul className="prm-posts">{shown.map(post => <li key={post.id}><Link href={promoteHref(post.id)}><PostPicture url={pictures[post.id]} /><strong>{post.title}</strong></Link></li>)}</ul>
@@ -89,8 +93,8 @@ function ChoosePost({ mine, pictures, reload, csrfToken }: { mine: Mine; picture
     <section aria-labelledby="prm-more" className="prm-more">
       <h2 id="prm-more">More</h2>
       <Link className="prm-row" href="/promote/how-it-works/"><Icon name="info" size={22} /><span><strong>How it works</strong><small>What you pay for and what happens next</small></span><Icon name="next" size={18} /></Link>
-      {mine.canBuy && <Link className="prm-row" href="/promote/several/"><Icon name="grid" size={22} /><span><strong>Promote several posts</strong><small>Many posts or places, one payment</small></span><Icon name="next" size={18} /></Link>}
-      {mine.canBuy && <Link className="prm-row" href="/promote/sponsor/"><Icon name="user" size={22} /><span><strong>Sponsor a page</strong><small>Put your name on a page, for businesses</small></span><Icon name="next" size={18} /></Link>}
+      {mine.canBuy && sold && <Link className="prm-row" href="/promote/several/"><Icon name="grid" size={22} /><span><strong>Promote several posts</strong><small>Many posts or places, one payment</small></span><Icon name="next" size={18} /></Link>}
+      {mine.canBuy && sells(session, "ads") && <Link className="prm-row" href="/promote/sponsor/"><Icon name="user" size={22} /><span><strong>Sponsor a page</strong><small>Put your name on a page, for businesses</small></span><Icon name="next" size={18} /></Link>}
       <OthersPermission allowed={mine.allowOthers} disabled={!mine.canBuy} csrfToken={csrfToken} saved={reload} />
     </section>
   </div>;

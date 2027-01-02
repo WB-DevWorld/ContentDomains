@@ -57,10 +57,10 @@ export function ReachSummary({ reach, perDayLabel = "views a day that match" }: 
 type Spot = { key: string; page: string; label: string; maxSponsors: number; floorMicros: number; biddingEnabled: boolean };
 type Catalogue = {
   enabled: boolean; currency: string; countries: Record<string, string>; spots: Spot[]; exclusivePercent: number; coSponsorPercent: number; minDays: number; maxDays: number;
-  defaultFrequencyCap: number; minimumBudgetMinor: number; checkout: { reason: string | null; simulated: boolean };
+  defaultFrequencyCap: number; minimumBudgetMinor: number; checkout: { reason: string | null; soldHere?: boolean; simulated: boolean };
 };
 type DayLine = { day: string; season: string | null; soldPercent: number; rateMicros: number; forecastViews: number; priceMinor: number; problem: string | null };
-type Quote = { spot: { label: string }; days: DayLine[]; forecastViews: number; priceMinor: number; perThousandMinor: number; problems: string[]; reach: Reach; currency: string; checkout: { reason: string | null; simulated: boolean }; agreed: { id: string; at: string; digest: string } };
+type Quote = { spot: { label: string }; days: DayLine[]; forecastViews: number; priceMinor: number; perThousandMinor: number; problems: string[]; reach: Reach; currency: string; checkout: { reason: string | null; soldHere?: boolean; simulated: boolean }; agreed: { id: string; at: string; digest: string } };
 type Sponsorship = {
   id: string; status: string; statusLabel: string; simulated: boolean; spot: { label: string }; sponsorName: string; firstDay: string; lastDay: string; days: string[];
   mode: string; pricing: string; forecastViews: number; priceMinor: number; currency: string; decisionReason: string | null; creditedMinor: number | null; extensionsUsed: number;

@@ -23,6 +23,7 @@ import { deviceName } from './device-name.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
 import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
 import { extraSeatsView } from '../billing/extra-seats.js';
+import { SALES, notSoldTo } from '../billing/sales-countries.js';
 import { freeSeat, lockTeam, teamSeats } from './team-seats.js';
 import { loadCountrySettings, networkCountry, signupRule, type SignupRule } from '../countries/country-settings.js';
 
@@ -49,12 +50,12 @@ interface SessionRow {
   provider_issued_at: Date | string; credential_generation: number; renewal_attempt_id: string | null;
   renewal_attempted_at: Date | string | null; person_id: string; identity_issuer: string; identity_subject: string;
   last_verified_at: Date | string; check_after_seconds: number; offline_grace_seconds: number;
-  kind: string; plan: string; account_display_name: string; user_display_name: string; role: string;
+  kind: string; plan: string; account_country?: string | null; account_display_name: string; user_display_name: string; role: string;
   organization_id: string | null; organization_type: string | null; organization_business_category: string | null; home_account_id: string;
   staff: boolean; two_step_set_at: Date | string | null;
 }
 interface FlowRow {
-  nonce: string; verifier_ciphertext: string; return_to: string; intent: string; issuer: string; client_id: string; invite_code?: string | null; created_at: Date | string;
+  nonce: string; verifier_ciphertext: string; return_to: string; intent: string; issuer: string; client_id: string; invite_code?: string | null; age_confirmed_at?: Date | string | null; created_at: Date | string;
 }
 /** A staff sign-in whose last password entry is too old is sent through a password check (M-045). */
 export class PasswordCheckNeeded extends Error {
@@ -64,6 +65,10 @@ export class PasswordCheckNeeded extends Error {
 /** A new person tried to join while Matlao is invite-only, without a usable code (M-066). */
 export class InviteNeeded extends Error {
   constructor(readonly returnTo = '/') { super('An invite is needed'); }
+}
+/** M-238: a new person has not said that they are 18 or older. Nothing was created; the invite code is still theirs. */
+export class AgeNeeded extends Error {
+  constructor(readonly returnTo = '/', readonly invite: string | null = null) { super('An age confirmation is needed'); }
 }
 /** Why a sign-in was refused, as a fixed Matlao code, with AccessLobby's request ID for support. */
 export type SignInRefusal = 'suspended' | 'signup_closed' | 'no_access' | 'session_ended' | 'unverified' | 'refused';
@@ -129,6 +134,8 @@ function rememberOrganizationCheck(key: string, role: string): void {
 // A Matlao-managed account stays reachable only while the identity still holds the
 // account_manager role, so revoking the role ends access at the next request (M-022).
 const SESSION_SQL = 'SELECT s.*, a.kind, a.plan, a.managed, a.display_name AS account_display_name, ' +
+  // An organisation without a country of its own is where the person acting for it lives (M-236).
+  'coalesce(a.country,(SELECT h.country FROM accounts h WHERE h.id=i.account_id)) AS account_country, ' +
   'a.accesslobby_organization_id AS organization_id, a.organization_type, a.organization_business_category, i.account_id AS home_account_id, ' +
   'i.display_name AS user_display_name, i.accesslobby_person_id AS person_id, i.issuer AS identity_issuer, ' +
   'i.subject AS identity_subject, i.two_step_set_at, m.role, ' +
@@ -218,7 +225,7 @@ export class AuthService {
     }
   }
 
-  async start(req: AuthRequest, returnTo: unknown, signup: boolean, reauth: boolean | 'deletion' = false, silent = false, invite?: unknown): Promise<{ url: string; setCookie: string }> {
+  async start(req: AuthRequest, returnTo: unknown, signup: boolean, reauth: boolean | 'deletion' = false, silent = false, invite?: unknown, adult = false): Promise<{ url: string; setCookie: string }> {
     const { config, client } = this.provider();
     // A quiet return is only for a browser whose own Matlao session just ran out (M-051).
     if (silent && (signup || reauth || !await this.quietReturnPossible(req))) silent = false;
@@ -232,7 +239,7 @@ export class AuthService {
     const askPassword = !signup && !!cookieValue(req.headers.cookie, signedOutCookieName(config.secureCookies));
     try { url = await client.authorizationUrl(state, nonce, verifier, signup, !!reauth && !signup, askPassword, silent && !askPassword); }
     catch (e) { this.convertProviderError(e); }
-    const setCookie = await this.keepFlow({ state, nonce, verifier, returnTo, intent, waitSeconds, invite });
+    const setCookie = await this.keepFlow({ state, nonce, verifier, returnTo, intent, waitSeconds, invite, adult });
     // Only expired short-lived flow/budget records, never identities or sessions.
     await this.db.query('DELETE FROM auth_oidc_states WHERE expires_at < now()');
     await this.db.query('DELETE FROM auth_login_limits WHERE expires_at < now()');
@@ -245,15 +252,15 @@ export class AuthService {
   }
 
   /** Remembers a visit to AccessLobby that this browser alone can finish, once. Returns its cookie. */
-  private async keepFlow(flow: { state: string; nonce: string; verifier: string; returnTo: unknown; intent: string; waitSeconds: number; invite?: unknown }): Promise<string> {
+  private async keepFlow(flow: { state: string; nonce: string; verifier: string; returnTo: unknown; intent: string; waitSeconds: number; invite?: unknown; adult?: boolean }): Promise<string> {
     const { config } = this.provider();
     const binding = randomToken();
     await this.db.query(
-      'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at,invite_code) ' +
-      'VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+make_interval(secs => $10),$9)',
+      'INSERT INTO auth_oidc_states(state_hash,binding_hash,nonce,verifier_ciphertext,return_to,intent,issuer,client_id,expires_at,invite_code,age_confirmed_at) ' +
+      'VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+make_interval(secs => $10),$9,CASE WHEN $11 THEN now() END)',
       [hash(flow.state), hash(binding), flow.nonce, seal(flow.verifier, config.encryptionKey, 'oidc-verifier'),
         safeReturnTo(flow.returnTo), flow.intent, config.issuer, config.clientId,
-        inviteCode(flow.invite), flow.waitSeconds]);
+        inviteCode(flow.invite), flow.waitSeconds, flow.adult === true]);
     return cookie(flowCookieName(flow.state), binding, config.secureCookies, flow.waitSeconds, '/api/auth');
   }
 
@@ -417,10 +424,12 @@ export class AuthService {
           const deleted = await tx.query(
             'SELECT 1 FROM account_deletions WHERE account_id=$1 AND completed_at IS NOT NULL LIMIT 1', [accountId]);
           if (deleted.rows[0]) {
+            // A fresh profile is joining again, so the question is asked again (M-238).
+            if (!flow.age_confirmed_at) throw new AgeNeeded(safeReturnTo(flow.return_to));
             const fresh = randomUUID();
             await tx.query('INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,\'personal\',$2,\'Free\')', [fresh, login!.displayName]);
             await tx.query('DELETE FROM account_memberships WHERE identity_id=$1 AND account_id=$2', [identityId, accountId]);
-            await tx.query('UPDATE identities SET account_id=$2 WHERE id=$1', [identityId, fresh]);
+            await tx.query('UPDATE identities SET account_id=$2,age_confirmed_at=$3 WHERE id=$1', [identityId, fresh, flow.age_confirmed_at]);
             await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,\'owner\')', [identityId, fresh]);
             await tx.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
               [randomUUID(), identityId, fresh, 'account.fresh_start_after_deletion', fresh, JSON.stringify({ previous: accountId })]);
@@ -458,14 +467,16 @@ export class AuthService {
           const invite = inviteOnly ? (await tx.query<{ id: string }>(
             'SELECT id FROM invite_codes WHERE code=$1 AND used_at IS NULL AND revoked_at IS NULL FOR UPDATE', [flow.invite_code ?? ''])).rows[0] : undefined;
           if (inviteOnly && !invite) throw new InviteNeeded(safeReturnTo(flow.return_to));
+          // M-238: last, so that somebody who can't join yet is not asked for nothing.
+          if (!flow.age_confirmed_at) throw new AgeNeeded(safeReturnTo(flow.return_to), invite ? flow.invite_code! : null);
           identityId = randomUUID();
           accountId = randomUUID();
           // The currency is left empty: it follows the country until the member chooses one.
           await tx.query('INSERT INTO accounts(id,kind,display_name,plan,country,country_source) VALUES($1,\'personal\',$2,\'Free\',$3,$4)',
             [accountId, login!.displayName, country, country ? 'network' : null]);
           await tx.query(
-            'INSERT INTO identities(id,issuer,subject,account_id,display_name,email,accesslobby_person_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
-            [identityId, config.issuer, login!.subject, accountId, login!.displayName, login!.email ?? null, person!.personId]);
+            'INSERT INTO identities(id,issuer,subject,account_id,display_name,email,accesslobby_person_id,age_confirmed_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+            [identityId, config.issuer, login!.subject, accountId, login!.displayName, login!.email ?? null, person!.personId, flow.age_confirmed_at]);
           await tx.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,\'owner\')', [identityId, accountId]);
           if (invite) await tx.query('UPDATE invite_codes SET used_by=$2,used_at=now() WHERE id=$1', [invite.id, identityId]);
           // M-090: remember which invite, member link or campaign brought this new member.
@@ -958,7 +969,7 @@ export class AuthService {
     const seats = await teamSeats(this.db, session.active_account_id);
     return { limit: seats.limit, used: seats.used, people: seats.people.map(person => ({
       id: person.id, name: person.display_name, role: person.role, you: person.id === session.identity_id })),
-      extra: await extraSeatsView(this.db, session.active_account_id) };
+      extra: await extraSeatsView(this.db, { ...this.context(session), seenIn: networkCountry(req) }) };
   }
 
   /**
@@ -1072,9 +1083,12 @@ export class AuthService {
     const twoStepSet = session.two_step_set_at !== null && (passwordAt(session) ?? 0) <= time(session.two_step_set_at);
     const twoStepUrl = accessLobbyPage('/two-step');
     const roles = (await this.db.query<{ role: string }>('SELECT role FROM staff_roles WHERE identity_id=$1', [session.identity_id])).rows.map(row => row.role);
+    const notSold = await notSoldTo(this.db, { ...this.context(session), seenIn: networkCountry(req) });
     return {
       expiresAt: new Date(effectiveExpiry(session)).toISOString(),
       account: { id: session.active_account_id, displayName: session.account_display_name, kind: session.kind, plan: session.plan, ...(managed ? { managed: true } : {}),
+        // Where the member lives, so that forms open on their country (M-236).
+        ...(session.account_country ? { country: session.account_country } : {}),
         ...(session.kind === 'organization' ? { role: session.role, organizationType: organizationTypeView(session.organization_type, session.organization_business_category) } : {}) },
       user: { id: session.identity_id, displayName: session.user_display_name },
       csrfToken: accountCsrfToken(token, config.encryptionKey, session.active_account_id, session.home_account_id),
@@ -1089,6 +1103,8 @@ export class AuthService {
         ...(roles.length ? { staffDuties: dutiesOf(roles) } : {}),
         enquiries: !managed, commerce: false, promotions: false, organizationManagement: session.kind === 'organization' && session.role === 'owner',
         organizations: organizationsEnabled(),
+        // M-235: what this person can buy where they are, so pages and menus offer nothing else.
+        sales: SALES.filter(sale => !notSold[sale]),
       },
     };
   }

@@ -37,6 +37,7 @@ import { PlanHint } from "./plan-hint";
 import { PostQuickQuestion } from "./QuickQuestion";
 import { styleCategories } from "./domains";
 import { publicDay } from "./public-day";
+import { sells } from "./sales";
 
 // Staff tools load only for staff (M-175).
 const ModerationPanel = lazyPart(() => import("./Moderation").then(module => module.ModerationPanel), "The staff tools didn’t load.");
@@ -173,7 +174,7 @@ export default function ConnectedPost({ postId }: { postId?: string }) {
   const owner = Boolean(post && session?.account.id === post.accountId);
   // M-091: someone else's public post can be promoted only while its creator allows it, so ask first.
   const promotable = useResource<{ allowed: boolean }>(session && post && !owner && post.status === "published" && !post.visibility ? "/api/promotions/posts/" + encodeURIComponent(post.id) : null, scope);
-  const canPromote = owner || promotable.data?.allowed === true;
+  const canPromote = (owner || promotable.data?.allowed === true) && sells(session, "promotions");
   // M-125: a view of someone else's published public post counts for its creator's insights.
   useView("post_viewed", post && !owner && post.status === "published" && !post.visibility ? post.id : null, "post");
   const [copied, setCopied] = useState("");

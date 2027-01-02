@@ -1,16 +1,12 @@
 // M-178: WhatsApp after a booking, and the member's own number. Pure functions, so the rules can be tested.
+import { phoneDigits } from "./phone-numbers.ts";
 
 /** The server's rule (parseWhatsapp), so a wrong number is caught before paying. */
 export function looksLikeWhatsapp(value: string) { return whatsappDigits(value) !== null; }
 
-/** The number as WhatsApp's own address takes it: digits with the country code. Null when it can't be one. */
-export function whatsappDigits(value: string): string | null {
-  const text = value.replace(/[\s().-]/g, "");
-  if (/^(?:\+|00)/.test(text)) { const digits = text.replace(/^(?:\+|00)/, ""); return /^[1-9]\d{7,14}$/.test(digits) && (!digits.startsWith("233") || /^233[1-9]\d{8}$/.test(digits)) ? digits : null; }
-  if (/^0[1-9]\d{8}$/.test(text)) return "233" + text.slice(1);
-  if (/^[235]\d{8}$/.test(text)) return "233" + text;
-  return /^233[1-9]\d{8}$/.test(text) ? text : null;
-}
+/** The number as WhatsApp's own address takes it: digits with the country code. Null when it can't be one.
+ * A number without its country code is read as one of `country`: Ghana, unless the page knows better. */
+export function whatsappDigits(value: string, country: string | null = "GH"): string | null { return phoneDigits(value, country); }
 
 /** What the client sends the seller. The booking on Matlao stays the record, so its page is in it. `when` is in the seller's time zone. */
 export function bookingMessage(booking: { service: { name: string }; mode: "salon" | "home"; sellerName?: string; paid: string }, when: string, page: string) {
