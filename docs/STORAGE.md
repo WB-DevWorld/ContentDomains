@@ -91,7 +91,8 @@ something, or switching one on, needs the owner's yes after reading its list.
 
 **1. Images built twice.** GitHub builds both images for every commit on `main`, and staging built them again.
 `MATLAO_IMAGE_SOURCE=github` in staging's `deploy.conf` makes a release download GitHub's instead. To see what would
-happen: `matlao-deploy-staging --dry-run`. It asks GitHub and downloads nothing.
+happen: `matlao-deploy-staging --dry-run`. It asks GitHub about the newest commit and downloads nothing, so it
+cannot see whether the web image is closed to search engines (below).
 
 - Without the setting, staging builds as before. With it, staging still builds by itself when GitHub's image is missing
   or not as expected, so such a release needs the space of a build. Keep taking a turn.
@@ -110,7 +111,8 @@ bash /etc/dokploy/compose/<name of the app or workers part>/code/ops/split/old-i
 
 [It lists](../ops/split/old-images.sh) Matlao's images that are older than the running one and the two built before it. It leaves alone
 everything newer than the running one, whatever any container uses, and images with a second name. When nothing runs it
-lists nothing. It refuses every other server. It cannot know whether a version ever went live: compare with the deployments in Dokploy.
+lists nothing. It refuses every other server. It cannot know whether a version ever went live, and a version
+that put earlier code back can carry the earlier date: compare with the deployments in Dokploy.
 
 **3. Uploads that were started and never finished.** In the worker's container:
 

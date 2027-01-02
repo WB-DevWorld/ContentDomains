@@ -79,9 +79,12 @@ say_image_source() {
     if timeout 60 docker manifest inspect "$github_images/matlao-$component:$1" </dev/null >/dev/null 2>&1; then log "GitHub has matlao-$component:$1."
     else log "GitHub gave no answer with matlao-$component:$1; it would be built here."; fi
   done
+  log "A release also builds here when GitHub's web image is open to search engines; only a download shows that."
 }
 
 git -C "$MATLAO_SRC" fetch -q origin main
+# Before the checks below, which stop early when there is nothing new to release.
+[ "$dry_run" = 0 ] || say_image_source "${want_sha:-$(git -C "$MATLAO_SRC" rev-parse origin/main)}"
 current="$(sed -n 's/^APP_REVISION=//p' "$MATLAO_ENV_FILE" | tail -1)"
 failed_list="$MATLAO_STATE_DIR/failed-revisions"
 
@@ -134,7 +137,7 @@ else
 fi
 if [ "$ci_ok" != ok ]; then log "CI for $sha is $ci_ok; not deploying."; status "skipped $sha ci=$ci_ok $(date -u +%FT%TZ)"; exit 0; fi
 log "Deploying $sha (running $current)"
-[ "$dry_run" = 1 ] && { say_image_source "$sha"; log "Dry run: stopping before any change."; exit 0; }
+[ "$dry_run" = 1 ] && { log "Dry run: stopping before any change."; exit 0; }
 trap on_exit EXIT
 # Building images on a nearly full disk could stop every app on this shared server
 # (23 December: 99% full). Wait for space; this does not count as an attempt.

@@ -121,5 +121,7 @@ test('the dry run asks GitHub and downloads nothing', () => {
 test('building on the server stays the rule until the setting says otherwise', () => {
   const script = readFileSync(join(root, 'scripts/deploy-staging.sh'), 'utf8');
   assert.match(script, /if \[ "\$\{MATLAO_IMAGE_SOURCE:-build\}" = github \] && from_github "\$sha"; then/);
-  assert.match(script, /\[ "\$dry_run" = 1 \] && \{ say_image_source "\$sha"; log "Dry run: stopping before any change\."; exit 0; \}/);
+  // Said before the script stops because nothing is new.
+  assert.ok(script.indexOf('|| say_image_source') > 0 && script.indexOf('|| say_image_source') < script.indexOf('Already running'));
+  assert.match(script, /\[ "\$dry_run" = 1 \] && \{ log "Dry run: stopping before any change\."; exit 0; \}/);
 });
