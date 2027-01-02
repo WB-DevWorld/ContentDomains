@@ -48,6 +48,7 @@ Read on 31 December 2026 at `b9cadf8`. What changed up to `a4cf20f` was compared
 | R-038 | Guests can buy, and make an account at the end | - | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) | Different: Matlao's shop asks for sign-in first. Asked of the owner on 31 December |
 | R-129 | Members in Kenya and South Africa find their neighbourhoods by everyday names, write phone numbers as at home, can be reached by a promotion for their country or area, and get no notices at night by their own clock | M-236 | [places](../../apps/api/data/places/curated.json), [phone-numbers.ts](../../apps/api/src/content/phone-numbers.ts), [push-policy.ts](../../apps/api/src/push/push-policy.ts) | Not proven: tested, not tried by anybody there. A local person still has to check the names |
 | R-130 | The list of places checks for updates on a schedule and applies harmless ones by itself. What could take a place away from a post, service or profile, or looks unusual, waits for staff | M-239, changing M-092 | [places-safety.ts](../../apps/api/src/places/places-safety.ts) | Built, not yet released |
+| R-143 | Members can keep several delivery addresses and pick one, and checkout keeps them from picking the wrong one by mistake (asked for CETECH's shops on 2 January 2027, and why Matlao has none) | M-243 | [places.ts](../../apps/api/src/shop/places.ts), [ShopPlaces.tsx](../../apps/web/src/features/connected/ShopPlaces.tsx) | Offered as a draft by the Delivery Engine team, not accepted yet |
 
 ## Decisions that change no request
 

@@ -4,7 +4,7 @@ import type { DeliveryDetails } from "./shop-delivery.ts";
 // What a member typed for delivery and the way they chose (EA-111), kept in this tab only, so a
 // refresh in the middle of checkout does not lose it. How they pay is not kept. Only what was typed is
 // here: the page fills the rest from the last order, as before.
-export type DeliveryDraft = { picked: string; details: Partial<DeliveryDetails> };
+export type DeliveryDraft = { picked: string; details: Partial<DeliveryDetails>; /** M-243: the saved address they picked, by its ID only, or ANOTHER_PLACE. */ place?: string };
 export const NO_DRAFT: DeliveryDraft = { picked: "", details: {} };
 const KEY = "matlao:delivery";
 /** As long as the fields on the page allow (DeliveryFields). */
@@ -25,7 +25,8 @@ export function readDelivery(owner: string): DeliveryDraft | null {
     // The tick is a permission: only the member's own tick comes back, never anything like it.
     if (from.keepWhatsapp === true) details.keepWhatsapp = true;
     // Whether the shop still offers this way is decided by the page, from the shop's own list.
-    return { picked: typeof kept.picked === "string" && CODE.test(kept.picked) ? kept.picked : "", details };
+    const place = (kept as { place?: unknown }).place;
+    return { ...(typeof place === "string" && CODE.test(place) ? { place } : {}), picked: typeof kept.picked === "string" && CODE.test(kept.picked) ? kept.picked : "", details };
   } catch { return null; }
 }
 export function keepDelivery(owner: string, draft: DeliveryDraft) {

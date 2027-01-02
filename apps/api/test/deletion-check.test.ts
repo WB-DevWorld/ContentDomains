@@ -12,6 +12,7 @@ const NOT_CHECKED: Record<string, string> = {
   'studio/draft': 'unfinished work, also cleared by Studio itself after publishing',
   'me/deletion': 'cancels a deletion', 'me/deactivation': 'opens the account again',
   'billing/invoices/:id': 'cancels an unpaid payment', 'intelligence/invoices/:id': 'cancels an unpaid payment', 'wallet/top-ups/:id': 'cancels an unpaid payment',
+  'shop/places/:id': 'takes an address off a list after a second press; orders keep theirs',
   'shop/requests/:id': 'withdraws a request', 'push/subscriptions': 'turns notifications off',
   'auth/organization-seats/:person': 'takes away access', 'auth/sign-ins/:id': 'signs a device out, which must never wait',
   'bookings/schedule': 'turns bookable times off', 'bookings/days-off/:id': 'opens days again', 'bookings/services/:offeringId': 'turns booking of a service off',

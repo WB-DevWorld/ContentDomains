@@ -425,6 +425,9 @@ Every address the API answers. "Who" is the check made in the request handler it
 | POST | `/api/shop/orders/:id/momo/proof` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | POST | `/api/shop/orders/:id/steps` | Signed in, allowed to change | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | GET | `/api/shop/pictures/:id/:name` | No member check | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
+| POST | `/api/shop/places` | Signed in, allowed to change | [places.controller.ts](../../apps/api/src/shop/places.controller.ts) |
+| DELETE | `/api/shop/places/:id` | Signed in, allowed to change | [places.controller.ts](../../apps/api/src/shop/places.controller.ts) |
+| PUT | `/api/shop/places/:id` | Signed in, allowed to change | [places.controller.ts](../../apps/api/src/shop/places.controller.ts) |
 | GET | `/api/shop/products/:id` | No member check | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) |
 | DELETE | `/api/shop/products/:id/review` | Decided in the service | [product-reviews.controller.ts](../../apps/api/src/shop/product-reviews.controller.ts) |
 | PUT | `/api/shop/products/:id/review` | Signed in, allowed to change | [product-reviews.controller.ts](../../apps/api/src/shop/product-reviews.controller.ts) |
