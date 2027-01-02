@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { headerReturn, keyQuery, postPath, safeReturnTo, signInPath, signupPath } from "../src/features/connected/mode.ts";
+import { finishJoiningPath, headerReturn, keyQuery, postPath, safeReturnTo, signInPath, signupPath } from "../src/features/connected/mode.ts";
 import { pendingLinkKey } from "../src/features/connected/pending-store.ts";
 import { showsOffer } from "../src/features/connected/install-rules.ts";
 
@@ -30,9 +30,17 @@ test("an invite code keeps the page the person came from", () => {
   assert.equal(signupPath("/shop/bag/", "abcde-fghjk"), "/api/auth/signup?returnTo=%2Fshop%2Fbag%2F&invite=ABCDEFGHJK");
   assert.equal(signInPath("/shop/bag/"), "/api/auth/login?returnTo=%2Fshop%2Fbag%2F");
   const join = source("Join.tsx");
-  assert.match(join, /signupPath\(next, valid\)/);
-  assert.match(join, /signupPath\(next\)/);
+  assert.match(join, /\(finishing \? finishJoiningPath : signupPath\)\(next, valid \?\? undefined, true\)/);
   assert.doesNotMatch(join, /sign(?:up|In)Path\("\/"/);
+});
+
+test("only the join page says that somebody is 18 or older, and only after they ticked it (M-238)", () => {
+  assert.equal(signupPath("/plans/", undefined, true), "/api/auth/signup?returnTo=%2Fplans%2F&adult=1");
+  assert.equal(finishJoiningPath("/plans/", "ABCDEFGHJK", true), "/api/auth/login?returnTo=%2Fplans%2F&invite=ABCDEFGHJK&adult=1");
+  assert.match(source("Join.tsx"), /adultBox\.current\?\.checked === true[\s\S]*if \(!adult\) \{ adultBox\.current\?\.focus\(\); return; \}\s*location\.assign/);
+  for (const name of readdirSync(dir).filter(file => /\.tsx?$/.test(file) && file !== "Join.tsx" && file !== "mode.ts")) {
+    assert.doesNotMatch(source(name), /adult=1|finishJoiningPath|signupPath\([^()]*(?:\([^()]*\))?[^()]*, true\)/, name);
+  }
 });
 
 test("every page that needs an account says what it is for, and staff pages offer sign-in only", () => {

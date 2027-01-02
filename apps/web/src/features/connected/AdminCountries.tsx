@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { AdminSales, type SalesView } from "./AdminSales";
 import { NumberBox } from "./number-box";
 import { api, errorText } from "./api";
 import { useResource } from "./resource";
@@ -8,8 +9,8 @@ import { AccountRequired, useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
 
-// Admin › Countries (M-129): who can create a profile from each country, and the currency
-// members there see. Countries with no rule follow the Invites page's sign-up switch.
+// Admin › Countries (M-129): who can create a profile from each country, what is sold
+// there (M-235), and the currency members there see. Countries with no rule follow the Invites page's sign-up switch.
 type Access = "default" | "open" | "invite" | "closed";
 type Rule = { access: Access; currency: string | null };
 type Settings = {
@@ -27,6 +28,8 @@ type View = {
   staleRates: string[];
   rateCheck: RateCheck | null;
   rateSource: string;
+  sales: SalesView;
+  seenIn: { code: string; name: string } | null;
 };
 const ACCESS: { value: Access; label: string }[] = [
   { value: "default", label: "Same as Invites page" },
@@ -104,7 +107,8 @@ function AdminCountriesContent() {
   }
   return <div className="ct-page ct-settings-page ap-page">
     <header className="ct-heading"><div><span className="ct-eyebrow">Admin</span><h1>Countries</h1>
-      <p>Who can create a profile from each country, and the currency members there see. A country with no rule here follows the sign-up switch on the <Link className="ct-text-link" href="/admin/invites/">Invites</Link> page, which is now {data.globalInviteOnly ? "by invitation" : "open to everyone"}.</p></div></header>
+      <p>Who can create a profile from each country, what they can buy, and the currency they see. A country with no rule here follows the sign-up switch on the <Link className="ct-text-link" href="/admin/invites/">Invites</Link> page, which is now {data.globalInviteOnly ? "by invitation" : "open to everyone"}.</p></div></header>
+    <AdminSales sales={data.sales} countries={data.countries} ruled={Object.keys(data.settings.rules)} members={data.members} seenIn={data.seenIn} csrfToken={session.csrfToken} reload={result.reload} />
     <form onSubmit={event => void save(event)}>
       <section className="ap-section" aria-labelledby="co-money"><h2 id="co-money">Currencies</h2>
         <div className="ap-rules">

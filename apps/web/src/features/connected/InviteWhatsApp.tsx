@@ -6,6 +6,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { viewerScope } from "./social-scope";
 import { Loading, Problem } from "./Shell";
+import { phoneExample, phoneHint } from "./phone-numbers";
 import { whatsappDigits, whatsappLink } from "./whatsapp";
 import "./invite-whatsapp.css";
 
@@ -39,6 +40,7 @@ export function WhatsAppInviteForm({ draft, onSent, onSaved, onClose, onAnother 
   useEffect(() => { first.current?.focus(); }, []);
   useEffect(() => { if (sent) after.current?.focus(); }, [sent]);
   const keeps = session !== null && session !== undefined && keepsContacts(session.account);
+  const country = session?.account.country ?? null;
   const message = own ?? personalInvite(name, draft.link, draft.code !== null);
   const hasLink = message.includes(draft.link);
 
@@ -53,7 +55,7 @@ export function WhatsAppInviteForm({ draft, onSent, onSaved, onClose, onAnother 
   function send(event: FormEvent) {
     event.preventDefault();
     if (sent) return;
-    const digits = whatsappDigits(number);
+    const digits = whatsappDigits(number, country);
     const missing = !name.trim() ? "name" : !digits ? "number" : !message.trim() ? "message" : "";
     setWrong(missing);
     if (missing) { document.getElementById(ids + missing)?.focus(); return; }
@@ -78,11 +80,11 @@ export function WhatsAppInviteForm({ draft, onSent, onSaved, onClose, onAnother 
   return <form className="iw-form" noValidate onSubmit={send} aria-label="Invite someone on WhatsApp">
     <div className="iw-person">
       <label className="ct-field">Their name<input ref={first} id={ids + "name"} value={name} maxLength={80} autoComplete="off" aria-invalid={wrong === "name"} aria-describedby={wrong === "name" ? ids + "issue" : undefined} onChange={event => setName(event.target.value)} /></label>
-      <label className="ct-field">Their WhatsApp number<input id={ids + "number"} type="tel" inputMode="tel" autoComplete="off" maxLength={40} placeholder="024 123 4567" value={number} aria-invalid={wrong === "number"} aria-describedby={wrong === "number" ? ids + "issue" : undefined} onChange={event => setNumber(event.target.value)} /></label>
+      <label className="ct-field">Their WhatsApp number<input id={ids + "number"} type="tel" inputMode="tel" autoComplete="off" maxLength={40} placeholder={phoneExample(country) ?? "+44 7700 900123"} value={number} aria-invalid={wrong === "number"} aria-describedby={wrong === "number" ? ids + "issue" : undefined} onChange={event => setNumber(event.target.value)} /></label>
     </div>
     <label className="ct-field">Message<textarea id={ids + "message"} rows={6} maxLength={1000} value={message} aria-invalid={wrong === "message"} aria-describedby={wrong === "message" ? ids + "issue" : undefined} onChange={event => setOwn(event.target.value)} /></label>
     {!hasLink && <p className="iw-warning" role="note">Your message has no invite link, so {name.trim() || "this person"} can’t join from it. <button type="button" className="ct-text-button" onClick={() => setOwn(`${message.trim()} ${draft.link}`.trim())}>Add the link</button></p>}
-    {wrong && <p className="ct-error-text" role="alert" id={ids + "issue"}>{wrong === "name" ? "Enter the person’s name." : wrong === "number" ? "Enter a number like 024 123 4567, or with its country code like +44 7700 900123." : "Write a message."}</p>}
+    {wrong && <p className="ct-error-text" role="alert" id={ids + "issue"}>{wrong === "name" ? "Enter the person’s name." : wrong === "number" ? `Enter a number ${phoneHint(country)}.` : "Write a message."}</p>}
     <div className="iw-actions">
       <button type="submit" className="ct-button ct-invite-whatsapp">Open WhatsApp to send</button>
       <button type="button" className="ct-button ct-button-soft" onClick={onClose}>Cancel</button>

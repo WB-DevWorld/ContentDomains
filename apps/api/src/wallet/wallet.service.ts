@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlClient } from '../database.js';
 import { enforceWriteLimit } from '../content/write-limits.js';
 import type { ActingAccount } from '../content/content.service.js';
+import { SALES, notSoldTo } from '../billing/sales-countries.js';
 import type { BillingService } from '../billing/billing.service.js';
 import { MedusaPlansClient, MedusaPlansUnavailable, WALLET_PAYMENT, medusaPlansConfig, paymentModeFits, walletThroughMedusa, type PlanPayment } from '../billing/medusa-plans.js';
 import { logEvent } from '../observability.js';
@@ -59,6 +60,13 @@ const WALLET_RULES = [
 /** The rules as they stand now: where a member may give up what is left (M-177), the last one says so. */
 export const walletRules = (settings: Pick<WalletSettings, 'giveUpToDelete'>) => !settings.giveUpToDelete ? WALLET_RULES : [...WALLET_RULES.slice(0, -1),
   'To delete your account you spend the balance to zero, or give up what is left. Money you give up is not paid out. Or deactivate the account instead: it is hidden from everyone, while you can still sign in, contact support and use the balance.'];
+
+/** Wallet money is never paid out, so none is taken where it could buy nothing (M-235). A connected store's owner still pays its fees from it. */
+async function nothingSold(client: Pick<SqlClient, 'query'>, accountId: string, away: Awaited<ReturnType<typeof notSoldTo>>): Promise<string | null> {
+  if (!SALES.every((sale) => away[sale])) return null;
+  const store = await client.query('SELECT 1 FROM shop_store_terms WHERE owner_account_id=$1 LIMIT 1', [accountId]);
+  return !store.rows.length ? 'You can’t add money where you are yet, because Matlao sells nothing there. Everything free works as usual.' : null;
+}
 
 /** Parses "20", "20.5" or 20 as major units into minor units. */
 function amountMinor(value: unknown): number | null {
@@ -136,14 +144,16 @@ export class WalletService {
     const { balanceMinor, simulatedMinor } = await walletBalance(this.db, account.accountId);
     const entries = await this.db.query<EntryRow>('SELECT * FROM wallet_entries WHERE account_id=$1 ORDER BY created_at DESC, id DESC LIMIT 100', [account.accountId]);
     const topUps = await this.db.query<TopUpRow>("SELECT * FROM wallet_topups WHERE account_id=$1 AND status IN ('open','awaiting_payment','needs_review') ORDER BY created_at DESC LIMIT 5", [account.accountId]);
-    const closed = this.topUpClosed(settings);
+    const away = await notSoldTo(this.db, account);
+    const closed = await nothingSold(this.db, account.accountId, away) ?? this.topUpClosed(settings);
     const canTopUp = role === 'owner' && !managed.rows[0]?.managed;
     return {
       enabled: settings.enabled, currency: settings.currency, balanceMinor, simulatedMinor,
       canTopUp, canSpend: role === 'owner' || role === 'editor',
       topUp: { available: closed === null && canTopUp, reason: !canTopUp ? (managed.rows[0]?.managed ? 'Curated accounts are topped up by their account manager.' : 'Only the account owner can top up.') : closed, simulated: this.simulated(),
         minimumMinor: settings.minimumTopUpMinor, maximumMinor: settings.maximumTopUpMinor, maximumBalanceMinor: settings.maximumBalanceMinor, presetsMinor: settings.presetsMinor },
-      payPlans: settings.enabled && settings.payPlans, payPromotions: settings.enabled && settings.payPromotions,
+      // Where plans, or promotions and sponsored pages, are not sold, the wallet pays for none either (M-235).
+      payPlans: settings.enabled && settings.payPlans && !away.plans, payPromotions: settings.enabled && settings.payPromotions && !(away.promotions && away.ads),
       rules: walletRules(settings),
       entries: entries.rows.map((row) => ({ id: row.id, kind: row.kind, label: ENTRY_LABEL[row.kind] ?? row.kind, amountMinor: Number(row.amount_minor), currency: row.currency,
         reference: { type: row.reference_type, id: row.reference_id }, simulated: row.simulated, note: row.note, createdAt: iso(row.created_at) })),
@@ -161,6 +171,8 @@ export class WalletService {
     const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
     if (body.acceptRules !== true) throw new BadRequestException('Confirm that wallet money cannot be withdrawn or refunded.');
     const { settings } = await loadWalletSettings(this.db);
+    const nothing = await nothingSold(this.db, account.accountId, await notSoldTo(this.db, account));
+    if (nothing) throw new ForbiddenException({ message: `${nothing} Nothing was charged.`, error: 'not_sold_here' });
     const closed = this.topUpClosed(settings);
     if (closed) throw new ServiceUnavailableException(closed);
     const amount = amountMinor(body.amount);

@@ -198,6 +198,25 @@ export function isTimeZone(value: unknown): value is string {
   try { new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; }
 }
 
+/** Matlao's home clock: Ghana keeps UTC all year. */
+export const HOME_TIME_ZONE = 'Africa/Accra';
+const zoneOf = new Map<string, string | null>();
+/** The one clock a country keeps, or null where people live by several, as in the United States. */
+export function countryTimeZone(country: string): string | null {
+  if (!isCountryCode(country)) return null;
+  if (!zoneOf.has(country)) {
+    const locale = new Intl.Locale('und-' + country) as Intl.Locale & { getTimeZones?(): string[]; timeZones?: string[] };
+    const zones = locale.getTimeZones?.() ?? locale.timeZones ?? [];
+    zoneOf.set(country, zones.length === 1 ? zones[0]! : null);
+  }
+  return zoneOf.get(country)!;
+}
+/** The clock a member lives by (M-236): the one they chose, else their country's, else Accra's. */
+export function memberTimeZone(member: { country: string | null; time_zone: string | null } | undefined): string {
+  if (member?.time_zone && isTimeZone(member.time_zone)) return member.time_zone;
+  return (member?.country && countryTimeZone(member.country)) || HOME_TIME_ZONE;
+}
+
 /**
  * The visitor's country from Cloudflare's CF-IPCountry header, only when the deployment trusts
  * the Cloudflare edge (AUTH_TRUST_CF_CONNECTING_IP=true, as searchContext in content.controller).

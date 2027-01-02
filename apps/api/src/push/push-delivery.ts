@@ -3,8 +3,9 @@
  */
 import { seal, unseal } from '../auth/auth.crypto.js';
 import { settingsKey } from '../ai-secrets.js';
+import { memberTimeZone } from '../countries/country-settings.js';
 import { isShopNotice, SHOP_NOTICE, shopShownToAccount } from '../shop/shop-visibility.js';
-import { digestFor, hiddenKinds, messageFor, plan, readPushRules, readPushSettings, startOfAccraDay, type Pending, type PushMessage } from './push-policy.js';
+import { digestFor, hiddenKinds, messageFor, plan, readPushRules, readPushSettings, startOfDay, type Pending, type PushMessage } from './push-policy.js';
 import { identityFrom, newIdentityKeys, sendPush, type PushIdentity, type PushResult } from './web-push.js';
 
 type Db = { query<T = any>(sql: string, params?: unknown[]): Promise<{ rows: T[]; rowCount?: number | null }> };
@@ -67,11 +68,17 @@ export async function deliverPushes(db: Db, options: { now?: Date; env?: NodeJS.
       'SELECT id,kind,title,body,post_id,event_key,created_at FROM notifications WHERE account_id=$1 AND push_state IS NULL ORDER BY created_at LIMIT 100', [accountId])).rows
       .map((row): Pending => ({ id: row.id, kind: row.kind, title: row.title, body: row.body, postId: row.post_id, eventKey: row.event_key, createdAt: new Date(row.created_at) }));
     const settings = readPushSettings((await db.query<{ value: unknown }>('SELECT value FROM notification_settings WHERE account_id=$1', [accountId])).rows[0]?.value);
-    const sentToday = Number((await db.query<{ n: string }>('SELECT count(*)::text AS n FROM push_sends WHERE account_id=$1 AND sent_at>=$2', [accountId, startOfAccraDay(now)])).rows[0]?.n ?? 0);
+    const timeZone = memberTimeZone((await db.query<{ country: string | null; time_zone: string | null }>(
+      // An organisation that says no country or time zone keeps the clock of the person whose device it reaches.
+      `SELECT CASE WHEN own THEN a.country ELSE h.country END AS country, CASE WHEN own THEN a.time_zone ELSE h.time_zone END AS time_zone
+       FROM (SELECT *,(country IS NOT NULL OR time_zone IS NOT NULL) AS own FROM accounts WHERE id=$1) a LEFT JOIN LATERAL (
+         SELECT p.country,p.time_zone FROM push_subscriptions s JOIN identities i ON i.id=s.identity_id JOIN accounts p ON p.id=i.account_id
+         WHERE s.account_id=a.id ORDER BY s.created_at DESC LIMIT 1) h ON true`, [accountId])).rows[0]);
+    const sentToday = Number((await db.query<{ n: string }>('SELECT count(*)::text AS n FROM push_sends WHERE account_id=$1 AND sent_at>=$2', [accountId, startOfDay(now, timeZone)])).rows[0]?.n ?? 0);
     // M-218: no news of the Shop to somebody it is hidden from. It stays in Activity for when the Shop is back.
     const shop = await shopShownToAccount(db, accountId);
     const held = shop ? [] : pending.filter(item => isShopNotice(item.kind, item.eventKey)).map(item => item.id);
-    const decided = plan(pending.filter(item => !held.includes(item.id)), settings, now, sentToday, rules);
+    const decided = plan(pending.filter(item => !held.includes(item.id)), settings, now, sentToday, rules, timeZone);
     decided.skip.push(...held);
     if (decided.skip.length) await db.query("UPDATE notifications SET push_state='skipped',pushed_at=now() WHERE id=ANY($1::uuid[]) AND push_state IS NULL", [decided.skip]);
     const unread = Number((await db.query<{ n: string }>('SELECT count(*)::text AS n FROM notifications WHERE account_id=$1 AND read_at IS NULL AND NOT (kind = ANY($2::text[]))' + (shop ? '' : ` AND NOT ${SHOP_NOTICE}`), [accountId, hiddenKinds(settings)])).rows[0]?.n ?? 0);

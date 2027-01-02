@@ -76,9 +76,10 @@ test("a pause closes every way to pay, and the wallet message does not (M-142)",
   // The sentences are the server's own: this fails if they change there.
   const server = readFileSync(new URL("../../api/src/promotions/promotion.service.ts", import.meta.url), "utf8");
   const reasons = [...server.slice(server.indexOf("private checkoutClosed(settings: PromotionSettings)"), server.indexOf("private publicTerms(")).matchAll(/return '([^']+)'/g)].map(match => match[1]);
-  assert.equal(reasons.filter(isPaused).length, 1);
-  assert.ok(reasons.some(reason => reason.startsWith("Pay from your Matlao wallet") && !isPaused(reason)));
-  assert.equal(isPaused(null), false);
+  assert.equal(reasons.filter(reason => isPaused({ reason })).length, 1);
+  assert.ok(reasons.some(reason => reason.startsWith("Pay from your Matlao wallet") && !isPaused({ reason, soldHere: true })));
+  assert.equal(isPaused({ reason: null }), false);
+  assert.equal(isPaused({ reason: "Promotions aren’t sold in Kenya yet.", soldHere: false }), true, "not sold here closes every way to pay too (M-235)");
 });
 
 test("a waiting top-up is never answered with a second one", () => {

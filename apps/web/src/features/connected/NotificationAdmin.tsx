@@ -26,7 +26,7 @@ function Rules({ embedded }: { embedded: boolean }) {
   const page = useResource<Page>(allowed ? "/api/admin/notifications" : null, session?.user.id ?? "public");
   if (!allowed) return <div className="ct-page"><div className="ct-empty"><h1>This page isn’t available for your account.</h1><Link className="ct-button" href="/">Return to the feed</Link></div></div>;
   return <div className="ct-page">
-    <AdminHeading embedded={embedded} eyebrow="Admin" title="Notifications">When Matlao sends notifications to members’ phones and computers. Members choose what they hear about in Activity; safety, moderation and billing notices always show. Times are Accra time.</AdminHeading>
+    <AdminHeading embedded={embedded} eyebrow="Admin" title="Notifications">When Matlao sends notifications to members’ phones and computers. Members choose what they hear about in Activity; safety, moderation and billing notices always show. Hours are each member’s own: the time zone they chose, or their country’s.</AdminHeading>
     {page.loading && !page.data ? <Loading text="Opening notification rules…" /> : page.error ? <Problem message={page.error} retry={page.reload} /> : page.data && <>
       <div className="ct-admin-table-wrap"><table className="ct-admin-table"><tbody>
         <tr><th scope="row">Devices with notifications on</th><td>{page.data.devices.toLocaleString()}</td></tr>

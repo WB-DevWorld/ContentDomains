@@ -3391,6 +3391,131 @@ Nothing is built. No code, setting, price or migration changed.
 
 **Rollback:** revert the code. The table and the two columns can stay.
 
+## M-240 · 1 January 2027 · One controlled way of taking software updates, for every project
+
+**Authority:** the owner in the project chat, 1 January 2027, 19:06 UTC: updates are checked and applied automatically and on a schedule, with four levels (fully automatic, automatic after testing, approval required, restricted), as a capability for the whole group. Each project keeps its own policy and its own control over releases. "Do not simply enable automatic updates everywhere."
+
+- **Where things are.** The shared rules and the stop for everybody are in `WB-DevWorld/Monitoring-Stack`, `updates/`. The list of projects stays private. Matlao holds a policy (`.github/update-policy.json`) and a small workflow, pinned to a commit of the shared rules.
+- **Dependabot finds, our keeper decides.** Dependabot is already used by six projects. Renovate can do more, but needs write access to every project and would replace what exists. The old `dependabot-auto-merge.yml` never started since 2 December, knew no levels, hours or pauses, and is removed.
+- **Matlao's policy (the agents' choice, which the owner can change):** levels 1 and 2 merge to `main` by themselves, one in a run, Monday to Thursday from 01:15 to 06:00; level 2 after 4 days; security repairs on any day. Framework packages count one level higher. The sign-in and database libraries (`jose`, `pg`, `drizzle-orm`) always wait for approval.
+- **Unchanged:** M-138 (owner paths wait for the owner, so base images and workflows are level 3) and M-139 (every release of matlao.com is approved by the owner). Updates reach staging with Matlao's next release, because teams take turns on that server.
+- **When it goes wrong:** the tests of `main` run again after each merge; if they fail the keeper stops and opens an issue. It does not revert by itself, because GitHub does not test a pull request made with a workflow's token. Staging goes back to the version before when a release fails; that existed already and does not undo a database change.
+
+**Limits.** The real merge, the tests it starts and the record branch are proven only with a made-up GitHub in tests, and by a read-only run over the two open updates. Servers, Docker, Dokploy and the WordPress shops are not covered yet.
+
+**Rollback:** remove the workflow. Dependabot goes on proposing.
+
+## M-237 · 1 January 2027 · Shown clips are limited by their short side and by their weight
+
+**Authority:** task T06 of the four-country launch audit, started by the project's coordinator after the owner chose on 1 January to open in four countries on one day. The limits are the audit's; the details are the agent's and can be changed. Replaces the video size named under M-031.
+
+- **What was wrong (VERIFIED on staging's own clips).** Only the width was limited, to 1280. A wide clip became 1280 × 720, but an upright one, as phones film, stayed 1080 × 1920 and had no limit on its weight.
+- **Now:** at most 720 pixels on the short side and 1600 on the long side, never enlarged, with a ceiling of 2 Mbit/s for the picture. 1600 lets a tall phone screen keep its 720 across; a very wide clip may be a little larger than before, under the same ceiling.
+- **Colours are always 8-bit.** Newer phones can film in 10-bit colours. The old settings kept them (VERIFIED with a made clip), and many phones and browsers cannot play such H.264 files.
+- **Measured** on staging's 35-second upright clip: 21.9 MB with the old settings, 9.6 MB with the new ones, and it took less time to make. Another upright clip of 18 seconds went from 10.9 to 5.0 MB, a wide one of 43 seconds from 14.4 to 11.6 MB.
+- **Not done:** clips already prepared keep their file. A second, smaller copy for Data Saver is the next step, if wanted. The frame rate is left as filmed.
+
+**Rollback:** revert the code. No stored file depends on it.
+
+## M-234 · 1 January 2027 · Audit of a launch in four countries with the shop off
+
+**Authority:** the owner asked on 1 January 2027, 13:02 UTC, for an audit and a plan, with no change of architecture and no disruptive test. This entry records what is being considered. **It decides nothing.**
+
+- **Under consideration:** opening in Ghana, Nigeria, Kenya and South Africa at the same time as a social platform. The shop is off, is kept, and can return without a rebuild. Plans, promoted posts, featured accounts and advertising of our own apps and services keep working.
+- **Still in force until the owner answers:** "all of Ghana at once" of 28 December 2026, plan payments through Medusa (M-150), and Rankings content after the launch (19 December 2026).
+- **Two separate questions.** Whether Matlao can technically launch, and whether it is commercially and operationally ready, are answered apart. The report and its roadmap are with the owner, outside this public repository.
+- **What the audit proposes, each waiting for the owner:** the social app free in all four countries on one day, with sales in Ghana first; plan payments straight through Paystack while the shop is off; local price lists; outside links for our own ads, approved by staff; featured places sold one by one only later.
+- **Kept whatever is chosen:** one Matlao with one database for all countries; payment never moves a place in a ranking (M-132); turning the shop off never turns off plans or Promote (M-218).
+
+Documents only. No code, setting, price or migration changed. EA-354 to EA-359 were reserved and are not used.
+
+### M-234 addendum · 1 January 2027 · All four countries open free, with sales in Ghana first
+
+**Authority:** the owner chose "All four free, sales in Ghana first" on a decision card, 1 January 2027, 18:18 UTC.
+
+- **Decided.** The social app opens in Ghana, Nigeria, Kenya and South Africa on one day, with the shop off. Plans, promotions and ads sell in Ghana first, then in the other countries one by one.
+- **Replaces** "all of Ghana at once" of 28 December 2026 (M-212 addendum). There is still no fixed date: Matlao opens when it is ready.
+- **Why.** Local payment in the other three countries needs a local business and a bank account, which takes longest. The social app doesn't need it.
+- **Not decided by this:** plan payments straight through Paystack (M-150 stays), local price lists, outside links for our own ads, featured places sold one by one, and who pays for the legal check. It approves no release to matlao.com.
+- **Follows from it:** paid features need a switch for each country before the opening, checked by the server.
+
+## M-238 · 1 January 2027 · New members say that they are 18 or older
+
+**Authority:** the terms, which the owner approved on 23 December 2026 (M-152), say that members are 18 or older, and nothing asked. On 1 January 2027 the owner decided to open in four countries on one day; the agents then put this on the work list. How it is asked was chosen by the agents.
+
+- **One box on /join/,** "I am 18 or older", empty at the start. Every "Create an account" leads there, also while sign-up is open to all: one page more than before, in exchange for an answer that nobody gives by accident.
+- **The server decides.** No profile is made without the answer, whichever way somebody arrives. Somebody new who pressed Sign in comes back to the same box and finishes with one press; that page asks for no code and closes for no country, because the server checked both first. An invite code is not used up before that.
+- **Before AccessLobby, not after,** so that nobody makes an account there only to be turned away. AccessLobby itself is not changed: it serves other apps, with rules of their own.
+- **An address that already holds the answer does not count.** The browser says whether the visit came from Matlao. This stops a link that answers for somebody; it can't stop a person who says something untrue.
+- **Kept:** the time of the answer (`identities.age_confirmed_at`), in the member's own copy of their data. No date of birth: it would be more personal data, and no better proof. Somebody who doesn't tick the box leaves no record. The time goes when a deleted account is removed for good.
+- **Members from before are not asked** and have no time. Somebody who comes back after their account was deleted joins again, so they are asked again.
+
+**Open, for the owner and a lawyer:** whether saying so is enough in Ghana, Nigeria, Kenya and South Africa, or a country wants more; and whether members from before should be asked too. Nothing here says that the law is met.
+
+**Privacy notice 1.3** names the answer. Its words are the owner's to approve, with the exact commit.
+
+**Rollback:** the previous release ignores the two new columns of migration 0185. Roll back the web app and the API together: an older Join page doesn't send the answer, so nobody new could join through the new API.
+
+## M-235 · 1 January 2027 · Plans, promotions and ads are sold country by country, Ghana first
+
+**Authority:** the owner chose "All four free, sales in Ghana first" on a decision card, 1 January 2027, 18:18 UTC (M-234 addendum): the social app opens in Ghana, Nigeria, Kenya and South Africa on one day, with the shop off, and sales start in Ghana, then elsewhere one by one. The owner had asked before that turning the shop off never turns off plans or promotions, and that each has its own control.
+
+- **Three switches for each country:** plans, promotions, and sponsored pages (ads), under Admin › Countries › What is sold where, beside who may join from there. Setting `sales_countries` in `commercial_settings`; no migration. Until an admin saves, only Ghana sells. A setting that can't be read sells nothing.
+- **The server refuses the payment,** by card, wallet and plan credit, one or several promotions, extra team seats, and Data & Intelligence plans (both go with plans). The page says "Plans aren’t sold in Kenya yet. Everything free works as usual." Money can't be added to the wallet where none of the three is sold, because wallet money is never paid out; the owner of a connected store still can, for its fees.
+- **Nothing already paid or started is touched.** Paid plans, running promotions, free extensions and open payment pages go on. Moving down and cancelling work everywhere. A plan can't be renewed while plans are off in that country.
+- **Apart from everything else:** the shop's switches (M-218), who may join (M-129), the countries a promotion can be shown in, and the switches that close a sale for all of Matlao. A country switch can close a sale; it never opens one that is closed everywhere.
+- **The sales part of joining.** Where something isn't sold, menus, the profile and the feed's own offers don't suggest it. The free month for invited businesses (M-135) is not a sale and stays.
+
+**The agents' choices,** which the owner can change: both the country a person connects from and the one on their account must sell, so changing a setting opens nothing, and somebody from Ghana can't buy while travelling in a closed country; an organisation without a country goes by the person acting for it; somebody whose country isn't known at all can buy, as they also see Ghana's prices, and that has a switch of its own; accounts curated by Matlao are not held back.
+
+**Limits.** Bookings and a connected store's fees are not part of this. Visitors who aren't signed in may still be offered a look at the plans, which asks them to sign in. Links such as "See plans" beside a limit stay, and the page then says that plans aren't sold there. Somebody with money in the wallet in a closed country can't spend it on what is closed, and an account with a balance can't be deleted; the page then sends them to support, unless an admin has allowed giving up what is left (M-177). Reminders about a plan or seats that end still say to renew, and the page then says it isn't sold there.
+
+**Rollback:** revert the code; the saved setting can stay. To sell everywhere as before without a release, turn the switches on.
+
+## M-236 · 1 January 2027 · Kenya and South Africa: places, phone numbers, Promote audiences and notice times
+
+**Authority:** the owner chose on 1 January 2027, 18:18 UTC, to open the social app in Ghana, Nigeria, Kenya and South Africa on one day (M-234). This prepares it. It releases nothing on matlao.com and sells nothing in a new country. The choices below are the agents'; the owner can change each.
+
+- **Places** (migration 0184). 1,861 places: all 47 counties and nine provinces, the towns, and the everyday names of neighbourhoods in Nairobi, Mombasa, Johannesburg, Cape Town, Durban, Pretoria and Soweto. The neighbourhood names were written by an agent and a local person has to check them. The towns come from GeoNames (CC BY 4.0) with their positions. The large cities alone can't be chosen for a post, as Accra can't.
+- **The same name in two cities** stays two places: Rosebank in Johannesburg and in Cape Town. The filter for an area goes by name, as it did, so it shows both.
+- **The import** now gives a position to a place without one only when the record lies within 45 km of its city. Before, a namesake far away could match.
+- **Phone numbers** are read the way people write them in the member's own country: 024, 080, 07 and 082. An organisation without a country is where the person acting for it lives. When neither is known it counts as Ghana, and then 07… and 08… are asked for again. Anybody elsewhere types the calling code, because a guess could send a private message to a stranger. The shop's delivery phone stays Ghanaian; the shop delivers only there.
+- **Promote** offers Kenya and South Africa as an audience, for the whole country, a city such as Nairobi, or an area. A city could not be picked before, in Ghana either. A promotion for a city shows to people who explore that city by its name; one for an area goes by country and name, as it did, so two areas of one name share it: Huruma in Nairobi and in Eldoret. What may be sold in which country is a separate piece of work (M-235).
+- **Notice times.** Quiet hours, the daily limit and the daily summary follow each member's clock: the time zone they chose, else the only one their country has, else Accra. An organisation that set neither keeps the clock of the person whose device was added last; with people in several countries it should choose its own. Before, everybody was on Accra's. The hours themselves did not change.
+- **Studio** opens the place list on the member's country and gives examples from there. `account.country` in `GET /api/auth/me` carries it.
+
+**Limits.** A member in a country that lists several zones, such as New Zealand or Germany, and who chose none is still on Accra's clock. The neighbourhoods have no position until a place import has run, so “Use my location” finds the towns first. An import that waits for staff when 0184 runs is dropped; a new one has to be started. Where Kenyan or South African places were imported before, Admin › Places › “Merge every imported copy” joins them.
+
+**Rollback:** the steps are at the top of migration 0184. Retire the places, never delete them.
+
+## M-239 · 1 January 2027 · The list of places updates itself when a change is harmless; only the rest waits for staff
+
+**Authority:** the owner in the project chat, 1 January 2027, 19:06 UTC: the check for updates and the update itself should be automatic and on a schedule when it affects nothing and goes well, with control, records, notices and a way back, and never switched on blindly.
+
+**This changes an earlier rule.** Since M-092 (8 and 13 December 2026) staff had to review every import, and nothing changed until they activated it. From now on they review only what may do harm or looks unusual. Everything else in M-092 stays: our own copy of the sources, our own place IDs, staff corrections win, a post needs a fine place.
+
+- **Each week** the worker downloads the sources, compares them and applies the harmless changes in the same step: new places, more names, small corrections, and places that a source dropped and nobody uses. It is recorded in the audit without a person's name, and Admin › Places shows it with examples and Roll back.
+- **Waiting for staff, by kind of change:** a new name, town or region for a place that a post, draft, product, service, promotion or sponsorship uses, or for the town it is shown with, a move of more than 2 km, or its removal; any place that moves more than 10 km, can't be chosen any more, or is suddenly a large town, with the neighbours that would be shown as part of it; a place of our own that would get a position more than 15 km from its city, or whose city has none, and then everything that record says; text that doesn't look like a name; what staff rolled back before; the first places of a country; and far more changes in one country than in a normal week.
+- **Everything waits** when no earlier import is active, when the changes, new countries aside, are more than 5% of the list (at least 1,000), because then a source is probably broken, or when a last look finds that something in use would lose its place. Then nothing is applied. On a site where no import was ever activated, such as a new one, a person still starts it.
+- **What waits never blocks the next check.** The next one looks at it again and replaces it. When staff discard single changes they are not asked about the same ones again. Discarding a whole import only means not now.
+- **Notices.** The Overview and the menu count what waits, and the people who get alerts are told once after each check that leaves something. A failed check is told too and tried again a day later.
+- **Roll back** no longer takes away a place that somebody uses by now, and what was rolled back comes back only through staff. Places it added that nobody uses are taken out again, also while drafts without a place exist ([L-72](../retrospective/LESSONS_LEARNED.md#l-72)).
+- **Migration 0186** adds two columns to the imports, one to their changes and a small table of declined changes.
+
+**The agents' choices,** which the owner can change: it is switched on by default, with a switch in Admin › Places; the limits above, set without having seen many real weeks (`places-safety.ts`). A limit that is too low only gives staff more to look at.
+
+**Limits.** Staff decide everything that waits together, not one change at a time. When they discard a doubtful match, that record does not become a place of its own. A promotion bought in the very second of an update can end up on a place that was just dropped; posts and services can't. Only the last import that changed something can be rolled back. The real downloads can't be reached from the agents' machine; the first real check is on staging.
+
+**Rollback:** switch "Apply harmless updates by themselves" off, or put the code back; the columns and the table can stay.
+
+### M-234 second addendum · 1 January 2027 · A late country follows
+
+**Authority:** the owner chose "Yes, the late one follows" on a decision card, 1 January 2027, 19:45 UTC. It changes the first addendum.
+
+- **Decided.** Countries that pass their checks open free on the same day. A country that isn't ready stays by invitation and opens when it passes. The others don't wait for it.
+- **Two gates,** agreed in writing by the other projects' teams on 1 January: the first is for the free app, and includes the privacy and legal check, because personal data is held from the first sign-up. The second is for anything that takes money or moves goods, one country at a time, Ghana first.
+- **Not decided by this:** who owns each country, and any release to matlao.com.
+
 ## M-241 · 2 January 2027 · Matlao suggests an organisation to businesses
 
 **Authority:** the owner, 2 January 2027, 00:29 and 00:46 UTC, in the AccessLobby project, passed on word for word. Members who are not individuals should be encouraged to use an AccessLobby organisation, which helps with verifying and managing them later. A business that is already here keeps its page, followers and history. From now on any app that makes accounts for something that is neither a person nor an AI uses an organisation in AccessLobby, which knows several kinds.

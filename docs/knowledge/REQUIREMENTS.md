@@ -12,13 +12,13 @@ One line for each thing the owner asked of Matlao. The left side is **business t
 | Different | Built in another way than asked. The request stands until the owner changes it |
 | Not in effect | Built, and switched off or not started |
 
-Read on 31 December 2026 at `b9cadf8`. The numbers belong to a longer list for the whole ecosystem that the owner's team keeps privately.
+Read on 31 December 2026 at `b9cadf8`. What changed up to `a4cf20f` was compared on 1 January 2027. The numbers belong to a longer list for the whole ecosystem that the owner's team keeps privately.
 
 | No. | Asked for | Decision | Where | State |
 | --- | --- | --- | --- | --- |
 | R-101 | A post has its own voice story of at least 60 seconds (Ultra 30), a collection, a field and a fine place | M-017, M-174 | [content.policy.ts](../../apps/api/src/content/content.policy.ts) | Verified |
 | R-102 | An article of at least 300 useful words from that story; no invented facts | M-018 | [enrichment](../../apps/api/src/enrichment/enrichment.ts) | Verified |
-| R-121 | Creators correct the transcript of their voice note, before and after posting. Everybody reads the corrected one; the AI's own is kept and never overwrites it. An article's AI gets both as they stand when it starts, and the creator's decides. No article is replaced without the creator asking | M-233 | [transcripts.ts](../../apps/api/src/content/transcripts.ts) | Built, not yet released |
+| R-121 | Creators correct the transcript of their voice note, before and after posting. Everybody reads the corrected one; the AI's own is kept and never overwrites it. An article's AI gets both as they stand when it starts, and the creator's decides. No article is replaced without the creator asking | M-233 | [transcripts.ts](../../apps/api/src/content/transcripts.ts) | Not proven: on staging since 1 January, not tried signed in with the real AI services |
 | R-103 | Posts and pages are found through search engines and shared links | M-175 | [layout.tsx](../../apps/web/src/app/layout.tsx) | Not in effect: pages are ready, `MATLAO_INDEXING_ENABLED` is off until the owner opens it |
 | R-104 | Visitors may look before they sign in | M-153, M-175 | [Feed.tsx](../../apps/web/src/features/connected/Feed.tsx) | Verified |
 | R-105 | Six plans, with prices and limits that staff can change | M-050, M-052 | [plan-settings.ts](../../apps/api/src/billing/plan-settings.ts) | Verified |
@@ -27,6 +27,7 @@ Read on 31 December 2026 at `b9cadf8`. The numbers belong to a longer list for t
 | R-108 | Comments go three levels deep at most | M-017 | [content.engagement.ts](../../apps/api/src/content/content.engagement.ts) | Verified |
 | R-109 | Goods are sold by the shop's staff; a member's goods lead to an enquiry | M-006, M-017 | [shop](../../apps/api/src/shop/shop.service.ts) | Verified |
 | R-110 | Staff decide in which countries the shop exists | M-218 | [shop-visibility.ts](../../apps/api/src/shop/shop-visibility.ts) | Verified |
+| R-126 | Plans, promotions and ads each have a switch for every country, apart from the shop's. They sell in Ghana first | M-235 | [sales-countries.ts](../../apps/api/src/billing/sales-countries.ts) | Built, not on staging yet |
 | R-111 | FLAIROC's goods are labelled and open in FLAIROC's own shop | M-073 | [flairoc.ts](../../apps/api/src/commerce/flairoc.ts) | Verified |
 | R-112 | Promotion is paid beforehand by the view, and its limit is said before paying | M-131, M-226 | [promotions](../../apps/api/src/promotions/promotion.service.ts) | Not proven: no real payment |
 | R-113 | The customer pays first; cancelling and refunding are two things | M-006, M-147 | [shop.service.ts](../../apps/api/src/shop/shop.service.ts) | Not proven: no real refund |
@@ -39,15 +40,21 @@ Read on 31 December 2026 at `b9cadf8`. The numbers belong to a longer list for t
 | R-120 | The quality standard applies to every change | M-136 | [quality gate](../quality/QUALITY-GATE.md) | Verified |
 | R-124 | One shared place ID stands beside every delivery address, from after the opening | M-232 | [medusa.ts](../../apps/api/src/shop/medusa.ts) | Not in effect: not started, waits for the opening and for Medusa's repair |
 | R-125 | Places that members add go into the public places list once staff approve them | M-232 | [admin.service.ts](../../apps/api/src/admin/admin.service.ts) | Not in effect: not started. Nothing is shared until the terms of service say so |
-| R-130 | Members that are not individuals are encouraged to use an AccessLobby organisation, and accounts for something that is neither a person nor an AI are organisations there | M-241 | [organization-hint.ts](../../apps/web/src/features/connected/organization-hint.ts) | Partly: suggested in four places where organisations are switched on, which matlao.com is not yet. Curated and sample accounts have no AccessLobby organisation. Asked of the owner on 2 January |
-| R-131 | A business that is already on Matlao keeps its page, followers and history when it becomes an organisation | M-241 | [profile-to-organization.ts](../../apps/api/src/auth/profile-to-organization.ts) | Built, in review: an owner hands their profile over and gets a new personal one. Staging first; matlao.com waits for the owner's separate yes |
+| R-127 | The social app opens in Ghana, Nigeria, Kenya and South Africa on one day, free; a country that isn't ready follows later, with the shop off and kept for later. Plans, promotions and ads sell in Ghana first, then in the others one by one | M-234 | [countries](../../apps/api/src/countries), [shop-visibility.ts](../../apps/api/src/shop/shop-visibility.ts) | Partly: countries, the shop switch, selling by country (M-235) and the places of Kenya and South Africa (M-236) are built, and not on the live site yet |
+| R-128 | Members are 18 or older (the terms in force since 26 December 2026) | M-152, M-238 | [auth.service.ts](../../apps/api/src/auth/auth.service.ts) | Partly: everybody who joins says so first. It is not proven by a document, and members from before were not asked |
+| R-131 | Software updates are found, judged in four levels, tested and applied on a schedule, in one way for all projects; risky ones wait for the owner | M-240 | [update-policy.json](../../.github/update-policy.json) | Partly: libraries only, and not yet proven with a real merge. Servers and the shops are not covered |
+| R-132 | Members that are not individuals are encouraged to use an AccessLobby organisation, and accounts for something that is neither a person nor an AI are organisations there | M-241 | [organization-hint.ts](../../apps/web/src/features/connected/organization-hint.ts) | Partly: suggested in four places where organisations are switched on, which matlao.com is not yet. Curated and sample accounts have no AccessLobby organisation. Asked of the owner on 2 January |
+| R-133 | A business that is already on Matlao keeps its page, followers and history when it becomes an organisation | M-241 | [profile-to-organization.ts](../../apps/api/src/auth/profile-to-organization.ts) | Built, in review: an owner hands their profile over and gets a new personal one. Staging first; matlao.com waits for the owner's separate yes |
 | R-016 | Plans are chosen in Matlao and paid through Medusa | M-150 | [medusa-plans.ts](../../apps/api/src/billing/medusa-plans.ts) | Not proven: no completed plan order |
 | R-020 | Members can ask for goods the shop doesn't have, and buyers hear of it | M-182, M-184 | [product-requests.ts](../../apps/api/src/shop/product-requests.ts), [purchasing.ts](../../apps/api/src/shop/purchasing.ts) | Not proven: buyers hear of it only where both purchasing settings are filled |
 | R-038 | Guests can buy, and make an account at the end | - | [shop.controller.ts](../../apps/api/src/shop/shop.controller.ts) | Different: Matlao's shop asks for sign-in first. Asked of the owner on 31 December |
+| R-129 | Members in Kenya and South Africa find their neighbourhoods by everyday names, write phone numbers as at home, can be reached by a promotion for their country or area, and get no notices at night by their own clock | M-236 | [places](../../apps/api/data/places/curated.json), [phone-numbers.ts](../../apps/api/src/content/phone-numbers.ts), [push-policy.ts](../../apps/api/src/push/push-policy.ts) | Not proven: tested, not tried by anybody there. A local person still has to check the names |
+| R-130 | The list of places checks for updates on a schedule and applies harmless ones by itself. What could take a place away from a post, service or profile, or looks unusual, waits for staff | M-239, changing M-092 | [places-safety.ts](../../apps/api/src/places/places-safety.ts) | Built, not yet released |
 
 ## Decisions that change no request
 
 Every decision from M-230 on stands either in the table above or here; the [documents check](../../scripts/docs/check-docs.mjs) refuses a pull request that forgets it. Name the decision and say in a few words why nothing above changes.
 
+- M-237: shown clips are smaller. How a clip is stored was never a line above.
 - M-231: repairs after the second staff test. They bring the product closer to lines above and change none.
 - M-230: how the three truths are kept. It asks nothing of the product.

@@ -36,7 +36,7 @@ type View = {
   features?: { key: string; label: string; from: PlanName | null }[];
   business?: { currency: string; promoteCreditMinor: Partial<Record<PlanName, number>>; extraSeatMinor: number; seatsCharged: boolean };
   reminderDays: number[]; graceDays: number; cleanupDays: number;
-  checkout: { available: boolean; reason: string | null; testPayments: boolean; simulated?: boolean; provider?: "woocommerce" | "paystack" | "medusa" };
+  checkout: { available: boolean; reason: string | null; /** False where plans are not sold (M-235). */ soldHere?: boolean; testPayments: boolean; simulated?: boolean; provider?: "woocommerce" | "paystack" | "medusa" };
   plan: PlanName; canManage: boolean; manageReason: string | null;
   term: null | { plan: PlanName; interval: Interval; status: string; anchorAt: string; paidThrough: string; graceEndsAt: string; scheduledPlan: PlanName | null; scheduledInterval: Interval | null; cleanupDueAt: string | null };
   invoices: Invoice[]; use?: MonthlyUse | null;
@@ -233,9 +233,10 @@ function MembershipContent() {
   };
 
   return <div className="ct-page mb-page">
-    <header className="ct-heading"><div><span className="ct-eyebrow">Membership</span><h1>{data.plan === "Free" ? "Upgrade" : "Manage membership"}</h1><p>Find a plan for the way you create. You are on <strong>{data.plan}</strong>.</p></div></header>
+    <header className="ct-heading"><div><span className="ct-eyebrow">Membership</span><h1>{data.plan !== "Free" ? "Manage membership" : data.checkout.soldHere === false ? "Membership" : "Upgrade"}</h1><p>{data.checkout.soldHere === false ? "See what each plan gives." : "Find a plan for the way you create."} You are on <strong>{data.plan}</strong>.</p></div></header>
     <nav aria-label="Post tools" className="pr-links"><Link href="/plans/" aria-current="page">Membership</Link><Link href="/promote/">Promotions</Link><Link href="/wallet/">Wallet</Link><Link href="/account/">Account</Link></nav>
     <PilotOffer pilot={pilot} onClaimed={view.reload} />
+    {data.checkout.soldHere === false && <p className="mb-test" role="note">{data.checkout.reason}</p>}
     {data.checkout.simulated && <p className="mb-test" role="note">Staging preview: payments here are simulated and recorded on the server. No money moves, and production never offers this.</p>}
     {data.checkout.testPayments && <p className="mb-test" role="note">Test payments: this server uses {onPaystack ? "Paystack’s test mode" : "WooCommerce’s test settings"}. No real money moves.</p>}
 

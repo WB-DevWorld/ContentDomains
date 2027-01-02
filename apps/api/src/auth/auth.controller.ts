@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Logger, Controller, Delete, ForbiddenException, Get, HttpException, Param, Post, Put, Query, Req, Res, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { safeReturnTo } from './auth.crypto.js';
-import { AuthService, CountryClosed, InviteNeeded, PasswordCheckNeeded, QuietReturnDeclined, SignInRefused, twoStepReturn, type SignInRefusal } from './auth.service.js';
+import { AgeNeeded, AuthService, CountryClosed, InviteNeeded, inviteCode, PasswordCheckNeeded, QuietReturnDeclined, SignInRefused, twoStepReturn, type SignInRefusal } from './auth.service.js';
 
 @Controller('auth')
 export class AuthController {
@@ -16,9 +16,9 @@ export class AuthController {
 
   @Get('login')
   async login(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Query('reauth') reauth: unknown,
-    @Query('quiet') quiet: unknown, @Query('invite') invite: unknown, @Res() res: Response) {
+    @Query('quiet') quiet: unknown, @Query('invite') invite: unknown, @Query('adult') adult: unknown, @Res() res: Response) {
     this.privateResponse(res);
-    const started = await this.auth.start(req, returnTo, false, reauth === 'deletion' ? 'deletion' : reauth === '1', quiet === '1', invite);
+    const started = await this.auth.start(req, returnTo, false, reauth === 'deletion' ? 'deletion' : reauth === '1', quiet === '1', invite, saidAdult(req, adult));
     res.setHeader('Set-Cookie', started.setCookie);
     res.redirect(303, started.url);
   }
@@ -39,7 +39,7 @@ export class AuthController {
     res.redirect(303, started.url);
   }
   @Get('signup')
-  async signup(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Query('invite') invite: unknown, @Res() res: Response) {
+  async signup(@Req() req: Request, @Query('returnTo') returnTo: unknown, @Query('invite') invite: unknown, @Query('adult') adult: unknown, @Res() res: Response) {
     this.privateResponse(res);
     // M-136: while new people need an invite (or their country is not open yet), send them to
     // /join/ first instead of making them create an AccessLobby account only to be turned away.
@@ -47,7 +47,10 @@ export class AuthController {
       const { rule } = await this.auth.signupRuleFor(req);
       if (rule !== 'open') { res.redirect(303, joinPage(rule === 'closed' ? 'closed' : null, safeReturnTo(returnTo))); return; }
     }
-    const started = await this.auth.start(req, returnTo, true, false, false, invite);
+    // M-238: nobody makes an AccessLobby account for Matlao before saying they are 18 or older.
+    const confirmed = saidAdult(req, adult);
+    if (!confirmed) { const code = inviteCode(invite); res.redirect(303, joinPage(code ? null : 'open', safeReturnTo(returnTo), code)); return; }
+    const started = await this.auth.start(req, returnTo, true, false, false, invite, confirmed);
     res.setHeader('Set-Cookie', started.setCookie);
     res.redirect(303, started.url);
   }
@@ -64,6 +67,11 @@ export class AuthController {
       if (error instanceof InviteNeeded) {
         // Invite-only (M-066): explain, and offer the waitlist. Nothing was created.
         res.redirect(303, joinPage('needed', error.returnTo));
+        return;
+      }
+      if (error instanceof AgeNeeded) {
+        // M-238: they came by Sign in, or by a link that skipped the question. Nothing was created.
+        res.redirect(303, joinPage('age', error.returnTo, error.invite));
         return;
       }
       if (error instanceof CountryClosed) {
@@ -185,12 +193,25 @@ export class AuthController {
   }
 }
 
-/** /join/ with why the person is there and the page they came from, so a code takes them back to it (M-153). */
-export function joinPage(why: 'closed' | 'needed' | null, returnTo: string): string {
+/**
+ * /join/ with why the person is there, the page they came from and their invite code, so joining leads
+ * back to it (M-153). `open` only lets the page start with the right words before it has asked the rule.
+ */
+export function joinPage(why: 'closed' | 'needed' | 'age' | 'open' | null, returnTo: string, code: string | null = null): string {
   const query = new URLSearchParams();
   if (why) query.set(why, '1');
+  if (code) query.set('code', code);
   if (returnTo !== '/' && !/^\/join(?:\/|\?|#|$)/.test(returnTo)) query.set('next', returnTo);
   return '/join/' + (query.size ? '?' + query.toString() : '');
+}
+
+/**
+ * The person ticked "I'm 18 or older" on /join/ (M-238). A link somebody else sent, or an address that was
+ * pasted, is not their answer: browsers say where a visit comes from. Old ones that don't are believed.
+ */
+export function saidAdult(req: { headers?: Request['headers'] }, adult: unknown): boolean {
+  const from = req.headers?.['sec-fetch-site'];
+  return adult === '1' && (from === undefined || from === 'same-origin');
 }
 
 export function signInProblem(error: unknown): SignInRefusal | 'unavailable' | 'expired' | null {

@@ -10,6 +10,7 @@ import {
 } from './plan-settings.js';
 import { monthlyUse } from './monthly-use.js';
 import { buyExtraSeats, extraSeatsTick, sale } from './extra-seats.js';
+import { notSold, requireSold, type Buyer, type NotSold } from './sales-countries.js';
 import { changedSince, readAgreed, requireSame, stamp } from './agreed-change.js';
 import { lossEffects, loadPlanParts, planReview, type PlanParts } from './plan-review.js';
 import { loadWalletSettings, walletDebit } from '../wallet/wallet-ledger.js';
@@ -154,7 +155,8 @@ export class BillingService {
     const loaded = await loadSettings(this.db);
     const pricing = await visitorPricing(this.db, loaded.plans, country);
     const parts = await loadPlanParts(this.db);
-    return { ...this.catalogView({ ...loaded, plans: pricing.plans }, pricing), features: parts.features, business: await this.businessView(parts) };
+    const visitor = { seenIn: country };
+    return { ...this.catalogView({ ...loaded, plans: pricing.plans }, pricing, await notSold(this.db, visitor, 'plans')), features: parts.features, business: await this.businessView(parts, visitor) };
   }
 
   /** The settings with this member's charged prices (M-129), and how they are shown. */
@@ -165,12 +167,12 @@ export class BillingService {
   }
 
   /** M-131: Promote credit and the extra-seat price, for the plans page. seatsCharged: extra seats can be bought (M-156). */
-  private async businessView({ business }: PlanParts) {
-    return { currency: business.currency, promoteCreditMinor: business.promoteCreditMinor, extraSeatMinor: business.extraSeatMinor, seatsCharged: await sale(this.db).then((offer) => offer.closed === null, () => false) };
+  private async businessView({ business }: PlanParts, buyer: Buyer) {
+    return { currency: business.currency, promoteCreditMinor: business.promoteCreditMinor, extraSeatMinor: business.extraSeatMinor, seatsCharged: await sale(this.db, buyer).then((offer) => offer.closed === null, () => false) };
   }
 
-  private catalogView(settings: LoadedSettings, pricing: Pricing) {
-    const closed = this.checkoutClosed(settings);
+  private catalogView(settings: LoadedSettings, pricing: Pricing, elsewhere: NotSold | null) {
+    const closed = elsewhere?.reason ?? this.checkoutClosed(settings);
     return {
       currency: settings.plans.currency,
       // M-129: prices as the member sees them, and the cedis for one unit; plans[].prices stay the GHS charged.
@@ -185,7 +187,8 @@ export class BillingService {
       reminderDays: settings.billing.reminderDays,
       graceDays: settings.billing.graceDays,
       cleanupDays: settings.billing.cleanupDays,
-      checkout: { available: closed === null, reason: closed, testPayments: billingMode(this.env) === 'test', simulated: billingMode(this.env) === 'simulate', provider: billingProvider(this.env) },
+      // M-235: soldHere is false where plans are not sold, whatever way of paying.
+      checkout: { available: closed === null, reason: closed, soldHere: elsewhere === null, testPayments: billingMode(this.env) === 'test', simulated: billingMode(this.env) === 'simulate', provider: billingProvider(this.env) },
     };
   }
 
@@ -200,9 +203,9 @@ export class BillingService {
     const term = row.plan ? termOf(row) : null;
     const parts = await loadPlanParts(this.db);
     return {
-      ...this.catalogView(settings, pricing),
+      ...this.catalogView(settings, pricing, await notSold(this.db, account, 'plans')),
       features: parts.features,
-      business: await this.businessView(parts),
+      business: await this.businessView(parts, account),
       use: await monthlyUse(this.db, account.accountId),
       plan: row.account_plan,
       canManage: owner && !row.managed,
@@ -334,6 +337,8 @@ export class BillingService {
         await audit(client, account.identityId, account.accountId, 'billing.change_scheduled', { plan, interval });
         return { done: { action: 'schedule' as const, message: outcome.message }, stale };
       }
+      // M-235: for every way of paying. Moving down and cancelling above stay possible everywhere.
+      await requireSold(client, account, 'plans');
       const closed = viaWallet ? null : this.checkoutClosed(settings);
       if (closed) throw new ServiceUnavailableException(closed);
       await enforceWriteLimit(client, account, 'checkout');

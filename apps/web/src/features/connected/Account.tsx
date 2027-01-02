@@ -22,6 +22,7 @@ import { WhenShop } from "./WhenShop";
 import { LegalLinks } from "./legal-links";
 import { InvitePanel } from "./InviteFriends";
 import { LocaleSetting } from "./LocaleSetting";
+import { sells } from "./sales";
 
 function ProfileWelcome() {
   const search = useSearchParams();
@@ -46,7 +47,7 @@ export default function ConnectedAccount() {
       <header className="ct-profile-heading"><span className="ct-avatar ct-avatar-large">{initials(session.account.displayName)}</span><div><span className="ct-eyebrow">Your account</span><h1>{session.account.displayName}</h1><p>{session.account.kind.toLowerCase() === "organization" ? `Organisation account${session.account.organizationType ? " · " + [session.account.organizationType.label, session.account.organizationType.businessCategory].filter(Boolean).join(" · ") + " (self-described)" : ""}` : "Personal account"} · {session.account.plan}</p></div></header>
       <InvitePanel />
       <nav className="ct-account-more" aria-label="Your pages"><Link className="ct-text-link" href="/library/">Media library</Link>{!session.account.managed && <Link className="ct-text-link" href="/listings/">Your products and services</Link>}<Link className="ct-text-link" href="/insights/">Insights</Link><Link className="ct-text-link" href="/people/">People</Link></nav>
-      <AccountSettings managed={session.account.managed === true} canChange={session.capabilities.publishing} personal={session.account.kind.toLowerCase() === "personal"} plan={session.account.plan} />
+      <AccountSettings managed={session.account.managed === true} canChange={session.capabilities.publishing} personal={session.account.kind.toLowerCase() === "personal"} plan={session.account.plan} promoting={sells(session, "promotions")} />
       <OrganizationsPanel />
       <OwnPosts posts={posts} />
       <BlockedAccounts />
@@ -79,7 +80,7 @@ function OwnPosts({ posts }: { posts: ReturnType<typeof useResource<Page<Post>>>
  * screen that owns the setting, so nothing is duplicated. Four named groups (M-154), so a
  * person looks in one place instead of reading seventeen rows.
  */
-function AccountSettings({ managed, canChange, personal, plan }: { managed: boolean; /** An owner or editor, not someone who may only look. */ canChange: boolean; personal: boolean; plan: string }) {
+function AccountSettings({ managed, canChange, personal, plan, promoting }: { managed: boolean; /** An owner or editor, not someone who may only look. */ canChange: boolean; personal: boolean; plan: string; promoting: boolean }) {
   const dataSaver = useDataSaver();
   const links = useResource<{ signInSecurityUrl: string | null }>("/api/account/links");
   const security = links.data?.signInSecurityUrl;
@@ -102,7 +103,7 @@ function AccountSettings({ managed, canChange, personal, plan }: { managed: bool
     <div className="ct-settings-group"><h3 id="settings-plan">Plan and money</h3><ul className="ct-settings-list" aria-labelledby="settings-plan">
       {!managed && <li><div><strong>Membership</strong><small>You are on {plan}.</small></div><Link className="ct-text-link" href="/plans/">{plan === "Free" ? "See plans" : "Manage membership"}</Link></li>}
       <li><div><strong>Wallet</strong><small>Credit for plans and promotions. It can’t be withdrawn or refunded.</small></div><Link className="ct-text-link" href="/wallet/">Open wallet</Link></li>
-      <li><div><strong>Promotions</strong><small>Pay to show a public post to more people. Others can promote your public posts too, unless you turn that off there.</small></div><Link className="ct-text-link" href="/promote/">Promote a post</Link></li>
+      <li><div><strong>Promotions</strong><small>{promoting ? "Pay to show a public post to more people. Others can promote your public posts too, unless you turn that off there." : "Others can pay to show your public posts to more people, unless you turn that off there."}</small></div><Link className="ct-text-link" href="/promote/">{promoting ? "Promote a post" : "Open promotions"}</Link></li>
       <li><div><strong>Bookings</strong><small>Book services with a prepaid booking fee, and take bookings for your own services.</small></div><Link className="ct-text-link" href="/bookings/">Open bookings</Link></li>
     </ul></div>
     <div className="ct-settings-group"><h3 id="settings-safety">Safety, data and help</h3><ul className="ct-settings-list" aria-labelledby="settings-safety">
@@ -180,7 +181,8 @@ function YourData() {
     {status.loading && !status.data ? <Loading text="Checking your account…" /> : status.error ? <Problem message={status.error} retry={status.reload} /> : deletion
       ? <div className="ct-deletion-pending" role="status"><strong>Your account will be deleted on {longDate(deletion.dueAt)}.</strong><p>Until then everything stays as it is and you can change your mind. After that, your posts, photos, videos, recordings, comments, reviews, collections, follows and profile are removed, and your name shows as “Deleted account” on enquiries you took part in.{deletion.givesUpCredit && " You also give up what is left in your Matlao wallet. Until then you can still spend it."}{held && !deletion.givesUpCredit && ` Your wallet now holds ${amount}. If it still holds money on that day, the account is deactivated instead of deleted.${mayGiveUp ? " Spend it first, or press Keep my account and then give it up." : " Spend it first."}`} Your Matlao sessions end. Your AccessLobby account and other apps are not affected, and signing in again starts a new Matlao profile.</p><button className="ct-button" type="button" disabled={Boolean(busy)} onClick={() => void cancel()}>{busy === "cancel" ? "Cancelling…" : "Keep my account"}</button></div>
       : held ? <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>Your wallet holds {amount}, so this account can’t be deleted yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it.</small>
-        <small><strong>To delete, spend the balance to {held.currency} 0.00:</strong> <Link href="/plans/">pay for a plan</Link>, or <Link href="/promote/several/">promote several posts at once</Link>, your own or other members’ public posts, in several places. Then come back here.</small>
+        {!sells(session, "plans") && !sells(session, "promotions") ? <small><strong>Nothing is sold where you are yet, so you can’t spend it there.</strong> To delete your account, <Link href="/help/contact/">write to us</Link> and staff will help.</small>
+          : <small><strong>To delete, spend the balance to {held.currency} 0.00:</strong> <Link href="/plans/">pay for a plan</Link>, or <Link href="/promote/several/">promote several posts at once</Link>, your own or other members’ public posts, in several places. Then come back here.</small>}
         <small>Or deactivate the account below: it is hidden from everyone, and you can still sign in, contact support and spend the balance.</small>
         {mayGiveUp && !confirming && <small>Don’t want the money? <button className="ct-text-button" type="button" onClick={() => setConfirming(true)}>Give up {amount} and delete</button></small>}</div><Link className="ct-text-link" href="/wallet/">Open wallet</Link></div>
       : <div className="ct-data-row ct-data-danger"><div><strong>Delete my account</strong><small>You get 30 days to change your mind. Then your Matlao posts, media and profile are removed and cannot be restored. Your AccessLobby account and other apps are not affected.</small></div>{!confirming && <button className="ct-button ct-button-soft" type="button" onClick={() => setConfirming(true)}>Delete account</button>}</div>}

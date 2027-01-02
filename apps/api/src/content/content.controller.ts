@@ -384,7 +384,7 @@ export class ContentController {
   async whatsapp(@Req() request: Request) { return this.content.whatsapp(await this.auth.requireAccount(request)); }
 
   @Put('me/whatsapp')
-  async setWhatsapp(@Req() request: Request, @Body() body: unknown) { return this.content.setWhatsapp((await this.auth.assertMutation(request)).accountId, body); }
+  async setWhatsapp(@Req() request: Request, @Body() body: unknown) { return this.content.setWhatsapp(await this.auth.assertMutation(request), body); }
 
   /** M-216: the people this account invited on WhatsApp. Numbers travel in the body, never in an address. */
   @Get('me/contacts')

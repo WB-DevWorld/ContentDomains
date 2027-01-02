@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "automatic": 2,
+  "wait_days": 4,
+  "files": ["package.json", "**/package.json", "pnpm-lock.yaml"],
+  "required_checks": ["verify", "journeys", "containers (api)", "containers (web)", "gate", "continuity", "CodeQL analyze", "Owner approval", "Second review"],
+  "verify_workflow": "verify.yml",
+  "window": { "timezone": "Africa/Accra", "days": ["mon", "tue", "wed", "thu"], "from": "01:15", "to": "06:00" },
+  "careful": ["express", "next", "react", "react-dom", "@nestjs/*"],
+  "approval": ["jose", "pg", "drizzle-orm"],
+  "never": [
+    { "name": "@types/node", "from": "25.0.0", "why": "the types follow Node 24, which the servers run" },
+    { "name": "@electric-sql/pglite", "from": "0.4.0", "why": "0.3 is PostgreSQL 17, as on the servers; raise it only together with them" }
+  ],
+  "security_groups": ["security"],
+  "environments": [
+    { "name": "staging", "health": "https://staging.matlao.com/api/health/ready" },
+    { "name": "matlao.com", "health": "https://matlao.com/api/health/ready" }
+  ],
+  "pauses": [],
+  "tell": ["wbdevworld"]
+}

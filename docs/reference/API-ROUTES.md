@@ -45,6 +45,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/admin/countries` | Signed in, checked with AccessLobby now | [countries.ts](../../apps/api/src/countries/countries.ts) |
 | PUT | `/api/admin/countries` | Signed in, password just entered | [countries.ts](../../apps/api/src/countries/countries.ts) |
 | POST | `/api/admin/countries/rates/check` | Signed in, password just entered | [countries.ts](../../apps/api/src/countries/countries.ts) |
+| PUT | `/api/admin/countries/sales` | Signed in, password just entered | [countries.ts](../../apps/api/src/countries/countries.ts) |
 | PUT | `/api/admin/curated-settings` | Signed in, password just entered | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | GET | `/api/admin/deletion-settings` | Signed in, checked with AccessLobby now | [write-limits.controller.ts](../../apps/api/src/content/write-limits.controller.ts) |
 | PUT | `/api/admin/deletion-settings` | Signed in, password just entered | [write-limits.controller.ts](../../apps/api/src/content/write-limits.controller.ts) |
