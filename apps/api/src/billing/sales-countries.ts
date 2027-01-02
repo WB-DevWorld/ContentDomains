@@ -26,7 +26,7 @@ export type SalesCountries = {
 };
 /** Who is buying. `seenIn` is the country of this request (seenFrom below). */
 export type Buyer = { accountId?: string; identityId?: string; seenIn?: string | null };
-export type NotSold = { sale: Sale; reason: string; country: { code: string; name: string } | null };
+export type NotSold = { sale: Sale; reason: string; /** How to put it right, where only the account's country is in the way; part of reason too. */ hint: string | null; country: { code: string; name: string } | null };
 
 const each = <T>(make: (sale: Sale) => T) => Object.fromEntries(SALES.map((sale) => [sale, make(sale)])) as Record<Sale, T>;
 
@@ -75,14 +75,18 @@ export function soldIn(settings: SalesCountries, sale: Sale, countries: (string 
 /**
  * The buyer's countries: where this request comes from, and the account's own. An account without a
  * country, such as an organisation, goes by the person acting for it. Both must sell, so neither a
- * changed setting nor a trip opens a sale. Null for accounts Matlao runs itself (M-020).
+ * changed setting nor a trip opens a sale. A country that sign-in only guessed from the network, once
+ * (M-129), says no more than this request's own, so it counts only when the request has none: one
+ * sign-in abroad or through a VPN must not stop somebody's payments for good.
+ * Null for accounts Matlao runs itself (M-020).
  */
 async function buyerCountries(client: Reader, buyer: Buyer): Promise<(string | null)[] | null> {
   if (!buyer.accountId) return [buyer.seenIn ?? null];
-  const row = (await client.query<{ country: string | null; managed: boolean | null }>(
-    `SELECT coalesce(a.country,own.country) AS country,a.managed FROM accounts a
+  const row = (await client.query<{ country: string | null; source: string | null; managed: boolean | null }>(
+    `SELECT coalesce(a.country,own.country) AS country,CASE WHEN a.country IS NULL THEN own.country_source ELSE a.country_source END AS source,a.managed FROM accounts a
      LEFT JOIN identities i ON i.id=$2 LEFT JOIN accounts own ON own.id=i.account_id WHERE a.id=$1`, [buyer.accountId, buyer.identityId ?? null])).rows[0];
-  return row?.managed ? null : [buyer.seenIn ?? null, row?.country ?? null];
+  if (row?.managed) return null;
+  return buyer.seenIn && row?.source === 'network' ? [buyer.seenIn] : [buyer.seenIn ?? null, row?.country ?? null];
 }
 
 /** Everything that is not sold to this buyer, in one read of the setting. */
@@ -93,8 +97,12 @@ export async function notSoldTo(client: Reader, buyer: Buyer): Promise<Partial<R
   const closed: Partial<Record<Sale, NotSold>> = {};
   for (const sale of SALES) {
     const { sold, closedIn } = soldIn(settings, sale, countries);
-    if (!sold) closed[sale] = { sale, country: closedIn ? { code: closedIn, name: countryName(closedIn) } : null,
-      reason: `${LABEL[sale]} aren’t sold ${closedIn ? `in ${placeName(closedIn)}` : 'where you are'} yet. Everything free works as usual.` };
+    if (sold) continue;
+    // Closed only by what the account says: the person may live elsewhere, and can correct it.
+    const hint = closedIn && buyer.accountId && closedIn !== buyer.seenIn
+      ? `Your account says ${placeName(closedIn)}. If that’s wrong, change it in Account, under Country and currency.` : null;
+    closed[sale] = { sale, hint, country: closedIn ? { code: closedIn, name: countryName(closedIn) } : null,
+      reason: `${LABEL[sale]} aren’t sold ${closedIn ? `in ${placeName(closedIn)}` : 'where you are'} yet. Everything free works as usual.${hint ? ` ${hint}` : ''}` };
   }
   return closed;
 }

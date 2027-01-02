@@ -3564,3 +3564,10 @@ Documents only. No code, setting, price or migration changed. EA-354 to EA-359 w
 **Limits.** Nothing was tried on a server. The list of versions cannot know which ones went live. The list of uploads does not see what a finished upload left behind, or hidden older versions. Once matlao.com is open to search engines staging builds again, until GitHub also publishes a closed web image.
 
 **Rollback:** nothing is on. Remove the setting, or revert the code. No migration (0189 unused).
+
+### M-235 addendum · 2 January 2027 · A guessed country stops no payment
+
+- **Why.** Sign-in fills an empty country once from the network (M-129) and never corrects it. Somebody in Ghana who first signed in abroad or through a VPN would have been refused every later payment.
+- **Now** a country that was only guessed (`country_source` is `network`) gives way to the country of the request, when there is one. A country the member or staff chose still counts beside it. An organisation without a country goes by its person's in the same way.
+- **The answer says how to put it right** where only the account's country is in the way: "Your account says Kenya. If that’s wrong, change it in Account, under Country and currency."
+- **Accepted.** Somebody in a closed country who connects through a country that sells can pay, if their own country was only guessed. The guess itself stays on the account, so prices can show in that country's currency until the member changes it. Saving only the currency or time zone leaves a guess a guess. In an organisation only the owner can change its country; an editor who reads the message has to ask them.

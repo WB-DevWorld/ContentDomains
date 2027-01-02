@@ -122,7 +122,7 @@ test('with Kenya off a Kenyan member cannot buy a plan in any way, and Ghana sti
   assert.equal((await sql.query('SELECT count(*)::int AS n FROM billing_invoices')).rows[0].n, 0);
   const view = await billing.mine(wanjiru);
   assert.deepEqual([view.checkout.soldHere, view.checkout.available], [false, false]);
-  assert.match(view.checkout.reason, /^Plans aren’t sold in Kenya yet\. Everything free works as usual\.$/);
+  assert.match(view.checkout.reason, /^Plans aren’t sold in Kenya yet\. Everything free works as usual\. Your account says Kenya\. If that’s wrong, change it in Account, under Country and currency\.$/);
   // Ghana, and then Kenya once it is opened, pay as before.
   assert.equal((await billing.choose(ama, { plan: 'Basic', interval: 'monthly' })).action, 'pay');
   assert.equal((await billing.mine(ama)).checkout.soldHere, true);
@@ -147,6 +147,38 @@ test('the country of the request counts beside the account’s own, and the acco
   assert.equal((await billing.catalog('GH')).checkout.soldHere, true);
   assert.equal((await ads.catalogue({ seenIn: 'KE' })).checkout.soldHere, false);
   assert.equal((await intel.catalog('KE')).checkout.soldHere, false);
+});
+
+test('a country that sign-in only guessed stops nobody who is somewhere else now; one the member chose still counts', async () => {
+  const guess = (source: string | null) => sql.query('UPDATE accounts SET country_source=$2 WHERE id=$1', [wanjiru.accountId, source]);
+  const why = async (buyer: any) => (await notSoldTo(sql as any, buyer)).plans?.reason ?? null;
+  try {
+    await guess('network');
+    // Seen in Ghana now: the plan, promotions and the wallet are all open, also for the organisation that goes by this person.
+    const here = { ...wanjiru, seenIn: 'GH' };
+    assert.deepEqual(await notSoldTo(sql as any, here), {});
+    assert.deepEqual(await notSoldTo(sql as any, { ...team, seenIn: 'GH' }), {});
+    assert.equal((await wallet.view(here)).topUp.available, true);
+    // Still in Kenya, or not seen anywhere: refused, and only the second can be the account's fault.
+    assert.equal(await why({ ...wanjiru, seenIn: 'KE' }), 'Plans aren’t sold in Kenya yet. Everything free works as usual.');
+    assert.match((await why(wanjiru))!, /Your account says Kenya\. If that’s wrong, change it in Account/);
+    // Saving only the currency sends the same country along, and it stays a guess; another country is a choice.
+    const saving = async (country: string) => (await countries.saveMine(wanjiru, { country, currency: 'GHS', timeZone: null })).countrySource;
+    assert.equal(await saving('KE'), 'network');
+    assert.deepEqual(await notSoldTo(sql as any, here), {});
+    assert.equal(await saving('NG'), 'member');
+    assert.equal(await saving('KE'), 'member');
+    // Chosen by the member or staff: it counts beside the request, and the answer says where to change it.
+    for (const source of ['member', 'staff']) {
+      await guess(source);
+      assert.match((await why(here))!, /sold in Kenya yet.*Your account says Kenya/);
+      assert.match((await wallet.view(here)).topUp.reason, /can’t add money yet, because Matlao sells nothing in the country on your account.*Your account says Kenya/);
+    }
+  } finally { await guess(null); }
+  // A guess of Ghana opens nothing for somebody seen in Kenya.
+  await sql.query("UPDATE accounts SET country_source='network' WHERE id=$1", [ama.accountId]);
+  await refuses(requireSold(sql as any, { ...ama, seenIn: 'KE' }, 'plans'));
+  await sql.query('UPDATE accounts SET country_source=NULL WHERE id=$1', [ama.accountId]);
 });
 
 test('an organisation goes by the person acting for it; accounts Matlao runs are not held back', async () => {

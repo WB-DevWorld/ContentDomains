@@ -27,7 +27,7 @@ Read on 31 December 2026 at `b9cadf8`. What changed up to `a4cf20f` was compared
 | R-108 | Comments go three levels deep at most | M-017 | [content.engagement.ts](../../apps/api/src/content/content.engagement.ts) | Verified |
 | R-109 | Goods are sold by the shop's staff; a member's goods lead to an enquiry | M-006, M-017 | [shop](../../apps/api/src/shop/shop.service.ts) | Verified |
 | R-110 | Staff decide in which countries the shop exists | M-218 | [shop-visibility.ts](../../apps/api/src/shop/shop-visibility.ts) | Verified |
-| R-126 | Plans, promotions and ads each have a switch for every country, apart from the shop's. They sell in Ghana first | M-235 | [sales-countries.ts](../../apps/api/src/billing/sales-countries.ts) | Built, not on staging yet |
+| R-126 | Plans, promotions and ads each have a switch for every country, apart from the shop's. They sell in Ghana first | M-235 | [sales-countries.ts](../../apps/api/src/billing/sales-countries.ts) | Not proven: on staging since 2 January, not tried signed in from two countries |
 | R-111 | FLAIROC's goods are labelled and open in FLAIROC's own shop | M-073 | [flairoc.ts](../../apps/api/src/commerce/flairoc.ts) | Verified |
 | R-112 | Promotion is paid beforehand by the view, and its limit is said before paying | M-131, M-226 | [promotions](../../apps/api/src/promotions/promotion.service.ts) | Not proven: no real payment |
 | R-113 | The customer pays first; cancelling and refunding are two things | M-006, M-147 | [shop.service.ts](../../apps/api/src/shop/shop.service.ts) | Not proven: no real refund |
