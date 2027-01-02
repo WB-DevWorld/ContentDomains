@@ -2,7 +2,7 @@
 
 Each lesson comes from something that happened in Matlao. Part of the [retrospective](README.md). Ease-of-use lessons are in the [cross-app record](../quality/CROSS-APP-LEARNING.md) and are not repeated. Numbers from XL-009 up arrived there with [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276) on 24 December.
 
-- [Main lessons](#main-lessons), L-01 to L-72. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
+- [Main lessons](#main-lessons), L-01 to L-75. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
 - [Lessons thread by thread](#lessons-thread-by-thread), one row for each of the project's 59 threads.
 
 Numbers are never reused. New lessons are added at the end of the main list.
@@ -398,6 +398,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **When two servers keep a connection open, the one that answers must be the last to close it.**
 - *What happened:* a request ended in an error 500, "read ECONNRESET". The web server keeps idle connections to the API without a limit, and the API closed them after about 6 seconds. When the API was busy at that moment, it closed a connection on which a request already waited. A first repair of 30 seconds only moved the moment. That this was also the cause in the failed test is likely, not proved (M-199). We told the other teams, and AccessLobby found the same between the proxy in front and the web server. We had repaired one of our two doors and never looked at the other: Traefik keeps connections for 90 seconds, Next.js closed them after 6. Of 2,400 forms sent on purpose at that moment, 217 got no answer; with 95 seconds, none was lost (M-199 addendum).
 - *Do this:* walk the whole way from the visitor to the database and compare both sides at every door. For Next.js behind Traefik or Dokploy set `KEEP_ALIVE_TIMEOUT=95000`, and then stop the server while a request is running: without more it waits those 95 seconds and is cut off (ours: `ops/web-connections.mjs`). Let the answering side keep idle connections longer than the asking side does, and close them at once when it is told to stop. Don't repeat failed requests by themselves; something could be done twice.
+- *Added on 2 January 2027:* there is a third kind of connection, one that was opened and never asked for anything. Browsers open some ahead of time. [AccessLobby](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_LEARNED.md) found that Node waits for those too. Tried here the same day on a local build of our web server, with our own stop file: with such a connection open it was still running after 20 seconds, without one it stopped in 8 milliseconds (TD-86). Try a stop with all three: idle, busy, and never used.
 
 ### L-63
 
@@ -459,6 +460,24 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **"Not in this list" finds nothing when the list holds one empty value.**
 - *What happened:* Roll back takes new places away again, except the ones somebody uses. The list of places in use also read drafts, and a draft where nobody has chosen a place yet has an empty one. In SQL, `NOT IN` is then never true. Roll back would have kept every place and still said it had worked. Tests passed, because no test had such a draft. An independent check of the joined build found it before any release (M-239).
 - *Do this:* leave empty values out inside the list, or use `NOT EXISTS`. Put one unfinished record into the test data. After a way back, count what really changed.
+
+### L-73
+
+**A value that was only guessed must not refuse anybody.**
+- *What happened:* sign-in fills an empty country once, from the network, and never corrects it. That was harmless while the country chose only a currency. Then sales were opened country by country (M-235), and the same value decided who may pay. Somebody in Ghana who first signed in on a journey or through a VPN would have been refused every later payment. It was found and repaired on 2 January, before any country was closed on matlao.com (M-235 addendum).
+- *Do this:* store beside a value how it came to be there: chosen, set by staff, or guessed. Before you give an old value a new job, ask who wrote it and whether it is good enough for that. Let a guess give way to better knowledge, and let a refusal name the value and say where to change it.
+
+### L-74
+
+**When you move or copy a person's data, give every column an answer and let a test find the new ones.**
+- *What happened:* a business can hand its profile to its organisation, and the person gets a new account (M-241 addendum). Everything that names an account had to go one way or the other. Instead of listing what moves, `profile-to-organization.ts` lists each such column as "with the page", "with the person" or "in between". The test reads the columns from the database itself and fails when one is in no list.
+- *Do this:* don't keep only a list of what you treat; what was forgotten is not on it. Take the full list from the database, sort all of it, and fail on the rest. It fits deleting, exporting and joining accounts too.
+
+### L-75
+
+**Count what may go from the version that runs, not from the newest.**
+- *What happened:* "keep the newest three versions and remove the rest" sounds safe. After a release that was taken back, the newest of the three is the one nobody wants, and a version to go back to is offered for removal in its place. This was seen while the list was written (M-242); nothing was ever removed. The list now counts from the running version, and when none runs it offers nothing.
+- *Do this:* begin a clean-up rule with what is in use, and keep what stands before it. Try it once in the state after a way back. When the program can't tell what is in use, it removes nothing.
 
 ## Lessons thread by thread
 

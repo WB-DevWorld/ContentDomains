@@ -15,13 +15,13 @@ All of these repositories are public. No keys, server details, names or customer
 
 ## Where each team writes
 
-| Team | Lessons | Read by Matlao, up to 1 January 2027 |
+| Team | Lessons | Read by Matlao, up to 2 January 2027 |
 | --- | --- | --- |
-| AccessLobby | [Lessons](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_LEARNED.md) | Most of it, and what was added up to lesson 105. The first lines of 106 to 127, and seven of them in full |
-| CETECH shop (storefront) | [Lessons](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md) | Money, tests, most of what was added since 25 December up to the 28th, and part of the rest. The new ones up to 1 January in short |
+| AccessLobby | [Lessons](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_LEARNED.md) | Most of it, and what was added up to lesson 105. The first lines of 106 to 127, and seven of them in full. 128 to 148 |
+| CETECH shop (storefront) | [Lessons](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/LESSONS_LEARNED.md) | Money, tests, most of what was added since 25 December up to the 28th, and part of the rest. The new ones up to 2 January in short |
 | Delivery Engine | [Lessons](https://github.com/WB-DevWorld/cetech-woocommerce-delivery-engine/blob/batch/m3-m8-2026-11/LESSONS_LEARNED.md) | All titles up to 98, and 22 lessons. Its story of the slow basket on the shared issue |
 | DonLoft | [Lessons](https://github.com/WB-DevWorld/DonLoft/blob/main/docs/knowledge/LESSONS_LEARNED.md) | Lessons 17 to 73 |
-| ERPNext, PIM and Bridge | [Lessons](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | L-01 to L-150 |
+| ERPNext, PIM and Bridge | [Lessons](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | L-01 to L-166 |
 | Medusa | [Lessons](https://github.com/WB-DevWorld/CETECH_Medusa/blob/main/docs/knowledge/LESSONS_LEARNED.md) | Most of it |
 | POII | [Lessons](https://github.com/WB-DevWorld/POII/blob/main/docs/lessons/LESSONS_LEARNED.md) | L-01 to L-53 and most of the rest, up to L-67 |
 | Tool Tracker | [Lessons](https://github.com/WB-DevWorld/Tool-Tracker/blob/main/docs/knowledge/LESSONS_LEARNED.md) | From L-015 on, with what was added up to L-098 |
@@ -121,10 +121,17 @@ All of these repositories are public. No keys, server details, names or customer
 | A practice login with more rights than the real person hides faults | [ERPNext L-140](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | **Partly.** Our browser journeys use a moderator, an account manager and the shop's role, and some use an admin. On staging nobody has walked each staff role alone | One walk for each staff role on staging, with that role only |
 | A copy goes stale the moment it is made | [ERPNext L-143](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | **Partly.** An order keeps the address as it was sold, on purpose. A change at Medusa afterwards is not looked for | To do: see what Matlao shows when staff change an order's address in Medusa |
 | "Waits for another team" goes out of date by itself | [ERPNext L-150](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | **Yes.** TD-26 waited here for a repair that had been in our code since 26 December | Put right today. The full review asks it of each such line |
+| A connection that never asked for anything holds up a stop | [AccessLobby 128 and 146](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_LEARNED.md), DonLoft | **VERIFIED 2 January, we have it.** A local build of our web server was still running after 20 seconds with one such connection, and stopped in 8 milliseconds without. A small server with the API's own stop file did the same | TD-86. A trial that cuts such connections once a second after the stop signal ended in 1.0 second |
+| When another system ends something after a time, try being only late | [ERPNext L-156](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | **We have it in tests.** A late payment for a booking, an order, a plan or wallet money: the booking is kept if the time is still free and refunded if not; the others go to staff | Nothing |
+| A page that says "failing" and answers 200 counts as healthy | [DonLoft, for the storefront](https://github.com/WB-DevWorld/Complicated-Storefront/blob/main/docs/lessons/from-donloft.md) | **Read 2 January, not here.** `/api/health/ready` answers 503 when it is not ready. `/api/health/watch` answers 200 with the word "attention" on purpose, and both of our watchers read the word | A watcher from outside that reads only the status must use `ready` |
+| The update robot watches only the folders it is told, and a package you patch gets no updates | [Tool Tracker](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8290189037), [Medusa LL-111](https://github.com/WB-DevWorld/POII/issues/446#issuecomment-8290171835) | **Read 2 January.** Both of our Dockerfiles are in its list, and we patch no package. The database's image is not in it; it is raised by hand, together with the one in the tests | Nothing |
+| A clean-up that runs only when somebody comes back never cleans up after those who left | [AccessLobby 147](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_LEARNED.md) | **Read 2 January, not for sign-ins.** Each sign-in of anybody removes the ended sessions of everybody, up to 1,000 at a time | Nothing |
+| Play a way back to its end, and then forward once more | [ERPNext L-153](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | **To do.** Our way back for a release is written, and forward again was never rehearsed as one piece | At the next practice: forward, back, forward |
+| A practice site made afresh never shows what an old one kept | [ERPNext L-161](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/LESSONS_LEARNED.md) | **Partly.** Staging is as old as the project and is never made afresh, but it holds sample data. Our tests start empty | Remember it when a list of choices changes |
 
 ## What others took from Matlao
 
-Read in their repositories up to 26 December 2026, and on the shared issue up to 1 January 2027. Other uses may exist that nobody wrote down.
+Read in their repositories up to 26 December 2026, and on the shared issue up to 2 January 2027. Other uses may exist that nobody wrote down.
 
 | Team | What | Where |
 | --- | --- | --- |
@@ -147,3 +154,4 @@ Read in their repositories up to 26 December 2026, and on the shared issue up to
 | ERPNext, PIM and Bridge | L-35: what the shops would be told twice after a restore. L-01, L-08, L-13 and L-20 compared with its own | [Its page of lessons from other teams](https://github.com/WB-DevWorld/CETECH-ERPNext/blob/main/docs/knowledge/FROM_OTHER_TEAMS.md) |
 | Medusa | L-31, never cancel a run on the main branch | Its page of lessons from other teams, in an open pull request |
 | POII | XL-021 taken over as a rule. The other lessons from XL-009 to XL-024 compared one by one | [Its issue 396](https://github.com/WB-DevWorld/POII/issues/396) |
+| AccessLobby, Tool Tracker, Medusa | Ask each automation what it last did ([L-26](LESSONS_LEARNED.md#l-26)). Each looked at its own; workflows that had never run were found at two of them | [AccessLobby](https://github.com/WB-DevWorld/AccessLobby/blob/main/docs/handoff/LESSONS_FROM_OTHER_TEAMS.md), [the shared issue](https://github.com/WB-DevWorld/POII/issues/446) |
