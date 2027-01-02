@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { OrganizationsPanel } from "./Organizations";
+import { OrganizationPage } from "./OrganizationPage";
 import { BlockedAccounts } from "./SafetyLists";
 import { setDataSaver, useDataSaver } from "./data-saver";
 import { useSearchParams } from "next/navigation";
@@ -47,11 +48,12 @@ export default function ConnectedAccount() {
       <header className="ct-profile-heading"><span className="ct-avatar ct-avatar-large">{initials(session.account.displayName)}</span><div><span className="ct-eyebrow">Your account</span><h1>{session.account.displayName}</h1><p>{session.account.kind.toLowerCase() === "organization" ? `Organisation account${session.account.organizationType ? " · " + [session.account.organizationType.label, session.account.organizationType.businessCategory].filter(Boolean).join(" · ") + " (self-described)" : ""}` : "Personal account"} · {session.account.plan}</p></div></header>
       <InvitePanel />
       <nav className="ct-account-more" aria-label="Your pages"><Link className="ct-text-link" href="/library/">Media library</Link>{!session.account.managed && <Link className="ct-text-link" href="/listings/">Your products and services</Link>}<Link className="ct-text-link" href="/insights/">Insights</Link><Link className="ct-text-link" href="/people/">People</Link></nav>
-      <AccountSettings managed={session.account.managed === true} canChange={session.capabilities.publishing} personal={session.account.kind.toLowerCase() === "personal"} plan={session.account.plan} promoting={sells(session, "promotions")} />
+      <AccountSettings managed={session.account.managed === true} canChange={session.capabilities.publishing} personal={session.account.kind.toLowerCase() === "personal"} plan={session.account.plan} promoting={sells(session, "promotions")} ownsPage={session.account.role === "owner"} />
       <OrganizationsPanel />
       <OwnPosts posts={posts} />
       <BlockedAccounts />
       {!session.account.managed && session.account.kind.toLowerCase() === "personal" && <YourData />}
+      {!session.account.managed && session.account.kind.toLowerCase() === "organization" && <OrganizationPage />}
       {(session.capabilities.editorialReview || session.capabilities.platformSettings || Boolean(session.capabilities.staffDuties?.length) || (session.capabilities.accountManagement && !session.account.managed)) && <p><Link className="ct-text-link" href="/admin/">Admin: settings, review, moderation and curated accounts</Link></p>}
       <div className="ct-sign-out">
         <button type="button" className="ct-text-button" onClick={() => void leave("this_app")} disabled={busy}>{busy ? "Signing out…" : "Sign out of Matlao"}</button>
@@ -80,7 +82,7 @@ function OwnPosts({ posts }: { posts: ReturnType<typeof useResource<Page<Post>>>
  * screen that owns the setting, so nothing is duplicated. Four named groups (M-154), so a
  * person looks in one place instead of reading seventeen rows.
  */
-function AccountSettings({ managed, canChange, personal, plan, promoting }: { managed: boolean; /** An owner or editor, not someone who may only look. */ canChange: boolean; personal: boolean; plan: string; promoting: boolean }) {
+function AccountSettings({ managed, canChange, personal, plan, promoting, ownsPage }: { /** An owner acting for their organisation. */ ownsPage: boolean; managed: boolean; /** An owner or editor, not someone who may only look. */ canChange: boolean; personal: boolean; plan: string; promoting: boolean }) {
   const dataSaver = useDataSaver();
   const links = useResource<{ signInSecurityUrl: string | null }>("/api/account/links");
   const security = links.data?.signInSecurityUrl;
@@ -110,6 +112,7 @@ function AccountSettings({ managed, canChange, personal, plan, promoting }: { ma
       <li><div><strong>Blocked accounts</strong><small>People you blocked cannot see your posts or contact you.</small></div><a className="ct-text-link" href="#blocked">Manage</a></li>
       <li><div><strong>Reports</strong><small>Reports you have sent and their review status.</small></div><Link className="ct-text-link" href="/activity/?tab=reports">Your reports</Link></li>
       {!managed && personal && <li><div><strong>Your data</strong><small>Download a copy of everything you added, or delete your account.</small></div><a className="ct-text-link" href="#your-data">Open</a></li>}
+      {!managed && ownsPage && <li><div><strong>This page</strong><small>Hide your organisation’s page, close it, or download its data.</small></div><a className="ct-text-link" href="#your-data">Open</a></li>}
       <li><div><strong>Help and policies</strong><small>Get help, report a problem, appeal a decision, and read the community rules, terms and privacy notice.</small></div><Link className="ct-text-link" href="/help/">Get help</Link></li>
     </ul></div>
   </section>;

@@ -3571,3 +3571,72 @@ Documents only. No code, setting, price or migration changed. EA-354 to EA-359 w
 - **Now** a country that was only guessed (`country_source` is `network`) gives way to the country of the request, when there is one. A country the member or staff chose still counts beside it. An organisation without a country goes by its person's in the same way.
 - **The answer says how to put it right** where only the account's country is in the way: "Your account says Kenya. If that’s wrong, change it in Account, under Country and currency."
 - **Accepted.** Somebody in a closed country who connects through a country that sells can pay, if their own country was only guessed. The guess itself stays on the account, so prices can show in that country's currency until the member changes it. Saving only the currency or time zone leaves a guess a guess. In an organisation only the owner can change its country; an editor who reads the message has to ask them.
+
+### M-241, second addendum · 2 January 2027 · One trip to make or choose an organisation
+
+**Authority:** the owner's request in M-241 that apps encourage organisations. AccessLobby built the trip on its staging (its ORG-005, 2 January, 03:22 UTC).
+
+- **One link instead of two.** Account leads to AccessLobby's page for this app, where somebody makes an organisation or picks one, and shares it. Its address comes with the list of organisations (`choice.url`), as before. The separate link for making one stays only for an AccessLobby without that choice.
+- **In the same tab, and back to where they were.** AccessLobby returns people to Matlao's front page and accepts no address from an app. So the tab remembers for an hour that somebody left for this, and the front page then leads them on to their organisations, once. Any other page they open instead stays as it is and ends the trip.
+- **No kind is suggested to AccessLobby,** because Matlao doesn't know whether it is a salon, a school or a team.
+
+**Before matlao.com switches organisations on,** AccessLobby must have the same page live. Until then making one isn't possible from that link there.
+
+**Limits.** Not tried with the real AccessLobby yet. If Matlao's launch address at AccessLobby is not the front page, people stay on that page; to be checked in the trial. Somebody whose sign-in ended on the way signs in and lands on their profile instead. Text half typed on Account is lost on leaving, as with any link. Switching windows while AccessLobby's page still loads ends the trip, so they come back to the front page. In the installed app the page may open in a window of its own, which then shows the front page; the app itself reads the list again.
+
+**Rollback:** revert the code. No migration.
+
+## M-243 · 2 January 2027 · Several saved delivery addresses, and none chosen by mistake
+
+**State: taken over by Matlao's team for the build after M-241; waiting for the owner's approval.** The Delivery Engine team reports that on 2 January 2027 the owner asked it that customers of CETECH's shops can keep several addresses and are kept from picking the wrong one, and to settle with Matlao why it has none. That team proposed it in [issue 409](https://github.com/WB-DevWorld/ContentDomains/issues/409) and prepared the code as a draft (pull request 417). Matlao's team holds no message of its own with this wish, and asked that team for the source.
+
+**Why there were none.** Matlao's shop never stored an address apart from an order. Checkout filled itself in from the last order. Medusa was not the obstacle.
+
+- **Where.** In Matlao's own table `shop_places`, not in Medusa. Medusa gets a basket that Matlao fills in and has no customer account for a member, so its address list could not be reached without a second sign-in. **Not chosen:** Medusa's customer addresses; taking addresses from old orders, because nobody asked to keep those.
+- **Nothing silently.** A member without saved addresses sees checkout as before. With any, the last order no longer fills in where this one goes: the member picks, or has marked one as usual, and checkout names it in words ("Delivering to: Home") with the whole address before paying. For those members only, this changes the M-151 addenda of 23 and 28 December, where the last order settles delivery and leads straight to Pay. With a usual address they still go straight there.
+- **A street and a bus station are two kinds,** each with its own list and its own usual one.
+- **An area that is no longer delivered to** stays in the list, can't be picked, and says why.
+- **The address in use stays the one.** Once checkout has filled one in, it is asked about again when another device removes it, also when it was the last one; neither the last order nor an address typed earlier takes its place. An address being typed is not replaced by a saved one either. Found by the second review and repaired here. **Known limit:** checkout remembers one picked address, so somebody who goes to Pay by bus and then back to a street picks the street again, or gets the usual one, which the page names.
+- **The server has the last word.** Checkout names the saved address as well as its words. If it was changed or removed on another device meanwhile, the order is refused and the bag kept.
+- **Private.** Saved only on a press, read by that account alone, in the download, erased with the account. The browser keeps only its ID, and only until the order is placed or the member signs out. An order keeps its own copy.
+
+**The agents' choices:** at most 20 addresses; names of up to 40 characters, never two the same; the shop without a connected store, which asks only for an area in free text, is left as it is.
+
+**Not in it.** The shared place ID of M-232 (R-124), which waits for Medusa's repair; a receiver's name, because Matlao sends the buyer's; adding an address outside checkout.
+
+**Handing a profile to an organisation (M-241).** Saved addresses go with the person, like the bag and the orders.
+
+**Privacy notice 1.4** names them. **Before it is merged:** the owner's approval of the exact commit, because it touches migrations, the shop and account data, and of these words.
+
+**Rollback:** put the code back; the table can stay.
+
+## M-244 · 2 January 2027 · Owners hide or close their organisation's page themselves
+
+**Authority:** the owner asked on 2 January 2027, 11:28 UTC, why an organisation's owner can't close the page without Matlao staff. The coordinating agent had it built as proposed, so that the owner can judge it on staging. **Not yet approved by the owner.** It changes M-063, which left organisations to "closed with staff" and gave no reason.
+
+- **Who:** an owner of the organisation, checked live at AccessLobby. Closing also asks who it is, every time (M-219). The rest of the team reads what was decided and can't change it.
+- **Hide:** as for a member who deactivates (M-100). Posts and profile disappear, nobody new can book, and followers and existing bookings stay. An owner shows it again at any time.
+- **Close:** 30 days to change their mind, as for a personal account. Unlike a personal account the page is hidden at once, so that nobody follows or books what is going away. The others in the team get a notice on their own profile, also when the page is kept or gone. Any owner can keep it; a page that was hidden before stays hidden then.
+- **After 30 days** the same removal runs as for a personal account (M-063, M-079): posts, files, services and followers go, bookings still ahead are cancelled and clients refunded, payment records stay. A confirmed visit whose time has passed stays as it is, also when nobody marked it complete. Wallet money must be spent first, or given up where Matlao allows that (M-177).
+- **The organisation stays in AccessLobby** and can start a new, empty page. Nobody is signed out: each person goes on as themselves. The address is held for 30 days for the owner who closed the page.
+- **Downloading the page's data** is offered to owners beside it. What the download holds for the others in the team stays as it was (M-216).
+
+**Not part of this:** what happens to a page when its organisation is suspended or closed in AccessLobby. That waits for answers from AccessLobby, and nothing changes there now.
+
+**The agents' choices,** which the owner can change: hidden during the 30 days, one owner is enough, past visits aren't refunded (a personal account that is deleted still refunds them if they were never marked complete; that older rule is unchanged), and the word DELETE isn't asked for, because confirming who it is already guards it.
+
+**Limits.** Clients with a booking after the 30 days hear of it when the page goes, not before. After a backup is put back, a page that was being closed can stay hidden when it is kept (an owner then shows it with one press), its address is then held for nobody, and a page that was still somebody's personal profile in that backup goes as that profile.
+
+**Rollback:** revert the code. No migration. A page being closed then still goes on its day, and its owners can't cancel it on the page; cancel such requests first.
+
+### M-223 addendum · 2 January 2027 · A large city's own areas come before villages of the same name
+
+**Authority:** agent choice under M-223 and M-236. After the first large import on staging, a search for Nairobi, Soweto, Lagos or Kumasi began with villages of that name.
+
+- **The search for a place** now gives, when the words are the name of a large city or region that can't be chosen itself, first five of its areas, then two villages of that name, then ten more areas, then the other villages and areas. The villages stay near the top because Promote shows only eight places and the filters twenty. Only the city's main name counts, not another word for it, so La in Accra is not pushed down by Los Angeles. What lies in the city comes before what only lies in a region of that name, and Matlao's own list comes before imported places.
+- **Unchanged:** a name that is no large city in the chosen country, and everything that isn't the whole name. The city itself is still offered where a broad place may be chosen.
+- **Cost:** one more read of the database, only for the name of a large city.
+
+**Limit.** In a country that is imported with its towns only, such as Togo now on staging, a large city can have no areas to choose. An admin gets them by adding the country under "Countries to import".
+
+**Rollback:** revert the code. No migration.

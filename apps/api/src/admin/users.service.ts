@@ -112,10 +112,12 @@ export class UsersService {
       if (found.deactivated_by !== 'moderation') throw new BadRequestException('Only an account Matlao deactivated can be restored here. Owners reactivate their own.');
       const shown = await restoreAccount(client, id);
       await audit(client, account, id, 'admin.account_restored', { reason, postsShown: shown });
-      const held = (await client.query("SELECT 1 FROM accounts WHERE id=$1 AND deactivated_by='accesslobby'", [id])).rows.length > 0;
+      // Still hidden for another reason: AccessLobby suspended the person, or an owner is closing the page (M-244).
+      const left = (await client.query<{ by: string | null }>('SELECT deactivated_by AS by FROM accounts WHERE id=$1', [id])).rows[0]?.by ?? null;
+      const held = left !== null;
       await notify(client, id, `account-restored:${id}:${Date.now()}`, held ? 'Matlao lifted its decision on your account' : 'Your account is restored',
-        held ? `Reason: ${reason}. Your account shows again once AccessLobby lets you sign in.` : `Matlao reviewed your account and restored it. Reason: ${reason}.`);
-      return { account: { id, deactivated: held ? 'accesslobby' : null }, changed: true };
+        left === 'owner' ? `Reason: ${reason}. The page stays hidden because an owner is closing it.` : held ? `Reason: ${reason}. Your account shows again once AccessLobby lets you sign in.` : `Matlao reviewed your account and restored it. Reason: ${reason}.`);
+      return { account: { id, deactivated: left }, changed: true };
     });
   }
 }

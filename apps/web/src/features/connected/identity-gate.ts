@@ -2,7 +2,7 @@
 // the question (IdentityCheck) answers with its result, or refuses when the person changes their mind.
 
 /** What the person is about to do: it decides the words of the question. */
-export type Purpose = "item" | "account" | "setting" | "move";
+export type Purpose = "item" | "account" | "page" | "setting" | "move";
 export type Attempt = (csrfToken: string) => Promise<unknown>;
 /** `from` is the control that was pressed: it has the focus again when the person leaves the question. */
 type Question = (purpose: Purpose, attempt: Attempt, from: Element | null) => Promise<unknown>;

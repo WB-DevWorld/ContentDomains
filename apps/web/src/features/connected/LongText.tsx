@@ -19,7 +19,16 @@ export function LongText({ text, about, className = "" }: { text: string; /** Wh
     if (!element || open) return;
     let gone = false;
     // In a closed tab it has no height yet: it is measured when the tab opens.
-    const measure = () => { if (!gone && element.clientHeight) setLong(element.scrollHeight > element.clientHeight + 1); };
+    // Its height is taken with and without the limit. scrollHeight alone is not enough: Safari 27.2 leaves out
+    // the lines the limit hides, and then nobody could read on.
+    const measure = () => {
+      const short = element.clientHeight;
+      if (gone || !short) return;
+      element.classList.remove("is-short");
+      const whole = element.clientHeight;
+      element.classList.add("is-short");
+      setLong(whole > short + 1);
+    };
     measure();
     const watcher = new ResizeObserver(measure);
     watcher.observe(element);

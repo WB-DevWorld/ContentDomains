@@ -8,6 +8,7 @@ import { useSession } from "./session";
 import { PlanHint } from "./plan-hint";
 import { QuickQuestion } from "./QuickQuestion";
 import { ProfileToOrganization } from "./ProfileToOrganization";
+import { endOrganizationTrip, leaveForOrganization } from "./organization-trip";
 import { OrganizationTypeBadge, type OrganizationType } from "./OrganizationBanner";
 
 // Organisation accounts (M-027, M-028). Organisations and roles come from AccessLobby and
@@ -18,10 +19,10 @@ type Listed = { id: string; name: string; role: "owner" | "administrator" | "mem
 /** Which organisation the person shares with Matlao, once AccessLobby lets them choose. */
 type Choice = { state: "not_chosen" | "chosen" | "none" | "ended"; url: string | null };
 const CHOICE: Record<Choice["state"], { text: string; action: string }> = {
-  not_chosen: { text: "To act for an organisation in Matlao, choose in AccessLobby which one to share.", action: "Choose an organisation" },
-  chosen: { text: "Matlao sees only the organisation you chose to share.", action: "Share a different one" },
-  none: { text: "You chose not to share an organisation with Matlao.", action: "Change this" },
-  ended: { text: "The organisation you shared with Matlao is no longer available to you.", action: "Choose another organisation" },
+  not_chosen: { text: "Make an organisation in AccessLobby, or choose one you already have, and share it with Matlao. Then you come back here.", action: "Make or choose an organisation" },
+  chosen: { text: "Matlao sees only the organisation you chose to share, one at a time.", action: "Share or make a different one" },
+  none: { text: "You chose not to share an organisation with Matlao.", action: "Make or choose one" },
+  ended: { text: "The organisation you shared with Matlao is no longer available to you.", action: "Make or choose another one" },
 };
 const ROLE: Record<Listed["role"], string> = { owner: "Owner", administrator: "Administrator", member: "Member" };
 export const ORGANIZATION_TYPES: { value: string; label: string }[] = [
@@ -49,13 +50,16 @@ export function OrganizationsPanel() {
   const choice = list.data?.choice ?? null;
   // Settings reads the same address, so this adds no request.
   const createUrl = useResource<{ organizationsUrl?: string | null }>(enabled && !inside ? "/api/account/links" : null).data?.organizationsUrl;
-  // An organisation is made and chosen in another tab; read the list again when the person comes back.
+  // Read the list again when the person comes back to this page: from another tab, or with Back.
   const { reload } = list;
   const choosing = Boolean(choice?.url || createUrl);
   useEffect(() => {
     if (!choosing) return;
-    addEventListener("focus", reload);
-    return () => removeEventListener("focus", reload);
+    const back = () => { endOrganizationTrip(); reload(); };
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) back(); };
+    addEventListener("focus", back);
+    addEventListener("pageshow", restored);
+    return () => { removeEventListener("focus", back); removeEventListener("pageshow", restored); };
   }, [choosing, reload]);
   if (!session || !enabled) return null;
   if (inside) return session.capabilities.organizationManagement ? <><OrganizationTypeForm /><TeamSeats /><QuickQuestion placement="business" /></> : null;
@@ -70,7 +74,7 @@ export function OrganizationsPanel() {
     <p className="ct-field-note">A salon, business, school or team can have a page of its own, with its own posts, services, reviews and plan, and several people can look after it. You keep your personal profile. If you work under your own name, you don’t need one.</p>
     <p className="ct-field-note">A new organisation starts with an empty page, and what you posted as yourself stays on your own profile. If this profile has been your business until now, you can make it the organisation’s page instead.</p>
     {list.loading && !list.data ? <p className="ct-muted">Checking AccessLobby…</p> : list.error ? <p className="ct-error-text" role="alert">{list.error}<PlanHint message={list.error} /></p> : <>
-      {choice ? <p className="ct-field-note">{CHOICE[choice.state].text}{choice.url && <> <a className={choice.state === "not_chosen" || choice.state === "ended" ? "ct-button ct-button-soft" : "ct-text-link"} href={choice.url} target="_blank" rel="noopener noreferrer">{CHOICE[choice.state].action}<span className="sf-sr"> (opens AccessLobby)</span></a></>}</p>
+      {choice ? <p className="ct-field-note">{choice.state === "not_chosen" && !choice.url ? "Making or choosing an organisation isn’t available at the moment. Try again later." : CHOICE[choice.state].text}{choice.url && <> <a className={choice.state === "not_chosen" || choice.state === "ended" ? "ct-button ct-button-soft" : "ct-text-link"} href={choice.url} onClick={event => { if (!(event.ctrlKey || event.metaKey || event.shiftKey)) leaveForOrganization(); }}>{CHOICE[choice.state].action}<span className="sf-sr"> (opens AccessLobby)</span></a></>}</p>
         : !items.length && <p className="ct-muted">AccessLobby lists no organisation for you.</p>}
       {items.length > 0 && <ul className="ct-moderation-list">{items.map(item => <li key={item.id}>
         <strong>{item.name}</strong>{item.type && <> <OrganizationTypeBadge type={item.type} /></>}
@@ -81,7 +85,7 @@ export function OrganizationsPanel() {
         {item.role === "owner" && item.canOpen && (moving === item.id ? <ProfileToOrganization id={item.id} name={item.name} onClose={() => { setMoving(""); requestAnimationFrame(() => document.getElementById("move-" + item.id)?.focus()); }} />
           : <> <button className="ct-text-button" id={"move-" + item.id} type="button" disabled={Boolean(busy)} onClick={() => { setIssue(""); setMoving(item.id); }}>Use my profile as its page<span className="sf-sr">: {item.name}</span></button></>)}
       </li>)}</ul>}
-      {createUrl && <p className="ct-field-note">{items.length ? "Need another one?" : "No organisation yet?"} <a className="ct-text-link" href={createUrl} target="_blank" rel="noopener noreferrer">Create one in AccessLobby<span className="sf-sr"> (opens AccessLobby)</span></a> and share it with Matlao, then come back here. Matlao sees one at a time.</p>}</>}
+      {!choice && createUrl && <p className="ct-field-note">{items.length ? "Need another one?" : "No organisation yet?"} <a className="ct-text-link" href={createUrl} target="_blank" rel="noopener noreferrer">Create one in AccessLobby<span className="sf-sr"> (opens AccessLobby)</span></a> and share it with Matlao, then come back here. Matlao sees one at a time.</p>}</>}
     {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
   </section>;
 }

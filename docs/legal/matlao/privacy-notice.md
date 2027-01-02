@@ -7,8 +7,8 @@
 | Address | No. 1 Adjei Adjetey Street, Ashaley Botwe, Accra, Ghana |
 | Contact | support@matlao.com, WhatsApp +233 59 602 1590 (messages only, no calls), or [Contact Matlao](/help/contact/) |
 | Data-protection contact | privacy@matlao.com |
-| Version | 1.3 |
-| In force from | 2 January 2027 |
+| Version | 1.4 |
+| In force from | 3 January 2027 |
 
 ## 1. About this notice
 
@@ -48,6 +48,7 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 | Notifications and your notification choices | To tell you about activity. If you turn on phone or computer notifications, we keep the address your browser gives us for them. |
 | Membership, invoices and payments | To run paid plans when billing is on (see section 6). |
 | Shop orders: what you bought, the price, your phone number and, for a delivery, your area and address | To process orders, delivery, pickup, returns and refunds (see section 7). |
+| Delivery addresses you choose to save: the name you give each one, the area or town, the street or bus station, and a phone number | To fill in checkout for you. Only your account sees them, and the shop gets one only with an order. Change or remove them any time. They are deleted with your account. |
 | Your WhatsApp number, if you add one | For the shop about your order, and for clients who paid to book you. Never on your posts or profile. Remove it any time. |
 | The name and WhatsApp number of people you invite, if you type them | To open WhatsApp with your message, and to keep them in your contacts so you can invite them again. Only your account sees them, and Matlao does not write to them. Remove them any time. |
 | Posts and profiles you view, and your searches: the words, the place and the topic | To count views, show members how their posts do, and learn what people look for. While you are signed in, these are linked to your account. While you are signed out, they are linked only to a code that changes every day. For promotions and adverts, the code is made from your network address and browser and does not change every day. |
@@ -62,7 +63,7 @@ Matlao keeps you signed in with one cookie, `__Host-matlao_session`. It is neede
 
 - **Public:** published public posts, their photos and video, public narration with its transcript, captions, hashtags, the place, articles, comments, your profile, and products and services you list.
 - **Shared:** posts and collections you share with chosen people, or with a private link.
-- **Private:** private narration and its transcript, private notes, extra context, drafts, your library, your saves, your contacts, your reports and your blocks.
+- **Private:** private narration and its transcript, private notes, extra context, drafts, your library, your saves, your saved delivery addresses, your contacts, your reports and your blocks.
 - **Matlao staff** can see what they need to review posts, handle reports and keep Matlao safe. Their actions are recorded.
 
 ## 5. Artificial intelligence (AI)
