@@ -5,10 +5,14 @@ export const hash = (value: string): string => createHash('sha256').update(value
 export const pkceChallenge = (verifier: string): string => createHash('sha256').update(verifier).digest('base64url');
 export const csrfToken = (sessionToken: string, key: Buffer): string =>
   createHmac('sha256', key).update('matlao:csrf:' + sessionToken).digest('base64url');
-/** The same, with the account it was given for when that is not the person's own (M-146). */
-export const accountCsrfToken = (sessionToken: string, key: Buffer, activeAccount: string, ownAccount: string): string =>
-  csrfToken(sessionToken, key) + (activeAccount === ownAccount ? '' :
-    '.' + createHmac('sha256', key).update('matlao:csrf-account:' + sessionToken + ':' + activeAccount).digest('base64url'));
+/**
+ * The same, with the account it was given for when that is not simply the person's own (M-146). Somebody whose
+ * profile became an organisation's page has a new own account (M-241), so from then on that one is named too.
+ * The two are marked apart, because the page kept the ID that was the person's own.
+ */
+export const accountCsrfToken = (sessionToken: string, key: Buffer, activeAccount: string, ownAccount: string, ownIsNew: boolean): string =>
+  csrfToken(sessionToken, key) + (activeAccount === ownAccount && !ownIsNew ? '' :
+    '.' + createHmac('sha256', key).update((activeAccount === ownAccount ? 'matlao:csrf-own:' : 'matlao:csrf-account:') + sessionToken + ':' + activeAccount).digest('base64url'));
 
 export function equalSecret(a: string, b: string): boolean {
   const left = Buffer.from(a);

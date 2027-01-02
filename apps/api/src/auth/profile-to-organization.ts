@@ -62,10 +62,11 @@ const UNUSED_HAS: ReadonlySet<string> = new Set(['referral_keys', 'push_subscrip
 
 const columns = (list: readonly Column[]) => list.map((column) => column.split('.') as [string, string]);
 
+/** Also true for a page that staff or AccessLobby hid: giving way would bring the name back into view. */
 async function used(client: Query, accountId: string): Promise<boolean> {
   const rows = columns([...WITH_PAGE, ...WITH_PERSON]).filter(([table]) => !UNUSED_HAS.has(table));
   return (await client.query<{ used: boolean }>(
-    `SELECT EXISTS(SELECT 1 FROM accounts WHERE id=$1 AND (handle IS NOT NULL OR bio<>'' OR portrait_asset_id IS NOT NULL OR plan<>'Free' OR deactivated_at IS NOT NULL OR managed))
+    `SELECT EXISTS(SELECT 1 FROM accounts WHERE id=$1 AND (handle IS NOT NULL OR bio<>'' OR portrait_asset_id IS NOT NULL OR plan<>'Free' OR deactivated_at IS NOT NULL OR accesslobby_suspended_at IS NOT NULL OR profile_status<>'visible' OR managed))
        OR ${rows.map(([table, column]) => `EXISTS(SELECT 1 FROM ${table} WHERE ${column}=$1)`).join(' OR ')} AS used`, [accountId])).rows[0]!.used;
 }
 

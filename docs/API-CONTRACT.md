@@ -925,8 +925,9 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   ended: {onSale,reason,seatMinor,currency,terms,maximum,balanceMinor,lots:[{id,seats,until}],
   graceUntil}. DELETE /auth/organization-seats/:id (owner) frees a seat ->
   {freed}. The person's sessions acting for the organisation continue on their own
-  account. csrfToken from /auth/me names the account it was given for: a write
-  from a page opened for another account gets 403. Your own seat cannot be freed
+  account. csrfToken from /auth/me names the account it was given for, and
+  changes when a profile is handed over (M-241): a write from a page opened for
+  another account gets 403 and asks to reload. Your own seat cannot be freed
   (400). Names are Matlao display names.
 - GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
 - GET /admin/moderation -> {items} flagged, hidden and returned posts and

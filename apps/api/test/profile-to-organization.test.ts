@@ -171,6 +171,12 @@ test('an organisation that was opened but never used gives way, with its team; o
   await db.query("INSERT INTO collections(id,account_id,name) VALUES($1,$2,'Braids')", [collection, empty]);
   await assert.rejects(move(db, who, organization), /already has a page of its own/);
   await db.query('DELETE FROM collections WHERE id=$1', [collection]);
+  // Hidden by staff or by AccessLobby: its name must not come back into view this way.
+  for (const [hide, show] of [["profile_status='hidden'", "profile_status='visible'"], ['accesslobby_suspended_at=now()', 'accesslobby_suspended_at=NULL']]) {
+    await db.query(`UPDATE accounts SET ${hide} WHERE id=$1`, [empty]);
+    await assert.rejects(move(db, who, organization), /already has a page of its own/);
+    await db.query(`UPDATE accounts SET ${show} WHERE id=$1`, [empty]);
+  }
   await move(db, who, organization);
   assert.deepEqual((await db.query('SELECT identity_id,role FROM account_memberships WHERE account_id=$1', [who.accountId])).rows.map((row: any) => [row.identity_id, row.role]).sort(), [[who.identityId, 'owner'], [helper.identityId, 'editor']].sort());
   assert.equal((await db.query('SELECT active_account_id FROM auth_sessions WHERE id=$1', [helper.sessionId])).rows[0].active_account_id, who.accountId);
@@ -178,6 +184,13 @@ test('an organisation that was opened but never used gives way, with its team; o
   assert.equal((await db.query('SELECT 1 FROM account_blocks WHERE blocker_account_id=$1 AND blocked_account_id=$2', [who.accountId, rude.accountId])).rows.length, 1);
   const closed = (await db.query('SELECT accesslobby_organization_id AS organization,profile_status FROM accounts WHERE id=$1', [empty])).rows[0];
   assert.deepEqual(closed, { organization: null, profile_status: 'hidden' });
+});
+
+test('asking whether somebody handed over a profile does not read the whole audit record', async () => {
+  const db = await open();
+  await db.query('SET enable_seqscan=off');
+  const plan = (await db.query("EXPLAIN SELECT 1 FROM audit_events WHERE account_id=$1 AND action='account.fresh_start_after_move' LIMIT 1", [randomUUID()])).rows;
+  assert.match(JSON.stringify(plan), /audit_events_profile_moved/);
 });
 
 test('when a payment holds one of the rows it gives way, tries again, and changes nothing until it can', async () => {

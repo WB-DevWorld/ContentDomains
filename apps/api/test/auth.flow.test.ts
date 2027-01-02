@@ -1407,12 +1407,21 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       }
       organizations = [{ ...salon, role: 'owner' }];
       const old = await write();
+      // The same person's phone, where a page of their own profile stays open.
+      const phone = cookieOf((await login()).complete);
+      const onPhone = { headers: { cookie: phone, origin, 'x-csrf-token': (await service.me({ headers: { cookie: phone } })).csrfToken }, method: 'POST' };
+      assert.equal((await service.assertMutation(onPhone)).accountId, before.account.id);
       // The check was given back each time, so one confirmation is enough in the end.
       assert.deepEqual(await service.moveProfileToOrganization(await write(), salon.id, { personalName: 'Ama Mensah' }), { accountId: before.account.id, organizationId: salon.id });
       const acting = await service.me(read());
       assert.deepEqual([acting.account.id, acting.account.kind, acting.account.displayName, (acting.account as any).role], [before.account.id, 'organization', 'Glow Salon', 'owner']);
       // A page that was open from before cannot write for the organisation.
       await assert.rejects(() => service.assertMutation(old), /opened for another account/);
+      // Nor does the phone post on the person's new profile what was meant for the salon, until it reloads.
+      const phoneNow = await service.me({ headers: { cookie: phone } });
+      assert.deepEqual([phoneNow.account.kind, phoneNow.account.displayName], ['personal', 'Ama Mensah']);
+      await assert.rejects(() => service.assertMutation(onPhone), /opened for another account/);
+      assert.equal((await service.assertMutation({ ...onPhone, headers: { ...onPhone.headers, 'x-csrf-token': phoneNow.csrfToken } })).accountId, phoneNow.account.id);
       await assert.rejects(() => service.previewProfileMove(read(), salon.id), /own account first/);
       await service.switchAccount(await write(), { accountId: 'own' });
       const own = await service.me(read());
