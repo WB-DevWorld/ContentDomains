@@ -65,7 +65,9 @@ export const walletRules = (settings: Pick<WalletSettings, 'giveUpToDelete'>) =>
 async function nothingSold(client: Pick<SqlClient, 'query'>, accountId: string, away: Awaited<ReturnType<typeof notSoldTo>>): Promise<string | null> {
   if (!SALES.every((sale) => away[sale])) return null;
   const store = await client.query('SELECT 1 FROM shop_store_terms WHERE owner_account_id=$1 LIMIT 1', [accountId]);
-  return !store.rows.length ? 'You can’t add money where you are yet, because Matlao sells nothing there. Everything free works as usual.' : null;
+  if (store.rows.length) return null;
+  const hint = SALES.map((sale) => away[sale]?.hint).find(Boolean);
+  return `You can’t add money where you are yet, because Matlao sells nothing there. Everything free works as usual.${hint ? ` ${hint}` : ''}`;
 }
 
 /** Parses "20", "20.5" or 20 as major units into minor units. */

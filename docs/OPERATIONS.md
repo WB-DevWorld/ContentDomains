@@ -623,7 +623,7 @@ A request that reaches the server past Cloudflare could name any country; that i
 
 Admin › Countries › What is sold where has three switches for each country. They work at once, need no release and are apart from the Shop's. Until somebody saves, only Ghana sells.
 
-Both the country a person connects from and the one on their account must be on. The first needs Cloudflare's country, as for the Shop above. Without it only the account's own country counts, which members can change themselves. **To check before opening a second country:** the page says "You are seen in" followed by your country.
+Both the country a person connects from and the one on their account must be on. An account country that sign-in only guessed gives way to where the person is now; one the member or staff chose doesn't, and the page then says to change it in Account. The first needs Cloudflare's country, as for the Shop above. Without it only the account's own country counts, which members can change themselves. **To check before opening a second country:** the page says "You are seen in" followed by your country.
 
 Turning a switch off stops new payments only. What was paid, and a payment page that is already open, go on.
 

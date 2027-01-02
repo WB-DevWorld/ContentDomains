@@ -3472,6 +3472,13 @@ Documents only. No code, setting, price or migration changed. EA-354 to EA-359 w
 
 **Rollback:** revert the code; the saved setting can stay. To sell everywhere as before without a release, turn the switches on.
 
+### M-235 addendum · 2 January 2027 · A guessed country stops no payment
+
+- **Why.** Sign-in fills an empty country once from the network (M-129) and never corrects it. Somebody in Ghana who first signed in abroad or through a VPN would have been refused every later payment.
+- **Now** a country that was only guessed (`country_source` is `network`) gives way to the country of the request, when there is one. A country the member or staff chose still counts beside it. An organisation without a country goes by its person's in the same way.
+- **The answer says how to put it right** where only the account's country is in the way: "Your account says Kenya. If that’s wrong, change it in Account, under Country and currency."
+- **Accepted.** Somebody in a closed country who connects through a country that sells can pay, if their own country was only guessed. The guess itself stays on the account, so prices can show in that country's currency until the member changes it.
+
 ## M-236 · 1 January 2027 · Kenya and South Africa: places, phone numbers, Promote audiences and notice times
 
 **Authority:** the owner chose on 1 January 2027, 18:18 UTC, to open the social app in Ghana, Nigeria, Kenya and South Africa on one day (M-234). This prepares it. It releases nothing on matlao.com and sells nothing in a new country. The choices below are the agents'; the owner can change each.
