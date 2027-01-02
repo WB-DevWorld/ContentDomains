@@ -3523,7 +3523,7 @@ Documents only. No code, setting, price or migration changed. EA-354 to EA-359 w
 **Why there were none.** Matlao's shop never stored an address apart from an order. Checkout filled itself in from the last order. Medusa was not the obstacle.
 
 - **Where.** In Matlao's own table `shop_places`, not in Medusa. Medusa gets a basket that Matlao fills in and has no customer account for a member, so its address list could not be reached without a second sign-in. **Not chosen:** Medusa's customer addresses; taking addresses from old orders, because nobody asked to keep those.
-- **Nothing silently.** A member without saved addresses sees checkout as before. With any, the last order no longer fills in where this one goes: the member picks, or has marked one as usual, and checkout names it in words ("Delivering to: Home") with the whole address before paying.
+- **Nothing silently.** A member without saved addresses sees checkout as before. With any, the last order no longer fills in where this one goes: the member picks, or has marked one as usual, and checkout names it in words ("Delivering to: Home") with the whole address before paying. For those members only, this changes the M-151 addenda of 23 and 28 December, where the last order settles delivery and leads straight to Pay. With a usual address they still go straight there.
 - **A street and a bus station are two kinds,** each with its own list and its own usual one.
 - **An area that is no longer delivered to** stays in the list, can't be picked, and says why.
 - **The server has the last word.** Checkout names the saved address as well as its words. If it was changed or removed on another device meanwhile, the order is refused and the bag kept.
