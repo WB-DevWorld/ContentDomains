@@ -199,6 +199,8 @@ Every address the API answers. "Who" is the check made in the request handler it
 | DELETE | `/api/auth/organization-seats/:person` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | PUT | `/api/auth/organization-type` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | GET | `/api/auth/organizations` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
+| GET | `/api/auth/organizations/:id/profile` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
+| POST | `/api/auth/organizations/:id/profile` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | POST | `/api/auth/organizations/open` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | GET | `/api/auth/sign-ins` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | DELETE | `/api/auth/sign-ins/:id` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |

@@ -889,6 +889,16 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   owners, capabilities.organizationManagement true. Public profiles of
   organisations carry account.organizationType, shown as self-described, never
   as verified. Migration 0021_organisation_accounts.sql.
+  A profile that has been a business until now can become the organisation's page (M-241),
+  for its owner, acting as themselves. GET /auth/organizations/:id/profile ->
+  {possible,reason|null,organization,page:{name,handle,posts,offers,followers,reviews},
+  personal:{name,reviewsWritten}} and changes nothing. POST the same address with
+  {personalName?} needs a confirmation that it is them (403 deletion_check_required, as for
+  closing an account, whatever they chose for deletions) -> {accountId,organizationId}. The
+  account keeps its ID and becomes the organisation's; the person gets a new personal
+  account; this session acts for the organisation and their other sessions for themselves.
+  409 says why not: the account is being deleted, hidden or curated, a payment for a booking
+  or an order is under way, or the organisation already has a page with content.
   Team seats (M-146): everyone who has opened the organisation holds one of its
   plan's organizationSeats. POST /auth/organizations/open answers 403 when they
   are all taken, except for an owner or someone already in. GET

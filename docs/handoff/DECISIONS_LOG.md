@@ -3399,9 +3399,26 @@ Nothing is built. No code, setting, price or migration changed.
 - **Always a suggestion.** Nothing waits for it. Somebody who works under their own name is told that they don't need one.
 - **Only where organisations are switched on** (`MATLAO_ORGANIZATIONS`), and only to somebody acting as themselves. Staging has it on; matlao.com has it off, so nothing changes there until the owner switches it on.
 - **No extra request.** `GET /api/account/links` adds `organizationsUrl`, AccessLobby's page for organisations. It opens in another tab, and Account reads the list again when the person comes back.
-- **Honest about today's limit.** Account says that a new organisation starts with an empty page. Keeping an existing business's page is planned and not built: how it is done waits for the owner's answer.
+- **Honest about today's limit.** Account says that a new organisation starts with an empty page. Keeping an existing business's page was not built yet; see the addendum below.
 - **Accounts that are neither a person nor an AI, today.** Curated accounts that staff make or import, and sample organisations on staging, have no AccessLobby organisation. Nothing about them changes here; what the new rule means for them is put to the owner.
 
 **The agents' choices,** which the owner can change: the four places, the words, and no reminder that comes back.
 
 **Rollback:** revert the code. No migration.
+
+### M-241 addendum · 2 January 2027 · A business turns its profile into its organisation's page
+
+**Authority:** the owner, on a decision card, 2 January 2027, 01:12 UTC: "Yes, build it for staging". The page keeps its posts, followers, reviews and handle, and the person gets a new personal profile. matlao.com waits for a separate yes.
+
+- **The account itself is handed over.** It keeps its ID, so nothing published moves, no address changes and nobody has to follow again. The person gets a new account, as after a deletion (M-064). All or nothing, in one transaction.
+- **Stays with the page:** everything it published or sells, its followers and reviews, enquiries and bookings it received, plan, wallet, payments and promotions. Also the comments written in its name, and whom it follows, because a Free page needs those for new people to be able to follow it (M-225).
+- **Goes with the person:** what they liked, saved, bought and booked, enquiries they sent, reviews they wrote, reports, contacts, messages to Matlao, answers to questions and what was measured about them. Notices about these go along, so that a team does not read them. Blocks count for both, so the organisation's people can read whom the page blocked; the page says that everything that stays can be seen.
+- **Every column has an answer.** `profile-to-organization.ts` lists each column of the database that names an account. A test fails when a new one is in no list.
+- **Who and when.** Only an owner of the organisation, checked live at AccessLobby, acting as themselves, who read what moves and confirmed that it is them. Not while the account is being deleted, hidden or curated, nor while a payment for a booking or an order is under way, nor when the organisation already has a page with content. An organisation that was opened but never used gives way, and its team, blocks and kind come along.
+- **The name.** An organisation's name comes from AccessLobby, as before, so the page takes it. Reviews the person wrote now show their personal name, so the page lets them choose it first.
+
+**The agents' choices,** which the owner can change: comments and follows stay with the page; there is no button to undo it, and the page says so. Both accounts are in the audit record (`organization.profile_moved`), from which staff can work out what happened.
+
+**Limits.** Shop statistics lose their link to the account instead of following the person, because they can't be changed. A request that another device sent in the very moment of the hand-over may still land on the page. When a payment holds the same rows the hand-over gives way and tries again. Tried on a local copy only.
+
+**Rollback:** revert the code. No migration; pages already handed over stay with their organisation, which the release before this one knows.

@@ -23,6 +23,7 @@ import { deviceName } from './device-name.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
 import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
 import { extraSeatsView } from '../billing/extra-seats.js';
+import { moveProfile, previewMove } from './profile-to-organization.js';
 import { freeSeat, lockTeam, teamSeats } from './team-seats.js';
 import { loadCountrySettings, networkCountry, signupRule, type SignupRule } from '../countries/country-settings.js';
 
@@ -943,6 +944,41 @@ export class AuthService {
       rememberOrganizationCheck(session.id + ':' + account, role);
       return { accountId: account, organizationId, role: membership.role };
     });
+  }
+
+  /** The organisation, live from AccessLobby, if this person owns it and acts as themselves now. */
+  private async ownedOrganization(session: SessionRow, config: AuthConfig, client: AccessLobbyClient, value: unknown) {
+    if (!organizationsEnabled()) throw new ForbiddenException('Organization sign-in is not enabled in this release');
+    const id = typeof value === 'string' ? value.toLowerCase() : '';
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw new BadRequestException('Choose an organisation.');
+    if (session.active_account_id !== session.home_account_id) throw new BadRequestException('Return to your own account first.');
+    let shared: SharedOrganizations;
+    try { shared = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
+    catch (error) { await this.noteSuspension(error, config, session.subject); this.convertProviderError(error); }
+    const found = shared!.organizations.find(item => item.id === id);
+    if (!found) throw new ForbiddenException('AccessLobby does not share this organisation with Matlao.');
+    if (found.suspended) throw new ForbiddenException('This organisation is suspended in AccessLobby, so nobody can act for it now.');
+    if (found.role !== 'owner') throw new ForbiddenException('Only an owner of the organisation can give it a profile.');
+    return { id, name: found.name };
+  }
+
+  /** What would stay with the page and what would go with the person (M-241). Changes nothing. */
+  async previewProfileMove(req: AuthRequest, organizationId: unknown) {
+    const { session, config, client } = await this.authenticate(req, false, true);
+    const organization = await this.ownedOrganization(session, config, client, organizationId);
+    return previewMove(this.db, session.active_account_id, session.identity_id, organization);
+  }
+
+  /** The person's profile becomes their organisation's page, after they confirmed it is them (M-241). */
+  async moveProfileToOrganization(req: AuthRequest, organizationId: unknown, value: unknown) {
+    const personalName = value && typeof value === 'object' ? (value as Record<string, unknown>).personalName : undefined;
+    return this.withDeletionCheck(req, async () => {
+      const { session, config, client } = await this.localSession(req);
+      const organization = await this.ownedOrganization(session, config, client, organizationId);
+      const moved = await moveProfile(this.db, { pageId: session.active_account_id, identityId: session.identity_id, sessionId: session.id, organization, personalName });
+      rememberOrganizationCheck(session.id + ':' + moved.accountId, 'owner');
+      return { accountId: moved.accountId, organizationId: organization.id };
+    }, true);
   }
 
   private async asOrganizationOwner(req: AuthRequest, mutation: boolean): Promise<SessionRow> {

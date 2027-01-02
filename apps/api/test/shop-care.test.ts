@@ -454,6 +454,17 @@ test('M-224: an unpaid order is cancelled by its member, once, and its items com
   assert.equal((await sql.query("SELECT 1 FROM audit_events WHERE action='shop.order_stage' AND actor_id=$1 AND metadata->>'order'=$2", [o.buyer.identityId, o.id])).rows.length, 1);
 });
 
+test('staff still see what happened to an order after its buyer handed their old profile to an organisation (M-241)', async () => {
+  const o = await ordered(pickup); leftUnpaid.add(o.cart); await cancel(o);
+  const before = (await shop.adminOrder(staff, o.id)).history;
+  assert.equal(before.length, 1);
+  const moved = randomUUID();
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal','Ama Mensah','Free')", [moved]);
+  await sql.query('UPDATE shop_orders SET account_id=$2 WHERE id=$1', [o.id, moved]);
+  await sql.query("INSERT INTO audit_events(id,account_id,action,resource_id,metadata) VALUES($1,$2,'account.fresh_start_after_move',$3,$4::jsonb)", [randomUUID(), moved, moved, JSON.stringify({ previous: [o.buyer.accountId] })]);
+  assert.deepEqual((await shop.adminOrder(staff, o.id)).history, before);
+});
+
 test('M-224: a declined card can be cancelled too', async () => {
   const o = await ordered(pickup); declined.set(o.cart, 'Payment sessions are required to complete cart');
   assert.equal((await cancel(o)).stage, 'cancelled'); assert.equal((await bagOf(o.buyer)).length, 1);

@@ -7,6 +7,7 @@ import { useResource } from "./resource";
 import { useSession } from "./session";
 import { PlanHint } from "./plan-hint";
 import { QuickQuestion } from "./QuickQuestion";
+import { ProfileToOrganization } from "./ProfileToOrganization";
 import { OrganizationTypeBadge, type OrganizationType } from "./OrganizationBanner";
 
 // Organisation accounts (M-027, M-028). Organisations and roles come from AccessLobby and
@@ -44,6 +45,7 @@ export function OrganizationsPanel() {
   const list = useResource<{ enabled: boolean; choice?: Choice | null; organizations: Listed[] }>(enabled && !inside ? "/api/auth/organizations" : null, session?.user.id ?? "public");
   const [busy, setBusy] = useState("");
   const [issue, setIssue] = useState("");
+  const [moving, setMoving] = useState("");
   const choice = list.data?.choice ?? null;
   // Settings reads the same address, so this adds no request.
   const createUrl = useResource<{ organizationsUrl?: string | null }>(enabled && !inside ? "/api/account/links" : null).data?.organizationsUrl;
@@ -66,16 +68,18 @@ export function OrganizationsPanel() {
   const items = list.data?.organizations ?? [];
   return <section className="ct-form-section" id="organizations" aria-labelledby="organizations-heading"><h2 id="organizations-heading">Your organisations</h2>
     <p className="ct-field-note">A salon, business, school or team can have a page of its own, with its own posts, services, reviews and plan, and several people can look after it. You keep your personal profile. If you work under your own name, you don’t need one.</p>
-    <p className="ct-field-note">A new organisation starts with an empty page: what you posted as yourself stays on your own profile.</p>
+    <p className="ct-field-note">A new organisation starts with an empty page, and what you posted as yourself stays on your own profile. If this profile has been your business until now, you can make it the organisation’s page instead.</p>
     {list.loading && !list.data ? <p className="ct-muted">Checking AccessLobby…</p> : list.error ? <p className="ct-error-text" role="alert">{list.error}<PlanHint message={list.error} /></p> : <>
       {choice ? <p className="ct-field-note">{CHOICE[choice.state].text}{choice.url && <> <a className={choice.state === "not_chosen" || choice.state === "ended" ? "ct-button ct-button-soft" : "ct-text-link"} href={choice.url} target="_blank" rel="noopener noreferrer">{CHOICE[choice.state].action}<span className="sf-sr"> (opens AccessLobby)</span></a></>}</p>
         : !items.length && <p className="ct-muted">AccessLobby lists no organisation for you.</p>}
       {items.length > 0 && <ul className="ct-moderation-list">{items.map(item => <li key={item.id}>
         <strong>{item.name}</strong>{item.type && <> <OrganizationTypeBadge type={item.type} /></>}
         <p className="ct-field-note">{ROLE[item.role]}{!item.accountId ? " · not on Matlao yet" : ""}</p>
-        {item.canOpen ? <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void open(item.id)}>{busy === item.id ? "Opening…" : item.accountId ? "Act for this organisation" : "Bring this organisation to Matlao"}</button>
+        {moving === item.id ? null : item.canOpen ? <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void open(item.id)}>{busy === item.id ? "Opening…" : item.accountId ? "Act for this organisation" : "Bring this organisation to Matlao"}</button>
           : item.suspended ? <small className="ct-field-note">Suspended in AccessLobby, so nobody can act for it now.</small>
           : <small className="ct-field-note">An owner or administrator must bring it to Matlao first.</small>}
+        {item.role === "owner" && item.canOpen && (moving === item.id ? <ProfileToOrganization id={item.id} name={item.name} onClose={() => { setMoving(""); requestAnimationFrame(() => document.getElementById("move-" + item.id)?.focus()); }} />
+          : <> <button className="ct-text-button" id={"move-" + item.id} type="button" disabled={Boolean(busy)} onClick={() => { setIssue(""); setMoving(item.id); }}>Use my profile as its page<span className="sf-sr">: {item.name}</span></button></>)}
       </li>)}</ul>}
       {createUrl && <p className="ct-field-note">{items.length ? "Need another one?" : "No organisation yet?"} <a className="ct-text-link" href={createUrl} target="_blank" rel="noopener noreferrer">Create one in AccessLobby<span className="sf-sr"> (opens AccessLobby)</span></a> and share it with Matlao, then come back here. Matlao sees one at a time.</p>}</>}
     {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
