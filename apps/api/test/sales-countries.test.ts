@@ -162,11 +162,17 @@ test('a country that sign-in only guessed stops nobody who is somewhere else now
     // Still in Kenya, or not seen anywhere: refused, and only the second can be the account's fault.
     assert.equal(await why({ ...wanjiru, seenIn: 'KE' }), 'Plans aren’t sold in Kenya yet. Everything free works as usual.');
     assert.match((await why(wanjiru))!, /Your account says Kenya\. If that’s wrong, change it in Account/);
+    // Saving only the currency sends the same country along, and it stays a guess; another country is a choice.
+    const saving = async (country: string) => (await countries.saveMine(wanjiru, { country, currency: 'GHS', timeZone: null })).countrySource;
+    assert.equal(await saving('KE'), 'network');
+    assert.deepEqual(await notSoldTo(sql as any, here), {});
+    assert.equal(await saving('NG'), 'member');
+    assert.equal(await saving('KE'), 'member');
     // Chosen by the member or staff: it counts beside the request, and the answer says where to change it.
     for (const source of ['member', 'staff']) {
       await guess(source);
       assert.match((await why(here))!, /sold in Kenya yet.*Your account says Kenya/);
-      assert.match((await wallet.view(here)).topUp.reason, /can’t add money.*Your account says Kenya/);
+      assert.match((await wallet.view(here)).topUp.reason, /can’t add money yet, because Matlao sells nothing in the country on your account.*Your account says Kenya/);
     }
   } finally { await guess(null); }
   // A guess of Ghana opens nothing for somebody seen in Kenya.
