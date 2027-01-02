@@ -1,6 +1,6 @@
 # Matlao (ContentDomains): status for the 26 December 2026 launch
 
-**Last updated:** 2 Jan 2027, 03:30 Ghana time (UTC)
+**Last updated:** 2 Jan 2027, 08:55 Ghana time (UTC)
 **Other teams' repositories last read:** 1 Jan 2027, 20:33 (issues and comments that name Matlao)
 **Overall: not ready yet.** The owner said on 28 December: no fixed date, Matlao and its shop open as soon as they are ready. On staging, one order paid on Paystack's test page passed through every system: Matlao, Medusa, ERPNext and its draft payment (order 25, 24 Dec; ERPNext read it in by hand, because automatic reading is off there). Still to be tested with real orders on staging: next-day delivery, two or more of one item, manual Mobile Money and plan payments. The Delivery Engine team tested delivery and Mobile Money with both teams' code on a local machine, and 29 of 29 checks passed. matlao.com runs release 9 (`753f9af`) on its own servers since 29 Dec, 18:56, with payments off and the shop closed. No order has been placed on production yet.
 
@@ -62,6 +62,7 @@ The Matlao app: shop pages, bag, checkout, orders, plans, sign-in with AccessLob
 | **Accra place names, corrected transcripts, faster profiles** ([393](https://github.com/WB-DevWorld/ContentDomains/pull/393), `a8767b4`): M-223 third part, M-232, M-233, migrations 0181 and 0182; joins 392, 394, 395 and 396 | **On `main` and staging since 1 January, 18:44 UTC (`a4cf20f`),** on the owner's yes of 18:16. Checked from outside: all eighteen places carry the confirmed names, and the main pages open. Transcripts still to be tried signed in. Not on matlao.com |
 | **Four countries and more** ([403](https://github.com/WB-DevWorld/ContentDomains/pull/403), `0f0eeb4`): sales by country, Ghana first (M-235), Kenya and South Africa (M-236), 18 or older (M-238), smaller clips (M-237), M-234, places that update themselves (M-239), automatic library updates (M-240), lessons edition 8; migrations 0184 to 0186 | **On `main` and staging since 2 January, 03:01 UTC (`5e7031f`),** on the owner's yes of 01:10. Checked from outside: places of Kenya and South Africa, the age question, privacy notice 1.3, 15 pages on phone and computer without an error. Signed-in checks still open. Not on matlao.com |
 | **Next build** ([411](https://github.com/WB-DevWorld/ContentDomains/pull/411), `3fa1b93`): organisations for businesses (M-241, migration 0188), clean-ups that only list (M-242), and a guessed country that stops no payment (M-235); joins 407, 408 and 415 | **Tested, independently reviewed, GitHub's checks green.** Waits for the owner's yes and a free gap |
+| **The build after it** (joins [416](https://github.com/WB-DevWorld/ContentDomains/pull/416), [417](https://github.com/WB-DevWorld/ContentDomains/pull/417) from the Delivery Engine team, and one follow-up to organisations): saved delivery addresses (M-243, migration 0190, privacy notice 1.4), "Read more" on the newest Safari, one trip to make an organisation | **Joined, tested and independently reviewed on a local copy.** Its pull request opens once 411 is merged; then the owner's yes |
 | **Next release of matlao.com** | **Prepared:** `a4cf20f`, which staging has run since 1 January, 18:44 UTC. Waits for the owner's typed words |
 | Moving matlao.com to servers of its own | **Done on 29 December.** Away from 18:53 to about 18:56 UTC; every table arrived with the same number of rows; the owner signed in at 18:57. The old database is kept for 14 days as the way back |
 | matlao.com | Runs release 9 (`753f9af`) since 29 December, about 18:56 UTC, on its own servers, approved by the owner in typed words. Shop and payments closed |
@@ -189,6 +190,7 @@ The full history is in [DECISIONS_LOG.md](https://github.com/WB-DevWorld/Content
 
 ## Updates
 
+- **2 Jan, 08:55.** Saved delivery addresses (417) taken over from the Delivery Engine team; the build after 411 is joined, tested and reviewed
 - **2 Jan, 03:30.** 411 also holds 415; waits for the owner
 - **2 Jan, 03:03.** 403 live on staging; 411 ready
 - **2 Jan, 01:03.** 403 now joins 404 to 406; the next matlao.com release is prepared; both wait for the owner
