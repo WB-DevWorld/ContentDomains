@@ -332,6 +332,8 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-351 | Studio, step 2 | Clarity | Somebody could only type a whole transcript before posting, without seeing what the AI heard. | S3 | Fixed in source 1 Jan (M-233): “Write my words down now”, then correct. Posting never waits for it. |
 | EA-352 | Studio, step 2 | Correctness | Typed words stayed when another recording was chosen, and were then shown with the wrong one. | S2 | Fixed in source 1 Jan (M-233): the words go with their recording. |
 | EA-353 | Own post, article | Trust | An article could say something else than the corrected words, and nothing said so. | S3 | Fixed in source 1 Jan (M-233): the author reads it and can ask for a new article. Nothing is replaced without a yes. |
+| EA-390 | Feed, products and services, plans, Account | Clarity | Nothing told a salon or shop that it can have a page of its own, or where to make an organisation. | S2 | Fixed in source 2 Jan (M-241): suggested in four places, and Account links to the AccessLobby page. |
+| EA-391 | Account, organisations | Journey | A business that started as a personal profile cannot take its page, followers and reviews along. | S2 | Open: planned, waits for the owner's answer (M-241). Account says so before anybody makes an organisation. |
 
 ## Design decisions recorded here
 

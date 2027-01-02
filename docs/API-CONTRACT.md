@@ -465,7 +465,7 @@ While the wallet holds money it answers 409, unless `canGiveUpCredit` is true (M
 default, Admin › Wallet) and the body adds {giveUpCredit:true}: then what is left is given
 up on the day the account is deleted, and can be spent until then. GET /wallet's rules say the same as the switch.
 DELETE /me/deletion cancels (409 when nothing is scheduled).
-GET /account/links returns {signInSecurityUrl|null,verifyEmailUrl|null}, both from
+GET /account/links returns {signInSecurityUrl|null,verifyEmailUrl|null,organizationsUrl|null}, all from
 ACCESSLOBBY_ACCOUNT_URL (M-149: other AccessLobby pages use its origin).
 GET /auth/me adds twoStepUrl (AccessLobby's two-step page) only when AccessLobby's
 signed amr claim says a password was all this sign-in used, and that setting is set.

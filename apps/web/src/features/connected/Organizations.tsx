@@ -45,9 +45,11 @@ export function OrganizationsPanel() {
   const [busy, setBusy] = useState("");
   const [issue, setIssue] = useState("");
   const choice = list.data?.choice ?? null;
-  // The choice is made in another tab; read it again when the person comes back.
+  // Settings reads the same address, so this adds no request.
+  const createUrl = useResource<{ organizationsUrl?: string | null }>(enabled && !inside ? "/api/account/links" : null).data?.organizationsUrl;
+  // An organisation is made and chosen in another tab; read the list again when the person comes back.
   const { reload } = list;
-  const choosing = Boolean(choice?.url);
+  const choosing = Boolean(choice?.url || createUrl);
   useEffect(() => {
     if (!choosing) return;
     addEventListener("focus", reload);
@@ -62,8 +64,8 @@ export function OrganizationsPanel() {
     catch (error) { setIssue(errorText(error)); setBusy(""); }
   }
   const items = list.data?.organizations ?? [];
-  return <section className="ct-form-section"><h2>Your organisations</h2>
-    <p className="ct-field-note">Organisations you belong to in AccessLobby. Open one to post and act for it in Matlao. Your role comes from AccessLobby.</p>
+  return <section className="ct-form-section" id="organizations" aria-labelledby="organizations-heading"><h2 id="organizations-heading">Your organisations</h2>
+    <p className="ct-field-note">A salon, business, school or team can have a page of its own, with its own posts, services, reviews and plan, and several people can look after it. You keep your personal profile. If you work under your own name, you don’t need one.</p>
     {list.loading && !list.data ? <p className="ct-muted">Checking AccessLobby…</p> : list.error ? <p className="ct-error-text" role="alert">{list.error}<PlanHint message={list.error} /></p> : <>
       {choice ? <p className="ct-field-note">{CHOICE[choice.state].text}{choice.url && <> <a className={choice.state === "not_chosen" || choice.state === "ended" ? "ct-button ct-button-soft" : "ct-text-link"} href={choice.url} target="_blank" rel="noopener noreferrer">{CHOICE[choice.state].action}<span className="sf-sr"> (opens AccessLobby)</span></a></>}</p>
         : !items.length && <p className="ct-muted">AccessLobby lists no organisation for you.</p>}
@@ -73,7 +75,8 @@ export function OrganizationsPanel() {
         {item.canOpen ? <button className="ct-button ct-button-soft" type="button" disabled={Boolean(busy)} onClick={() => void open(item.id)}>{busy === item.id ? "Opening…" : item.accountId ? "Act for this organisation" : "Bring this organisation to Matlao"}</button>
           : item.suspended ? <small className="ct-field-note">Suspended in AccessLobby, so nobody can act for it now.</small>
           : <small className="ct-field-note">An owner or administrator must bring it to Matlao first.</small>}
-      </li>)}</ul>}</>}
+      </li>)}</ul>}
+      {createUrl && <p className="ct-field-note">{items.length ? "Need another one?" : "No organisation yet?"} <a className="ct-text-link" href={createUrl} target="_blank" rel="noopener noreferrer">Create one in AccessLobby<span className="sf-sr"> (opens AccessLobby)</span></a>, then come back here to bring it to Matlao. It starts with an empty page: what you posted as yourself stays on your own profile.</p>}</>}
     {issue && <p className="ct-error-text" role="alert">{issue}<PlanHint message={issue} /></p>}
   </section>;
 }

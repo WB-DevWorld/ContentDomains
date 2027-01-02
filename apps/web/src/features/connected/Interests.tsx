@@ -7,6 +7,7 @@ import { useFocusReturn } from "./focus-return";
 import { listText } from "./interests";
 import { useResource } from "./resource";
 import { useSession } from "./session";
+import { OrganizationHint } from "./OrganizationHint";
 import { Loading, Problem } from "./Shell";
 import "./community-cards.css";
 import "./interests.css";
@@ -60,6 +61,7 @@ export function InterestsCard({ asked, onSaved }: { asked: boolean; onSaved: () 
       <button type="button" className="ct-text-button" disabled={busy} onClick={() => void save([], () => setDone("skipped"))}>Not now</button>
     </div>
     {issue && <Problem message={issue} />}
+    <OrganizationHint at="joined" />
   </section>;
 }
 

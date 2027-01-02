@@ -3390,3 +3390,18 @@ Nothing is built. No code, setting, price or migration changed.
 **Limits.** Posts from before keep their text as a version, without a time, at their first correction; they are not filled in beforehand. Older articles don't say which version they used. A recording on a live post still can't be replaced.
 
 **Rollback:** revert the code. The table and the two columns can stay.
+
+## M-241 · 2 January 2027 · Matlao suggests an organisation to businesses
+
+**Authority:** the owner, 2 January 2027, 00:29 and 00:46 UTC, in the AccessLobby project, passed on word for word. Members who are not individuals should be encouraged to use an AccessLobby organisation, which helps with verifying and managing them later. A business that is already here keeps its page, followers and history. From now on any app that makes accounts for something that is neither a person nor an AI uses an organisation in AccessLobby, which knows several kinds.
+
+- **Four places suggest it:** the first question in a new member's feed, the products and services page while it is empty, the plans compared for businesses, and Account, which now says what an organisation is for and where to make one.
+- **Always a suggestion.** Nothing waits for it. Somebody who works under their own name is told that they don't need one.
+- **Only where organisations are switched on** (`MATLAO_ORGANIZATIONS`), and only to somebody acting as themselves. Staging has it on; matlao.com has it off, so nothing changes there until the owner switches it on.
+- **No extra request.** `GET /api/account/links` adds `organizationsUrl`, AccessLobby's page for organisations. It opens in another tab, and Account reads the list again when the person comes back.
+- **Honest about today's limit.** Account says that a new organisation starts with an empty page. Keeping an existing business's page is planned and not built: how it is done waits for the owner's answer.
+- **Accounts that are neither a person nor an AI, today.** Curated accounts that staff make or import, and sample organisations on staging, have no AccessLobby organisation. Nothing about them changes here; what the new rule means for them is put to the owner.
+
+**The agents' choices,** which the owner can change: the four places, the words, and no reminder that comes back.
+
+**Rollback:** revert the code. No migration.

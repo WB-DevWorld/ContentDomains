@@ -11,6 +11,7 @@ import { offeringTerms } from "./offering-terms";
 import { useResource } from "./resource";
 import { AccountRequired, useSession } from "./session";
 import { LongText } from "./LongText";
+import { OrganizationHint } from "./OrganizationHint";
 import { Empty, Loading, Problem } from "./Shell";
 import { ArchiveControl, OfferingReviews } from "./Reviews";
 import { OfferingPhotos } from "./OfferingPhotos";
@@ -42,6 +43,7 @@ function OwnOfferings() {
   if (session!.account.managed) return <div className="ct-page ct-narrow"><div className="ct-empty"><h1>Curated accounts don’t sell products or services.</h1><p>They can post, comment, react and follow.</p></div></div>;
   return <div className="ct-page ct-narrow"><header className="ct-heading ct-type-listing"><div><span className="ct-eyebrow">Your products and services</span><h1>What would you like to offer?</h1><p>Add a product or service, then attach it to one of your posts. People can send you an enquiry from there.</p></div></header>
     {receipt && <p className="ct-success-text" role="status">{receipt}</p>}
+    {resource.data?.items.length === 0 && <OrganizationHint at="offer" />}
     {session!.capabilities.publishing && <button className="ct-button" type="button" onClick={() => setAdding(value => !value)}>{adding ? "Close form" : "Add a product or service"}</button>}
     {adding && <OfferingForm onSaved={offering => { setReceipt(offering.name + " was added to your account."); setAdding(false); resource.reload(); }} onKept={resource.reload} />}
     <div className="ct-section-heading"><h2>What you offer</h2><button type="button" className="ct-text-button" onClick={resource.reload} disabled={resource.loading}>Refresh</button></div>

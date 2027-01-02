@@ -1,4 +1,5 @@
 "use client";
+import { OrganizationHint } from "./OrganizationHint";
 import Link from "next/link";
 import { intervalSaving, nextPlanUp, openingTerm, paymentChoice } from "./plan-default";
 import { PLAN_GOAL, planPoints, splitPlans } from "./plan-goals";
@@ -306,6 +307,7 @@ function MembershipContent() {
         {(["creators", "businesses"] as Audience[]).map(option => <button key={option} type="button" className={audience === option ? "ct-button" : "ct-button ct-button-soft"} aria-pressed={audience === option} onClick={() => setAudience(option)}>{option === "creators" ? "For creators" : "For businesses"}</button>)}
       </div>
       <p>{AUDIENCE_TEXT[audience]} Every plan includes both; this only changes which rows you see.</p>
+      {audience === "businesses" && <OrganizationHint at="plans" />}
       <p className="ct-muted">Prices are {INTERVAL_LABEL[interval].toLowerCase()}. Choose a column to see that plan above.<span className="mb-compare-swipe"> Swipe the table to see every plan.</span></p>
       <div className="ct-table-scroll"><table>
         <thead><tr><th scope="col"><span className="sf-sr">Allowance</span></th>{choices.map(item => <th key={item.plan} scope="col" aria-current={item.plan === data.plan ? "true" : undefined} className={item.plan === plan ? "mb-compare-selected" : undefined}>
