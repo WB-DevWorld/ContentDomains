@@ -13,7 +13,8 @@ counts where it differs from this page. Server figures and addresses stay out of
    successful release, the release script removes Matlao's own older build folders and local image tags, and always
    keeps the running and the previous release. The teams use one shared report, from
    WB-DevWorld/Tool-Tracker#81, which cannot remove anything. After seven complete daily reports they decide
-   whether any cleaner is needed.
+   whether any cleaner is needed. This rule is about the shared servers. [The three lists](#lists-of-what-could-go) of
+   M-242 remove nothing, and the one for images refuses to run there.
 2. **Unknown means protected.** "Unused", "no name" and "old" do not show that nobody needs something.
 3. **No volume is removed** without the owner's written yes that names it, the word of the team that owns it, and
    an entry in the removal log: project, who, time, exact command, each volume with its size and copy, the yes, the
@@ -76,11 +77,54 @@ and nothing moves them by itself. A rollback note of an older release may name t
 | A size limit on every container's log | 5 January 2027 | No Matlao container is without one |
 | Version 3 of the shared test list | 5 January 2027 | It includes the crash and the list of safe commands |
 | Packages in an image layer of their own | 9 January 2027 | A small change adds about 6 MB instead of about 192 MB (measured on a test machine) |
-| Staging downloads images built in GitHub | 9 January 2027 | Nothing of Matlao is built on the server, and each healthy release has a mark the report can read |
+| Staging downloads images built in GitHub | 9 January 2027 | Nothing of Matlao is built on the server, and each healthy release has a mark the report can read. The download is built and off (M-242); the mark is not built |
 | Staging backups copied off the server | 9 January 2027 | One copy is restored as a test |
 | Going back one release on staging | 9 January 2027 | Shown to work, or reported as failed |
 
 On 5 January the teams go through the results, and decide on moving Docker's images and on updating Docker.
+
+## Lists of what could go
+
+On 2 January 2027 the owner asked that every project cleans up after itself. Three things of Matlao only grew. Each
+now has a step that **looks and removes nothing** (M-242). None runs by itself, and none is switched on. Removing
+something, or switching one on, needs the owner's yes after reading its list.
+
+**1. Images built twice.** GitHub builds both images for every commit on `main`, and staging built them again.
+`MATLAO_IMAGE_SOURCE=github` in staging's `deploy.conf` makes a release download GitHub's instead. To see what would
+happen: `matlao-deploy-staging --dry-run`. It asks GitHub and downloads nothing.
+
+- Without the setting, staging builds as before. With it, staging still builds by itself when GitHub's image is missing
+  or not as expected, so such a release needs the space of a build. Keep taking a turn.
+- Staging must never be open to search engines, and GitHub's web image is made for matlao.com. So staging takes it only
+  while it says that it is closed to them. **Once the owner opens matlao.com to search engines, staging builds the web and API
+  images itself again**, until GitHub also publishes a closed one.
+- Dokploy's nightly job removes downloaded images that no container uses. The release script does not remove
+  them. Going back downloads the earlier one again.
+- It needs the new release script on the server and the setting: two changes there, each with the owner's yes.
+
+**2. Old versions on matlao.com's own servers.** Nothing removes them, because Dokploy's clean-up stays off there.
+
+```bash
+bash /etc/dokploy/compose/<name of the app or workers part>/code/ops/split/old-images.sh
+```
+
+[It lists](../ops/split/old-images.sh) Matlao's images that are older than the running one and the two built before it. It leaves alone
+everything newer than the running one, whatever any container uses, and images with a second name. When nothing runs it
+lists nothing. It refuses every other server. It cannot know whether a version ever went live: compare with the deployments in Dokploy.
+
+**3. Uploads that were started and never finished.** In the worker's container:
+
+```bash
+node dist/unfinished-uploads.js            # older than 7 days; --days 14 for another number, at least 3
+```
+
+[It lists](../apps/api/src/unfinished-uploads.ts) the date, size and number of each, never a file name or a member. The database refuses any change on its connection.
+
+- The upload address takes a whole file or nothing. So a file that waits **arrived completely**, and its owner can still press Resume and
+  keep it. Removing it takes that away. That is for the owner to decide, and members should be told before.
+- A place kept for a file that never arrived uses no storage, but it counts in the member's limit.
+- It leaves alone what a post, draft, service or profile names, what is already saved for good, and what the storage gives no clear answer about.
+- It does not see files left behind after a finished upload, or hidden older versions in the bucket (TD-52).
 
 ## The report Matlao built and withdrew
 

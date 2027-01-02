@@ -3390,3 +3390,19 @@ Nothing is built. No code, setting, price or migration changed.
 **Limits.** Posts from before keep their text as a version, without a time, at their first correction; they are not filled in beforehand. Older articles don't say which version they used. A recording on a live post still can't be replaced.
 
 **Rollback:** revert the code. The table and the two columns can stay.
+
+## M-242 · 2 January 2027 · Three clean-ups that only list what could go
+
+**Authority:** on 2 January 2027 the owner wrote: "hope all projects have great garbage collection built in. inform all the other projects and teams." The code was read and three gaps were reported to the owner. Building them as lists is the agents' choice. **The owner has not yet said yes to switching one on, to a change on a server or to removing anything.**
+
+**What only grew.** Staging builds again what GitHub has built. On matlao.com's servers no old version is ever removed. Uploads that nobody finished stay in the file storage and in the member's limit.
+
+- **Staging can take GitHub's images** (`MATLAO_IMAGE_SOURCE=github`, off). By the exact commit, kept by its fixed identity. When something is missing or not as expected, staging builds as before. Staging must stay closed to search engines, so a web image that is not marked closed is refused.
+- **matlao.com: a list of versions** older than the running one and the two built before it ([old-images.sh](../../ops/split/old-images.sh)). It counts from the version that runs and not from the newest, because after a release that was taken back the newest three are the wrong three.
+- **A list of unfinished uploads** older than seven days ([unfinished-uploads.ts](../../apps/api/src/unfinished-uploads.ts)). Found while building it: such a file arrived completely and can still be resumed by its owner. So removing it breaks a promise of the library, and the owner must decide that.
+
+**Rejected:** a removal step behind a switch, because the lists come first and nobody has read one yet; a rule in the storage that empties `incoming/` by age alone, because it can't see who still needs a file; letting Dokploy clean matlao.com's servers, because that also removes volumes.
+
+**Limits.** Nothing was tried on a server. The list of versions cannot know which ones went live. The list of uploads does not see what a finished upload left behind, or hidden older versions. Once matlao.com is open to search engines staging builds again, until GitHub also publishes a closed web image.
+
+**Rollback:** nothing is on. Remove the setting, or revert the code. No migration (0189 unused).

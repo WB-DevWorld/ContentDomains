@@ -156,6 +156,9 @@ SDK's generated signed request. Expose ETag if needed for diagnostics. Do not
 solve a failed upload by making the bucket public or adding wildcard credentials.
 Validate the browser's preflight and the actual PUT from the staged domain.
 
+Uploads that were started and never finished can be [listed](STORAGE.md#lists-of-what-could-go) without changing anything (M-242).
+Read that page before setting the rule below: a file in `incoming/` arrived completely, and its owner can still resume it.
+
 An incoming/ prefix lifecycle may expire abandoned temporary uploads after the
 reservation window plus a generous buffer (for example one day). Do not apply
 that rule to originals/ or rendered/. Read back the effective rule; the code's
@@ -265,7 +268,8 @@ installed copy of [deploy-staging.sh](../scripts/deploy-staging.sh). It:
 2. stops unless GitHub reports `verify`, `containers (api)` and `containers (web)` green
    for that exact commit;
 3. takes a backup, checks its SHA-256 and restores it into a throwaway container;
-4. builds both images from the exact commit into the local registry;
+4. builds both images from the exact commit into the local registry, or with
+   `MATLAO_IMAGE_SOURCE=github` downloads the ones GitHub built for it ([off until the owner says yes](STORAGE.md#lists-of-what-could-go), M-242);
 5. records a rollback file, switches the image digests and `APP_REVISION`, lets the
    migrate service run, and waits for API and web health;
 6. confirms both health endpoints report the new revision, otherwise restores the
