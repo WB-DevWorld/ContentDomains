@@ -363,14 +363,29 @@ export class ContentService {
        WHERE status='approved' AND ($2::text IS NULL OR country_code=$2)
          AND ($1='' OR NOT EXISTS (SELECT 1 FROM unnest($3::text[]) AS w WHERE search_words NOT LIKE '% ' || w || '%')
               OR replace(search_words,' ','') LIKE '%' || $4 || '%')
-       ORDER BY CASE WHEN name_keys LIKE '%|' || $1 || '|%' THEN 0
+       ORDER BY (is_fine OR name_keys NOT LIKE '%|' || $1 || '|%'),
+                CASE WHEN name_keys LIKE '%|' || $1 || '|%' THEN 0
                      WHEN name_keys LIKE '%|' || $1 || '%' THEN 1
                      WHEN replace(name_keys,' ','') LIKE '%' || $4 || '%' THEN 2 ELSE 3 END,
                 (source IS NOT DISTINCT FROM 'matlao-catalogue') DESC, population DESC NULLS LAST, lower(name), id
        LIMIT 60`,
       [like, country, words, compact],
     );
-    const items = rows.rows.filter((row) => row.is_fine).slice(0, 30).map(placeDto);
+    // Somebody who types a large city means that city: its areas come before villages of the same name (M-223, EA-405).
+    // Two villages stay near the top, because a list on a page can be as short as eight.
+    const cityName = (row: { name: string }) => row.name.split(',')[0]!.trim();
+    const cities = key ? rows.rows.filter((row) => !row.is_fine && placeKey(cityName(row)) === key) : [];
+    const areas = cities.length ? (await this.db.query<PlaceRow>(
+      `SELECT p.id,p.name,p.parent_name,p.region_name,p.country_code FROM places p
+       JOIN LATERAL (SELECT min(CASE WHEN lower(split_part(p.parent_name,',',1))=c.name THEN 0 ELSE 1 END) AS far FROM unnest($2::text[],$3::text[]) AS c(country,name)
+         WHERE c.country=p.country_code AND (lower(split_part(p.parent_name,',',1))=c.name OR lower(p.region_name)=c.name)) city ON city.far IS NOT NULL
+       WHERE p.status='approved' AND p.is_fine AND p.country_code=ANY($2::text[])
+       ORDER BY city.far,(p.name_keys NOT LIKE '%|' || $1 || '%'),
+                (p.source IS NOT DISTINCT FROM 'matlao-catalogue') DESC,p.population DESC NULLS LAST,lower(p.name),p.id
+       LIMIT 30`, [key, cities.map((row) => row.country_code), cities.map((row) => cityName(row).toLowerCase())])).rows : [];
+    const named = cities.length ? rows.rows.filter((row) => row.is_fine && row.name_keys.includes(`|${key}|`)) : [];
+    const ordered = [...areas.slice(0, 5), ...named.slice(0, 2), ...areas.slice(5, 15), ...named, ...areas, ...rows.rows.filter((row) => row.is_fine)];
+    const items = [...new Map(ordered.map((row) => [row.id, row])).values()].slice(0, 30).map(placeDto);
     // A broad place counts only when its own name was typed, not when it is just the parent.
     const broad = key.length < 2 ? [] : rows.rows.filter((row) => !row.is_fine && row.name_keys.includes('|' + key)).slice(0, 3).map((row) => ({ ...placeDto(row), kind: row.kind }));
     let suggestions: ReturnType<typeof placeDto>[] = [];
