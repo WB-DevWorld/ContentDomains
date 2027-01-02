@@ -136,6 +136,8 @@ export class AccountDataService {
     // M-145: products this account saved in the shop, and the notices it asked for.
     const savedProducts = await q(`SELECT product_id AS "productId",notify_stock AS "notifyStock",notify_price AS "notifyPrice",created_at AS "savedAt" FROM shop_saves
       WHERE account_id=$1 ORDER BY created_at`);
+    // M-243: the delivery addresses this account keeps.
+    const savedAddresses = looksOnly ? [] : await q(`SELECT kind,name,area,address,phone,usual,created_at AS "savedAt" FROM shop_places WHERE account_id=$1 ORDER BY created_at`);
     // M-182: what this account asked the shop for, and the answers.
     const productRequests = await q(`SELECT title,details,quantity,for_business AS "forBusiness",area,needed_by AS "neededBy",status,answer,created_at AS "askedAt" FROM shop_requests
       WHERE account_id=$1 ORDER BY created_at`);
@@ -224,7 +226,7 @@ export class AccountDataService {
       followerCount: Number(followers?.count ?? 0),
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, contentDecisions, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
-      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, productRequests, reviews, signIns, deletionCheck: deletionCheck ?? null,
+      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, savedAddresses, productRequests, reviews, signIns, deletionCheck: deletionCheck ?? null,
       bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, timeChanges: bookingMoves, payout: bookingPayout ?? null, team: bookingTeam ?? null, clientsAtOnce: bookingCapacity, hours: bookingHours ?? null, daysOff: bookingDaysOff, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
       draft: draft ?? null, membership: { subscription: subscription ?? null, invoices: planInvoices, extraSeats, pilotOffer: pilotOffer ?? null }, walletTopUps, promotionPayments, storeCharges,
       bag, conversations, servicesOnPosts, sharedWith, placesSuggested, notificationSettings: notificationSettings?.value ?? null, devicesNotified, featured, inviteLinkKey: inviteLink?.key ?? null, contacts,
@@ -444,7 +446,7 @@ const CREATOR_GONE = 'The post was removed because its creator deleted their acc
  * Shop and Promote records of an account being purged (M-079). The account row stays
  * (M-064), so nothing here can break a foreign key; the aim is to keep every financial
  * record the business must keep while ending what should not go on:
- * - the bag is emptied; unpaid orders are cancelled (a late payment then goes to staff
+ * - the bag is emptied and saved addresses go; unpaid orders are cancelled (a late payment then goes to staff
  *   review, as for any cancelled order); paid orders stay for fulfilment, refunds and
  *   accounting, and so does a MoMo payment already sent for checking (M-151); the area,
  *   address and phone of finished orders are cleared (a pickup keeps only the desk);
@@ -459,6 +461,7 @@ const CREATOR_GONE = 'The post was removed because its creator deleted their acc
 async function closeCommerce(client: SqlClient, id: string) {
   await client.query('DELETE FROM shop_bag_items WHERE account_id=$1', [id]);
   await client.query('DELETE FROM shop_saves WHERE account_id=$1', [id]);
+  await client.query('DELETE FROM shop_places WHERE account_id=$1', [id]);
   await client.query('DELETE FROM shop_purchasing_shares WHERE request_id IN (SELECT id FROM shop_requests WHERE account_id=$1)', [id]);
   await client.query('DELETE FROM shop_requests WHERE account_id=$1', [id]);
   const cancelledOrders = await client.query(`UPDATE shop_orders SET stage='cancelled',note='Cancelled before payment because the account was deleted.',version=version+1,updated_at=now()

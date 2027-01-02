@@ -33,8 +33,9 @@ import { isSavedMessage } from "./shop-saves";
 import { canReview, cancelledMessage, checkedMessage, dueText, orderSteps } from "./shop-journey";
 import { WHATSAPP_PATH, type OwnWhatsapp } from "./WhatsappNumber";
 import { CheckoutSteps, DeliveryChoices, DeliveryChosen, DeliveryFields, PaymentChoices, ReceiptName, type PayWith } from "./ShopCheckout";
+import { PlaceManager, PlacePicker, SavePlace } from "./ShopPlaces";
 import { dayWords, requestPath } from "./shop-requests";
-import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, withSavedWhatsapp, type CheckoutOptions, type CheckoutStep } from "./shop-delivery";
+import { CHECKOUT_STEPS, checkoutOptionsPath, deliveryBody, detailsFrom, linePrice, missingPart, openStep, payNow, placeLine, sellerFromSearch, soldNoLonger, stepFromSearch, stepPath, whereTo, withSavedWhatsapp, NO_DETAILS, ANOTHER_PLACE, placeDetails, type SavedPlace, type CheckoutOptions, type CheckoutStep } from "./shop-delivery";
 import CancelOrder from "./ShopCancel";
 import { MOMO_REVIEW, afterPayment } from "./shop-momo";
 import { NO_DRAFT, clearDelivery, keepDelivery, readDelivery, type DeliveryDraft } from "./delivery-draft";
@@ -162,7 +163,7 @@ function ShopFor({ view, visitor }: { view: ShopView; visitor: boolean }) {
   const [area, setArea] = useState("");
   // M-151: a connected store's delivery choice and details. Until the member changes them they come from the last order.
   // What they chose and typed is kept in this tab until the order is placed, so a refresh loses nothing (EA-111).
-  const [{ picked, details: typedDetails }, setTypedDelivery] = useState<DeliveryDraft>(NO_DRAFT);
+  const [{ picked, details: typedDetails, place: pickedPlace = "" }, setTypedDelivery] = useState<DeliveryDraft>(NO_DRAFT);
   const owner = session ? sessionOwnerKey(session) : "";
   // After the first drawing, which must match the server's, and before the bag is read, so ?step=pay still holds.
   useEffect(() => {
@@ -170,10 +171,12 @@ function ShopFor({ view, visitor }: { view: ShopView; visitor: boolean }) {
     if (kept) setTypedDelivery(kept);
   }, [view, owner]);
   const typeDelivery = (next: Partial<DeliveryDraft>) => setTypedDelivery(current => {
-    const kept = { picked: next.picked ?? current.picked, details: { ...current.details, ...next.details } };
+    const kept = { picked: next.picked ?? current.picked, details: { ...current.details, ...next.details }, place: next.place ?? current.place };
     keepDelivery(owner, kept);
     return kept;
   });
+  /** The saved address being changed in checkout (M-243). */
+  const [editingPlace, setEditingPlace] = useState("");
   const [payWith, setPayWith] = useState<PayWith>("paystack");
   const [accept, setAccept] = useState(false);
   const [step, setStep] = useState<CheckoutStep>("bag");
@@ -197,7 +200,6 @@ function ShopFor({ view, visitor }: { view: ShopView; visitor: boolean }) {
   const ownWhatsapp = useResource<OwnWhatsapp>(view === "bag" && session && step !== "bag" ? WHATSAPP_PATH : null, viewerScope(session));
   // "Keep this number" counts only while the page asks it: never unseen, after the account got a number elsewhere.
   const askToKeep = ownWhatsapp.data?.number === null;
-  const details = { ...withSavedWhatsapp(last.details, ownWhatsapp.data?.number), ...typedDetails, keepWhatsapp: askToKeep && typedDetails.keepWhatsapp === true };
   // Real payments are confirmed by the provider, so check open orders every 20 seconds while the
   // page is in view, and at once on coming back to it (often from the payment tab).
   const waitingOrder = bag?.orders.some(o => !o.simulated && ["awaiting-payment", "delivery-due", "needs-review", "refund-pending"].includes(o.stage)) ?? false;
@@ -327,7 +329,13 @@ function ShopFor({ view, visitor }: { view: ShopView; visitor: boolean }) {
   // The shop's own price for the items wins over the listed ones, so the total here is the one charged.
   const goods = offer?.goods ?? total;
   const choice = offer?.options.find(option => option.code === (picked || last.choice));
-  const missing = missingPart(choice, details, areas);
+  // M-243: once the member keeps addresses, the last order no longer fills in where this one goes: that would be a choice nobody made.
+  const places = bag?.places ?? [];
+  const where = whereTo(choice, places, pickedPlace, areas);
+  const details = { ...withSavedWhatsapp(where.list.length ? { ...NO_DETAILS, whatsapp: last.details.whatsapp } : last.details, ownWhatsapp.data?.number), ...typedDetails, ...(where.place ? placeDetails(where.place) : {}), keepWhatsapp: askToKeep && typedDetails.keepWhatsapp === true };
+  // Half a change to an address is never passed over: the order would go to the old one.
+  const missing = where.place && editingPlace === where.place.id ? { field: "place-name" as const, text: "Save or cancel your changes to this address first." } : where.missing ?? missingPart(choice, details, areas);
+  const keepPlaces = (next: SavedPlace[]) => { setBag(current => current && { ...current, places: next }); reloadBag(); };
   // One thing at a time: the bag, then delivery, then paying.
   const at: CheckoutStep = !lines.length || !session || unavailableLines ? "bag" : openStep(step, !pricedNow || !missing || !offer);
   const payIn = checkoutLines[0]?.currency ?? "GHS";
@@ -354,7 +362,7 @@ function ShopFor({ view, visitor }: { view: ShopView; visitor: boolean }) {
     if (paying) return void checkout();
     if (!missing) return go("pay");
     setTried(true);
-    form.current?.querySelector<HTMLElement>(missing.field === "choice" ? "[name=delivery-choice]" : `[name=${missing.field}]`)?.focus();
+    form.current?.querySelector<HTMLElement>(missing.field === "choice" ? "[name=delivery-choice]" : `[name=${missing.field}]:not(:disabled)`)?.focus();
   }
   // A new step starts at its top, and a screen reader hears its name.
   useEffect(() => {
@@ -446,7 +454,7 @@ function ShopFor({ view, visitor }: { view: ShopView; visitor: boolean }) {
     await run(async () => {
       if (!simulated) await billing.save();
       const bagSnapshot = JSON.stringify(checkoutLines.map(l => [l.productId, l.quantity, l.unitPrice]));
-      const how = pricedNow ? { ...deliveryBody(choice!, details, offer?.goods ? goods + choice!.price : undefined), payment: payWith } : { method, country: destination, area, accept };
+      const how = pricedNow ? { ...deliveryBody(choice!, details, offer?.goods ? goods + choice!.price : undefined), ...(where.place ? { savedPlace: where.place.id } : {}), payment: payWith } : { method, country: destination, area, accept };
       try {
         placed(await api<Order>("/api/shop/checkout", { method: "POST", csrfToken: session!.csrfToken, timeoutMs: 60_000, body: { ...how, market, seller: sellerGroup, bagSnapshot } }));
       } catch (error) {
@@ -524,6 +532,7 @@ function ShopFor({ view, visitor }: { view: ShopView; visitor: boolean }) {
       <div className="ms-heading"><h1>Your orders</h1><small>{session.account.displayName}</small></div>
       {bag && justPaid(bag.orders, now) && <PushOffer about="order" />}
       {bagProblem ?? (bagLoading ? <Loading text="Opening your orders…" /> : bag?.orders.length ? bag.orders.map(o => <OrderReceipt key={o.id} order={o} act={act} busy={busy} offerCheck={checksDone} asked={o.id === askedOrder} />) : <div className="shp-empty"><h2>No orders yet</h2><p>When you buy something, you can pay, follow and collect it from here.</p><Link className="ms-primary" href="/shop/">Browse the shop</Link></div>)}
+      {bag?.places?.length ? <PlaceManager places={bag.places} csrfToken={session.csrfToken} saved={keepPlaces} /> : null}
       {/* M-134: one question once an order has reached its buyer (dispatched or collected). */}
       {(() => { const arrived = bag?.orders.find(o => o.stage === "dispatched" || o.stage === "collected"); return arrived ? <QuickQuestion placement="after_delivery" subject={arrived.id} /> : null; })()}
     </section>}
@@ -638,9 +647,11 @@ function ShopFor({ view, visitor }: { view: ShopView; visitor: boolean }) {
             </> : at === "delivery" ? <>
               <DeliveryChoices currency={payIn} options={offer} value={choice?.code ?? ""} onChange={code => { typeDelivery({ picked: code }); setTried(false); }} busy={offerRead.loading} error={offerRead.error} retry={offerRead.reload} />
               {tried && missing?.field === "choice" && <p role="alert" className="shp-field-issue">{missing.text}</p>}
-              {choice && <DeliveryFields choice={choice} details={details} change={next => typeDelivery({ details: next })} areas={areas} missing={tried ? missing : null} askToKeep={askToKeep} />}
+              {choice && where.list.length > 0 && <PlacePicker where={where} editing={editingPlace} setEditing={setEditingPlace} picked={pickedPlace === ANOTHER_PLACE} areas={areas} missing={tried ? missing : null} csrfToken={session!.csrfToken} pick={place => { typeDelivery({ place }); setTried(false); }} saved={keepPlaces} />}
+              {choice && (!where.list.length || where.place || pickedPlace === ANOTHER_PLACE) && <DeliveryFields choice={choice} part={where.place ? "rest" : undefined} details={details} change={next => typeDelivery({ details: next })} areas={areas} missing={tried ? missing : null} askToKeep={askToKeep} />}
+              {choice && choice.kind !== "pickup" && !where.place && (!where.list.length || pickedPlace === ANOTHER_PLACE) && <SavePlace key={choice.kind === "station" ? "station" : "address"} choice={choice} details={details} first={!where.list.length} ready={!missing} notReady={() => { setTried(true); form.current?.querySelector<HTMLElement>(`[name=${missing?.field}]`)?.focus(); }} csrfToken={session!.csrfToken} saved={(next, id) => { keepPlaces(next); typeDelivery({ place: id, details: { area: "", address: "", town: "", station: "", phone: "" } }); setTried(false); }} />}
             </> : !choice ? offerRead.error ? <Problem message={offerRead.error} retry={offerRead.reload} /> : <Loading text="Reading delivery prices…" /> : <>
-              <DeliveryChosen choice={choice} details={details} byMomo={byMomo} change={() => go("delivery")} />
+              <DeliveryChosen choice={choice} name={where.place?.name} details={details} byMomo={byMomo} change={() => go("delivery")} />
               {offer?.momo && <PaymentChoices value={payWith} onChange={setPayWith} />}
               {!simulated && <ReceiptName billing={billing} disabled={busy || leaving} tried={tried} />}
             </>}

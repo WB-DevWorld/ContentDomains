@@ -17,6 +17,7 @@ import { MOMO_PROVIDER, momoView, parseMomoProof, type MedusaMomo, type MomoView
 import { orderEmailDue, orderRef, planOrderEmail } from './order-emails.js';
 import { StoreBilling } from './store-billing.js';
 import { parseDeliveryContact, parsePickupPhone, parseStationContact } from './delivery-contact.js';
+import { assertSavedPlace, readPlaces } from './places.js';
 import { parseWhatsapp } from '../content/whatsapp.js';
 import { ShopHides, isHidden } from './shop-hides.js';
 import { ShopPictures } from './pictures.js';
@@ -693,7 +694,9 @@ export class ShopService implements OnApplicationBootstrap {
       };
     });
     const orders = await this.db.query<OrderRow>('SELECT * FROM shop_orders WHERE account_id=$1 ORDER BY created_at DESC LIMIT 30', [account.accountId]);
-    return { lines, total: round(lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)), orders: orders.rows.map((row) => this.orderView(row)) };
+    return { lines, total: round(lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)), orders: orders.rows.map((row) => this.orderView(row)),
+      // M-243: with the bag, so checkout and the orders page need no further read.
+      places: await readPlaces(this.db, account) };
   }
 
   async setQuantity(account: ActingAccount, productId: unknown, value: unknown) {
@@ -946,6 +949,7 @@ export class ShopService implements OnApplicationBootstrap {
       if (acc.rows[0]?.managed) throw new ForbiddenException('Curated accounts do not buy from the shop.');
       const email = (await client.query<{ email: string | null }>('SELECT email FROM identities WHERE id=$1', [account.identityId])).rows[0]?.email ?? null;
       if (!email) throw new BadRequestException('Add an email address to your account first: the payment page sends your receipt there.');
+      if (contact && body.savedPlace !== undefined) await assertSavedPlace(client, account, body.savedPlace, station ? 'station' : 'address', contact);
       const locked = await client.query<{ product_id: string; quantity: number }>('SELECT product_id,quantity FROM shop_bag_items WHERE account_id=$1 ORDER BY updated_at,product_id FOR UPDATE', [account.accountId]);
       const rows = locked.rows.filter((row) => sellerOf(findPurchasable(products, row.product_id)?.product ?? null, row.product_id).group === group);
       if (!rows.length) throw new ConflictException('Your bag is empty.');

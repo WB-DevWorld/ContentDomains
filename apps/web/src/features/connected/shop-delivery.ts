@@ -44,7 +44,33 @@ export function checkoutOptionsPath(seller: string, lines: { productId: string; 
   return `/api/shop/checkout-options?seller=${encodeURIComponent(seller)}&bag=${lines.length}-${hash.toString(36)}`;
 }
 
-export type MissingPart = { field: "choice" | Exclude<keyof DeliveryDetails, "keepWhatsapp">; text: string };
+/** M-243: an address the member chose to keep. A bus station is another kind of place than a street, so each is offered only for its own way of delivery. */
+export type PlaceKind = "address" | "station";
+export type SavedPlace = { id: string; kind: PlaceKind; name: string; area: string; address: string; phone: string; usual: boolean };
+/** What the draft holds when the member wants none of the saved ones. */
+export const ANOTHER_PLACE = "another";
+export const placeKind = (choice: DeliveryChoice | undefined): PlaceKind | null => !choice || choice.kind === "pickup" ? null : choice.kind === "station" ? "station" : "address";
+/** A saved address in an area the shop has stopped delivering to stays in the list, but cannot be ordered to. */
+export const isServed = (place: SavedPlace, areas: string[]) => place.kind === "station" || areas.includes(place.area);
+export const placeWords = (place: SavedPlace) => place.kind === "station" ? `${stationName(place.address)} to ${place.area}` : `${place.address}, ${place.area}`;
+/** What a saved address fills in. */
+export const placeDetails = (place: SavedPlace): Partial<DeliveryDetails> => ({ ...(place.kind === "station" ? { town: place.area, station: place.address } : { area: place.area, address: place.address }), phone: place.phone });
+
+/**
+ * M-243: which saved address this order goes to. Only the one the member picked, or marked as their usual
+ * one, is ever filled in; with others the member is asked, and never given simply the newest. One that was
+ * picked and is gone is asked for again, not replaced.
+ */
+export function whereTo(choice: DeliveryChoice | undefined, places: SavedPlace[], picked: string, areas: string[]): { list: SavedPlace[]; place: SavedPlace | null; missing: MissingPart | null } {
+  const list = places.filter(place => place.kind === placeKind(choice));
+  if (!list.length || picked === ANOTHER_PLACE) return { list, place: null, missing: null };
+  const forOtherWay = places.some(place => place.id === picked && place.kind !== placeKind(choice));
+  const place = list.find(item => item.id === picked) ?? (!picked || forOtherWay ? list.find(item => item.usual && isServed(item, areas)) : undefined) ?? null;
+  if (!place) return { list, place, missing: { field: "place", text: "Choose where it should go." } };
+  return { list, place, missing: isServed(place, areas) ? null : { field: "place", text: `We don’t deliver to ${place.area} any more. Choose another address, or another way to get it.` } };
+}
+
+export type MissingPart = { field: "choice" | "place" | "place-name" | Exclude<keyof DeliveryDetails, "keepWhatsapp">; text: string };
 /** The first thing still missing: which field, and what to do about it. Null when delivery is settled. */
 export function missingPart(choice: DeliveryChoice | undefined, details: DeliveryDetails, areas: string[]): MissingPart | null {
   if (!choice) return { field: "choice", text: "Choose how to receive your order." };

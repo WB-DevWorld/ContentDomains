@@ -3515,3 +3515,24 @@ Documents only. No code, setting, price or migration changed. EA-354 to EA-359 w
 - **Decided.** Countries that pass their checks open free on the same day. A country that isn't ready stays by invitation and opens when it passes. The others don't wait for it.
 - **Two gates,** agreed in writing by the other projects' teams on 1 January: the first is for the free app, and includes the privacy and legal check, because personal data is held from the first sign-up. The second is for anything that takes money or moves goods, one country at a time, Ghana first.
 - **Not decided by this:** who owns each country, and any release to matlao.com.
+
+## M-243 · 2 January 2027 · Several saved delivery addresses, and none chosen by mistake
+
+**State: offered, not accepted.** On 2 January 2027 the owner asked the Delivery Engine team that customers of CETECH's shops can keep several addresses and are kept from picking the wrong one, and to settle with Matlao why it has none. That team proposed it in [issue 409](https://github.com/WB-DevWorld/ContentDomains/issues/409) and prepared this draft. Matlao's own team and the owner can take it, change it or close it.
+
+**Why there were none.** Matlao's shop never stored an address apart from an order. Checkout filled itself in from the last order. Medusa was not the obstacle.
+
+- **Where.** In Matlao's own table `shop_places`, not in Medusa. Medusa gets a basket that Matlao fills in and has no customer account for a member, so its address list could not be reached without a second sign-in. **Not chosen:** Medusa's customer addresses; taking addresses from old orders, because nobody asked to keep those.
+- **Nothing silently.** A member without saved addresses sees checkout as before. With any, the last order no longer fills in where this one goes: the member picks, or has marked one as usual, and checkout names it in words ("Delivering to: Home") with the whole address before paying.
+- **A street and a bus station are two kinds,** each with its own list and its own usual one.
+- **An area that is no longer delivered to** stays in the list, can't be picked, and says why.
+- **The server has the last word.** Checkout names the saved address as well as its words. If it was changed or removed on another device meanwhile, the order is refused and the bag kept.
+- **Private.** Saved only on a press, read by that account alone, in the download, erased with the account. The browser keeps only its ID, and only until the order is placed or the member signs out. An order keeps its own copy.
+
+**The agents' choices:** at most 20 addresses; names of up to 40 characters, never two the same; the shop without a connected store, which asks only for an area in free text, is left as it is.
+
+**Not in it.** The shared place ID of M-232 (R-124), which waits for Medusa's repair; a receiver's name, because Matlao sends the buyer's; adding an address outside checkout.
+
+**Before it is merged:** the owner's approval of the exact commit, because it touches migrations, the shop and account data, and of a new line in the privacy notice. The suggested words are in the pull request.
+
+**Rollback:** put the code back; the table can stay.
