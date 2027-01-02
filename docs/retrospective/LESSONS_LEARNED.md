@@ -464,7 +464,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-73
 
 **A value that was only guessed must not refuse anybody.**
-- *What happened:* sign-in fills an empty country once, from the network, and never corrects it. That was harmless while the country chose only a currency. Then sales were opened country by country (M-235), and the same value decided who may pay. Somebody in Ghana who first signed in on a journey or through a VPN would have been refused every later payment. It was found and repaired on 2 January, before any country was closed on matlao.com (M-235 addendum).
+- *What happened:* sign-in fills an empty country once, from the network, and never corrects it. That did little harm while the country only chose things such as the currency and which place a search means. Then sales were opened country by country (M-235), and the same value decided who may pay. Somebody in Ghana who first signed in on a journey or through a VPN would have been refused every later payment until they changed it in Account. It was found and repaired on 2 January, before any country was closed on matlao.com (M-235 addendum).
 - *Do this:* store beside a value how it came to be there: chosen, set by staff, or guessed. Before you give an old value a new job, ask who wrote it and whether it is good enough for that. Let a guess give way to better knowledge, and let a refusal name the value and say where to change it.
 
 ### L-74
@@ -476,7 +476,7 @@ Numbers are never reused. New lessons are added at the end of the main list.
 ### L-75
 
 **Count what may go from the version that runs, not from the newest.**
-- *What happened:* "keep the newest three versions and remove the rest" sounds safe. After a release that was taken back, the newest of the three is the one nobody wants, and a version to go back to is offered for removal in its place. This was seen while the list was written (M-242); nothing was ever removed. The list now counts from the running version, and when none runs it offers nothing.
+- *What happened:* "keep the newest three versions and remove the rest" sounds safe. After a release that was taken back, the newest of the three is the one nobody wants, and a version to go back to is offered for removal in its place. We had written this down on 25 December ([storage](../STORAGE.md)), and the list of M-242 was built that way. It removes nothing by itself. It counts from the running version, and when none runs it offers nothing.
 - *Do this:* begin a clean-up rule with what is in use, and keep what stands before it. Try it once in the state after a way back. When the program can't tell what is in use, it removes nothing.
 
 ## Lessons thread by thread
