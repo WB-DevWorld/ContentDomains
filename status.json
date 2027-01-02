@@ -1,0 +1,138 @@
+{
+ "version": 1,
+ "repo": "WB-DevWorld/ContentDomains",
+ "checked_at": "2027-01-02T03:03Z",
+ "mode": "act",
+ "automatic": 2,
+ "stopped": null,
+ "pause": "planned quiet period",
+ "tests": {
+  "busy": false,
+  "good": true,
+  "current": true,
+  "sha": "5e7031fc912c5606fe6e2428741867ff3bbbaa55",
+  "url": "https://github.com/WB-DevWorld/ContentDomains/actions/runs/53237775657"
+ },
+ "places": [
+  {
+   "name": "staging",
+   "healthy": true,
+   "revision": "5e7031fc912c5606fe6e2428741867ff3bbbaa55"
+  },
+  {
+   "name": "matlao.com",
+   "healthy": true,
+   "revision": "753f9af2f485621e62a23dd9ea35927276194f42"
+  }
+ ],
+ "waiting": [
+  {
+   "number": 412,
+   "sha": "3c288d3e452f6b093fd75db9dc418c6baa4f9bb4",
+   "created_at": "2027-01-02T02:48:08Z",
+   "updates": [
+    {
+     "name": "@types/node",
+     "to": "24.19.5",
+     "use": "direct:development",
+     "type": "patch",
+     "group": "patch",
+     "from": "24.19.4"
+    },
+    {
+     "name": "maplibre-gl",
+     "to": "6.23.1",
+     "use": "direct:production",
+     "type": "patch",
+     "group": "patch",
+     "from": "6.23.0"
+    }
+   ],
+   "action": "wait",
+   "level": 1,
+   "why": [
+    "planned quiet period"
+   ]
+  },
+  {
+   "number": 413,
+   "sha": "b8de83c8bb66533362bf9867b1738de53a50ac0b",
+   "created_at": "2027-01-02T02:49:43Z",
+   "updates": [
+    {
+     "name": "@aws-sdk/client-s3",
+     "to": "3.1199.0",
+     "use": "direct:production",
+     "type": "minor",
+     "group": "minor",
+     "from": "3.1197.0"
+    },
+    {
+     "name": "@aws-sdk/s3-request-presigner",
+     "to": "3.1199.0",
+     "use": "direct:production",
+     "type": "minor",
+     "group": "minor",
+     "from": "3.1197.0"
+    },
+    {
+     "name": "@nestjs/common",
+     "to": "12.8.0",
+     "use": "direct:production",
+     "type": "minor",
+     "group": "minor",
+     "from": "12.7.3"
+    },
+    {
+     "name": "@nestjs/core",
+     "to": "12.8.0",
+     "use": "direct:production",
+     "type": "minor",
+     "group": "minor",
+     "from": "12.7.3"
+    },
+    {
+     "name": "@nestjs/platform-express",
+     "to": "12.8.0",
+     "use": "direct:production",
+     "type": "minor",
+     "group": "minor",
+     "from": "12.7.3"
+    },
+    {
+     "name": "playwright",
+     "to": "1.66.1",
+     "use": "direct:development",
+     "type": "minor",
+     "group": "minor",
+     "from": "1.63.0"
+    }
+   ],
+   "action": "hold",
+   "level": 4,
+   "why": [
+    "did not pass: safari"
+   ]
+  },
+  {
+   "number": 414,
+   "sha": "1b5eefa3a55a21db1e17f649ba113af2eddbe180",
+   "created_at": "2027-01-02T02:50:01Z",
+   "updates": [
+    {
+     "name": "typescript",
+     "to": "7.1.2",
+     "use": "direct:development",
+     "type": "major",
+     "from": "5.9.3"
+    }
+   ],
+   "action": "hold",
+   "level": 4,
+   "why": [
+    "did not pass: journeys, verify"
+   ]
+  }
+ ],
+ "merged": []
+}
