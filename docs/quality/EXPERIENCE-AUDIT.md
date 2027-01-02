@@ -348,6 +348,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-381 | Admin › Places | Clarity | An import that waited gave numbers and field names, not what was risky in it or which places are in use. | S3 | Fixed in source 1 Jan (M-239): the reasons in words, and examples with how many posts and services use each place. |
 | EA-382 | Admin › Overview | Journey | Nothing outside the Places page said that an import waits. | S3 | Fixed in source 1 Jan (M-239): counted on the Overview and in the menu, and told to the people who get alerts. |
 | EA-383 | Admin › Places, Roll back | Trust | Undoing an import also hid new places that somebody had posted in meanwhile. | S2 | Fixed in source 1 Jan (M-239): a place in use stays. |
+| EA-405 | Choosing a place | Clarity | After the large import, typing “Nairobi”, “Soweto” or “Lagos” gave villages of that name before the city's own neighbourhoods. | S2 | Fixed in source 2 Jan (M-223 addendum): the city's areas first, two villages among the first eight. |
 
 ## Design decisions recorded here
 

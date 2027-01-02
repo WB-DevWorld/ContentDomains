@@ -3515,3 +3515,15 @@ Documents only. No code, setting, price or migration changed. EA-354 to EA-359 w
 - **Decided.** Countries that pass their checks open free on the same day. A country that isn't ready stays by invitation and opens when it passes. The others don't wait for it.
 - **Two gates,** agreed in writing by the other projects' teams on 1 January: the first is for the free app, and includes the privacy and legal check, because personal data is held from the first sign-up. The second is for anything that takes money or moves goods, one country at a time, Ghana first.
 - **Not decided by this:** who owns each country, and any release to matlao.com.
+
+### M-223 addendum · 2 January 2027 · A large city's own areas come before villages of the same name
+
+**Authority:** agent choice under M-223 and M-236. After the first large import on staging, a search for Nairobi, Soweto, Lagos or Kumasi began with villages of that name.
+
+- **The search for a place** now gives, when the words are the name of a large city or region that can't be chosen itself, first five of its areas, then two villages of that name, then ten more areas, then the other villages and areas. The villages stay near the top because Promote shows only eight places and the filters twenty. Only the city's main name counts, not another word for it, so La in Accra is not pushed down by Los Angeles. What lies in the city comes before what only lies in a region of that name, and Matlao's own list comes before imported places.
+- **Unchanged:** a name that is no large city in the chosen country, and everything that isn't the whole name. The city itself is still offered where a broad place may be chosen.
+- **Cost:** one more read of the database, only for the name of a large city.
+
+**Limit.** In a country that is imported with its towns only, such as Togo now on staging, a large city can have no areas to choose. An admin gets them by adding the country under "Countries to import".
+
+**Rollback:** revert the code. No migration.

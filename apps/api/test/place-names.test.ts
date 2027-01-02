@@ -105,6 +105,35 @@ test('a place people know is suggested before an unknown hamlet of the same star
   assert.ok(names.indexOf('Madina') >= 0 && names.indexOf('Madina') < names.indexOf('Madaa'), names.join(', '));
 });
 
+test('the areas of a large city come before villages of the same name, which can still be found', async () => {
+  const add = (name: string, parent: string | null, region: string, country: string, fine: boolean, source = 'geonames', population: number | null = null) => sql.query(
+    "INSERT INTO places(id,name,parent_name,region_name,country_code,kind,is_fine,status,source,population) VALUES(gen_random_uuid(),$1,$2,$3,$4,$5,$6,'approved',$7,$8)",
+    [name, parent, region, country, fine ? 'village' : 'city', fine, source, population]);
+  await add('Bigtown', 'Bigtown Region', 'Bigtown Region', 'GH', false, 'matlao-catalogue', 3_000_000);
+  await add('Bigtown', 'Faraway', 'Volta', 'GH', true); await add('Bigtown', 'Other', 'Western', 'NG', true);
+  await add('Lesser Quarter', 'Bigtown', 'Bigtown Region', 'NG', true); // another country's Bigtown is no large city
+  await add('Bigtown Central', 'Bigtown', 'Bigtown Region', 'GH', true, 'matlao-catalogue');
+  for (let i = 0; i < 24; i++) await add(`Quarter ${String(i).padStart(2, '0')}`, 'Bigtown', 'Bigtown Region', 'GH', true);
+  const found = await content.searchPlaces({ q: 'bigtown' });
+  const names = found.items.map((place: any) => `${place.name}, ${place.countryCode}`);
+  assert.equal(names[0], 'Bigtown Central, GH');
+  assert.ok(names.slice(1, 5).every((name: string) => name.startsWith('Quarter')));
+  // Promote shows eight and the filters twenty: the villages are in all of them.
+  assert.deepEqual(names.slice(5, 7).sort(), ['Bigtown, GH', 'Bigtown, NG']);
+  assert.ok(names.slice(7, 20).every((name: string) => name.startsWith('Quarter')));
+  assert.equal(new Set(found.items.map((place: any) => place.id)).size, found.items.length);
+  assert.equal(names.length, 28); assert.equal(names.at(-1), 'Lesser Quarter, NG');
+  assert.equal(found.broad[0].name, 'Bigtown');
+  // Another word for the city is not its name: a place really called that stays first.
+  await sql.query("UPDATE places SET aliases='{Bt}' WHERE name='Bigtown' AND NOT is_fine"); await add('Bt', 'Accra', 'Greater Accra', 'GH', true, 'matlao-catalogue');
+  assert.equal((await content.searchPlaces({ q: 'bt' })).items[0].name, 'Bt');
+  await sql.query("UPDATE places SET name='Bigtown, D.C.',aliases='{Bigtown}' WHERE name='Bigtown' AND NOT is_fine");
+  assert.equal((await content.searchPlaces({ q: 'bigtown' })).items[0].name, 'Bigtown Central');
+  // Where the name is no large city, the place itself stays first.
+  assert.deepEqual((await content.searchPlaces({ q: 'bigtown', countryCode: 'NG' })).items.map((place: any) => place.name), ['Bigtown', 'Lesser Quarter']);
+  await sql.query("DELETE FROM places WHERE name IN ('Bigtown','Bigtown, D.C.','Bt') OR parent_name='Bigtown'");
+});
+
 test('people lead only when the words are somebody’s name', async () => {
   const first = async (q: string) => { const found = await content.searchPublic({ q }) as any; return [found.peopleFirst, found.people.length > 0]; };
   assert.deepEqual(await first('Nasira'), [true, true]);
