@@ -521,6 +521,11 @@ decision, never content: {review:{posts,reports,places,articles,services,appeals
 moderation:{total}, contact:{safety,total}, bookings:{total}, shop:{orders:{person,momo,refund,quote,send,prepare},requests,total}}. M-185: shop is null
 without shop.orders; staff with only shop.orders get review and moderation as null. M-215: contact counts messages without an answer (safety is part of
 total; admins and moderators; for staff with only `contact.orders`, topic `orders` alone), bookings those with `needsStaff` (bookings.view); finance staff get only bookings, every other part is null. Moderation counts items flagged or with a pending member report.
+M-239: an admin also gets placeUpdates:{total}, the place imports that wait for a decision.
+GET /admin/places (admin, M-092): settings {countries,broadPopulation,weekly,worldwide,automatic}, runs, sample (examples of the one that waits) and applied
+(examples of the last one the check applied by itself, or null). Each run has automatic and reasons: whole (off, first, large or check: why nothing was applied),
+rest (the harmless part was applied as its own run), replaced (a newer check took its place), held (how many changes wait for which reason).
+POST /admin/places/imports works while another import waits; the new one replaces it. 409 when one is running, when deciding one that was replaced, or while a check compares places.
 DELETE /comments/:id lets the author delete their own comment (404 for anyone
 else; 409 once Matlao removed it; repeating is harmless). The comment keeps its
 place with status "deleted" and message null, so replies stay; its open

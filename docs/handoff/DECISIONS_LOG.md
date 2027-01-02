@@ -3391,6 +3391,20 @@ Nothing is built. No code, setting, price or migration changed.
 
 **Rollback:** revert the code. The table and the two columns can stay.
 
+## M-240 · 1 January 2027 · One controlled way of taking software updates, for every project
+
+**Authority:** the owner in the project chat, 1 January 2027, 19:06 UTC: updates are checked and applied automatically and on a schedule, with four levels (fully automatic, automatic after testing, approval required, restricted), as a capability for the whole group. Each project keeps its own policy and its own control over releases. "Do not simply enable automatic updates everywhere."
+
+- **Where things are.** The shared rules and the stop for everybody are in `WB-DevWorld/Monitoring-Stack`, `updates/`. The list of projects stays private. Matlao holds a policy (`.github/update-policy.json`) and a small workflow, pinned to a commit of the shared rules.
+- **Dependabot finds, our keeper decides.** Dependabot is already used by six projects. Renovate can do more, but needs write access to every project and would replace what exists. The old `dependabot-auto-merge.yml` never started since 2 December, knew no levels, hours or pauses, and is removed.
+- **Matlao's policy (the agents' choice, which the owner can change):** levels 1 and 2 merge to `main` by themselves, one in a run, Monday to Thursday from 01:15 to 06:00; level 2 after 4 days; security repairs on any day. Framework packages count one level higher. The sign-in and database libraries (`jose`, `pg`, `drizzle-orm`) always wait for approval.
+- **Unchanged:** M-138 (owner paths wait for the owner, so base images and workflows are level 3) and M-139 (every release of matlao.com is approved by the owner). Updates reach staging with Matlao's next release, because teams take turns on that server.
+- **When it goes wrong:** the tests of `main` run again after each merge; if they fail the keeper stops and opens an issue. It does not revert by itself, because GitHub does not test a pull request made with a workflow's token. Staging goes back to the version before when a release fails; that existed already and does not undo a database change.
+
+**Limits.** The real merge, the tests it starts and the record branch are proven only with a made-up GitHub in tests, and by a read-only run over the two open updates. Servers, Docker, Dokploy and the WordPress shops are not covered yet.
+
+**Rollback:** remove the workflow. Dependabot goes on proposing.
+
 ## M-237 · 1 January 2027 · Shown clips are limited by their short side and by their weight
 
 **Authority:** task T06 of the four-country launch audit, started by the project's coordinator after the owner chose on 1 January to open in four countries on one day. The limits are the audit's; the details are the agent's and can be changed. Replaces the video size named under M-031.
@@ -3473,3 +3487,31 @@ Documents only. No code, setting, price or migration changed. EA-354 to EA-359 w
 **Limits.** A member in a country that lists several zones, such as New Zealand or Germany, and who chose none is still on Accra's clock. The neighbourhoods have no position until a place import has run, so “Use my location” finds the towns first. An import that waits for staff when 0184 runs is dropped; a new one has to be started. Where Kenyan or South African places were imported before, Admin › Places › “Merge every imported copy” joins them.
 
 **Rollback:** the steps are at the top of migration 0184. Retire the places, never delete them.
+
+## M-239 · 1 January 2027 · The list of places updates itself when a change is harmless; only the rest waits for staff
+
+**Authority:** the owner in the project chat, 1 January 2027, 19:06 UTC: the check for updates and the update itself should be automatic and on a schedule when it affects nothing and goes well, with control, records, notices and a way back, and never switched on blindly.
+
+**This changes an earlier rule.** Since M-092 (8 and 13 December 2026) staff had to review every import, and nothing changed until they activated it. From now on they review only what may do harm or looks unusual. Everything else in M-092 stays: our own copy of the sources, our own place IDs, staff corrections win, a post needs a fine place.
+
+- **Each week** the worker downloads the sources, compares them and applies the harmless changes in the same step: new places, more names, small corrections, and places that a source dropped and nobody uses. It is recorded in the audit without a person's name, and Admin › Places shows it with examples and Roll back.
+- **Waiting for staff, by kind of change:** a new name, town or region for a place that a post, draft, product, service, promotion or sponsorship uses, or for the town it is shown with, a move of more than 2 km, or its removal; any place that moves more than 10 km, can't be chosen any more, or is suddenly a large town, with the neighbours that would be shown as part of it; a place of our own that would get a position more than 15 km from its city, or whose city has none, and then everything that record says; text that doesn't look like a name; what staff rolled back before; the first places of a country; and far more changes in one country than in a normal week.
+- **Everything waits** when no earlier import is active, when the changes, new countries aside, are more than 5% of the list (at least 1,000), because then a source is probably broken, or when a last look finds that something in use would lose its place. Then nothing is applied. On a site where no import was ever activated, such as a new one, a person still starts it.
+- **What waits never blocks the next check.** The next one looks at it again and replaces it. When staff discard single changes they are not asked about the same ones again. Discarding a whole import only means not now.
+- **Notices.** The Overview and the menu count what waits, and the people who get alerts are told once after each check that leaves something. A failed check is told too and tried again a day later.
+- **Roll back** no longer takes away a place that somebody uses by now, and what was rolled back comes back only through staff. Places it added that nobody uses are taken out again, also while drafts without a place exist ([L-72](../retrospective/LESSONS_LEARNED.md#l-72)).
+- **Migration 0186** adds two columns to the imports, one to their changes and a small table of declined changes.
+
+**The agents' choices,** which the owner can change: it is switched on by default, with a switch in Admin › Places; the limits above, set without having seen many real weeks (`places-safety.ts`). A limit that is too low only gives staff more to look at.
+
+**Limits.** Staff decide everything that waits together, not one change at a time. When they discard a doubtful match, that record does not become a place of its own. A promotion bought in the very second of an update can end up on a place that was just dropped; posts and services can't. Only the last import that changed something can be rolled back. The real downloads can't be reached from the agents' machine; the first real check is on staging.
+
+**Rollback:** switch "Apply harmless updates by themselves" off, or put the code back; the columns and the table can stay.
+
+### M-234 second addendum · 1 January 2027 · A late country follows
+
+**Authority:** the owner chose "Yes, the late one follows" on a decision card, 1 January 2027, 19:45 UTC. It changes the first addendum.
+
+- **Decided.** Countries that pass their checks open free on the same day. A country that isn't ready stays by invitation and opens when it passes. The others don't wait for it.
+- **Two gates,** agreed in writing by the other projects' teams on 1 January: the first is for the free app, and includes the privacy and legal check, because personal data is held from the first sign-up. The second is for anything that takes money or moves goods, one country at a time, Ghana first.
+- **Not decided by this:** who owns each country, and any release to matlao.com.

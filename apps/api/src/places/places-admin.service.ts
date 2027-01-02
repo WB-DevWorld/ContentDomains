@@ -4,6 +4,7 @@ import { DatabaseService } from '../database.js';
 import type { SqlClient } from '../database.js';
 import type { ActingAccount } from '../content/content.service.js';
 import { mergePlaceInto } from './place-merge.js';
+import { rememberDeclined } from './places-safety.js';
 import { activateRun, loadPlacesSettings, parsePlacesSettings, PLACE_SOURCES, rollbackRun } from './places-import.js';
 
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,26 +18,25 @@ export class PlacesAdminService {
     return this.db.transaction(async (client) => {
       await requireAdmin(client, account);
       const settings = await loadPlacesSettings(client);
-      const runs = await client.query<{ id: string; status: string; countries: string[]; sources: unknown; counts: unknown; error: string | null; created_at: Date; finished_at: Date | null; decided_at: Date | null }>(
-        'SELECT id,status,countries,sources,counts,error,created_at,finished_at,decided_at FROM place_import_runs ORDER BY created_at DESC LIMIT 12');
+      const runs = await client.query<{ id: string; status: string; countries: string[]; sources: unknown; counts: unknown; error: string | null; automatic: boolean; reasons: Record<string, unknown>; created_at: Date; finished_at: Date | null; decided_at: Date | null }>(
+        'SELECT id,status,countries,sources,counts,error,automatic,reasons,created_at,finished_at,decided_at FROM place_import_runs ORDER BY created_at DESC LIMIT 12');
       const ready = runs.rows.find((run) => run.status === 'ready');
-      const sample = ready ? await client.query<{ action: string; data: Record<string, unknown>; before: Record<string, unknown> | null }>(
-        `SELECT action,data,before FROM (SELECT action,data,before,row_number() OVER (PARTITION BY action ORDER BY position) AS n
-         FROM place_import_changes WHERE run_id=$1) x WHERE n<=15 ORDER BY action`, [ready.id]) : { rows: [] };
+      const applied = runs.rows.find((run) => run.automatic && run.status === 'active' && changesOf(run.counts) > 0);
       const totals = await client.query<{ country_code: string; total: string; located: string }>(
         `SELECT country_code,count(*)::text AS total,count(latitude)::text AS located FROM places
          WHERE status='approved' AND is_fine GROUP BY country_code ORDER BY count(*) DESC LIMIT 30`);
-      const lastActive = runs.rows.find((run) => run.status === 'active');
+      const last = await lastActive(client);
       return {
         settings,
         catalogue: totals.rows.map((row) => ({ countryCode: row.country_code.trim(), places: Number(row.total), withCoordinates: Number(row.located) })),
         runs: runs.rows.map((run) => ({
-          id: run.id, status: run.status, countries: run.countries, sources: run.sources, counts: run.counts, error: run.error,
+          id: run.id, status: run.status, countries: run.countries, sources: run.sources, counts: run.counts, error: run.error, automatic: run.automatic, reasons: run.reasons,
           createdAt: new Date(run.created_at).toISOString(), finishedAt: run.finished_at ? new Date(run.finished_at).toISOString() : null,
           decidedAt: run.decided_at ? new Date(run.decided_at).toISOString() : null,
-          canRollBack: run.id === lastActive?.id,
+          canRollBack: run.id === last,
         })),
-        sample: sample.rows.map((row) => ({ action: row.action, name: String(row.data.name ?? row.before?.name ?? ''), parentName: (row.data.parentName ?? row.before?.parentName ?? null) as string | null, country: (row.data.country ?? null) as string | null, fields: Object.keys(row.data).filter((key) => key !== 'mappings') })),
+        sample: ready ? await examples(client, ready.id) : [],
+        applied: applied ? { runId: applied.id, sample: await examples(client, applied.id) } : null,
       };
     });
   }
@@ -57,8 +57,9 @@ export class PlacesAdminService {
   async requestImport(account: ActingAccount) {
     return this.db.transaction(async (client) => {
       await requireAdmin(client, account);
-      const busy = await client.query("SELECT 1 FROM place_import_runs WHERE status IN ('running','ready') LIMIT 1");
-      if (busy.rows.length) throw new ConflictException('An import is already running or waiting for a decision.');
+      await closeStoppedRuns(client);
+      const busy = await client.query("SELECT 1 FROM place_import_runs WHERE status='running' LIMIT 1");
+      if (busy.rows.length) throw new ConflictException('An import is already running.');
       const id = await queueRun(client, account.identityId);
       await audit(client, account, 'places.import_requested', id, {});
       return { run: { id, status: 'running' } };
@@ -70,19 +71,24 @@ export class PlacesAdminService {
     if (!RUN_ID.test(id)) throw new BadRequestException('Import not found.');
     return this.db.transaction(async (client) => {
       await requireAdmin(client, account);
-      const found = await client.query<{ status: string }>('SELECT status FROM place_import_runs WHERE id=$1 FOR UPDATE', [id]);
+      const found = await client.query<{ status: string; reasons: Record<string, unknown> }>('SELECT status,reasons FROM place_import_runs WHERE id=$1 FOR UPDATE NOWAIT', [id]).catch((error: unknown) => {
+        if ((error as { code?: string }).code === '55P03') throw new ConflictException('A check is comparing places right now. Try again in a minute.');
+        throw error;
+      });
       const run = found.rows[0];
       if (!run) throw new NotFoundException('Import not found.');
       if (decision === 'activate' || decision === 'discard') {
+        if (run.reasons.replaced) throw new ConflictException('A newer check replaced this import. Reload the page to see it.');
         if (run.status !== 'ready') throw new ConflictException('Only an import waiting for a decision can be activated or discarded.');
         if (decision === 'activate') await activateRun(client, id, account.identityId);
         else {
+          // No to single changes is remembered; no to a whole import only means not now.
+          if (!run.reasons.whole) await rememberDeclined(client, id, account.identityId);
           await client.query("UPDATE place_import_runs SET status='discarded',decided_by=$2,decided_at=now() WHERE id=$1", [id, account.identityId]);
           await client.query('DELETE FROM place_import_changes WHERE run_id=$1', [id]);
         }
       } else {
-        const last = await client.query<{ id: string }>("SELECT id FROM place_import_runs WHERE status='active' ORDER BY decided_at DESC NULLS LAST LIMIT 1");
-        if (run.status !== 'active' || last.rows[0]?.id !== id) throw new ConflictException('Only the most recently activated import can be rolled back.');
+        if (run.status !== 'active' || await lastActive(client) !== id) throw new ConflictException('Only the most recently activated import can be rolled back.');
         await rollbackRun(client, id, account.identityId);
       }
       await audit(client, account, `places.import_${decision}`, id, {});
@@ -209,13 +215,47 @@ export async function queueRun(client: SqlClient, requestedBy: string | null) {
   return id;
 }
 
-/** Weekly: a new run when the last one is a week old and nothing is waiting (M-092). */
+const changesOf = (counts: unknown) => { const c = (counts ?? {}) as Record<string, number>; return Number(c.add ?? 0) + Number(c.update ?? 0) + Number(c.retire ?? 0); };
+/** The import that can be undone: the latest applied one that changed something. */
+async function lastActive(client: SqlClient) {
+  return (await client.query<{ id: string }>(`SELECT id FROM place_import_runs WHERE status='active'
+    AND EXISTS (SELECT 1 FROM place_import_changes c WHERE c.run_id=place_import_runs.id) ORDER BY decided_at DESC NULLS LAST LIMIT 1`)).rows[0]?.id ?? null;
+}
+
+/** Up to 15 changes of each kind, those of places in use first, with why they wait and how many posts, offers and promotions use them. */
+async function examples(client: SqlClient, runId: string) {
+  const rows = await client.query<{ action: string; held: string | null; data: Record<string, unknown>; name: string | null; parent_name: string | null; country_code: string | null; uses: number }>(
+    `WITH picked AS (SELECT action,held,data,place_id,position FROM (
+       SELECT c.*,row_number() OVER (PARTITION BY c.action ORDER BY array_position(ARRAY['used','size','moved','name','position','undone'],c.held) NULLS LAST,c.position) AS n
+       FROM place_import_changes c WHERE c.run_id=$1) x WHERE n<=15)
+     SELECT c.action,c.held,c.data,p.name,p.parent_name,p.country_code,
+       (SELECT count(*) FROM posts WHERE place_id=c.place_id)::int + (SELECT count(*) FROM post_drafts WHERE place_id=c.place_id)::int
+         + (SELECT count(*) FROM content_offerings o WHERE o.place_id=c.place_id OR EXISTS (SELECT 1 FROM offering_areas a WHERE a.offering_id=o.id AND a.place_id=c.place_id))::int
+         + (SELECT count(*) FROM promotion_campaigns WHERE place_id=c.place_id)::int + (SELECT count(*) FROM ad_sponsorships WHERE place_id=c.place_id)::int AS uses
+     FROM picked c LEFT JOIN places p ON p.id=c.place_id ORDER BY c.action,c.position`, [runId]);
+  return rows.rows.map((row) => ({
+    action: row.action, held: row.held, uses: Number(row.uses), name: String(row.name ?? row.data.name ?? ''), newName: row.action === 'update' && row.data.name !== row.name ? row.data.name ?? null : null,
+    parentName: (row.parent_name ?? row.data.parentName ?? null) as string | null, country: ((row.country_code ?? row.data.country ?? null) as string | null)?.trim() ?? null,
+    fields: Object.keys(row.data).filter((key) => key !== 'mappings'),
+  }));
+}
+
+/** A run whose job is gone (the worker stopped three times) would otherwise block every later one. */
+async function closeStoppedRuns(client: SqlClient) {
+  await client.query(`UPDATE place_import_runs r SET status='failed',error='The import stopped before it was finished.',finished_at=now()
+    WHERE r.status='running' AND r.created_at<now()-interval '1 hour'
+      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.kind='places-import' AND j.payload->>'runId'=r.id::text AND j.status IN ('pending','running','blocked'))`);
+}
+
+/** Weekly: a new run when the last one is a week old, also while changes wait for staff: it looks at them again (M-092, M-239). */
 export async function queueWeeklyPlacesImport(client: SqlClient) {
   const settings = await loadPlacesSettings(client);
   if (!settings.weekly || !settings.countries.length) return null;
+  await closeStoppedRuns(client);
+  // One that a release dropped doesn't count: the check starts again by itself.
   const recent = await client.query(
-    `SELECT 1 FROM place_import_runs WHERE status IN ('running','ready')
-       OR (status<>'failed' AND created_at>now()-interval '7 days')
+    `SELECT 1 FROM place_import_runs WHERE status='running'
+       OR (status<>'failed' AND NOT (status='discarded' AND decided_by IS NULL) AND created_at>now()-interval '7 days')
        OR (status='failed' AND created_at>now()-interval '1 day') LIMIT 1`);
   if (recent.rows.length) return null;
   return queueRun(client, null);

@@ -772,13 +772,17 @@ export async function resumeBlockedJobs(db:WorkerDatabase){
  return resumed.rowCount??0;
 }
 
-/** Stages one place import (M-092). A failed download fails the run; the weekly check tries again a day later. */
+/** Checks the place sources once: harmless changes are applied, the rest waits for staff (M-092, M-239). A failed download fails the run; the weekly check tries again a day later. */
 async function importPlaces(db:DatabaseService,job:Job){
  const runId=String((job.payload as {runId?:unknown}|null)?.runId??'');
  const run=await db.query<{status:string}>('SELECT status FROM place_import_runs WHERE id=$1',[runId]);
  if(run.rows[0]?.status!=='running')return;
  try{await stagePlacesImport(db,((url:string)=>fetch(url,{headers:{'user-agent':'Matlao place import (weekly)'}})) as Fetcher,runId);}
  catch(error){throw new PermanentProcessingFailure(`Place import failed: ${error instanceof Error?error.message:'unknown error'}`.slice(0,300));}
+ const waits=(await db.query<{counts:Record<string,number>;whole:string|null}>("SELECT counts,reasons->>'whole' AS whole FROM place_import_runs WHERE status='ready' ORDER BY created_at DESC LIMIT 1")).rows[0];
+ if(!waits||waits.whole==='off')return;
+ const n=(key:string)=>Number(waits.counts[key]??0);
+ void defaultAlerts().send('places:waiting',`Matlao places: ${n('add')} new, ${n('update')} changed and ${n('retire')} removed places wait for a decision in Admin › Places.${waits.whole==='check'?' They could not be applied safely by themselves.':''}`);
 }
 
 /** Job kinds that wait on an AI service, often for minutes (M-116). */

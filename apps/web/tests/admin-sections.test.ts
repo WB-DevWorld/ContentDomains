@@ -78,7 +78,7 @@ test("combined pages keep every old URL as a tab, and the switch lives with the 
 
 test("M-215: messages and bookings that wait are counted, safety above everything", () => {
   const counted = ADMIN_GROUPS.flatMap(group => group.pages).filter(page => page.count).map(page => page.href);
-  assert.deepEqual(counted, ["/review-queue/", "/moderation/", "/admin/contact/", "/admin/shop/", "/admin/bookings/"]);
+  assert.deepEqual(counted, ["/review-queue/", "/moderation/", "/admin/contact/", "/admin/shop/", "/admin/bookings/", "/admin/places/"]);
   // The summary is asked for exactly by staff the API answers.
   assert.equal(hasQueue(null), false);
   assert.equal(hasQueue(session({})), false);

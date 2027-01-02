@@ -68,7 +68,7 @@ before(async () => {
     await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [who.identityId, 'https://identity.example.test', who.identityId, who.accountId, who.displayName]);
   }
   await sql.query("INSERT INTO staff_roles(identity_id,role) VALUES($1,'admin')", [admin.identityId]);
-  await places.saveSettings(admin, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true });
+  await places.saveSettings(admin, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true, automatic: false });
 });
 after(async () => { await pg.close(); });
 
@@ -78,7 +78,7 @@ test('CSV fields keep quoted commas and doubled quotes', () => {
 
 test('candidates keep populated places only, mark big cities broad and merge CSC twins', async () => {
   setFiles(baseRows);
-  const list = await buildCandidates(fetcher as any, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true });
+  const list = await buildCandidates(fetcher as any, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true, automatic: false });
   const names = list.map((c: any) => c.name);
   assert.ok(names.includes('Osu') && names.includes('Kokrobite, Beach') && names.includes('Nyamekrom Test Village'));
   assert.ok(!names.includes('Old Fort Ruins') && !names.includes('Greater Accra') && !names.includes('Ashanti') && !names.includes('Lagos'));
@@ -240,7 +240,7 @@ test('M-129: worldwide adds towns of 1,000+ in every other country, once, withou
     world(8800002, 'London', 'GB', 51.5085, -0.1257, 'PPLC', 8_961_989),
     world(8800003, 'Accra Copy In World File', 'GH', 5.55, -0.2, 'PPL', 5_000),
   ].join('\n') + '\n') });
-  await places.saveSettings(admin, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true, worldwide: true });
+  await places.saveSettings(admin, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true, worldwide: true, automatic: false });
   const stage = async () => {
     const runId = randomUUID();
     await sql.query("INSERT INTO place_import_runs(id,status,countries) VALUES($1,'running','{}')", [runId]);
@@ -261,7 +261,7 @@ test('M-129: worldwide adds towns of 1,000+ in every other country, once, withou
   const adds = (await sql.query("SELECT count(*)::int AS n FROM place_import_changes c WHERE c.run_id=$1 AND c.action='add' AND c.data->>'country'='GB'", [second])).rows[0].n;
   assert.equal(adds, 0);
   await sql.query("UPDATE place_import_runs SET status='discarded' WHERE id=$1", [second]);
-  await places.saveSettings(admin, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true });
+  await places.saveSettings(admin, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true, automatic: false });
 });
 
 test('M-171: the CETECH open places list joins places we have and adds the rest; a missing file changes nothing', async () => {
@@ -308,7 +308,7 @@ test('M-171: a record that moves to a country in another portion keeps its place
   const world = (id: number, name: string, country: string, lat: number, lng: number) =>
     [id, name, name, '', lat, lng, 'P', 'PPL', country, '', '07', '', '', '', 2000, '', '', '', '2026-12-01'].join('\t');
   await sql.query("UPDATE place_import_runs SET status='discarded' WHERE status IN ('ready','running')");
-  await places.saveSettings(admin, { countries: ['GH', 'TG'], broadPopulation: 1_000_000, weekly: true });
+  await places.saveSettings(admin, { countries: ['GH', 'TG'], broadPopulation: 1_000_000, weekly: true, automatic: false });
   const many = Array.from({ length: 25_100 }, (_, i) => geo(9500000 + i, `Portion Hamlet ${i}`, '', 5 + (i % 500) / 100, -3 + Math.floor(i / 500) / 20, 'PPL', 100));
   const run = async (gh: string[], tg: string[]) => {
     setFiles([...baseRows, ...gh, ...many]);
@@ -326,5 +326,5 @@ test('M-171: a record that moves to a country in another portion keeps its place
   const counts = await run([], [world(778, 'Other Side', 'TG', 6.2, 1.25), world(777, 'Borderville', 'TG', 6.1, 1.19)]);
   assert.deepEqual([counts.add, counts.retire], [0, 0]);
   assert.deepEqual((await sql.query("SELECT p.id,p.status FROM place_sources s JOIN places p ON p.id=s.place_id WHERE s.source='geonames' AND s.source_id='777'")).rows, [{ id: before, status: 'approved' }]);
-  await places.saveSettings(admin, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true });
+  await places.saveSettings(admin, { countries: ['GH'], broadPopulation: 1_000_000, weekly: true, automatic: false });
 });

@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
+import type { Page } from 'playwright/test';
 import { db, expect, test, unique } from './fixtures.ts';
 import { recording } from './recording.ts';
+
+// Pressed before the page's scripts run, the line is a plain link to the post at its services. Here the sheet is meant.
+const sheetsReady = (page: Page) => page.waitForFunction(() => Object.keys(document.querySelector('a.ct-offer-line') ?? {}).some(key => key.startsWith('__reactProps')));
 
 // Recommend: a member shares somebody else's service in a post of their own. The post stays a post, the service
 // keeps its provider's name, and the provider hears of it and may take it off (M-220).
@@ -10,6 +14,7 @@ test('a member recommends somebody else’s service, people open the post, the s
 
   // From the service itself into a post.
   const sharing = await open(fan, '/');
+  await sheetsReady(sharing);
   await sharing.getByRole('link', { name: maker.service }).click();
   await sharing.getByRole('dialog', { name: maker.service }).getByRole('link', { name: 'Recommend this in a post' }).click();
   await sharing.waitForURL(/\/studio\//);
@@ -47,6 +52,7 @@ test('a member recommends somebody else’s service, people open the post, the s
   await expect(line).toContainText('By ' + maker.name);
   await expect(line).toContainText('Recommended by Ama');
   // The service opens over the feed, names its provider and leads to them, and leads into the post.
+  await sheetsReady(page);
   await line.click();
   const sheet = page.getByRole('dialog', { name: maker.service });
   await expect(sheet.getByText('Recommended by ' + fan)).toBeVisible();
