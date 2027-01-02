@@ -12,6 +12,7 @@ import { closedDays, closedDaysOrUnknown, closedNotice, soonClosed, withoutClose
 import { arrivalWords, deliveryDay, deliveryTerms, storedTerms } from '../dist/shop/delivery-day.js';
 import { dueDay, promisedDay } from '../dist/shop/promised-day.js';
 import { parseMomoProof } from '../dist/shop/momo.js';
+import { ShopPlaces } from '../dist/shop/places.js';
 
 // M-151: Medusa's delivery choices in Matlao's bag, and "Pay with MoMo on your phone". The rule
 // that matters most: a MoMo order Medusa calls "authorized" is never treated as paid.
@@ -770,4 +771,22 @@ test('M-224: once proof was sent a MoMo order is not cancelled, whichever page s
   await assert.rejects(shop.act(who, id, { action: 'cancel' }), (e: any) => e.getStatus() === 409 && /for our check/.test(e.message));
   await shop.momo(who, id); await assert.rejects(shop.act(who, id, { action: 'cancel' }), /proof/);
   assert.equal((await row(id)).stage, 'awaiting-payment'); assert.equal((await shop.bag(who)).lines.length, 0);
+});
+
+test('an order that names a saved address goes there or nowhere, and keeps its own copy (M-243)', async () => {
+  const a = await buyer(); const keep = new ShopPlaces(database as any);
+  const home = { kind: 'address', name: 'Home', area: same.area, address: same.address, phone: same.phone };
+  const { id } = await keep.add(a as any, home);
+  assert.deepEqual((await shop.bag(a)).places.map((p: any) => p.name), ['Home']);
+  const order = (more: any) => shop.checkout(a, { ...same, deliveryPrice: 80, payment: 'paystack', savedPlace: id, ...more });
+  const none = async () => assert.equal((await sql.query('SELECT 1 FROM shop_orders WHERE account_id=$1', [a.accountId])).rows.length, 0);
+  // The page still shows the words from before a change on another device.
+  await keep.change(a as any, id, { ...home, address: '99 Other Road' });
+  await assert.rejects(order({}), /saved address “Home” was changed/); await none();
+  await assert.rejects(order({ savedPlace: randomUUID() }), /was removed/); await none();
+  await assert.rejects(order({ savedPlace: 'home' })); await none();
+  assert.equal((await shop.bag(a)).lines.length, 1, 'the bag is untouched');
+  const made = await order({ address: '99 Other Road' });
+  await keep.change(a as any, id, { ...home, address: '1 New Street' }); await keep.remove(a as any, id);
+  assert.equal((await row(made.id)).delivery_address, '99 Other Road');
 });

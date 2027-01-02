@@ -4,6 +4,7 @@ import { loadWalletSettings, walletBalance, walletCredit, walletDebit } from '..
 import { promisedDay } from '../shop/promised-day.js';
 import { DELETED_NAME, eraseAccountText } from './erase-text.js';
 import { tellRecommended } from './attachments.js';
+import { lockTeam } from '../auth/team-seats.js';
 
 /** The wallet balance, or null before migration 0059 (M-100). */
 async function walletHeld(client: Pick<SqlClient, 'query'>, accountId: string): Promise<{ balanceMinor: number; currency: string } | null> {
@@ -136,6 +137,8 @@ export class AccountDataService {
     // M-145: products this account saved in the shop, and the notices it asked for.
     const savedProducts = await q(`SELECT product_id AS "productId",notify_stock AS "notifyStock",notify_price AS "notifyPrice",created_at AS "savedAt" FROM shop_saves
       WHERE account_id=$1 ORDER BY created_at`);
+    // M-243: the delivery addresses this account keeps.
+    const savedAddresses = looksOnly ? [] : await q(`SELECT kind,name,area,address,phone,usual,created_at AS "savedAt" FROM shop_places WHERE account_id=$1 ORDER BY created_at`);
     // M-182: what this account asked the shop for, and the answers.
     const productRequests = await q(`SELECT title,details,quantity,for_business AS "forBusiness",area,needed_by AS "neededBy",status,answer,created_at AS "askedAt" FROM shop_requests
       WHERE account_id=$1 ORDER BY created_at`);
@@ -224,7 +227,7 @@ export class AccountDataService {
       followerCount: Number(followers?.count ?? 0),
       blocked, offerings, enquiryMessages: messages, reports, reportAppeals, contentDecisions, notifications,
       shopOrders, promotionCampaigns: campaigns, walletEntries: wallet,
-      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, productRequests, reviews, signIns, deletionCheck: deletionCheck ?? null,
+      signupSource: signupSource ?? null, peopleInvited: Number(invited?.count ?? 0), measuredActivity: activity, quickAnswers, contactMessages, savedProducts, savedAddresses, productRequests, reviews, signIns, deletionCheck: deletionCheck ?? null,
       bookings: { asClient: bookingsAsClient, asSeller: bookingsAsSeller, timeChanges: bookingMoves, payout: bookingPayout ?? null, team: bookingTeam ?? null, clientsAtOnce: bookingCapacity, hours: bookingHours ?? null, daysOff: bookingDaysOff, owedToMatlao: bookingBalance, owedPayments: bookingBalancePayments },
       draft: draft ?? null, membership: { subscription: subscription ?? null, invoices: planInvoices, extraSeats, pilotOffer: pilotOffer ?? null }, walletTopUps, promotionPayments, storeCharges,
       bag, conversations, servicesOnPosts, sharedWith, placesSuggested, notificationSettings: notificationSettings?.value ?? null, devicesNotified, featured, inviteLinkKey: inviteLink?.key ?? null, contacts,
@@ -272,6 +275,7 @@ export class AccountDataService {
       if (!found?.deactivated_at) throw new ConflictException('This account is not deactivated.');
       if (found.deactivated_by === 'moderation') throw new ForbiddenException('Matlao deactivated this account for breaking the community rules. Contact support to ask for a review.');
       if (!await this.isOwner(client, account)) throw new ForbiddenException('Only the account owner can reactivate it.');
+      if (await this.isClosing(client, account.accountId)) throw new ConflictException('This page is being closed. Press Keep the page to show it again.');
       const shown = await restoreAccount(client, account.accountId);
       await this.audit(client, account, 'account.reactivated', { postsShown: shown });
     });
@@ -282,20 +286,29 @@ export class AccountDataService {
     return (await client.query("SELECT 1 FROM account_memberships WHERE identity_id=$1 AND account_id=$2 AND role='owner'", [account.identityId, account.accountId])).rows.length > 0;
   }
 
-  /** Starts the 30 days. Personal accounts only; the member typed DELETE and recently entered their password. */
+  /** An organisation's page that an owner is closing (M-244). */
+  private async isClosing(client: Pick<SqlClient, 'query'>, accountId: string) {
+    return (await client.query("SELECT 1 FROM account_deletions d JOIN accounts a ON a.id=d.account_id WHERE d.account_id=$1 AND a.kind='organization' AND d.cancelled_at IS NULL AND d.completed_at IS NULL", [accountId])).rows.length > 0;
+  }
+
+  /**
+   * Starts the 30 days; the member said DELETE and just confirmed it is them. A person's account stays as it is
+   * until then. An organisation's page is hidden at once, so that nobody books or follows what is going away (M-244).
+   */
   async requestDeletion(account: ActingAccount, value: unknown) {
     const body = objectInput(value);
     if (body.confirm !== 'DELETE') throw new ForbiddenException('Type DELETE to confirm.');
     return this.db.transaction(async (client) => {
-      const found = (await client.query<{ kind: string; managed: boolean }>('SELECT kind,managed FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId])).rows[0];
+      const found = (await client.query<{ kind: string; managed: boolean; display_name: string; deactivated_at: Date | null }>('SELECT kind,managed,display_name,deactivated_at FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId])).rows[0];
       if (!found) throw new ForbiddenException('Account not found.');
       if (found.managed) throw new ForbiddenException('Curated accounts are closed by Matlao staff.');
-      if (found.kind.toLowerCase() !== 'personal') throw new ForbiddenException('Organisation accounts are closed by their owner with Matlao staff. Switch to your personal account to delete it.');
+      const page = found.kind === 'organization';
+      if (page && !await this.isOwner(client, account)) throw new ForbiddenException('Only an owner of the organisation can close its page.');
       // M-100: an account holding wallet money cannot be deleted; it can be deactivated.
       const held = await walletHeld(client, account.accountId);
       // M-177: or, where Matlao allows it, the member gives up what is left on the day the account goes.
       const givesUp = body.giveUpCredit === true && (await loadWalletSettings(client)).settings.giveUpToDelete;
-      if (held && held.balanceMinor > 0 && !givesUp) throw new ConflictException(`Your wallet holds ${held.currency} ${(held.balanceMinor / 100).toFixed(2)}, so this account can’t be deleted yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it. Spend it to GHS 0.00 and you can delete: pay for a plan, or promote your own or other members’ posts (several posts and places at once from Promotions). If nothing is sold where you are, contact support. Or deactivate the account instead: it is hidden from everyone, and you can still sign in, contact support and spend the balance.`);
+      if (held && held.balanceMinor > 0 && !givesUp) throw new ConflictException(`Your wallet holds ${held.currency} ${(held.balanceMinor / 100).toFixed(2)}, so ${page ? 'this page can’t be closed' : 'this account can’t be deleted'} yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it. Spend it to GHS 0.00 and you can delete: pay for a plan, or promote your own or other members’ posts (several posts and places at once from Promotions). If nothing is sold where you are, contact support. Or deactivate the account instead: it is hidden from everyone, and you can still sign in, contact support and spend the balance.`);
       const existing = (await client.query<{ requested_at: Date; due_at: Date; gives_up_credit: boolean }>(
         'SELECT requested_at,due_at,gives_up_credit FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [account.accountId])).rows[0];
       if (existing) return { deletion: { requestedAt: iso(existing.requested_at)!, dueAt: iso(existing.due_at)!, givesUpCredit: existing.gives_up_credit } };
@@ -303,6 +316,16 @@ export class AccountDataService {
         `INSERT INTO account_deletions(id,account_id,requested_by,requested_at,due_at,gives_up_credit) VALUES($1,$2,$3,now(),now()+make_interval(days => $4),$5)
          RETURNING requested_at,due_at`, [randomUUID(), account.accountId, account.identityId, DELETION_GRACE_DAYS, givesUp])).rows[0]!;
       await this.audit(client, account, 'account.deletion_requested', { dueAt: iso(saved.due_at), ...(givesUp ? { givesUpCredit: true, balanceMinor: held?.balanceMinor ?? 0 } : {}) });
+      if (page) {
+        // In the same transaction, so both carry the same time: that is how keeping the page knows that closing hid it.
+        if (!found.deactivated_at) {
+          await client.query("UPDATE accounts SET deactivated_at=now(),deactivated_by='owner',deactivation_reason=NULL,deactivated_profile_status=profile_status,profile_status='hidden' WHERE id=$1", [account.accountId]);
+          await hidePublic(client, account.accountId);
+        }
+        await tellTeam(client, account.accountId, account.identityId, 'closing', `${found.display_name}’s page will be closed`,
+          `An owner is closing it. Nobody else can see it now, and it is removed on ${new Date(saved.due_at).toUTCString().slice(0, 16)}. Until then an owner can keep it, under Account.`);
+        return { deletion: { requestedAt: iso(saved.requested_at)!, dueAt: iso(saved.due_at)!, givesUpCredit: givesUp } };
+      }
       await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body,post_id) VALUES($1,$2,$3,'account',$4,$5,NULL) ON CONFLICT(event_key) DO NOTHING`,
         [randomUUID(), account.accountId, `account-deletion:${account.accountId}:${new Date(saved.requested_at).getTime()}`, 'Your account will be deleted',
           `Your Matlao posts, media and profile will be removed on ${new Date(saved.due_at).toUTCString().slice(0, 16)}. You can cancel from Account and settings until then. Your AccessLobby account and other apps are not affected.`]);
@@ -312,8 +335,19 @@ export class AccountDataService {
 
   async cancelDeletion(account: ActingAccount) {
     return this.db.transaction(async (client) => {
-      const cancelled = await client.query('UPDATE account_deletions SET cancelled_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL RETURNING id', [account.accountId]);
+      // The request first and the account after it, as in purgeDueAccounts: whoever comes second then sees what the first one did.
+      await client.query('SELECT 1 FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL FOR UPDATE', [account.accountId]);
+      const found = (await client.query<{ kind: string; display_name: string }>('SELECT kind,display_name FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId])).rows[0];
+      const page = found?.kind === 'organization';
+      if (page && !await this.isOwner(client, account)) throw new ForbiddenException('Only an owner of the organisation can keep its page.');
+      const cancelled = await client.query<{ hid: boolean }>(`UPDATE account_deletions d SET cancelled_at=now() FROM accounts a WHERE d.account_id=$1 AND a.id=d.account_id AND d.cancelled_at IS NULL AND d.completed_at IS NULL
+        RETURNING coalesce(a.deactivated_by='owner' AND a.deactivated_at=d.requested_at,false) AS hid`, [account.accountId]);
       if (!cancelled.rows.length) throw new ConflictException('There is no deletion to cancel.');
+      if (page) {
+        // A page its owner had hidden before stays hidden.
+        if (cancelled.rows[0]!.hid) await restoreAccount(client, account.accountId);
+        await tellTeam(client, account.accountId, account.identityId, 'kept', `${found.display_name}’s page stays`, 'An owner decided to keep it.');
+      }
       await this.audit(client, account, 'account.deletion_cancelled', {});
       return { deletion: null };
     });
@@ -323,6 +357,13 @@ export class AccountDataService {
     await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
       [randomUUID(), account.identityId, account.accountId, action, account.accountId, JSON.stringify(metadata)]);
   }
+}
+
+/** Tells everybody in an organisation's team, on their own profile, what happened to its page (M-244). */
+async function tellTeam(client: Pick<SqlClient, 'query'>, pageId: string, except: string | null, what: 'closing' | 'kept' | 'closed' | 'not-closed', title: string, body: string) {
+  await client.query(`INSERT INTO notifications(id,account_id,event_key,kind,title,body)
+    SELECT gen_random_uuid(),i.account_id,'organization-'||$3::text||':'||$1::uuid::text||':'||i.id::text||':'||extract(epoch FROM now())::text,'account',$4,$5
+    FROM account_memberships m JOIN identities i ON i.id=m.identity_id WHERE m.account_id=$1::uuid AND i.id IS DISTINCT FROM $2::uuid ON CONFLICT (event_key) DO NOTHING`, [pageId, except, what, title, body]);
 }
 
 export type StoredKey = { Key: string; VersionId?: string };
@@ -349,6 +390,9 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
     const keys = await db.transaction(async (client) => {
       const still = await client.query<{ id: string; gives_up_credit: boolean }>('SELECT id,gives_up_credit FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL AND (due_at<=now() OR $2) FOR UPDATE', [id, Boolean(again)]);
       if (!still.rows.length) return null;
+      // M-244: nobody joins the team, or gives the organisation another page, while its page goes.
+      const team = (await client.query<{ id: string | null }>('SELECT accesslobby_organization_id AS id FROM accounts WHERE id=$1', [id])).rows[0]?.id;
+      if (team) await lockTeam(client, team);
       // The seller's payout row before anything else: the order in which a payment is recorded and a
       // booking is confirmed. The other way round, PostgreSQL would have to stop one of the two.
       await client.query('SELECT 1 FROM booking_payouts WHERE account_id=$1 FOR UPDATE', [id]);
@@ -367,6 +411,8 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
         await client.query("INSERT INTO notifications(id,account_id,event_key,kind,title,body) VALUES($1,$2,$3,'account',$4,$5) ON CONFLICT (event_key) DO NOTHING",
           [randomUUID(), id, `account-deactivated-wallet:${id}:${Date.now()}`, 'Your account was deactivated, not deleted',
             `Your wallet holds ${held.currency} ${(held.balanceMinor / 100).toFixed(2)}, so your account can’t be deleted. It is now hidden from everyone. You can still sign in, contact support and use the balance to promote other members’ posts.`]);
+        const page = (await client.query<{ display_name: string }>("SELECT display_name FROM accounts WHERE id=$1 AND kind='organization'", [id])).rows[0];
+        if (page) await tellTeam(client, id, null, 'not-closed', `${page.display_name}’s page was not closed`, `Its wallet holds ${held.currency} ${(held.balanceMinor / 100).toFixed(2)}. The page stays hidden. An owner can show it again, or spend the money and close it, under Account.`);
         return null;
       }
       await client.query(`UPDATE posts SET status='deleted',deleted_at=now(),version=version+1,narration_transcript=NULL,private_context='',article=NULL,caption='',
@@ -406,8 +452,9 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
       // M-177: and every other text it left, also in what was deleted or archived before.
       await eraseAccountText(client, id);
       // M-109: the handle stays held for 30 days; the person can take it back from a fresh account.
-      const freed = (await client.query<{ handle: string | null; owner: string | null }>(
-        "SELECT a.handle,(SELECT i.id FROM identities i WHERE i.account_id=a.id ORDER BY i.created_at LIMIT 1) AS owner FROM accounts a WHERE a.id=$1", [id])).rows[0];
+      const freed = (await client.query<{ handle: string | null; owner: string | null; kind: string; display_name: string }>(
+        `SELECT a.handle,a.kind,a.display_name,coalesce((SELECT i.id FROM identities i WHERE i.account_id=a.id ORDER BY i.created_at LIMIT 1),
+          (SELECT d.requested_by FROM account_deletions d WHERE d.account_id=a.id AND d.cancelled_at IS NULL ORDER BY d.requested_at DESC LIMIT 1)) AS owner FROM accounts a WHERE a.id=$1`, [id])).rows[0];
       if (freed?.handle) await holdHandle(client, freed.handle, { accountId: id, identityId: freed.owner }, 'deleted');
       await client.query("UPDATE accounts SET display_name=$2,handle=NULL,bio='',interests=NULL,whatsapp_number=NULL,asks_open=false,recommendations_open=false,portrait_asset_id=NULL,profile_version=profile_version+1 WHERE id=$1", [id, DELETED_NAME]);
       // M-173: an ask about a look or a person carries the name and the first line of a caption; neither outlives the account.
@@ -422,8 +469,15 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
         WHERE i.id=t.identity_id AND i.account_id=$1 AND o.id=t.account_id AND o.kind='organization'`, [id]);
       // M-238: whoever comes back joins again and is asked again, so the old answer has no use.
       await client.query('UPDATE identities SET age_confirmed_at=NULL WHERE account_id=$1', [id]);
+      // M-244: a closed page lets go of its organisation, which can start a new, empty one. Without a seat there, each
+      // person's sign-in goes on as themselves at their next request (leaveFreedSeat), so none of them is signed out.
+      if (freed?.kind === 'organization') {
+        await tellTeam(client, id, null, 'closed', `${freed.display_name}’s page was closed`, 'Its posts, photos and followers are gone. The organisation itself stays in AccessLobby.');
+        await client.query('DELETE FROM account_memberships WHERE account_id=$1', [id]);
+        await client.query('UPDATE accounts SET accesslobby_organization_id=NULL,organization_type=NULL,organization_business_category=NULL,organization_type_set_at=NULL WHERE id=$1', [id]);
+      }
       // End every Matlao session on the account; AccessLobby and other apps are not affected.
-      await client.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1 AND revoked_at IS NULL', [id]);
+      else await client.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1 AND revoked_at IS NULL', [id]);
       await client.query('UPDATE account_deletions SET completed_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [id]);
       await client.query('INSERT INTO audit_events(id,actor_id,account_id,action,resource_id,metadata) VALUES($1,NULL,$2,$3,$4,$5::jsonb)',
         [randomUUID(), id, 'account.deleted_after_grace', id, JSON.stringify({ files: assets.length, ...commerce, ...bookings })]);
@@ -444,7 +498,7 @@ const CREATOR_GONE = 'The post was removed because its creator deleted their acc
  * Shop and Promote records of an account being purged (M-079). The account row stays
  * (M-064), so nothing here can break a foreign key; the aim is to keep every financial
  * record the business must keep while ending what should not go on:
- * - the bag is emptied; unpaid orders are cancelled (a late payment then goes to staff
+ * - the bag is emptied and saved addresses go; unpaid orders are cancelled (a late payment then goes to staff
  *   review, as for any cancelled order); paid orders stay for fulfilment, refunds and
  *   accounting, and so does a MoMo payment already sent for checking (M-151); the area,
  *   address and phone of finished orders are cleared (a pickup keeps only the desk);
@@ -459,6 +513,7 @@ const CREATOR_GONE = 'The post was removed because its creator deleted their acc
 async function closeCommerce(client: SqlClient, id: string) {
   await client.query('DELETE FROM shop_bag_items WHERE account_id=$1', [id]);
   await client.query('DELETE FROM shop_saves WHERE account_id=$1', [id]);
+  await client.query('DELETE FROM shop_places WHERE account_id=$1', [id]);
   await client.query('DELETE FROM shop_purchasing_shares WHERE request_id IN (SELECT id FROM shop_requests WHERE account_id=$1)', [id]);
   await client.query('DELETE FROM shop_requests WHERE account_id=$1', [id]);
   const cancelledOrders = await client.query(`UPDATE shop_orders SET stage='cancelled',note='Cancelled before payment because the account was deleted.',version=version+1,updated_at=now()
@@ -546,7 +601,10 @@ async function closeBookingsAndPlans(client: SqlClient, id: string) {
   }
   const asSeller = (await client.query<Open>(
     `UPDATE bookings SET status='cancelled_by_seller',cancel_reason=$2,refund_status=CASE WHEN paid_at IS NOT NULL AND refund_status='none' THEN 'due' ELSE refund_status END,version=version+1,updated_at=now()
-     WHERE seller_account_id=$1 AND status IN ('requested','confirmed') RETURNING id,client_account_id,seller_account_id,status,offering_snapshot`, [id, BOOKING_SELLER_GONE])).rows;
+     WHERE seller_account_id=$1 AND status IN ('requested','confirmed')
+       -- M-244: a business's visit that took place stays, also when nobody marked it complete.
+       AND NOT (status='confirmed' AND ends_at<=now() AND EXISTS(SELECT 1 FROM accounts WHERE id=$1 AND kind='organization'))
+     RETURNING id,client_account_id,seller_account_id,status,offering_snapshot`, [id, BOOKING_SELLER_GONE])).rows;
   for (const row of asSeller) {
     await notifyOther(row.client_account_id, `booking:cancelled_by_seller:${row.id}`, 'Booking cancelled', `${row.offering_snapshot.name ?? 'Your booking'} is cancelled: ${BOOKING_SELLER_GONE} Your booking fee will be refunded.`);
     await auditBooking(row.client_account_id, row.id, { side: 'seller', to: 'cancelled_by_seller', refund: 'due' });
@@ -599,6 +657,10 @@ export async function restoreAccount(client: Pick<SqlClient, 'query'>, accountId
   // Suspended in AccessLobby too (M-149): Matlao's part ends, and the account stays hidden until AccessLobby admits the person.
   const held = await client.query("UPDATE accounts SET deactivated_by='accesslobby',deactivated_at=accesslobby_suspended_at,deactivation_reason=NULL WHERE id=$1 AND accesslobby_suspended_at IS NOT NULL RETURNING id", [accountId]);
   if (held.rows.length) return 0;
+  // An owner is closing this page (M-244): it stays hidden, by the closing again, so that keeping it shows it.
+  const closing = await client.query(`UPDATE accounts a SET deactivated_by='owner',deactivated_at=d.requested_at,deactivation_reason=NULL FROM account_deletions d
+    WHERE a.id=$1 AND a.kind='organization' AND d.account_id=a.id AND d.cancelled_at IS NULL AND d.completed_at IS NULL RETURNING a.id`, [accountId]);
+  if (closing.rows.length) return 0;
   // A profile staff hid separately stays hidden: only the deactivation is undone.
   await client.query(`UPDATE accounts SET profile_status=CASE WHEN profile_flagged_at IS NOT NULL THEN profile_status ELSE coalesce(deactivated_profile_status,'visible') END,
       deactivated_at=NULL,deactivated_by=NULL,deactivation_reason=NULL,deactivated_profile_status=NULL WHERE id=$1`, [accountId]);

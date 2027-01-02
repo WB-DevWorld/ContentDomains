@@ -62,7 +62,7 @@ export function ProfileToOrganization({ id, name, onClose }: { id: string; name:
         </ul>
         {data.page.name !== data.organization && <p>The page will be called <strong>{data.organization}</strong>, as in AccessLobby, and no longer {data.page.name}.</p>}
         <label className="ct-field">Your name on your new personal profile<input value={personalName} required minLength={2} maxLength={60} disabled={busy} onChange={event => { setTyped(event.target.value); setIssue(""); }} /></label>
-        <p className="ct-field-note">You can’t undo this yourself. Later, only Matlao can close the page for you.</p>
+        <p className="ct-field-note">You can’t undo this yourself. Later, an owner can hide or close the page under Account.</p>
         <div className="ct-inline-form"><button type="submit" className="ct-button" disabled={busy || personalName.trim().length < 2}>{busy ? "Handing over…" : "Hand over my profile"}</button>{leave}</div>
         {issue && <p className="ct-error-text" role="alert">{issue}</p>}
       </form>}

@@ -74,7 +74,7 @@ export async function giveRole(person: string, role: string) {
 export type Maker = { name: string; accountId: string; postId: string; serviceId: string; service: string; title: string };
 
 /** Writes one published look in Osu and returns the place. */
-async function publishLook(accountId: string, collectionId: string, postId: string, title: string): Promise<string> {
+export async function publishLook(accountId: string, collectionId: string, postId: string, title: string): Promise<string> {
   const assetId = randomUUID();
   const key = `ready/${assetId}`;
   const stored = await fetch(`${ORIGIN}/journey-media/${key}`, { method: 'PUT', headers: { 'x-amz-copy-source': 'journey-media/look.jpg' } });

@@ -83,7 +83,7 @@ export async function startAccessLobby({ port, clientId, callback }) {
           // "Esi of Glow Salon" owns Glow Salon and shares it with Matlao; anybody else has chosen nothing (M-241).
           const id = bearer().sub;
           const name = names.get(id)?.split(' of ')[1];
-          return reply(200, { contract: 'accesslobby.memberships.v0.3', person: { id }, choice: { state: name ? 'chosen' : 'not_chosen', path: '/contexts' },
+          return reply(200, { contract: 'accesslobby.memberships.v0.3', person: { id }, choice: { state: name ? 'chosen' : 'not_chosen', path: '/apps/connected/matlao-journeys/organization' },
             organizations: name ? [{ id: personId('organisation ' + name), name, role: 'owner', organizationStatus: 'active' }] : [] });
         }
         case '/identity/v1/session/end':

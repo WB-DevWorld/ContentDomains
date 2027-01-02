@@ -12,6 +12,7 @@ export const DELETION_CHECK_SETTING = "/account/#deletion-check";
 const WORDS: Record<Purpose, { ask: string; ready: string; press: string; pressing: string; leave: string; left: string }> = {
   item: { ask: "Confirm it’s you to delete this", ready: "Delete it now?", press: "Delete now", pressing: "Deleting…", leave: "Keep it", left: "Nothing was deleted." },
   account: { ask: "Confirm it’s you to delete your account", ready: "Schedule the deletion now?", press: "Delete my account in 30 days", pressing: "Scheduling…", leave: "Keep my account", left: "Your account was not changed." },
+  page: { ask: "Confirm it’s you to close this page", ready: "Close the page now?", press: "Close it in 30 days", pressing: "Closing…", leave: "Keep the page", left: "The page was not changed." },
   setting: { ask: "Confirm it’s you to change this setting", ready: "Save your choice now?", press: "Save my choice", pressing: "Saving…", leave: "Leave it as it is", left: "Your setting was not changed." },
   move: { ask: "Confirm it’s you to hand over your profile", ready: "Hand over your profile now?", press: "Hand it over", pressing: "Handing over…", leave: "Keep my profile", left: "Your profile was not changed." },
 };
@@ -47,8 +48,10 @@ export function IdentityCheck() {
   });
 
   useEffect(() => {
-    const away = answerWith((purpose, attempt, from) => new Promise((resolve, reject) => {
+    const away = answerWith((asked, attempt, from) => new Promise((resolve, reject) => {
       const now = latest.current;
+      // The same request closes a person's account or the page of the organisation they act for (M-244).
+      const purpose = asked === "account" && now?.account.kind === "organization" ? "page" : asked;
       if (open.current || !now) { reject(new ApiError(WORDS[purpose].left, 0, "identity_not_confirmed")); return; }
       open.current = { purpose, attempt, signIn: signInPart(now.csrfToken), owner: sessionOwnerKey(now), from, resolve, reject };
       setRequest(open.current);

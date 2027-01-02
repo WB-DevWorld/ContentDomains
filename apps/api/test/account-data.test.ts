@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { ContentService } from '../dist/content/content.service.js';
 import { ContentEngagementService } from '../dist/content/content.engagement.js';
-import { AccountDataService, purgeDueAccounts, DELETED_NAME, EXPORT_NOTE } from '../dist/content/account-data.js';
+import { AccountDataService, purgeDueAccounts, restoreAccount, DELETED_NAME, EXPORT_NOTE } from '../dist/content/account-data.js';
 import { PromotionService } from '../dist/promotions/promotion.service.js';
 
 const pg = new PGlite();
@@ -115,7 +115,7 @@ test('the download holds the draft, plan and people a member shares with, and no
 
 test('deleting waits 30 days, can be cancelled, then removes the member and nothing else (M-063)', async () => {
   await assert.rejects(data.requestDeletion(member, { confirm: 'delete' }), /Type DELETE/);
-  await assert.rejects(data.requestDeletion(org, { confirm: 'DELETE' }), /Organisation accounts/);
+  await assert.rejects(data.requestDeletion(org, { confirm: 'DELETE' }), /Only an owner/);
   const asked: any = await data.requestDeletion(member, { confirm: 'DELETE' });
   assert.equal(Math.round((Date.parse(asked.deletion.dueAt) - Date.parse(asked.deletion.requestedAt)) / 86400000), 30);
   assert.equal((await data.requestDeletion(member, { confirm: 'DELETE' }) as any).deletion.dueAt, asked.deletion.dueAt);
@@ -550,4 +550,83 @@ test('a deactivated account cannot open its posts through a collection, and what
   await data.reactivate(away);
   const seen = async (id: string) => (await sql.query('SELECT visibility FROM posts WHERE id=$1', [id])).rows[0].visibility;
   assert.deepEqual([await seen(closed), await seen(opens), await seen(follows)], ['private', 'public', 'private']);
+});
+
+test('an owner hides or closes the organisation\'s page, and the organisation can start again (M-244)', async () => {
+  const people = Object.fromEntries(['Owner', 'Second', 'Helper'].map((name) => [name, actor('Free', 'Page ' + name)])) as Record<string, ReturnType<typeof actor>>;
+  for (const person of Object.values(people)) {
+    await sql.query("INSERT INTO accounts(id,kind,display_name,plan) VALUES($1,'personal',$2,'Free')", [person.accountId, person.displayName]);
+    await sql.query('INSERT INTO identities(id,issuer,subject,account_id,display_name) VALUES($1,$2,$3,$4,$5)', [person.identityId, 'https://data.example.test', person.identityId, person.accountId, person.displayName]);
+  }
+  const page = randomUUID(), organization = randomUUID(), post = randomUUID();
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,accesslobby_organization_id,handle) VALUES($1,'organization','Glow Salon','Free',$2,'glow_page')", [page, organization]);
+  for (const [person, role] of [['Owner', 'owner'], ['Second', 'owner'], ['Helper', 'editor']]) await sql.query('INSERT INTO account_memberships(identity_id,account_id,role) VALUES($1,$2,$3)', [people[person]!.identityId, page, role]);
+  const as = (person: string) => ({ ...people[person]!, accountId: page });
+  await sql.query(`INSERT INTO posts(id,account_id,client_request_id,request_fingerprint,collection_id,place_id,caption,status,visibility,published_at)
+    SELECT $1,$2,$1::uuid::text,'f',collection_id,place_id,'Salon look','published','public',now() FROM posts WHERE id=$3`, [post, page, friendPost]);
+  await sql.query('INSERT INTO account_follows(follower_account_id,followee_account_id) VALUES($1,$2)', [friend.accountId, page]);
+  const now = async () => {
+    const row: any = (await sql.query(`SELECT a.profile_status,p.visibility,p.status,(SELECT count(*)::int FROM account_follows WHERE followee_account_id=a.id) AS followers FROM accounts a JOIN posts p ON p.account_id=a.id WHERE a.id=$1`, [page])).rows[0];
+    return [row.profile_status, row.visibility, row.status, row.followers];
+  };
+  const told = async (person: string) => (await sql.query("SELECT title FROM notifications WHERE account_id=$1 AND event_key LIKE 'organization-%' ORDER BY created_at,title", [people[person]!.accountId])).rows.map((row: any) => row.title);
+  const shown = ['visible', 'public', 'published', 1], hidden = ['hidden', 'private', 'published', 1];
+
+  // Only an owner decides.
+  for (const attempt of [() => data.deactivate(as('Helper')), () => data.requestDeletion(as('Helper'), { confirm: 'DELETE' })]) await assert.rejects(attempt, /[Oo]nly (the account|an) owner/);
+
+  // Hiding keeps everything, and showing brings back the same.
+  await data.deactivate(as('Owner'));
+  assert.deepEqual(await now(), hidden);
+  await data.reactivate(as('Second'));
+  assert.deepEqual(await now(), shown);
+
+  // Closing hides it at once and tells the others; keeping it shows it again.
+  await data.requestDeletion(as('Owner'), { confirm: 'DELETE' });
+  assert.deepEqual(await now(), hidden);
+  assert.deepEqual([await told('Owner'), await told('Second'), await told('Helper')], [[], ['Glow Salon’s page will be closed'], ['Glow Salon’s page will be closed']]);
+  await assert.rejects(data.reactivate(as('Owner')), /Keep the page/);
+  await assert.rejects(data.cancelDeletion(as('Helper')), /Only an owner/);
+  await data.cancelDeletion(as('Second'));
+  assert.deepEqual(await now(), shown);
+  assert.deepEqual(await told('Owner'), ['Glow Salon’s page stays']);
+
+  // A page that was hidden before stays hidden when it is kept.
+  await data.deactivate(as('Owner'));
+  await data.requestDeletion(as('Owner'), { confirm: 'DELETE' });
+  await data.cancelDeletion(as('Owner'));
+  assert.deepEqual(await now(), hidden);
+
+  // Staff lift a decision of their own meanwhile: the page stays hidden while it is being closed, and shows when it is kept.
+  await data.reactivate(as('Owner'));
+  await data.requestDeletion(as('Owner'), { confirm: 'DELETE' });
+  await sql.query("UPDATE accounts SET deactivated_by='moderation',deactivated_at=now()+interval '1 second',deactivation_reason='Spam' WHERE id=$1", [page]);
+  assert.equal(await restoreAccount(database as any, page), 0);
+  assert.deepEqual(await now(), hidden);
+  await data.cancelDeletion(as('Owner'));
+  assert.deepEqual(await now(), shown);
+
+  await data.requestDeletion(as('Owner'), { confirm: 'DELETE' });
+  await sql.query("UPDATE account_deletions SET requested_at=requested_at-interval '31 days',due_at=due_at-interval '31 days' WHERE account_id=$1 AND completed_at IS NULL AND cancelled_at IS NULL", [page]);
+  // One visit took place and nobody marked it complete; one is still ahead.
+  const visits = { past: randomUUID(), ahead: randomUUID() };
+  const offering = randomUUID();
+  await sql.query(`INSERT INTO content_offerings(id,account_id,client_request_id,request_fingerprint,kind,name,description,place_id,price_minor,price_currency)
+    VALUES($1,$2,$3,'x','service','Braids','A service.',$4,40000,'GHS')`, [offering, page, randomUUID(), placeId]);
+  for (const [id, days] of [[visits.past, -20], [visits.ahead, 20]] as const) await sql.query(`INSERT INTO bookings(id,client_account_id,seller_account_id,offering_id,client_request_id,offering_snapshot,mode,starts_at,status,currency,fee_minor,basis_minor,
+      fee_reason,new_client,paystack_reference,paid_at,payment_expires_at)
+    VALUES($1,$2,$3,$4,$5,'{"name":"Braids"}'::jsonb,'salon',now()+$6::int*interval '1 day','confirmed','GHS',4000,40000,'intro_free',true,$7,now(),now())`, [id, friend.accountId, page, offering, randomUUID(), days, `mtl-book-${id}`]);
+  assert.deepEqual((await purgeDueAccounts(database as any)).map((one) => one.accountId), [page]);
+  assert.deepEqual((await now()).slice(2), ['deleted', 0]);
+  const settled = async (id: string) => Object.values((await sql.query('SELECT status,refund_status FROM bookings WHERE id=$1', [id])).rows[0] as object);
+  assert.deepEqual([await settled(visits.past), await settled(visits.ahead)], [['confirmed', 'none'], ['cancelled_by_seller', 'due']]);
+  assert.deepEqual((await sql.query('SELECT display_name,handle,accesslobby_organization_id AS organization FROM accounts WHERE id=$1', [page])).rows[0], { display_name: DELETED_NAME, handle: null, organization: null });
+  assert.equal((await sql.query('SELECT count(*)::int AS n FROM account_memberships WHERE account_id=$1', [page])).rows[0].n, 0);
+  // Whoever closed it may take the address back; everybody in the team heard of it, and nobody's own profile changed.
+  assert.equal((await sql.query("SELECT identity_id FROM handle_holds WHERE handle='glow_page'")).rows[0].identity_id, people.Owner!.identityId);
+  for (const person of Object.keys(people)) {
+    assert.ok((await told(person)).includes('Glow Salon’s page was closed'), person);
+    assert.equal((await sql.query('SELECT display_name FROM accounts WHERE id=$1', [people[person]!.accountId])).rows[0].display_name, 'Page ' + person);
+  }
+  await sql.query("INSERT INTO accounts(id,kind,display_name,plan,accesslobby_organization_id) VALUES($1,'organization','Glow Salon','Free',$2)", [randomUUID(), organization]);
 });

@@ -17,13 +17,13 @@ export function CheckoutSteps({ at, go }: { at: CheckoutStep; go: (step: Checkou
 }
 
 /** What was settled on the delivery step, with the way back to it. */
-export function DeliveryChosen({ choice, details, byMomo, change }: { choice: DeliveryChoice; details: DeliveryDetails; /** Staff check this payment, and the day counts from then. */ byMomo: boolean; change: () => void }) {
+export function DeliveryChosen({ choice, name, details, byMomo, change }: { choice: DeliveryChoice; /** The saved address it goes to (M-243). */ name?: string; details: DeliveryDetails; /** Staff check this payment, and the day counts from then. */ byMomo: boolean; change: () => void }) {
   const station = choice.kind === "station", pickup = choice.kind === "pickup";
   const place = pickup ? details.phone.trim() ? `WhatsApp ${details.phone}` : ""
     : placeLine({ method: "delivery", area: station ? details.town : details.area, address: station ? details.station : details.address, phone: details.phone, deliveryOption: station ? { code: "delivery-station", name: choice.title } : null });
   const whatsapp = pickup ? "" : details.whatsapp?.trim();
   return <section className="shp-chosen" aria-label="Delivery">
-    <div><strong>{choice.title}</strong>{place && <span>{place}</span>}{whatsapp && <span>WhatsApp {whatsapp}</span>}{choice.arrives && <span>{choice.arrives}{byMomo && " The shop has to check a MoMo payment first, so it may arrive later."}</span>}{choice.notice && <small className="shp-closed">{choice.notice}</small>}{choice.description && <small>{choice.description}</small>}</div>
+    <div><strong>{choice.title}</strong>{name && <span>Delivering to: <strong>{name}</strong></span>}{place && <span>{place}</span>}{whatsapp && <span>WhatsApp {whatsapp}</span>}{choice.arrives && <span>{choice.arrives}{byMomo && " The shop has to check a MoMo payment first, so it may arrive later."}</span>}{choice.notice && <small className="shp-closed">{choice.notice}</small>}{choice.description && <small>{choice.description}</small>}</div>
     <button type="button" className="ms-linkish" onClick={change} aria-label="Change delivery">Change</button>
   </section>;
 }
@@ -45,14 +45,14 @@ export function DeliveryChoices({ currency, options, value, onChange, busy, erro
 }
 
 /** Only what the chosen way needs. */
-export function DeliveryFields({ choice, details, change, areas, missing, askToKeep }: { /** The account has no WhatsApp number yet (M-178). */ askToKeep: boolean; choice: DeliveryChoice; details: DeliveryDetails; change: (next: Partial<DeliveryDetails>) => void; areas: string[]; /** Set once the member has tried to go on. */ missing: MissingPart | null }) {
+export function DeliveryFields({ choice, details, change, areas, missing, askToKeep = false, part }: { /** M-243: the address alone, or what a saved address leaves open. */ part?: "place" | "rest"; /** The account has no WhatsApp number yet (M-178). */ askToKeep?: boolean; choice: DeliveryChoice; details: DeliveryDetails; change: (next: Partial<DeliveryDetails>) => void; areas: string[]; /** Set once the member has tried to go on. */ missing: MissingPart | null }) {
   const pickup = choice.kind === "pickup"; const station = choice.kind === "station";
   const wrong = (field: MissingPart["field"]) => missing?.field === field;
   /** The help under a field, or what to put right in its place. */
   const hint = (field: MissingPart["field"], text = "") => wrong(field) ? <small id={"shp-" + field} className="shp-field-issue">{missing!.text}</small> : text ? <small id={"shp-" + field} className="ms-fine">{text}</small> : null;
   const marks = (field: MissingPart["field"], hinted = false) => ({ name: field, "aria-invalid": wrong(field) || undefined, "aria-describedby": wrong(field) || hinted ? "shp-" + field : undefined });
   return <div className="ms-fields">
-    {station && <>
+    {station && part !== "rest" && <>
       <label>Town it’s going to
         <input required {...marks("town")} value={details.town} maxLength={120} placeholder="Tamale" onChange={event => change({ town: event.target.value })} />
         {hint("town")}
@@ -62,24 +62,24 @@ export function DeliveryFields({ choice, details, change, areas, missing, askToK
         {hint("station", "One that sends goods to your town.")}
       </label>
     </>}
-    {!station && !pickup && <>
+    {!station && !pickup && part !== "rest" && <>
       <label>Area
-        <select required {...marks("area", true)} value={areas.includes(details.area) ? details.area : ""} onChange={event => change({ area: event.target.value })}>
+        <select required {...marks("area", !part)} value={areas.includes(details.area) ? details.area : ""} onChange={event => change({ area: event.target.value })}>
           <option value="" disabled>Choose your area</option>
           {areas.map(name => <option key={name} value={name}>{name}</option>)}
         </select>
-        {hint("area", "Not listed? Choose pickup or a bus station above.")}
+        {hint("area", part ? "" : "Not listed? Choose pickup or a bus station above.")}
       </label>
       <label>Street and house number, or a landmark
         <input required {...marks("address")} value={details.address} maxLength={200} autoComplete="street-address" placeholder="12 Palm Street, behind the pharmacy" onChange={event => change({ address: event.target.value })} />
         {hint("address")}
       </label>
     </>}
-    <label>{pickup ? "WhatsApp number (optional)" : station ? "Phone number for the station" : "Phone number for the courier"}
+    {part !== "rest" && <label>{pickup ? "WhatsApp number (optional)" : station ? "Phone number for the station" : "Phone number for the courier"}
       <input required={!pickup} type="tel" inputMode="tel" {...marks("phone", true)} autoComplete="tel" value={details.phone} maxLength={20} placeholder="024 123 4567" onChange={event => change({ phone: event.target.value, ...(pickup && !event.target.value.trim() ? { keepWhatsapp: false } : {}) })} />
-      {hint("phone", pickup ? "The shop confirms your pickup there. We tell you here too." : station ? "The station calls you when the goods are with them." : "Only the shop and its courier use it, for this order.")}
-    </label>
-    {!pickup && <label>WhatsApp number (optional)
+      {hint("phone", pickup ? "The shop confirms your pickup there. We tell you here too." : station ? "The station calls you when the goods are with them." : part ? "Only the shop and its courier use it." : "Only the shop and its courier use it, for this order.")}
+    </label>}
+    {!pickup && part !== "place" && <label>WhatsApp number (optional)
       <input type="tel" inputMode="tel" {...marks("whatsapp", true)} autoComplete="tel" value={details.whatsapp ?? ""} maxLength={40} placeholder="024 123 4567" onChange={event => change({ whatsapp: event.target.value, ...(event.target.value.trim() ? {} : { keepWhatsapp: false }) })} />
       {hint("whatsapp", "The shop can write to you there about this order.")}
     </label>}

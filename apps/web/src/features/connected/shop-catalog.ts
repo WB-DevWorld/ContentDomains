@@ -1,4 +1,5 @@
 "use client";
+import type { SavedPlace } from "./shop-delivery";
 import type { PriceStep } from "./shop-steps";
 import { useShopShown } from "./use-shop-shown";
 import { useSyncExternalStore } from "react";
@@ -77,7 +78,7 @@ export type Order = { id: string; stage: Stage; method: "pickup" | "delivery"; c
   canCancel?: boolean; closedBecause?: "you" | "unpaid" | null;
   /** M-151: the delivery choice, how it is paid, and when the MoMo proof was sent. */
   deliveryOption?: { code: string; name: string } | null; /** The promised day while paid goods are still to come. */ due?: DueDay | null; payment?: "paystack" | "momo" | null; momoSubmittedAt?: string | null };
-export type Bag = { lines: Line[]; total: number; orders: Order[] };
+export type Bag = { lines: Line[]; total: number; orders: Order[]; /** M-243. */ places?: SavedPlace[] };
 
 const stages: Record<Stage, string> = {
   "awaiting-payment": "Waiting for payment",

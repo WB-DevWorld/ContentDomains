@@ -19,7 +19,7 @@ export const WITH_PERSON: readonly Column[] = [
   'post_likes.account_id', 'post_saves.account_id',
   'collection_shares.account_id', 'post_shares.account_id', 'media_shares.account_id',
   'collections.shared_with_account_id', 'posts.shared_with_account_id', 'media_assets.shared_with_account_id',
-  'shop_bag_items.account_id', 'shop_orders.account_id', 'shop_saves.account_id', 'shop_requests.account_id',
+  'shop_bag_items.account_id', 'shop_orders.account_id', 'shop_saves.account_id', 'shop_requests.account_id', 'shop_places.account_id',
   'shop_product_reviews.reviewer_account_id', 'shop_store_clicks.account_id',
   'bookings.client_account_id', 'offering_reviews.reviewer_account_id', 'enquiries.sender_account_id',
   'content_reports.account_id', 'member_reports.account_id', 'message_reports.account_id', 'report_appeals.account_id',

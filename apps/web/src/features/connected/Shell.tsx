@@ -32,6 +32,7 @@ import { isPlanLimit } from "./plan-hint";
 import { useMediaFallback } from "./media-fallback";
 import { startFocusKeeper } from "./focus-keeper";
 import { startHashArrival } from "./hash-arrival";
+import { backFromOrganization } from "./organization-trip";
 
 const destinations = [
   { href: "/", label: "Feed", icon: "home" },
@@ -138,6 +139,8 @@ export default function ConnectedShell({ children }: { children: ReactNode }) {
   useEffect(() => { startErrorReports(); }, []);
   // M-213: keyboard and screen reader users keep their place after every press.
   useEffect(() => startFocusKeeper(), []);
+  // M-241: AccessLobby brings people back to the front page; they were in the middle of adding an organisation.
+  useEffect(() => { const on = backFromOrganization(location.pathname); if (on) location.replace(on); }, []);
   // M-222: a link to a part of a page ends at that part, also when it loads late.
   useEffect(() => startHashArrival(), []);
   // Enlarged letters may put the top bar on two rows; the style sheet then lets it scroll away (M-213).
