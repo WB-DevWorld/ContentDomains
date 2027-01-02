@@ -28,6 +28,8 @@ export const profileReviewsPath = (accountId: string) => "/api/accounts/" + enc(
 export const profileBookingPath = (accountId: string) => "/api/bookings/sellers/" + enc(accountId);
 /** Somebody else's service to recommend in a post (M-220). */
 export const findServicePath = (typed: string) => "/api/offerings/find?q=" + enc(typed);
+/** `key`: of the private link the collection was opened with. */
+export const collectionPagePath = (id: string, key?: string | null) => "/api/collections/" + enc(id) + (key ? "?key=" + enc(key) : "");
 export const PUBLIC_COLLECTIONS_PATH = "/api/collections/public";
 export const SHOP_PATH = "/api/shop";
 /** The bag asks for sold-out products too: one that is in it still has a name and a photo. */

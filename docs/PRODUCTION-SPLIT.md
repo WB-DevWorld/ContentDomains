@@ -124,6 +124,8 @@ At Backblaze: a private bucket for the hourly backup with a key of its own. Its 
 4. Deploy app, then workers. The app part checks the settings, looks for the fresh backup, changes the database, starts the new version beside the running one, and only when that is healthy replaces the running one. A step that fails stops the release and leaves the running version alone.
 5. **Going back:** the three old values, a backup, deploy app, then workers. Changes to the database stay.
 
+**Old versions stay on the servers.** [A list](STORAGE.md#lists-of-what-could-go) shows which could go; it removes nothing (M-242).
+
 The part "database" is deployed only when its own settings change. That stops matlao.com for some seconds.
 
 **First start, while the old matlao.com still runs.** The real settings and keys are typed before it, because the settings check refuses staging's. Three rules keep the two sites apart:

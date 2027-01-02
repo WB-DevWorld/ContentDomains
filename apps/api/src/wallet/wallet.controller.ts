@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService } from '../auth/auth.service.js';
+import { seenFrom } from '../billing/sales-countries.js';
 import { WalletService } from './wallet.service.js';
 
 // Matlao wallet (M-100). Member routes act for the signed-in account; admin routes need the
@@ -10,11 +11,11 @@ export class WalletController {
   constructor(private readonly wallet: WalletService, private readonly auth: AuthService) {}
 
   @Get('wallet')
-  async view(@Req() request: Request) { return this.wallet.view(await this.auth.requireAccount(request)); }
+  async view(@Req() request: Request) { return this.wallet.view(seenFrom(await this.auth.requireAccount(request), request)); }
 
   @Post('wallet/top-ups')
   @HttpCode(200)
-  async topUp(@Req() request: Request, @Body() body: unknown) { return this.wallet.startTopUp(await this.auth.assertMutation(request), body); }
+  async topUp(@Req() request: Request, @Body() body: unknown) { return this.wallet.startTopUp(seenFrom(await this.auth.assertMutation(request), request), body); }
 
   @Get('wallet/top-ups/:id')
   async topUpOf(@Req() request: Request, @Param('id') id: string) { return this.wallet.topUpOf(await this.auth.requireAccount(request), id); }

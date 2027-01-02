@@ -98,7 +98,10 @@ export class AdminService {
            + (SELECT count(*)::int FROM enquiry_messages m WHERE m.status NOT IN ('removed','deleted') AND EXISTS(SELECT 1 FROM message_reports r WHERE r.message_id=m.id)
                AND (m.flagged_at IS NOT NULL OR EXISTS(SELECT 1 FROM message_reports r WHERE r.message_id=m.id AND r.status='pending'))) AS moderation`)).rows[0] ?? {};
       const n = (key: string) => Number(row[key] ?? 0);
+      // M-239: place updates that were not applied by themselves. Only an admin can decide them.
+      const placeUpdates = roles.includes('admin') ? Number((await client.query<{ n: number }>("SELECT count(*)::int AS n FROM place_import_runs WHERE status='ready'")).rows[0]?.n ?? 0) : null;
       return {
+        ...(placeUpdates === null ? {} : { placeUpdates: { total: placeUpdates } }),
         review: { posts: n('posts'), reports: n('reports'), places: n('places'), articles: n('articles'), services: n('services'), appeals: n('appeals'),
           total: n('posts') + n('reports') + n('places') + n('articles') + n('services') + n('appeals') },
         moderation: { total: n('moderation') },

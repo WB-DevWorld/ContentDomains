@@ -22,7 +22,7 @@ export function accessLobbyPage(path: string, value = process.env.ACCESSLOBBY_AC
 
 @Controller('account')
 export class AccountLinksController {
-  @Get('links') links() { return { signInSecurityUrl: accountSecurityUrl(), verifyEmailUrl: accessLobbyPage('/verify-email') }; }
+  @Get('links') links() { return { signInSecurityUrl: accountSecurityUrl(), verifyEmailUrl: accessLobbyPage('/verify-email'), organizationsUrl: accessLobbyPage('/contexts') }; }
 }
 
 @Module({ controllers: [AccountLinksController] })

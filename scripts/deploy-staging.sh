@@ -15,6 +15,8 @@
 #   MATLAO_ENVIRONMENT=staging                      refuses anything else
 #   MATLAO_KEEP_RELEASES=3                          build folders and images kept (min 2)
 #   MATLAO_MIN_FREE_MB=4000                         free disk space a release needs
+#   MATLAO_IMAGE_SOURCE=build                       "github" downloads the images GitHub built
+#                                                   instead of building them here (M-242)
 # Usage: deploy-staging.sh [--sha <40-char sha>] [--dry-run]
 # A commit whose release failed is written to $MATLAO_STATE_DIR/failed-revisions and the
 # timer never retries it. Retry it by hand with --sha after fixing the cause.
@@ -50,7 +52,39 @@ tell() {
 fault=""
 on_exit() { local rc=$?; [ "$rc" = 0 ] || tell release failed "${sha:0:7} ${fault:-stopped before the switch, see the release log}"; }
 
+# M-242: the images that GitHub built and published for this exact commit, so that the server does not
+# build them a second time. Off unless MATLAO_IMAGE_SOURCE=github. Sets api_ref and web_ref.
+# GitHub's web image is made for matlao.com. Once the owner opens matlao.com to search engines it is open
+# to them too, and staging must never be: such an image is refused here, and staging builds its own.
+github_images=ghcr.io/wb-devworld
+from_github() {
+  local component image ref
+  for component in web api; do
+    image="$github_images/matlao-$component:$1"
+    timeout 1200 docker pull -q "$image" </dev/null >/dev/null || { log "Could not download $image."; return 1; }
+    if [ "$component" = web ] && ! docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$image" | grep -x 'MATLAO_INDEXING_ENABLED=false' >/dev/null; then
+      log "GitHub's web image is not closed to search engines."; return 1
+    fi
+    ref="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" | sed -n "s|^\($github_images/matlao-$component@sha256:[0-9a-f]\{64\}\)\$|\1|p" | sed -n 1p)"
+    [ -n "$ref" ] || { log "$image has no fixed identity."; return 1; }
+    if [ "$component" = api ]; then api_ref="$ref"; else web_ref="$ref"; fi
+  done
+}
+# For --dry-run: asks GitHub only, downloads nothing.
+say_image_source() {
+  local component
+  if [ "${MATLAO_IMAGE_SOURCE:-build}" = github ]; then log "Images: would be downloaded from GitHub."
+  else log "Images: would be built here. MATLAO_IMAGE_SOURCE=github would download them instead."; fi
+  for component in web api; do
+    if timeout 60 docker manifest inspect "$github_images/matlao-$component:$1" </dev/null >/dev/null 2>&1; then log "GitHub has matlao-$component:$1."
+    else log "GitHub gave no answer with matlao-$component:$1; it would be built here."; fi
+  done
+  log "A release also builds here when GitHub's web image is open to search engines; only a download shows that."
+}
+
 git -C "$MATLAO_SRC" fetch -q origin main
+# Before the checks below, which stop early when there is nothing new to release.
+[ "$dry_run" = 0 ] || say_image_source "${want_sha:-$(git -C "$MATLAO_SRC" rev-parse origin/main)}"
 current="$(sed -n 's/^APP_REVISION=//p' "$MATLAO_ENV_FILE" | tail -1)"
 failed_list="$MATLAO_STATE_DIR/failed-revisions"
 
@@ -142,13 +176,20 @@ dump="$(ls -1t "$MATLAO_BACKUP_DIR"/matlao-*.dump | sed -n 1p)"
 POSTGRES_IMAGE="$(sed -n 's/^POSTGRES_IMAGE=//p' "$MATLAO_ENV_FILE" | tail -1)" bash "$src/scripts/restore-check.sh" "$dump" </dev/null
 log "Recovery point $dump"
 
-# 2. Build both images from the exact commit and push them to the local registry.
-for component in api web; do
-  docker build -q -f "$src/ops/Dockerfile.$component" -t "$MATLAO_REGISTRY/matlao-$component:$sha" "$src" >/dev/null
-  docker push -q "$MATLAO_REGISTRY/matlao-$component:$sha" >/dev/null
-done
-api_ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$MATLAO_REGISTRY/matlao-api:$sha")"
-web_ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$MATLAO_REGISTRY/matlao-web:$sha")"
+# 2. Get both images of the exact commit: downloaded from GitHub where that is chosen and works,
+# otherwise built here and pushed to the local registry.
+api_ref=""; web_ref=""
+if [ "${MATLAO_IMAGE_SOURCE:-build}" = github ] && from_github "$sha"; then
+  log "Images downloaded from GitHub; nothing was built here."
+else
+  [ "${MATLAO_IMAGE_SOURCE:-build}" != github ] || log "Building the images here instead."
+  for component in api web; do
+    docker build -q -f "$src/ops/Dockerfile.$component" -t "$MATLAO_REGISTRY/matlao-$component:$sha" "$src" >/dev/null
+    docker push -q "$MATLAO_REGISTRY/matlao-$component:$sha" >/dev/null
+  done
+  api_ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$MATLAO_REGISTRY/matlao-api:$sha")"
+  web_ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$MATLAO_REGISTRY/matlao-web:$sha")"
+fi
 
 # 3. Switch, keeping the previous environment file for rollback.
 cp -p "$MATLAO_ENV_FILE" "$MATLAO_ENV_FILE.pre-$short-$stamp"

@@ -14,6 +14,7 @@ test("the question knows what it is about", () => {
   assert.equal(purposeOf("/api/posts/1", "DELETE"), "item");
   assert.equal(purposeOf("/api/me/deletion", "POST"), "account");
   assert.equal(purposeOf("/api/auth/deletion-check", "PUT"), "setting");
+  assert.equal(purposeOf("/api/auth/organizations/5f0c/profile", "POST"), "move");
 });
 
 test("a held-back deletion is sent again only when the person says so, with the new sign-in", async t => {

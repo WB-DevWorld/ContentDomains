@@ -22,6 +22,7 @@ export async function startAccessLobby({ port, clientId, callback }) {
   const jwk = { ...await exportJWK(keys.publicKey), kid: 'journeys', alg: 'RS256', use: 'sig' };
   const codes = new Map();
   const receipts = new Map();
+  const names = new Map();
   const sign = claims => new SignJWT(claims).setProtectedHeader({ alg: 'RS256', kid: jwk.kid }).sign(keys.privateKey);
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, base);
@@ -56,6 +57,7 @@ export async function startAccessLobby({ port, clientId, callback }) {
         case '/realm/token': {
           const flow = codes.get(form.get('code'));
           codes.delete(form.get('code'));
+          if (flow) names.set(personId(flow.person), flow.person);
           if (!flow || createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url') !== flow.challenge) return reply(400, { error: 'invalid_grant' });
           const now = Math.floor(Date.now() / 1000);
           const common = { iss: issuer, sub: personId(flow.person), iat: now, exp: now + LIFETIME, sid: randomUUID() };
@@ -78,9 +80,11 @@ export async function startAccessLobby({ port, clientId, callback }) {
           return expiresAt ? reply(200, { contract: 'accesslobby.peer-session.v0.1', active: true, expiresAt, checkAfterSeconds: 30 }) : reply(401, { error: 'invalid_peer_session' });
         }
         case '/identity/v1/my-organizations': {
-          const contract = request.headers['x-accesslobby-memberships-contract'];
-          if (contract) return reply(400, { error: 'unsupported_memberships_contract' });
-          return reply(200, { contract: 'accesslobby.memberships.v0.1', person: { id: bearer().sub }, organizations: [] });
+          // "Esi of Glow Salon" owns Glow Salon and shares it with Matlao; anybody else has chosen nothing (M-241).
+          const id = bearer().sub;
+          const name = names.get(id)?.split(' of ')[1];
+          return reply(200, { contract: 'accesslobby.memberships.v0.3', person: { id }, choice: { state: name ? 'chosen' : 'not_chosen', path: '/contexts' },
+            organizations: name ? [{ id: personId('organisation ' + name), name, role: 'owner', organizationStatus: 'active' }] : [] });
         }
         case '/identity/v1/session/end':
           return reply(200, { contract: 'accesslobby.browser-session.v0.1', ended: true });

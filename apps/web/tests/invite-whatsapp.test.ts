@@ -37,3 +37,10 @@ test("M-216: WhatsApp opens in the press itself, saving outlives the page, and n
   assert.match(read("AdminInvites.tsx"), /<WhatsAppInviteForm/);
   assert.match(read("InviteFriends.tsx"), /<InviteContacts/);
 });
+
+test("M-236: a number is read as in the member's own country, and the two copies of the rule are the same", () => {
+  for (const [country, typed, digits] of [["NG", "0803 123 4567", "2348031234567"], ["KE", "0712 345 678", "254712345678"], ["ZA", "082 123 4567", "27821234567"], [null, "024 123 4567", "233241234567"]] as const) assert.equal(whatsappDigits(typed, country), digits, typed);
+  assert.equal(whatsappDigits("07700 900123", "GB"), null, "elsewhere the calling code is typed");
+  assert.equal(whatsappDigits("+27 82 123 4567", "KE"), "27821234567");
+  assert.equal(read("phone-numbers.ts"), readFileSync(new URL("../../api/src/content/phone-numbers.ts", import.meta.url), "utf8"));
+});

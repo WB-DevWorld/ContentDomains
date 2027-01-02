@@ -29,7 +29,19 @@ What this does not stop: anyone who can push a branch here can write a workflow 
 
 ## Dependency updates
 
-Dependabot waits 3 days after a release (14 for majors) before proposing it, so a freshly hijacked package is not picked up. Patch and minor updates are meant to merge on their own once the checks pass (not today, see [below](#switching-it-on)); majors wait for an agent to adapt the code. Bot pull requests skip the gate questions, the handoff entry and the AI review, but an update that touches an owner path (for example `.github/workflows`) still waits for the owner. A merge made by the workflow's own token starts no workflows on `main`, so a dependency-only merge is built, published and released to staging with the next agent merge.
+Updates follow one system for all the owner's projects ([shared rules](https://github.com/WB-DevWorld/Monitoring-Stack/blob/main/updates/README.md), M-240). Matlao's own choices are in [.github/update-policy.json](../.github/update-policy.json).
+
+1. **Found** by Dependabot every week, and security repairs at once. It waits 3 days after a release (14 for majors), so a freshly hijacked package is not picked up. Repairs and features come in separate pull requests.
+2. **Tested** by every check a normal pull request needs. Bot pull requests skip the gate questions, the handoff entry and the AI review.
+3. **Judged** by the update keeper, `.github/workflows/update-keeper.yml`: level 1 fully automatic, 2 automatic after testing, 3 needs approval, 4 restricted.
+4. **Merged** up to level 2, one in a run, Monday to Thursday from 01:15 to 06:00 in Ghana. Level 2 is open for at least 4 days first. Web framework packages count one level higher. The sign-in and database libraries (`jose`, `pg`, `drizzle-orm`) always wait for approval. A security repair of level 1 or 2 doesn't wait for the days, so it merges within about a day, never without the checks.
+5. **Checked again** on `main`: the keeper starts `verify.yml`, and merges nothing more until the newest code has passed it. If it fails, nothing more merges by itself and an issue names the pull request to revert.
+6. **Staging** gets them with the next release of Matlao. A merge made with a workflow's token starts no `push` run, and the release script takes only commits that have one (the installed copy must be from 26 December or later). That is on purpose: several teams share the staging server and take turns. The staging script looks back only three commits: if three updates merged on top of an unreleased change, release it with the next merge or name its commit.
+7. **matlao.com** gets them only with a release the owner approves (M-139). The keeper never releases.
+
+Base images, GitHub Actions and everything else in an owner path stay level 3: they wait for the owner, as before. What was seen, merged, tested and where it arrived stands on the branch [`update-records`](https://github.com/WB-DevWorld/ContentDomains/tree/update-records), once the keeper has run.
+
+**To stop it:** `"automatic": 0` in the policy, or `mode: report` in the workflow; for every project at once, `stop` in the group's [group.json](https://github.com/WB-DevWorld/Monitoring-Stack/blob/main/updates/group.json).
 
 ## Switching it on
 
@@ -44,7 +56,7 @@ These are GitHub repository settings, which agents in this project cannot change
 3. `--apply` switches on the ruleset. Do it when no package of pull requests is halfway, and only require checks whose job is already on `main`.
 4. Prove it with a pull request that must be refused. Here [PR 342](https://github.com/WB-DevWorld/ContentDomains/pull/342), with a test that failed on purpose, was reported as blocked. It also lacked the second review, so it does not show each check alone, and no merge was tried.
 
-Since 2 December 2026 GitHub blocks `pull_request_target` in public repositories unless an Actions event policy allows it. `Governance` no longer uses it. `Dependency auto-merge` still does and does not start, so dependency updates wait for an agent to merge them. RECOMMENDED: leave that so until after the opening. To allow it later, the owner adds a policy in Settings › Actions › Policies for `.github/workflows/dependabot-auto-merge.yml` only.
+Since 2 December 2026 GitHub blocks `pull_request_target` in public repositories unless an Actions event policy allows it. Nothing here uses it any more: `Governance` stopped with M-172, and the update keeper (M-240) replaced `Dependency auto-merge`.
 
 ## Kill switch
 

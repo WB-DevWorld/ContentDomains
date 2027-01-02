@@ -13,6 +13,7 @@ const WORDS: Record<Purpose, { ask: string; ready: string; press: string; pressi
   item: { ask: "Confirm it’s you to delete this", ready: "Delete it now?", press: "Delete now", pressing: "Deleting…", leave: "Keep it", left: "Nothing was deleted." },
   account: { ask: "Confirm it’s you to delete your account", ready: "Schedule the deletion now?", press: "Delete my account in 30 days", pressing: "Scheduling…", leave: "Keep my account", left: "Your account was not changed." },
   setting: { ask: "Confirm it’s you to change this setting", ready: "Save your choice now?", press: "Save my choice", pressing: "Saving…", leave: "Leave it as it is", left: "Your setting was not changed." },
+  move: { ask: "Confirm it’s you to hand over your profile", ready: "Hand over your profile now?", press: "Hand it over", pressing: "Handing over…", leave: "Keep my profile", left: "Your profile was not changed." },
 };
 
 type Request = { purpose: Purpose; attempt: Attempt; /** The sign-in that was refused, and whose it was. */ signIn: string | null; owner: string; from: Element | null; /** Why Matlao refused it after all. */ failed?: unknown; resolve(value: unknown): void; reject(error: unknown): void };

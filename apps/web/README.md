@@ -56,7 +56,7 @@ For a visitor without a sign-in cookie the web server reads the page's first ans
 
 - `public-reads.ts` makes the reads. They carry no cookie, so they hold only what a signed-out visitor may see. A visitor with a sign-in cookie gets none: their browser asks for itself.
 - `first-data.tsx` hands each answer to the `useResource` that asks for exactly that address, which then skips its first request. Keep the addresses in `page-paths.ts`; a mismatch only costs an extra request.
-- A post opened with its private link is never read on the server.
+- A post or a collection opened with its private link is never read on the server.
 - Do not put a `<Suspense>` around that content: React may then send it hidden until a script runs.
 - Text drawn on the server must not depend on the visitor's clock, language or storage before the first effect.
 - `structured-data.ts` writes the page's facts (JSON-LD). State only what the page shows and we know.

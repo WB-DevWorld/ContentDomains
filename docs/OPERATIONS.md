@@ -156,6 +156,9 @@ SDK's generated signed request. Expose ETag if needed for diagnostics. Do not
 solve a failed upload by making the bucket public or adding wildcard credentials.
 Validate the browser's preflight and the actual PUT from the staged domain.
 
+Uploads that were started and never finished can be [listed](STORAGE.md#lists-of-what-could-go) without changing anything (M-242).
+Read that page before setting the rule below: a file in `incoming/` arrived completely, and its owner can still resume it.
+
 An incoming/ prefix lifecycle may expire abandoned temporary uploads after the
 reservation window plus a generous buffer (for example one day). Do not apply
 that rule to originals/ or rendered/. Read back the effective rule; the code's
@@ -265,7 +268,8 @@ installed copy of [deploy-staging.sh](../scripts/deploy-staging.sh). It:
 2. stops unless GitHub reports `verify`, `containers (api)` and `containers (web)` green
    for that exact commit;
 3. takes a backup, checks its SHA-256 and restores it into a throwaway container;
-4. builds both images from the exact commit into the local registry;
+4. builds both images from the exact commit into the local registry, or with
+   `MATLAO_IMAGE_SOURCE=github` downloads the ones GitHub built for it ([off until the owner says yes](STORAGE.md#lists-of-what-could-go), M-242);
 5. records a rollback file, switches the image digests and `APP_REVISION`, lets the
    migrate service run, and waits for API and web health;
 6. confirms both health endpoints report the new revision, otherwise restores the
@@ -618,6 +622,14 @@ Admin › Shop › Availability switches the whole Shop off, or hides it by coun
 It needs to know the visitor's country. Matlao reads Cloudflare's `CF-IPCountry`, only with `AUTH_TRUST_CF_CONNECTING_IP=true` on the API and with "IP Geolocation" on in Cloudflare. Without either, everybody counts as "Country not known", so only the master switch and that one switch do something. **To check:** the page says "You are seen in" followed by your country. If it says your country can't be told, fix that before relying on a country switch.
 
 A request that reaches the server past Cloudflare could name any country; that is why Cloudflare must be the only way in.
+
+### Where plans, promotions and ads are sold (M-235)
+
+Admin › Countries › What is sold where has three switches for each country. They work at once, need no release and are apart from the Shop's. Until somebody saves, only Ghana sells.
+
+Both the country a person connects from and the one on their account must be on. An account country that sign-in only guessed gives way to where the person is now; one the member or staff chose doesn't, and the page then says to change it in Account. The first needs Cloudflare's country, as for the Shop above. Without it only the account's own country counts, which members can change themselves. **To check before opening a second country:** the page says "You are seen in" followed by your country.
+
+Turning a switch off stops new payments only. What was paid, and a payment page that is already open, go on.
 
 Sources:
 [Docker network aliases](https://docs.docker.com/reference/compose-file/services/#aliases),

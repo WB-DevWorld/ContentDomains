@@ -2,7 +2,7 @@
 
 Each lesson comes from something that happened in Matlao. Part of the [retrospective](README.md). Ease-of-use lessons are in the [cross-app record](../quality/CROSS-APP-LEARNING.md) and are not repeated. Numbers from XL-009 up arrived there with [PR 276](https://github.com/WB-DevWorld/ContentDomains/pull/276) on 24 December.
 
-- [Main lessons](#main-lessons), L-01 to L-71. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
+- [Main lessons](#main-lessons), L-01 to L-72. In each, *What happened* is fact: the situation, the problem, its cause where it is known, and the outcome. *Do this* is our recommendation.
 - [Lessons thread by thread](#lessons-thread-by-thread), one row for each of the project's 59 threads.
 
 Numbers are never reused. New lessons are added at the end of the main list.
@@ -453,6 +453,12 @@ Numbers are never reused. New lessons are added at the end of the main list.
 **A test that fails once in a hundred times has a reason, and it is often in its own made-up data.**
 - *What happened:* two tests failed now and then within two days. One forbids the start of a phone number, "024", in a list; a time in that list ended in ".024Z". The other looked for a deleted service whose name ends in six random letters; the search probably took them for a misspelling of a neighbour's. That second reason is worked out from the code, not seen. Running them again would have been green both times.
 - *Do this:* don't press "run again" before you have read which value failed. Take times and numbers out before you search a text for a short word, and give made-up names that can't look like each other. Then count how often the fault could come, and see whether it fits.
+
+### L-72
+
+**"Not in this list" finds nothing when the list holds one empty value.**
+- *What happened:* Roll back takes new places away again, except the ones somebody uses. The list of places in use also read drafts, and a draft where nobody has chosen a place yet has an empty one. In SQL, `NOT IN` is then never true. Roll back would have kept every place and still said it had worked. Tests passed, because no test had such a draft. An independent check of the joined build found it before any release (M-239).
+- *Do this:* leave empty values out inside the list, or use `NOT EXISTS`. Put one unfinished record into the test data. After a way back, count what really changed.
 
 ## Lessons thread by thread
 

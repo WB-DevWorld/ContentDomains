@@ -45,6 +45,7 @@ Every address the API answers. "Who" is the check made in the request handler it
 | GET | `/api/admin/countries` | Signed in, checked with AccessLobby now | [countries.ts](../../apps/api/src/countries/countries.ts) |
 | PUT | `/api/admin/countries` | Signed in, password just entered | [countries.ts](../../apps/api/src/countries/countries.ts) |
 | POST | `/api/admin/countries/rates/check` | Signed in, password just entered | [countries.ts](../../apps/api/src/countries/countries.ts) |
+| PUT | `/api/admin/countries/sales` | Signed in, password just entered | [countries.ts](../../apps/api/src/countries/countries.ts) |
 | PUT | `/api/admin/curated-settings` | Signed in, password just entered | [admin.controller.ts](../../apps/api/src/admin/admin.controller.ts) |
 | GET | `/api/admin/deletion-settings` | Signed in, checked with AccessLobby now | [write-limits.controller.ts](../../apps/api/src/content/write-limits.controller.ts) |
 | PUT | `/api/admin/deletion-settings` | Signed in, password just entered | [write-limits.controller.ts](../../apps/api/src/content/write-limits.controller.ts) |
@@ -199,6 +200,8 @@ Every address the API answers. "Who" is the check made in the request handler it
 | DELETE | `/api/auth/organization-seats/:person` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | PUT | `/api/auth/organization-type` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | GET | `/api/auth/organizations` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
+| GET | `/api/auth/organizations/:id/profile` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
+| POST | `/api/auth/organizations/:id/profile` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | POST | `/api/auth/organizations/open` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | GET | `/api/auth/sign-ins` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |
 | DELETE | `/api/auth/sign-ins/:id` | Decided in the service | [auth.controller.ts](../../apps/api/src/auth/auth.controller.ts) |

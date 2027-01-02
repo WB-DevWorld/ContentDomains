@@ -44,7 +44,7 @@ const server = {
   AUTH_TRUST_CF_CONNECTING_IP: 'true',
   B2_ENDPOINT: ORIGIN, B2_REGION: 'local', B2_BUCKET: BUCKET, B2_ACCESS_KEY_ID: 'journeys', B2_SECRET_ACCESS_KEY: 'journeys',
   // Labelled simulated payments, which the server refuses on matlao.com (M-056).
-  MATLAO_BILLING_MODE: 'simulate', WORKER_POLL_MS: '250',
+  MATLAO_ORGANIZATIONS: 'true', MATLAO_BILLING_MODE: 'simulate', WORKER_POLL_MS: '250',
 };
 let stopping = false;
 const children = [

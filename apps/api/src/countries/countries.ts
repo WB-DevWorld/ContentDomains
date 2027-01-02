@@ -7,9 +7,10 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AuthService } from '../auth/auth.service.js';
 import { loadSettings } from '../billing/plan-settings.js';
 import { pricingFor } from '../billing/pricing.js';
+import { loadSalesCountries, saveSalesCountries } from '../billing/sales-countries.js';
 import {
   COUNTRY_CODES, countryName, currencyFor, isCountryCode, isTimeZone, loadCountrySettings, parseCountrySettings,
-  signupRule, staleRates, type CountrySettings,
+  networkCountry, signupRule, staleRates, type CountrySettings,
 } from './country-settings.js';
 import { RATE_SOURCE_NAME, runRateCheck, storedRateCheck, waitingRates } from './exchange-rates.js';
 
@@ -52,8 +53,9 @@ export class CountriesService {
       await requireOwner(client, account);
       const before = (await client.query<{ country: string | null; currency: string | null; time_zone: string | null }>(
         'SELECT country,currency,time_zone FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId])).rows[0];
+      // The form sends the country it shows: saving only a currency or time zone doesn't turn a guess into a choice (M-235).
       const saved = await client.query<{ country: string | null; country_source: string | null; currency: string | null; time_zone: string | null }>(
-        `UPDATE accounts SET country=$2, country_source=CASE WHEN $2::text IS NULL THEN NULL ELSE 'member' END, currency=$3, time_zone=$4
+        `UPDATE accounts SET country=$2, country_source=CASE WHEN $2::text IS NULL THEN NULL WHEN country=$2 THEN country_source ELSE 'member' END, currency=$3, time_zone=$4
          WHERE id=$1 RETURNING country,country_source,currency,time_zone`,
         [account.accountId, country, currency, timeZone]);
       await audit(client, account, 'account.locale', account.accountId, { before: before ?? null, after: { country, currency, timeZone } });
@@ -62,7 +64,7 @@ export class CountriesService {
   }
 
   /** Admin › Countries: the rules, plus how many members each country has. */
-  async admin(account: Acting, globalInviteOnly: boolean) {
+  async admin(account: Acting, globalInviteOnly: boolean, seenIn: string | null = null) {
     await requireAdmin(this.db, account);
     const [settings, counts, unknown] = await Promise.all([
       loadCountrySettings(this.db),
@@ -82,6 +84,10 @@ export class CountriesService {
       staleRates: staleRates(settings),
       rateCheck: await storedRateCheck(this.db).then((check) => check && { ...check, held: waitingRates(settings, check) }),
       rateSource: RATE_SOURCE_NAME,
+      /** What is sold in which country (M-235), saved on its own. */
+      sales: await loadSalesCountries(this.db),
+      /** The country this admin is seen in, or null: without it, only the members' own countries count. */
+      seenIn: seenIn ? { code: seenIn, name: countryName(seenIn) } : null,
     };
   }
 
@@ -117,6 +123,9 @@ export class CountriesService {
       return next;
     });
   }
+
+  /** Plans, promotions and ads for each country (M-235). */
+  saveSales(account: Acting, value: unknown) { return saveSalesCountries(this.db, account, value); }
 
   async checkRates(account: Acting) {
     await requireAdmin(this.db, account);
@@ -176,8 +185,12 @@ export class CountriesController {
   @Get('admin/countries')
   async admin(@Req() request: Request) {
     const account = await this.auth.requireFreshAccount(request);
-    return this.countries.admin(account, (await this.auth.currentSignupSettings()).inviteOnly);
+    return this.countries.admin(account, (await this.auth.currentSignupSettings()).inviteOnly, networkCountry(request));
   }
+
+  /** What is sold in each country (M-235). Money, so a recent password. */
+  @Put('admin/countries/sales')
+  async saveSales(@Req() request: Request, @Body() body: unknown) { return this.countries.saveSales(await this.auth.assertRecentPassword(request), body); }
 
   /** Changing who can sign up needs a recent password check, like Admin › Invites. */
   @Put('admin/countries')

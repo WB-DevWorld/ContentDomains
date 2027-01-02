@@ -179,8 +179,8 @@ export class AccountDataService {
     const intelInvoices = await q(`SELECT number,plan,months,amount::float8 AS amount,currency,period_start AS "periodStart",period_end AS "periodEnd",status,simulated,
         bill_to AS "billTo",payment_method AS "paymentMethod",created_at AS "createdAt",paid_at AS "paidAt"
       FROM intel_invoices WHERE account_id=$1 ORDER BY created_at`);
-    // M-219: how often the person confirms it is them before a deletion, and their last check. M-225: when they set up two-step sign-in from Matlao.
-    const [deletionCheck] = await q(`SELECT deletion_check AS "howOften",deletion_checked_at AS "lastConfirmedAt",two_step_set_at AS "twoStepSetAt" FROM identities WHERE account_id=$1`);
+    // M-219: how often the person confirms it is them before a deletion, and their last check. M-225: when they set up two-step sign-in from Matlao. M-238: when they said they are 18 or older.
+    const [deletionCheck] = await q(`SELECT deletion_check AS "howOften",deletion_checked_at AS "lastConfirmedAt",two_step_set_at AS "twoStepSetAt",age_confirmed_at AS "confirmedAdultAt" FROM identities WHERE account_id=$1`);
     // M-146: this person's sign-ins to Matlao that are still kept; old ones are deleted about a day after they run out.
     const signIns = await q(`SELECT s.device,s.created_at AS "signedInAt",s.last_verified_at AS "lastUsedAt",s.revoked_at AS "endedAt"
       FROM auth_sessions s JOIN identities i ON i.id=s.identity_id WHERE i.account_id=$1 ORDER BY s.created_at`);
@@ -295,7 +295,7 @@ export class AccountDataService {
       const held = await walletHeld(client, account.accountId);
       // M-177: or, where Matlao allows it, the member gives up what is left on the day the account goes.
       const givesUp = body.giveUpCredit === true && (await loadWalletSettings(client)).settings.giveUpToDelete;
-      if (held && held.balanceMinor > 0 && !givesUp) throw new ConflictException(`Your wallet holds ${held.currency} ${(held.balanceMinor / 100).toFixed(2)}, so this account can’t be deleted yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it. Spend it to GHS 0.00 and you can delete: pay for a plan, or promote your own or other members’ posts (several posts and places at once from Promotions). Or deactivate the account instead: it is hidden from everyone, and you can still sign in, contact support and spend the balance.`);
+      if (held && held.balanceMinor > 0 && !givesUp) throw new ConflictException(`Your wallet holds ${held.currency} ${(held.balanceMinor / 100).toFixed(2)}, so this account can’t be deleted yet. Wallet money can’t be withdrawn or refunded, so deleting would lose it. Spend it to GHS 0.00 and you can delete: pay for a plan, or promote your own or other members’ posts (several posts and places at once from Promotions). If nothing is sold where you are, contact support. Or deactivate the account instead: it is hidden from everyone, and you can still sign in, contact support and spend the balance.`);
       const existing = (await client.query<{ requested_at: Date; due_at: Date; gives_up_credit: boolean }>(
         'SELECT requested_at,due_at,gives_up_credit FROM account_deletions WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [account.accountId])).rows[0];
       if (existing) return { deletion: { requestedAt: iso(existing.requested_at)!, dueAt: iso(existing.due_at)!, givesUpCredit: existing.gives_up_credit } };
@@ -420,6 +420,8 @@ export async function purgeDueAccounts(db: { transaction<T>(fn: (client: SqlClie
         WHERE s.revoked_at IS NULL AND i.id=s.identity_id AND i.account_id=$1 AND o.id=s.active_account_id AND o.kind='organization'`, [id]);
       for (const table of ['account_memberships', 'push_subscriptions']) await client.query(`DELETE FROM ${table} t USING identities i, accounts o
         WHERE i.id=t.identity_id AND i.account_id=$1 AND o.id=t.account_id AND o.kind='organization'`, [id]);
+      // M-238: whoever comes back joins again and is asked again, so the old answer has no use.
+      await client.query('UPDATE identities SET age_confirmed_at=NULL WHERE account_id=$1', [id]);
       // End every Matlao session on the account; AccessLobby and other apps are not affected.
       await client.query('UPDATE auth_sessions SET revoked_at=now() WHERE active_account_id=$1 AND revoked_at IS NULL', [id]);
       await client.query('UPDATE account_deletions SET completed_at=now() WHERE account_id=$1 AND cancelled_at IS NULL AND completed_at IS NULL', [id]);

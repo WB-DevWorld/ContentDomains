@@ -263,8 +263,10 @@ body.ct-app {
 /* /join/ while Matlao is invite-only (M-066): one centred column like the sign-in pages. */
 .ct-join { padding: 48px 24px 64px; }
 .ct-join h1 { font-family: var(--display); font-size: clamp(2rem, 4vw, 3rem); font-weight: 550; line-height: 1.1; margin: 12px 0 18px; }
-.ct-join > p, .ct-join form > p { color: var(--muted); line-height: 1.7; }
+.ct-join > p, .ct-join form > p:not(.ct-error-text) { color: var(--muted); line-height: 1.7; }
 .ct-join form { margin-top: 28px; }
+.ct-join .ct-check { min-height: 44px; align-items: center; margin: 8px 0; font-size: .92rem; }
+.ct-join .ct-check input { margin: 0; }
 .ct-join form + form { border-top: 1px solid var(--line, rgba(0,0,0,.1)); padding-top: 28px; }
 .ct-password-check { display: grid; gap: 10px; margin: 0 0 18px; padding: 16px 20px; border: 1px solid #958490; border-left: 3px solid var(--plum); border-radius: 10px; background: white; }
 .ct-password-check p { margin: 0; line-height: 1.6; }
