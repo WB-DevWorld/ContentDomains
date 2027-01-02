@@ -62,6 +62,7 @@ export function documentProblems(documents, read, exists) {
   const problems = [], reached = new Set([INDEX]), next = [INDEX], links = new Map();
   for (const file of documents) {
     const text = read(file), targets = [];
+    if (/^(?:<{7}|>{7}) /m.test(text)) problems.push(`${file}: still holds the marks of an unsolved merge`);
     for (const detail of privateDetails(text)) problems.push(`${file}: looks like ${detail}; this repository is public`);
     for (const target of MEMBER_PAGES.test(file) ? [] : linksIn(text)) {
       let path, anchor;

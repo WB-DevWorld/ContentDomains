@@ -3515,3 +3515,52 @@ Documents only. No code, setting, price or migration changed. EA-354 to EA-359 w
 - **Decided.** Countries that pass their checks open free on the same day. A country that isn't ready stays by invitation and opens when it passes. The others don't wait for it.
 - **Two gates,** agreed in writing by the other projects' teams on 1 January: the first is for the free app, and includes the privacy and legal check, because personal data is held from the first sign-up. The second is for anything that takes money or moves goods, one country at a time, Ghana first.
 - **Not decided by this:** who owns each country, and any release to matlao.com.
+
+## M-241 · 2 January 2027 · Matlao suggests an organisation to businesses
+
+**Authority:** the owner, 2 January 2027, 00:29 and 00:46 UTC, in the AccessLobby project, passed on word for word. Members who are not individuals should be encouraged to use an AccessLobby organisation, which helps with verifying and managing them later. A business that is already here keeps its page, followers and history. From now on any app that makes accounts for something that is neither a person nor an AI uses an organisation in AccessLobby, which knows several kinds.
+
+- **Four places suggest it:** the first question in a new member's feed, the products and services page while it is empty, the plans compared for businesses, and Account, which now says what an organisation is for and where to make one.
+- **Always a suggestion.** Nothing waits for it. Somebody who works under their own name is told that they don't need one.
+- **Only where organisations are switched on** (`MATLAO_ORGANIZATIONS`), and only to somebody acting as themselves. Staging has it on; matlao.com has it off, so nothing changes there until the owner switches it on.
+- **No extra request.** `GET /api/account/links` adds `organizationsUrl`, AccessLobby's page for organisations. It opens in another tab, and Account reads the list again when the person comes back.
+- **Honest about today's limit.** Account says that a new organisation starts with an empty page. Keeping an existing business's page was not built yet; see the addendum below.
+- **Accounts that are neither a person nor an AI, today.** Curated accounts that staff make or import, and sample organisations on staging, have no AccessLobby organisation. Nothing about them changes here; what the new rule means for them is put to the owner.
+
+**The agents' choices,** which the owner can change: the four places, the words, and no reminder that comes back.
+
+**Rollback:** revert the code. No migration.
+
+### M-241 addendum · 2 January 2027 · A business turns its profile into its organisation's page
+
+**Authority:** the owner, on a decision card, 2 January 2027, 01:12 UTC: "Yes, build it for staging". The page keeps its posts, followers, reviews and handle, and the person gets a new personal profile. matlao.com waits for a separate yes.
+
+- **The account itself is handed over.** It keeps its ID, so nothing published moves, no address changes and nobody has to follow again. The person gets a new account, as after a deletion (M-064). All or nothing, in one transaction.
+- **Stays with the page:** everything it published or sells, its followers and reviews, enquiries and bookings it received, plan, wallet, payments and promotions. Also the comments written in its name, and whom it follows, because a Free page needs those for new people to be able to follow it (M-225).
+- **Goes with the person:** what they liked, saved, bought and booked, enquiries they sent, reviews they wrote, reports, contacts, messages to Matlao, answers to questions and what was measured about them. Notices about these go along, so that a team does not read them. Blocks count for both, so the organisation's people can read whom the page blocked; the page says that everything that stays can be seen.
+- **Every column has an answer.** `profile-to-organization.ts` lists each column of the database that names an account. A test fails when a new one is in no list.
+- **Who and when.** Only an owner of the organisation, checked live at AccessLobby, acting as themselves, who read what moves and confirmed that it is them. Not while the account is being deleted, hidden or curated, nor while a payment for a booking or an order is under way, nor when the organisation already has a page with content. An organisation that was opened but never used gives way, and its team, blocks and kind come along; one that is hidden does not.
+- **A page still open elsewhere** asks to be reloaded before it writes again, so nothing meant for the business lands on the person's new profile. The request token names the person's own account too once they handed a profile over. For everybody else it stays as it was, so the release itself disturbs no open page.
+- **The name.** An organisation's name comes from AccessLobby, as before, so the page takes it. Reviews the person wrote now show their personal name, so the page lets them choose it first.
+
+**The agents' choices,** which the owner can change: comments and follows stay with the page; there is no button to undo it, and the page says so. Both accounts are in the audit record (`organization.profile_moved`), from which staff can work out what happened.
+
+**Limits.** Shop statistics lose their link to the account instead of following the person, because they can't be changed. A request that another device sent in the very moment of the hand-over may still land on the page. When a payment holds the same rows the hand-over gives way and tries again. Tried on a local copy only.
+
+**Rollback:** revert the code; the index of migration 0188 can stay. Pages already handed over stay with their organisation, which the release before this one knows. Once a page has been handed over, leave `MATLAO_ORGANIZATIONS` on: with it off the page stays public, but its owner can't open or change it until it is on again.
+
+## M-242 · 2 January 2027 · Three clean-ups that only list what could go
+
+**Authority:** on 2 January 2027 the owner wrote: "hope all projects have great garbage collection built in. inform all the other projects and teams." The code was read and three gaps were reported to the owner. Building them as lists is the agents' choice. **The owner has not yet said yes to switching one on, to a change on a server or to removing anything.**
+
+**What only grew.** Staging builds again what GitHub has built. On matlao.com's servers no old version is ever removed. Uploads that nobody finished stay in the file storage and in the member's limit.
+
+- **Staging can take GitHub's images** (`MATLAO_IMAGE_SOURCE=github`, off). By the exact commit, kept by its fixed identity. When something is missing or not as expected, staging builds as before. Staging must stay closed to search engines, so a web image that is not marked closed is refused.
+- **matlao.com: a list of versions** older than the running one and the two built before it ([old-images.sh](../../ops/split/old-images.sh)). It counts from the version that runs and not from the newest, because after a release that was taken back the newest three are the wrong three.
+- **A list of unfinished uploads** older than seven days ([unfinished-uploads.ts](../../apps/api/src/unfinished-uploads.ts)). Found while building it: such a file arrived completely and can still be resumed by its owner. So removing it breaks a promise of the library, and the owner must decide that.
+
+**Rejected:** a removal step behind a switch, because the lists come first and nobody has read one yet; a rule in the storage that empties `incoming/` by age alone, because it can't see who still needs a file; letting Dokploy clean matlao.com's servers, because that also removes volumes.
+
+**Limits.** Nothing was tried on a server. The list of versions cannot know which ones went live. The list of uploads does not see what a finished upload left behind, or hidden older versions. Once matlao.com is open to search engines staging builds again, until GitHub also publishes a closed web image.
+
+**Rollback:** nothing is on. Remove the setting, or revert the code. No migration (0189 unused).

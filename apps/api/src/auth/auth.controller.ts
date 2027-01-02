@@ -133,6 +133,17 @@ export class AuthController {
     this.privateResponse(res);
     return this.auth.openOrganization(req, body);
   }
+  /** What moves when the person's own profile becomes this organisation's page (M-241). */
+  @Get('organizations/:id/profile')
+  async previewProfileMove(@Req() req: Request, @Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    return this.auth.previewProfileMove(req, id);
+  }
+  @Post('organizations/:id/profile')
+  async moveProfile(@Req() req: Request, @Param('id') id: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    this.privateResponse(res);
+    return this.auth.moveProfileToOrganization(req, id, body);
+  }
   @Put('organization-type')
   async organizationType(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     this.privateResponse(res);

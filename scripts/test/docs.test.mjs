@@ -23,6 +23,11 @@ test('a broken link, a missing heading, an unlisted page and a private detail ar
   assert.match(problems.join('\n'), /b\.md does not exist[\s\S]*a\.md#two has no such heading[\s\S]*lost\.md: looks like a server address[\s\S]*lost\.md: cannot be reached/);
 });
 
+test('the marks of an unsolved merge are found', () => {
+  const problems = documentProblems([INDEX], () => `${'<'.repeat(7)} ours\none\n${'='.repeat(7)}\ntwo\n${'>'.repeat(7)} theirs\n`, () => true);
+  assert.deepEqual(problems, [`${INDEX}: still holds the marks of an unsolved merge`]);
+});
+
 test('a new decision must be named beside what was asked for', () => {
   const log = '## M-229 · old\n## M-230 · named\n### M-231 addendum\n## M-232 · forgotten\n';
   assert.deepEqual(unnamedDecisions(log, '| R-1 | M-230 | M-2321 |'), ['M-232']);

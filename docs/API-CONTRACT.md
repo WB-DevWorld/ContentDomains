@@ -474,7 +474,7 @@ While the wallet holds money it answers 409, unless `canGiveUpCredit` is true (M
 default, Admin › Wallet) and the body adds {giveUpCredit:true}: then what is left is given
 up on the day the account is deleted, and can be spent until then. GET /wallet's rules say the same as the switch.
 DELETE /me/deletion cancels (409 when nothing is scheduled).
-GET /account/links returns {signInSecurityUrl|null,verifyEmailUrl|null}, both from
+GET /account/links returns {signInSecurityUrl|null,verifyEmailUrl|null,organizationsUrl|null}, all from
 ACCESSLOBBY_ACCOUNT_URL (M-149: other AccessLobby pages use its origin).
 GET /auth/me adds twoStepUrl (AccessLobby's two-step page) only when AccessLobby's
 signed amr claim says a password was all this sign-in used, and that setting is set.
@@ -907,6 +907,16 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   owners, capabilities.organizationManagement true. Public profiles of
   organisations carry account.organizationType, shown as self-described, never
   as verified. Migration 0021_organisation_accounts.sql.
+  A profile that has been a business until now can become the organisation's page (M-241),
+  for its owner, acting as themselves. GET /auth/organizations/:id/profile ->
+  {possible,reason|null,organization,page:{name,handle,posts,offers,followers,reviews},
+  personal:{name,reviewsWritten}} and changes nothing. POST the same address with
+  {personalName?} needs a confirmation that it is them (403 deletion_check_required, as for
+  closing an account, whatever they chose for deletions) -> {accountId,organizationId}. The
+  account keeps its ID and becomes the organisation's; the person gets a new personal
+  account; this session acts for the organisation and their other sessions for themselves.
+  409 says why not: the account is being deleted, hidden or curated, a payment for a booking
+  or an order is under way, or the organisation already has a page with content.
   Team seats (M-146): everyone who has opened the organisation holds one of its
   plan's organizationSeats. POST /auth/organizations/open answers 403 when they
   are all taken, except for an owner or someone already in. GET
@@ -915,8 +925,9 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   ended: {onSale,reason,seatMinor,currency,terms,maximum,balanceMinor,lots:[{id,seats,until}],
   graceUntil}. DELETE /auth/organization-seats/:id (owner) frees a seat ->
   {freed}. The person's sessions acting for the organisation continue on their own
-  account. csrfToken from /auth/me names the account it was given for: a write
-  from a page opened for another account gets 403. Your own seat cannot be freed
+  account. csrfToken from /auth/me names the account it was given for, and
+  changes when a profile is handed over (M-241): a write from a page opened for
+  another account gets 403 and asks to reload. Your own seat cannot be freed
   (400). Names are Matlao display names.
 - GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
 - GET /admin/moderation -> {items} flagged, hidden and returned posts and
