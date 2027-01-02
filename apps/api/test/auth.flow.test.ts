@@ -1380,6 +1380,57 @@ test('AccessLobby-only flow: real signed JWT validation and durable PostgreSQL s
       assert.deepEqual((await db.query<{ metadata: unknown }>("SELECT metadata FROM audit_events WHERE action='auth.sign_ins_ended' AND actor_id=$1 ORDER BY created_at", [person])).rows.map(row => row.metadata), [{ ended: 1 }, { ended: 1 }]);
     } finally { subject = savedSubject; personId = savedPerson; }
   });
+  await t.test('an owner who confirms it is them hands their profile to their organisation; nobody else can (M-241)', async () => {
+    const saved = [subject, personId] as const;
+    subject = 'hands-over'; personId = newId();
+    await db.query('DELETE FROM auth_login_limits');
+    const salon = { id: newId(), name: 'Glow Salon' };
+    const cookieOf = (done: { cookies: string[] }) => done.cookies.find(x => x.startsWith('matlao_session='))!.split(';')[0]!;
+    try {
+      let cookie = cookieOf((await login()).complete);
+      const read = () => ({ headers: { cookie } });
+      const write = async () => ({ headers: { cookie, origin, 'x-csrf-token': (await service.me(read())).csrfToken }, method: 'POST' });
+      const confirm = async () => { const flow = await begin(false, 'deletion'); cookie = cookieOf(await service.callback({ headers: { cookie: flow.req.headers.cookie + '; ' + cookie } }, flow.query)); };
+      const before = await service.me(read());
+      organizations = [{ ...salon, role: 'owner' }];
+      await assert.rejects(() => service.previewProfileMove(read(), salon.id), status(403));
+      process.env.MATLAO_ORGANIZATIONS = 'true';
+      const seen = await service.previewProfileMove(read(), salon.id);
+      assert.deepEqual([seen.possible, seen.organization, seen.personal.name], [true, 'Glow Salon', 'Test member']);
+      // Signed in is not enough, whatever the person chose for deletions.
+      await db.query("UPDATE identities SET deletion_check='never' WHERE id=$1", [before.user.id]);
+      await assert.rejects(async () => service.moveProfileToOrganization(await write(), salon.id, {}), (error: any) => error.getResponse().error === 'deletion_check_required');
+      await confirm();
+      for (const [role, id] of [['administrator', salon.id], ['member', salon.id], ['owner', newId()]] as const) {
+        organizations = [{ ...salon, role }];
+        await assert.rejects(async () => service.moveProfileToOrganization(await write(), id, {}), status(403));
+      }
+      organizations = [{ ...salon, role: 'owner' }];
+      const old = await write();
+      // The same person's phone, where a page of their own profile stays open.
+      const phone = cookieOf((await login()).complete);
+      const onPhone = { headers: { cookie: phone, origin, 'x-csrf-token': (await service.me({ headers: { cookie: phone } })).csrfToken }, method: 'POST' };
+      assert.equal((await service.assertMutation(onPhone)).accountId, before.account.id);
+      // The check was given back each time, so one confirmation is enough in the end.
+      assert.deepEqual(await service.moveProfileToOrganization(await write(), salon.id, { personalName: 'Ama Mensah' }), { accountId: before.account.id, organizationId: salon.id });
+      const acting = await service.me(read());
+      assert.deepEqual([acting.account.id, acting.account.kind, acting.account.displayName, (acting.account as any).role], [before.account.id, 'organization', 'Glow Salon', 'owner']);
+      // A page that was open from before cannot write for the organisation.
+      await assert.rejects(() => service.assertMutation(old), /opened for another account/);
+      // Nor does the phone post on the person's new profile what was meant for the salon, until it reloads.
+      const phoneNow = await service.me({ headers: { cookie: phone } });
+      assert.deepEqual([phoneNow.account.kind, phoneNow.account.displayName], ['personal', 'Ama Mensah']);
+      await assert.rejects(() => service.assertMutation(onPhone), /opened for another account/);
+      assert.equal((await service.assertMutation({ ...onPhone, headers: { ...onPhone.headers, 'x-csrf-token': phoneNow.csrfToken } })).accountId, phoneNow.account.id);
+      await assert.rejects(() => service.previewProfileMove(read(), salon.id), /own account first/);
+      await service.switchAccount(await write(), { accountId: 'own' });
+      const own = await service.me(read());
+      assert.deepEqual([own.account.kind, own.account.displayName, own.account.id === before.account.id], ['personal', 'Ama Mensah', false]);
+      // The next sign-in opens the person's new profile and keeps the name they chose.
+      cookie = cookieOf((await login()).complete);
+      assert.deepEqual((await service.me(read())).account, own.account);
+    } finally { delete process.env.MATLAO_ORGANIZATIONS; organizations = []; [subject, personId] = saved; }
+  });
   await t.test('an organisation has its plan’s team seats, and an owner frees one (M-146)', async () => {
     const savedSubject = subject, savedPerson = personId;
     const guild = newId();

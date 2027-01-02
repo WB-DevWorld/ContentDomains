@@ -474,7 +474,7 @@ While the wallet holds money it answers 409, unless `canGiveUpCredit` is true (M
 default, Admin › Wallet) and the body adds {giveUpCredit:true}: then what is left is given
 up on the day the account is deleted, and can be spent until then. GET /wallet's rules say the same as the switch.
 DELETE /me/deletion cancels (409 when nothing is scheduled).
-GET /account/links returns {signInSecurityUrl|null,verifyEmailUrl|null}, both from
+GET /account/links returns {signInSecurityUrl|null,verifyEmailUrl|null,organizationsUrl|null}, all from
 ACCESSLOBBY_ACCOUNT_URL (M-149: other AccessLobby pages use its origin).
 GET /auth/me adds twoStepUrl (AccessLobby's two-step page) only when AccessLobby's
 signed amr claim says a password was all this sign-in used, and that setting is set.
@@ -907,6 +907,16 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   owners, capabilities.organizationManagement true. Public profiles of
   organisations carry account.organizationType, shown as self-described, never
   as verified. Migration 0021_organisation_accounts.sql.
+  A profile that has been a business until now can become the organisation's page (M-241),
+  for its owner, acting as themselves. GET /auth/organizations/:id/profile ->
+  {possible,reason|null,organization,page:{name,handle,posts,offers,followers,reviews},
+  personal:{name,reviewsWritten}} and changes nothing. POST the same address with
+  {personalName?} needs a confirmation that it is them (403 deletion_check_required, as for
+  closing an account, whatever they chose for deletions) -> {accountId,organizationId}. The
+  account keeps its ID and becomes the organisation's; the person gets a new personal
+  account; this session acts for the organisation and their other sessions for themselves.
+  409 says why not: the account is being deleted, hidden or curated, a payment for a booking
+  or an order is under way, or the organisation already has a page with content.
   Team seats (M-146): everyone who has opened the organisation holds one of its
   plan's organizationSeats. POST /auth/organizations/open answers 403 when they
   are all taken, except for an owner or someone already in. GET
@@ -915,8 +925,9 @@ Staff capability is an operator-assigned identity grant, independent of plan.
   ended: {onSale,reason,seatMinor,currency,terms,maximum,balanceMinor,lots:[{id,seats,until}],
   graceUntil}. DELETE /auth/organization-seats/:id (owner) frees a seat ->
   {freed}. The person's sessions acting for the organisation continue on their own
-  account. csrfToken from /auth/me names the account it was given for: a write
-  from a page opened for another account gets 403. Your own seat cannot be freed
+  account. csrfToken from /auth/me names the account it was given for, and
+  changes when a profile is handed over (M-241): a write from a page opened for
+  another account gets 403 and asks to reload. Your own seat cannot be freed
   (400). Names are Matlao display names.
 - GET /admin/moderation/reasons -> {reasons:[{code,label}]}.
 - GET /admin/moderation -> {items} flagged, hidden and returned posts and
@@ -1425,7 +1436,7 @@ Only while `MATLAO_SIGNUP_MODE=invite`. Existing members sign in as before.
 - `GET /api/admin/countries` (admin) → `{ settings: { currencies, defaultCurrency, unknownAccess, rules: { CC: { access: 'default'|'open'|'invite'|'closed', currency } } }, globalInviteOnly, countries, members, membersWithoutCountry, updatedAt }`; `PUT /api/admin/countries` takes `settings` (admin, recent password check, audited `admin.country_settings`) (M-129).
 - M-214: `GET /api/admin/countries` adds `staleRates` (codes whose rate is too old to use), `rateCheck` (the last read: `checkedAt`, `sourceUpdatedAt`, `proposed`, `applied`, `held: [{ code, from, to }]`, `automatic`, `error?`) and `rateSource`; `settings` adds `rateSetAt` (server-kept), `rateUpdates: 'manual'|'daily'`, `rateMarginPercent`, `rateHoldPercent`, `rateMaxAgeDays`. `POST /api/admin/countries/rates/check` (admin) reads the day's rates now and returns the read; it applies them only when updates are daily. `GET /api/plans` and `GET /api/billing/me` add `rateSource` (null unless rates are read daily).
 - M-235: `GET /api/admin/countries` adds `sales: { settings: { open: { plans: [CC], promotions: [CC], ads: [CC] }, unknown: { plans, promotions, ads } }, updatedAt }` and `seenIn: { code, name } | null`. `PUT /api/admin/countries/sales` `{ open, unknown, updatedAt }` (admin, recent password check, audited `admin.sales_countries`) saves it; 409 when somebody saved since `updatedAt` was read.
-- M-235: every `checkout` object of plans, promotions, sponsored pages and Data & Intelligence adds `soldHere`, false where that is not sold to this person; `reason` then says so, and no way of paying works. A payment is refused with 403 and the same words. `GET /api/wallet` answers `payPlans`, `payPromotions` and `topUp.available` false to match. `GET /api/auth/me` adds `capabilities.sales`, the list of what is sold to this person.
+- M-235: every `checkout` object of plans, promotions, sponsored pages and Data & Intelligence adds `soldHere`, false where that is not sold to this person; `reason` then says so, and no way of paying works. A payment is refused with 403 and the same words. `GET /api/wallet` answers `payPlans`, `payPromotions` and `topUp.available` false to match. `GET /api/auth/me` adds `capabilities.sales`, the list of what is sold to this person. An account country that was only guessed (`countrySource: "network"`) counts only when the request has no country; where only the account's country is in the way, `reason` says where to change it.
 - `GET /api/invites` (member) → `{ inviteOnly, codes: [{ code, status: "available" | "used" | "revoked", sent, sentTo }], perMonth, nextInvitesAt, referralKey, brought }`. Codes are made up to `MATLAO_INVITES_PER_MEMBER` for the current UTC month when the member looks (M-090: per month, was for life); unused codes from earlier months stay valid; open mode returns no codes. `referralKey` is the member's `?ref=` key (null for curated accounts), `brought` the number of people who joined from them.
 - `GET /api/invites/from/:token` (public) → `{ inviterName }` for an unused member invite code or a member key, otherwise null (M-090).
 - `GET /api/admin/invite-settings` (admin) → `{ inviteOnly, perMonth, fromAdmin: { inviteOnly, perMonth }, updatedAt, waitlist: { autoInvite, minHours, maxHours }, mailReady, mailCheckedAt }`; `PUT /api/admin/invite-settings` `{ inviteOnly: boolean, perMonth: 0–50, period?: 'day'|'week'|'month'|'year', waitlist?: { autoInvite: boolean, minHours: 0–8760, maxHours: 0–8760, minUnit?, maxUnit? } }` (M-106: `perMonth` counts per `period`; units are hour/day/week/month/year and only shape the display) (admin, recent password check, audited). Overrides `MATLAO_SIGNUP_MODE` / `MATLAO_INVITES_PER_MEMBER` (M-090).

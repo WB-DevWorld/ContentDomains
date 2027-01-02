@@ -348,6 +348,9 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-381 | Admin › Places | Clarity | An import that waited gave numbers and field names, not what was risky in it or which places are in use. | S3 | Fixed in source 1 Jan (M-239): the reasons in words, and examples with how many posts and services use each place. |
 | EA-382 | Admin › Overview | Journey | Nothing outside the Places page said that an import waits. | S3 | Fixed in source 1 Jan (M-239): counted on the Overview and in the menu, and told to the people who get alerts. |
 | EA-383 | Admin › Places, Roll back | Trust | Undoing an import also hid new places that somebody had posted in meanwhile. | S2 | Fixed in source 1 Jan (M-239): a place in use stays. |
+| EA-390 | Feed, products and services, plans, Account | Clarity | Nothing told a salon or shop that it can have a page of its own, or where to make an organisation. | S2 | Fixed in source 2 Jan (M-241): suggested in four places, and Account links to the AccessLobby page. |
+| EA-391 | Account, organisations | Journey | A business that started as a personal profile cannot take its page, followers and reviews along. | S2 | Fixed in source 2 Jan (M-241 addendum): "Use my profile as its page" says what stays and what goes, asks who it is, and hands the page over. |
+| EA-392 | Account, organisations | Recovery | Somebody who handed over the wrong profile cannot take it back themselves. | S3 | Open: the page says so before they press, and staff can see what was moved. |
 
 ## Design decisions recorded here
 

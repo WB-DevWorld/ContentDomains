@@ -40,6 +40,13 @@ test('a member in Kenya reads that plans are not sold there, pays nothing, and b
   await expect(nairobi.getByText('Sponsored pages aren’t sold in Kenya yet.')).toBeVisible();
   await expect(nairobi.getByRole('button', { name: 'See the price' })).toHaveCount(0);
 
+  // The same member, whose account only guessed Kenya at sign-in, is in Ghana now: nothing holds them back.
+  await nairobi.context().setExtraHTTPHeaders({ 'cf-ipcountry': 'GH' });
+  await nairobi.goto('/plans/');
+  await nairobi.getByRole('radio', { name: /^Pro/ }).click();
+  await expect(nairobi.getByRole('button', { name: 'Choose Pro' })).toBeVisible();
+  await nairobi.context().setExtraHTTPHeaders({ 'cf-ipcountry': 'KE' });
+
   // Ghana pays as before.
   await accra.getByRole('radio', { name: /^Pro/ }).click();
   await expect(accra.getByRole('button', { name: 'Choose Pro' })).toBeVisible();

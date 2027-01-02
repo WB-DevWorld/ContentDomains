@@ -53,8 +53,9 @@ export class CountriesService {
       await requireOwner(client, account);
       const before = (await client.query<{ country: string | null; currency: string | null; time_zone: string | null }>(
         'SELECT country,currency,time_zone FROM accounts WHERE id=$1 FOR UPDATE', [account.accountId])).rows[0];
+      // The form sends the country it shows: saving only a currency or time zone doesn't turn a guess into a choice (M-235).
       const saved = await client.query<{ country: string | null; country_source: string | null; currency: string | null; time_zone: string | null }>(
-        `UPDATE accounts SET country=$2, country_source=CASE WHEN $2::text IS NULL THEN NULL ELSE 'member' END, currency=$3, time_zone=$4
+        `UPDATE accounts SET country=$2, country_source=CASE WHEN $2::text IS NULL THEN NULL WHEN country=$2 THEN country_source ELSE 'member' END, currency=$3, time_zone=$4
          WHERE id=$1 RETURNING country,country_source,currency,time_zone`,
         [account.accountId, country, currency, timeZone]);
       await audit(client, account, 'account.locale', account.accountId, { before: before ?? null, after: { country, currency, timeZone } });

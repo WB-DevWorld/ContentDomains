@@ -23,6 +23,7 @@ import { deviceName } from './device-name.js';
 import { clearSourceCookie, parseSourceCookie, recordSignupSource } from './signup-source.js';
 import { ORGANIZATION_TYPES, cleanBusinessCategory, organizationTypeView } from './organization-types.js';
 import { extraSeatsView } from '../billing/extra-seats.js';
+import { moveProfile, previewMove } from './profile-to-organization.js';
 import { SALES, notSoldTo } from '../billing/sales-countries.js';
 import { freeSeat, lockTeam, teamSeats } from './team-seats.js';
 import { loadCountrySettings, networkCountry, signupRule, type SignupRule } from '../countries/country-settings.js';
@@ -214,15 +215,21 @@ export class AuthService {
    * The token also names the account a page was opened for, so a page left open while the session
    * moved to another account cannot write as that one. Signing out needs no account.
    */
-  private assertCsrf(req: AuthRequest, token: string, config: AuthConfig, session?: SessionRow): void {
+  private async assertCsrf(req: AuthRequest, token: string, config: AuthConfig, session?: SessionRow): Promise<void> {
     this.assertOrigin(req, config);
     const supplied = req.headers['x-csrf-token'];
     if (typeof supplied !== 'string' || !equalSecret(supplied.split('.')[0]!, csrfToken(token, config.encryptionKey))) {
       throw new ForbiddenException('Reload the page before trying this action');
     }
-    if (session && !equalSecret(supplied, accountCsrfToken(token, config.encryptionKey, session.active_account_id, session.home_account_id))) {
+    if (session && !equalSecret(supplied, await this.pageToken(token, config, session))) {
       throw new ForbiddenException('This page was opened for another account. Reload it before you try again.');
     }
+  }
+  /** The token for what the session acts as now. It changes for a person only when they hand over their profile (M-241). */
+  private async pageToken(token: string, config: AuthConfig, session: SessionRow): Promise<string> {
+    const ownIsNew = session.active_account_id === session.home_account_id
+      && (await this.db.query("SELECT 1 FROM audit_events WHERE account_id=$1 AND action='account.fresh_start_after_move' LIMIT 1", [session.home_account_id])).rows.length > 0;
+    return accountCsrfToken(token, config.encryptionKey, session.active_account_id, session.home_account_id, ownIsNew);
   }
 
   async start(req: AuthRequest, returnTo: unknown, signup: boolean, reauth: boolean | 'deletion' = false, silent = false, invite?: unknown, adult = false): Promise<{ url: string; setCookie: string }> {
@@ -673,7 +680,7 @@ export class AuthService {
     let forceFresh = requireFresh;
     for (let pass = 0; pass < 3; pass++) {
       const { session, token, config, client } = await this.localSession(req);
-      if (mutation) this.assertCsrf(req, token, config, session);
+      if (mutation) await this.assertCsrf(req, token, config, session);
       const checkedAt = time(session.last_verified_at);
       const started = Date.now();
       const renew = this.renewalDue(session, config, started);
@@ -720,7 +727,7 @@ export class AuthService {
       const current = await this.localSession(req);
       if (current.session.id !== session.id) throw new UnauthorizedException('Your session changed');
       // The account may have changed while AccessLobby answered.
-      if (mutation) this.assertCsrf(req, token, config, current.session);
+      if (mutation) await this.assertCsrf(req, token, config, current.session);
       if (current.session.credential_generation !== session.credential_generation + (renewed ? 1 : 0)) {
         forceFresh = true; continue;
       }
@@ -956,6 +963,41 @@ export class AuthService {
     });
   }
 
+  /** The organisation, live from AccessLobby, if this person owns it and acts as themselves now. */
+  private async ownedOrganization(session: SessionRow, config: AuthConfig, client: AccessLobbyClient, value: unknown) {
+    if (!organizationsEnabled()) throw new ForbiddenException('Organization sign-in is not enabled in this release');
+    const id = typeof value === 'string' ? value.toLowerCase() : '';
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw new BadRequestException('Choose an organisation.');
+    if (session.active_account_id !== session.home_account_id) throw new BadRequestException('Return to your own account first.');
+    let shared: SharedOrganizations;
+    try { shared = await client.myOrganizations(unseal(session.access_token_ciphertext, config.encryptionKey, 'access-token'), session.person_id); }
+    catch (error) { await this.noteSuspension(error, config, session.subject); this.convertProviderError(error); }
+    const found = shared!.organizations.find(item => item.id === id);
+    if (!found) throw new ForbiddenException('AccessLobby does not share this organisation with Matlao.');
+    if (found.suspended) throw new ForbiddenException('This organisation is suspended in AccessLobby, so nobody can act for it now.');
+    if (found.role !== 'owner') throw new ForbiddenException('Only an owner of the organisation can give it a profile.');
+    return { id, name: found.name };
+  }
+
+  /** What would stay with the page and what would go with the person (M-241). Changes nothing. */
+  async previewProfileMove(req: AuthRequest, organizationId: unknown) {
+    const { session, config, client } = await this.authenticate(req, false, true);
+    const organization = await this.ownedOrganization(session, config, client, organizationId);
+    return previewMove(this.db, session.active_account_id, session.identity_id, organization);
+  }
+
+  /** The person's profile becomes their organisation's page, after they confirmed it is them (M-241). */
+  async moveProfileToOrganization(req: AuthRequest, organizationId: unknown, value: unknown) {
+    const personalName = value && typeof value === 'object' ? (value as Record<string, unknown>).personalName : undefined;
+    return this.withDeletionCheck(req, async () => {
+      const { session, config, client } = await this.localSession(req);
+      const organization = await this.ownedOrganization(session, config, client, organizationId);
+      const moved = await moveProfile(this.db, { pageId: session.active_account_id, identityId: session.identity_id, sessionId: session.id, organization, personalName });
+      rememberOrganizationCheck(session.id + ':' + moved.accountId, 'owner');
+      return { accountId: moved.accountId, organizationId: organization.id };
+    }, true);
+  }
+
   private async asOrganizationOwner(req: AuthRequest, mutation: boolean): Promise<SessionRow> {
     const { session } = await this.authenticate(req, mutation, true);
     if (session.kind !== 'organization') throw new BadRequestException('Switch to the organisation first.');
@@ -1091,7 +1133,7 @@ export class AuthService {
         ...(session.account_country ? { country: session.account_country } : {}),
         ...(session.kind === 'organization' ? { role: session.role, organizationType: organizationTypeView(session.organization_type, session.organization_business_category) } : {}) },
       user: { id: session.identity_id, displayName: session.user_display_name },
-      csrfToken: accountCsrfToken(token, config.encryptionKey, session.active_account_id, session.home_account_id),
+      csrfToken: await this.pageToken(token, config, session),
       // AccessLobby said a password was all this sign-in used: the page may suggest two-step sign-in.
       ...(twoStepSet ? { twoStepSet } : twoStepUrl && passwordOnly(unseal(session.id_token_ciphertext, config.encryptionKey, 'id-token')) ? { twoStepUrl } : {}),
       capabilities: {
@@ -1158,7 +1200,7 @@ export class AuthService {
     if (scope !== undefined && scope !== 'this_app' && scope !== 'all_connected_apps') throw new BadRequestException('Invalid sign-out scope');
     const { config, client } = this.provider();
     const token = this.token(req, config);
-    this.assertCsrf(req, token, config);
+    await this.assertCsrf(req, token, config);
     // Local sign-out works during an identity-provider outage and also clears expired local sessions.
     const ended = await this.db.query<SessionRow>(
       'UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,now()),refresh_token_ciphertext=NULL,renewal_attempt_id=NULL ' +

@@ -123,6 +123,8 @@ organization is off unless MATLAO_ORGANIZATIONS=true. AccessLobby's read-only
 /v1/my-organizations says which organizations a person shares (M-149: memberships
 v0.3, where they choose one, with v0.1 as the fallback); Matlao rechecks it live
 and enforces roles itself. Organization creation stays in AccessLobby's portal.
+An owner can hand their own profile to the organization (M-241,
+profile-to-organization.ts): a new column that names an account must be put in one of its lists.
 
 ## Source and verification
 

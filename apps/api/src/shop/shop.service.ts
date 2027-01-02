@@ -2035,7 +2035,8 @@ export class ShopService implements OnApplicationBootstrap {
     const [events, next] = await Promise.all([
       this.db.query<{ created_at: Date | string; metadata: StageEvent | string; name: string | null }>(
         `SELECT e.created_at,e.metadata,i.display_name AS name FROM audit_events e LEFT JOIN identities i ON i.id=e.actor_id
-         WHERE e.account_id=$1 AND e.action='shop.order_stage' AND e.metadata->>'order'=$2 ORDER BY e.created_at DESC LIMIT 50`, [row.account_id, id]),
+         WHERE (e.account_id=$1 OR e.account_id IN (SELECT jsonb_array_elements_text(m.metadata->'previous')::uuid FROM audit_events m WHERE m.account_id=$1 AND m.action='account.fresh_start_after_move')) -- M-241
+           AND e.action='shop.order_stage' AND e.metadata->>'order'=$2 ORDER BY e.created_at DESC LIMIT 50`, [row.account_id, id]),
       this.db.query<AdminOrderRow>(`SELECT o.*,a.display_name,${TASK_SQL} AS task FROM shop_orders o JOIN accounts a ON a.id=o.account_id WHERE (${TASK_SQL}) IS NOT NULL AND o.id<>$1 ORDER BY (${TASK_SQL}) IS NOT DISTINCT FROM $2 DESC,o.created_at,o.id LIMIT 1`, [id, (SHOP_TASKS as readonly unknown[]).includes(show) ? show : '']),
     ]);
     const medusa = row.backend === 'medusa' ? this.store(row.store)?.medusa?.baseUrl ?? null : null;
