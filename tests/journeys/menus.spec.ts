@@ -3,6 +3,7 @@ import { expect, giveRole, test, unique } from './fixtures.ts';
 
 /** Every link and button stands on a line of its own, and the last one can be reached. */
 async function expectOneColumn(menu: Locator, last: Locator, where: string) {
+  await expect(last).toBeVisible();
   const items = menu.locator('a, button').filter({ visible: true });
   const boxes = await items.evaluateAll(all => all.filter(item => !item.closest('p, nav[aria-label="Matlao policies"]')).map(item => {
     const { top, bottom } = item.getBoundingClientRect();

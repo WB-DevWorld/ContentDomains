@@ -348,6 +348,7 @@ Severity: S1 blocker, S2 major, S3 minor, S4 polish ([definitions](QUALITY-GATE.
 | EA-381 | Admin › Places | Clarity | An import that waited gave numbers and field names, not what was risky in it or which places are in use. | S3 | Fixed in source 1 Jan (M-239): the reasons in words, and examples with how many posts and services use each place. |
 | EA-382 | Admin › Overview | Journey | Nothing outside the Places page said that an import waits. | S3 | Fixed in source 1 Jan (M-239): counted on the Overview and in the menu, and told to the people who get alerts. |
 | EA-383 | Admin › Places, Roll back | Trust | Undoing an import also hid new places that somebody had posted in meanwhile. | S2 | Fixed in source 1 Jan (M-239): a place in use stays. |
+| EA-384 | Services, profiles, reviews: long descriptions | Access | With WebKit 27.2, the newest Safari engine, "Read more" did not appear under a long description, so its end could not be read. Found by the Safari journeys on a library update (413), twice out of twice; the engine of before passes. | S1 | Fixed in source 2 Jan (M-240): the height is taken with and without the limit. |
 
 ## Design decisions recorded here
 
